@@ -19,7 +19,7 @@
 
 **The asset's requirements**
 
-10. The asset's CEP-3009 refuses a nonce that is not 32 bytes; names the amount `value`, as x402's published Casper settler sends it; refuses an authorization at or past `validBefore`; and holds a used nonce in the dictionary `used_nonces` under the item the reader reads for `(from, nonce)`. The dictionary's name and the item key are the token's own; a reader reads an asset only where a run has shown them. On any other asset the payment is not found from what the payer signed.
+10. The asset's CEP-3009 refuses a nonce that is not 32 bytes; names the amount `value`, as x402's published Casper settler sends it; refuses an authorization at or past `validBefore`; and holds a used nonce in the dictionary `used_nonces` under the item the reader reads for `(from, nonce)`: the lowercase hex of blake2b-256 over `from`'s `Key` bytes (the tag byte, then 32 bytes), the nonce's length as a u32 little-endian, and the nonce, `hex(blake2b-256(Key(from) ‖ u32le(len(nonce)) ‖ nonce))`, as the token serializes the pair. The dictionary's name and the item key are the token's own; a reader reads an asset only where a run has shown them. On any other asset the payment is not found from what the payer signed.
 
 **The read** (the profile `read-status`)
 

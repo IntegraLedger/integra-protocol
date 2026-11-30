@@ -176,8 +176,11 @@ The lowest block height whose state the node serves, its `available_block_range.
 > **nonceUsed**(`asset`, `from`, `nonce`, `height`): `Promise`\<`boolean` \| `null`\>
 
 The item of `(from, nonce)` in `asset`'s `used_nonces` dictionary, read with `state_get_dictionary_item` at the
-state root of the block at `height`: true where it is set, false where the node answers in the form it documents
-for a missing item, and null where the node does not serve that block's state.
+state root of the block at `height`. Its key is the lowercase hex of blake2b-256 over `from`'s `Key` bytes (the tag
+byte, then 32 bytes), the nonce's length as a u32 little-endian, and the nonce:
+`hex(blake2b-256(Key(from) ‖ u32le(len(nonce)) ‖ nonce))` (the profile `x402/exact/casper`, rule 10). The answer
+is true where it is set, false where the node answers in the form it documents for a missing item, and null where
+the node does not serve that block's state.
 
 ###### Parameters
 

@@ -72,6 +72,9 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   Tempo pairings' `payer` names a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn
   signature carries; or the account a keychain (`0x04`) or configurable account (`0x05`) signature names. A P256,
   WebAuthn, keychain or configurable account signature is not verified offline.
+- Profile `x402-exact-casper` rule 10, and `CasperReader.nonceUsed`, state the key of the `used_nonces` item for
+  `(from, nonce)`: `hex(blake2b-256(Key(from) ‖ u32le(len(nonce)) ‖ nonce))`, the lowercase hex of blake2b-256 over
+  `from`'s tag byte and 32 bytes, the nonce's length as a u32 little-endian, and the nonce.
 - Profiles `mpp/session/hedera-solana-xrpl` rule 2, `x402/upto/solana` and `x402/batch-settlement/solana` rule 5 state
   the act: an opening whose one top-level payment-channels instruction is its one `open`. A Solana channel opening that
   holds a `request_close` beside its `open` is no opening of the pairing: `mpp/session/solana/stock` reads it `failed`,
