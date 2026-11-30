@@ -29,6 +29,10 @@ configuration, the answers or the storage.
   `DestinationTag` is refused `invalid_exact_xrpl_payload_destination_tag_mismatch`, and a tag that is not a 32-bit
   unsigned integer `invalid_exact_xrpl_destination_tag_malformed`, as the class refuses a payment signed with one key
   (`@x402/xrpl` 2.31.0). Where the requirements name none, any tag passes, as in the class.
+- `xrpl`, multisigned payer: a `LastLedgerSequence` the validated ledger has reached, or one above the class's
+  `getMaxLastLedgerSequence` (the validated ledger plus the requirements' `maxTimeoutSeconds` divided by 5 and rounded
+  up, plus 2), is refused; the second `invalid_exact_xrpl_payload_lastledgersequence_too_large`, as the class's
+  `verifyLedgerExpiry` refuses a payment signed with one key (`@x402/xrpl` 2.31.0).
 
 ### Fixed
 

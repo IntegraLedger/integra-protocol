@@ -369,3 +369,52 @@ describe("a multisigned payment is held to the destination tag the requirements 
     expect(submitted()).toEqual([blob]);
   });
 });
+
+// LastLedgerSequence, as x402's client signs it: past the validated ledger, and no further past it than the ledgers the
+// requirements' `maxTimeoutSeconds` spans. The expected reason of each case is the published class's own: its
+// `verifyLedgerExpiry`, given these very bytes, these requirements and the validated ledger the node answers, states
+// the reason for a payment signed with one key, and nothing where the payment is within the bound.
+describe("a multisigned payment is held to the LastLedgerSequence bound the class holds one signed with one key to", () => {
+  const cls = new ExactXrplScheme({});
+  const classReason = (blob: string, req: PaymentRequirements, ledger: number) =>
+    (cls as unknown as { verifyLedgerExpiry(t: unknown, r: unknown, l: number): string | undefined }).verifyLedgerExpiry(decode(blob), req, ledger);
+  /** The validated ledger index the node answers, read from its answer. */
+  const validated = (answer("ledger", {}, 2) as { ledger_index: number }).ledger_index;
+  const timeout = (s: number) => ({ ...V.V2.accepted, maxTimeoutSeconds: s }) as PaymentRequirements;
+
+  it("refuses, over HTTP, a LastLedgerSequence past the bound and one the validated ledger has reached, with the class's reason, submitting nothing", async () => {
+    const s = await serve(2);
+    const rows: [string, number, PaymentRequirements][] = [
+      ["one ledger past the bound at the vector's 60 seconds", validated + 15, V.V2.accepted],
+      ["the vector's LastLedgerSequence, 1000, at a 5-second timeout", 1000, timeout(5)],
+      ["the validated ledger itself", validated, V.V2.accepted],
+    ];
+    const reasons: string[] = [];
+    for (const [name, last, req] of rows) {
+      const blob = multisigned({ LastLedgerSequence: last });
+      const reason = classReason(blob, req, validated);
+      expect([name, reason]).not.toEqual([name, undefined]);
+      reasons.push(reason!);
+      expect([name, await s.verify(body(payment(blob, req)))]).toEqual([name, { isValid: false, invalidReason: reason }]);
+      expect([name, await s.settle(body(payment(blob, req)))]).toMatchObject([name, { success: false, errorReason: reason }]);
+    }
+    expect(reasons).toEqual([
+      "invalid_exact_xrpl_payload_lastledgersequence_too_large",
+      "invalid_exact_xrpl_payload_lastledgersequence_too_large",
+      "invalid_exact_xrpl_payload_expired",
+    ]);
+    expect(submitted()).toEqual([]);
+  });
+
+  it("twin: verifies a LastLedgerSequence at the bound and one a ledger past the validated ledger, and settles the one at the bound", async () => {
+    const s = await serve(2);
+    for (const last of [validated + 14, validated + 1]) {
+      const blob = multisigned({ LastLedgerSequence: last });
+      expect([last, classReason(blob, V.V2.accepted, validated)]).toEqual([last, undefined]);
+      expect([last, await s.verify(body(payment(blob, V.V2.accepted)))]).toEqual([last, { isValid: true, payer: PAYER }]);
+    }
+    const blob = multisigned({ LastLedgerSequence: validated + 14 });
+    expect(await s.settle(body(payment(blob, V.V2.accepted)))).toMatchObject({ success: true, transaction: hashes.hashSignedTx(blob), payer: PAYER });
+    expect(submitted()).toEqual([blob]);
+  });
+});

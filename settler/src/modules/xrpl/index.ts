@@ -15,7 +15,7 @@ import { isRefusal, type Refusal } from "@integraledger/lcp";
 import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import { exactXrpl } from "@integraledger/lcp/x402-exact-xrpl";
 import type { XrplNetwork, XrplRef } from "@integraledger/lcp/xrpl";
-import { compareDecimalStrings, isDecimalString, isIssuedCurrencyAmount, isValidDestinationTag } from "@x402/xrpl";
+import { compareDecimalStrings, getMaxLastLedgerSequence, isDecimalString, isIssuedCurrencyAmount, isValidDestinationTag } from "@x402/xrpl";
 import { ExactXrplScheme } from "@x402/xrpl/exact/facilitator";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator, SettleResponse, VerifyResponse } from "@x402/core/types";
 import { decode, deriveAddress, encodeForMultiSigning, verifyKeypairSignature, type Transaction } from "xrpl";
@@ -193,10 +193,16 @@ function sendMaxFailure(tx: Record<string, unknown>, r: PaymentRequirements): st
 }
 
 /**
- * The checks of a multisigned payment that read the chain: the Payment's form against the requirements, as the class
- * makes them for a payment signed with one key, its destination tag among them; each signer's signature over the transaction's multisigning data with
- * its own key, a key that is its master key or its regular key; the payer's signer list met by those signers' weights;
- * its Sequence or ticket unconsumed; and the server's simulation. The payer, or the refusal.
+ * The checks of a multisigned payment that read the chain, after lcp's reference of it: a `Payment` with an empty
+ * `SigningPubKey`; its `Destination`, `DestinationTag` and `Amount` against the requirements, the tag by the class's
+ * rule; `SendMax`, then `Paths`, `DeliverMin` and the partial-payment flag, by the class's rules and in its order; the
+ * fee against `maxFeeDrops`; each signer's signature over the transaction's multisigning data with its own key, a key
+ * that is its master key or its regular key; the payer's signer list met by those signers' weights; its
+ * LastLedgerSequence past the validated ledger and within the requirements' timeout, by the class's rule; its Sequence
+ * or ticket unconsumed; and the server's simulation. These are not every form check the class makes for a payment
+ * signed with one key: its NetworkID, InvoiceID and sequencing-field checks are not made here as the class makes
+ * them, so a payment that fails one is refused with another reason (lcp's reference, the ticket or sequence read, or
+ * the simulation). Nothing is submitted unless every check passes. The payer, or the refusal.
  */
 async function multisigChecks(c: XrplConfig, node: XrplNode, payload: PaymentPayload, r: PaymentRequirements): Promise<string | Failure> {
   const ref = await pure(c.network, payload, r);
@@ -253,7 +259,12 @@ async function multisigChecks(c: XrplConfig, node: XrplNode, payload: PaymentPay
     weight += list.weights.get(who) ?? 0;
   }
   if (weight < list.quorum) return { reason: "invalid_exact_xrpl_payload_signer_not_authorized" };
-  if ((await node.validatedLedger()) >= last) return { reason: "invalid_exact_xrpl_payload_expired" };
+  // The class's rule for a payment signed with one key (`@x402/xrpl` 2.31.0, `verifyLedgerExpiry`), against the
+  // validated ledger: a LastLedgerSequence that ledger has reached has expired, and one past the ledgers the
+  // requirements' `maxTimeoutSeconds` spans, at the class's close time and tolerance, is too large.
+  const current = await node.validatedLedger();
+  if (last <= current) return { reason: "invalid_exact_xrpl_payload_expired" };
+  if (last > getMaxLastLedgerSequence(current, r)) return { reason: "invalid_exact_xrpl_payload_lastledgersequence_too_large" };
   const ticket = tx["TicketSequence"];
   if (typeof ticket === "number") {
     if (!(await node.ticket(account, ticket))) return { reason: "invalid_exact_xrpl_payload_ticket_unavailable" };

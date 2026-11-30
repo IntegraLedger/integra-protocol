@@ -470,7 +470,10 @@ Each member, one entry per network unless it says otherwise:
   tag by the class's rule (where the requirements name one, a 32-bit unsigned integer the `Payment` carries; where they
   name none, any); `SendMax` by the class's rule (none on XRP; on an issued currency, required, of the `Amount`'s
   currency and issuer and no less than it); no `Paths`, no `DeliverMin` and no partial-payment flag; the fee against
-  `maxFeeDrops`; and `LastLedgerSequence` above the validated ledger. Each signer is held to rippled's rule for its key: its
+  `maxFeeDrops`; and `LastLedgerSequence` by the class's rule (`verifyLedgerExpiry`): above the validated ledger,
+  else `invalid_exact_xrpl_payload_expired`, and at most the class's `getMaxLastLedgerSequence`, the validated ledger
+  plus the requirements' `maxTimeoutSeconds` divided by 5 and rounded up, plus 2, else
+  `invalid_exact_xrpl_payload_lastledgersequence_too_large`. Each signer is held to rippled's rule for its key: its
   regular key, or its master key where that is not disabled; a signer list's
   entry need not be a funded account, and one that is not signs with the key its address derives from. For `upto`, the
   payer opens a payment channel to `payTo` and signs one claim off the ledger; at `/settle` the resource server adds
