@@ -63,6 +63,10 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   A `0x05` signature of any other form is `tempo/tx-malformed`, and so is an `mpp/session/tempo` opening whose
   `aa_authorization_list` holds an entry signed `0x05`, which Tempo's T14 upgrade notes state "isn't valid … in
   authorization lists".
+- The Tempo split-memo charge (`mpp/charge/tempo/split-memo` and its push form) refuses, `tempo/tx-malformed`, a signed
+  transaction whose `aa_authorization_list` holds an entry that is not a list of four items ending in a signature, or
+  one signed with a keychain signature of type `0x03` or a configurable account signature (`0x05`), as the
+  `mpp/session/tempo` opening does: Tempo's node refuses each such entry.
 - `mpp/subscription/tempo`'s `proves`, and `mpp-subscription-tempo.json`'s copy of it, say that the payer's account
   signed the key authorization, with its root key or, as a configurable account (`0x05`), by its owners' approvals. The
   Tempo pairings' `payer` names a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn

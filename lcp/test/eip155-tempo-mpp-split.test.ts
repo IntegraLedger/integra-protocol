@@ -3,11 +3,14 @@
 // the first test writes the file from the oracle instead of comparing it.
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { concat, fromRlp, keccak256, toHex, toRlp, type Hex as ViemHex } from "viem";
+import { sign } from "viem/accounts";
 import { FETCHED, issuedDigest, pairingsOf, pairingsOfPlaced, placeSplit, tie } from "../src/mpp-challenge.js";
 import { tempoSplitMemo, tempoSplitMemoPush } from "../src/mpp-tempo.js";
 import type { TempoSearchReader as EvmSearchReader } from "../src/tempo.js";
 import { heldOf } from "./mpp-fixtures.js";
-import { H, splitVectors, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
+import { DEV_KEY, H, splitVectors, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
+import T14 from "./fixtures/tempo-t14-configurable.json" with { type: "json" };
 
 const FILE = new URL("../vectors/mpp-charge-tempo-split-memo.json", import.meta.url);
 const V = JSON.parse(readFileSync(FILE, "utf8"));
@@ -71,6 +74,72 @@ describe("mpp-charge-tempo-split-memo.json", () => {
       });
     });
   }
+
+  // Tempo's node validates each `aa_authorization_list` entry's signature as it validates the sender's: it refuses a
+  // keychain signature of type 0x03 there once T1C is active (crates/revm/src/handler.rs), and Tempo's T14 upgrade notes
+  // state that the configurable account signature, 0x05 ‖ rlp([account, config, approvals]), "isn't valid as a fee payer
+  // signature, in subblock transactions, or in authorization lists". The stock client's transaction is re-signed by its
+  // own key with one entry in its list, on both pull envelopes and on the push form's fetched bytes: a 65-byte secp256k1
+  // signature (read), a 0x03 keychain signature, and the 0x05 sender signature a T14 node included
+  // (tempo-t14-configurable.json, k1/transaction), byte for byte.
+  it("bound and reference refuse a transaction whose authorization list carries a 0x03 or a 0x05 signature", async () => {
+    const k1 = (T14.entries as { id: string; hex: string }[]).find((e) => e.id === "k1/transaction")!;
+    const five = (fromRlp(`0x${k1.hex.slice(4)}`) as unknown[]).at(-1) as ViemHex;
+    expect(five.slice(0, 4), "the node's 0x05 signature").toBe("0x05");
+    const sig65 = async (hash: ViemHex) => {
+      const s = await sign({ hash, privateKey: DEV_KEY });
+      return concat([s.r, s.s, toHex(Number(s.v), { size: 1 })]);
+    };
+    const tuple = [toHex(42431), `0x${"00".repeat(20)}`, "0x"] as const;
+    const entrySignature = await sig65(keccak256(concat(["0x05", toRlp(tuple as never)])));
+    const keychainV1 = concat(["0x03", `0x${"00".repeat(19)}01`, entrySignature]);
+    /** `wire` with `list` as its authorization list, re-signed by the stock client's key over what the sender signs. */
+    const resigned = async (wire: ViemHex, list: readonly unknown[]) => {
+      const type = wire.slice(0, 4) as ViemHex;
+      const items = fromRlp(`0x${wire.slice(4)}`) as unknown[];
+      expect(items).toHaveLength(14);
+      const fields = [...items.slice(0, 12), list];
+      const signing = type === "0x78" ? [...fields.slice(0, 10), "0x", "0x00", list] : fields;
+      const signature = await sig65(keccak256(concat(["0x76", toRlp(signing as never)])));
+      return concat([type, toRlp([...fields, signature] as never)]);
+    };
+    const forms: [string, typeof tempoSplitMemo | typeof tempoSplitMemoPush, (list: readonly unknown[]) => Promise<ReturnType<typeof heldOf>>, WireChallenge][] = [];
+    for (const name of ["pullSponsored", "pullPayerPays"] as const) {
+      const f = { ...V[name], credential: credentialOf(V[name]) } as Form;
+      const carrying = async (list: readonly unknown[]) => {
+        const payload = { ...f.credential.payload, signature: await resigned(f.credential.payload["signature"] as ViemHex, list) };
+        return heldOf({ presented: { ...structuredClone(f.credential), payload } });
+      };
+      forms.push([name, tempoSplitMemo, carrying, f.placed]);
+    }
+    // The push form reads the same signed bytes from the transaction the credential names, as fetchPresented wrote them.
+    const p = { ...V.push, credential: credentialOf(V.push) } as Form;
+    const pushed = async (list: readonly unknown[]) => {
+      const raw = await resigned(p.fetched!.raw as ViemHex, list);
+      const transaction = keccak256(raw);
+      const presented = { ...structuredClone(p.credential), payload: { ...p.credential.payload, hash: transaction } };
+      return heldOf({ presented, fetched: { ...p.fetched!, transaction, raw } });
+    };
+    forms.push(["push", tempoSplitMemoPush, pushed, p.placed]);
+    const txMalformed = { refused: true, code: "tempo/tx-malformed" };
+    const answers: unknown[] = [];
+    const expected: unknown[] = [];
+    for (const [name, codec, carrying, placed] of forms) {
+      const control = await carrying([[...tuple, entrySignature]]);
+      expect([name, await codec.bound(control)]).toEqual([name, H]);
+      // The re-signed control names the stock client's own account, so a refusal below is the entry's, not the signature's.
+      expect([name, await codec.reference(control, placed as never)]).toEqual([name, expect.objectContaining({ payer: "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" })]);
+      for (const [form, sig] of [
+        ["the node's 0x05 signature", five],
+        ["a keychain signature of type 0x03", keychainV1],
+      ] as const) {
+        const c = await carrying([[...tuple, sig]]);
+        answers.push([name, form, "bound", await codec.bound(c)], [name, form, "reference", await codec.reference(c, placed as never)]);
+        expected.push([name, form, "bound", txMalformed], [name, form, "reference", txMalformed]);
+      }
+    }
+    expect(answers).toEqual(expected);
+  });
 
   it("the sponsored pull is the 0x78 envelope and the payer-paid pull the 0x76 one, as the stock signer sends them", () => {
     expect(V.pullSponsored.viem.type).toBe("0x78");
