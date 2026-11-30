@@ -29,6 +29,13 @@ configuration, the answers or the storage.
   `recentSlot` for batch settlement. On the XRP Ledger, an `assetTransferMethod` `ticketSequence` that a payment by
   ticket declares where the requirements name no method. lcp's `reference` decides it.
 
+### Documentation
+
+- The README's module table lists the networks each stock class takes: `hedera:mainnet` and `hedera:testnet` (not
+  `hedera:previewnet` or `hedera:devnet`, which `@x402/hedera`'s class refuses `network_mismatch`), Algorand's mainnet
+  and testnet genesis labels (`@x402/avm`'s class refuses any other, "Unsupported Algorand network"), and `aptos:1`
+  and `aptos:2` (`@x402/aptos`'s class refuses another chain id).
+
 ## [0.5.1] - 2026-11-20
 
 ### Changed
