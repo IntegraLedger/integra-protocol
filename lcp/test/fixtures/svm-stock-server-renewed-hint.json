@@ -1,0 +1,101 @@
+{
+ "note": "Recorded on a local solana-test-validator (Agave 4.4.1). issued: the requirement the stock @x402/svm 2.31.0 server (given rpcUrl) built for the 402. paid: lcp-built payment for it. atVerify: the requirement the stock @x402/core 2.31.0 resource server rebuilt on the paid request and matched to the payment (findMatchingRequirements), the object it hands its facilitator. The stock class verified the exact payment valid against atVerify, and its transaction landed (payee +1000).",
+ "exact": {
+  "issued": {
+   "scheme": "exact",
+   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+   "asset": "DsMhb1xVaJj43gLthrWs5Fdv77yiSJYKNqHRaYc8AvkH",
+   "amount": "1000",
+   "payTo": "93WcjDNcot3ZZtLskQ9L1rmbfBXs6FZcpeAnMUxweY9J",
+   "maxTimeoutSeconds": 60,
+   "extra": {
+    "feePayer": "6z2hwJzeMtng56EYYqa1ryPcmZPrvguJEZL329Ay7pWq",
+    "transactionVersions": [
+     0,
+     1
+    ],
+    "recentBlockhash": "CEsjcuWySsujjiqP9AqQ8vixEgE328k4DNTBqqvmrcrx",
+    "lastValidBlockHeight": "300",
+    "memo": "lcp:sha256:0x8c460ab0e2cc783cfd3225b2c01e004ec72df5723417656902569ad82f976bb7"
+   }
+  },
+  "paid": {
+   "x402Version": 2,
+   "resource": {
+    "url": "https://seller.example/r",
+    "description": "r",
+    "mimeType": "text/plain"
+   },
+   "accepted": {
+    "scheme": "exact",
+    "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+    "asset": "DsMhb1xVaJj43gLthrWs5Fdv77yiSJYKNqHRaYc8AvkH",
+    "amount": "1000",
+    "payTo": "93WcjDNcot3ZZtLskQ9L1rmbfBXs6FZcpeAnMUxweY9J",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "feePayer": "6z2hwJzeMtng56EYYqa1ryPcmZPrvguJEZL329Ay7pWq",
+     "transactionVersions": [
+      0,
+      1
+     ],
+     "recentBlockhash": "CEsjcuWySsujjiqP9AqQ8vixEgE328k4DNTBqqvmrcrx",
+     "lastValidBlockHeight": "300",
+     "memo": "lcp:sha256:0x8c460ab0e2cc783cfd3225b2c01e004ec72df5723417656902569ad82f976bb7"
+    }
+   },
+   "payload": {
+    "transaction": "gQIBAw8AAACm/nkFnfEiVAcxt8O9fl3LAY6Bw92VHFWOq5cXniEHxQIHWOZ4MVf9Dyx8dyMa5wkVR82Eqk/HOhl/ODbuias2j+6B7dRktN+ekzsYPSAtpemJ+yyMn96W81W3jquLPaqH0jV4Q2BKCm42Znv5X/Ns4JDrI7d4I1wY+dNdL3dhD1B+BDoPgH6JLy5piFEgkGiUMLX8w5Xxw4AgwRdOS1g/Af+/MrBZ3bqs6iLj3IbZMNANQQ+KfI770UkD0LJoPUo6OgVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNBt324ddloZPZy+FGzut5rBy0he1fWzeROoz1hX7/AKkBAAAAAAAAAECcAAAAAEAABgQKAAUATQACBAMBDOgDAAAAAAAABmxjcDpzaGEyNTY6MHg4YzQ2MGFiMGUyY2M3ODNjZmQzMjI1YjJjMDFlMDA0ZWM3MmRmNTcyMzQxNzY1NjkwMjU2OWFkODJmOTc2YmI3AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPrmcBLCgdWnX6MR+hZN12T0I/CY4nvAF8Uk7KiCukmjDtHHwwJB9qZmBRv2noetz6UcrKppwuIkj+pUBMhqSQ8="
+   },
+   "extensions": {
+    "legalContext": {
+     "info": {
+      "type": "sha256",
+      "value": "0x8c460ab0e2cc783cfd3225b2c01e004ec72df5723417656902569ad82f976bb7",
+      "legalContextUrl": "https://seller.example/atr"
+     },
+     "schema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+       "type": {
+        "const": "sha256"
+       },
+       "value": {
+        "type": "string",
+        "pattern": "^0x[0-9a-f]{64}$"
+       },
+       "legalContextUrl": {
+        "type": "string",
+        "pattern": "^https://"
+       }
+      },
+      "required": [
+       "type",
+       "value",
+       "legalContextUrl"
+      ]
+     }
+    }
+   }
+  },
+  "atVerify": {
+   "scheme": "exact",
+   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+   "asset": "DsMhb1xVaJj43gLthrWs5Fdv77yiSJYKNqHRaYc8AvkH",
+   "amount": "1000",
+   "payTo": "93WcjDNcot3ZZtLskQ9L1rmbfBXs6FZcpeAnMUxweY9J",
+   "maxTimeoutSeconds": 60,
+   "extra": {
+    "memo": "lcp:sha256:0x8c460ab0e2cc783cfd3225b2c01e004ec72df5723417656902569ad82f976bb7",
+    "feePayer": "6z2hwJzeMtng56EYYqa1ryPcmZPrvguJEZL329Ay7pWq",
+    "transactionVersions": [
+     0,
+     1
+    ],
+    "recentBlockhash": "32RCXdnCdykujsnaUYdv3F16Cd8eAqgtrF2reQVKXUVc",
+    "lastValidBlockHeight": "307"
+   }
+  }
+ }
+}

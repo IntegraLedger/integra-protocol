@@ -12,6 +12,14 @@ configuration, the answers or the storage.
   `Execute Before`, as hex, a decimal string or a non-negative safe integer, as starknet.js writes them, so such a
   payment goes on to the module's own checks. A `Selector` is hex only. The rule is lcp's.
 
+### Fixed
+
+- `solana` exact and `xrpl` exact: a payment whose `accepted` differs from the requirements only where the scheme
+  lets it is verified and settled. On Solana that is the members the stock server of the scheme declares as its
+  dynamic fields, which a stock resource server rebuilds for the paid request: `recentBlockhash` and
+  `lastValidBlockHeight` for exact. On the XRP Ledger, an `assetTransferMethod` `ticketSequence` that a payment by
+  ticket declares where the requirements name no method. lcp's `reference` decides it.
+
 ## [0.5.1] - 2026-11-20
 
 ### Changed

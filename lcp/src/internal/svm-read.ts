@@ -1050,19 +1050,35 @@ export function sameOption(accepted: unknown, option: unknown): boolean {
 }
 
 /**
+ * An option or `accepted` with the `extra` members named in `mayDiffer` taken out, each where present; a value that is
+ * not an object, or whose `extra` is not one, comes back as it is.
+ */
+function withoutDynamic(o: unknown, mayDiffer: readonly string[]): unknown {
+  if (mayDiffer.length === 0 || !isObject(o) || !isObject(o.extra)) return o;
+  const extra: Record<string, unknown> = { ...o.extra };
+  for (const k of mayDiffer) delete extra[k];
+  return { ...o, extra };
+}
+
+/**
  * An x402 Solana payment's reference: the transaction's keys (`svmReference`), H, and the payee of `option`, the option
  * the payment answers (`x402Payee`). A presented payment whose `accepted` is not `option`, member for member, is
- * `x402/accepted-not-option`: the payment answers another option, so `option`'s payee is not its payee.
+ * `x402/accepted-not-option`: the payment answers another option, so `option`'s payee is not its payee. The `extra`
+ * members named in `mayDiffer`, the scheme's fixed list of values a server writes afresh for each request, are left out
+ * of that comparison on both sides, present or absent; every other member must be equal.
  */
 export async function x402SvmReference(
   accepted: PaymentRequirements,
   tx: SvmTx,
   h: AtrHash,
   option: PaymentRequirements,
+  mayDiffer: readonly string[] = [],
 ): Promise<SvmRef | Refusal> {
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
-  if (!sameOption(accepted, option)) return refusal("x402/accepted-not-option");
+  if (!sameOption(withoutDynamic(accepted, mayDiffer), withoutDynamic(option, mayDiffer))) {
+    return refusal("x402/accepted-not-option");
+  }
   const ref = await svmReference(accepted.network as SolanaNetwork, tx);
   return isRefusal(ref) ? ref : { ...ref, h, payee };
 }

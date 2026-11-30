@@ -294,15 +294,24 @@ function same(a: Uint8Array, b: Uint8Array): boolean {
 }
 
 /**
+ * The `extra` members of an `exact` Solana option that may differ between the presented `accepted` and the option: the
+ * two the stock server writes afresh for each request when it is given a node (`@x402/svm` 2.31.0's exact server
+ * declares `dynamicExtraFields` `["recentBlockhash", "lastValidBlockHeight"]`), and that the scheme calls hints which do
+ * not bind the transaction. Every other member, in `extra` or outside it, is compared.
+ */
+const MAY_DIFFER: readonly string[] = Object.freeze(["recentBlockhash", "lastValidBlockHeight"]);
+
+/**
  * The read keys for finding this payment later: digest, fee payer, blockhash, and the transaction id once signed; and
- * the payee of `option`, the option the payment answers (`x402Payee`).
+ * the payee of `option`, the option the payment answers (`x402Payee`). The presented `accepted` must be `option`,
+ * except for `extra.recentBlockhash` and `extra.lastValidBlockHeight`, else `x402/accepted-not-option`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<SvmRef | Refusal> {
   const p = presentedTx(presented);
   if (isRefusal(p)) return p;
   const h = boundOf(p.accepted, p.tx);
   if (typeof h !== "string") return h;
-  return x402SvmReference(p.accepted, p.tx, h, option);
+  return x402SvmReference(p.accepted, p.tx, h, option, MAY_DIFFER);
 }
 
 const pattern: LcpPattern = Object.freeze({

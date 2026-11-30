@@ -9,7 +9,7 @@
 
 **The reference.**
 
-7. `reference` gives the network, the presented transaction's hash, H, the option's payee (the `payTo` of the option it is given, the key of the two party tests and no search key), and the payer's instrument as signed: its `Account`, its `Sequence` or ticket, its `LastLedgerSequence`, and its signed body, every field but `TxnSignature`, `SigningPubKey` and `Signers` in the codec's canonical encoding. It refuses a payment whose `accepted` is not that option, compared by RFC 8785 form without `extra.invoiceId` (`x402/accepted-not-option`).
+7. `reference` gives the network, the presented transaction's hash, H, the option's payee (the `payTo` of the option it is given, the key of the two party tests and no search key), and the payer's instrument as signed: its `Account`, its `Sequence` or ticket, its `LastLedgerSequence`, and its signed body, every field but `TxnSignature`, `SigningPubKey` and `Signers` in the codec's canonical encoding. It refuses a payment whose `accepted` is not that option, compared by RFC 8785 form without `extra.invoiceId` (`x402/accepted-not-option`). One member may be present in `accepted` alone: `extra.assetTransferMethod` `"ticketSequence"`, where the option names no method, which the scheme lets a payment sequenced by a ticket declare (`scheme_exact_xrpl.md`, "when the requirement omits it, `accepted.extra.assetTransferMethod` MAY declare the selected method"). Every other member is compared.
 
 **The agreement.**
 

@@ -1,0 +1,70 @@
+{
+ "note": "Recorded on a stand-alone rippled. requirement: the option as the seller issued it, naming no assetTransferMethod. paid: lcp-built payment sequenced by a ticket (Sequence 0, TicketSequence), whose accepted.extra declares assetTransferMethod ticketSequence. The stock @x402/xrpl 2.31.0 class verified it valid against requirement, and the ledger executed it (tesSUCCESS, payee +1,000,000 drops).",
+ "requirement": {
+  "scheme": "exact",
+  "network": "xrpl:0",
+  "asset": "XRP",
+  "amount": "1000000",
+  "payTo": "rskniV5Xvo7P7kihb6uYC4qQvwbedjB9Kx",
+  "maxTimeoutSeconds": 60,
+  "extra": {
+   "areFeesSponsored": false,
+   "invoiceId": "lcp:sha256:0x1275dc2b6835642394dc4f232f453edebc33a7123e196549fe74beddf6b0515d"
+  }
+ },
+ "paid": {
+  "x402Version": 2,
+  "resource": {
+   "url": "https://api.seller.example/x",
+   "description": "",
+   "mimeType": "application/json"
+  },
+  "accepted": {
+   "scheme": "exact",
+   "network": "xrpl:0",
+   "asset": "XRP",
+   "amount": "1000000",
+   "payTo": "rskniV5Xvo7P7kihb6uYC4qQvwbedjB9Kx",
+   "maxTimeoutSeconds": 60,
+   "extra": {
+    "areFeesSponsored": false,
+    "assetTransferMethod": "ticketSequence",
+    "invoiceId": "lcp:sha256:0x1275dc2b6835642394dc4f232f453edebc33a7123e196549fe74beddf6b0515d"
+   }
+  },
+  "payload": {
+   "signedTxBlob": "12000022000000002400000000201B000000A320290000009950119999BE6BCA38016EB527C1AAED17C11E9D077556E020CA25D1F963657C3ED2B46140000000000F424068400000000000000C7321ED0BF29866CE90DD754BF90BC8B9702DB9AFCBC6C839D13587C30775D094CDD2B5744054B9A148D54C2CD916D62BE68A3AFBCB009933B846247E116C3AB1E7047C4F4343119EDCD8F77E9358BD0711E953AE2969CF0DDEE6F2CC5A4E8BBE74E9B8C60181146D5D90D5200437EDA1D2FA7FE392C6DCD763932783141E16307687D81D0DAEE52E449B908BBEE7D0BE46"
+  },
+  "extensions": {
+   "legalContext": {
+    "info": {
+     "type": "sha256",
+     "value": "0x1275dc2b6835642394dc4f232f453edebc33a7123e196549fe74beddf6b0515d",
+     "legalContextUrl": "https://atr.seller.example/l"
+    },
+    "schema": {
+     "$schema": "https://json-schema.org/draft/2020-12/schema",
+     "type": "object",
+     "properties": {
+      "type": {
+       "const": "sha256"
+      },
+      "value": {
+       "type": "string",
+       "pattern": "^0x[0-9a-f]{64}$"
+      },
+      "legalContextUrl": {
+       "type": "string",
+       "pattern": "^https://"
+      }
+     },
+     "required": [
+      "type",
+      "value",
+      "legalContextUrl"
+     ]
+    }
+   }
+  }
+ }
+}

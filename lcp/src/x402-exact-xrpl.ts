@@ -268,10 +268,25 @@ async function bound(presented: unknown, _given?: { act: Act; h: AtrHash }): Pro
 }
 
 /**
+ * The presented `accepted` without `extra.assetTransferMethod` where it is `"ticketSequence"` and the issued option
+ * names no method: the one member the scheme lets a payment add to the option, to declare that it is sequenced by a
+ * ticket ("when the requirement omits it, `accepted.extra.assetTransferMethod` MAY declare the selected method").
+ * Otherwise `accepted` as it is.
+ */
+function declaredMethodOut(accepted: PaymentRequirements, issued: PaymentRequirements): PaymentRequirements {
+  if (!isObject(accepted) || !isObject(accepted.extra) || accepted.extra["assetTransferMethod"] !== "ticketSequence") {
+    return accepted;
+  }
+  if (isObject(issued) && isObject(issued.extra) && "assetTransferMethod" in issued.extra) return accepted;
+  return withoutExtra(accepted, "assetTransferMethod");
+}
+
+/**
  * The read keys of a payment: from its signed blob, the hash, H and the payer's instrument and signed body
  * (`signedOf`); and the payee of `option`, the option the payment answers (`x402Payee`). The presented `accepted` must
  * be `option`, compared as canonical JSON without `extra.invoiceId`, which the seller writes after the option is
- * issued; another is `x402/accepted-not-option`. A blob whose sequence, ticket or body does not read is
+ * issued, and without an `extra.assetTransferMethod` of `"ticketSequence"` that the payment declares where the option
+ * names no method; another is `x402/accepted-not-option`. A blob whose sequence, ticket or body does not read is
  * `xrpl/blob-malformed`.
  */
 async function reference(
@@ -286,7 +301,7 @@ async function reference(
   const issued = unplaced(option);
   const accepted = unplaced(p.accepted);
   if (isRefusal(issued) || isRefusal(accepted)) return refusal("x402/option-malformed");
-  const a = canonicalJson(accepted);
+  const a = canonicalJson(declaredMethodOut(accepted, issued));
   if (isRefusal(a) || a !== canonicalJson(issued)) return refusal("x402/accepted-not-option");
   const signed = await signedOf(p.blob.tx);
   if (signed === undefined) return refusal("xrpl/blob-malformed");
