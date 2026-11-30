@@ -759,6 +759,18 @@ Its stated costs:
   executor, and x402's specification of the method admits none by default.
 - **Solana's channel forms on mainnet.** `x402/upto/solana` and `x402/batch-settlement/solana` need the payment-channels
   program, which is not deployed on Solana mainnet; there only `exact` is registered.
+- **Solana batch settlement with server-signed vouchers.** x402's Solana batch server signs each voucher itself
+  (`extra.voucherSigner` `"server"`, naming its `operator`), and does so by default once an operator is configured.
+  `x402/batch-settlement/solana` is client-signed: the payer signs each voucher. The settler refuses a server-signed
+  option `invalid_payment_requirements` (`x402/option-not-this-pairing`) at `/verify` and `/settle` of a deposit that
+  opens a channel, and sends nothing for it. lcp's checks read only that opening: under a server-signed option, a
+  voucher, a deposit into a channel already open, and the claim, seal, settle and refund the resource server sends,
+  reach x402's class, as every later message does: the class's settle checks a claim, seal or settle before it
+  sends.
+  `/supported` names no voucher mode, and `@x402/svm` 2.31.0's server reads none at start-up: it checks the
+  facilitator's `feePayer` and `receiverAuthorizer` only, so a server with an operator starts against the settler and
+  then refuses every buyer at the first deposit. A seller with an operator sets `extra.voucherSigner` `"client"` on the
+  route, which the stock server keeps: its deposit then passes lcp's checks at the settler and reaches x402's class.
 - **Casper mainnet.** x402's Casper scheme names `casper:casper`, but no token there has yet been shown to execute
   `transfer_with_authorization`, so the `casper` module does not start on it; it serves `casper:casper-test`.
 - **lcp's x402 pairings that another party settles.** `x402/exact/eip155/gateway-batched`, Circle's batched option,

@@ -8,6 +8,7 @@ import { InMemoryPendingSettlementStore } from "@x402/core/facilitator";
 import type { Network, PaymentPayload, PaymentRequirements } from "@x402/core/types";
 import { toFacilitatorSvmSigner } from "@x402/svm";
 import { UptoSvmScheme as UptoSvmServer } from "@x402/svm/upto/server";
+import { BatchSvmScheme as BatchSvmServer, MemoryChannelStore } from "@x402/svm/batch-settlement/server";
 import { InMemoryBatchPendingSettlementStore, InMemoryPaymentChannelStorage } from "@x402/svm/batch-settlement/facilitator";
 import { exactSvm } from "@integraledger/lcp/x402-exact-solana";
 import { uptoSvm } from "@integraledger/lcp/x402-upto-solana";
@@ -343,6 +344,50 @@ describe("the channel forms through the module", () => {
     const opening: X402Payment = { payload: row.input.presented, requirements: row.input.presented.accepted };
     expect(await m.record.instrument(opening)).toMatchObject({ pairing: "x402/batch-settlement/solana", nonce: "unshown", instrument: { by: "digest", network: DEVNET } });
     expect(node!.calls).toEqual([]);
+  });
+});
+
+describe("x402/batch-settlement/solana: server-signed vouchers, which the settler does not serve", () => {
+  // x402's Solana batch server signs vouchers itself (`extra.voucherSigner` "server", naming its `operator`) by default
+  // once an operator is configured. lcp's batch pairing is client-signed: the payer signs each voucher. The requirements
+  // here are the stock server's own (`@x402/svm` 2.31.0 `enhancePaymentRequirements`) for the vector's route, under the
+  // settler's /supported kind, with an operator, and the route left to the default or opted out; the deposit is the
+  // vector's.
+  const row = BATCH.buyer.rows.find((r: { pairing: string; input?: { presented?: unknown } }) => r.pairing === "x402/batch-settlement/solana" && r.input?.presented !== undefined);
+  const opening: PaymentPayload = row.input.presented;
+  const { feePayer: _f, receiverAuthorizer, withdrawDelay, tokenProgram: _t, ...routeExtra } = opening.accepted.extra as Record<string, unknown>;
+  const route = { ...opening.accepted, extra: routeExtra };
+
+  async function stockRequirements(s: Serving, routeVoucherSigner?: "client"): Promise<PaymentRequirements> {
+    const supported = (await s.supported()) as { kinds: { scheme: string; network: string; x402Version: number; extra: Record<string, unknown> }[] };
+    const kind = supported.kinds.find((k) => k.scheme === "batch-settlement")!;
+    const server = new BatchSvmServer({
+      receiverAuthorizer: { address: receiverAuthorizer } as never,
+      store: new MemoryChannelStore(),
+      withdrawDelay: withdrawDelay as number,
+      operator: { address: EXACT.fixed.feePayer } as never,
+    });
+    const asked = routeVoucherSigner ? { ...route, extra: { ...routeExtra, voucherSigner: routeVoucherSigner } } : route;
+    return (await server.enhancePaymentRequirements(asked as never, kind as never, [])) as PaymentRequirements;
+  }
+
+  it("refuses the stock server's server-signed requirements invalid_payment_requirements, naming the pairing filter, and sends nothing", async () => {
+    const s = await serve();
+    const requirements = await stockRequirements(s);
+    expect((requirements.extra as Record<string, unknown>)["voucherSigner"]).toBe("server");
+    const p = { ...opening, accepted: requirements };
+    expect(await s.verify(body(p))).toEqual({ isValid: false, invalidReason: "invalid_payment_requirements", invalidMessage: "x402/option-not-this-pairing" });
+    expect(await s.settle(body(p))).toMatchObject({ success: false, errorReason: "invalid_payment_requirements", transaction: "" });
+    expect(sentWires()).toEqual([]);
+  });
+
+  it("twin: the same route opted out with extra.voucherSigner \"client\" passes the pairing filter and reaches the class", async () => {
+    const s = await serve();
+    const requirements = await stockRequirements(s, "client");
+    expect((requirements.extra as Record<string, unknown>)["voucherSigner"]).toBe("client");
+    const answer = (await s.verify(body({ ...opening, accepted: requirements }))) as { invalidReason?: string; invalidMessage?: string };
+    // Past lcp's filter, the class's verify decides: on this node, which holds no mint, by its own reason.
+    expect(answer.invalidReason).toMatch(/^invalid_batch_settlement_svm_/);
   });
 });
 

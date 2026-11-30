@@ -98,6 +98,11 @@ configuration, the answers or the storage.
   `hedera:previewnet` or `hedera:devnet`, which `@x402/hedera`'s class refuses `network_mismatch`), Algorand's mainnet
   and testnet genesis labels (`@x402/avm`'s class refuses any other, "Unsupported Algorand network"), and `aptos:1`
   and `aptos:2` (`@x402/aptos`'s class refuses another chain id).
+- The README and the settler guide state that `solana`'s `x402/batch-settlement/solana` is client-signed only: an
+  option of x402's Solana batch server with server-signed vouchers, its default once an operator is configured, is
+  refused `invalid_payment_requirements` (`x402/option-not-this-pairing`), and that server's start-up check does not
+  read the voucher mode, so the refusal comes at the first deposit. The route's `extra.voucherSigner` `"client"` opts
+  out.
 
 ## [0.5.1] - 2026-11-20
 
