@@ -8,6 +8,12 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 
 ## [Unreleased]
 
+### Added
+
+- `CloseAuthorizationTypedData` (`@integraledger/lcp/mpp`): the EIP-712 typed data of
+  `CloseAuthorization(bytes32 channelId,uint96 cumulativeAmount)` under the `TIP20 Channel Reserve` voucher domain, one
+  of the `eip712` requests a `WithinSigningRequest` may hold.
+
 ### Changed
 
 - The Solana channel openings' read (`svmChannelStatus` and `svmOpeningStatus` of `@integraledger/lcp/svm`, the
@@ -21,11 +27,38 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   `other`. The deposit is not divided: what moved is the deposit the `open` names, one entry into the channel, its
   beneficiary the option's payee where the `open` pays it, else the distribution's first recipient above zero basis
   points, or the `open`'s payee where the distribution lists none above zero. The three profiles state the rule.
+- `mpp/session/tempo` builds what the stock mppx 0.17.6 and 0.21.1 client and server take. Where draft-tempo-session-00
+  differs, lcp follows the stock library: the draft's opening voucher is "the initial zero-amount voucher", its close
+  payload carries one signature, and it defines no `source`. The profile `mpp/session/evm-tempo` rule 2 states these
+  forms.
+  - `build`'s opening signs its voucher at the challenge's `amount`, the request the opening pays, as mppx's client
+    does (`createOpenPayload`'s `initialAmount`); the stock server refuses an opening voucher below it ("voucher amount
+    is less than request amount"). A request whose `amount` is not a decimal is `mpp/request-malformed`, and a
+    `deposit` below the `amount` is `mpp/input-malformed`, as mppx's client and server refuse it: this is the one deal
+    value `build` compares.
+  - `build`'s `funding.validBefore` is the challenge's `expires`, or the choice's `now` plus 240 seconds where that is
+    earlier: Tempo's node refuses an expiring-nonce transaction whose `validBefore` is more than 300 seconds past the
+    block's timestamp, and the choice is made before the funding is approved and signed, so the window is counted from
+    it with a 60-second margin. A `now` that is not a non-negative safe integer is `mpp/input-malformed`.
+  - `buildWithin`'s voucher and close carry `source`, the payer's DID, the opening transaction's sender, as mppx's
+    client writes it on every session credential; the stock server refuses them without it ("credential source does
+    not match channel").
+  - `buildWithin`'s close on the v2 reserve has two requests, the final voucher and then
+    `CloseAuthorization(bytes32 channelId,uint96 cumulativeAmount)` under the voucher's domain
+    (`CloseAuthorizationTypedData`), and `complete` takes the two signatures in that order and writes the second as the
+    payload's `closeSignature`, which mppx's credential schema requires and its `verifyCloseAuthorization` holds to the
+    payer or the authorized signer; given one signature it answers `mpp/credential-malformed`. A v2 voucher, and a v1
+    close, are one request.
+  - A v1 session is built as a v2 one is, by analogy, its close excepted: no stock v1 server exists to confirm it
+    (mppx 0.17.6's and 0.21.1's servers issue only `sessionProtocol` `v2`).
 - Profiles `mpp/session/hedera-solana-xrpl` rule 2, `x402/upto/solana` and `x402/batch-settlement/solana` rule 5 state
   the act: an opening whose one top-level payment-channels instruction is its one `open`. A Solana channel opening that
   holds a `request_close` beside its `open` is no opening of the pairing: `mpp/session/solana/stock` reads it `failed`,
   `instrument-consumed`. The program executes such a transaction; whether the payee can still collect from it turns
   on the `gracePeriod` the `open` sets, which the read does not judge.
+- `mpp-session-tempo.json`: buyer B6's opening carries the voucher at the request's amount, 100, and its signature;
+  `TS4.expectVoucherOpen` and `TS5.expectVoucherOpen` are the opening vouchers' digests. `buyer.json`: BW1's control
+  voucher is 200, the opening's voucher, 100, plus the request's amount, 100, the voucher mppx's server takes next.
 
 ### Fixed
 

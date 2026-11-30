@@ -330,6 +330,17 @@ describe("buyer.json BW1 and BW2: the within challenge's opaque, a map whose eve
     const voucher = { action: "voucher", channelId: hold.channel };
     expect(row("BW1").control.expect).toMatchObject({ signCalls: 1, signedPayload: voucher });
   });
+
+  // The stock server (mppx 0.17.6) takes a voucher in a channel only above the highest it has accepted, the opening's,
+  // and charges the request from what it adds; its client signs the next voucher at the opening's amount plus the
+  // request's. So the control's voucher is B6's opening voucher plus the within request's amount.
+  it("the control's voucher is the opening's voucher plus the within request's amount", () => {
+    const request = JSON.parse(Buffer.from(control.doc[0]!.request, "base64url").toString("utf8")) as { amount: string };
+    const opened = BigInt(opening.payload.cumulativeAmount as string);
+    expect(opened).toBe(BigInt(JSON.parse(T.fixed.requestV2).amount));
+    const next = (opened + BigInt(request.amount)).toString();
+    expect(row("BW1").control.expect.signedPayload.cumulativeAmount).toBe(next);
+  });
 });
 
 // The rows that call a gate function other than transact, and the agreement step's answers the gate cannot read. Each

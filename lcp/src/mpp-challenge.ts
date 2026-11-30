@@ -201,7 +201,8 @@ export type MppPairingId =
 /**
  * The buyer's inputs to `build`. `build` holds the chosen challenge as `bound` holds an echoed one (`chosenHeld`),
  * from a snapshot of its own members that the credential carries, checks the other inputs' form and that the
- * challenge's id carries H; it compares no deal value.
+ * challenge's id carries H. It compares no deal value, except on `mpp/session/tempo`, whose `build` refuses a session
+ * `deposit` below the request's `amount` (`SessionChoice`).
  */
 export interface MppChoice {
   challenge: MppChallenge & { id: string };

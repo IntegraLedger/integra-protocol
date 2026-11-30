@@ -38,6 +38,31 @@ The reference fields every logs-searching read takes.
 
 ***
 
+### CloseAuthorizationTypedData
+
+The second typed data a Tempo v2 close signs: `CloseAuthorization(bytes32 channelId,uint96 cumulativeAmount)` under
+the voucher's domain, "TIP20 Channel Reserve". Its members are the voucher's and its primary type is another, so a
+voucher's signature is not a close authorization. The payer or the channel's authorized signer signs it, and the
+close carries the signature as `closeSignature` beside the final voucher's `signature`.
+
+#### Properties
+
+| Property | Type |
+| ------ | ------ |
+| <a id="property-domain"></a> `domain` | `object` |
+| `domain.chainId` | `number` |
+| `domain.name` | `"TIP20 Channel Reserve"` |
+| `domain.verifyingContract` | `` `0x${string}` `` |
+| `domain.version` | `"1"` |
+| <a id="property-message"></a> `message` | `object` |
+| `message.channelId` | `` `0x${string}` `` |
+| `message.cumulativeAmount` | `bigint` |
+| <a id="property-primarytype"></a> `primaryType` | `"CloseAuthorization"` |
+| <a id="property-types"></a> `types` | `object` |
+| `types.CloseAuthorization` | \[\{ `name`: `"channelId"`; `type`: `"bytes32"`; \}, \{ `name`: `"cumulativeAmount"`; `type`: `"uint96"`; \}\] |
+
+***
+
 ### EvmLogEntry
 
 A log as `eth_getLogs` gives it: the log, the transaction that emitted it, its block and its index in that block.
@@ -546,7 +571,8 @@ A challenge's auth-params after quoted-string unescaping. `request` and `opaque`
 
 The buyer's inputs to `build`. `build` holds the chosen challenge as `bound` holds an echoed one (`chosenHeld`),
 from a snapshot of its own members that the credential carries, checks the other inputs' form and that the
-challenge's id carries H; it compares no deal value.
+challenge's id carries H. It compares no deal value, except on `mpp/session/tempo`, whose `build` refuses a session
+`deposit` below the request's `amount` (`SessionChoice`).
 
 #### Extended by
 
@@ -754,8 +780,9 @@ A transaction a read met, as the pairing's read classified it against the refere
 
 ### SessionChoice
 
-The buyer's inputs to `build`. `build` checks their form and that the chosen challenge's id carries H; it compares no
-deal value.
+The buyer's inputs to `build`. `build` checks their form and that the chosen challenge's id carries H. The one deal
+value it compares is on `mpp/session/tempo`, whose opening signs its voucher at the request's `amount`: a `deposit`
+below that amount is `mpp/input-malformed`, as mppx's client and server refuse it.
 
 #### Extends
 
@@ -858,10 +885,11 @@ cumulative amount to sign; and the action.
 
 ### SessionWithinUnsigned
 
-One signing request; `complete` takes its one signature and returns the in-channel credential, measured as `bound`
-measures every credential: one over the credential size bound, 64 KiB, its challenge included, is
-`mpp/credential-malformed`, as each session pairing's `channel.kind`, `channel.ref` and `channel.boundWithin`
-refuse it.
+The signing requests, signed in order; `complete` takes one signature per request, in that order, and returns the
+in-channel credential, measured as `bound` measures every credential: one over the credential size bound, 64 KiB,
+its challenge included, is `mpp/credential-malformed`, as each session pairing's `channel.kind`, `channel.ref` and
+`channel.boundWithin` refuse it. There is one request, except for a Tempo v2 close, which has two: the final voucher,
+then the close authorization (`CloseAuthorizationTypedData`).
 
 #### Properties
 
@@ -1123,16 +1151,16 @@ The token's EIP-712 domain `name` and `version`, which x402's verification reads
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-domain"></a> `domain` | `object` |
+| <a id="property-domain-1"></a> `domain` | `object` |
 | `domain.chainId` | `number` |
 | `domain.name` | `"EVM Payment Channel"` \| `"Tempo Stream Channel"` \| `"TIP20 Channel Reserve"` |
 | `domain.verifyingContract` | `` `0x${string}` `` |
 | `domain.version` | `"1"` |
-| <a id="property-message"></a> `message` | `object` |
+| <a id="property-message-1"></a> `message` | `object` |
 | `message.channelId` | `` `0x${string}` `` |
 | `message.cumulativeAmount` | `bigint` |
-| <a id="property-primarytype"></a> `primaryType` | `"Voucher"` |
-| <a id="property-types"></a> `types` | `object` |
+| <a id="property-primarytype-1"></a> `primaryType` | `"Voucher"` |
+| <a id="property-types-1"></a> `types` | `object` |
 | `types.Voucher` | \[\{ `name`: `"channelId"`; `type`: `"bytes32"`; \}, \{ `name`: `"cumulativeAmount"`; `type`: `"uint128"` \| `"uint96"`; \}\] |
 
 ***
@@ -1595,7 +1623,7 @@ refuses one over the credential size bound, 64 KiB, with `mpp/credential-malform
 
 ### WithinSigningRequest
 
-> **WithinSigningRequest** = \{ `kind`: `"eip712"`; `typedData`: [`VoucherTypedData`](#vouchertypeddata) \| [`HederaVoucherTypedData`](hedera.md#hederavouchertypeddata); \} \| \{ `kind`: `"ed25519-raw"`; `message`: `Uint8Array`\<`ArrayBuffer`\>; `signer`: `string`; \} \| \{ `bytes`: `Uint8Array`\<`ArrayBuffer`\>; `channelId`: `string`; `drops`: `bigint`; `kind`: `"xrpl-claim"`; \}
+> **WithinSigningRequest** = \{ `kind`: `"eip712"`; `typedData`: [`VoucherTypedData`](#vouchertypeddata) \| [`HederaVoucherTypedData`](hedera.md#hederavouchertypeddata) \| [`CloseAuthorizationTypedData`](#closeauthorizationtypeddata); \} \| \{ `kind`: `"ed25519-raw"`; `message`: `Uint8Array`\<`ArrayBuffer`\>; `signer`: `string`; \} \| \{ `bytes`: `Uint8Array`\<`ArrayBuffer`\>; `channelId`: `string`; `drops`: `bigint`; `kind`: `"xrpl-claim"`; \}
 
 A request to the buyer's signer for an in-channel payment.
 
@@ -1902,7 +1930,7 @@ Stripe subscription with the payer's shared payment token and reports its activa
 > `const` **subscriptionTempo**: `Readonly`\<\{ `advertise`: (`doc`, `h`, `link`, `offer`, `position`, `act?`, `agreementUrl?`) => [`Refusal`](index.md#refusal) \| [`MppChallenge`](#mppchallenge)[]; `bound`: (`input`) => `Promise`\<[`Refusal`](index.md#refusal) \| `` `0x${string}` ``\>; `broadcaster`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`Broadcaster`](index.md#broadcaster)\>; `build`: (`choice`, `h`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`KeyAuthorizationUnsigned`](tempo.md#keyauthorizationunsigned)\>; `channel`: `Readonly`\<\{ `boundWithin`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| `` `0x${string}` ``\>; `kind`: (`presented`) => `"open"` \| `"close"` \| [`Refusal`](index.md#refusal) \| `"within"`; `ref`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| \{ `channel`: `string`; `network`: `string`; \}\>; `until`: (`presented`) => `number` \| `undefined`; \}\>; `claims`: `true`; `closeRef`: (`chosen`, `_channel`, `account?`) => [`Refusal`](index.md#refusal) \| [`SessionRef`](#sessionref); `data`: [`PairingData`](index.md#pairingdata); `id`: `"mpp/subscription/tempo"`; `keyProves`: `string`; `keySearch`: (`ref`, `receipt`, `h`) => [`Refusal`](index.md#refusal) \| [`SessionRef`](#sessionref); `pattern`: \{ `forwardIndexable`: `true`; `onChain`: `true`; `pattern`: `"native-field"`; `profile`: `string`; `zeroPartyRecoverable`: `true`; \}; `read`: (`doc`) => [`Refusal`](index.md#refusal) \| \{ `agreement?`: `string`; `h`: `` `0x${string}` ``; `link`: `string`; `offer`: \{ `challenges`: [`MppChallenge`](#mppchallenge)[]; \}; \}; `recover`: (`input`, `reader`) => `Promise`\<[`Refusal`](index.md#refusal) \| `` `0x${string}` ``\>; `reference`: (`input`, `option`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`SessionRef`](#sessionref)\>; `status`: (`ref`, `reader`, `query`) => `Promise`\<[`EvmBreadthStatus`](evm.md#evmbreadthstatus)\>; `tie`: (`options`) => \[`"mpp"`, \{ `challenges`: [`MppChallenge`](#mppchallenge)[]; \}\]; `unplaced`: (`option`) => [`Refusal`](index.md#refusal) \| [`Json`](index.md#json); \}\>
 
 `mpp/subscription/tempo`. The payee broadcasts (`broadcaster` answers `"payee"` for a credential of `type`
-`keyAuthorization`, the one `channel.kind` takes): the payer's root key signs a key authorization, and the seller's
+`keyAuthorization`, the one `channel.kind` takes): the payer's account signs a key authorization, and the seller's
 server sends the activation transaction that registers its access key, and each later transfer under that key;
 `status` reads the activation, and `keySearch` the transfers. A credential of any other type gets
 `mpp/not-an-opening`, as `bound` refuses it.
