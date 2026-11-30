@@ -28,6 +28,9 @@ configuration, the answers or the storage.
   `recentBlockhash` and `lastValidBlockHeight` for exact, those two and `recentSlot` for `upto`, `recentBlockhash` and
   `recentSlot` for batch settlement. On the XRP Ledger, an `assetTransferMethod` `ticketSequence` that a payment by
   ticket declares where the requirements name no method. lcp's `reference` decides it.
+- The `solana` module's reader sends lcp's `minContextSlot` to the node as a JSON number, so a read whose search lcp
+  bounds by a slot (an opening read with its search, a transfer read) reaches the node. A `minContextSlot` outside the
+  slots the reader reads (0 to 2^53 - 1) is refused as a malformed call, sending nothing.
 - `casper`: the read of a used nonce asks the token's `used_nonces` for the item key CEP-3009 tokens write, the hex of
   blake2b-256 over the tagged `from` and the nonce as `Bytes`, as Casper testnet's csprUSD (`@x402/casper`'s testnet
   token) holds it. A lost or retried `/settle` of a payment that landed is answered `invalid_transaction_state` naming
