@@ -568,8 +568,9 @@ or a sequence that is not a UInt32, is `mpp/input-malformed`.
 The read of a channel at coverage `none`, as the profile `read-status` answers it: the `PayChannel` at the validated
 ledger (`ledger_entry`); then the `account_tx` of the channel's `Account`, or, where the validated ledger does not
 show the channel, of the payer the presented payment names, from the ledger the create must come after, or the
-search position the query gives, to the latest validated ledger (`XrplServer.validated`), for the `PaymentChannelCreate` whose
-metadata creates the channel's entry, or, where the metadata names none, whose `Account`, `Destination` and sequence
+search position the query gives, to the latest validated ledger (`XrplServer.validated`) as `server_info` states it
+read again after the entry, or as it stated it first where that is later, which on one server reaches the ledger the
+entry was read at, for the `PaymentChannelCreate` whose metadata creates the channel's entry, or, where the metadata names none, whose `Account`, `Destination` and sequence
 or ticket give the channel's id. That create is the act where its `Account` is the payer and its `Destination` the
 payee; one another account opened, or one to another account, took the channel and answers `failed`,
 `instrument-consumed`; one at or before the query's `after`, `failed`, `before-position`. A channel the validated

@@ -145,6 +145,13 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   opening, later vouchers and the Tempo close authorization) writes its domain's `verifyingContract`, the challenge's
   `escrowContract`, the same way: a challenge naming it in capitals, or in a spelling that is not its EIP-55 checksum,
   gives typed data a viem wallet signs, over the same 20 bytes.
+- `xrplChannelStatus` (`x402/upto/xrpl`, `mpp/session/xrpl/stock`) reads the reader's `server()` again after the
+  channel's `ledger_entry`, holds the history to that answer and searches for the `PaymentChannelCreate` to its
+  validated ledger, or the first answer's where that is later. On one server, whose validated ledger does not go back,
+  the search so reaches the ledger the entry was read at, so a channel whose create validated between the read's first
+  `server_info` and its `ledger_entry` is found, not answered a final `failed`, `before-position`. Behind a balancer
+  whose second answer comes from a node behind the one that read the entry, the race stays, since `XrplChannelEntry`
+  names no ledger. Each channel read makes two `server()` calls.
 
 ## [0.6.3] - 2026-11-20
 
