@@ -436,7 +436,18 @@ Each member, one entry per network unless it says otherwise:
   entry need not be a funded account, and one that is not signs with the key its address derives from. For `upto`, the
   payer opens a payment channel to `payTo` and signs one claim off the ledger; at `/settle` the resource server adds
   `settlementTransaction`, a `PaymentChannelClaim` its `payTo` key signed for the actual charge with `tfClose`, which
-  the module checks and submits unchanged; `/verify` refuses a payload that already carries one, as the scheme requires.
+  the module checks and submits unchanged; `/verify` refuses a payload that already carries one, and `/settle` refuses
+  one that carries none with `invalid_upto_xrpl_missing_settlement_transaction` at any charge, as the scheme requires. A
+  claim in a validated ledger with `tesSUCCESS` is a success only where its metadata shows the channel's `Balance` at or
+  above the charge: a claim on a channel that expired by the ledger it lands in closes it delivering nothing and still
+  answers `tesSUCCESS`. Metadata that shows no node of the channel does not show what the claim did, and is unreadable,
+  never a failure: `/settle` answers `settlement_pending` naming the claim, and a repeat reads it again. Against such
+  metadata a bare close is judged by the presented `amount`. `/settle`
+  answers a claim short of the charge `transaction_failed`; a repeat of the payment, after that answer or after a lost
+  one, is answered `invalid_transaction_state` naming the claim, and the row is final. A repeat after a lost answer is
+  judged by the charge of the claim the record holds, the `Balance` it carries, whoever presents the payment next; one
+  that presents another claim is answered `invalid_transaction_state` naming the record's, and the row is left as it
+  was.
 
 The `cardano`, `concordium` and `ton` modules take an lcp reader in `reader` rather than a node's URL, and lcp ships the
 interface but no implementation: `CardanoReader` of `@integraledger/lcp/cardano`, `CcdReader` of
