@@ -163,8 +163,13 @@ describe("x402/upto/xrpl: the read of the channel's create", () => {
         ...(c.metadata === false ? {} : { createdChannels: [row.channel] }),
       }));
       const reader = xrplReader({
-        ...(row.complete === undefined ? {} : { server: async () => ({ validated: 1000, latest: 1001, completeLedgers: row.complete! }) }),
-        accountTx: async (a, range) => ({ transactions: a === row.opener ? creates : [], min: range.min, max: range.max }),
+        ...(row.complete === undefined ? {} : { server: async () => ({ validated: 1000, completeLedgers: row.complete! }) }),
+        // As rippled serves account_tx: only the transactions in the ledgers asked.
+        accountTx: async (a, range) => ({
+          transactions: a === row.opener ? creates.filter((c) => c.ledgerIndex >= range.min && c.ledgerIndex <= range.max) : [],
+          min: range.min,
+          max: range.max,
+        }),
         channel: async (id) => (row.entry !== null && id === row.channel ? (row.entry as never) : { notFound: true, ledgerIndex: 1000 }),
       });
       const answer = await uptoXrpl.status({ ...ref, fromLedger: 950 }, reader, { act: "payment", finality: "validated", after: 950 });

@@ -223,9 +223,8 @@ What `server_info` states: the ledgers the server holds and serves, and the netw
 | Property | Modifier | Type | Description |
 | ------ | ------ | ------ | ------ |
 | <a id="property-completeledgers"></a> `completeLedgers` | `readonly` | `string` | `complete_ledgers`, as the server writes it: `"empty"`, or ranges `a-b` and single indexes joined by commas. |
-| <a id="property-latest"></a> `latest` | `readonly` | `number` | The index of the latest ledger the server serves at the read, validated or not, to which a search reads. |
 | <a id="property-networkid"></a> `networkId?` | `readonly` | `number` | `network_id`, where the server states one. |
-| <a id="property-validated-1"></a> `validated` | `readonly` | `number` | `validated_ledger.seq`: the index of the latest validated ledger. |
+| <a id="property-validated-1"></a> `validated` | `readonly` | `number` | `validated_ledger.seq`: the index of the latest validated ledger. Every search of `account_tx` reads to it, since `account_tx` serves validated ledgers only. |
 
 ***
 
@@ -369,8 +368,9 @@ CAIP-2: `xrpl:` and the chain's NetworkID, 0 to 4294967295.
 > **XrplReached** = [`XrplMark`](#xrplmark) \| `"current"`
 
 What a read reached for a transaction it names: `validated`, the mark, or `current`, a ledger the server serves above
-the latest validated one, up to the latest ledger the search for H reads on to. `current` is no mark a query names:
-an act or a lapse read there is `pending`, `below-mark`.
+the latest validated one: the current ledger an `account_info` or `ledger_entry` call names, or a ledger not yet
+validated that a `tx` answer names; a transaction any answer gives with `validated` false is read there too. `current`
+is no mark a query names: an act or a lapse read there is `pending`, `below-mark`.
 
 ***
 
@@ -565,7 +565,7 @@ or a sequence that is not a UInt32, is `mpp/input-malformed`.
 The read of a channel at coverage `none`, as the profile `read-status` answers it: the `PayChannel` at the validated
 ledger (`ledger_entry`); then the `account_tx` of the channel's `Account`, or, where the validated ledger does not
 show the channel, of the payer the presented payment names, from the ledger the create must come after, or the
-search position the query gives, to the latest ledger the server serves, for the `PaymentChannelCreate` whose
+search position the query gives, to the latest validated ledger (`XrplServer.validated`), for the `PaymentChannelCreate` whose
 metadata creates the channel's entry, or, where the metadata names none, whose `Account`, `Destination` and sequence
 or ticket give the channel's id. That create is the act where its `Account` is the payer and its `Destination` the
 payee; one another account opened, or one to another account, took the channel and answers `failed`,

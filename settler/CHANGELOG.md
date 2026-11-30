@@ -39,6 +39,9 @@ configuration, the answers or the storage.
   which rippled answers to a request naming no `api_version`, as the settler's do) and `tx_blob` with `meta_blob`
   (version 2), from `tx` and from `account_tx` (rippled 3.1.3, xrpld 3.3.0), so a payment that validated after its
   first `/settle` answered `settlement_pending` is answered settled.
+- `xrpl`: the settler's node reader ends lcp's search of the payer's history at the validated ledger of the same
+  `server_info` answer, since `account_tx` reads validated ledgers only, so the search reads whole and a lapsed,
+  consumed or `tec` payment reads final `failed`.
 
 ### Documentation
 

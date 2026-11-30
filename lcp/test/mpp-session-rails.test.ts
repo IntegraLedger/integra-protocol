@@ -487,7 +487,7 @@ describe("mpp/session/xrpl", () => {
     const payer = V.XS2.account as string;
     const at = (l: string) => (l === "validated" ? V.XS7.ledger : V.XS7.ledger + 1);
     const r = xrplReader({
-      server: async () => ({ validated: V.XS7.ledger, latest: V.XS7.ledger + 1, completeLedgers: `1-${V.XS7.ledger + 1}` }),
+      server: async () => ({ validated: V.XS7.ledger, completeLedgers: `1-${V.XS7.ledger}` }),
       accountInfo: async (a, l) => (a === payer ? { sequence: V.XS7.accountSequence, ledgerIndex: at(l) } : { notFound: true, ledgerIndex: at(l) }),
     });
     expect(await sessionXrpl.status({ ...ref, fromLedger: 900 } as never, r, { act: "payment", finality: "validated" })).toStrictEqual(V.XS7.expect);
@@ -514,8 +514,13 @@ describe("mpp/session/xrpl", () => {
         createdChannels: [row.channel],
       }));
       const r = xrplReader({
-        ...(row.complete === undefined ? {} : { server: async () => ({ validated: 1000, latest: 1001, completeLedgers: row.complete! }) }),
-        accountTx: async (a, range) => ({ transactions: a === row.opener ? creates : [], min: range.min, max: range.max }),
+        ...(row.complete === undefined ? {} : { server: async () => ({ validated: 1000, completeLedgers: row.complete! }) }),
+        // As rippled serves account_tx: only the transactions in the ledgers asked.
+        accountTx: async (a, range) => ({
+          transactions: a === row.opener ? creates.filter((c) => c.ledgerIndex >= range.min && c.ledgerIndex <= range.max) : [],
+          min: range.min,
+          max: range.max,
+        }),
         channel: async (id) => (row.entry !== null && id === row.channel ? (row.entry as never) : { notFound: true, ledgerIndex: 1000 }),
       });
       const answer = await sessionXrplStock.status({ ...ref, fromLedger: 950 }, r, { act: "payment", finality: "validated", after: 950 });

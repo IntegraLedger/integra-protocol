@@ -118,7 +118,8 @@ function ledgerOf(form: Form, c: ReadCase) {
   const lower: CaseMark = f.seen.find((s) => s.mark !== "final")?.mark ?? f.value?.mark ?? "included";
   const lapsedFinal = f.value?.lapsed === true && f.value.mark === "final";
   const validated = lapsedFinal ? LLS + 10 : LLS - 5;
-  const latest = f.value?.lapsed === true ? LLS + 15 : LLS - 1;
+  // The current ledger, which `account_info` names at `current`.
+  const current = f.value?.lapsed === true ? LLS + 15 : LLS - 1;
   const names = new Map<string, string>();
   const landed: XrplLanded[] = [];
   const blobs = new Map<string, string>();
@@ -157,7 +158,7 @@ function ledgerOf(form: Form, c: ReadCase) {
     network: f.unreadable === "chain-mismatch" ? "xrpl:0" : NETWORK,
     server: async () => {
       if (f.unreadable !== undefined && f.unreadable !== "chain-mismatch") fail();
-      return { validated, latest, completeLedgers: history ? `${BASE - 100}-${latest}` : `${BASE - 100}-${BASE - 60}` };
+      return { validated, completeLedgers: history ? `${BASE - 100}-${validated}` : `${BASE - 100}-${BASE - 60}` };
     },
     tx: async () => ({ notFound: true, searchedAll: f.search.whole }),
     // Only the payer's account holds the case's transactions and its instrument: a read of any other account's
@@ -169,11 +170,11 @@ function ledgerOf(form: Form, c: ReadCase) {
     }),
     accountInfo: async (account, ledger) => {
       const v = f.value;
-      if (v === undefined || account !== PAYER) return { notFound: true, ledgerIndex: ledger === "validated" ? validated : latest };
+      if (v === undefined || account !== PAYER) return { notFound: true, ledgerIndex: ledger === "validated" ? validated : current };
       if (ledger === "validated") return { sequence: v.consumed && v.mark === "final" ? 8 : 7, ledgerIndex: validated };
-      if (v.head !== undefined) return { sequence: v.head.consumed ? 8 : 7, ledgerIndex: latest };
-      if (v.mark !== "final" || v.consumed) return { sequence: v.consumed ? 8 : 7, ledgerIndex: latest };
-      return { notFound: true, ledgerIndex: latest };
+      if (v.head !== undefined) return { sequence: v.head.consumed ? 8 : 7, ledgerIndex: current };
+      if (v.mark !== "final" || v.consumed) return { sequence: v.consumed ? 8 : 7, ledgerIndex: current };
+      return { notFound: true, ledgerIndex: current };
     },
     ticket: async (account) => ({ present: account === PAYER, ledgerIndex: validated }),
     channel: async (id) =>

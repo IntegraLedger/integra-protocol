@@ -397,7 +397,7 @@ describe("mpp-charge-xrpl.json", () => {
       const at = (l: string) => (l === "validated" ? validated : validated + 1);
       const found = landed(V.V3.blob, { delivered: "1000000" });
       const r = xrplReader({
-        server: async () => ({ validated, latest: validated + 1, completeLedgers: `1-${validated + 1}` }),
+        server: async () => ({ validated, completeLedgers: `1-${validated}` }),
         tx: async (h) => (row.lookup && h === found.hash ? found : { notFound: true, searchedAll: true }),
         accountTx: async (a, range) => ({
           transactions: a === payer ? row.landed.map((b) => landed(b, { delivered: "1000000" })) : [],

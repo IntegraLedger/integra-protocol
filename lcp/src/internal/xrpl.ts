@@ -28,10 +28,11 @@ export type XrplLedgerName = "validated" | "current";
 
 /** What `server_info` states: the ledgers the server holds and serves, and the network it serves. */
 export interface XrplServer {
-  /** `validated_ledger.seq`: the index of the latest validated ledger. */
+  /**
+   * `validated_ledger.seq`: the index of the latest validated ledger. Every search of `account_tx` reads to it, since
+   * `account_tx` serves validated ledgers only.
+   */
   readonly validated: number;
-  /** The index of the latest ledger the server serves at the read, validated or not, to which a search reads. */
-  readonly latest: number;
   /** `complete_ledgers`, as the server writes it: `"empty"`, or ranges `a-b` and single indexes joined by commas. */
   readonly completeLedgers: string;
   /** `network_id`, where the server states one. */
@@ -145,8 +146,9 @@ export type XrplMark = "validated";
 
 /**
  * What a read reached for a transaction it names: `validated`, the mark, or `current`, a ledger the server serves above
- * the latest validated one, up to the latest ledger the search for H reads on to. `current` is no mark a query names:
- * an act or a lapse read there is `pending`, `below-mark`.
+ * the latest validated one: the current ledger an `account_info` or `ledger_entry` call names, or a ledger not yet
+ * validated that a `tx` answer names; a transaction any answer gives with `validated` false is read there too. `current`
+ * is no mark a query names: an act or a lapse read there is `pending`, `below-mark`.
  */
 export type XrplReached = XrplMark | "current";
 

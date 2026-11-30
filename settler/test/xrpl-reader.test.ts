@@ -8,7 +8,9 @@
 // expected answer is a recorded value, or its hash as xrpl.js computes it.
 import { readFileSync } from "node:fs";
 import type { AtrHash } from "@integraledger/lcp";
-import { hashes } from "xrpl";
+import { exactXrpl } from "@integraledger/lcp/x402-exact-xrpl";
+import { xrplStatus } from "@integraledger/lcp/xrpl";
+import { decode, hashes } from "xrpl";
 import { afterEach, describe, expect, it } from "vitest";
 import { xrplReader } from "../src/modules/xrpl/node.js";
 import { stub, type Stub } from "./support.js";
@@ -86,5 +88,51 @@ describe("the settler's XRPL reader takes a landed transaction in every form rip
     const hash = hashes.hashSignedTx(t["tx_blob"] as string);
     const reader = await serverAs(1, (m) => (m === "tx" ? { tx: { TransactionType: "Payment" }, meta: { TransactionResult: "tesSUCCESS" }, hash, validated: true, status: "success" } : undefined));
     await expect(reader.tx(hash, null)).rejects.toThrow(/^malformed: tx: /);
+  });
+});
+
+describe("the settler's XRPL reader names a validated ledger as the latest a search reads to", () => {
+  it("refuses a `server_info` that names no validated ledger", async () => {
+    const reader = await serverAs(2, (m) => (m === "server_info" ? { info: { complete_ledgers: "empty" }, status: "success" } : undefined));
+    await expect(reader.server()).rejects.toThrow(/^malformed: server_info: /);
+  });
+});
+
+/**
+ * What a rippled server answers beyond the recording, as its source states it. Its open ledger lies past its validated
+ * one: `ledger_current` answers the validated ledger plus one, the least it can be. `account_tx` reads validated ledgers
+ * only: asked for a range ending past the validated ledger, on API version 1 it answers the range up to the validated
+ * ledger and names that as its `ledger_index_max`, and on version 2 it refuses the request `lgrIdxMalformed` (rippled's
+ * src/xrpld/rpc/handlers/account/AccountTx.cpp, its checks of `ledger_index_max` against the validated range).
+ */
+function pastValidated(version: Version) {
+  return (method: string, p: Record<string, unknown>): Record<string, unknown> | undefined => {
+    if (method === "ledger_current") return { ledger_current_index: VALIDATED + 1, status: "success" };
+    if (method !== "account_tx" || typeof p["ledger_index_max"] !== "number" || p["ledger_index_max"] <= VALIDATED) return undefined;
+    if (version === 2) return { error: "lgrIdxMalformed", status: "error" };
+    return recorded("account_tx", { ...p, ledger_index_max: VALIDATED });
+  };
+}
+
+// lcp's own reading of the recorded history, through the settler's reader on both versions: the payment's Sequence was
+// taken by the buyer's delegated Payment, which a search to the validated ledger reads whole: final failed. A search to
+// the open ledger never reads whole, since `account_tx` never covers a ledger past the validated one.
+describe("lcp's read through the settler's reader, over the recorded Testnet history", () => {
+  const r = F.reads.find((x) => x.name === "delegated")!;
+  it.each([1, 2] as const)("on API version %i, with the open ledger past the validated one: failed, instrument-consumed, at the validated mark", async (version) => {
+    // The payment as the buyer presented it, its option's invoice the recorded H: lcp's reference names its instrument.
+    const accepted = { scheme: "exact", network: "xrpl:1", amount: String(decode(r.blob)["Amount"]), asset: "XRP", payTo: F.payee, maxTimeoutSeconds: 60, extra: { areFeesSponsored: false, invoiceId: `lcp:sha256:${r.h}` } };
+    const signed = await exactXrpl.reference({ x402Version: 2, accepted, payload: { signedTxBlob: r.blob } } as never, accepted as never);
+    if ("code" in signed) throw new Error(signed.code);
+    expect(signed.h).toBe(r.h);
+    const ref = { ...signed, fromLedger: r.fromLedger };
+    const reader = await serverAs(version, pastValidated(version));
+    expect(await xrplStatus(ref, reader, { act: "payment", finality: "validated" })).toMatchObject({
+      state: "failed",
+      reason: "instrument-consumed",
+      finality: "validated",
+      transaction: F.delegated,
+      signer: F.delegate,
+    });
   });
 });

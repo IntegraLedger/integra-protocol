@@ -2,9 +2,9 @@
  * The read of an XRPL payment, opening or channel, as the profile `read-status` answers it. A payment is found by its
  * instrument, the payer's `Account` with the signed `Sequence` or `TicketSequence`, never by a hash, which only helps
  * to look: the read takes the presented transaction by its hash, reads the instrument at the validated ledger and at
- * the current one, and searches the payer's `account_tx` from the issue ledger to the latest ledger the server serves
- * for every transaction that carries H or took the instrument. A channel at coverage `none` is found by the
- * `PaymentChannelCreate` that made its `PayChannel` entry. The public names are re-exported by `../xrpl.ts`.
+ * the current one, and searches the payer's `account_tx` from the issue ledger to the latest validated ledger
+ * (`XrplServer.validated`) for every transaction that carries H or took the instrument. A channel at coverage `none` is
+ * found by the `PaymentChannelCreate` that made its `PayChannel` entry. The public names are re-exported by `../xrpl.ts`.
  */
 import { hashEquals, type AtrHash } from "../core.js";
 import { isObject, normalHash } from "../fields.js";
@@ -79,10 +79,10 @@ function unparseable(): never {
 
 const isIndex = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
-/** `server_info`, held to its form. */
+/** `server_info`, held to the form of the members the read takes. */
 async function serverOf(reader: XrplReader): Promise<XrplServer> {
   const s = await call(() => reader.server());
-  if (!isObject(s) || !isIndex(s.validated) || !isIndex(s.latest) || typeof s.completeLedgers !== "string") unparseable();
+  if (!isObject(s) || !isIndex(s.validated) || typeof s.completeLedgers !== "string") unparseable();
   if (s.networkId !== undefined && !isIndex(s.networkId)) unparseable();
   return s;
 }
@@ -419,8 +419,8 @@ const NONE = xrplLedger("none");
  * was presented by its hash alone, names the instrument once found and is otherwise the read, a lookup from the issue
  * ledger to the validated ledger; the instrument at the validated ledger and the current one (`account_info`, or the
  * ticket's `ledger_entry`); and the payer's `account_tx` from the issue ledger, or the search position the query
- * gives, to the latest ledger the server serves. Every transaction it meets that carries H in any of the family's
- * forms, took the instrument, or is the presented one, is classified for `decide`: its signer against the payee (an
+ * gives, to the latest validated ledger (`XrplServer.validated`). Every transaction it meets that carries H in any of the
+ * family's forms, took the instrument, or is the presented one, is classified for `decide`: its signer against the payee (an
  * `Account` or `Delegate` that is the payee's) and the payer, its kind by the pairing's type and form, the account its
  * `Destination` names, what it delivered (`meta.delivered_amount`, or a create's `Amount`), and an other act the
  * caller gives, by its transaction or its reference's instrument. The history holds where `complete_ledgers` holds the
@@ -486,7 +486,7 @@ export function xrplPaymentStatus(form: XrplForm) {
         value = await valueOf(reader, signed);
         accountShown = value !== undefined;
         const from = isIndex(query.search) ? query.search : ref.fromLedger;
-        const s = await searchAccount(reader, signed.account, from, server.latest, (t) => take(t));
+        const s = await searchAccount(reader, signed.account, from, server.validated, (t) => take(t));
         if (!s.covered) history = false;
         search = s.at === undefined ? { whole: s.whole } : { whole: s.whole, at: s.at };
         undecoded = s.undecoded;
@@ -551,7 +551,7 @@ function isChannelRef(ref: unknown): ref is XrplChannelRef {
  * The read of a channel at coverage `none`, as the profile `read-status` answers it: the `PayChannel` at the validated
  * ledger (`ledger_entry`); then the `account_tx` of the channel's `Account`, or, where the validated ledger does not
  * show the channel, of the payer the presented payment names, from the ledger the create must come after, or the
- * search position the query gives, to the latest ledger the server serves, for the `PaymentChannelCreate` whose
+ * search position the query gives, to the latest validated ledger (`XrplServer.validated`), for the `PaymentChannelCreate` whose
  * metadata creates the channel's entry, or, where the metadata names none, whose `Account`, `Destination` and sequence
  * or ticket give the channel's id. That create is the act where its `Account` is the payer and its `Destination` the
  * payee; one another account opened, or one to another account, took the channel and answers `failed`,
@@ -625,7 +625,7 @@ export async function xrplChannelStatus(
       return true;
     };
     const from = isIndex(query.search) ? query.search : ref.fromLedger;
-    const s = await searchAccount(reader, opener, from, server.latest, take);
+    const s = await searchAccount(reader, opener, from, server.validated, take);
     if (!s.covered) history = false;
     const search = s.at === undefined ? { whole: s.whole } : { whole: s.whole, at: s.at };
     const after = query.after;

@@ -74,11 +74,11 @@ export function xrplReader(network: XrplNetwork, url: string, deadline: number):
       const r = await call("server_info", {});
       const info = isObject(r["info"]) ? r["info"] : failedOf("server_info", r);
       const validated = isObject(info["validated_ledger"]) ? int(info["validated_ledger"]["seq"]) : undefined;
-      const current = await call("ledger_current", {});
-      const latest = int(current["ledger_current_index"]);
-      if (validated === undefined || latest === undefined || typeof info["complete_ledgers"] !== "string") return failedOf("server_info", r);
+      if (validated === undefined || typeof info["complete_ledgers"] !== "string") return failedOf("server_info", r);
       const id = int(info["network_id"]);
-      return { validated, latest, completeLedgers: info["complete_ledgers"], ...(id === undefined ? {} : { networkId: id }) };
+      // lcp's read takes `validated`: every search of `account_tx` ends there, since `account_tx` reads validated ledgers
+      // only.
+      return { validated, completeLedgers: info["complete_ledgers"], ...(id === undefined ? {} : { networkId: id }) };
     },
     async tx(hash, range) {
       const r = await call("tx", { transaction: hash, binary: true, ...(range ? { min_ledger: range.min, max_ledger: range.max } : {}) });

@@ -1,5 +1,5 @@
 // An XRPL reader for tests, constructed: each call answers as the test gives it, and otherwise as a server holding
-// ledgers 1 to 1001, 1000 validated, with no transaction, account, ticket or channel. A transaction's hash is
+// ledgers 1 to 1000, all validated, its current ledger 1001, with no transaction, account, ticket or channel. A transaction's hash is
 // SHA-512Half over `TXN\0` and its blob (node:crypto), as the ledger computes it.
 import { createHash } from "node:crypto";
 import type { XrplLanded, XrplReader } from "../../src/xrpl.js";
@@ -15,7 +15,7 @@ export function landed(blob: string, over: Partial<XrplLanded> = {}): XrplLanded
 export function xrplReader(over: Partial<XrplReader> = {}): XrplReader {
   return {
     network: "xrpl:1",
-    server: async () => ({ validated: 1000, latest: 1001, completeLedgers: "1-1001" }),
+    server: async () => ({ validated: 1000, completeLedgers: "1-1000" }),
     tx: async () => ({ notFound: true, searchedAll: true }),
     accountTx: async (_account, range) => ({ transactions: [], min: range.min, max: range.max }),
     accountInfo: async (_account, ledger) => ({ notFound: true, ledgerIndex: ledger === "validated" ? 1000 : 1001 }),

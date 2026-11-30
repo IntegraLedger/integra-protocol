@@ -4,8 +4,9 @@ import { freeze } from "./freeze.js";
 const NOTE =
   "a rippled or Clio server answering `server_info`, `tx`, `account_tx`, `account_info` and `ledger_entry`, each " +
   "`account_info` and `ledger_entry` call naming its ledger, `validated` or `current`, never the server's default; one " +
-  "mark, `validated`, the final mark; the search for H reads on to the latest ledger the server serves, no mark, where a " +
-  "payment found is `pending`, `below-mark`";
+  "mark, `validated`, the final mark; the search for H reads on to the latest validated ledger, since `account_tx` " +
+  "serves validated ledgers only; a transaction the server answers in a ledger it has not validated was read at " +
+  "`current`, no mark, and is `pending`, `below-mark`";
 
 const HISTORY =
   "`complete_ledgers` holding the ledgers from the issue ledger to the validated ledger the read is made at, and the " +
@@ -21,8 +22,9 @@ const PAYER =
 const SEARCH =
   "Found by the payer's `Account` with the signed `Sequence` or `TicketSequence`, read at the validated ledger and the " +
   "current one; the presented hash is a way to look. The search for H: the payer's `account_tx` from the issue ledger " +
-  "to the latest ledger the server serves, read whole, every transaction of the payer's account whatever it moved, " +
-  "never narrowed to a destination or an asset; one found above the validated ledger is `pending`, `below-mark`";
+  "to the latest validated ledger, read whole, every transaction of the payer's account whatever it moved, " +
+  "never narrowed to a destination or an asset; the presented transaction, where a `tx` answer shows it in a ledger " +
+  "not yet validated, is read at `current`, `pending`, `below-mark`";
 
 const LAPSE =
   "a validated ledger past the signed `LastLedgerSequence` with the sequence number not passed or the ticket present " +
@@ -121,7 +123,7 @@ export const XRPL = /* @__PURE__ */ freeze({
         "The channel the voucher names: its `PayChannel` at the validated ledger, then the `PaymentChannelCreate` whose " +
         "metadata creates that entry, in the `account_tx` of the channel's `Account`, or, where the validated ledger does " +
         "not show the channel, of the payer the credential's `source` names, from the ledger the create must come after " +
-        "to the latest ledger the server serves",
+        "to the latest validated ledger",
       history: HISTORY,
       contracts: [],
       lapse:
@@ -161,7 +163,7 @@ export const XRPL = /* @__PURE__ */ freeze({
         "The channel `payload.channelId` names: its `PayChannel` at the validated ledger, then the `PaymentChannelCreate` " +
         "whose metadata creates that entry, in the `account_tx` of the channel's `Account`, or, where the validated ledger " +
         "does not show the channel, of the payer `payload.payer` names, from the ledger the create must come after to " +
-        "the latest ledger the server serves",
+        "the latest validated ledger",
       history: HISTORY,
       contracts: [],
       lapse:

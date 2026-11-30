@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { decode } from "ripple-binary-codec";
 import { expect, it } from "vitest";
 import type { AtrHash } from "../src/index.js";
+import { ReaderError } from "../src/evm.js";
 import { decodeBlob, xrplStatus, type XrplLanded, type XrplReader } from "../src/xrpl.js";
 import { signedOf } from "../src/internal/xrpl.js";
 import { txHash } from "./fixtures/xrpl-reader.js";
@@ -66,8 +67,8 @@ const reader: XrplReader = {
   network: "xrpl:1",
   async server() {
     const info = rpc("server_info", {})["info"] as { validated_ledger: { seq: number }; complete_ledgers: string; network_id: number };
-    const latest = Number(info.complete_ledgers.split(",").at(-1)!.split("-").at(-1));
-    return { validated: info.validated_ledger.seq, latest, completeLedgers: info.complete_ledgers, networkId: info.network_id };
+    const validated = info.validated_ledger.seq;
+    return { validated, completeLedgers: info.complete_ledgers, networkId: info.network_id };
   },
   async tx(hash, range) {
     const r = rpc("tx", { transaction: hash, binary: true, ...(range ? { min_ledger: range.min, max_ledger: range.max } : {}) });
@@ -113,4 +114,33 @@ it.each(F.reads)("a search read whole proves absence: the buyer's $name transact
   const ref = { network: "xrpl:1" as const, transaction: txHash(r.blob), h: r.h, payee: F.payee, signed, fromLedger: r.fromLedger };
   const status = await xrplStatus(ref, reader, { act: "payment", finality: "validated" });
   expect(status).toMatchObject({ state: "failed", reason: "instrument-consumed", finality: "validated", ...TOOK[r.name], foreign: [] });
+});
+
+// Over the same recorded answers, an `account_tx` as rippled answers it past the validated ledger. rippled's
+// `account_tx` reads validated ledgers only: asked for a range ending past the validated ledger, on API version 1 it
+// answers the range up to the validated ledger and names that as its `ledger_index_max`, and on version 2 it refuses
+// the request `lgrIdxMalformed` (rippled's src/xrpld/rpc/handlers/account/AccountTx.cpp, its checks of
+// `ledger_index_max` against the validated range). The read searches to `validated`, so it reads the recorded history
+// whole and answers as above, on both versions.
+it.each([1, 2] as const)("API version %i: the search ends at the validated ledger", async (version) => {
+  const r = F.reads.find((x) => x.name === "delegated")!;
+  const asked: number[] = [];
+  const open: XrplReader = {
+    ...reader,
+    async accountTx(account, range, marker) {
+      asked.push(range.max);
+      const validated = (await reader.server()).validated;
+      if (range.max <= validated) return reader.accountTx(account, range, marker);
+      if (version === 2) throw new ReaderError("history", "account_tx: lgrIdxMalformed");
+      return reader.accountTx(account, { min: range.min, max: validated }, marker);
+    },
+  };
+  const decoded = await decodeBlob(r.blob);
+  if ("code" in decoded) throw new Error(decoded.code);
+  const signed = await signedOf(decoded.tx);
+  if (signed === undefined) throw new Error("the blob names no instrument");
+  const ref = { network: "xrpl:1" as const, transaction: txHash(r.blob), h: r.h, payee: F.payee, signed, fromLedger: r.fromLedger };
+  const status = await xrplStatus(ref, open, { act: "payment", finality: "validated" });
+  expect(status).toMatchObject({ state: "failed", reason: "instrument-consumed", finality: "validated", ...TOOK.delegated, foreign: [] });
+  expect(asked).toStrictEqual([(await reader.server()).validated]);
 });

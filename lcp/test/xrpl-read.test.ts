@@ -44,7 +44,7 @@ describe("x402-exact-xrpl.json read: the read by the instrument, its signer and 
       const validated = row.ledger ?? 1000;
       const at = (ledger: string) => (ledger === "validated" ? validated : validated + 1);
       const reader = xrplReader({
-        server: async () => ({ validated, latest: validated + 1, completeLedgers: `1-${validated + 1}` }),
+        server: async () => ({ validated, completeLedgers: `1-${validated}` }),
         tx: async (h) =>
           l !== undefined && h === txHash(row.presented) && row.presented === row.landed ? l : { notFound: true, searchedAll: true },
         // Only the payer's account answers: any other account's account_tx is empty, its account_info finds no
@@ -79,9 +79,8 @@ describe("x402/exact/xrpl read: a server that refuses account_tx below the ledge
     network: "xrpl:1",
     async server() {
       const info = (await rpc("server_info", {}))["info"] as { validated_ledger: { seq: number }; complete_ledgers: string; network_id: number };
-      // The latest ledger it serves: the last of complete_ledgers.
-      const latest = Number(info.complete_ledgers.split(",").at(-1)!.split("-").at(-1));
-      return { validated: info.validated_ledger.seq, latest, completeLedgers: info.complete_ledgers, networkId: info.network_id };
+      const validated = info.validated_ledger.seq;
+      return { validated, completeLedgers: info.complete_ledgers, networkId: info.network_id };
     },
     async tx(hash, range) {
       const r = await rpc("tx", { transaction: hash, binary: true, ...(range ? { min_ledger: range.min, max_ledger: range.max } : {}) });

@@ -19,6 +19,13 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 - `KeyAuthorizationUnsigned.complete` (`@integraledger/lcp/tempo`, the `build` of `mpp/subscription/tempo`) takes
   `accountSignature`, the payer's account's signature over the key authorization's `digest`: by the account's own key
   or, for a Tempo configurable account (`0x05`), by its owners' approvals.
+- `XrplServer` (`@integraledger/lcp/xrpl`) has no `latest`: it states `validated`, `completeLedgers` and `networkId`.
+  Every XRPL search of `account_tx`, on the payment read and on the read of a channel at coverage `none`, reads to
+  `XrplServer.validated`, `validated_ledger.seq`, since `account_tx` serves validated ledgers only. A
+  `PaymentChannelCreate` in a ledger not yet validated is not in that search, and a channel the validated ledger does
+  not show reads `pending`, `not-found`. A transaction a `tx` answer shows in a ledger not yet validated, and the
+  instrument read at the current ledger, are read at `current`, no mark. Profiles `x402-exact-xrpl` rule 13,
+  `x402-upto-xrpl` rules 11 and 12 and `mpp/session/hedera-solana-xrpl` rule 3 state it.
 - The Solana channel openings' read (`svmChannelStatus` and `svmOpeningStatus` of `@integraledger/lcp/svm`, the
   `status` of `x402/upto/solana`, `x402/batch-settlement/solana`, `mpp/session/solana/memo` and
   `mpp/session/solana/stock`) counts an `open` as paying the option's payee where the `open` gives the payee a share

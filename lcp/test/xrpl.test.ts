@@ -29,7 +29,7 @@ const payment = (blob: string, accepted: PaymentRequirements) => ({
 
 function readerFor(tx: unknown, validated = 1000, onTx?: (hash: string) => void): XrplReader {
   return xrplReader({
-    server: async () => ({ validated, latest: validated + 1, completeLedgers: `1-${validated + 1}` }),
+    server: async () => ({ validated, completeLedgers: `1-${validated}` }),
     tx: async (hash) => {
       onTx?.(hash);
       if (tx === "reader-error") throw new ReaderError("transport");
