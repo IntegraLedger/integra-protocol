@@ -19,6 +19,10 @@ configuration, the answers or the storage.
 - `starknet`: lcp's `exactStarknet.reference` reads a call's `To` and `Calldata`, and `Execute After` and
   `Execute Before`, as hex, a decimal string or a non-negative safe integer, as starknet.js writes them, so such a
   payment goes on to the module's own checks. A `Selector` is hex only. The rule is lcp's.
+- `xrpl`, multisigned payer: the settler's own path applies the class's `SendMax` rule with its reasons (`@x402/xrpl`
+  2.31.0): no `SendMax` on XRP (`invalid_exact_xrpl_payload_sendmax_not_allowed`); on an issued currency a `SendMax` is
+  required, of the `Amount`'s currency and issuer and no less than the `Amount` (`sendmax_required`,
+  `sendmax_iou_mismatch`, `sendmax_too_low`).
 
 ### Fixed
 

@@ -423,7 +423,11 @@ Each member, one entry per network unless it says otherwise:
   read searches the payer's history to the validated ledger `server_info` names. A `tx` answer in no validated ledger
   and with no metadata, as rippled answers for a submission it refused and keeps (`tefPAST_SEQ`, `tefMAX_LEDGER`) or for
   one no closed ledger holds yet, reads as not found, never as a search read whole: lcp's read then decides by the
-  payer's account. Both paths refuse a payment that names a `Delegate` or carries `Memos`, as x402's scheme requires. For `upto`, the
+  payer's account. Both paths refuse a payment that names a `Delegate` or carries `Memos`, as x402's scheme requires.
+  The multisigned path checks the `Payment`'s `Destination` and `Amount` against the requirements;
+  `SendMax` by the class's rule (none on XRP; on an issued currency, required, of the `Amount`'s
+  currency and issuer and no less than it); no `Paths`, no `DeliverMin` and no partial-payment flag; the fee against
+  `maxFeeDrops`; and `LastLedgerSequence` above the validated ledger. For `upto`, the
   payer opens a payment channel to `payTo` and signs one claim off the ledger; at `/settle` the resource server adds
   `settlementTransaction`, a `PaymentChannelClaim` its `payTo` key signed for the actual charge with `tfClose`, which
   the module checks and submits unchanged; `/verify` refuses a payload that already carries one, as the scheme requires.
