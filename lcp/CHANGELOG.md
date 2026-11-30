@@ -16,6 +16,9 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 
 ### Changed
 
+- `KeyAuthorizationUnsigned.complete` (`@integraledger/lcp/tempo`, the `build` of `mpp/subscription/tempo`) takes
+  `accountSignature`, the payer's account's signature over the key authorization's `digest`: by the account's own key
+  or, for a Tempo configurable account (`0x05`), by its owners' approvals.
 - The Solana channel openings' read (`svmChannelStatus` and `svmOpeningStatus` of `@integraledger/lcp/svm`, the
   `status` of `x402/upto/solana`, `x402/batch-settlement/solana`, `mpp/session/solana/memo` and
   `mpp/session/solana/stock`) counts an `open` as paying the option's payee where the `open` gives the payee a share
@@ -51,11 +54,30 @@ rename exports and pairing ids and change a function's arguments or answers; a p
     close, are one request.
   - A v1 session is built as a v2 one is, by analogy, its close excepted: no stock v1 server exists to confirm it
     (mppx 0.17.6's and 0.21.1's servers issue only `sessionProtocol` `v2`).
+- Tempo's configurable account signature (type `0x05`, Tempo T14: `0x05` ‖ rlp([account, config, approvals])) is read
+  as the account it names, unverified: as a transaction's sender (the `mpp/session/tempo` opening and the transactions
+  its `status` reads, the Tempo split-memo charge, and the Tempo nonce and key-slot reads) and as a key authorization's
+  signer (`mpp/subscription/tempo`), which Tempo's node includes once T14 is active (Moderato from 2026-11-24, mainnet
+  from 2026-12-08), although stock mppx refuses a `0x05` key authorization. The owners' approvals and the account's
+  stored commitment are not verified, as a keychain signature's key is not, and no fork is checked: the node decides.
+  A `0x05` signature of any other form is `tempo/tx-malformed`, and so is an `mpp/session/tempo` opening whose
+  `aa_authorization_list` holds an entry signed `0x05`, which Tempo's T14 upgrade notes state "isn't valid … in
+  authorization lists".
+- `mpp/subscription/tempo`'s `proves`, and `mpp-subscription-tempo.json`'s copy of it, say that the payer's account
+  signed the key authorization, with its root key or, as a configurable account (`0x05`), by its owners' approvals. The
+  Tempo pairings' `payer` names a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn
+  signature carries; or the account a keychain (`0x04`) or configurable account (`0x05`) signature names. A P256,
+  WebAuthn, keychain or configurable account signature is not verified offline.
 - Profiles `mpp/session/hedera-solana-xrpl` rule 2, `x402/upto/solana` and `x402/batch-settlement/solana` rule 5 state
   the act: an opening whose one top-level payment-channels instruction is its one `open`. A Solana channel opening that
   holds a `request_close` beside its `open` is no opening of the pairing: `mpp/session/solana/stock` reads it `failed`,
   `instrument-consumed`. The program executes such a transaction; whether the payee can still collect from it turns
   on the `gracePeriod` the `open` sets, which the read does not judge.
+- A keychain signature (`0x04`) whose inner signature is a configurable account signature (`0x05`) is refused,
+  `tempo/tx-malformed`, wherever a Tempo transaction's sender is read: lcp reads a keychain's inner signature only as a
+  secp256k1, P256 or WebAuthn signature, so a payer whose transaction is signed so cannot pay under the Tempo pairings.
+  Profiles `mpp/session/evm-tempo` rule 6 and `mpp/charge/tempo/split-memo` rule 9, the Tempo pairings' `payer`, the
+  sessions guide and the reference's `tempo/tx-malformed` row state it.
 - `mpp-session-tempo.json`: buyer B6's opening carries the voucher at the request's amount, 100, and its signature;
   `TS4.expectVoucherOpen` and `TS5.expectVoucherOpen` are the opening vouchers' digests. `buyer.json`: BW1's control
   voucher is 200, the opening's voucher, 100, plus the request's amount, 100, the voucher mppx's server takes next.

@@ -54,7 +54,7 @@ something outside this package has shown it as its profile defines it. Four are 
 | `mpp/session/solana/stock` | None: the buyer's client broadcasts the stock opening, which carries no H, so the session is served only after an agreement on its own network (coverage `none`); `bound` refuses `mpp/no-signed-place`. | Only the opening is classified; every later credential is `mpp/session-action`. | Refuses `mpp/not-bound-within`. | none | yes |
 | `mpp/session/hedera/stock` | None: the stock client opens the channel itself with a random salt, so the session is served only after an agreement on its own network (coverage `none`); `bound` refuses `mpp/no-signed-place`. | A voucher or a `topUp` is within; `close` is the close. | Refuses `mpp/not-bound-within`. | none | no |
 | `mpp/session/lightning` | The deposit invoice's description hash `h`, which the seller's node signs. | A bearer proof or a top-up is within; `close` is the close. | Refuses `mpp/not-bound-within`. | none | no |
-| `mpp/subscription/tempo` | The `witness` of the key authorization the payer's root key signs. | Only the activation, a key authorization, is classified: it is the opening. | Refuses `mpp/not-bound-within`. | The request's `subscriptionExpires`. | yes |
+| `mpp/subscription/tempo` | The `witness` of the key authorization the payer's account signs. | Only the activation, a key authorization, is classified: it is the opening. | Refuses `mpp/not-bound-within`. | The request's `subscriptionExpires`. | yes |
 | `mpp/subscription/solana` | The Memo instruction of the activation, H's LCP string (the request's `externalId`). | Only the activation, a `transaction` credential, is classified: it is the opening. Renewals are the seller's pulls. | Refuses `mpp/not-bound-within`. | The request's `subscriptionExpires`. | no |
 | `mpp/subscription/stripe` | The request's `methodDetails.metadata.legal_context`. | Every payment the seller reports on this pairing is the activation. | Refuses `mpp/not-bound-within`. | none | no |
 
@@ -108,14 +108,21 @@ takes the deposit without an allowance, and the funding carries `call` alone.
 On `mpp/session/tempo`, the opening transaction is signed for the challenge's chain, `methodDetails.chainId` (4217
 where a v1 challenge names none), else `tempo/tx-malformed`. On the v2 escrow, the payload's descriptor carries the
 `open` call's salt and, as draft-tempo-session-00 requires, its payee, operator, token and authorizedSigner, the open
-transaction's sender, recovered from its signature, as its payer, and the expiring nonce hash of that transaction under
-that sender, else `tempo/descriptor-mismatch`. On the v1 escrow, the payload's `channelId` is the channel that
+transaction's sender, as its payer (a secp256k1 signature's signer, recovered; the address of the key a P256 or
+WebAuthn signature carries; or the account a keychain (`0x04`) or configurable account (`0x05`) signature names; a
+P256, WebAuthn, keychain or configurable account signature is not verified offline), and the expiring nonce hash of
+that transaction under that sender, else `tempo/descriptor-mismatch`. A keychain signature (`0x04`) whose inner
+signature is a configurable account signature (`0x05`) is refused, `tempo/tx-malformed`: lcp reads a keychain's inner
+signature only as a secp256k1, P256 or WebAuthn signature, so a payer whose opening is signed so cannot open a session
+through lcp. On the v1 escrow, the payload's `channelId` is the channel that
 transaction opens, computed from its sender and its `open` call, else `mpp/channel-not-bound`.
 
 The transaction is checked first, its `open` call and then its sender, as draft-tempo-session-00's open verification
 orders them, and with its sender its `aa_authorization_list`, each entry a list of four items ending in a signature
-that is not a keychain signature of type `0x03`, which Tempo's node refuses there as in the sender's. So an opening
-with a fault in its transaction and another in its channel id or descriptor is refused with the transaction's code.
+that is not a keychain signature of type `0x03`, which Tempo's node refuses there as in the sender's, nor a
+configurable account signature (`0x05`), which Tempo's T14 upgrade notes state is not valid in authorization lists;
+else `tempo/tx-malformed`. So an opening with a fault in its transaction and another in its channel id or descriptor
+is refused with the transaction's code.
 `build`'s `complete` returns no credential `bound` refuses: it gives the code `bound` gives the credential it would
 give for a transaction, which names the build's `from` (as the v2 descriptor's payer, and in the v1 `channelId`) and
 the `open` call `build` made. So it refuses each fault above, a sender other than `from`, a call naming other parties,

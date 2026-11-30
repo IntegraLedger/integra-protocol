@@ -256,17 +256,19 @@ export interface SessionRef extends EvmRef {
   /** The close of a subscription: the account keychain's `KeyRevoked` whose topic 1 is `account` and topic 2 `keyId`. */
   revokes?: { account: Hex; keyId: Hex };
   /**
-   * The payer: on a Tempo session the sender of the opening's transaction, recovered from its `0x76` form, on an EVM
-   * session the account its authorization or permit is signed by, and on a subscription the account whose root key
-   * signed the key authorization (`keyAuthorizationSigner`). With `opened`, `status` reads the Tempo opening by the
-   * search for its `ChannelOpened` (`tempoOpeningStatus`); with a binding log under `KeyAuthorizationWitness`, the
-   * activation by the search for that log (`activationStatus`).
+   * The payer: on a Tempo session the sender of the opening's transaction, read from its `0x76` form (`tempoSender`: a
+   * secp256k1 signature's signer, recovered, the address of the key a P256 or WebAuthn signature carries, or the account
+   * a keychain (`0x04`) or configurable account (`0x05`) signature names, these four not verified offline), on an EVM
+   * session the account its authorization or permit is signed by, and on a subscription the account that signed the
+   * key authorization (`keyAuthorizationSigner`, read as the session's sender is, the keychain form excepted). With
+   * `opened`, `status` reads the Tempo opening by the search for its `ChannelOpened` (`tempoOpeningStatus`); with a
+   * binding log under `KeyAuthorizationWitness`, the activation by the search for that log (`activationStatus`).
    */
   payer?: Hex;
   /**
    * What the payer signed, as presented: on a Tempo session `expiringNonceHash` over the opening transaction's
    * sender-signed fields, in the `0x76` form whatever envelope carried it, under its sender; on a subscription
-   * keccak-256 over the signed key authorization's bytes, the authorization and its root signature whole. A reference
+   * keccak-256 over the signed key authorization's bytes, the authorization and the account's signature whole. A reference
    * that `status` reads by the search, with `payer`, holds it, and one without it is `unparseable`.
    */
   signed?: Hex;
@@ -783,11 +785,13 @@ function partyOf(signer: string | undefined, payer: string, payee: string): "pay
 }
 
 /**
- * The Tempo transaction a hit names, read by its signed bytes (`eth_getRawTransactionByHash`): its sender, recovered
- * from its `0x76` form whatever envelope carried it, the open calls it makes to `escrow` under `selector`, and what its
- * sender signed (`expiringNonceHash`). A transaction of another type is no Tempo transaction, its sender read from
- * `eth_getTransactionByHash`; one the node holds no bytes for is read so too, its type and what it signed not shown
- * (`tempo` unknown); a `0x76` or `0x78` transaction that does not decode is an item the read cannot decode.
+ * The Tempo transaction a hit names, read by its signed bytes (`eth_getRawTransactionByHash`): its sender, read from
+ * its `0x76` form whatever envelope carried it (`tempoSender`: a secp256k1 signature's signer, recovered, or what a
+ * P256, WebAuthn, keychain or configurable account signature carries or names, not verified offline), the open calls it
+ * makes to `escrow` under `selector`, and what its sender signed (`expiringNonceHash`). A transaction of another type
+ * is no Tempo transaction, its sender read from `eth_getTransactionByHash`; one the node holds no bytes for is read so
+ * too, its type and what it signed not shown (`tempo` unknown); a `0x76` or `0x78` transaction that does not decode is
+ * an item the read cannot decode.
  */
 async function tempoTxOf(
   hash: Hex,
@@ -2050,7 +2054,8 @@ async function tempoBoundWithin(input: unknown): Promise<AtrHash | Refusal> {
  * 0, 1, 2 and 5 of `open(payee, operator, token, deposit, salt, authorizedSigner)`), the signature gives the sender
  * (`tempoSender`), the payer the draft recovers from the transaction, and each entry of its `aa_authorization_list` is
  * a list of four items ending in a signature that is not a keychain signature of type `0x03`, which Tempo's node
- * refuses there as in the sender's signature (`authorizationSignatures`); else `tempo/tx-malformed`.
+ * refuses there as in the sender's signature, nor a configurable account signature (`0x05`), which Tempo's T14 upgrade
+ * notes state is not valid in authorization lists (`authorizationSignatures`); else `tempo/tx-malformed`.
  *
  * Then the payload's `channelId` is read, where the draft compares the channel id: one that is not a 32-byte hash is
  * `mpp/credential-malformed`. On v1, it is the channel this transaction opens: `evmChannelId` over the sender, the
@@ -2171,7 +2176,8 @@ async function tempoKeys(input: unknown): Promise<Omit<SessionRef, "payee"> | Re
  * not decode, an empty one among them, is signed for a chain other than the challenge's, `methodDetails.chainId`, has a
  * signature that gives no sender (`tempoSender`: a keychain signature of type `0x03` among them), or holds an
  * `aa_authorization_list` entry that is not a list of four items ending in a signature or one signed with a keychain
- * signature of type `0x03` (`authorizationSignatures`), is `tempo/tx-malformed`; one without exactly one `open` call to
+ * signature of type `0x03` or a configurable account signature (`0x05`) (`authorizationSignatures`), is
+ * `tempo/tx-malformed`; one without exactly one `open` call to
  * the escrow with H as its salt is `tempo/open-not-found`, `tempo/open-ambiguous` or `tempo/salt-not-bound`; and one
  * whose sender is not `from`, or whose `open` call names another payee, operator, token or authorizedSigner, is
  * `tempo/descriptor-mismatch` on v2 and `mpp/channel-not-bound` on v1. Nothing else in the transaction is compared with
@@ -2535,12 +2541,12 @@ async function subscriptionBuild(choice: SessionChoice, h: AtrHash): Promise<Key
   const source = `did:pkh:eip155:${chainId}:${choice.from}`;
   return {
     request: { kind: "tempo-key-authorization", authorization, digest: keccakHex(unsigned) },
-    complete(rootSignature: Hex): MppCredential | Refusal {
-      if (!isHexBytes(rootSignature, 1, MAX_SIGNATURE_BYTES)) return refusal("mpp/credential-malformed");
-      const signed = encodeKeyAuthorization(authorization, rootSignature);
+    complete(accountSignature: Hex): MppCredential | Refusal {
+      if (!isHexBytes(accountSignature, 1, MAX_SIGNATURE_BYTES)) return refusal("mpp/credential-malformed");
+      const signed = encodeKeyAuthorization(authorization, accountSignature);
       // A key authorization over its own bound is still measured in its credential first, as `bound` reads them: the
       // same RLP list, rlp([authorization, signature]), that `encodeKeyAuthorization` writes within the bound.
-      const carried = signed instanceof Uint8Array ? signed : rlpList([unsigned, rlpBytes(bytesOf(rootSignature)!)]);
+      const carried = signed instanceof Uint8Array ? signed : rlpList([unsigned, rlpBytes(bytesOf(accountSignature)!)]);
       const credential = measured({ challenge, source, payload: { type: "keyAuthorization", signature: hexOf(carried) } });
       if (isRefusal(credential)) return credential;
       return signed instanceof Uint8Array ? credential : signed;
@@ -2748,8 +2754,9 @@ export const subscriptionTempo = Object.freeze({
    * transaction that registered the key, and `<transaction>` the transfer.
    */
   keyProves:
-    "The ATR's hash is the MPP subscription challenge's id, in base64url. The payer's root key signed a Tempo key " +
-    "authorization whose witness is this ATR's hash, granting the seller's access key a per-period limit. The chain " +
+    "The ATR's hash is the MPP subscription challenge's id, in base64url. The payer's account signed a Tempo key " +
+    "authorization whose witness is this ATR's hash, with its root key or, as a configurable account (`0x05`), by its " +
+    "owners' approvals, granting the seller's access key a per-period limit. The chain " +
     "verified that signature when the activation transaction <opening> registered the key, and the account keychain's " +
     "KeyAuthorizationWitness event carries the payer's account and this hash as topics. The payment is a later " +
     "transfer, <transaction>, made under that key: the account keychain's AccessKeySpend event in it names the payer's " +

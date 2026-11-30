@@ -174,7 +174,7 @@ profile defines it, and `no` where nothing has yet.
 | `card`, `stripe` | `mpp/charge/card`, `mpp/charge/stripe`, `mpp/subscription/stripe` | The request's `externalId`, or `methodDetails.metadata.legal_context`, which on a `stripe` charge the seller's server copies into the PaymentIntent it creates at settlement; MPP's Stripe subscription method does not say where the metadata goes. The buyer's card or token signs nothing that carries H. | no |
 | sessions | `mpp/session/evm`, `mpp/session/tempo`, `mpp/session/xrpl`, `mpp/session/lightning`, `mpp/session/solana/memo` | Where the channel opens. See [Channels, sessions and subscriptions](./sessions.md). | yes: `mpp/session/tempo`; no: `mpp/session/evm`, `mpp/session/xrpl`, `mpp/session/lightning`, `mpp/session/solana/memo` |
 | sessions | `mpp/session/xrpl/stock`, `mpp/session/solana/stock`, `mpp/session/hedera/stock` | Nothing: the stock client opens the channel, so the session is served only after an agreement on its own network (coverage `none`), and `bound` refuses `mpp/no-signed-place`. | yes: `mpp/session/solana/stock`; no: `mpp/session/xrpl/stock`, `mpp/session/hedera/stock` |
-| subscription | `mpp/subscription/tempo` | The key authorization the payer's root key signs, whose witness is H. | yes |
+| subscription | `mpp/subscription/tempo` | The key authorization the payer's account signs, whose witness is H. | yes |
 | subscription | `mpp/subscription/solana` | The Memo instruction of the activation, H's LCP string (the request's `externalId`). | no |
 
 On `mpp/charge/nearintents`, both Tempo charges, the three stock sessions and `mpp/subscription/solana`, the payer's own

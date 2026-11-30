@@ -251,7 +251,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       "every token transfer the transaction's calls make from the payer, each by its `Transfer` log; a charge pays where one " +
       "of them goes to the challenge's `recipient`",
     asset: "each of those transfers' token, compared with nothing",
-    payer: "the transaction's sender, recovered from the signed bytes in their `0x76` form, whether a `0x76` or a `0x78` envelope carried them",
+    payer: "the transaction's sender, read from the signed bytes in their `0x76` form, whether a `0x76` or a `0x78` envelope carried them: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn signature carries; or the account a keychain (`0x04`) or configurable account (`0x05`) signature names. A P256, WebAuthn, keychain or configurable account signature is not verified offline. A keychain signature (`0x04`) whose inner signature is a configurable account signature (`0x05`) is refused, `tempo/tx-malformed`: a keychain's inner signature is read only as a secp256k1, P256 or WebAuthn signature",
     confirmed: "yes",
     agreement: {
       floor: "2",
@@ -288,7 +288,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       "every token transfer the transaction's calls make from the payer, each by its `Transfer` log; a charge pays where one " +
       "of them goes to the challenge's `recipient`",
     asset: "each of those transfers' token, compared with nothing",
-    payer: "the landed transaction's sender, recovered from its signed bytes",
+    payer: "the landed transaction's sender, read from its signed bytes: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn signature carries; or the account a keychain (`0x04`) or configurable account (`0x05`) signature names. A P256, WebAuthn, keychain or configurable account signature is not verified offline. A keychain signature (`0x04`) whose inner signature is a configurable account signature (`0x05`) is refused, `tempo/tx-malformed`: a keychain's inner signature is read only as a secp256k1, P256 or WebAuthn signature",
     confirmed: "yes",
     proves: TEMPO_SPLIT_PROVES,
   },
@@ -316,7 +316,12 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     destination: "the escrow's channel `payee`, recorded as the beneficiary and compared with the challenge's `recipient`",
     asset: "the channel's token, recorded and compared with nothing",
     payer:
-      "the sender of the Tempo transaction the payer signed, recovered from its `0x76` form, whether a `0x76` envelope or the " +
+      "the sender of the Tempo transaction the payer signed, read from its `0x76` form (a secp256k1 signature's signer, " +
+      "recovered; the address of the key a P256 or WebAuthn signature carries; or the account a keychain (`0x04`) or configurable " +
+      "account (`0x05`) signature names; a P256, WebAuthn, keychain or configurable account signature is not verified " +
+      "offline; a keychain signature whose inner signature is a configurable account signature is refused, " +
+      "`tempo/tx-malformed`, a keychain's inner signature being read only as a secp256k1, P256 or WebAuthn signature), " +
+      "whether a `0x76` envelope or the " +
       "`0x78` envelope a stock signer sends when the seller pays the fee carried it, the `0x78` envelope's item 11 naming that sender",
     confirmed: "yes",
     proves:
@@ -341,7 +346,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "blocks the key slot is read at",
       search:
         "The account keychain's `KeyAuthorizationWitness` whose witness topic is H and whose account topic is the payer's " +
-        "account, whose root key signed the key authorization, from the position given to the latest head; the search " +
+        "account, the one that signed the key authorization, from the position given to the latest head; the search " +
         "leaves the account topic open, so that a witness log under another account is met and named a foreign item. " +
         "A key slot read consumed whose transaction the search did not find is found in the first block it reads " +
         "consumed at, by halving the blocks, as the payer's transaction there whose key authorization names the key or " +
@@ -363,12 +368,15 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       "recorded as what moved with its recipient, a transfer the receive-policy guard held as moved to the guard " +
       "(`nothing` where none)",
     payer:
-      "the account whose root key signed the key authorization, recovered from its signature, compared with the " +
-      "witness log's account topic",
+      "the account that signed the key authorization: a secp256k1 signature's signer, recovered; the address of the key " +
+      "a P256 or WebAuthn signature carries; or the account a configurable account signature (`0x05`) names; a P256, " +
+      "WebAuthn or configurable account signature is not verified offline. It is compared with the witness log's " +
+      "account topic",
     confirmed: "yes",
     proves:
-      "The ATR's hash is the MPP subscription challenge's id, in base64url. The payer's root key signed a " +
-      "Tempo key authorization whose witness is this ATR's hash, granting the seller's access key a per-period " +
+      "The ATR's hash is the MPP subscription challenge's id, in base64url. The payer's account signed a " +
+      "Tempo key authorization whose witness is this ATR's hash, with its root key or, as a configurable account " +
+      "(`0x05`), by its owners' approvals, granting the seller's access key a per-period " +
       "limit. The chain verified that signature when the activation transaction registered the key, and the " +
       "account keychain's KeyAuthorizationWitness event carries the payer's account and this hash as topics. " +
       "The key authorization names one recipient the key may pay; what the same transaction transferred " +

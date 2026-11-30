@@ -368,7 +368,7 @@ For each pairing, where H rides, from its data's `carrier`: `signed`, the field 
 
 **Where H rides:** the key authorization's witness, the challenge `id`'s 32 bytes, which are H.
 
-**What it proves:** The ATR's hash is the MPP subscription challenge's id, in base64url. The payer's root key signed a Tempo key authorization whose witness is this ATR's hash, granting the seller's access key a per-period limit. The chain verified that signature when the activation transaction registered the key, and the account keychain's KeyAuthorizationWitness event carries the payer's account and this hash as topics. The key authorization names one recipient the key may pay; what the same transaction transferred from the payer's account, if anything, is recorded as what moved, with its recipient. This does not show that amount, period, payee, asset or timing match the ATR's content.
+**What it proves:** The ATR's hash is the MPP subscription challenge's id, in base64url. The payer's account signed a Tempo key authorization whose witness is this ATR's hash, with its root key or, as a configurable account (`0x05`), by its owners' approvals, granting the seller's access key a per-period limit. The chain verified that signature when the activation transaction registered the key, and the account keychain's KeyAuthorizationWitness event carries the payer's account and this hash as topics. The key authorization names one recipient the key may pay; what the same transaction transferred from the payer's account, if anything, is recorded as what moved, with its recipient. This does not show that amount, period, payee, asset or timing match the ATR's content.
 
 ### `spend-permissions/eip155`
 

@@ -19,7 +19,7 @@ values.
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-request"></a> `request` | `object` | `digest` is keccak256(rlp(authorization)); the root key signs it. |
+| <a id="property-request"></a> `request` | `object` | `digest` is keccak256(rlp(authorization)); the payer's account signs it, by the account's own key or, for a configurable account (`0x05`), by its owners' approvals. |
 | `request.authorization` | [`TempoKeyAuthorization`](#tempokeyauthorization) | - |
 | `request.digest` | `` `0x${string}` `` | - |
 | `request.kind` | `"tempo-key-authorization"` | - |
@@ -28,9 +28,9 @@ values.
 
 ##### complete()
 
-> **complete**(`rootSignature`): [`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)
+> **complete**(`accountSignature`): [`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)
 
-The credential for the root key's signature over `digest`, checked in `bound`'s order: a credential over the
+The credential for the account's signature over `digest`, checked in `bound`'s order: a credential over the
 credential size bound, 64 KiB, its echoed challenge included, is `mpp/credential-malformed`, then a signed key
 authorization over 8,192 bytes is `tempo/key-authorization-malformed`, as `bound` refuses each.
 
@@ -38,7 +38,7 @@ authorization over 8,192 bytes is `tempo/key-authorization-malformed`, as `bound
 
 | Parameter | Type |
 | ------ | ------ |
-| `rootSignature` | `` `0x${string}` `` |
+| `accountSignature` | `` `0x${string}` `` |
 
 ###### Returns
 
@@ -511,9 +511,9 @@ keccak256(`0x76` ‖ rlp(every envelope field before the sender's signature) ‖
 
 > **keyAuthorizationDigest**(`a`): [`Refusal`](index.md#refusal) \| `` `0x${string}` ``
 
-The digest a key authorization's root key signs: keccak256 of `encodeKeyAuthorization(a)`, the authorization with no
-signature, the `digest` of `KeyAuthorizationUnsigned`'s request. An authorization `encodeKeyAuthorization` refuses is
-refused the same way.
+The digest the payer's account signs for a key authorization: keccak256 of `encodeKeyAuthorization(a)`, the
+authorization with no signature, the `digest` of `KeyAuthorizationUnsigned`'s request. An authorization
+`encodeKeyAuthorization` refuses is refused the same way.
 
 #### Parameters
 

@@ -26,6 +26,8 @@ import { p256 } from "@noble/curves/nist.js";
 import { privateKeyToAccount, sign } from "viem/accounts";
 import { Abis as TempoAbis, Transaction as TempoTransaction } from "viem/tempo";
 import type { Json } from "../src/index.js";
+// Transactions a local Tempo node with T14 active included, as recorded (tempo-t14-configurable.test.ts reads them).
+import T14 from "./fixtures/tempo-t14-configurable.json" with { type: "json" };
 import { TRANSFER_TOPIC, transferDigest, type EvmLog, type EvmReader } from "../src/evm.js";
 import { KEY_AUTHORIZED_TOPIC } from "../src/internal/tempo.js";
 import {
@@ -1511,6 +1513,17 @@ describe("mpp-session-tempo.json", () => {
       expect(u.complete(toHex(t.wire), voucherSignature), name).toEqual(txMalformed);
       expect(await sessionTempo.bound(carrying(t)), name).toEqual(txMalformed);
     }
+    // Tempo's T14 upgrade notes: the configurable account signature, 0x05 ‖ rlp([account, config, approvals]), "isn't
+    // valid as a fee payer signature, in subblock transactions, or in authorization lists". The entry's signature here is
+    // the 0x05 sender signature a T14 node included (tempo-t14-configurable.json, k1/transaction), byte for byte; the same
+    // entry with a 65-byte signature is read above.
+    const k1 = (T14.entries as { id: string; hex: string }[]).find((e) => e.id === "k1/transaction")!;
+    const five = (fromRlp(`0x${k1.hex.slice(4)}`) as unknown[]).at(-1) as ViemHex;
+    expect(five.slice(0, 4), "the node's 0x05 signature").toBe("0x05");
+    const carries05 = await signed(sig65, [[...tuple, five]]);
+    expect(u.voucher(toHex(carries05.wire)), "an entry signed 0x05").toEqual(txMalformed);
+    expect(u.complete(toHex(carries05.wire), voucherSignature), "an entry signed 0x05").toEqual(txMalformed);
+    expect(await sessionTempo.bound(carrying(carries05)), "an entry signed 0x05").toEqual(txMalformed);
   });
 
   // build's complete returns no credential bound refuses: it gives the code bound gives the credential it would give
