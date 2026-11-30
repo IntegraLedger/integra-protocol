@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { serveSettler } from "../src/core.js";
 import type { Module, Registration, X402Payment } from "../src/module.js";
 import { listed } from "../src/modules/index.js";
+import { ExactXrplScheme } from "@x402/xrpl/exact/facilitator";
 import { isMultisigned, starter, xrplRegistration } from "../src/modules/xrpl/index.js";
 import { CREDENTIAL, serving, type Serving } from "./routes.js";
 import { stub, type Stub } from "./support.js";
@@ -323,5 +324,48 @@ describe("a multisigned payment whose signers hold no account", () => {
       errorReason: "invalid_exact_xrpl_payload_signer_not_authorized",
     });
     expect(methods()).not.toContain("submit");
+  });
+});
+
+// The destination tag, as x402's resource server asks for it (`extra.destinationTag`) and its client signs it
+// (`DestinationTag`). The expected reason of each case is the published class's own: its `verifyPaymentTransactionStructure`
+// makes the tag check before it refuses a multisigned payment, so it states the tag reason for these very bytes, and
+// answers `invalid_exact_xrpl_payload_multisig_not_supported` where the tag holds.
+describe("a multisigned payment is held to the destination tag the requirements name, as the class holds one signed with one key", () => {
+  const tagged = (tag: unknown) => ({ ...V.V2.accepted, extra: { ...V.V2.accepted.extra, destinationTag: tag } }) as PaymentRequirements;
+  const cls = new ExactXrplScheme({});
+  const classReason = (blob: string, req: PaymentRequirements) =>
+    (cls as unknown as { verifyPaymentTransactionStructure(t: unknown, r: unknown): string | undefined }).verifyPaymentTransactionStructure(decode(blob), req);
+
+  it("refuses, over HTTP, a payment with no tag and one with another tag, with the class's reason, submitting nothing", async () => {
+    const s = await serve(2);
+    const rows: [string, Record<string, unknown>, PaymentRequirements][] = [
+      ["no DestinationTag", {}, tagged(7)],
+      ["another DestinationTag", { DestinationTag: 8 }, tagged(7)],
+      ["a malformed tag in the requirements", { DestinationTag: 7 }, tagged(-1)],
+    ];
+    for (const [name, change, req] of rows) {
+      const blob = multisigned(change);
+      const reason = classReason(blob, req);
+      expect([name, reason]).not.toEqual([name, "invalid_exact_xrpl_payload_multisig_not_supported"]);
+      expect([name, await s.verify(body(payment(blob, req)))]).toEqual([name, { isValid: false, invalidReason: reason }]);
+      expect([name, await s.settle(body(payment(blob, req)))]).toMatchObject([name, { success: false, errorReason: reason }]);
+    }
+    expect(submitted()).toEqual([]);
+  });
+
+  it("twin: verifies and settles the payment carrying the tag the requirements name, and one carrying a tag where they name none", async () => {
+    const s = await serve(2);
+    for (const [change, req] of [
+      [{ DestinationTag: 7 }, tagged(7)],
+      [{ DestinationTag: 9 }, V.V2.accepted],
+    ] as [Record<string, unknown>, PaymentRequirements][]) {
+      const blob = multisigned(change);
+      expect(classReason(blob, req)).toBe("invalid_exact_xrpl_payload_multisig_not_supported");
+      expect(await s.verify(body(payment(blob, req)))).toEqual({ isValid: true, payer: PAYER });
+    }
+    const blob = multisigned({ DestinationTag: 7 });
+    expect(await s.settle(body(payment(blob, tagged(7))))).toMatchObject({ success: true, transaction: hashes.hashSignedTx(blob), payer: PAYER });
+    expect(submitted()).toEqual([blob]);
   });
 });

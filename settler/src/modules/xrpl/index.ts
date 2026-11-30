@@ -15,7 +15,7 @@ import { isRefusal, type Refusal } from "@integraledger/lcp";
 import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import { exactXrpl } from "@integraledger/lcp/x402-exact-xrpl";
 import type { XrplNetwork, XrplRef } from "@integraledger/lcp/xrpl";
-import { compareDecimalStrings, isDecimalString, isIssuedCurrencyAmount } from "@x402/xrpl";
+import { compareDecimalStrings, isDecimalString, isIssuedCurrencyAmount, isValidDestinationTag } from "@x402/xrpl";
 import { ExactXrplScheme } from "@x402/xrpl/exact/facilitator";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator, SettleResponse, VerifyResponse } from "@x402/core/types";
 import { decode, deriveAddress, encodeForMultiSigning, verifyKeypairSignature, type Transaction } from "xrpl";
@@ -194,7 +194,7 @@ function sendMaxFailure(tx: Record<string, unknown>, r: PaymentRequirements): st
 
 /**
  * The checks of a multisigned payment that read the chain: the Payment's form against the requirements, as the class
- * makes them for a payment signed with one key; each signer's signature over the transaction's multisigning data with
+ * makes them for a payment signed with one key, its destination tag among them; each signer's signature over the transaction's multisigning data with
  * its own key, a key that is its master key or its regular key; the payer's signer list met by those signers' weights;
  * its Sequence or ticket unconsumed; and the server's simulation. The payer, or the refusal.
  */
@@ -206,6 +206,13 @@ async function multisigChecks(c: XrplConfig, node: XrplNode, payload: PaymentPay
   if (tx["TransactionType"] !== "Payment") return { reason: "invalid_exact_xrpl_payload_transaction_type" };
   if (tx["SigningPubKey"] !== "") return { reason: "invalid_exact_xrpl_payload_signing_pub_key" };
   if (tx["Destination"] !== r.payTo) return { reason: "invalid_exact_xrpl_payload_destination_mismatch" };
+  // The class's destination-tag rule (`@x402/xrpl` 2.31.0, `verifyPaymentTransactionStructure`): where the requirements
+  // name a tag, it is a 32-bit unsigned integer and the Payment carries that tag; where they name none, any tag passes.
+  const tag = r.extra?.["destinationTag"];
+  if (tag !== undefined) {
+    if (!isValidDestinationTag(tag)) return { reason: "invalid_exact_xrpl_destination_tag_malformed" };
+    if (tx["DestinationTag"] !== tag) return { reason: "invalid_exact_xrpl_payload_destination_tag_mismatch" };
+  }
   if (!amountMatches(tx, r)) return { reason: "invalid_exact_xrpl_payload_amount_mismatch" };
   const sendMax = sendMaxFailure(tx, r);
   if (sendMax !== undefined) return { reason: sendMax };

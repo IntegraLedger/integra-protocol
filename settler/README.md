@@ -466,8 +466,9 @@ Each member, one entry per network unless it says otherwise:
   and with no metadata, as rippled answers for a submission it refused and keeps (`tefPAST_SEQ`, `tefMAX_LEDGER`) or for
   one no closed ledger holds yet, reads as not found, never as a search read whole: lcp's read then decides by the
   payer's account. Both paths refuse a payment that names a `Delegate` or carries `Memos`, as x402's scheme requires.
-  The multisigned path checks the `Payment`'s `Destination` and `Amount` against the requirements;
-  `SendMax` by the class's rule (none on XRP; on an issued currency, required, of the `Amount`'s
+  The multisigned path checks the `Payment`'s `Destination`, `DestinationTag` and `Amount` against the requirements, the
+  tag by the class's rule (where the requirements name one, a 32-bit unsigned integer the `Payment` carries; where they
+  name none, any); `SendMax` by the class's rule (none on XRP; on an issued currency, required, of the `Amount`'s
   currency and issuer and no less than it); no `Paths`, no `DeliverMin` and no partial-payment flag; the fee against
   `maxFeeDrops`; and `LastLedgerSequence` above the validated ledger. Each signer is held to rippled's rule for its key: its
   regular key, or its master key where that is not disabled; a signer list's

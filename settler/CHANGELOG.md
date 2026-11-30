@@ -25,6 +25,10 @@ configuration, the answers or the storage.
   `sendmax_iou_mismatch`, `sendmax_too_low`). `Paths`, then `DeliverMin`
   (`invalid_exact_xrpl_payload_delivermin_not_allowed`), then the partial-payment flag are refused with their own
   reasons, in the class's order.
+- `xrpl`, multisigned payer: where the requirements name `extra.destinationTag`, a payment that does not carry that
+  `DestinationTag` is refused `invalid_exact_xrpl_payload_destination_tag_mismatch`, and a tag that is not a 32-bit
+  unsigned integer `invalid_exact_xrpl_destination_tag_malformed`, as the class refuses a payment signed with one key
+  (`@x402/xrpl` 2.31.0). Where the requirements name none, any tag passes, as in the class.
 
 ### Fixed
 
