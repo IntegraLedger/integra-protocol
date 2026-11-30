@@ -14,10 +14,11 @@ configuration, the answers or the storage.
 
 ### Fixed
 
-- `solana` exact and `xrpl` exact: a payment whose `accepted` differs from the requirements only where the scheme
-  lets it is verified and settled. On Solana that is the members the stock server of the scheme declares as its
-  dynamic fields, which a stock resource server rebuilds for the paid request: `recentBlockhash` and
-  `lastValidBlockHeight` for exact. On the XRP Ledger, an `assetTransferMethod` `ticketSequence` that a payment by
+- `solana` exact, `upto` and batch settlement, and `xrpl` exact: a payment whose `accepted` differs from the
+  requirements only where the scheme lets it is verified and settled. On Solana that is the members the stock server
+  of the scheme declares as its dynamic fields, which a stock resource server rebuilds for the paid request:
+  `recentBlockhash` and `lastValidBlockHeight` for exact, those two and `recentSlot` for `upto`, `recentBlockhash` and
+  `recentSlot` for batch settlement. On the XRP Ledger, an `assetTransferMethod` `ticketSequence` that a payment by
   ticket declares where the requirements name no method. lcp's `reference` decides it.
 
 ## [0.5.1] - 2026-11-20

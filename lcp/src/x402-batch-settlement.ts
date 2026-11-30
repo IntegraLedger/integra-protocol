@@ -1490,13 +1490,22 @@ async function svmBound(presented: unknown): Promise<AtrHash | Refusal> {
 }
 
 /**
+ * The `extra` members of a Solana batch-settlement option that may differ between the presented `accepted` and the
+ * option: the two the stock scheme names as regenerated for every 402 (`@x402/svm` 2.31.0's batch-settlement
+ * `DYNAMIC_EXTRA_FIELDS`, `["recentBlockhash", "recentSlot"]`, its server's `dynamicExtraFields`). Every other member,
+ * in `extra` or outside it, is compared, `extra.memo` among them.
+ */
+const SVM_MAY_DIFFER: readonly string[] = Object.freeze(["recentBlockhash", "recentSlot"]);
+
+/**
  * The opening's read keys (`svmReference`), with the payee of `option`, the issued option the payment answers
- * (`x402Payee`), whose refusal comes after the payment's.
+ * (`x402Payee`), whose refusal comes after the payment's. The presented `accepted` must be `option`, except for
+ * `extra.recentBlockhash` and `extra.recentSlot`, else `x402/accepted-not-option`.
  */
 async function svmReferenceOf(presented: unknown, option: PaymentRequirements): Promise<SvmRef | Refusal> {
   const o = await svmOpening(presented);
   if (isRefusal(o)) return o;
-  return x402SvmReference(o.accepted, o.tx, o.h, option);
+  return x402SvmReference(o.accepted, o.tx, o.h, option, SVM_MAY_DIFFER);
 }
 
 /** The 64 bytes of a base58 Ed25519 signature, or undefined. */

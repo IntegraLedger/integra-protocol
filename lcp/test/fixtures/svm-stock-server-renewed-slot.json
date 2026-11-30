@@ -1,0 +1,216 @@
+{
+ "note": "Recorded on a local solana-test-validator (Agave 4.4.1) running the payment-channels program, with the stock @x402/svm 2.31.0 and @x402/core 2.31.0, the fee payer the key of the published vectors' fee-payer seed. issued: the requirement the stock server built for the 402. paid: the lcp-built opening for it. atVerify: the requirement the stock resource server rebuilt on the paid request and matched to the payment (findMatchingRequirements, which skips the scheme's dynamicExtraFields), the object it hands its facilitator. upto: the stock UptoSvmScheme server, given rpcUrl, wrote recentBlockhash, lastValidBlockHeight and recentSlot afresh for each 402. batch: the stock BatchSvmScheme server, whose route gave the node's latest recentBlockhash and its slot as recentSlot for each 402 (the stock batch server copies the route's extra). In both, the stock facilitator verified the payment valid against atVerify, and the settler's Solana module (lcp's checks, then the stock class) settled the deposit against atVerify and it landed (upto: buyer -10000; batch: buyer -100000).",
+ "upto": {
+  "issued": {
+   "scheme": "upto",
+   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+   "asset": "AsM9FgfDgWzbHP4KSdw8aXc2URRQzDjnPBhg17jdGdo6",
+   "amount": "10000",
+   "payTo": "4N8dnGGE389DoCGT6v2w7ZLByWvK59fx1i7EMg4ZRWdr",
+   "maxTimeoutSeconds": 300,
+   "extra": {
+    "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "memo": "lcp:sha256:0x7cb2b56918678bca7c68df014c3813fecd1ecc1bd63343ea55abe69717d207f5",
+    "feePayer": "9hSR6S7WPtxmTojgo6GG3k4yDPecgJY292j7xrsUGWBu",
+    "transactionVersions": [
+     0,
+     1
+    ],
+    "receiverAuthorizer": "9Aqhi3M41cLPct17rZ5L4PcjcfF3KdEVWwBGchPhA2VA",
+    "withdrawDelay": 3600,
+    "recentBlockhash": "4tF7cUjpuReRSLEbdZVR6Lhz7DqBBawwJnz2GUqQRWS7",
+    "lastValidBlockHeight": "193",
+    "recentSlot": "43"
+   }
+  },
+  "paid": {
+   "x402Version": 2,
+   "resource": {
+    "url": "https://seller.example/r"
+   },
+   "accepted": {
+    "scheme": "upto",
+    "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+    "asset": "AsM9FgfDgWzbHP4KSdw8aXc2URRQzDjnPBhg17jdGdo6",
+    "amount": "10000",
+    "payTo": "4N8dnGGE389DoCGT6v2w7ZLByWvK59fx1i7EMg4ZRWdr",
+    "maxTimeoutSeconds": 300,
+    "extra": {
+     "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "memo": "lcp:sha256:0x7cb2b56918678bca7c68df014c3813fecd1ecc1bd63343ea55abe69717d207f5",
+     "feePayer": "9hSR6S7WPtxmTojgo6GG3k4yDPecgJY292j7xrsUGWBu",
+     "transactionVersions": [
+      0,
+      1
+     ],
+     "receiverAuthorizer": "9Aqhi3M41cLPct17rZ5L4PcjcfF3KdEVWwBGchPhA2VA",
+     "withdrawDelay": 3600,
+     "recentBlockhash": "4tF7cUjpuReRSLEbdZVR6Lhz7DqBBawwJnz2GUqQRWS7",
+     "lastValidBlockHeight": "193",
+     "recentSlot": "43"
+    }
+   },
+   "payload": {
+    "from": "AMiJ68Qab9NZ6mVWufkzZERomBjVmQDnWZSbbutw9Bkd",
+    "maxAmount": "10000",
+    "expiresAt": 1795659776,
+    "validAfter": 1795659476,
+    "nonce": "1795659476927",
+    "openSlot": 43,
+    "channelId": "6QhvcGyMqkdRViPsurf9Ncu4HuMHLF9f6iZqcnG3t4RP",
+    "deposit": "10000",
+    "authorizedSigner": "9Aqhi3M41cLPct17rZ5L4PcjcfF3KdEVWwBGchPhA2VA",
+    "openTransaction": "gQIACQ8AAAA5s6QKlxwWk5UKK6TvMeYnCR7oeXNf1x6FLxtZNTg+NAIOgTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5SLB32RnJfgSxlniSGuzyQQTGWQn4UE7tk0ujVrP9dcygDjF+IjQ4IlhBMK3AwtDp3lzcecm+LnTDwjHGIiEn+qAR4FVBUdWX9bPAciaIFFM39WqOpidCN+8cwGH1ZUybVQXREENsTrm90Rd9OzGC0XG4NSVavomcKXCWuS/XxmKgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAWlQNe2seKyu1F1IZyaPwYBCSQcqMTxcMwcotSO7q+dB5YspBFQtR4ZsJI/eQug6t/x8B0XpI1to0kjoz15UBrZKe/20LQPpravjcIa2+IqfRBaen/paudaEqiDd3nJLZjJclj04kifG7PRApFI4NgwtaE5na/xCEBI572Nvp+Fmnofuk6ysJCZP30t/WK4niuHIHemOf19dHqOmfY9QVrgVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNBqfVFxksXFEhjMlMPUrxf1ja7gibof1E49vZigAAAAAG3fbh12Whk9nL4UbO63msHLSF7V9bN5E6jPWFfv8AqQEAAAAAAAAAQA0DAAAAQAAKDkMACwBNAAEAAAgHBAIDDQUMCQYKAb8vpRWiAQAAECcAAAAAAAAQDgAAKwAAAAAAAAABAAAAMfzjxP9Q5HIdiA7wdc8UKqWj3HcCAyOoMmKMPMpB3s0QJ2xjcDpzaGEyNTY6MHg3Y2IyYjU2OTE4Njc4YmNhN2M2OGRmMDE0YzM4MTNmZWNkMWVjYzFiZDYzMzQzZWE1NWFiZTY5NzE3ZDIwN2Y1AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFe4747o137TKEiCERH9AZP6OzSQEMxmJlHWlg7lwaQa7il1gnLPo9LqbIkrH6SWda9+IsIlS4Q7dbQtAyPOCQU="
+   },
+   "extensions": {
+    "legalContext": {
+     "info": {
+      "type": "sha256",
+      "value": "0x7cb2b56918678bca7c68df014c3813fecd1ecc1bd63343ea55abe69717d207f5",
+      "legalContextUrl": "https://seller.example/terms"
+     }
+    }
+   }
+  },
+  "atVerify": {
+   "scheme": "upto",
+   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+   "asset": "AsM9FgfDgWzbHP4KSdw8aXc2URRQzDjnPBhg17jdGdo6",
+   "amount": "10000",
+   "payTo": "4N8dnGGE389DoCGT6v2w7ZLByWvK59fx1i7EMg4ZRWdr",
+   "maxTimeoutSeconds": 300,
+   "extra": {
+    "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "memo": "lcp:sha256:0x7cb2b56918678bca7c68df014c3813fecd1ecc1bd63343ea55abe69717d207f5",
+    "feePayer": "9hSR6S7WPtxmTojgo6GG3k4yDPecgJY292j7xrsUGWBu",
+    "transactionVersions": [
+     0,
+     1
+    ],
+    "receiverAuthorizer": "9Aqhi3M41cLPct17rZ5L4PcjcfF3KdEVWwBGchPhA2VA",
+    "withdrawDelay": 3600,
+    "recentBlockhash": "5nV6ffwRTDH6BvK6WZSzpkM3KEhxxm7N3Ro8kVcR1Nwz",
+    "lastValidBlockHeight": "201",
+    "recentSlot": "51"
+   }
+  }
+ },
+ "batch": {
+  "issued": {
+   "scheme": "batch-settlement",
+   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+   "asset": "7G5GvrckLiTATVXDQREqKu9eUi7rQdyXRJoEzsjDHBP9",
+   "amount": "1000",
+   "payTo": "3KAn95WSpzUMiHiyFYsryreJHKuxcXbEP4MA63DndRW4",
+   "maxTimeoutSeconds": 300,
+   "extra": {
+    "voucherSigner": "client",
+    "memo": "lcp:sha256:0x55bbce0d0b321c73fff6d3473421d3f895bbfb6178066c6ad2959d9f67e36061",
+    "recentBlockhash": "37D75mjrRHrza9x4JBr7EJaMpH2v6CmH8Ca2QqA8K4Ed",
+    "recentSlot": 88,
+    "feePayer": "9hSR6S7WPtxmTojgo6GG3k4yDPecgJY292j7xrsUGWBu",
+    "transactionVersions": [
+     0,
+     1
+    ],
+    "maxClaimChannels": 18,
+    "maxSettleChannels": 13,
+    "maxIdleSecs": 604800,
+    "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "withdrawDelay": 3600,
+    "minDeposit": "10000",
+    "receiverAuthorizer": "AqcYppK2HwGtA8cV57naZPUtacim4AGRpm31gTu2vgBe"
+   }
+  },
+  "paid": {
+   "x402Version": 2,
+   "resource": {
+    "url": "https://seller.example/r"
+   },
+   "accepted": {
+    "scheme": "batch-settlement",
+    "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+    "asset": "7G5GvrckLiTATVXDQREqKu9eUi7rQdyXRJoEzsjDHBP9",
+    "amount": "1000",
+    "payTo": "3KAn95WSpzUMiHiyFYsryreJHKuxcXbEP4MA63DndRW4",
+    "maxTimeoutSeconds": 300,
+    "extra": {
+     "voucherSigner": "client",
+     "memo": "lcp:sha256:0x55bbce0d0b321c73fff6d3473421d3f895bbfb6178066c6ad2959d9f67e36061",
+     "recentBlockhash": "37D75mjrRHrza9x4JBr7EJaMpH2v6CmH8Ca2QqA8K4Ed",
+     "recentSlot": 88,
+     "feePayer": "9hSR6S7WPtxmTojgo6GG3k4yDPecgJY292j7xrsUGWBu",
+     "transactionVersions": [
+      0,
+      1
+     ],
+     "maxClaimChannels": 18,
+     "maxSettleChannels": 13,
+     "maxIdleSecs": 604800,
+     "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+     "withdrawDelay": 3600,
+     "minDeposit": "10000",
+     "receiverAuthorizer": "AqcYppK2HwGtA8cV57naZPUtacim4AGRpm31gTu2vgBe"
+    }
+   },
+   "payload": {
+    "type": "deposit",
+    "channelConfig": {
+     "payer": "EZPzDdNz1p26cT934X7khTuKeZbNfA5a15F9mZRJ7UrF",
+     "payerAuthorizer": "4CotMWLER9yaqEiuFdRETciVrbv26cDRhENsoK8bgzZw",
+     "receiver": "3KAn95WSpzUMiHiyFYsryreJHKuxcXbEP4MA63DndRW4",
+     "receiverAuthorizer": "AqcYppK2HwGtA8cV57naZPUtacim4AGRpm31gTu2vgBe",
+     "token": "7G5GvrckLiTATVXDQREqKu9eUi7rQdyXRJoEzsjDHBP9",
+     "withdrawDelay": 3600,
+     "salt": "5",
+     "openSlot": 88
+    },
+    "voucher": {
+     "channelId": "6cSwtwxPmnuNHsDADxcQpmLsvLRZc7mwoysHMWhS6oS3",
+     "maxClaimableAmount": "1000",
+     "expiresAt": 0,
+     "signature": "qRuctCcazWDes8o74tC8uVVwdrqNCH3wry1qpKM7wBP2UMDKhyRQLNRPogvfQ88qDShdeCPV3AV2s1VthbC5aUs"
+    },
+    "deposit": {
+     "amount": "100000",
+     "transaction": "gQIACQ8AAAAfTou0iO5k4z/vRlB054WMjzS8xGFfMvqxI9uxTicb4gMOgTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5TJdIHB68OLMz2iwF9FhGajqGY30zof6T2aa+P4M9P59FNfGckNtV+9UXmR71mfpa4eeHGuN2ZzO4eikn4B9we8qOXzVLCqPr14OgprYPP1UguSzuJztmosMTvJ2LoOq/e6Tp1YFexhRV4AaZk4PwPwI0iGtfNEtY7ppZQtxxPoYQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAL5l2krsUQVtmCPkmfAsrVD/EvfRzukCL6jBqxmLwH5JaVA17ax4rK7UXUhnJo/BgEJJByoxPFwzByi1I7ur50F0CqsK6uf5XTu16LmTaY0lz5u7u2f1/R5teyNY+5J/sjJclj04kifG7PRApFI4NgwtaE5na/xCEBI572Nvp+Fmnofuk6ysJCZP30t/WK4niuHIHemOf19dHqOmfY9QVrgVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNBqfVFxksXFEhjMlMPUrxf1ja7gibof1E49vZigAAAAAG3fbh12Whk9nL4UbO63msHLSF7V9bN5E6jPWFfv8AqQEAAAAAAAAAQA0DAAAAQAAKDkMACwBNAAsAUQABAAAIBgIEAw0FDAkHCgEFAAAAAAAAAKCGAQAAAAAAEA4AAFgAAAAAAAAAAQAAACJe4n3m3awZDZNVlV6t26LTIZyvymqan+mBpTVmu5zlECdsY3A6c2hhMjU2OjB4NTViYmNlMGQwYjMyMWM3M2ZmZjZkMzQ3MzQyMWQzZjg5NWJiZmI2MTc4MDY2YzZhZDI5NTlkOWY2N2UzNjA2MXg0MDI6YmF0Y2gtc2V0dGxlbWVudDpzdm06cmN2YXV0aDp2MTpBcWNZcHBLMkh3R3RBOGNWNTduYVpQVXRhY2ltNEFHUnBtMzFnVHUydmdCZQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAC7YlnXsDC12N6J1EEgJaDGh6L/TnxCKSDUZtI72793s1EZNSNmmKdT68+FknDwtLD0CyUvFi3n0efTaZ3eF6YE"
+    }
+   },
+   "extensions": {
+    "legalContext": {
+     "info": {
+      "type": "sha256",
+      "value": "0x55bbce0d0b321c73fff6d3473421d3f895bbfb6178066c6ad2959d9f67e36061",
+      "legalContextUrl": "https://seller.example/terms"
+     }
+    }
+   }
+  },
+  "atVerify": {
+   "scheme": "batch-settlement",
+   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1",
+   "asset": "7G5GvrckLiTATVXDQREqKu9eUi7rQdyXRJoEzsjDHBP9",
+   "amount": "1000",
+   "payTo": "3KAn95WSpzUMiHiyFYsryreJHKuxcXbEP4MA63DndRW4",
+   "maxTimeoutSeconds": 300,
+   "extra": {
+    "voucherSigner": "client",
+    "memo": "lcp:sha256:0x55bbce0d0b321c73fff6d3473421d3f895bbfb6178066c6ad2959d9f67e36061",
+    "recentBlockhash": "EQDxprFih4tZ11esfNfY9oopf7P6rnZhJpp8qUprPrfu",
+    "recentSlot": 96,
+    "feePayer": "9hSR6S7WPtxmTojgo6GG3k4yDPecgJY292j7xrsUGWBu",
+    "transactionVersions": [
+     0,
+     1
+    ],
+    "maxClaimChannels": 18,
+    "maxSettleChannels": 13,
+    "maxIdleSecs": 604800,
+    "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "withdrawDelay": 3600,
+    "minDeposit": "10000",
+    "receiverAuthorizer": "AqcYppK2HwGtA8cV57naZPUtacim4AGRpm31gTu2vgBe"
+   }
+  }
+ }
+}

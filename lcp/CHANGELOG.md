@@ -14,12 +14,14 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   5,000 microAlgos for each transaction of the group, 10,000 for the fee payer's payment and the buyer's transfer: the
   stock x402 facilitator's cap. A suggested sum above the cap, as at 18 microAlgos a byte (10,386), gave a group the
   stock facilitator refuses `invalid_exact_avm_fee_too_high`. Profile `x402/exact/algorand` rule 7 states it.
-- `exactSvm.reference` and `exactXrpl.reference` compare the presented `accepted` with the option leaving out a fixed
-  list of members that may differ. On Solana it is the list the stock `@x402/svm` exact server declares as its dynamic
-  fields, `extra.recentBlockhash` and `extra.lastValidBlockHeight`, so a payment the stock resource server matched to
-  the requirement it rebuilt for the paid request is not refused `x402/accepted-not-option`. On the XRP Ledger it is
-  `extra.assetTransferMethod` `"ticketSequence"` in `accepted` where the option names no method, which the scheme lets a
-  payment sequenced by a ticket declare. Every other member is compared, `extra.memo` among them.
+- `exactSvm.reference`, `uptoSvm.reference`, `batchSvm.reference` and `exactXrpl.reference` compare the presented
+  `accepted` with the option leaving out a fixed list of members that may differ. On Solana each scheme's list is the
+  one the stock `@x402/svm` server of that scheme declares as its dynamic fields: `exact`, `extra.recentBlockhash` and
+  `extra.lastValidBlockHeight`; `upto`, those two and `extra.recentSlot`; `batch-settlement`, `extra.recentBlockhash`
+  and `extra.recentSlot`, so a payment the stock resource server matched to the requirement it rebuilt for the paid
+  request is not refused `x402/accepted-not-option`. On the XRP Ledger it is `extra.assetTransferMethod`
+  `"ticketSequence"` in `accepted` where the option names no method, which the scheme lets a payment sequenced by a
+  ticket declare. Every other member is compared, `extra.memo` among them.
 - `pairingsOf` refuses a Tempo `subscription` challenge whose `subscriptionExpires` falls at or before Unix second 0
   (`unixOf` drops a fraction of a second), `mpp/request-malformed`: Tempo reads a key authorization expiry of 0 as no
   expiry, draft-tempo-subscription-00 requires an explicit expiry, and mppx's client and server both refuse it. The

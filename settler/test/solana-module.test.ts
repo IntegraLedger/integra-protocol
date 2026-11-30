@@ -346,6 +346,54 @@ describe("the channel forms through the module", () => {
   });
 });
 
+describe("the requirement the stock server rebuilt for the paid request, through the settler's HTTP surface", () => {
+  // Recorded on a local validator (lcp/test/fixtures/svm-stock-server-renewed-slot.json, which says how): the lcp-built
+  // opening (`paid`), and the requirement the stock resource server rebuilt on the paid request and matched to it
+  // (`atVerify`), which differs from the payment's `accepted` in the members the stock scheme lists as dynamic.
+  const SLOT = JSON.parse(readFileSync(new URL("../../lcp/test/fixtures/svm-stock-server-renewed-slot.json", import.meta.url), "utf8"));
+  type Rec = { paid: PaymentPayload; atVerify: PaymentRequirements };
+  const withExtra = (o: PaymentRequirements, extra: Record<string, unknown>): PaymentRequirements => ({ ...o, extra: { ...o.extra, ...extra } });
+  const rebuilt = (r: Rec, requirements: PaymentRequirements) => ({ x402Version: 2, paymentPayload: r.paid, paymentRequirements: requirements });
+  const notOption = { isValid: false, invalidReason: "invalid_payload", invalidMessage: "x402/accepted-not-option" };
+
+  it("x402/upto/solana: verifies the opening against the requirement rebuilt with a fresh recentBlockhash, lastValidBlockHeight and recentSlot", async () => {
+    const r = SLOT.upto as Rec;
+    vi.useFakeTimers({ toFake: ["Date"], now: ((r.paid.payload as { validAfter: number }).validAfter + 1) * 1000 });
+    const openSlot = (r.paid.payload as { openSlot: number }).openSlot;
+    const s = await serve(DEVNET, undefined, (method, params) => (method === "getSlot" ? openSlot : rpcAnswer(method, params)));
+    expect(await s.verify(rebuilt(r, r.atVerify))).toEqual({ isValid: true, payer: (r.paid.payload as { from: string }).from });
+  });
+
+  it.each([
+    ["extra.memo, which carries H", { memo: "lcp:sha256:0x" + "0".repeat(64) }],
+    ["extra.withdrawDelay", { withdrawDelay: 3601 }],
+  ])("x402/upto/solana refusing twin: a rebuilt requirement that also differs in %s is x402/accepted-not-option, and nothing is sent", async (_n, extra) => {
+    const r = SLOT.upto as Rec;
+    vi.useFakeTimers({ toFake: ["Date"], now: ((r.paid.payload as { validAfter: number }).validAfter + 1) * 1000 });
+    const s = await serve();
+    expect(await s.verify(rebuilt(r, withExtra(r.atVerify, extra)))).toEqual(notOption);
+    expect(sentWires()).toEqual([]);
+  });
+
+  it("x402/batch-settlement/solana: the deposit against the requirement rebuilt with a fresh recentBlockhash and recentSlot passes lcp's checks and reaches the class", async () => {
+    const r = SLOT.batch as Rec;
+    const s = await serve();
+    const answer = (await s.verify(rebuilt(r, r.atVerify))) as { invalidReason?: string; invalidMessage?: string };
+    // Past lcp's checks, the class's verify decides: on this node, which holds no mint, by its own reason.
+    expect(answer.invalidReason).toMatch(/^invalid_batch_settlement_svm_/);
+  });
+
+  it.each([
+    ["extra.memo, which carries H", { memo: "lcp:sha256:0x" + "0".repeat(64) }],
+    ["extra.lastValidBlockHeight, not in batch settlement's list", { lastValidBlockHeight: "300" }],
+  ])("x402/batch-settlement/solana refusing twin: a rebuilt requirement that also differs in %s is x402/accepted-not-option, and nothing is sent", async (_n, extra) => {
+    const r = SLOT.batch as Rec;
+    const s = await serve();
+    expect(await s.verify(rebuilt(r, withExtra(r.atVerify, extra)))).toEqual(notOption);
+    expect(sentWires()).toEqual([]);
+  });
+});
+
 describe("the plant", () => {
   it("fails when one member of V2's payment changes: the memo's hash moves off the option's", async () => {
     const m = exactOf(await modulesOn());

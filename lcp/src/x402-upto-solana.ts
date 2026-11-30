@@ -289,13 +289,22 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
 }
 
 /**
+ * The `extra` members of an `upto` Solana option that may differ between the presented `accepted` and the option: the
+ * three the stock server writes afresh for each request when it is given a node (`@x402/svm` 2.31.0's upto server
+ * declares `dynamicExtraFields` `["recentBlockhash", "lastValidBlockHeight", "recentSlot"]`). Every other member, in
+ * `extra` or outside it, is compared, `extra.memo` among them.
+ */
+const MAY_DIFFER: readonly string[] = Object.freeze(["recentBlockhash", "lastValidBlockHeight", "recentSlot"]);
+
+/**
  * The opening's read keys: digest, fee payer, blockhash, and the transaction id once the fee payer has signed; and the
- * payee of `option`, the option the payment answers (`x402Payee`).
+ * payee of `option`, the option the payment answers (`x402Payee`). The presented `accepted` must be `option`, except for
+ * `extra.recentBlockhash`, `extra.lastValidBlockHeight` and `extra.recentSlot`, else `x402/accepted-not-option`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<SvmRef | Refusal> {
   const p = openingOf(presented);
   if (isRefusal(p)) return p;
-  return x402SvmReference(p.accepted, p.tx, p.h, option);
+  return x402SvmReference(p.accepted, p.tx, p.h, option, MAY_DIFFER);
 }
 
 const pattern: LcpPattern = Object.freeze({
