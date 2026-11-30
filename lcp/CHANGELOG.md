@@ -21,6 +21,11 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   `other`. The deposit is not divided: what moved is the deposit the `open` names, one entry into the channel, its
   beneficiary the option's payee where the `open` pays it, else the distribution's first recipient above zero basis
   points, or the `open`'s payee where the distribution lists none above zero. The three profiles state the rule.
+- Profiles `mpp/session/hedera-solana-xrpl` rule 2, `x402/upto/solana` and `x402/batch-settlement/solana` rule 5 state
+  the act: an opening whose one top-level payment-channels instruction is its one `open`. A Solana channel opening that
+  holds a `request_close` beside its `open` is no opening of the pairing: `mpp/session/solana/stock` reads it `failed`,
+  `instrument-consumed`. The program executes such a transaction; whether the payee can still collect from it turns
+  on the `gracePeriod` the `open` sets, which the read does not judge.
 
 ### Fixed
 

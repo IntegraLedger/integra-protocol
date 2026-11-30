@@ -76,4 +76,39 @@ describe("mpp-session-solana.json", () => {
     expect(await sessionSolanaStock.broadcaster(S.credential)).toBe("payer");
     expect(sessionSolanaStock.landedTx(S.credential)).toBe(S.expectTransaction);
   });
+  // A stock opening that also requests the channel's close, recorded as it landed on solana-test-validator running the
+  // payment-channels program, with no error: the stock `open` as @solana/mpp 0.7.0 composes it, grace period 60, and
+  // the payer's `request_close` in the same transaction. The program executes it and the stock server's check of the
+  // open refuses no other instruction; the profile's rule 2 has the read refuse it. Its twin is the stock opening alone.
+  const OPEN_AND_REQUEST_CLOSE = {
+    wire: "ATTv24X/Hwj5Ir4DBPzuZQXW/YlGiZ5FaXKOeVs3vfovEDvKhjd1Hu6lC0KkZ0mr3887Ra/7AegVx0n1yZd3cQeAAQAJDacQTia797JwT0lyhyWkBs26KJ9jaIThbRGySdPbpMp7ObqTgUrHCMuwNOTc0TxRmTXkrKkPftI+W2QdpBoKjX1GEgFubp6Zxlt98gcfwR1g/JP7euTwVxuWhOc9lTYgmVSPQ5zQvX8FW/DSj/Bv89qWYDsAzBn/bKi1qC7aPwsbAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAzwR/SCFwF37AUrO5/Z3MTN+6hAkTUz22JTCI0Bm0AnFpUDXtrHisrtRdSGcmj8GAQkkHKjE8XDMHKLUju6vnQZB5uhqE+wQuOX+vY8W2cWUHXzVocZIhiJ1GGZO7+8iJ0tyhDZFTHwZZ8elbJp8aacXr+bz8FVlLkF5wYtPj6eoyXJY9OJInxuz0QKRSODYMLWhOZ2v8QhASOe9jb6fhZp6H7pOsrCQmT99Lf1iuJ4rhyB3pjn9fXR6jpn2PUFa4Gp9UXGSxcUSGMyUw9SvF/WNruCJuh/UTj29mKAAAAAAbd9uHXZaGT2cvhRs7reawctIXtX1s3kTqM9YV+/wCpwV9iyWkiDHWSaU+7jaA3VWoBUdSNgOoISMW4H40EWrMCCg4AAAUHCAIBAwwECwkGCiEBeredS4cAAABAQg8AAAAAADwAAAB2AAAAAAAAAAAAAAAKAgACAQUA",
+    ref: {"network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", "transaction": "24PPTKvGv7C9SaSct6Z8Zp6sTXfSRczPgFyWKTYZwv2mfDFEKKZXjiPQoEtX2PfmXoQGaNRrb3uuH6MciQYXfSEa", "digest": "0x385821dae165d3e20841aabb76e51931fbba7b39b72ec55e5b25622973200e4b", "feePayer": "CF9WMB7SVoPPF568UqEb9uSq6xo5tDcNfMdsG97n8guG", "payer": "CF9WMB7SVoPPF568UqEb9uSq6xo5tDcNfMdsG97n8guG", "blockhash": "E1r3dpiTFARmXaa6pdKRhqW5Y66XEtn16AC62kKarfrA", "h": "0x66130c95966ca597801c6f0f47bc11bf2e60ebb68a9cfa7dce7105f42f5a3863", "payee": "4V2bNppAx6WQu73SSWyef23cJ7KMsd3rnWXwrEXr91NB"},
+  };
+  const landedAt = (wire: string, signature: string, network: string) =>
+    ({
+      network,
+      transaction: async (s: string) =>
+        s === signature
+          ? { slot: 120n, err: null, wire: Uint8Array.from(Buffer.from(wire, "base64")), loaded: { writable: [], readonly: [] }, inner: [] }
+          : { notFound: true, slot: 200n },
+      signatures: async () => [],
+      slot: async () => 200n,
+      blockhashValid: async () => ({ valid: false, slot: 200n }),
+      firstAvailableBlock: async () => 0n,
+    }) as unknown as SvmReader;
+  const Q = { act: "payment", finality: "finalized", after: 100n } as const;
+
+  it("stock: an opening that also holds a request_close is no opening, failed, instrument-consumed; the opening alone is settled", async () => {
+    const R = OPEN_AND_REQUEST_CLOSE;
+    const a = await sessionSolanaStock.status(R.ref as never, landedAt(R.wire, R.ref.transaction, R.ref.network), Q);
+    expect([a.state, (a as { reason?: string }).reason, (a as { transaction?: string }).transaction]).toEqual(["failed", "instrument-consumed", R.ref.transaction]);
+    const S = V.stock;
+    const reader = landedAt(S.landedWireBase64, S.expectTransaction, DEVNET);
+    const held = await sessionSolanaStock.fetchPresented(S.credential, reader);
+    if ("refused" in held) throw new Error(held.code);
+    const ref = await sessionSolanaStock.reference(held, S.credential.challenge as MppChallenge);
+    if ("refused" in ref) throw new Error(ref.code);
+    const b = await sessionSolanaStock.status({ ...ref, h: H } as never, reader, Q);
+    expect([b.state, (b as { presented?: string }).presented]).toEqual(["settled", "yes"]);
+  });
 });
