@@ -427,7 +427,9 @@ Each member, one entry per network unless it says otherwise:
   The multisigned path checks the `Payment`'s `Destination` and `Amount` against the requirements;
   `SendMax` by the class's rule (none on XRP; on an issued currency, required, of the `Amount`'s
   currency and issuer and no less than it); no `Paths`, no `DeliverMin` and no partial-payment flag; the fee against
-  `maxFeeDrops`; and `LastLedgerSequence` above the validated ledger. For `upto`, the
+  `maxFeeDrops`; and `LastLedgerSequence` above the validated ledger. Each signer is held to rippled's rule for its key: its
+  regular key, or its master key where that is not disabled; a signer list's
+  entry need not be a funded account, and one that is not signs with the key its address derives from. For `upto`, the
   payer opens a payment channel to `payTo` and signs one claim off the ledger; at `/settle` the resource server adds
   `settlementTransaction`, a `PaymentChannelClaim` its `payTo` key signed for the actual charge with `tfClose`, which
   the module checks and submits unchanged; `/verify` refuses a payload that already carries one, as the scheme requires.

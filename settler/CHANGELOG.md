@@ -50,6 +50,9 @@ configuration, the answers or the storage.
   rippled refused, `tefPAST_SEQ` or `tefMAX_LEDGER`, which rippled keeps in its cache, or one no closed ledger holds
   yet) as not found, the search not read whole, as lcp's `XrplReader` states. The read of such a payment answers as it
   does without the submission, and a payment still to land reads `pending`, then settled once it lands.
+- `xrpl`, multisigned payer: a signer whose account the ledger does not hold, which a signer list allows and rippled
+  executes, is taken where it signs with the key its address derives from, and refused
+  `invalid_exact_xrpl_payload_signer_not_authorized` otherwise, as rippled does.
 
 ### Documentation
 
