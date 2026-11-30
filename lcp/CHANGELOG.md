@@ -6,6 +6,16 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 [Upgrading](../docs/upgrading.md) states what 0.6's patch releases add, and each change a caller of 0.5.x makes for
 0.6.0.
 
+## [Unreleased]
+
+### Fixed
+
+- `pairingsOf` refuses a Tempo `subscription` challenge whose `subscriptionExpires` falls at or before Unix second 0
+  (`unixOf` drops a fraction of a second), `mpp/request-malformed`: Tempo reads a key authorization expiry of 0 as no
+  expiry, draft-tempo-subscription-00 requires an explicit expiry, and mppx's client and server both refuse it. The
+  refusal is in the pairing's filter, which the reads apply to the echoed challenge too: `bound` and `reference`, and
+  the reads built on them, refuse such a subscription with the same code, one already presented included.
+
 ## [0.6.3] - 2026-11-20
 
 ### Added
