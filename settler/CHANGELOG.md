@@ -35,6 +35,10 @@ configuration, the answers or the storage.
   blake2b-256 over the tagged `from` and the nonce as `Bytes`, as Casper testnet's csprUSD (`@x402/casper`'s testnet
   token) holds it. A lost or retried `/settle` of a payment that landed is answered `invalid_transaction_state` naming
   the transaction that landed.
+- `xrpl`: the settler's node reader takes a transaction in either of rippled's forms, `tx` with `meta` (API version 1,
+  which rippled answers to a request naming no `api_version`, as the settler's do) and `tx_blob` with `meta_blob`
+  (version 2), from `tx` and from `account_tx` (rippled 3.1.3, xrpld 3.3.0), so a payment that validated after its
+  first `/settle` answered `settlement_pending` is answered settled.
 
 ### Documentation
 
