@@ -22,7 +22,9 @@ configuration, the answers or the storage.
 - `xrpl`, multisigned payer: the settler's own path applies the class's `SendMax` rule with its reasons (`@x402/xrpl`
   2.31.0): no `SendMax` on XRP (`invalid_exact_xrpl_payload_sendmax_not_allowed`); on an issued currency a `SendMax` is
   required, of the `Amount`'s currency and issuer and no less than the `Amount` (`sendmax_required`,
-  `sendmax_iou_mismatch`, `sendmax_too_low`).
+  `sendmax_iou_mismatch`, `sendmax_too_low`). `Paths`, then `DeliverMin`
+  (`invalid_exact_xrpl_payload_delivermin_not_allowed`), then the partial-payment flag are refused with their own
+  reasons, in the class's order.
 
 ### Fixed
 
