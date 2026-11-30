@@ -639,7 +639,8 @@ act `payment`, the delivering account is the payee's Jetton wallet of the payer'
 value is the signed sequence number: consumed where a listed run is at it, where the active wallet's number is above
 it, or where a listed transaction removed or deployed the account; lapsed where the latest head is more than 60
 seconds past `validUntil`, and read at the final mark only where the stated finalized block is too. The search is
-read whole only through a reader that declares `listsWhole`. A wallet that is not W5 gets no expiry read: its value
+never read whole, through any reader, until a run shows that the index lists whole (profile `x402-exact-tvm`,
+rule 6). A wallet that is not W5 gets no expiry read: its value
 is not read, and the body-hash lookup is its search, read whole where the stated block is at or past the latest head.
 The read decodes the cells it reads itself, without @ton/core, and compares raw addresses itself, so every answer is
 the same with it and without it. A ref, a reader or a query that is not one, or a ref whose hashes are not `0x` and

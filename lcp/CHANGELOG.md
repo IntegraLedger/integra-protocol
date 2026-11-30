@@ -19,6 +19,10 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   returns a 402's lines, as mppx's `Challenge.deserializeList` does: the 8,192-character bound is on each `Payment`
   challenge, the size the MPP core draft asks a server to keep one under, and a value may hold up to
   `MAX_HEADER_BYTES` (65,536) characters.
+- `exactTvm.build` signs `valid_until` as the stock client does: `now` plus `maxTimeoutSeconds` less 5 seconds, or plus
+  half of a `maxTimeoutSeconds` of 10 or less rounded up, so a buyer whose clock runs a second ahead of the stock
+  facilitator's is not refused `invalid_exact_tvm_payload_valid_until_too_far`. Profile `x402/exact/tvm` rule 2 states
+  the formula, and `x402-exact-tvm.json`'s rows are signed by it at `fixed.now`.
 
 ## [0.6.3] - 2026-11-20
 
