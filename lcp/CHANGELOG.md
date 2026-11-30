@@ -15,6 +15,10 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   expiry, draft-tempo-subscription-00 requires an explicit expiry, and mppx's client and server both refuse it. The
   refusal is in the pairing's filter, which the reads apply to the echoed challenge too: `bound` and `reference`, and
   the reads built on them, refuse such a subscription with the same code, one already presented included.
+- `parseChallenges` reads several challenges joined into one `WWW-Authenticate` value, as fetch's `Headers.get`
+  returns a 402's lines, as mppx's `Challenge.deserializeList` does: the 8,192-character bound is on each `Payment`
+  challenge, the size the MPP core draft asks a server to keep one under, and a value may hold up to
+  `MAX_HEADER_BYTES` (65,536) characters.
 
 ## [0.6.3] - 2026-11-20
 

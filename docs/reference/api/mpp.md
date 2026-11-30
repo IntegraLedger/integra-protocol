@@ -2335,7 +2335,11 @@ readonly [`MppPairingId`](#mpppairingid)[]
 > **parseChallenges**(`fieldValues`): [`Refusal`](index.md#refusal) \| [`MppChallenge`](#mppchallenge)[]
 
 Reads `WWW-Authenticate` field values by RFC 9110's challenge grammar and keeps the `Payment` challenges, with
-quoted-strings unescaped and unknown parameters dropped. At most 8 KiB per value and 32 `Payment` challenges.
+quoted-strings unescaped and unknown parameters dropped. At most 8,192 characters per `Payment` challenge, from its
+scheme to its last character (the separators before the next challenge not counted), the size the MPP core draft asks a server to keep a challenge under ("Servers SHOULD
+keep challenges under 8KB"); at most 32 `Payment` challenges; and at most 65,536 characters per value
+(`MAX_HEADER_BYTES`, the bound lcp applies to a header field value), since a client reading a 402 with fetch gets
+every `WWW-Authenticate` line joined into one value (`Headers.get`), which mppx's `Challenge.deserializeList` reads.
 
 #### Parameters
 
