@@ -28,6 +28,10 @@ configuration, the answers or the storage.
   `recentBlockhash` and `lastValidBlockHeight` for exact, those two and `recentSlot` for `upto`, `recentBlockhash` and
   `recentSlot` for batch settlement. On the XRP Ledger, an `assetTransferMethod` `ticketSequence` that a payment by
   ticket declares where the requirements name no method. lcp's `reference` decides it.
+- `casper`: the read of a used nonce asks the token's `used_nonces` for the item key CEP-3009 tokens write, the hex of
+  blake2b-256 over the tagged `from` and the nonce as `Bytes`, as Casper testnet's csprUSD (`@x402/casper`'s testnet
+  token) holds it. A lost or retried `/settle` of a payment that landed is answered `invalid_transaction_state` naming
+  the transaction that landed.
 
 ### Documentation
 
