@@ -405,8 +405,12 @@ Each member, one entry per network unless it says otherwise:
   the buyer's payload signature with its own.
 - **`sui`**: an object `{ networks }`: `network` (`sui:mainnet`, `sui:testnet` or `sui:devnet`); `graphql`, the seller's
   GraphQL endpoint. It serves the path where the buyer pays gas and the gasless path (`extra.gasless`), and holds no
-  key. A transaction the buyer already executed is judged at `/verify` by its effects, and not refused for having
-  executed; its `/settle` answers a failure naming it. The kind's `extra.acceptsZero` names `x402/exact/sui`: a
+  key. A transaction already executed is refused at `/verify`, `invalid_transaction_state` (`sui/executed-by-payer`),
+  whoever presents it, since `isValid: true` tells the caller that a settle may follow; its `/settle` answers a failure
+  naming it. One not executed is refused `invalid_transaction`
+  (`sui/object-version-unavailable`) where the GraphQL endpoint shows an object it names at a version (its gas payment,
+  each owned or immutable input, each object it receives) at a later version, no longer live, or held under another
+  digest at that version: Sui's simulation answers success for it, and execution refuses it. The kind's `extra.acceptsZero` names `x402/exact/sui`: a
   transfer of 0 executes where the buyer pays gas (Sui testnet transaction
   `7EjfN1kqGng3phZjqgCzy8RRRXCP2Ybt7mikGgjBUwKA`, status `SUCCESS`, its only balance change the sender's gas), and at
   0 the signed transfer must name the option's payee. lcp's option filter refuses 0 on the gasless path.

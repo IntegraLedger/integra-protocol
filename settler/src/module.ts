@@ -71,13 +71,6 @@ export interface Descriptor {
    */
   readonly acceptsZero: readonly PairingId[];
   /**
-   * Set where the module's `/verify` judges a payment that has already landed, by what the chain shows of it, and does
-   * not refuse it for having landed: the core then asks neither its record nor the chain whether the instrument is
-   * held before that `/verify`. Every other module's `/verify` refuses an instrument the record or the chain already
-   * holds, since `isValid: true` tells the caller that a settle may follow.
-   */
-  readonly verifiesLanded?: true;
-  /**
    * Set where the module's scheme forbids `/verify`, as x402's `exact` scheme on Lightning does: the core answers
    * `/verify` `unsupported_scheme` before anything else, and `/settle` still runs the module's own checks before it
    * submits.

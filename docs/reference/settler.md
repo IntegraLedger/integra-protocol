@@ -98,7 +98,6 @@ which forms it can offer with this settler, and `extra.acceptsZero` before choos
 8. lcp's read of the chain: a payment the chain shows final (landed, or consumed by another act) is refused
    `invalid_transaction_state`. A read that fails goes to the operator log and leaves the class's answer.
 
-On `sui`, whose `/verify` judges a transaction the buyer already executed by its effects, steps 4 and 8 are not made.
 The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, invalidMessage?, payer?}`.
 
 ### `/settle`
@@ -116,7 +115,8 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
    the resource server adds to each settle; a claim against an open channel, which the class's verify never takes, is
    checked by its settle, before it sends anything. Where it refuses, lcp's read of the chain: a payment the chain
    shows landed, or whose value another act consumed, is stored final and answered `invalid_transaction_state` naming
-   its transaction; otherwise the class's refusal is the answer, nothing is stored, and a repeat is checked again.
+   its transaction; otherwise the class's refusal is the answer, its reason and, where it gave one, its message as
+   `errorMessage`; nothing is stored, and a repeat is checked again.
 6. Where the module's read searches from a position no x402 call carries (a ledger, a slot, a block), the chain's
    position, read just before the claim, which the row keeps for every later read.
 7. The claim: one conditional insert of the payment's row, held by this settle for `settleWaitMs`, so that of two

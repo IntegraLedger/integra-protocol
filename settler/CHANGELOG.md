@@ -19,6 +19,10 @@ configuration, the answers or the storage.
 - `starknet`: lcp's `exactStarknet.reference` reads a call's `To` and `Calldata`, and `Execute After` and
   `Execute Before`, as hex, a decimal string or a non-negative safe integer, as starknet.js writes them, so such a
   payment goes on to the module's own checks. A `Selector` is hex only. The rule is lcp's.
+- `sui`: `/verify` refuses a transaction already executed, `invalid_transaction_state` (`sui/executed-by-payer`),
+  whoever presents it and however often: `isValid: true` tells the caller that a settle may follow, and the `/settle`
+  of such a transaction answers a failure naming it. `/verify` refuses every row the record holds, as on every other
+  module, and reads the chain after the module's checks (step 8 of the order of checks).
 - `xrpl`, multisigned payer: the settler's own path applies the class's `SendMax` rule with its reasons (`@x402/xrpl`
   2.31.0): no `SendMax` on XRP (`invalid_exact_xrpl_payload_sendmax_not_allowed`); on an issued currency a `SendMax` is
   required, of the `Amount`'s currency and issuer and no less than the `Amount` (`sendmax_required`,
@@ -36,6 +40,8 @@ configuration, the answers or the storage.
 
 ### Fixed
 
+- `/settle` refused by the checks of `/verify` answers their reason and, where they gave one, their message as
+  `errorMessage`, on every module.
 - `solana` exact, `upto` and batch settlement, and `xrpl` exact: a payment whose `accepted` differs from the
   requirements only where the scheme lets it is verified and settled. On Solana that is the members the stock server
   of the scheme declares as its dynamic fields, which a stock resource server rebuilds for the paid request:
@@ -49,6 +55,14 @@ configuration, the answers or the storage.
   blake2b-256 over the tagged `from` and the nonce as `Bytes`, as Casper testnet's csprUSD (`@x402/casper`'s testnet
   token) holds it. A lost or retried `/settle` of a payment that landed is answered `invalid_transaction_state` naming
   the transaction that landed.
+- `sui`: before the simulation, the module reads the objects the transaction names at a version (its gas payment, each
+  owned or immutable input, each object it receives) from the GraphQL endpoint (`multiGetObjects`) and refuses
+  `invalid_transaction` (`sui/object-version-unavailable`) at `/verify` and `/settle` where one is at a later version,
+  no longer live, or held under another digest at that version: Sui's simulation takes an owned input at its latest
+  version and answers success for a transaction whose gas coin the buyer spent after signing, which execution refuses
+  (the object's version "is unavailable for consumption"). A version the endpoint's index does not yet hold shows
+  nothing more; an object it shows at a later version is refused whether or not it still holds the version named,
+  since an object's version only increases.
 - `xrpl`: the settler's node reader takes a transaction in either of rippled's forms, `tx` with `meta` (API version 1,
   which rippled answers to a request naming no `api_version`, as the settler's do) and `tx_blob` with `meta_blob`
   (version 2), from `tx` and from `account_tx` (rippled 3.1.3, xrpld 3.3.0), so a payment that validated after its

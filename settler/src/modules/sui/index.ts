@@ -2,11 +2,13 @@
  * Sui: the settler's own facilitator for the pairing `x402/exact/sui`, written to x402's Sui scheme
  * (`scheme_exact_sui.md`), which x402 specifies and publishes no code for, and to lcp's profile `x402-exact-sui.md`. The
  * payer signs one programmable transaction carrying H as its one unused `Pure` input; the module checks it (the network,
- * the signature, the gas path the option fixes, a simulation showing the payee's credit) and executes it unchanged.
+ * the signature, the gas path the option fixes, each object it names at a version still at that version, a simulation
+ * showing the payee's credit) and executes it unchanged.
  * It serves the paths where the buyer pays gas and where none is paid (`extra.gasless`), and holds no key: x402's
  * sponsored path needs a gas station, whose wire x402's scheme does not state and whose caller is the buyer's client,
- * so an option naming one is refused. A transaction the buyer already executed is judged at `/verify` by its effects and not refused for having executed; its `/settle`
- * answers a failure naming it. lcp decodes the payment (`bound`, `reference`, `decodeSuiTx`) and reads it (`status`).
+ * so an option naming one is refused. A transaction already executed is refused at `/verify`, `invalid_transaction_state`,
+ * since `isValid: true` tells the caller that a settle may follow, and its `/settle` answers a failure naming it. lcp
+ * decodes the payment (`bound`, `reference`, `decodeSuiTx`) and reads it (`status`).
  */
 import { canonicalJson, isRefusal, type Refusal } from "@integraledger/lcp";
 import { decodeSuiTx, exactSui, type SuiNetwork, type SuiTx } from "@integraledger/lcp/sui";
@@ -19,7 +21,7 @@ import { isObject, type InvalidReason, type OperatorEntry } from "../../answers.
 import { NodeError, sleep } from "../../http.js";
 import { outcomeOf, type Core, type Module, type ModuleStarter } from "../../module.js";
 import { settleReason as settleReasonOf, unexpectedSettle, unexpectedVerify } from "../../unexpected.js";
-import { GraphqlFault, suiNode, type Effects, type Latest, type SuiNode } from "./node.js";
+import { GraphqlFault, suiNode, type Effects, type Executed, type Latest, type ObjectRef, type SuiNode } from "./node.js";
 
 /** The configuration's member `sui`: one entry per network the settler serves. */
 export interface SuiConfig {
@@ -160,8 +162,9 @@ export function suiModule(c: SuiNetworkConfig, core: Core): Module {
   type Checked = { executed: Effects | null; latest: Latest };
 
   /**
-   * The checks that read the chain: the signature, then the transaction by its digest. One already executed is judged by its effects (status success, its bytes, the payee's
-   * credit); one not executed is simulated, and must succeed and credit the payee.
+   * The checks that read the chain: the signature, then the transaction by its digest. One already executed is returned
+   * with its effects, the node's bytes for the digest being the payment's; one not executed is simulated, and must
+   * succeed and credit the payee.
    */
   async function chainChecks(i: Inspected, deadline: number): Promise<Checked | No> {
     const sig = await signed(i, deadline);
@@ -173,13 +176,20 @@ export function suiModule(c: SuiNetworkConfig, core: Core): Module {
     } catch (e) {
       return no(unexpectedVerify(log, { event: "node-call-failed", ...about(i), call: "transaction" }, e));
     }
-    if (read.executed !== null) {
-      const { bytes, effects } = read.executed;
-      if (toBase64(bytes) !== toBase64(i.tx.bytes)) return no(unexpectedVerify(log, { event: "node-answer-differs", ...about(i), call: "transaction" }));
-      if (effects.status !== "SUCCESS") return no("invalid_transaction_state", "sui/executed-failed");
-      if (!credited(i, effects)) return no("invalid_payload", "sui/payee-not-credited");
-      return { executed: effects, latest: read.latest };
+    if (read.executed !== null) return executedAs(i, read.executed, read.latest);
+    // Sui's simulation takes an owned input at its latest version, not the version the transaction names, and answers
+    // success for one the buyer has since spent; execution refuses it. The node's index is read instead: an input it
+    // shows moved past the version named can never be taken. Where it shows that, the transaction is read again by its
+    // digest, the payment itself being what may have moved it since the first read.
+    let moved: ObjectRef | null;
+    try {
+      moved = await node.unavailable(objectInputs(i.v1), deadline);
+      if (moved !== null) read = await node.transaction(i.tx.digest, deadline);
+    } catch (e) {
+      return no(unexpectedVerify(log, { event: "node-call-failed", ...about(i), call: "multiGetObjects" }, e));
     }
+    if (read.executed !== null) return executedAs(i, read.executed, read.latest);
+    if (moved !== null) return no("invalid_transaction", "sui/object-version-unavailable");
     let simulated: Effects;
     try {
       simulated = await node.simulate(i.tx.bytes, deadline);
@@ -192,13 +202,21 @@ export function suiModule(c: SuiNetworkConfig, core: Core): Module {
     return { executed: null, latest: read.latest };
   }
 
+  /** A transaction already executed, where the node's bytes for the digest are the payment's. */
+  function executedAs(i: Inspected, executed: Executed, latest: Latest): Checked | No {
+    if (toBase64(executed.bytes) !== toBase64(i.tx.bytes)) return no(unexpectedVerify(log, { event: "node-answer-differs", ...about(i), call: "transaction" }));
+    return { executed: executed.effects, latest };
+  }
+
   async function verify(payload: PaymentPayload, requirements: PaymentRequirements): Promise<VerifyResponse> {
     const deadline = performance.now() + settleWaitMs;
     const i = await inspect(payload, requirements);
     if (isNo(i)) return refusedVerify(i);
     const checked = await chainChecks(i, deadline);
     if (isNo(checked)) return refusedVerify(checked);
-    // A transaction the buyer already executed is judged by its effects, and not refused for having executed.
+    // A transaction already executed can never be settled here, and `isValid: true` would tell the caller that a settle
+    // may follow: whoever presents it, it is refused.
+    if (checked.executed !== null) return refusedVerify(no("invalid_transaction_state", "sui/executed-by-payer"));
     return { isValid: true, payer: i.sender };
   }
 
@@ -208,8 +226,13 @@ export function suiModule(c: SuiNetworkConfig, core: Core): Module {
     if (isNo(i)) return failed(settleReason(i.reason), "", i.message);
     const checked = await chainChecks(i, deadline);
     if (isNo(checked)) return failed(settleReason(checked.reason), "", checked.message);
-    // A transaction the buyer executed was not submitted here: a failure naming it, never a success.
-    if (checked.executed !== null) return failed("invalid_transaction_state", i.tx.digest, "sui/executed-by-payer");
+    // A transaction already executed was not submitted here: a failure, never a success, naming it where it succeeded
+    // and credited the payee.
+    if (checked.executed !== null) {
+      if (checked.executed.status !== "SUCCESS") return failed(settleReason("invalid_transaction_state"), "", "sui/executed-failed");
+      if (!credited(i, checked.executed)) return failed(settleReason("invalid_payload"), "", "sui/payee-not-credited");
+      return failed("invalid_transaction_state", i.tx.digest, "sui/executed-by-payer");
+    }
     const signatures = [i.signature];
     try {
       const effects = await node.execute(i.tx.bytes, signatures, deadline);
@@ -271,7 +294,6 @@ export function suiModule(c: SuiNetworkConfig, core: Core): Module {
       // A transfer of 0 executes where the buyer pays gas: Sui testnet transaction 7EjfN1kqGng3phZjqgCzy8RRRXCP2Ybt7mikGgjBUwKA,
       // status SUCCESS, its only balance change the sender's gas. lcp's option filter refuses 0 on the gasless path.
       acceptsZero: [ID],
-      verifiesLanded: true,
     },
     network: network as Network,
     facilitator,
@@ -316,6 +338,23 @@ export function suiModule(c: SuiNetworkConfig, core: Core): Module {
     },
   };
   return module;
+}
+
+/**
+ * The objects the transaction takes at a version it names: its gas payment, and each owned or immutable object and
+ * each object it receives among its inputs. A shared object is named by its initial version and is not among them.
+ */
+function objectInputs(v1: V1): ObjectRef[] {
+  const refs = [...(v1.gasData.payment ?? [])];
+  if (v1.kind.$kind === "ProgrammableTransaction") {
+    for (const input of v1.kind.ProgrammableTransaction.inputs) {
+      if (input.$kind !== "Object") continue;
+      const o = input.Object;
+      if (o.$kind === "ImmOrOwnedObject") refs.push(o.ImmOrOwnedObject);
+      else if (o.$kind === "Receiving") refs.push(o.Receiving);
+    }
+  }
+  return refs.map((r) => ({ objectId: normalizeSuiAddress(r.objectId), version: BigInt(r.version), digest: r.digest }));
 }
 
 function refusedVerify(r: No): VerifyResponse {

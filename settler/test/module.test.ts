@@ -146,7 +146,6 @@ describe("the module contract", () => {
     expectTypeOf<Registration>().toHaveProperty("own").toEqualTypeOf<readonly Handoff[]>();
     expectTypeOf<Instrument>().toHaveProperty("network").toEqualTypeOf<Network>();
     expectTypeOf<X402Payment["payload"]>().toEqualTypeOf<PaymentPayload>();
-    expectTypeOf<Descriptor["verifiesLanded"]>().toEqualTypeOf<true | undefined>();
     expectTypeOf<Descriptor["verifyForbidden"]>().toEqualTypeOf<true | undefined>();
     expectTypeOf<NonNullable<FeeNeeds["charged"]>>().parameter(1).toEqualTypeOf<{
       readonly transaction: string;

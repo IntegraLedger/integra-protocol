@@ -95,6 +95,15 @@ const WATCH_MS = 1_000;
 /** RFC 6750's `b64token`, the characters a bearer credential may hold. */
 const B64TOKEN = /^[A-Za-z0-9\-._~+/]+=*$/;
 
+/**
+ * A `/settle` refused by the checks of `/verify`: their reason as a settle answer's, and their message, where they gave
+ * one, as x402's `errorMessage`, so the caller of `/settle` reads what the caller of `/verify` reads.
+ */
+function refusedAtSettle(v: VerifyResponse, network: string): SettleAnswer & { errorMessage?: string } {
+  const answer = failed(settleReason(v.invalidReason ?? "invalid_payload"), "", network);
+  return v.invalidMessage === undefined ? answer : { ...answer, errorMessage: v.invalidMessage };
+}
+
 /** The body's `paymentRequirements.network` when it is a string, else "". */
 function networkOf(body: unknown): string {
   const requirements = isObject(body) ? body["paymentRequirements"] : undefined;
@@ -585,7 +594,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         const v = await settling.verify(a.payment.payload, a.payment.requirements);
         if (!v.isValid) {
           await release(a, search);
-          return failed(settleReason(v.invalidReason ?? "invalid_payload"), "", a.network);
+          return refusedAtSettle(v, a.network);
         }
         return submit(a, took.payer, took.sent, took.claimed, took.since);
       }
@@ -635,16 +644,13 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         if (m.descriptor.verifyForbidden === true) return invalid("unsupported_scheme");
         const i = await m.record.instrument(p);
         if ("refused" in i) return { isValid: false, invalidReason: i.refused, ...(i.message === undefined ? {} : { invalidMessage: i.message }) };
-        const landed = m.descriptor.verifiesLanded === true;
-        if (!landed) {
-          let row: Row | undefined;
-          try {
-            row = await inTime(record.read(network, keyOf(i.instrument)), Infinity);
-          } catch (e) {
-            return invalid(unexpectedVerify(log, { event: "store-call-failed", network, call: "read" }, e));
-          }
-          if (row !== undefined) return invalid("invalid_transaction_state", row.payer);
+        let row: Row | undefined;
+        try {
+          row = await inTime(record.read(network, keyOf(i.instrument)), Infinity);
+        } catch (e) {
+          return invalid(unexpectedVerify(log, { event: "store-call-failed", network, call: "read" }, e));
         }
+        if (row !== undefined) return invalid("invalid_transaction_state", row.payer);
         const excluded = declared(kind, m, p, i, "verify");
         if (excluded !== undefined) return { isValid: false, invalidReason: excluded };
         if (gated(m, p)) {
@@ -657,7 +663,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           if (spent) return invalid("fee_budget_spent");
         }
         const v = await facilitator.verify(p.payload, p.requirements);
-        if (!v.isValid || landed) return v;
+        if (!v.isValid) return v;
         let read: ChainRead;
         try {
           read = await m.record.read(p, { deadline: performance.now() + settleWaitMs });
@@ -714,7 +720,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           const read = await readChain(a, {});
           const lapsed = read.answer.state === "failed" && read.answer.reason === "instrument-unused";
           if (read.outcome === "final" && !lapsed) return byFinalRead(a, read, [], v.payer, undefined);
-          return failed(settleReason(v.invalidReason ?? "invalid_payload"), "", network);
+          return refusedAtSettle(v, network);
         }
         // The claim, with the chain's position the module reads for it, where its read searches from one.
         let since: unknown;

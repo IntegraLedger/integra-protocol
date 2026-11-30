@@ -92,6 +92,13 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   holds a `request_close` beside its `open` is no opening of the pairing: `mpp/session/solana/stock` reads it `failed`,
   `instrument-consumed`. The program executes such a transaction; whether the payee can still collect from it turns
   on the `gracePeriod` the `open` sets, which the read does not judge.
+- Profile `x402-exact-sui`, rule 8: a passing simulation does not show that the transaction would succeed. Sui's
+  simulation takes each owned input at its latest version and answers success for a transaction whose gas coin the
+  buyer has since spent, which execution refuses; the rule has the settler also check that each object the
+  transaction names at a version is still at that version.
+- Profile `x402-exact-sui`, rule 8: a transaction already executed, which the buyer can do on the buyer-pays and
+  gasless paths, is refused at verification and never settled, whoever presents it, since anyone can read its bytes
+  and signature from the chain.
 - A keychain signature (`0x04`) whose inner signature is a configurable account signature (`0x05`) is refused,
   `tempo/tx-malformed`, wherever a Tempo transaction's sender is read: lcp reads a keychain's inner signature only as a
   secp256k1, P256 or WebAuthn signature, so a payer whose transaction is signed so cannot pay under the Tempo pairings.
