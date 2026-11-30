@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { decodeSignedTransaction, encodeSignedTransaction, generateAddressWithSigners } from "@algorandfoundation/algokit-utils/transact";
 import { ed25519 } from "@noble/curves/ed25519.js";
+import { exactAvm } from "@integraledger/lcp/avm";
 import type { FacilitatorAvmSigner } from "@x402/avm";
 import { ExactAvmScheme } from "@x402/avm/exact/facilitator";
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
@@ -124,6 +125,47 @@ describe("the Algorand module through the settler's HTTP surface", () => {
       expect([row.case, await s.settle(body(p))]).toEqual([row.case, { success: false, errorReason: "invalid_payload", errorMessage: row.expect, transaction: "", network: NETWORK }]);
     }
     expect(calls).toEqual([]);
+  });
+});
+
+describe("lcp's group under a congested fee per byte, through the settler's HTTP surface", () => {
+  // The node's suggested parameters as algod answers `/v2/transactions/params` under congestion: `min-fee` 1000 and a
+  // `fee` of 16 or 18 microAlgos per byte, the values at which a real algod's group passed and failed the class's
+  // cap. The payer is a throwaway key, since the class checks the payer's signature; everything else is the vector's.
+  // The class's verify runs unchanged and decides.
+  const secret = new Uint8Array(32).fill(7);
+  const payer = generateAddressWithSigners({ ed25519Pubkey: ed25519.getPublicKey(secret), rawEd25519Signer: async (m) => ed25519.sign(m, secret) }).addr.toString();
+  async function built(feePerByte: bigint): Promise<{ payload: PaymentPayload; fees: bigint[] }> {
+    const p = V.fixed.params;
+    const unsigned = await exactAvm.build(
+      {
+        required: { x402Version: 2, resource: V.fixed.resource, accepts: [OPTION] },
+        accepted: OPTION,
+        payer,
+        params: { firstValid: BigInt(p.firstValid), genesisHash: p.genesisHash, genesisId: p.genesisId, minFee: BigInt(p.minFee), feePerByte },
+      } as never,
+      V.fixed.H,
+    );
+    if (!("complete" in unsigned)) throw new Error(`build refused: ${JSON.stringify(unsigned)}`);
+    const done = unsigned.complete(ed25519.sign(unsigned.request.bytes, secret));
+    if (!("payload" in done)) throw new Error(`complete refused: ${JSON.stringify(done)}`);
+    const fees = done.payload.paymentGroup.map((g: string) => decodeSignedTransaction(Buffer.from(g, "base64")).txn.fee ?? 0n);
+    return { payload: group([...done.payload.paymentGroup], done.payload.paymentIndex), fees };
+  }
+
+  it("at 18 microAlgos a byte, the fee payer's fee stays within the class's 5,000 a transaction, and the class verifies the group", async () => {
+    const calls: string[] = [];
+    const s = await serve(calls);
+    const { payload, fees } = await built(18n);
+    expect(await s.verify(body(payload))).toEqual({ isValid: true, payer });
+    expect(fees).toEqual([10000n, 0n]);
+  });
+
+  it("twin: at 16 microAlgos a byte, below the cap, the fee is the suggested one, unchanged, and the class verifies it", async () => {
+    const s = await serve([]);
+    const { payload, fees } = await built(16n);
+    expect(fees).toEqual([9232n, 0n]);
+    expect(await s.verify(body(payload))).toEqual({ isValid: true, payer });
   });
 });
 

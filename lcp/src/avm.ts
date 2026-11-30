@@ -196,6 +196,12 @@ const MAX_ENTRY = AVM_MAX_ENTRY;
 const MAX_NOTE = AVM_MAX_NOTE;
 const MAX_TXN_LIFE = BigInt(AVM_MAX_LIFE);
 /**
+ * The most a fee payer's zero payment carries for each transaction of its group, in microAlgos: the stock x402
+ * facilitator's cap (`MAX_REASONABLE_FEE_PER_TXN` in `@x402/avm`), above which, times the group's size, it refuses the
+ * group `invalid_exact_avm_fee_too_high`. The scheme asks only for a reasonable fee.
+ */
+const MAX_FEE_PER_TXN = 5000n;
+/**
  * A 64-byte signature that is not all zero bytes, which the encoding writes in full: the entry `build` checks is as
  * long as any `complete` writes.
  */
@@ -338,7 +344,8 @@ function urlSafe(s: string): string {
 
 /**
  * The asset transfer the payer signs, with the hash's LCP string as its note; with the option's fee payer, grouped
- * after that fee payer's zero payment, which carries both fees. The suggested parameters' genesis id is written as each
+ * after that fee payer's zero payment, which carries both fees: the sum the suggested parameters give them, but no
+ * more than 5,000 microAlgos for each transaction of the group, the stock x402 facilitator's cap. The suggested parameters' genesis id is written as each
  * transaction's `gen`, a msgpack string, so one holding a lone surrogate, which UTF-8 cannot encode, is
  * `avm/option-malformed`. The payment entry is read as `avmCarrier` reads it, with a 64-byte signature in place, as
  * `complete` writes it, so `build` writes no payment `bound` refuses: an entry `avmCarrier` would refuse, one whose
@@ -415,7 +422,8 @@ async function build(
           amount: 0n,
           suggestedParams: sp,
         });
-      const fee = zeroPay(params(0n, false)).fee + axfer(params(0n, false)).fee;
+      const suggested = zeroPay(params(0n, false)).fee + axfer(params(0n, false)).fee;
+      const fee = suggested < 2n * MAX_FEE_PER_TXN ? suggested : 2n * MAX_FEE_PER_TXN;
       group = [zeroPay(params(fee, true)), axfer(params(0n, true))];
       const groupId = sdk.computeGroupID(group);
       for (const txn of group) txn.group = groupId;

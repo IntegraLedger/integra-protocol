@@ -10,6 +10,10 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 
 ### Fixed
 
+- `exactAvm.build` writes the fee payer's fee as the sum of the fees the node's suggested parameters give, capped at
+  5,000 microAlgos for each transaction of the group, 10,000 for the fee payer's payment and the buyer's transfer: the
+  stock x402 facilitator's cap. A suggested sum above the cap, as at 18 microAlgos a byte (10,386), gave a group the
+  stock facilitator refuses `invalid_exact_avm_fee_too_high`. Profile `x402/exact/algorand` rule 7 states it.
 - `pairingsOf` refuses a Tempo `subscription` challenge whose `subscriptionExpires` falls at or before Unix second 0
   (`unixOf` drops a fraction of a second), `mpp/request-malformed`: Tempo reads a key authorization expiry of 0 as no
   expiry, draft-tempo-subscription-00 requires an explicit expiry, and mppx's client and server both refuse it. The
