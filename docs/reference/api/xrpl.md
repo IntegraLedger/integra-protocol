@@ -179,7 +179,10 @@ ledger answers with the index of the ledger it read.
 
 > **tx**(`hash`, `range`): `Promise`\<[`XrplLanded`](#xrpllanded) \| \{ `notFound`: `true`; `searchedAll`: `boolean`; \}\>
 
-`tx` by hash, with `min_ledger` and `max_ledger` where a range is given: the transaction, or not found.
+`tx` by hash, with `min_ledger` and `max_ledger` where a range is given: the transaction, or not found. A
+transaction the server knows that no validated ledger holds and whose answer carries no metadata, as rippled
+answers for a submission it refused and keeps in its cache (`tefPAST_SEQ`, `tefMAX_LEDGER`) or for one no closed
+ledger holds yet, is not found, with `searchedAll` false: the answer shows no ledger searched whole.
 
 ###### Parameters
 

@@ -84,6 +84,10 @@ export function xrplReader(network: XrplNetwork, url: string, deadline: number):
       const r = await call("tx", { transaction: hash, binary: true, ...(range ? { min_ledger: range.min, max_ledger: range.max } : {}) });
       if (r["error"] === "txnNotFound") return { notFound: true, searchedAll: r["searched_all"] === true };
       if (r["error"] !== undefined) return failedOf("tx", r);
+      // A transaction the server knows that no validated ledger holds, answered with no metadata: a submission rippled
+      // refused and keeps in its cache (`tefPAST_SEQ`, `tefMAX_LEDGER`), or one no closed ledger holds yet. lcp's reader
+      // contract reads it as not found, its search not whole.
+      if (r["validated"] !== true && hexOf(r, "meta_blob", "meta") === undefined) return { notFound: true, searchedAll: false };
       return landedOf({ ...r, hash: r["hash"] ?? hash }, "tx");
     },
     async accountTx(account, range, marker): Promise<XrplPage> {

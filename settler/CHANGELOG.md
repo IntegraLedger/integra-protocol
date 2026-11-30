@@ -42,6 +42,10 @@ configuration, the answers or the storage.
 - `xrpl`: the settler's node reader ends lcp's search of the payer's history at the validated ledger of the same
   `server_info` answer, since `account_tx` reads validated ledgers only, so the search reads whole and a lapsed,
   consumed or `tec` payment reads final `failed`.
+- `xrpl`: the node reader answers a transaction that rippled holds unvalidated with no metadata (one whose submission
+  rippled refused, `tefPAST_SEQ` or `tefMAX_LEDGER`, which rippled keeps in its cache, or one no closed ledger holds
+  yet) as not found, the search not read whole, as lcp's `XrplReader` states. The read of such a payment answers as it
+  does without the submission, and a payment still to land reads `pending`, then settled once it lands.
 
 ### Documentation
 

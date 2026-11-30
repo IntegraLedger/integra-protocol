@@ -95,7 +95,12 @@ export interface XrplReader {
   readonly network: XrplNetwork;
   /** `server_info`. */
   server(): Promise<XrplServer>;
-  /** `tx` by hash, with `min_ledger` and `max_ledger` where a range is given: the transaction, or not found. */
+  /**
+   * `tx` by hash, with `min_ledger` and `max_ledger` where a range is given: the transaction, or not found. A
+   * transaction the server knows that no validated ledger holds and whose answer carries no metadata, as rippled
+   * answers for a submission it refused and keeps in its cache (`tefPAST_SEQ`, `tefMAX_LEDGER`) or for one no closed
+   * ledger holds yet, is not found, with `searchedAll` false: the answer shows no ledger searched whole.
+   */
   tx(hash: string, range: { min: number; max: number } | null): Promise<XrplLanded | { notFound: true; searchedAll: boolean }>;
   /** `account_tx` for `account`, forward, binary, over the range, resuming at `marker`: one page. */
   accountTx(account: string, range: { min: number; max: number }, marker?: unknown): Promise<XrplPage>;

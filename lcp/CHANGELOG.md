@@ -26,6 +26,11 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   not show reads `pending`, `not-found`. A transaction a `tx` answer shows in a ledger not yet validated, and the
   instrument read at the current ledger, are read at `current`, no mark. Profiles `x402-exact-xrpl` rule 13,
   `x402-upto-xrpl` rules 11 and 12 and `mpp/session/hedera-solana-xrpl` rule 3 state it.
+- `XrplReader.tx`: a transaction the server knows that no validated ledger holds, answered with no metadata, is not
+  found, with `searchedAll` false. rippled answers `tx` so for a submission it refused and keeps in its cache
+  (`tefPAST_SEQ` where the payer had spent the sequence number, `tefMAX_LEDGER` where the payment had lapsed) and for
+  one no closed ledger holds yet. Profile `x402-exact-xrpl`, rule 14, states it: the read decides by the payer's
+  account, as for a transaction the server does not know, and the answer proves no absence.
 - The Solana channel openings' read (`svmChannelStatus` and `svmOpeningStatus` of `@integraledger/lcp/svm`, the
   `status` of `x402/upto/solana`, `x402/batch-settlement/solana`, `mpp/session/solana/memo` and
   `mpp/session/solana/stock`) counts an `open` as paying the option's payee where the `open` gives the payee a share

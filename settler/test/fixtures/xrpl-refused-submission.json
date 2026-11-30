@@ -1,0 +1,1503 @@
+{
+ "source": "rippled 3.1.3 stand-alone (rippleci/rippled), JSON-RPC, as the settler's XRPL reader called it",
+ "cases": [
+  {
+   "variant": "consumed",
+   "payer": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+   "seller": "rJR9LLQDAveXjAa7ErdB8brmV8tfbNKAVX",
+   "seq": 3,
+   "issue": 4,
+   "blob": "120000220000000023235B46012400000003201B0000000C50111EF9D1A6265C1AECD13D82D8168E9E027DDE99E7E97A2AAB9B5F4CC8AC4576126140000000000F424068400000000000000C7321ED5387C5DD8A68C8017003C0ADAD10AEA6338B2439E33B06CAB602B1741D96DA3A74402DF8B518005FDCE37CAABDCBA65DEC7CF1F948A3D5630CC825C3AE4080414147425D85BBED1049A884DD930208EFE5C79BF74A62C23AB7781E04E3F5B1F00D068114FEDBC75748F56A61FD8195743F9491852C055EF58314BF0B13E6C758302AD0D346E5A9D827A5811799B4",
+   "hash": "04FB1EE544EB25FFBC69B6CC846F124E94F7BB00240537976F0EFA1513EBE871",
+   "ref": {
+    "network": "xrpl:1",
+    "transaction": "04FB1EE544EB25FFBC69B6CC846F124E94F7BB00240537976F0EFA1513EBE871",
+    "h": "0x1ef9d1a6265c1aecd13d82d8168e9e027dde99e7e97a2aab9b5f4cc8ac457612",
+    "payee": "rJR9LLQDAveXjAa7ErdB8brmV8tfbNKAVX",
+    "signed": {
+     "account": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+     "sequence": 3,
+     "lastLedgerSequence": 12,
+     "body": "120000220000000023235B46012400000003201B0000000C50111EF9D1A6265C1AECD13D82D8168E9E027DDE99E7E97A2AAB9B5F4CC8AC4576126140000000000F424068400000000000000C8114FEDBC75748F56A61FD8195743F9491852C055EF58314BF0B13E6C758302AD0D346E5A9D827A5811799B4"
+    },
+    "fromLedger": 5
+   },
+   "query": {
+    "act": "payment",
+    "finality": "validated",
+    "after": 4
+   },
+   "submitted": "tefPAST_SEQ",
+   "tx": {
+    "hash": "04FB1EE544EB25FFBC69B6CC846F124E94F7BB00240537976F0EFA1513EBE871",
+    "status": "success",
+    "tx": "120000220000000023235B46012400000003201B0000000C50111EF9D1A6265C1AECD13D82D8168E9E027DDE99E7E97A2AAB9B5F4CC8AC4576126140000000000F424068400000000000000C7321ED5387C5DD8A68C8017003C0ADAD10AEA6338B2439E33B06CAB602B1741D96DA3A74402DF8B518005FDCE37CAABDCBA65DEC7CF1F948A3D5630CC825C3AE4080414147425D85BBED1049A884DD930208EFE5C79BF74A62C23AB7781E04E3F5B1F00D068114FEDBC75748F56A61FD8195743F9491852C055EF58314BF0B13E6C758302AD0D346E5A9D827A5811799B4",
+    "validated": false
+   },
+   "reads": [
+    {
+     "label": "before the submission",
+     "calls": [
+      {
+       "request": {
+        "method": "server_info",
+        "params": [
+         {}
+        ]
+       },
+       "answer": {
+        "result": {
+         "info": {
+          "build_version": "3.1.3",
+          "complete_ledgers": "2-5",
+          "git": {
+           "branch": "release-3.1",
+           "hash": "46b241ace8b30d9c9775d60ffba7d24b21903896"
+          },
+          "hostid": "a467455baca9",
+          "initial_sync_duration_us": "59177",
+          "io_latency_ms": 1,
+          "jq_trans_overflow": "0",
+          "last_close": {
+           "converge_time_s": 0.1,
+           "proposers": 0
+          },
+          "load": {
+           "job_types": [
+            {
+             "job_type": "clientFeeChange",
+             "per_second": 1
+            },
+            {
+             "in_progress": 1,
+             "job_type": "clientRPC",
+             "peak_time": 10,
+             "per_second": 3
+            },
+            {
+             "job_type": "SyncReadNode",
+             "per_second": 2
+            }
+           ],
+           "threads": 1
+          },
+          "load_factor": 1,
+          "node_size": "tiny",
+          "peer_disconnects": "0",
+          "peer_disconnects_resources": "0",
+          "peers": 0,
+          "ports": [
+           {
+            "port": "5005",
+            "protocol": [
+             "http"
+            ]
+           },
+           {
+            "port": "6006",
+            "protocol": [
+             "ws"
+            ]
+           }
+          ],
+          "pubkey_node": "n9Mf7YFM8tF48wUDAadYiyULKZQW4j2a4EVUxTSEzHGsBvU3ASzK",
+          "pubkey_validator": "none",
+          "server_state": "full",
+          "server_state_duration_us": "1179143",
+          "state_accounting": {
+           "connected": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "disconnected": {
+            "duration_us": "59177",
+            "transitions": "1"
+           },
+           "full": {
+            "duration_us": "1179143",
+            "transitions": "1"
+           },
+           "syncing": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "tracking": {
+            "duration_us": "0",
+            "transitions": "0"
+           }
+          },
+          "time": "2026-Nov-25 19:35:15.567465 UTC",
+          "uptime": 1,
+          "validated_ledger": {
+           "age": 0,
+           "base_fee_xrp": 1e-05,
+           "hash": "2EB0F574C566A8DFC56380919EB145B2C866240EA9F693102D62CF0FC22CE79F",
+           "reserve_base_xrp": 10,
+           "reserve_inc_xrp": 2,
+           "seq": 5
+          },
+          "validation_quorum": 0,
+          "validator_list": {
+           "count": 0,
+           "expiration": "unknown",
+           "status": "unknown"
+          }
+         },
+         "status": "success"
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "tx",
+        "params": [
+         {
+          "transaction": "04FB1EE544EB25FFBC69B6CC846F124E94F7BB00240537976F0EFA1513EBE871",
+          "binary": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "error": "txnNotFound",
+         "error_code": 29,
+         "error_message": "Transaction not found.",
+         "request": {
+          "binary": true,
+          "command": "tx",
+          "transaction": "04FB1EE544EB25FFBC69B6CC846F124E94F7BB00240537976F0EFA1513EBE871"
+         },
+         "status": "error"
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_info",
+        "params": [
+         {
+          "account": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+          "ledger_index": "validated"
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account_data": {
+          "Account": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+          "Balance": "99999988",
+          "Flags": 0,
+          "LedgerEntryType": "AccountRoot",
+          "OwnerCount": 0,
+          "PreviousTxnID": "903011569EEA6D91E7C36C2D75EA8BA934DF32818EB6CC21203302471998AB1B",
+          "PreviousTxnLgrSeq": 5,
+          "Sequence": 4,
+          "index": "948E717CC6DC478A3A8C3C7D925AB3E6F9C16A05AE47C38476CB93D9D9E3E807"
+         },
+         "account_flags": {
+          "defaultRipple": false,
+          "depositAuth": false,
+          "disableMasterKey": false,
+          "disallowIncomingXRP": false,
+          "globalFreeze": false,
+          "noFreeze": false,
+          "passwordSpent": false,
+          "requireAuthorization": false,
+          "requireDestinationTag": false
+         },
+         "ledger_hash": "2EB0F574C566A8DFC56380919EB145B2C866240EA9F693102D62CF0FC22CE79F",
+         "ledger_index": 5,
+         "status": "success",
+         "validated": true
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_tx",
+        "params": [
+         {
+          "account": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+          "ledger_index_min": 5,
+          "ledger_index_max": 5,
+          "binary": true,
+          "forward": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+         "ledger_index_max": 5,
+         "ledger_index_min": 5,
+         "limit": 200,
+         "status": "success",
+         "transactions": [
+          {
+           "ledger_index": 5,
+           "meta": "201C00000000F8E5110061250000000355BA77780FBCC73FF764EBBBC3E004F2DEFA8CC267948479B598BD80AD7B8C423656948E717CC6DC478A3A8C3C7D925AB3E6F9C16A05AE47C38476CB93D9D9E3E807E62400000003624000000005F5E100E1E7220000000024000000042D00000000624000000005F5E0F48114FEDBC75748F56A61FD8195743F9491852C055EF5E1E1F1031000",
+           "tx_blob": "120003240000000368400000000000000C7321ED5387C5DD8A68C8017003C0ADAD10AEA6338B2439E33B06CAB602B1741D96DA3A74405E142B6A6C4220123DBA6D0CE38B51021D32D39DC67241B119C23C2094705A7992A7AF99DA814A8F534E2298887158F1BAF4F9A9CBC6213D40FCF04EA69999008114FEDBC75748F56A61FD8195743F9491852C055EF5",
+           "validated": true
+          }
+         ],
+         "validated": true
+        }
+       }
+      }
+     ]
+    },
+    {
+     "label": "after the submission (tefPAST_SEQ)",
+     "calls": [
+      {
+       "request": {
+        "method": "server_info",
+        "params": [
+         {}
+        ]
+       },
+       "answer": {
+        "result": {
+         "info": {
+          "build_version": "3.1.3",
+          "complete_ledgers": "2-6",
+          "git": {
+           "branch": "release-3.1",
+           "hash": "46b241ace8b30d9c9775d60ffba7d24b21903896"
+          },
+          "hostid": "a467455baca9",
+          "initial_sync_duration_us": "59177",
+          "io_latency_ms": 1,
+          "jq_trans_overflow": "0",
+          "last_close": {
+           "converge_time_s": 0.1,
+           "proposers": 0
+          },
+          "load": {
+           "job_types": [
+            {
+             "job_type": "clientFeeChange",
+             "per_second": 1
+            },
+            {
+             "in_progress": 1,
+             "job_type": "clientRPC",
+             "peak_time": 7,
+             "per_second": 5
+            },
+            {
+             "job_type": "advanceLedger",
+             "per_second": 1
+            },
+            {
+             "job_type": "processTransaction",
+             "per_second": 1
+            },
+            {
+             "job_type": "SyncReadNode",
+             "per_second": 2
+            }
+           ],
+           "threads": 1
+          },
+          "load_factor": 1,
+          "node_size": "tiny",
+          "peer_disconnects": "0",
+          "peer_disconnects_resources": "0",
+          "peers": 0,
+          "ports": [
+           {
+            "port": "5005",
+            "protocol": [
+             "http"
+            ]
+           },
+           {
+            "port": "6006",
+            "protocol": [
+             "ws"
+            ]
+           }
+          ],
+          "pubkey_node": "n9Mf7YFM8tF48wUDAadYiyULKZQW4j2a4EVUxTSEzHGsBvU3ASzK",
+          "pubkey_validator": "none",
+          "server_state": "full",
+          "server_state_duration_us": "1203780",
+          "state_accounting": {
+           "connected": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "disconnected": {
+            "duration_us": "59177",
+            "transitions": "1"
+           },
+           "full": {
+            "duration_us": "1203780",
+            "transitions": "1"
+           },
+           "syncing": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "tracking": {
+            "duration_us": "0",
+            "transitions": "0"
+           }
+          },
+          "time": "2026-Nov-25 19:35:15.592100 UTC",
+          "uptime": 1,
+          "validated_ledger": {
+           "age": 0,
+           "base_fee_xrp": 1e-05,
+           "hash": "BA34CD2B4DB82D6A5613CE6329C00C71E48DBAFB0531FD260E80A753DA15E43F",
+           "reserve_base_xrp": 10,
+           "reserve_inc_xrp": 2,
+           "seq": 6
+          },
+          "validation_quorum": 0,
+          "validator_list": {
+           "count": 0,
+           "expiration": "unknown",
+           "status": "unknown"
+          }
+         },
+         "status": "success"
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "tx",
+        "params": [
+         {
+          "transaction": "04FB1EE544EB25FFBC69B6CC846F124E94F7BB00240537976F0EFA1513EBE871",
+          "binary": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "hash": "04FB1EE544EB25FFBC69B6CC846F124E94F7BB00240537976F0EFA1513EBE871",
+         "status": "success",
+         "tx": "120000220000000023235B46012400000003201B0000000C50111EF9D1A6265C1AECD13D82D8168E9E027DDE99E7E97A2AAB9B5F4CC8AC4576126140000000000F424068400000000000000C7321ED5387C5DD8A68C8017003C0ADAD10AEA6338B2439E33B06CAB602B1741D96DA3A74402DF8B518005FDCE37CAABDCBA65DEC7CF1F948A3D5630CC825C3AE4080414147425D85BBED1049A884DD930208EFE5C79BF74A62C23AB7781E04E3F5B1F00D068114FEDBC75748F56A61FD8195743F9491852C055EF58314BF0B13E6C758302AD0D346E5A9D827A5811799B4",
+         "validated": false
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_info",
+        "params": [
+         {
+          "account": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+          "ledger_index": "validated"
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account_data": {
+          "Account": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+          "Balance": "99999988",
+          "Flags": 0,
+          "LedgerEntryType": "AccountRoot",
+          "OwnerCount": 0,
+          "PreviousTxnID": "903011569EEA6D91E7C36C2D75EA8BA934DF32818EB6CC21203302471998AB1B",
+          "PreviousTxnLgrSeq": 5,
+          "Sequence": 4,
+          "index": "948E717CC6DC478A3A8C3C7D925AB3E6F9C16A05AE47C38476CB93D9D9E3E807"
+         },
+         "account_flags": {
+          "defaultRipple": false,
+          "depositAuth": false,
+          "disableMasterKey": false,
+          "disallowIncomingXRP": false,
+          "globalFreeze": false,
+          "noFreeze": false,
+          "passwordSpent": false,
+          "requireAuthorization": false,
+          "requireDestinationTag": false
+         },
+         "ledger_hash": "BA34CD2B4DB82D6A5613CE6329C00C71E48DBAFB0531FD260E80A753DA15E43F",
+         "ledger_index": 6,
+         "status": "success",
+         "validated": true
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_tx",
+        "params": [
+         {
+          "account": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+          "ledger_index_min": 5,
+          "ledger_index_max": 6,
+          "binary": true,
+          "forward": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account": "rQNZvD7KZviiusNedthEFVXemRM8jcfsws",
+         "ledger_index_max": 6,
+         "ledger_index_min": 5,
+         "limit": 200,
+         "status": "success",
+         "transactions": [
+          {
+           "ledger_index": 5,
+           "meta": "201C00000000F8E5110061250000000355BA77780FBCC73FF764EBBBC3E004F2DEFA8CC267948479B598BD80AD7B8C423656948E717CC6DC478A3A8C3C7D925AB3E6F9C16A05AE47C38476CB93D9D9E3E807E62400000003624000000005F5E100E1E7220000000024000000042D00000000624000000005F5E0F48114FEDBC75748F56A61FD8195743F9491852C055EF5E1E1F1031000",
+           "tx_blob": "120003240000000368400000000000000C7321ED5387C5DD8A68C8017003C0ADAD10AEA6338B2439E33B06CAB602B1741D96DA3A74405E142B6A6C4220123DBA6D0CE38B51021D32D39DC67241B119C23C2094705A7992A7AF99DA814A8F534E2298887158F1BAF4F9A9CBC6213D40FCF04EA69999008114FEDBC75748F56A61FD8195743F9491852C055EF5",
+           "validated": true
+          }
+         ],
+         "validated": true
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "variant": "lapsed",
+   "payer": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+   "seller": "rtnPV91An6ZzqBgJVo7sHBMPqMJp4vX3w",
+   "seq": 7,
+   "issue": 8,
+   "blob": "120000220000000023235B46012400000007201B000000105011F98611D7907AC1B4D75AC0FC110C317F24F4E54F0334816C192E11B6977A625F6140000000000F424068400000000000000C7321EDC3F7761E26ADCDC4F35E1D90E3D606979E4F287829545BDF6796CACD13B96A8D74401888B102E2FBCE721CC357F15B93D381B476349075126972F6FA6E042805E226B3F1E25906CF05C1A16E4C213492BF5A77E31062FB92DB46D83DD15EA6F3CB0D81148A9C25602F691DB9F75576BC1E2E483DDFA174C5831409A8E06F81C03D21B30B6D36F5F87900AD056A95",
+   "hash": "C2C6141D7DCBC35B42D50FD8A94FFCFCE1C96D52628FFE4E2B555C59EBE522DD",
+   "ref": {
+    "network": "xrpl:1",
+    "transaction": "C2C6141D7DCBC35B42D50FD8A94FFCFCE1C96D52628FFE4E2B555C59EBE522DD",
+    "h": "0xf98611d7907ac1b4d75ac0fc110c317f24f4e54f0334816c192e11b6977a625f",
+    "payee": "rtnPV91An6ZzqBgJVo7sHBMPqMJp4vX3w",
+    "signed": {
+     "account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+     "sequence": 7,
+     "lastLedgerSequence": 16,
+     "body": "120000220000000023235B46012400000007201B000000105011F98611D7907AC1B4D75AC0FC110C317F24F4E54F0334816C192E11B6977A625F6140000000000F424068400000000000000C81148A9C25602F691DB9F75576BC1E2E483DDFA174C5831409A8E06F81C03D21B30B6D36F5F87900AD056A95"
+    },
+    "fromLedger": 9
+   },
+   "query": {
+    "act": "payment",
+    "finality": "validated",
+    "after": 8
+   },
+   "submitted": "tefMAX_LEDGER",
+   "tx": {
+    "hash": "C2C6141D7DCBC35B42D50FD8A94FFCFCE1C96D52628FFE4E2B555C59EBE522DD",
+    "status": "success",
+    "tx": "120000220000000023235B46012400000007201B000000105011F98611D7907AC1B4D75AC0FC110C317F24F4E54F0334816C192E11B6977A625F6140000000000F424068400000000000000C7321EDC3F7761E26ADCDC4F35E1D90E3D606979E4F287829545BDF6796CACD13B96A8D74401888B102E2FBCE721CC357F15B93D381B476349075126972F6FA6E042805E226B3F1E25906CF05C1A16E4C213492BF5A77E31062FB92DB46D83DD15EA6F3CB0D81148A9C25602F691DB9F75576BC1E2E483DDFA174C5831409A8E06F81C03D21B30B6D36F5F87900AD056A95",
+    "validated": false
+   },
+   "reads": [
+    {
+     "label": "before the submission",
+     "calls": [
+      {
+       "request": {
+        "method": "server_info",
+        "params": [
+         {}
+        ]
+       },
+       "answer": {
+        "result": {
+         "info": {
+          "build_version": "3.1.3",
+          "complete_ledgers": "2-20",
+          "git": {
+           "branch": "release-3.1",
+           "hash": "46b241ace8b30d9c9775d60ffba7d24b21903896"
+          },
+          "hostid": "a467455baca9",
+          "initial_sync_duration_us": "59177",
+          "io_latency_ms": 1,
+          "jq_trans_overflow": "0",
+          "last_close": {
+           "converge_time_s": 0.1,
+           "proposers": 0
+          },
+          "load": {
+           "job_types": [
+            {
+             "job_type": "clientFeeChange",
+             "per_second": 5
+            },
+            {
+             "in_progress": 1,
+             "job_type": "clientRPC",
+             "peak_time": 13,
+             "per_second": 12
+            },
+            {
+             "job_type": "advanceLedger",
+             "per_second": 4
+            },
+            {
+             "job_type": "processTransaction",
+             "per_second": 1
+            },
+            {
+             "job_type": "SyncReadNode",
+             "per_second": 4
+            }
+           ],
+           "threads": 1
+          },
+          "load_factor": 1,
+          "node_size": "tiny",
+          "peer_disconnects": "0",
+          "peer_disconnects_resources": "0",
+          "peers": 0,
+          "ports": [
+           {
+            "port": "5005",
+            "protocol": [
+             "http"
+            ]
+           },
+           {
+            "port": "6006",
+            "protocol": [
+             "ws"
+            ]
+           }
+          ],
+          "pubkey_node": "n9Mf7YFM8tF48wUDAadYiyULKZQW4j2a4EVUxTSEzHGsBvU3ASzK",
+          "pubkey_validator": "none",
+          "server_state": "full",
+          "server_state_duration_us": "1347931",
+          "state_accounting": {
+           "connected": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "disconnected": {
+            "duration_us": "59177",
+            "transitions": "1"
+           },
+           "full": {
+            "duration_us": "1347931",
+            "transitions": "1"
+           },
+           "syncing": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "tracking": {
+            "duration_us": "0",
+            "transitions": "0"
+           }
+          },
+          "time": "2026-Nov-25 19:35:15.736248 UTC",
+          "uptime": 1,
+          "validated_ledger": {
+           "age": 0,
+           "base_fee_xrp": 1e-05,
+           "hash": "6F971FE9EDDEEAB6E0839FA6B22342594BA86F3B92B0806001C2250121286C53",
+           "reserve_base_xrp": 10,
+           "reserve_inc_xrp": 2,
+           "seq": 20
+          },
+          "validation_quorum": 0,
+          "validator_list": {
+           "count": 0,
+           "expiration": "unknown",
+           "status": "unknown"
+          }
+         },
+         "status": "success"
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "tx",
+        "params": [
+         {
+          "transaction": "C2C6141D7DCBC35B42D50FD8A94FFCFCE1C96D52628FFE4E2B555C59EBE522DD",
+          "binary": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "error": "txnNotFound",
+         "error_code": 29,
+         "error_message": "Transaction not found.",
+         "request": {
+          "binary": true,
+          "command": "tx",
+          "transaction": "C2C6141D7DCBC35B42D50FD8A94FFCFCE1C96D52628FFE4E2B555C59EBE522DD"
+         },
+         "status": "error"
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_info",
+        "params": [
+         {
+          "account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "ledger_index": "validated"
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account_data": {
+          "Account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "Balance": "100000000",
+          "Flags": 0,
+          "LedgerEntryType": "AccountRoot",
+          "OwnerCount": 0,
+          "PreviousTxnID": "88A48A69163CD000A0E8AB5D30D6F36418920413A970DDD6B036C13BA8FE707D",
+          "PreviousTxnLgrSeq": 7,
+          "Sequence": 7,
+          "index": "AA352ABF73BE2E910F890D71CAA9F5A5598B1FC09879BC1A7FC32E83947FA17F"
+         },
+         "account_flags": {
+          "defaultRipple": false,
+          "depositAuth": false,
+          "disableMasterKey": false,
+          "disallowIncomingXRP": false,
+          "globalFreeze": false,
+          "noFreeze": false,
+          "passwordSpent": false,
+          "requireAuthorization": false,
+          "requireDestinationTag": false
+         },
+         "ledger_hash": "6F971FE9EDDEEAB6E0839FA6B22342594BA86F3B92B0806001C2250121286C53",
+         "ledger_index": 20,
+         "status": "success",
+         "validated": true
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_info",
+        "params": [
+         {
+          "account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "ledger_index": "current"
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account_data": {
+          "Account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "Balance": "100000000",
+          "Flags": 0,
+          "LedgerEntryType": "AccountRoot",
+          "OwnerCount": 0,
+          "PreviousTxnID": "88A48A69163CD000A0E8AB5D30D6F36418920413A970DDD6B036C13BA8FE707D",
+          "PreviousTxnLgrSeq": 7,
+          "Sequence": 7,
+          "index": "AA352ABF73BE2E910F890D71CAA9F5A5598B1FC09879BC1A7FC32E83947FA17F"
+         },
+         "account_flags": {
+          "defaultRipple": false,
+          "depositAuth": false,
+          "disableMasterKey": false,
+          "disallowIncomingXRP": false,
+          "globalFreeze": false,
+          "noFreeze": false,
+          "passwordSpent": false,
+          "requireAuthorization": false,
+          "requireDestinationTag": false
+         },
+         "ledger_current_index": 21,
+         "status": "success",
+         "validated": false
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_tx",
+        "params": [
+         {
+          "account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "ledger_index_min": 9,
+          "ledger_index_max": 20,
+          "binary": true,
+          "forward": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+         "ledger_index_max": 20,
+         "ledger_index_min": 9,
+         "limit": 200,
+         "status": "success",
+         "transactions": [],
+         "validated": true
+        }
+       }
+      }
+     ]
+    },
+    {
+     "label": "after the submission (tefMAX_LEDGER)",
+     "calls": [
+      {
+       "request": {
+        "method": "server_info",
+        "params": [
+         {}
+        ]
+       },
+       "answer": {
+        "result": {
+         "info": {
+          "build_version": "3.1.3",
+          "complete_ledgers": "2-21",
+          "git": {
+           "branch": "release-3.1",
+           "hash": "46b241ace8b30d9c9775d60ffba7d24b21903896"
+          },
+          "hostid": "a467455baca9",
+          "initial_sync_duration_us": "59177",
+          "io_latency_ms": 1,
+          "jq_trans_overflow": "0",
+          "last_close": {
+           "converge_time_s": 0.1,
+           "proposers": 0
+          },
+          "load": {
+           "job_types": [
+            {
+             "job_type": "clientFeeChange",
+             "per_second": 6
+            },
+            {
+             "in_progress": 1,
+             "job_type": "clientRPC",
+             "peak_time": 11,
+             "per_second": 14
+            },
+            {
+             "job_type": "advanceLedger",
+             "per_second": 4
+            },
+            {
+             "job_type": "processTransaction",
+             "per_second": 2
+            },
+            {
+             "job_type": "SyncReadNode",
+             "per_second": 4
+            }
+           ],
+           "threads": 1
+          },
+          "load_factor": 1,
+          "node_size": "tiny",
+          "peer_disconnects": "0",
+          "peer_disconnects_resources": "0",
+          "peers": 0,
+          "ports": [
+           {
+            "port": "5005",
+            "protocol": [
+             "http"
+            ]
+           },
+           {
+            "port": "6006",
+            "protocol": [
+             "ws"
+            ]
+           }
+          ],
+          "pubkey_node": "n9Mf7YFM8tF48wUDAadYiyULKZQW4j2a4EVUxTSEzHGsBvU3ASzK",
+          "pubkey_validator": "none",
+          "server_state": "full",
+          "server_state_duration_us": "1363274",
+          "state_accounting": {
+           "connected": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "disconnected": {
+            "duration_us": "59177",
+            "transitions": "1"
+           },
+           "full": {
+            "duration_us": "1363274",
+            "transitions": "1"
+           },
+           "syncing": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "tracking": {
+            "duration_us": "0",
+            "transitions": "0"
+           }
+          },
+          "time": "2026-Nov-25 19:35:15.751594 UTC",
+          "uptime": 1,
+          "validated_ledger": {
+           "age": 0,
+           "base_fee_xrp": 1e-05,
+           "hash": "44753FBF071628104978E0DA73C630D8FABB80FBC4426D7F453288E5425C9227",
+           "reserve_base_xrp": 10,
+           "reserve_inc_xrp": 2,
+           "seq": 21
+          },
+          "validation_quorum": 0,
+          "validator_list": {
+           "count": 0,
+           "expiration": "unknown",
+           "status": "unknown"
+          }
+         },
+         "status": "success"
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "tx",
+        "params": [
+         {
+          "transaction": "C2C6141D7DCBC35B42D50FD8A94FFCFCE1C96D52628FFE4E2B555C59EBE522DD",
+          "binary": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "hash": "C2C6141D7DCBC35B42D50FD8A94FFCFCE1C96D52628FFE4E2B555C59EBE522DD",
+         "status": "success",
+         "tx": "120000220000000023235B46012400000007201B000000105011F98611D7907AC1B4D75AC0FC110C317F24F4E54F0334816C192E11B6977A625F6140000000000F424068400000000000000C7321EDC3F7761E26ADCDC4F35E1D90E3D606979E4F287829545BDF6796CACD13B96A8D74401888B102E2FBCE721CC357F15B93D381B476349075126972F6FA6E042805E226B3F1E25906CF05C1A16E4C213492BF5A77E31062FB92DB46D83DD15EA6F3CB0D81148A9C25602F691DB9F75576BC1E2E483DDFA174C5831409A8E06F81C03D21B30B6D36F5F87900AD056A95",
+         "validated": false
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_info",
+        "params": [
+         {
+          "account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "ledger_index": "validated"
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account_data": {
+          "Account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "Balance": "100000000",
+          "Flags": 0,
+          "LedgerEntryType": "AccountRoot",
+          "OwnerCount": 0,
+          "PreviousTxnID": "88A48A69163CD000A0E8AB5D30D6F36418920413A970DDD6B036C13BA8FE707D",
+          "PreviousTxnLgrSeq": 7,
+          "Sequence": 7,
+          "index": "AA352ABF73BE2E910F890D71CAA9F5A5598B1FC09879BC1A7FC32E83947FA17F"
+         },
+         "account_flags": {
+          "defaultRipple": false,
+          "depositAuth": false,
+          "disableMasterKey": false,
+          "disallowIncomingXRP": false,
+          "globalFreeze": false,
+          "noFreeze": false,
+          "passwordSpent": false,
+          "requireAuthorization": false,
+          "requireDestinationTag": false
+         },
+         "ledger_hash": "44753FBF071628104978E0DA73C630D8FABB80FBC4426D7F453288E5425C9227",
+         "ledger_index": 21,
+         "status": "success",
+         "validated": true
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_info",
+        "params": [
+         {
+          "account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "ledger_index": "current"
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account_data": {
+          "Account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "Balance": "100000000",
+          "Flags": 0,
+          "LedgerEntryType": "AccountRoot",
+          "OwnerCount": 0,
+          "PreviousTxnID": "88A48A69163CD000A0E8AB5D30D6F36418920413A970DDD6B036C13BA8FE707D",
+          "PreviousTxnLgrSeq": 7,
+          "Sequence": 7,
+          "index": "AA352ABF73BE2E910F890D71CAA9F5A5598B1FC09879BC1A7FC32E83947FA17F"
+         },
+         "account_flags": {
+          "defaultRipple": false,
+          "depositAuth": false,
+          "disableMasterKey": false,
+          "disallowIncomingXRP": false,
+          "globalFreeze": false,
+          "noFreeze": false,
+          "passwordSpent": false,
+          "requireAuthorization": false,
+          "requireDestinationTag": false
+         },
+         "ledger_current_index": 22,
+         "status": "success",
+         "validated": false
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_tx",
+        "params": [
+         {
+          "account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+          "ledger_index_min": 9,
+          "ledger_index_max": 21,
+          "binary": true,
+          "forward": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account": "rDduJgqQPpLi97mmYsQwUJhb4geqfet7fY",
+         "ledger_index_max": 21,
+         "ledger_index_min": 9,
+         "limit": 200,
+         "status": "success",
+         "transactions": [],
+         "validated": true
+        }
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "variant": "pending",
+   "payer": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+   "seller": "r4Lyvz9sVko8scQ5pkK5wGm5QCioChvcrA",
+   "seq": 22,
+   "issue": 23,
+   "blob": "120000220000000023235B46012400000016201B0000001F5011B4F29ADDF054647F50B470F88055D1F7E03B422812FDA0973882EB01EC2213F36140000000000F424068400000000000000C7321ED1A2F350D2E61973F56D6A18436CAE2F18F6428BC1F99C8D2B6057B63DDCD41E07440BB984ED2D11B84F75952D8678177F9E70D282B5F58FBB6626B7E7F07B63E527C52C41CF170C78FD0772FEE064767AB1912C420E4D3DEA0776FFB3E67D867CA028114CD0E5E37DD1710E6B03A392800BF641403D2E0B98314EA22117288CA928E5F94C55BBAF55EACF4AD4D1B",
+   "hash": "8216AF5F2818023AEE0E51983548DA22560BCE90BA9E61E6D526646BC552C1A3",
+   "ref": {
+    "network": "xrpl:1",
+    "transaction": "8216AF5F2818023AEE0E51983548DA22560BCE90BA9E61E6D526646BC552C1A3",
+    "h": "0xb4f29addf054647f50b470f88055d1f7e03b422812fda0973882eb01ec2213f3",
+    "payee": "r4Lyvz9sVko8scQ5pkK5wGm5QCioChvcrA",
+    "signed": {
+     "account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+     "sequence": 22,
+     "lastLedgerSequence": 31,
+     "body": "120000220000000023235B46012400000016201B0000001F5011B4F29ADDF054647F50B470F88055D1F7E03B422812FDA0973882EB01EC2213F36140000000000F424068400000000000000C8114CD0E5E37DD1710E6B03A392800BF641403D2E0B98314EA22117288CA928E5F94C55BBAF55EACF4AD4D1B"
+    },
+    "fromLedger": 24
+   },
+   "query": {
+    "act": "payment",
+    "finality": "validated",
+    "after": 23
+   },
+   "submitted": "tesSUCCESS",
+   "tx": {
+    "hash": "8216AF5F2818023AEE0E51983548DA22560BCE90BA9E61E6D526646BC552C1A3",
+    "status": "success",
+    "tx": "120000220000000023235B46012400000016201B0000001F5011B4F29ADDF054647F50B470F88055D1F7E03B422812FDA0973882EB01EC2213F36140000000000F424068400000000000000C7321ED1A2F350D2E61973F56D6A18436CAE2F18F6428BC1F99C8D2B6057B63DDCD41E07440BB984ED2D11B84F75952D8678177F9E70D282B5F58FBB6626B7E7F07B63E527C52C41CF170C78FD0772FEE064767AB1912C420E4D3DEA0776FFB3E67D867CA028114CD0E5E37DD1710E6B03A392800BF641403D2E0B98314EA22117288CA928E5F94C55BBAF55EACF4AD4D1B",
+    "validated": false
+   },
+   "reads": [
+    {
+     "label": "submitted, no ledger closed (tesSUCCESS)",
+     "calls": [
+      {
+       "request": {
+        "method": "server_info",
+        "params": [
+         {}
+        ]
+       },
+       "answer": {
+        "result": {
+         "info": {
+          "build_version": "3.1.3",
+          "complete_ledgers": "2-24",
+          "git": {
+           "branch": "release-3.1",
+           "hash": "46b241ace8b30d9c9775d60ffba7d24b21903896"
+          },
+          "hostid": "a467455baca9",
+          "initial_sync_duration_us": "59177",
+          "io_latency_ms": 1,
+          "jq_trans_overflow": "0",
+          "last_close": {
+           "converge_time_s": 0.1,
+           "proposers": 0
+          },
+          "load": {
+           "job_types": [
+            {
+             "job_type": "clientFeeChange",
+             "per_second": 7
+            },
+            {
+             "in_progress": 1,
+             "job_type": "clientRPC",
+             "peak_time": 8,
+             "per_second": 18
+            },
+            {
+             "job_type": "advanceLedger",
+             "per_second": 5
+            },
+            {
+             "job_type": "processTransaction",
+             "per_second": 3
+            },
+            {
+             "job_type": "SyncReadNode",
+             "per_second": 5
+            }
+           ],
+           "threads": 1
+          },
+          "load_factor": 1,
+          "node_size": "tiny",
+          "peer_disconnects": "0",
+          "peer_disconnects_resources": "0",
+          "peers": 0,
+          "ports": [
+           {
+            "port": "5005",
+            "protocol": [
+             "http"
+            ]
+           },
+           {
+            "port": "6006",
+            "protocol": [
+             "ws"
+            ]
+           }
+          ],
+          "pubkey_node": "n9Mf7YFM8tF48wUDAadYiyULKZQW4j2a4EVUxTSEzHGsBvU3ASzK",
+          "pubkey_validator": "none",
+          "server_state": "full",
+          "server_state_duration_us": "1450009",
+          "state_accounting": {
+           "connected": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "disconnected": {
+            "duration_us": "59177",
+            "transitions": "1"
+           },
+           "full": {
+            "duration_us": "1450009",
+            "transitions": "1"
+           },
+           "syncing": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "tracking": {
+            "duration_us": "0",
+            "transitions": "0"
+           }
+          },
+          "time": "2026-Nov-25 19:35:15.838315 UTC",
+          "uptime": 1,
+          "validated_ledger": {
+           "age": 0,
+           "base_fee_xrp": 1e-05,
+           "hash": "9FC62DE29D4D59468CA0BA1918288053E1EBDEC69AE1B0045523743EB29F6387",
+           "reserve_base_xrp": 10,
+           "reserve_inc_xrp": 2,
+           "seq": 24
+          },
+          "validation_quorum": 0,
+          "validator_list": {
+           "count": 0,
+           "expiration": "unknown",
+           "status": "unknown"
+          }
+         },
+         "status": "success"
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "tx",
+        "params": [
+         {
+          "transaction": "8216AF5F2818023AEE0E51983548DA22560BCE90BA9E61E6D526646BC552C1A3",
+          "binary": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "hash": "8216AF5F2818023AEE0E51983548DA22560BCE90BA9E61E6D526646BC552C1A3",
+         "status": "success",
+         "tx": "120000220000000023235B46012400000016201B0000001F5011B4F29ADDF054647F50B470F88055D1F7E03B422812FDA0973882EB01EC2213F36140000000000F424068400000000000000C7321ED1A2F350D2E61973F56D6A18436CAE2F18F6428BC1F99C8D2B6057B63DDCD41E07440BB984ED2D11B84F75952D8678177F9E70D282B5F58FBB6626B7E7F07B63E527C52C41CF170C78FD0772FEE064767AB1912C420E4D3DEA0776FFB3E67D867CA028114CD0E5E37DD1710E6B03A392800BF641403D2E0B98314EA22117288CA928E5F94C55BBAF55EACF4AD4D1B",
+         "validated": false
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_info",
+        "params": [
+         {
+          "account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+          "ledger_index": "validated"
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account_data": {
+          "Account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+          "Balance": "100000000",
+          "Flags": 0,
+          "LedgerEntryType": "AccountRoot",
+          "OwnerCount": 0,
+          "PreviousTxnID": "F84851A97216825902FC2B25CA8B3DF1B1768DC9D3393F874D8C805399A6A66A",
+          "PreviousTxnLgrSeq": 22,
+          "Sequence": 22,
+          "index": "1BE5C5745219EA2C30BF8C034818DBEC1659E6817BE5801B85204E87A7FD5FD9"
+         },
+         "account_flags": {
+          "defaultRipple": false,
+          "depositAuth": false,
+          "disableMasterKey": false,
+          "disallowIncomingXRP": false,
+          "globalFreeze": false,
+          "noFreeze": false,
+          "passwordSpent": false,
+          "requireAuthorization": false,
+          "requireDestinationTag": false
+         },
+         "ledger_hash": "9FC62DE29D4D59468CA0BA1918288053E1EBDEC69AE1B0045523743EB29F6387",
+         "ledger_index": 24,
+         "status": "success",
+         "validated": true
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_info",
+        "params": [
+         {
+          "account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+          "ledger_index": "current"
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account_data": {
+          "Account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+          "Balance": "98999988",
+          "Flags": 0,
+          "LedgerEntryType": "AccountRoot",
+          "OwnerCount": 0,
+          "PreviousTxnID": "F84851A97216825902FC2B25CA8B3DF1B1768DC9D3393F874D8C805399A6A66A",
+          "PreviousTxnLgrSeq": 22,
+          "Sequence": 23,
+          "index": "1BE5C5745219EA2C30BF8C034818DBEC1659E6817BE5801B85204E87A7FD5FD9"
+         },
+         "account_flags": {
+          "defaultRipple": false,
+          "depositAuth": false,
+          "disableMasterKey": false,
+          "disallowIncomingXRP": false,
+          "globalFreeze": false,
+          "noFreeze": false,
+          "passwordSpent": false,
+          "requireAuthorization": false,
+          "requireDestinationTag": false
+         },
+         "ledger_current_index": 25,
+         "status": "success",
+         "validated": false
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_tx",
+        "params": [
+         {
+          "account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+          "ledger_index_min": 24,
+          "ledger_index_max": 24,
+          "binary": true,
+          "forward": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+         "ledger_index_max": 24,
+         "ledger_index_min": 24,
+         "limit": 200,
+         "status": "success",
+         "transactions": [],
+         "validated": true
+        }
+       }
+      }
+     ]
+    },
+    {
+     "label": "landed",
+     "calls": [
+      {
+       "request": {
+        "method": "server_info",
+        "params": [
+         {}
+        ]
+       },
+       "answer": {
+        "result": {
+         "info": {
+          "build_version": "3.1.3",
+          "complete_ledgers": "2-25",
+          "git": {
+           "branch": "release-3.1",
+           "hash": "46b241ace8b30d9c9775d60ffba7d24b21903896"
+          },
+          "hostid": "a467455baca9",
+          "initial_sync_duration_us": "59177",
+          "io_latency_ms": 1,
+          "jq_trans_overflow": "0",
+          "last_close": {
+           "converge_time_s": 0.1,
+           "proposers": 0
+          },
+          "load": {
+           "job_types": [
+            {
+             "job_type": "clientFeeChange",
+             "per_second": 7
+            },
+            {
+             "in_progress": 1,
+             "job_type": "clientRPC",
+             "peak_time": 8,
+             "per_second": 20
+            },
+            {
+             "job_type": "advanceLedger",
+             "per_second": 5
+            },
+            {
+             "job_type": "processTransaction",
+             "per_second": 3
+            },
+            {
+             "job_type": "SyncReadNode",
+             "per_second": 5
+            }
+           ],
+           "threads": 1
+          },
+          "load_factor": 1,
+          "node_size": "tiny",
+          "peer_disconnects": "0",
+          "peer_disconnects_resources": "0",
+          "peers": 0,
+          "ports": [
+           {
+            "port": "5005",
+            "protocol": [
+             "http"
+            ]
+           },
+           {
+            "port": "6006",
+            "protocol": [
+             "ws"
+            ]
+           }
+          ],
+          "pubkey_node": "n9Mf7YFM8tF48wUDAadYiyULKZQW4j2a4EVUxTSEzHGsBvU3ASzK",
+          "pubkey_validator": "none",
+          "server_state": "full",
+          "server_state_duration_us": "1462988",
+          "state_accounting": {
+           "connected": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "disconnected": {
+            "duration_us": "59177",
+            "transitions": "1"
+           },
+           "full": {
+            "duration_us": "1462988",
+            "transitions": "1"
+           },
+           "syncing": {
+            "duration_us": "0",
+            "transitions": "0"
+           },
+           "tracking": {
+            "duration_us": "0",
+            "transitions": "0"
+           }
+          },
+          "time": "2026-Nov-25 19:35:15.851310 UTC",
+          "uptime": 1,
+          "validated_ledger": {
+           "age": 0,
+           "base_fee_xrp": 1e-05,
+           "hash": "28C3BA2D90754A95B89B93ACC4DF445FE18DAB3CA86368E897CA750EDDCE61BE",
+           "reserve_base_xrp": 10,
+           "reserve_inc_xrp": 2,
+           "seq": 25
+          },
+          "validation_quorum": 0,
+          "validator_list": {
+           "count": 0,
+           "expiration": "unknown",
+           "status": "unknown"
+          }
+         },
+         "status": "success"
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "tx",
+        "params": [
+         {
+          "transaction": "8216AF5F2818023AEE0E51983548DA22560BCE90BA9E61E6D526646BC552C1A3",
+          "binary": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "ctid": "C000001900000000",
+         "date": 848950542,
+         "hash": "8216AF5F2818023AEE0E51983548DA22560BCE90BA9E61E6D526646BC552C1A3",
+         "inLedger": 25,
+         "ledger_index": 25,
+         "meta": "201C00000000F8E5110061250000001655F84851A97216825902FC2B25CA8B3DF1B1768DC9D3393F874D8C805399A6A66A561BE5C5745219EA2C30BF8C034818DBEC1659E6817BE5801B85204E87A7FD5FD9E62400000016624000000005F5E100E1E7220000000024000000172D00000000624000000005E69EB48114CD0E5E37DD1710E6B03A392800BF641403D2E0B9E1E1E5110061250000001755D8F755FF3985EA7EFB13D8F574F8D8B70BCB6C38638EAA448282F947F1276D51565429BB0E71A96A53DEC7DC1714AB32DB2DB16C30D2EFE31C51CF03937634CD1AE6624000000005F5E100E1E7220000000024000000172D000000006240000000060523408114EA22117288CA928E5F94C55BBAF55EACF4AD4D1BE1E1F1031000",
+         "status": "success",
+         "tx": "120000220000000023235B46012400000016201B0000001F5011B4F29ADDF054647F50B470F88055D1F7E03B422812FDA0973882EB01EC2213F36140000000000F424068400000000000000C7321ED1A2F350D2E61973F56D6A18436CAE2F18F6428BC1F99C8D2B6057B63DDCD41E07440BB984ED2D11B84F75952D8678177F9E70D282B5F58FBB6626B7E7F07B63E527C52C41CF170C78FD0772FEE064767AB1912C420E4D3DEA0776FFB3E67D867CA028114CD0E5E37DD1710E6B03A392800BF641403D2E0B98314EA22117288CA928E5F94C55BBAF55EACF4AD4D1B",
+         "validated": true
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_info",
+        "params": [
+         {
+          "account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+          "ledger_index": "validated"
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account_data": {
+          "Account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+          "Balance": "98999988",
+          "Flags": 0,
+          "LedgerEntryType": "AccountRoot",
+          "OwnerCount": 0,
+          "PreviousTxnID": "8216AF5F2818023AEE0E51983548DA22560BCE90BA9E61E6D526646BC552C1A3",
+          "PreviousTxnLgrSeq": 25,
+          "Sequence": 23,
+          "index": "1BE5C5745219EA2C30BF8C034818DBEC1659E6817BE5801B85204E87A7FD5FD9"
+         },
+         "account_flags": {
+          "defaultRipple": false,
+          "depositAuth": false,
+          "disableMasterKey": false,
+          "disallowIncomingXRP": false,
+          "globalFreeze": false,
+          "noFreeze": false,
+          "passwordSpent": false,
+          "requireAuthorization": false,
+          "requireDestinationTag": false
+         },
+         "ledger_hash": "28C3BA2D90754A95B89B93ACC4DF445FE18DAB3CA86368E897CA750EDDCE61BE",
+         "ledger_index": 25,
+         "status": "success",
+         "validated": true
+        }
+       }
+      },
+      {
+       "request": {
+        "method": "account_tx",
+        "params": [
+         {
+          "account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+          "ledger_index_min": 24,
+          "ledger_index_max": 25,
+          "binary": true,
+          "forward": true
+         }
+        ]
+       },
+       "answer": {
+        "result": {
+         "account": "rK6Njd8HPjNjqDokpVKLmNGSM8sJySQGsL",
+         "ledger_index_max": 25,
+         "ledger_index_min": 24,
+         "limit": 200,
+         "status": "success",
+         "transactions": [
+          {
+           "ledger_index": 25,
+           "meta": "201C00000000F8E5110061250000001655F84851A97216825902FC2B25CA8B3DF1B1768DC9D3393F874D8C805399A6A66A561BE5C5745219EA2C30BF8C034818DBEC1659E6817BE5801B85204E87A7FD5FD9E62400000016624000000005F5E100E1E7220000000024000000172D00000000624000000005E69EB48114CD0E5E37DD1710E6B03A392800BF641403D2E0B9E1E1E5110061250000001755D8F755FF3985EA7EFB13D8F574F8D8B70BCB6C38638EAA448282F947F1276D51565429BB0E71A96A53DEC7DC1714AB32DB2DB16C30D2EFE31C51CF03937634CD1AE6624000000005F5E100E1E7220000000024000000172D000000006240000000060523408114EA22117288CA928E5F94C55BBAF55EACF4AD4D1BE1E1F1031000",
+           "tx_blob": "120000220000000023235B46012400000016201B0000001F5011B4F29ADDF054647F50B470F88055D1F7E03B422812FDA0973882EB01EC2213F36140000000000F424068400000000000000C7321ED1A2F350D2E61973F56D6A18436CAE2F18F6428BC1F99C8D2B6057B63DDCD41E07440BB984ED2D11B84F75952D8678177F9E70D282B5F58FBB6626B7E7F07B63E527C52C41CF170C78FD0772FEE064767AB1912C420E4D3DEA0776FFB3E67D867CA028114CD0E5E37DD1710E6B03A392800BF641403D2E0B98314EA22117288CA928E5F94C55BBAF55EACF4AD4D1B",
+           "validated": true
+          }
+         ],
+         "validated": true
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}
