@@ -85,6 +85,31 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+// An option that names its `payTo`, `asset` and `verifyingContract` in capitals, which EIP-55 allows and x402 does not
+// forbid, and a payer's `from` in capitals. viem refuses an address that is neither lower case nor correctly checksummed, so typed data that copied the
+// seller's capitals could not be signed. lcp's typed data for it is signed by a viem wallet, and the signature is the
+// file's, which Circle's client makes for the option as given (RFC 6979 signs deterministically).
+describe("S: an option naming its addresses in capitals", () => {
+  const caps = (a: string) => `0x${a.slice(2).toUpperCase()}`;
+  it.each(rowsOf<{ case: string; option: string; signature: `0x${string}`; payment: PaymentPayload }>(V.S, "S", { exact: 3 }).map((r) => [r.case, r] as const))(
+    "%s",
+    async (_, row) => {
+      const given = OPTIONS[row.option]!;
+      const extra = given.extra as Record<string, string>;
+      const o = { ...given, payTo: caps(given.payTo), asset: caps(given.asset), extra: { ...extra, verifyingContract: caps(extra["verifyingContract"]!) } };
+      // The payer's own address in capitals too, as a wallet may give it.
+      const unsigned = await exactGatewayBatched.build(choiceOf(o as PaymentRequirements, { from: caps(F.payer) }), H);
+      if (isRefusal(unsigned)) throw new Error(unsigned.code);
+      const signature = await privateKeyToAccount(F.payerKey).signTypedData(forViem(unsigned.typedData) as never);
+      expect(signature).toBe(row.signature);
+      const paid = unsigned.complete(signature);
+      if (isRefusal(paid)) throw new Error(paid.code);
+      expect(paid.payload.authorization).toEqual((row.payment.payload as { authorization: unknown }).authorization);
+      expect(await exactGatewayBatched.authorizer(paid)).toBe(F.payer.toLowerCase());
+    },
+  );
+});
+
 describe("S: the authorization under each domain", () => {
   it.each(rowsOf<{ case: string; option: string; domain: Record<string, unknown>; digest: string; signature: `0x${string}`; payment: PaymentPayload }>(V.S, "S", { exact: 3 }).map((r) => [r.case, r] as const))(
     "%s",

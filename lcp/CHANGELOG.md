@@ -118,6 +118,18 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   hashes them to the same value, so a payment starknet.js's own client built is not refused
   `starknet/typed-data-malformed`. A `Selector` is hex only, since SNIP-12 hashes any other string there as a function
   name. Profile `x402/exact/starknet` rule 3 states it.
+- `exactEip3009.build` writes the authorization's `from` and `to`, and the typed data's addresses, as given when lower
+  case and EIP-55 checksummed otherwise, as the stock client writes them (`getAddress`), so an option naming its
+  `payTo` or asset in capitals gives a payment the stock facilitator verifies and typed data a viem wallet signs (viem
+  refuses an all-capitals address). The shared EIP-3009 and Permit2 typed-data builders write every address the same
+  way: the domain's `verifyingContract`, the token, the `spender` and each witness member of type `address`, and every
+  builder that calls them takes that form: `exactPermit2`, `uptoPermit2` and `authCapturePermit2`, the
+  batch-settlement deposit, and the MPP EVM charge and session opening. `exactGatewayBatched.build` writes its typed
+  data's `verifyingContract`, `from` and `to`, and its authorization's `from` and `to`, the same way, so the signature
+  is the one Circle's client makes for the option as given. Each MPP session voucher (the EVM and Tempo sessions'
+  opening, later vouchers and the Tempo close authorization) writes its domain's `verifyingContract`, the challenge's
+  `escrowContract`, the same way: a challenge naming it in capitals, or in a spelling that is not its EIP-55 checksum,
+  gives typed data a viem wallet signs, over the same 20 bytes.
 
 ## [0.6.3] - 2026-11-20
 

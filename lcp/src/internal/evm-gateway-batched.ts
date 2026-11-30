@@ -12,7 +12,7 @@ import { carriesRefused, isRefusal, refusal, type Refusal } from "../refusal.js"
 import { tie, type LcpPattern, type PaymentPayload, type PaymentRequirements, type X402Choice } from "../x402.js";
 import { MAX_SIGNATURE_BYTES } from "./bounds.js";
 import { EIP155_X402 } from "./data/eip155-x402.js";
-import { TRANSFER_WITH_AUTHORIZATION_TYPEHASH, type Field } from "./evm.js";
+import { TRANSFER_WITH_AUTHORIZATION_TYPEHASH, signableAddress, type Field } from "./evm.js";
 import type { Entry, NoRead } from "./registry.js";
 import {
   acceptedBy,
@@ -168,7 +168,10 @@ const filter: OptionFilter = (o) => {
   return payable ? true : refusal("x402/option-malformed");
 };
 
-/** The typed data for an option the filter serves: its domain by `extra.version`, the message as given. */
+/**
+ * The typed data for an option the filter serves: its domain by `extra.version`, the message as given. The domain's
+ * `verifyingContract` and the message's `from` and `to` are written as `signableAddress` gives them.
+ */
 function typedDataOf(option: PaymentRequirements, message: GatewayBatchedTypedData["message"]): GatewayBatchedTypedData {
   const extra = option.extra!;
   const version = versionOf(extra)!;
@@ -176,7 +179,7 @@ function typedDataOf(option: PaymentRequirements, message: GatewayBatchedTypedDa
     name: BATCHED_NAME,
     version,
     chainId: chainIdOf(option.network)!,
-    verifyingContract: extra["verifyingContract"] as Hex,
+    verifyingContract: signableAddress(extra["verifyingContract"] as Hex),
     ...(version === "2" ? { salt: hexOf(addressWord(option.asset as Hex)) } : {}),
   };
   return {
@@ -186,7 +189,7 @@ function typedDataOf(option: PaymentRequirements, message: GatewayBatchedTypedDa
       TransferWithAuthorization: [...AUTHORIZATION_FIELDS],
     },
     primaryType: "TransferWithAuthorization",
-    message,
+    message: { ...message, from: signableAddress(message.from), to: signableAddress(message.to) },
   };
 }
 
@@ -229,7 +232,9 @@ function isHexBytes(s: unknown, min: number, max: number): s is Hex {
  * The `TransferWithAuthorization` the payer signs for the chosen option, with H as its nonce: `validAfter` 600 seconds
  * before `now`, and `validBefore` `now` plus the greater of the option's `maxTimeoutSeconds` and `minValiditySeconds`
  * plus 100. H is checked first, then the choice's `from`, `now` (at least 600) and `minValiditySeconds` (a positive
- * safe integer), then its document and option. `complete` takes a 65-byte signature.
+ * safe integer), then its document and option. `complete` takes a 65-byte signature. The authorization's `from` and
+ * `to`, and the typed data's addresses, are written as `signableAddress` gives them: as given when lower case, else
+ * EIP-55 checksummed, so a viem wallet signs an option that names its `payTo` or `verifyingContract` in capitals.
  */
 async function build(choice: GatewayBatchedChoice, h: AtrHash): Promise<GatewayBatchedUnsigned | Refusal> {
   const nonce = normalHash(h);
@@ -247,8 +252,8 @@ async function build(choice: GatewayBatchedChoice, h: AtrHash): Promise<GatewayB
   const value = uint256Of(accepted.amount)!;
   const typedData = typedDataOf(accepted, { from, to: accepted.payTo as Hex, value, validAfter, validBefore, nonce });
   const authorization: BatchedAuthorization = {
-    from,
-    to: accepted.payTo,
+    from: signableAddress(from),
+    to: signableAddress(accepted.payTo as Hex),
     value: accepted.amount,
     validAfter: validAfter.toString(),
     validBefore: validBefore.toString(),

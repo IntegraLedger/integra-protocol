@@ -7,6 +7,7 @@ import { encodeForSigningClaim } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
 import {
   concat,
+  getAddress,
   hashTypedData,
   keccak256,
   parseSignature,
@@ -46,13 +47,8 @@ const affix = (v: string, e: { prefix: string; suffix: string }) => {
   expect(v.startsWith(e.prefix), `${v} starts ${e.prefix}`).toBe(true);
   expect(v.endsWith(e.suffix), `${v} ends ${e.suffix}`).toBe(true);
 };
-/** viem checks EIP-55 checksums, so the domain's contract goes lowercase. */
-const forViem = (td: unknown) => {
-  const t = td as { domain: { verifyingContract: string } };
-  return { ...(td as object), domain: { ...t.domain, verifyingContract: t.domain.verifyingContract.toLowerCase() } } as Parameters<
-    typeof hashTypedData
-  >[0];
-};
+/** lcp's typed data as written, typed for viem: viem checks every address's EIP-55 spelling, so it signs only what lcp writes signable. */
+const forViem = (td: unknown) => td as Parameters<typeof hashTypedData>[0];
 /** The voucher of MPP's session drafts, `Voucher(bytes32 channelId,uint128 cumulativeAmount)` or its uint96 form. */
 const draftVoucher = (name: string, width: "uint128" | "uint96", chainId: number, escrow: string, channelId: string, amount: bigint) =>
   hashTypedData({
@@ -258,7 +254,8 @@ describe("mpp/session/tempo: buildWithin", async () => {
   // CloseAuthorization(bytes32 channelId,uint96 cumulativeAmount) under the voucher's domain.
   it("v2 close: the final voucher, then CloseAuthorization under the voucher's domain; complete writes closeSignature, which mppx's verifier holds to the payer", async () => {
     const verify = (signature: ViemHex) =>
-      // viem, inside mppx's verifier, checks EIP-55 checksums, so the escrow goes lowercase (as `forViem`).
+      // viem, inside mppx's verifier, checks EIP-55 checksums; the vector's spelling of the escrow is not one, so mppx's
+      // own spelling, lower case, is given.
       MppxSession.Precompile.Voucher.verifyCloseAuthorization(f.escrowV2.toLowerCase(), 42431, { channelId: T.TS3.expectChannelId, cumulativeAmount: 250n, signature }, [f.payer]);
     const u = unsigned(await sessionTempo.buildWithin(w(v2, f.requestV2, 250n, "close"), H));
     expect(u.requests).toHaveLength(2);
@@ -266,7 +263,7 @@ describe("mpp/session/tempo: buildWithin", async () => {
     expect(u.requests.map((r) => r.kind)).toEqual(["eip712", "eip712"]);
     expect(hashTypedData(forViem(voucher))).toBe(T.TS4.expectVoucher250.whole);
     expect(close).toEqual({
-      domain: { name: "TIP20 Channel Reserve", version: "1", chainId: 42431, verifyingContract: f.escrowV2 },
+      domain: { name: "TIP20 Channel Reserve", version: "1", chainId: 42431, verifyingContract: getAddress(f.escrowV2) },
       primaryType: "CloseAuthorization",
       types: { CloseAuthorization: [{ name: "channelId", type: "bytes32" }, { name: "cumulativeAmount", type: "uint96" }] },
       message: { channelId: T.TS3.expectChannelId, cumulativeAmount: 250n },

@@ -79,6 +79,7 @@ import {
   readEvm,
   receiveTypedData,
   rejected,
+  signableAddress,
   transferParts,
   unreadable,
   withPayee,
@@ -621,6 +622,10 @@ function str(v: Json | undefined): string {
   return typeof v === "string" ? v : "";
 }
 
+/**
+ * A session voucher's typed data: the escrow, the domain's `verifyingContract`, written as `signableAddress` gives it,
+ * so a viem wallet signs a voucher for a challenge that names its `escrowContract` in capitals.
+ */
 function voucherData(
   name: VoucherTypedData["domain"]["name"],
   width: "uint128" | "uint96",
@@ -630,7 +635,7 @@ function voucherData(
   cumulativeAmount = 0n,
 ): VoucherTypedData {
   return {
-    domain: { name, version: "1", chainId, verifyingContract: escrow },
+    domain: { name, version: "1", chainId, verifyingContract: signableAddress(escrow) },
     primaryType: "Voucher",
     types: { Voucher: [{ name: "channelId", type: "bytes32" }, { name: "cumulativeAmount", type: width }] },
     message: { channelId, cumulativeAmount },

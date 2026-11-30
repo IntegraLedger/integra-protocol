@@ -8,6 +8,7 @@ import {
   encodeFunctionData,
   erc20Abi,
   fromRlp,
+  getAddress,
   hashTypedData,
   isAddress,
   keccak256,
@@ -81,12 +82,8 @@ const H2 = E.fixed.H2 as `0x${string}`;
 const payer = privateKeyToAccount(E.fixed.payerKey);
 const ZERO = "0x0000000000000000000000000000000000000000" as const;
 const sha256 = (b: Uint8Array) => "0x" + createHash("sha256").update(b).digest("hex");
-/** viem checks EIP-55 checksums; the vector's precompile spellings are not checksums, so the domain goes lowercase. */
-const forViem = (td: unknown) => {
-  const t = td as { domain?: { verifyingContract?: string } };
-  const domain = t.domain?.verifyingContract === undefined ? t.domain : { ...t.domain, verifyingContract: t.domain.verifyingContract.toLowerCase() };
-  return { ...(td as object), domain } as Parameters<typeof hashTypedData>[0];
-};
+/** lcp's typed data as written, typed for viem: viem checks every address's EIP-55 spelling, so it signs only what lcp writes signable. */
+const forViem = (td: unknown) => td as Parameters<typeof hashTypedData>[0];
 const affix = (v: string, e: { prefix: string; suffix: string }) => {
   expect(v.startsWith(e.prefix), `${v} starts ${e.prefix}`).toBe(true);
   expect(v.endsWith(e.suffix), `${v} ends ${e.suffix}`).toBe(true);
@@ -487,7 +484,7 @@ describe("mpp-session-tempo.json", () => {
     expect(keccak256(encodeAbiParameters(nine, [d.payer, d.payee.toLowerCase(), d.operator, d.token, d.salt, d.authorizedSigner, d.expiringNonceHash, f.escrowV2.toLowerCase(), 42431n])))
       .toBe(T.TS3.expectChannelId);
     const voucher = u.voucher(toHex(wire));
-    expect(voucher).toMatchObject({ domain: { name: "TIP20 Channel Reserve", chainId: 42431, verifyingContract: f.escrowV2 } });
+    expect(voucher).toMatchObject({ domain: { name: "TIP20 Channel Reserve", chainId: 42431, verifyingContract: getAddress(f.escrowV2) } });
     // The opening's voucher is at the request's amount, 100, as mppx's client signs it; the same voucher at 0 is TS4's.
     expect(voucher).toMatchObject({ message: { channelId: T.TS3.expectChannelId, cumulativeAmount: 100n } });
     expect(hashTypedData(forViem(voucher))).toBe(T.TS4.expectVoucherOpen);

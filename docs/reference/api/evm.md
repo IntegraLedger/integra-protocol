@@ -1020,7 +1020,7 @@ reader that is not an object, a reader for another network, a `tx` that is not a
 > **eip3009TypedData**(`a`): [`Refusal`](index.md#refusal) \| [`Eip3009TypedData`](#eip3009typeddata)
 
 The EIP-712 typed data for `TransferWithAuthorization`, with the field lists in EIP-3009's order. The domain's
-`verifyingContract` is the token.
+`verifyingContract` is the token. The token, `from` and `to` are written as `signableAddress` gives them.
 
 #### Parameters
 
@@ -1111,7 +1111,8 @@ witness gives `PermitWitnessTransferFrom`, or `PermitBatchWitnessTransferFrom` w
 `permitted` array, one of more than 32 entries, and an array with no witness are refused `evm/field-malformed`. So is
 a witness that is not an object; whose `type` is not an upper-case letter followed by up to 63 letters and digits, or
 is `TokenPermissions` or starts with `Permit`; whose `fields` is not an array of objects with a string `name` and
-`type`; or whose `value` is not an object.
+`type`; or whose `value` is not an object. Every address it writes, the domain's `verifyingContract`, each token, the
+`spender` and each witness member whose field type is `address`, is written as `signableAddress` gives it.
 
 #### Parameters
 

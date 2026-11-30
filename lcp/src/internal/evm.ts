@@ -60,8 +60,28 @@ export interface Eip3009TypedData {
 }
 
 /**
+ * An address in a spelling every EIP-712 signer and verifier takes: as given when it is all lower case, else its
+ * EIP-55 checksummed form, the form the stock x402 client writes (`getAddress`). viem refuses an address that is
+ * neither lower case nor correctly checksummed, an all-capitals one among them, so an option naming its `payTo` or
+ * asset in capitals would otherwise give typed data and an authorization viem cannot sign or hash. EIP-712 signs the
+ * 20 bytes, so the spelling changes no signature. The caller has checked it is an address.
+ */
+export function signableAddress(a: Hex): Hex {
+  if (a === a.toLowerCase()) return a;
+  const lower = a.slice(2).toLowerCase();
+  const digest = keccak(lower);
+  let out = "0x";
+  for (let i = 0; i < 40; i++) {
+    const c = lower[i]!;
+    const nibble = (digest[i >> 1]! >> (i % 2 === 0 ? 4 : 0)) & 15;
+    out += c >= "a" && nibble >= 8 ? c.toUpperCase() : c;
+  }
+  return out as Hex;
+}
+
+/**
  * The EIP-712 typed data for `TransferWithAuthorization`, with the field lists in EIP-3009's order. The domain's
- * `verifyingContract` is the token.
+ * `verifyingContract` is the token. The token, `from` and `to` are written as `signableAddress` gives them.
  */
 export function eip3009TypedData(a: {
   network: Eip155;
@@ -85,7 +105,7 @@ export function eip3009TypedData(a: {
   const nonce = normalHash(a.nonce);
   if (nonce === null) return refusal("evm/field-malformed");
   return {
-    domain: { name: a.name, version: a.version, chainId, verifyingContract: a.asset },
+    domain: { name: a.name, version: a.version, chainId, verifyingContract: signableAddress(a.asset) },
     types: {
       EIP712Domain: [
         { name: "name", type: "string" },
@@ -103,7 +123,7 @@ export function eip3009TypedData(a: {
       ],
     },
     primaryType: "TransferWithAuthorization",
-    message: { from: a.from, to: a.to, value, validAfter: a.validAfter, validBefore: a.validBefore, nonce },
+    message: { from: signableAddress(a.from), to: signableAddress(a.to), value, validAfter: a.validAfter, validBefore: a.validBefore, nonce },
   };
 }
 
@@ -1172,13 +1192,24 @@ function witnessOf(w: unknown): { type: string; fields: Field[]; value: { [k: st
   return { type, fields: read, value: value as { [k: string]: Json } };
 }
 
+/** A copy of a witness's value with each member whose field type is `address`, where it is one, as `signableAddress` gives it. */
+function signableWitness(fields: readonly Field[], value: { [k: string]: Json }): { [k: string]: Json } {
+  const out = { ...value };
+  for (const f of fields) {
+    const v = out[f.name];
+    if (f.type === "address" && typeof v === "string" && isAddress(v)) out[f.name] = signableAddress(v as Hex);
+  }
+  return out;
+}
+
 /**
  * Permit2's typed data under its domain (`name` "Permit2", no version). No witness gives `PermitTransferFrom`; a
  * witness gives `PermitWitnessTransferFrom`, or `PermitBatchWitnessTransferFrom` when `permitted` is an array. An empty
  * `permitted` array, one of more than 32 entries, and an array with no witness are refused `evm/field-malformed`. So is
  * a witness that is not an object; whose `type` is not an upper-case letter followed by up to 63 letters and digits, or
  * is `TokenPermissions` or starts with `Permit`; whose `fields` is not an array of objects with a string `name` and
- * `type`; or whose `value` is not an object.
+ * `type`; or whose `value` is not an object. Every address it writes, the domain's `verifyingContract`, each token, the
+ * `spender` and each witness member whose field type is `address`, is written as `signableAddress` gives it.
  */
 export function permit2TypedData(a: {
   chainId: number;
@@ -1204,13 +1235,16 @@ export function permit2TypedData(a: {
     { name: "token", type: "address" },
     { name: "amount", type: "uint256" },
   ];
-  const domain = { name: "Permit2" as const, chainId: a.chainId, verifyingContract };
+  const domain = { name: "Permit2" as const, chainId: a.chainId, verifyingContract: signableAddress(verifyingContract) };
+  const spender = signableAddress(a.spender);
   const EIP712Domain: Field[] = [
     { name: "name", type: "string" },
     { name: "chainId", type: "uint256" },
     { name: "verifyingContract", type: "address" },
   ];
-  const permitted = list ? entries.map((p) => ({ token: p.token, amount: p.amount })) : { ...entries[0]! };
+  const permitted = list
+    ? entries.map((p) => ({ token: signableAddress(p.token), amount: p.amount }))
+    : { token: signableAddress(entries[0]!.token), amount: entries[0]!.amount };
   if (a.witness === undefined) {
     if (list) return refusal("evm/field-malformed");
     return {
@@ -1226,7 +1260,7 @@ export function permit2TypedData(a: {
         ],
       },
       primaryType: "PermitTransferFrom",
-      message: { permitted, spender: a.spender, nonce: a.nonce, deadline: a.deadline },
+      message: { permitted, spender, nonce: a.nonce, deadline: a.deadline },
     };
   }
   const w = witnessOf(a.witness);
@@ -1250,7 +1284,7 @@ export function permit2TypedData(a: {
       [w.type]: w.fields,
     },
     primaryType,
-    message: { permitted, spender: a.spender, nonce: a.nonce, deadline: a.deadline, witness: { ...w.value } },
+    message: { permitted, spender, nonce: a.nonce, deadline: a.deadline, witness: signableWitness(w.fields, w.value) },
   };
 }
 
