@@ -4,6 +4,14 @@ Every release of `@integraledger/profile-facilitator`, the settler, with what an
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The package is 0.x: a minor release may change the
 configuration, the answers or the storage.
 
+## [Unreleased]
+
+### Changed
+
+- `starknet`: lcp's `exactStarknet.reference` reads a call's `To` and `Calldata`, and `Execute After` and
+  `Execute Before`, as hex, a decimal string or a non-negative safe integer, as starknet.js writes them, so such a
+  payment goes on to the module's own checks. A `Selector` is hex only. The rule is lcp's.
+
 ## [0.5.1] - 2026-11-20
 
 ### Changed
