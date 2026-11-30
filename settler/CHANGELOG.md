@@ -8,6 +8,14 @@ configuration, the answers or the storage.
 
 ### Changed
 
+- `solana` `x402/upto/solana` and `x402/batch-settlement/solana`: the answers that rest on lcp's read of a channel
+  opening follow lcp's rule for when an `open` pays the option's payee. The read counts the `open` only where it gives
+  the payee a share above zero basis points of what the channel pays out: as the `open`'s payee, where the
+  distribution's basis points sum below 10,000, or as a recipient the distribution lists above zero basis points. An
+  `open` naming the payee as its payee beside a distribution of 10,000 basis points to another account, or listing the
+  payee at zero basis points and leaving it no remainder, pays the payee nothing and is not read as paying it; the
+  settler answers it as a payment to another account. What the read records as moved is the deposit the `open` names,
+  as observed, one entry into the channel. The rule is lcp's.
 - `starknet`: lcp's `exactStarknet.reference` reads a call's `To` and `Calldata`, and `Execute After` and
   `Execute Before`, as hex, a decimal string or a non-negative safe integer, as starknet.js writes them, so such a
   payment goes on to the module's own checks. A `Selector` is hex only. The rule is lcp's.

@@ -8,6 +8,20 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 
 ## [Unreleased]
 
+### Changed
+
+- The Solana channel openings' read (`svmChannelStatus` and `svmOpeningStatus` of `@integraledger/lcp/svm`, the
+  `status` of `x402/upto/solana`, `x402/batch-settlement/solana`, `mpp/session/solana/memo` and
+  `mpp/session/solana/stock`) counts an `open` as paying the option's payee where the `open` gives the payee a share
+  above zero basis points of what the channel pays out, read from the `open`'s accounts and distribution alone: as its
+  payee, the third account, where the distribution's basis points sum below 10,000 and so leave the payee account a
+  remainder, or as a recipient the distribution lists above zero basis points. The payment-channels program pays each
+  listed recipient its basis points and the payee account the remainder (`payee_bps`), so an `open` naming the option's
+  payee as its payee beside a distribution of 10,000 basis points to another account gives the payee nothing and names
+  `other`. The deposit is not divided: what moved is the deposit the `open` names, one entry into the channel, its
+  beneficiary the option's payee where the `open` pays it, else the distribution's first recipient above zero basis
+  points, or the `open`'s payee where the distribution lists none above zero. The three profiles state the rule.
+
 ### Fixed
 
 - `exactAvm.build` writes the fee payer's fee as the sum of the fees the node's suggested parameters give, capped at

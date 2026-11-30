@@ -414,17 +414,20 @@ function channelIxs(o: Opened) {
  * count u32 ‖ (recipient 32 ‖ bps u16) per recipient; its accounts name the payer first, the payee third, the mint fourth
  * and the channel sixth (`openInstructionData`, `buildChannelMessage`; `@solana/mpp` 0.7.0
  * `src/generated/payment-channels/instructions/open.ts`). The payee is a seed of the channel's address, and the
- * program's `distribute` pays the payee's token account (`instructions/distribute.ts`). Null where the instruction is no
- * `open` of that form.
+ * program's `distribute` pays the payee's token account the remainder of 10,000 bps the distribution leaves
+ * (`givesShare`). Null where the instruction is no `open` of that form.
  */
 function openOf(o: Opened, ix: { program: number; accounts: readonly number[]; data: Uint8Array }) {
   const d = ix.data;
   if (d[0] !== 1 || d.length < 33 || ix.accounts.length < 6) return null;
+  const view = new DataView(d.buffer, d.byteOffset, d.byteLength);
   const deposit = u64At(d, 9)!;
-  const count = new DataView(d.buffer, d.byteOffset, d.byteLength).getUint32(29, true);
+  const count = view.getUint32(29, true);
   if (d.length < 33 + 34 * count) return null;
-  const recipients: string[] = [];
-  for (let r = 0; r < count; r++) recipients.push(keyString(d.subarray(33 + 34 * r, 65 + 34 * r)));
+  const recipients: { recipient: string; bps: number }[] = [];
+  for (let r = 0; r < count; r++) {
+    recipients.push({ recipient: keyString(d.subarray(33 + 34 * r, 65 + 34 * r)), bps: view.getUint16(65 + 34 * r, true) });
+  }
   return {
     payer: o.keys[ix.accounts[0]!] ?? "",
     payee: o.keys[ix.accounts[2]!] ?? "",
@@ -433,6 +436,29 @@ function openOf(o: Opened, ix: { program: number; accounts: readonly number[]; d
     deposit,
     recipients,
   };
+}
+
+/**
+ * The transaction's one top-level payment-channels `open` and its place, where its one payment-channels instruction is
+ * an `open` (discriminator 1) that reads; else null. A transaction holding any other payment-channels instruction, beside
+ * the `open` or in its place, is no opening.
+ */
+function theOpen(o: Opened): { open: NonNullable<ReturnType<typeof openOf>>; at: number } | null {
+  const channels = channelIxs(o);
+  if (channels.length !== 1) return null;
+  const open = openOf(o, channels[0]!.ix);
+  return open === null ? null : { open, at: channels[0]!.i };
+}
+
+/**
+ * Whether the open gives `account` a share above zero basis points of what its channel pays out, read from the open's
+ * accounts and its distribution alone, with no arithmetic on its deposit: the payee account where the distribution
+ * leaves a remainder of 10,000 bps (its recipients' bps sum below 10,000), or a recipient listed above
+ * zero bps (`payment-channels` `instructions/distribute.rs`, `instructions/helpers/distribution.rs` `payee_bps`).
+ */
+function givesShare(open: NonNullable<ReturnType<typeof openOf>>, account: string): boolean {
+  const sum = open.recipients.reduce((t, r) => t + r.bps, 0);
+  return (open.payee === account && sum < 10_000) || open.recipients.some((r) => r.recipient === account && r.bps > 0);
 }
 
 /** The H the one top-level Memo holding an LCP string carries, where exactly one does; else null. */
@@ -472,13 +498,14 @@ type Classified = Seen<bigint, Reached>;
  * (exactly one top-level Memo holds an LCP string, and it is H's); its signer against the reference's payer and the
  * option's payee (`payer` where the buyer signed it and is not the payee, `payee` where the payee signed it, else
  * `other`); its kind (a transfer pairing's act holds no payment-channels instruction, a channel pairing's exactly one
- * `open`); the account it names (`payee` where a transfer of the buyer's reaches the payee or an `open` names the payee as
- * its payee account or in its distribution, `other` where it moves value elsewhere or the `open` names another payee,
- * `none` where it moves nothing), for a failed result the
+ * `open`); the account it names (`payee` where a transfer of
+ * the buyer's reaches the payee or the `open` gives the payee a share above zero bps (`givesShare`), `other` where it
+ * moves value elsewhere or the `open` gives the payee no such share, `none` where it moves nothing), for a failed result the
  * destination of what the payer signed, its top-level instructions, since that result moved nothing; whether it consumed the
  * act's single-use value (the same signed message, or the reference's durable nonce advanced); whether it is an act the
  * caller gave by its reference; whether its message is the one presented (by its digest, or, for a payment presented
- * as a transaction alone, by that transaction); what moved, each transfer by its transaction and place, none for a failed result.
+ * as a transaction alone, by that transaction); what moved, each transfer by its transaction and place, and an `open`'s
+ * deposit as one entry into the channel at the `open`'s place, none for a failed result.
  */
 async function classify(
   kind: SvmActKind,
@@ -491,33 +518,34 @@ async function classify(
 ): Promise<Classified> {
   const digest = await svmDigest(o.tx);
   const channels = channelIxs(o);
-  const open = channels.length === 1 ? openOf(o, channels[0]!.ix) : null;
+  const one = theOpen(o);
+  const open = one?.open ?? null;
   // A failed result moved nothing: the account it names is the destination in what the payer signed, its top-level
   // instructions, and what moved is empty.
   const failed = landed.err !== null && landed.err !== undefined;
   let moved: Moved[];
   let account: Classified["account"];
   if (kind === "channel") {
-    // The open names the option's payee where its payee account is that payee or its distribution holds it.
-    const names = open !== null && (open.payee === ref.payee || open.recipients.includes(ref.payee));
-    // The deposit's beneficiary: the option's payee where the open names it, else the distribution's first recipient, or
-    // the open's payee where the distribution is empty.
-    const beneficiary = open === null ? "" : names ? ref.payee : (open.recipients[0] ?? open.payee);
+    // The open pays the option's payee where it gives the payee a share above zero bps. What moved is the deposit the
+    // open names, one entry into the channel: its beneficiary the option's payee where the open pays it, else the
+    // distribution's first recipient above zero bps, or the open's payee where the distribution lists none.
+    const pays = open !== null && givesShare(open, ref.payee);
+    const beneficiary = open === null ? "" : pays ? ref.payee : (open.recipients.find((r) => r.bps > 0)?.recipient ?? open.payee);
     moved =
-      open === null || failed
+      one === null || failed
         ? []
         : [
             {
-              asset: open.mint,
-              amount: open.deposit.toString(),
+              asset: one.open.mint,
+              amount: one.open.deposit.toString(),
               to: beneficiary,
-              contract: open.channel,
+              contract: one.open.channel,
               beneficiary,
               transaction: signature,
-              place: placeOf(channels[0]!.i),
+              place: placeOf(one.at),
             },
           ];
-    account = open === null ? "none" : names ? "payee" : "other";
+    account = open === null ? "none" : pays ? "payee" : "other";
   } else {
     const transfers = transfersOf(o, failed ? { ...landed, inner: [] } : landed, ref.payer, signature).filter((t) => t.fromBuyer);
     moved = failed ? [] : transfers.map(({ fromBuyer: _, ...m }) => m);
@@ -1010,7 +1038,7 @@ export function svmOpeningStatus(ref: SvmRef, reader: SvmReader, query: SvmQuery
 
 /**
  * The read keys of a signed transaction: its message digest; the fee payer (static key 0); the buyer: an `open`'s
- * payer where the transaction holds one payment-channels `open`, else the first signer other than the fee payer, or
+ * payer where the transaction holds one payment-channels `open` (`theOpen`), else the first signer other than the fee payer, or
  * the fee payer where it signs alone; the fee payer's signature as the transaction id when that slot is signed; and what
  * bounds the message's life: the recent blockhash, or the durable nonce it uses. A message `staticNonce` refuses has no
  * reference.
@@ -1024,8 +1052,7 @@ export async function svmReference(
   const keys = tx.keys.map(keyString);
   const signers = keys.slice(0, tx.signatures.length);
   const opened: Opened = { tx, keys, signers };
-  const channels = channelIxs(opened);
-  const open = channels.length === 1 ? openOf(opened, channels[0]!.ix) : null;
+  const open = theOpen(opened)?.open ?? null;
   const feePayer = keys[0]!;
   const payer = open !== null && open.payer !== "" ? open.payer : (signers.find((s) => s !== feePayer) ?? feePayer);
   const digest = await svmDigest(tx);
