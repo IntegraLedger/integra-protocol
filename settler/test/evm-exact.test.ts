@@ -3,17 +3,21 @@
 // (test/evm-node.ts), each expected answer stated by the vector (its payer, its signed members, its agreement value) or
 // by the profile (the logs a landed authorization leaves, the record's key); the vectors' refusals and the options
 // `exact` refuses on EVM; one payer's agreement and payment under one H as two rows; lcp's read and the fee the budget
-// counts for a transaction whose receipt the node withholds; and what /supported states of the evm and erc7710 kinds.
+// counts for a transaction whose receipt the node withholds; a stock client's payment another account landed before it
+// is presented, answered as x402's class answers it; and what /supported states of the evm and erc7710 kinds.
 import { exactEip3009, type PaymentPayload as LcpPayload } from "@integraledger/lcp/x402";
 import { readFileSync } from "node:fs";
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
 import { decodeFunctionData, encodeAbiParameters, parseSignature, serializeErc6492Signature, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { eip3009ABI, x402ExactPermit2ProxyAddress } from "@x402/evm";
+import { ExactEvmScheme } from "@x402/evm/exact/facilitator";
+import { ExactEvmScheme as ExactEvmClient } from "@x402/evm/exact/client";
+import { x402Client } from "@x402/core/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SettlerConfig } from "../src/core.js";
 import type { EvmConfig } from "../src/modules/evm/index.js";
-import { chainOf, evmNode, profileLogs, type EvmChain } from "./evm-node.js";
+import { AUTHORIZATION_USED_TOPIC, chainOf, evmNode, profileLogs, type EvmChain } from "./evm-node.js";
 import { gasKey, lcpVector, pointer, settlerOf, type Settler } from "./evm-support.js";
 import { until, type Stub } from "./support.js";
 
@@ -28,6 +32,7 @@ interface Fixed {
   payer: Hex;
   payerKey: Hex;
   now: number;
+  link: string;
 }
 const FIXED = pointer<Fixed>(E3009, "/fixed");
 /** The vectors' signed payments: each file's B6 row presents the payment the file signs. */
@@ -283,6 +288,60 @@ describe("x402/exact/eip155/eip3009 through the evm module", () => {
     expect((await settler.fees()).sort((a, b) => a.transaction.localeCompare(b.transaction))).toEqual(
       [deploy!.hash, transfer!.hash].sort().map((transaction) => ({ transaction, fee: paid, included: true })),
     );
+  });
+});
+
+/**
+ * USDC's `transferWithAuthorization` (FiatToken v2.2) as the node answers a call of it: it reverts for an authorizer and
+ * nonce the token has already used, with the reason Base Sepolia's USDC gives ("FiatTokenV2: authorization is used or
+ * canceled"), which is how x402's class finds the nonce used.
+ */
+function usedAuthorizationsRevert(c: EvmChain): void {
+  const use = (to: string, input: Hex) => profileLogs(to as Hex, input)?.find((l) => l.topics[0] === AUTHORIZATION_USED_TOPIC);
+  c.reverts = (to, input) => {
+    const mine = use(to, input);
+    const used = mine !== undefined && c.sent.some((s) => { const u = use(s.to, s.input); return u?.address === mine.address && u.topics[1] === mine.topics[1] && u.topics[2] === mine.topics[2]; });
+    return used ? "FiatTokenV2: authorization is used or canceled" : undefined;
+  };
+}
+
+/** The payment's authorization, submitted by another account's key, as anyone may submit it: the transaction's hash. */
+async function landedByAnother(p: PaymentPayload): Promise<Hex> {
+  const a = (p.payload as { authorization: Record<string, string> }).authorization;
+  const sig = parseSignature((p.payload as { signature: Hex }).signature);
+  return gasKey(node!.url).writeContract({
+    address: TOKEN as Hex,
+    abi: eip3009ABI,
+    functionName: "transferWithAuthorization",
+    args: [a["from"], a["to"], BigInt(a["value"]!), BigInt(a["validAfter"]!), BigInt(a["validBefore"]!), a["nonce"], Number(sig.v), sig.r, sig.s],
+  }) as Promise<Hex>;
+}
+
+/** The payer's payment for V2's option as x402's stock client (`@x402/evm` 2.31.0) makes it, its nonce drawn at random. */
+async function stockPaid(): Promise<PaymentPayload> {
+  const required = exactEip3009.advertise({ x402Version: 2, resource: PAYMENT_3009.resource!, accepts: [PAYMENT_3009.accepted] } as never, FIXED.H, FIXED.link, PAYMENT_3009.accepted as never);
+  if ("refused" in required) throw new Error(String(required.code));
+  const client = new x402Client().register(NETWORK, new ExactEvmClient(privateKeyToAccount(FIXED.payerKey)));
+  return (await client.createPaymentPayload(required as never)) as PaymentPayload;
+}
+
+describe("x402/exact/eip155/eip3009 landed by another account before it is presented", () => {
+  it("answers /verify of a payment of x402's stock client as x402's class answers it on the same node: valid before it lands, a used authorization once another account landed it; /settle refuses it and sends nothing", async () => {
+    const { settler } = await exactOn();
+    usedAuthorizationsRevert(chain);
+    const paid = await stockPaid();
+    const facilitator = new ExactEvmScheme(gasKey(node!.url));
+    expect(await facilitator.verify(paid, paid.accepted)).toMatchObject({ isValid: true });
+    expect(await settler.verify(paid)).toEqual({ isValid: true, payer: FIXED.payer });
+    const landed = await landedByAnother(paid);
+    const stock = await facilitator.verify(paid, paid.accepted);
+    expect(stock).toMatchObject({ isValid: false, invalidReason: "invalid_exact_evm_nonce_already_used", payer: FIXED.payer });
+    const used = { isValid: false, invalidReason: stock.invalidReason, payer: FIXED.payer };
+    expect(await settler.verify(paid)).toMatchObject(used);
+    expect(await settler.settle(paid)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: landed, network: NETWORK });
+    // /settle made the row final, which /verify then refuses by its record, as it refuses every payment the record holds.
+    expect(await settler.verify(paid)).toEqual({ isValid: false, invalidReason: "invalid_transaction_state", payer: FIXED.payer });
+    expect(chain.sent.map((t) => t.hash)).toEqual([landed]);
   });
 });
 

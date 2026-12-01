@@ -5,6 +5,7 @@
 import {
   decodeFunctionData,
   encodeAbiParameters,
+  encodeErrorResult,
   encodeFunctionResult,
   keccak256,
   parseTransaction,
@@ -146,8 +147,20 @@ export interface EvmChain {
   deeper?: bigint | undefined;
   /** The transactions, by hash, the endpoint's lookups by hash (transaction and receipt) do not find, mined or not. */
   unfound?: Set<string> | undefined;
+  /**
+   * The revert reason of an `eth_call` whose contract's code reverts, as a node answers it (JSON-RPC error 3 with the
+   * reason's `Error(string)` data); undefined where it does not revert.
+   */
+  reverts?: ((to: Hex, input: Hex) => string | undefined) | undefined;
   /** What a simulated call emits (`eth_simulateV1`); `logsOf` where absent. */
   simulate?: ((to: Hex, input: Hex) => { ok: boolean; logs: EvmLog[] }) | undefined;
+}
+
+/** A call the contract's code reverts, with its reason. */
+class Reverted extends Error {
+  constructor(readonly reason: string) {
+    super(`execution reverted: ${reason}`);
+  }
 }
 
 function hex(v: bigint | number): Hex {
@@ -374,6 +387,8 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
           for (const n of chain.spent.get(owner) ?? []) if (n >> 8n === position) bits |= 1n << (n & 0xffn);
           return encodeAbiParameters([{ type: "uint256" }], [bits]);
         }
+        const reason = chain.reverts?.(c.to.toLowerCase() as Hex, input as Hex);
+        if (reason !== undefined) throw new Reverted(reason);
         const at = byHash(params[1]);
         const atHash = at === undefined ? undefined : chain.answersAtHash?.(c.to.toLowerCase() as Hex, input as Hex, at);
         if (atHash !== undefined) return atHash;
@@ -511,6 +526,10 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
       await chain.answered?.(b.method);
       return { jsonrpc: "2.0", id: b.id, result };
     } catch (e) {
+      if (e instanceof Reverted) {
+        const data = encodeErrorResult({ abi: [{ type: "error", name: "Error", inputs: [{ name: "message", type: "string" }] }], errorName: "Error", args: [e.reason] });
+        return { jsonrpc: "2.0", id: b.id, error: { code: 3, message: `execution reverted: ${e.reason}`, data } };
+      }
       return { jsonrpc: "2.0", id: b.id, error: { code: -32601, message: e instanceof Error ? e.message : String(e) } };
     }
   });

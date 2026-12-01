@@ -384,7 +384,9 @@ Each member, one entry per network unless it says otherwise:
   wallet (none where absent); `authCapture`, optional, `auth-capture`'s own configuration, passed to its class
   unchanged. Before the class is asked, `exact` refuses an option that pays several payees (a non-empty
   `extra.splits`) and Circle's batched option (`extra.name` `GatewayWalletBatched`, or an `extra.verifyingContract`
-  other than the asset), which no published EVM class settles. At `/settle`, `upto` settles the amount its requirements
+  other than the asset), which no published EVM class settles. An EIP-3009 authorization that has already landed, by
+  whatever route, is answered at `/verify` as the class answers it where the record holds no row for it: within its
+  validity window, `invalid_exact_evm_nonce_already_used`. At `/settle`, `upto` settles the amount its requirements
   state, the charge: requirements that are the option the payment accepted in every member but an `amount` at or below
   the accepted one are held as that option, and the class checks the permit against the accepted maximum, as its own
   settle does; any other requirements are refused `invalid_payload`. `exact`'s `extra.acceptsZero` names
