@@ -5,6 +5,7 @@
  * holds no chain's rule and no key: each module's facilitator verifies and settles, and the core decides only what its
  * record, its budget and lcp's read of the chain tell it.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { x402Facilitator } from "@x402/core/facilitator";
@@ -184,6 +185,13 @@ interface Attempt {
   readonly waitUntil: number;
 }
 
+/** A naming write the claim's fencing number refused: another settle took the claim, or the row is final. */
+class FencedOut extends Error {
+  constructor() {
+    super("the claim was taken by another settle, or is final: nothing is sent");
+  }
+}
+
 /**
  * Starts the settler with the modules of `list` that `c` names. The public start function passes the settler's own
  * list; a test passes one of its own.
@@ -216,6 +224,12 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     const offered: OfferedHandoff[] = [];
     // The modules started with the fee meter of their network: their keys' fees are counted as they send.
     const metered = new Set<Module>();
+    // The submission whose class's settle is running, for a module that names its transaction before it sends it.
+    const inSubmission = new AsyncLocalStorage<(transaction: string) => Promise<() => Promise<void>>>();
+    const naming = (transaction: string): Promise<() => Promise<void>> => {
+      const keep = inSubmission.getStore();
+      return keep === undefined ? Promise.reject(new Error("naming is called outside a submission's settle")) : keep(transaction);
+    };
     for (const listed of list) {
       const own = configured[listed.name];
       if (own === undefined) continue;
@@ -229,6 +243,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           meters.add(network);
           return fees.meter(network, () => Date.now(), log);
         },
+        naming,
       };
       const started = await starter.start(own as never, core);
       if (started.close !== undefined) closers.push(started.close);
@@ -337,7 +352,8 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     }
 
     /**
-     * Counts the fee of a transaction the attempt's published class sent, where its network has a budget. It is asked
+     * Counts the fee of a transaction the attempt's published class sent, or a module named on a repeat before it sent it
+     * (`resent`), where its network has a budget. It is asked
      * once the answer is stored, on its own bounds, since the class's settle runs on its own and can outlast the
      * request.
      */
@@ -495,8 +511,11 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     /**
      * For a claim this attempt holds: the fee budget, just before anything is sent; the submission of what
      * the payer signed, through x402's class and the kind's wrapper; then the answer: a success the class gives once
-     * it is stored final, else by lcp's read. `sent` is every transaction earlier submissions for the claim named.
-     * `fence` is the claim's fencing number as this attempt took it.
+     * it is stored final, else by lcp's read. `sent` is every transaction earlier submissions for the claim named; the
+     * read also takes each one the module named before it sent it (`Core.naming`), which the row holds already. `fence`
+     * is the claim's fencing number as this attempt took it: a transaction a module names is kept in the row only while
+     * the row's fencing number is still `fence`, in the same write, and is otherwise not sent, so that a settle whose
+     * hold lapsed and was taken by another sends nothing after it.
      */
     async function submit(
       a: Attempt,
@@ -532,8 +551,55 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       }
       let s: SettleResponse | undefined;
       let thrown: { cause: unknown } | undefined;
+      // Every transaction a module names before it sends it (`Core.naming`) is kept in the row by the one write that
+      // holds only while the row's fencing number is still this attempt's: a settle whose hold another took sends
+      // nothing.
+      const fenced = async (transaction: string, call: string): Promise<void> => {
+        let kept: boolean;
+        try {
+          kept = await inTime(record.naming(a.network, a.key, fence, transaction), a.deadline);
+        } catch (e) {
+          log({ ...about(a, { transaction }), event: "store-call-failed", call }, e);
+          throw e;
+        }
+        if (!kept) {
+          log({ ...about(a, { transaction }), event: "claim-taken-before-send" });
+          throw new FencedOut();
+        }
+      };
+      // What the module named before it sent (`Core.naming`), kept in the row before the send.
+      const namedFirst: string[] = [];
+      // Takes back a transaction named and not sent, its own bound: a refused send, or a store call that failed. The write
+      // holds only while the row's fencing number is still this attempt's, so a settle that took the claim since, and may
+      // have named the same transaction (the same bytes, signed at the same nonce), keeps its name.
+      const withdraw = async (transaction: string): Promise<void> => {
+        const at = namedFirst.findIndex((t) => sameTransaction(t, transaction));
+        if (at >= 0) namedFirst.splice(at, 1);
+        try {
+          if (!(await inTime(record.unsent(a.network, a.key, fence, transaction), Infinity))) {
+            log({ ...about(a, { transaction }), event: "claim-taken", call: "unsent" });
+          }
+        } catch (e) {
+          log({ ...about(a, { transaction }), event: "store-call-failed", call: "unsent" }, e);
+        }
+      };
+      const keep = async (transaction: string): Promise<() => Promise<void>> => {
+        try {
+          await fenced(transaction, "naming");
+        } catch (e) {
+          // Nothing is sent, so nothing may name it: taken back where the store call failed and its write may have landed
+          // before this, while this settle still holds the claim. A write that lands after it, on another connection, is
+          // not taken back, and a repeat then names a transaction never sent. Where the fence refused the write, this
+          // settle wrote nothing, and the row may name the same transaction for the settle that took the claim: it is left.
+          if (!(e instanceof FencedOut)) await withdraw(transaction);
+          throw e;
+        }
+        namedFirst.push(transaction);
+        return () => withdraw(transaction);
+      };
       try {
-        s = await settling.settle(a.payment.payload, a.payment.requirements);
+        const call = () => settling.settle(a.payment.payload, a.payment.requirements);
+        s = await inSubmission.run(keep, call);
       } catch (e) {
         thrown = { cause: e };
       }
@@ -557,7 +623,8 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         if (named === undefined) return unexpectedSettle(log, { ...about(a), event: "success-not-stored" });
         return pending(named, a.network);
       }
-      const all = named === undefined || sent.some((t) => sameTransaction(t, named)) ? sent : [...sent, named];
+      const all = [...sent];
+      for (const t of [...namedFirst, ...(named === undefined ? [] : [named])]) if (!all.some((h) => sameTransaction(h, t))) all.push(t);
       if (named !== undefined) {
         await note(a, named);
         void countFee(a, named);
@@ -613,9 +680,12 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
 
     /**
      * A claim the record holds that is not final. Where another settle holds it, this one watches. Otherwise it takes
-     * the claim, reads the chain, and submits the identical signed payment again only where the form's nonce is
-     * single-use, the read shows the value unconsumed and its validity open (`instrument-live`), the body is the one
-     * that claimed the row, and `/verify`'s checks pass for it again.
+     * the claim, reads the chain, and submits the identical signed payment again only where the body is the one that
+     * claimed the row, `/verify`'s checks pass for it again, and either the form's nonce is single-use and the read
+     * shows the value unconsumed and its validity open (`instrument-live`), or its module names every transaction
+     * before sending it and keeps what it signed (`RecordNeeds.resend`) and the row, as taken, named none (`unnamed`).
+     * Before the read, such a module sends each transaction the row names again or retires it
+     * (`resent`), except where the network's fee budget is spent, and nothing is then sent before the read.
      */
     async function held(a: Attempt, row: Row): Promise<SettleAnswer | SettleResponse> {
       if (row.heldUntil > Date.now()) return watch(a, row);
@@ -629,28 +699,41 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         const again = await inTime(record.read(a.network, a.key), a.deadline).catch(() => undefined);
         return watch(a, again ?? { ...row, heldUntil: Date.now() + settleWaitMs });
       }
-      const read = await readChain(a, took);
-      if (read.outcome === "final") return byFinalRead(a, read, took.sent, took.submitted, took.body === bodyOf(a.payment, a.instrumented), took.fence, took.payer, took.claimed);
+      // A repeat sends nothing before its read where the network's fee budget is spent: no transaction the row names is
+      // sent again or replaced, and the row stays as taken.
+      let spent = false;
+      if (gated(a.module, a.payment)) {
+        try {
+          spent = await inTime(fees.spent(a.network, Date.now()), a.deadline);
+        } catch (e) {
+          log({ ...about(a), event: "store-call-failed", call: "fee" }, e);
+          spent = true;
+        }
+      }
+      const now = spent ? took : await resent(a, took);
+      const read = await readChain(a, now);
+      if (read.outcome === "final") return byFinalRead(a, read, now.sent, now.submitted, now.body === bodyOf(a.payment, a.instrumented), now.fence, now.payer, now.claimed);
       const live = read.answer;
       const search = live.state === "pending" && live.search !== undefined ? { search: live.search } : {};
-      if (live.state === "pending" && live.reason === "instrument-live" && resendable(a.instrumented)) {
-        if (took.body !== bodyOf(a.payment, a.instrumented)) {
+      const again = (live.state === "pending" && live.reason === "instrument-live" && resendable(a.instrumented)) || unnamed(a, took);
+      if (again) {
+        if (now.body !== bodyOf(a.payment, a.instrumented)) {
           // Another body under the claimed instrument (a copy signed again): never sent in place of the one claimed.
-          await release(a, took.fence, search);
-          return failed("invalid_transaction_state", took.transaction ?? "", a.network);
+          await release(a, now.fence, search);
+          return failed("invalid_transaction_state", now.transaction ?? "", a.network);
         }
         const v = await settling.verify(a.payment.payload, a.payment.requirements);
         if (!v.isValid) {
-          await release(a, took.fence, search);
+          await release(a, now.fence, search);
           return refusedAtSettle(v, a.network);
         }
-        return submit(a, took.payer, took.sent, took.claimed, took.since, took.fence);
+        return submit(a, now.payer, now.sent, now.claimed, now.since, now.fence);
       }
-      await release(a, took.fence, search);
+      await release(a, now.fence, search);
       if (live.state === "pending" && live.reason === "below-mark" && live.transaction !== undefined) {
         return pending(live.transaction, a.network);
       }
-      if (took.transaction !== undefined) return pending(took.transaction, a.network);
+      if (now.transaction !== undefined) return pending(now.transaction, a.network);
       return unexpectedSettle(log, { ...about(a), event: "claim-unread", reason: live.reason });
     }
 
@@ -688,11 +771,100 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     }
 
     /**
+     * For a claim this attempt holds, where its module names its transactions before it sends them
+     * (`RecordNeeds.resend`): each transaction the row holds is given to the module, which sends what it signed again
+     * where the chain could still take it, or a replacement of it at the same nonce, which it names first
+     * (`Core.naming`) by the write that holds only while the row's fencing number is still this attempt's; one the chain
+     * shows can never land is taken out of the row. The row as it then stands, naming the transaction the record's row
+     * names (its last naming write, or, where the one it named was taken out, the last left), so that the read and the
+     * pending answer that follow are of that one. A failure leaves the transaction in the row, and goes to the log.
+     */
+    async function resent(a: Attempt, row: Row): Promise<Row> {
+      const needs = a.module.record;
+      if (needs.resend === undefined || row.sent.length === 0) return row;
+      let sent = [...row.sent];
+      // What the record's row names, as each write below leaves it: `naming` names the transaction it keeps; `unsent`
+      // takes one out and, where the row named it, names the last left.
+      let named = row.transaction;
+      const takenOut = (transaction: string) => {
+        sent = sent.filter((h) => !sameTransaction(h, transaction));
+        if (named !== undefined && sameTransaction(named, transaction)) named = sent.at(-1);
+      };
+      // Each transaction the module names on this repeat, before it sends it: counted against the fee budget once it is
+      // sent, as a class's transaction is, at its bound until the chain shows what it paid.
+      const toCount: string[] = [];
+      const keep = async (transaction: string): Promise<() => Promise<void>> => {
+        let kept: boolean;
+        try {
+          kept = await inTime(record.naming(a.network, a.key, row.fence, transaction), a.deadline);
+        } catch (e) {
+          log({ ...about(a, { transaction }), event: "store-call-failed", call: "naming" }, e);
+          throw e;
+        }
+        if (!kept) {
+          log({ ...about(a, { transaction }), event: "claim-taken-before-send" });
+          throw new FencedOut();
+        }
+        if (!sent.some((h) => sameTransaction(h, transaction))) sent.push(transaction);
+        named = transaction;
+        toCount.push(transaction);
+        return async () => {
+          try {
+            if (await inTime(record.unsent(a.network, a.key, row.fence, transaction), Infinity)) takenOut(transaction);
+          } catch (e) {
+            log({ ...about(a, { transaction }), event: "store-call-failed", call: "unsent" }, e);
+          }
+        };
+      };
+      for (const t of row.sent) {
+        let fate: "gone" | "kept";
+        try {
+          fate = await inSubmission.run(keep, () => needs.resend!(a.payment, t, { deadline: a.waitUntil }));
+        } catch (e) {
+          log({ ...about(a, { transaction: t }), event: "resend-failed" }, e);
+          continue;
+        }
+        if (fate !== "gone") continue;
+        try {
+          if (!(await inTime(record.unsent(a.network, a.key, row.fence, t), a.deadline))) {
+            // Another settle took the claim since this one did: the row is its own.
+            log({ ...about(a, { transaction: t }), event: "claim-taken", call: "unsent" });
+            for (const n of toCount) void countFee(a, n);
+            return row;
+          }
+        } catch (e) {
+          log({ ...about(a, { transaction: t }), event: "store-call-failed", call: "unsent" }, e);
+          continue;
+        }
+        log({ ...about(a, { transaction: t }), event: "named-transaction-retired" });
+        takenOut(t);
+      }
+      for (const t of toCount) void countFee(a, t);
+      const same = (x: string | undefined, y: string | undefined) => (x === undefined ? y === undefined : y !== undefined && sameTransaction(x, y));
+      if (sent.length === row.sent.length && sent.every((h, i) => sameTransaction(h, row.sent[i]!)) && same(named, row.transaction)) return row;
+      const { transaction: _named, ...rest } = row;
+      return { ...rest, sent, ...(named === undefined ? {} : { transaction: named }) };
+    }
+
+    /**
      * Whether a held claim may be sent again: only where the form's nonce is single-use, and never for an instrument
      * named by the digest of its signed payment, which one settler submits once.
      */
     function resendable(i: Instrumented): boolean {
       return i.nonce === "single-use" && i.instrument.by !== "digest";
+    }
+
+    /**
+     * Whether a held claim's module names every transaction before it sends it (`Core.naming`, with
+     * `RecordNeeds.resend`) and the row, as this repeat took it, names none: then nothing of the claim was ever sent,
+     * so it may be submitted again. The repeat that takes a name back on the node's evidence (`resent`) does not submit:
+     * it judges the row as it took it. The next repeat finds the row naming none and submits it again, so a name is taken
+     * back only where the module shows the transaction can never land. Only for a claim named by its digest, the claims
+     * such a module names before sending: a payment keyed by its own nonce (an escrow's hold) is given to the class
+     * unnamed, so a row naming none says nothing of what was sent for it.
+     */
+    function unnamed(a: Attempt, row: Row): boolean {
+      return a.module.record.resend !== undefined && a.instrumented.instrument.by === "digest" && row.sent.length === 0 && row.transaction === undefined;
     }
 
     /** The transaction an instrument keyed by its transaction id names, which is known before it is sent. */

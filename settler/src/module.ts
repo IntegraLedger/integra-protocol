@@ -165,8 +165,9 @@ export interface Instrumented {
   readonly pairing: PairingId;
   readonly instrument: Instrument;
   /**
-   * The pairing's `nonce`, as lcp's registry states it: only under `single-use` may a held claim send the identical
-   * signed payment again, and only where the read shows the value unconsumed and its validity open.
+   * The pairing's `nonce`, as lcp's registry states it: under `single-use` a held claim may send the identical signed
+   * payment again where the read shows the value unconsumed and its validity open; otherwise only as
+   * `RecordNeeds.resend` lets.
    */
   readonly nonce: PairingData["nonce"];
   readonly keep: Keep;
@@ -181,7 +182,8 @@ export interface Instrumented {
    * make inert on a repeat (a batch-settlement channel's claim, seal or settle: a claim moves only above the total the
    * channel records, a settle only what is claimed and not yet paid out, to the channel's own receiver). It is not
    * recorded: it goes to the class's check and settle each time it is sent, and the answer is the class's, since x402's
-   * channel manager sends the same settle message in every round.
+   * channel manager sends the same settle message in every round. Its settle is made outside the core's submission,
+   * where `Core.naming` rejects, so a module whose settle names its transaction marks none of its messages unrecorded.
    */
   readonly unrecorded?: true;
   /**
@@ -262,6 +264,14 @@ export interface RecordNeeds<P = X402Payment> {
    * row without one.
    */
   position?(payment: P, at: { readonly deadline: number }): Promise<unknown>;
+  /**
+   * For a module that names its transaction before it sends it (`Core.naming`) and keeps what it signed: called for each
+   * transaction the row holds, before a repeat that holds the claim reads the chain. It sends the signed bytes again
+   * where the chain could still take them, and answers `gone` where the chain shows they can never land (the core then
+   * takes the transaction out of the row), else `kept`, as for a transaction it keeps nothing of. Its node calls end by
+   * `deadline`, a `performance.now()` time; a failure rejects, and the row is left as it is.
+   */
+  resend?(payment: P, transaction: string, at: { readonly deadline: number }): Promise<"gone" | "kept">;
 }
 
 /** What a fee budget needs of a module, for every payment it claims. */
@@ -404,6 +414,19 @@ export interface Core {
    * refuses a fee budget on a network where a module with a key neither took it nor gives `FeeNeeds.charged`.
    */
   meter(network: Network): FeeMeter;
+  /**
+   * Keeps `transaction` in the record of the claim whose submission is calling, as a transaction this settler sent, for
+   * an own module that knows its transaction's id before it sends it: called after it is signed and before it is sent,
+   * so that a send whose answer is lost, or a stop before the answer, still leaves the record holding it, and lcp's read
+   * and a repeat find it. The store takes it in the one write that holds only while the claim's fencing number is still
+   * the one this settle took it with, so that a settle whose hold another settle took names and
+   * sends nothing. It resolves once the store has taken it, to `withdraw`, which the module calls where it knows the
+   * transaction can never land, so that nothing names it; where it rejects, the module sends nothing. A module that
+   * names its transactions keeps what it signed and gives `RecordNeeds.resend`, so that a named transaction the node
+   * never took is sent again or retired, never named for good.
+   * Called outside a facilitator's `settle` that the core's submission made, it rejects.
+   */
+  naming(transaction: string): Promise<() => Promise<void>>;
 }
 
 /** An own module offered to the registration another module makes of a scheme on a network. */

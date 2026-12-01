@@ -45,6 +45,29 @@ export interface EvmConfig {
   readonly authCapture?: AuthCaptureFacilitatorConfig;
 }
 
+/**
+ * A gas key that signs a transaction without sending it, and sends one signed: with viem's wallet client over a local
+ * account, `prepareTransactionRequest` then `signTransaction`, and `sendRawTransaction`.
+ */
+export interface EvmSender {
+  /**
+   * Signs, and does not send, a transaction from the key calling `to` with `data`: its gas and fees filled as viem's
+   * `prepareTransactionRequest` fills them, unless the request names them (`gas`, and `maxFeePerGas` with
+   * `maxPriorityFeePerGas`, which a replacement at the same nonce names), and its nonce, unless `nonce`
+   * names one, the key's `pending` count. The signed transaction, serialized.
+   */
+  signTransaction(request: {
+    readonly to: Hex;
+    readonly data: Hex;
+    readonly gas?: bigint;
+    readonly nonce?: number;
+    readonly maxFeePerGas?: bigint;
+    readonly maxPriorityFeePerGas?: bigint;
+  }): Promise<Hex>;
+  /** Sends a signed, serialized transaction (`eth_sendRawTransaction`), once: its hash. */
+  sendRawTransaction(request: { readonly serializedTransaction: Hex }): Promise<Hex>;
+}
+
 /** The type a batch settlement's later message names (`claim`, `settle`, `refund`); undefined for any other payload. */
 function kindOf(p: X402Payment): unknown {
   return (p.payload.payload as Record<string, unknown> | undefined)?.["type"];
@@ -132,6 +155,20 @@ function counted(signer: FacilitatorEvmSigner, meter: FeeMeter, rpc: string): Fa
       return value.bind(inner);
     },
   });
+}
+
+/**
+ * `receipt` where it is the receipt of `transaction`; otherwise it throws, so that the escrow's class or the `erc7710`
+ * module answers the transaction pending and the record's read decides (neither keeps a pending settlement of its own). viem's `waitForTransactionReceipt` answers, by default, the receipt of another
+ * transaction of the same key at the same nonce where it finds one: a replacement of the same call, which the read
+ * then shows, or another payment's transaction, which paid nothing of this one.
+ */
+export function ownReceipt<R>(transaction: Hex, receipt: R): R {
+  const hash = (receipt as { transactionHash?: unknown } | null)?.transactionHash;
+  if (typeof hash !== "string" || hash.toLowerCase() !== transaction.toLowerCase()) {
+    throw new Error(`the receipt answered for ${transaction} is another transaction's (${String(hash)}): its own fate is not shown`);
+  }
+  return receipt;
 }
 
 /** x402's class for `scheme`, given the module's key and configuration, unchanged. */

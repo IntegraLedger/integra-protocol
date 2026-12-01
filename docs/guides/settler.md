@@ -369,13 +369,17 @@ Each member, one entry per network unless it says otherwise:
   channel again, with a receiver authorizer that signs deterministically, makes the same payload, so a refund the chain
   reverted is never sent again by the settler, whether or not the reason it reverted has passed. A refund signed over
   other members is another row, sent once the class's own simulation of it passes.
-- **`erc7710`**: `network`; `rpc`; `signer`, the seller's gas key, whose node must answer `eth_simulateV1`. The key
-  sends from its first address, so that address is the delegate the leaf delegation must name (or the reference
-  implementation's wildcard delegate), and the account the simulation runs from. It registers nothing of its own: on
-  each of its networks it is offered to the `evm` module's `exact` registration, which hands it every payment whose
-  option names `erc7710`. The settler does not start where the `evm` module does not register `exact` on such a
-  network. It simulates the redemption the payment names, then calls `redeemDelegations` on the delegation manager the
-  payload names, with one execution that transfers the option's amount to `payTo`.
+- **`erc7710`**: `network`; `rpc`; `signer`, the seller's gas key, whose node must answer `eth_simulateV1`, and which
+  must also give `signTransaction` and `sendRawTransaction` (`EvmSender`; with viem, `signTransaction: async (r) =>
+  client.signTransaction(await client.prepareTransactionRequest(r))` and `sendRawTransaction: (r) =>
+  client.sendRawTransaction(r)`; `signTransaction` signs with the fee members a request names, as a replacement at the
+  same nonce names them): the module signs each redemption and keeps it before it sends it, as the settler's README
+  states. The key sends from its first address, so that address is the delegate the leaf delegation must name (or
+  the reference implementation's wildcard delegate), and the account the simulation runs from. It registers nothing of
+  its own: on each of its networks it is offered to the `evm` module's `exact` registration, which hands it every
+  payment whose option names `erc7710`. The settler does not start where the `evm` module does not register `exact` on
+  such a network. It simulates the redemption the payment names, then calls `redeemDelegations` on the delegation
+  manager the payload names, with one execution that transfers the option's amount to `payTo`.
 - **`hedera`**: `network`; `signer`, the seller's fee-payer account and its key (`FacilitatorHederaSigner`): the class
   takes only a payment whose transaction id names an account it manages as `extra.feePayer`; `mirror`, the seller's
   Mirror Node REST base URL, which lcp's read and the fee count use; `archival`, optional, true where it holds every
@@ -516,6 +520,7 @@ message starts as shown:
 | Two fee budgets on one network | `<network> has two fee budgets` |
 | Postgres cannot be reached, or the tables cannot be created ([The database](#the-database)) | the driver's own error |
 | A module's member it refuses, the modules taken in the order of their names | `casper on <network>: not served` (`casper:casper`), `casper on <network>: the signer reads`, `casper on <network>: the signer's speculative execution goes to`, `casper on <network>: the signer names the chain`; `the Cardano reader serves`; `the Concordium signer and reader must serve`; `lnbtc: <network> is not an lnbtc network`; `not a Starknet network`, `the executor's address is not an account address`; `not a Stellar network`, `the source account's address is not an account strkey`, `the fee ceiling must be positive, and the inclusion fee at least 100 stroops`; `not a Sui network`; `the TON reader serves` |
+| An `erc7710` signer that does not give `signTransaction` and `sendRawTransaction` | `erc7710 on <network>: the signer must give` |
 | An `erc7710` network where the `evm` module does not register `exact` | `an own module is offered to exact on <network>, which no module registers` |
 | A module's class that states `pairings`, `key`, `acceptsZero` or `feeBudget` in its `extra` | `<network>: a module's facilitator states` |
 | Two registrations of one scheme on one network | `two registrations of <scheme> <network>` |

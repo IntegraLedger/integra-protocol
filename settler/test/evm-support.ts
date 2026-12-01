@@ -9,7 +9,7 @@ import { createWalletClient, defineChain, http, publicActions, type Hex } from "
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { serveSettler, type SettlerConfig } from "../src/core.js";
 import type { Erc7710Config } from "../src/modules/erc7710/index.js";
-import type { EvmConfig } from "../src/modules/evm/index.js";
+import type { EvmConfig, EvmSender } from "../src/modules/evm/index.js";
 import { MODULES } from "../src/modules/index.js";
 import { freshDatabase, onLockedPort } from "./support.js";
 
@@ -36,7 +36,7 @@ export function pointer<T>(doc: unknown, path: string): T {
  * A gas key over the node at `url`: `key` where the vector fixes the facilitator's account, else one generated here,
  * which holds nothing on any network. The receipt wait is short, so a withheld receipt ends the settle.
  */
-export function gasKey(url: string, key: Hex = generatePrivateKey()): FacilitatorEvmSigner & { readonly address: Hex } {
+export function gasKey(url: string, key: Hex = generatePrivateKey()): FacilitatorEvmSigner & EvmSender & { readonly address: Hex } {
   const account = privateKeyToAccount(key);
   const chain = defineChain({
     id: 84532,
@@ -58,7 +58,20 @@ export function gasKey(url: string, key: Hex = generatePrivateKey()): Facilitato
     },
     { confirmationTimeoutMs: 400 },
   );
-  return Object.assign(signer, { address: account.address });
+  // The fee members a request names, as a replacement at the same nonce names them.
+  const fees = (r: object) => {
+    const f = r as { maxFeePerGas?: bigint; maxPriorityFeePerGas?: bigint };
+    return { ...(f.maxFeePerGas === undefined ? {} : { maxFeePerGas: f.maxFeePerGas }), ...(f.maxPriorityFeePerGas === undefined ? {} : { maxPriorityFeePerGas: f.maxPriorityFeePerGas }) };
+  };
+  // The key signs without sending and sends what it signed, as an operator composes it from the same client.
+  const sender: EvmSender = {
+    async signTransaction(r) {
+      const request = await client.prepareTransactionRequest({ account, chain, to: r.to, data: r.data, ...(r.gas === undefined ? {} : { gas: r.gas }), ...(r.nonce === undefined ? {} : { nonce: r.nonce }), ...fees(r) } as never);
+      return client.signTransaction(request as never);
+    },
+    sendRawTransaction: (r) => client.sendRawTransaction({ serializedTransaction: r.serializedTransaction as never }),
+  };
+  return Object.assign(signer, sender, { address: account.address });
 }
 
 const CREDENTIAL = "ZXZtLXNldHRsZXItdGVzdA";

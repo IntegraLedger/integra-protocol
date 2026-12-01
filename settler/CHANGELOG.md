@@ -10,11 +10,20 @@ configuration, the answers or the storage.
 
 - The record's `instrument` table has a column `submitted`, set just before the class's settle is called.
 - The record's `instrument` table has a column `fence`, the claim's fencing number: 1 at the claim, one more each time
-  a settle takes the claim again. A settle ends its hold only while the row's number is still the one it took the claim
-  with. A settle that watches a claim another settle holds ends no hold.
+  a settle takes the claim again. A settle names a transaction for the claim, takes one back and ends its hold only
+  while the row's number is still the one it took the claim with. A settle whose hold lapsed and was taken by another
+  leaves that settle's name in the row and its hold in place, so a repeat never finds the row naming nothing while
+  another settle's send of the same bytes is out, and a third settle never takes the claim while the second is
+  sending. A settle that watches a claim another settle holds ends no hold.
 
 ### Changed
 
+- `erc7710`: the module's signer gives `signTransaction` and `sendRawTransaction` (with viem:
+  `signTransaction: async (r) => client.signTransaction(await client.prepareTransactionRequest(r))`,
+  `sendRawTransaction: (r) => client.sendRawTransaction(r)`); the settler does not start without them
+  (`erc7710 on <network>: the signer must give signTransaction and sendRawTransaction`).
+- `erc7710`: `module_state` holds the module's signed redemptions, each removed where the module's own settle sees
+  its receipt, and kept otherwise, a settle that sends nothing included.
 - A held claim is given to the class's settle again, or answered a success by what the chain shows of it, only for a
   payment of the body that claimed the row; another signature over it goes to the class's check. The record keeps the
   body's digest as the row's `body`. The body is what the module states makes two payments under one instrument one
@@ -48,6 +57,35 @@ configuration, the answers or the storage.
   `getMaxLastLedgerSequence` (the validated ledger plus the requirements' `maxTimeoutSeconds` divided by 5 and rounded
   up, plus 2), is refused; the second `invalid_exact_xrpl_payload_lastledgersequence_too_large`, as the class's
   `verifyLedgerExpiry` refuses a payment signed with one key (`@x402/xrpl` 2.31.0).
+- `erc7710`: the module signs each redemption before it sends it, keeps the signed bytes in its state, and the record
+  holds their hash before they are sent: on the level that signs no H lcp's read finds a redemption only by the
+  transaction the record holds, so a lost answer to the send, or a stop between the send and its answer, is still
+  read. A send that fails, a JSON-RPC error included, is answered `settlement_pending` naming that hash, since no
+  failure shows that the node took nothing. A repeat that takes the claim sends the same bytes again where the count
+  of the key that signed them, at the finalized block, has not passed their nonce and its pending count is not above
+  that nonce; a nonce is
+  taken once, so the bytes land at most once. Where the node shows one signed at their nonce by its hash unmined, and
+  none signed after it, below its latest block's base fee, or below its suggested tip a settle wait after the last at
+  that nonce was signed (the tip of one priced by `gasPrice` alone being that price less the base fee), the repeat
+  replaces it at the same nonce with the fees the node asks, its tip never below the tip it replaces (a `gasPrice`
+  alone offering that price), and never raises them on repeats alone, naming the replacement in the row first; a
+  replacement whose send fails and that the node does not show is judged only once the node shows it, and the row names again the one the
+  node holds. The signer's
+  `signTransaction` signs with the fee members a request names. A new nonce is signed only where one block, read by its hash (EIP-1898) and shown
+  an ancestor of the finalized block, shows that a different transaction took the nonce: the row stops naming the hash,
+  nothing is sent on that repeat, and the claim is answered `unexpected_settle_error`. The block in which the key's
+  count passed the nonce, once found, is kept in the module's state, so later repeats need no state of that block
+  again. Where the node does not hold that block, or held its state on no repeat that searched for it, or a read
+  fails, the row keeps naming the hash and nothing is sent. A lookup by hash that finds nothing is no part of that
+  proof.
+- `erc7710`: where nothing is sent for a cause a repeat may settle, the answer is `unexpected_settle_error`: the
+  signer could not sign the redemption (it reads the gas, the fees and the nonce from the node), the module's own
+  state could not be written before the send, or a send failed and one finalized block then shows another transaction
+  of the gas key took the nonce. `invalid_transaction` is the sale's own refusal, its simulation's.
+- `erc7710`, `x402/exact/eip155/erc7710`: a named redemption the node mined and reverted, its receipt at or below the
+  finalized block, is final, answered `invalid_transaction_state` naming it, on its own settle and on every repeat;
+  above the finalized block it is `settlement_pending` naming it. On `x402/exact/eip155/erc7710-salt` it stays
+  `settlement_pending` naming it, since lcp's search for H can still meet another redemption carrying H.
 
 ### Fixed
 
@@ -136,7 +174,7 @@ configuration, the answers or the storage.
   opening funded: the channel contract and program claim only above the recorded total and at most the payer-signed
   voucher.
   A channel refund the chain mined and reverted is final once its block is
-  finalized (a final answer that rests on a receipt is given only where
+  finalized (a final answer that rests on a receipt, a redemption's too, is given only where
   the receipt's block, named by its hash, is shown on the finalized chain), `invalid_transaction_state` naming it, and `settlement_pending` naming it before; a repeat of it, and the
   channel manager's refund of the same channel signed again by a deterministic receiver authorizer (the same payload),
   send nothing.

@@ -80,6 +80,12 @@ export interface EvmChain {
    * transaction here is the gas key's): one whose nonce a transaction already took is refused `nonce too low`.
    */
   nonces?: boolean | undefined;
+  /**
+   * The transactions the node evicted from its pool unmined, by hash, as a node drops one whose fee cap the base fee
+   * passed: it no longer holds them (no receipt, none by hash), and their nonce is the key's next again once the test
+   * takes them out of `sent`. The same bytes sent again are held again.
+   */
+  evicted?: Set<string> | undefined;
   /** Awaited before the node answers each call, so that a test can order a call against another settle's. */
   hook?: ((method: string, params: unknown[]) => Promise<void>) | undefined;
   /**
@@ -120,6 +126,8 @@ export interface EvmChain {
   forked?: Set<string> | undefined;
   /** Empty blocks mined above the transactions sent: every block the node holds is that many deeper below its head. */
   deeper?: bigint | undefined;
+  /** The transactions, by hash, the endpoint's lookups by hash (transaction and receipt) do not find, mined or not. */
+  unfound?: Set<string> | undefined;
   /** What a simulated call emits (`eth_simulateV1`); `logsOf` where absent. */
   simulate?: ((to: Hex, input: Hex) => { ok: boolean; logs: EvmLog[] }) | undefined;
 }
@@ -224,7 +232,7 @@ const TRY_AGGREGATE_ABI = [
 /** The node: a JSON-RPC stub over `chain`. */
 export async function evmNode(chain: EvmChain): Promise<Stub> {
   const receipts = new Map<string, { status: 0 | 1; logs: EvmLog[]; sent: Sent; block: bigint }>();
-  const unmined = (hash: string) => chain.pooled?.has(hash) === true;
+  const unmined = (hash: string) => chain.evicted?.has(hash) === true || chain.pooled?.has(hash) === true;
   const mined = () => (chain.withhold ? [] : [...receipts.values()].filter((r) => r.status === 1 && !unmined(r.sent.hash)).flatMap((r) => r.logs));
   const head = () => 1000n + BigInt(chain.sent.length) + (chain.deeper ?? 0n);
   // Each block named by a hash of its number. The transactions mined in a block are those whose receipt names it.
@@ -247,10 +255,11 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
     for (let n = head(); n >= 0n && n >= head() - 5000n; n--) if (hashOf(n) === want) return n;
     return undefined;
   };
-  // Mined: not pooled, nor among the last `unmined` sent, nor withheld.
+  // Mined: neither evicted nor pooled, nor among the last `unmined` sent, nor withheld.
   const isMined = (r: { sent: Sent }) => !unmined(r.sent.hash) && !chain.withhold && chain.sent.indexOf(r.sent) < chain.sent.length - (chain.unmined ?? 0);
   const minedIn = (n: bigint) => [...receipts.values()].filter((r) => r.block === n && isMined(r));
-  const countAt = (n: bigint) => BigInt([...receipts.values()].filter((r) => r.block <= n && isMined(r)).length);
+  // The transactions `from` sent mined at or below block `n`; every sender's where `from` is undefined.
+  const countAt = (n: bigint, from?: string) => BigInt([...receipts.values()].filter((r) => r.block <= n && isMined(r) && (from === undefined || r.sent.from === from.toLowerCase())).length);
   const block = (n: bigint, whole = false) => ({
     number: hex(n),
     hash: hashOf(n),
@@ -306,14 +315,18 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
       case "eth_estimateGas":
         return hex(GAS_USED * 2n);
       case "eth_getTransactionCount": {
-        // At a block, by its number or its hash (EIP-1898): every transaction mined at or below it, whoever sent it (every
-        // sender here is the gas key).
+        // At a block, by its number or its hash (EIP-1898): every transaction the account sent mined at or below it.
+        const from = String(params[0]);
         const at = typeof params[1] === "object" && params[1] !== null ? numberOf((params[1] as { blockHash?: string }).blockHash) : String(params[1]).startsWith("0x") ? BigInt(String(params[1])) : undefined;
         if (typeof params[1] === "object" || at !== undefined) {
           if (at === undefined) throw new Error("header not found");
-          return hex(countAt(at));
+          return hex(countAt(at, from));
         }
-        return hex(chain.sent.length - (params[1] === "pending" ? 0 : (chain.unmined ?? 0)));
+        // At `latest`, the transactions mined at or below the head, as the blocks hold them: a transaction withheld,
+        // pooled or evicted is in no block.
+        if (params[1] === "latest") return hex(countAt(head(), from));
+        if (params[1] === "pending") return hex(chain.sent.filter((t) => t.from === from.toLowerCase()).length);
+        return hex(chain.sent.length - (chain.unmined ?? 0));
       }
       case "eth_getCode":
         return chain.code.has(String(params[0]).toLowerCase()) ? CODE : "0x";
@@ -372,6 +385,8 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
           maxPriorityFeePerGas: tx.maxPriorityFeePerGas ?? tx.gasPrice ?? 0n,
         };
         chain.sent.push(sent);
+        // A transaction the node evicted and is sent again is held again.
+        chain.evicted?.delete(sent.hash);
         const logs = chain.logsOf(sent.to, sent.input);
         const permit = logs === undefined ? undefined : permitOf(sent.input);
         if (permit !== undefined) chain.spent.set(permit.owner, [...(chain.spent.get(permit.owner) ?? []), permit.nonce]);
@@ -379,6 +394,7 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
         return sent.hash;
       }
       case "eth_getTransactionReceipt": {
+        if (chain.unfound?.has(String(params[0]).toLowerCase()) === true) return null;
         const r = unmined(String(params[0]).toLowerCase()) ? undefined : receipts.get(String(params[0]).toLowerCase());
         if (r === undefined || chain.withhold || chain.forgets?.has(r.sent.hash) === true) return null;
         return {
@@ -400,7 +416,8 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
         };
       }
       case "eth_getTransactionByHash": {
-        const r = receipts.get(String(params[0]).toLowerCase());
+        if (chain.unfound?.has(String(params[0]).toLowerCase()) === true) return null;
+        const r = chain.evicted?.has(String(params[0]).toLowerCase()) === true ? undefined : receipts.get(String(params[0]).toLowerCase());
         if (r === undefined || chain.forgets?.has(r.sent.hash) === true) return null;
         return {
           hash: r.sent.hash,

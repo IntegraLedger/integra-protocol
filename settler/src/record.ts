@@ -165,7 +165,8 @@ export interface Row {
   readonly submitted: boolean;
   /**
    * The claim's fencing number: 1 for the settle that claimed the row, one more for each settle that took it again
-   * since. Only the settle holding the latest one may end the hold (`release`).
+   * since. Only the settle holding the latest one may name a transaction for the claim (`naming`), take back one it
+   * named (`unsent`), or end the hold (`release`).
    */
   readonly fence: number;
 }
@@ -197,6 +198,20 @@ export interface InstrumentRecord {
   retake(network: string, key: string, now: number, holdMs: number): Promise<Row | undefined>;
   /** Adds a transaction the settler's submission named to a claim that is not final, as the one the row names. */
   sent(network: string, key: string, transaction: string): Promise<void>;
+  /**
+   * Takes back from a claim that is not final a transaction a module named before it sent it and then did not send:
+   * out of `sent`, and, where the row names it, the row names the last one left, or none. It writes only where the
+   * row's fencing number is still `fence`, the one the calling settle took the claim with: true where it wrote, false
+   * where the row is final or another settle took the claim since, whose names it never takes back.
+   */
+  unsent(network: string, key: string, fence: number, transaction: string): Promise<boolean>;
+  /**
+   * Adds a transaction about to be sent to a claim that is not final, as the one the row names, in one statement that
+   * writes only where the row's fencing number is still `fence`: false, and nothing written, where the row is final or
+   * another settle took it since. Called before the transaction leaves the settler, so that nothing is sent for a claim
+   * whose hold another settle took.
+   */
+  naming(network: string, key: string, fence: number, transaction: string): Promise<boolean>;
   /** Marks a claim that is not final as given to the class's settle; it stays marked. */
   submitting(network: string, key: string): Promise<void>;
   /**
@@ -297,6 +312,25 @@ export async function openRecord(pool: pg.Pool): Promise<InstrumentRecord> {
            WHERE network = $1 AND key = $2 AND NOT final`,
         [network, key, transaction],
       );
+    },
+    async unsent(network, key, fence, transaction) {
+      const r = await pool.query(
+        `UPDATE instrument SET sent = array_remove(sent, $4::text),
+             transaction = CASE WHEN transaction = $4 THEN (array_remove(sent, $4::text))[cardinality(array_remove(sent, $4::text))]
+               ELSE transaction END
+           WHERE network = $1 AND key = $2 AND NOT final AND fence = $3`,
+        [network, key, fence, transaction],
+      );
+      return r.rowCount === 1;
+    },
+    async naming(network, key, fence, transaction) {
+      const r = await pool.query(
+        `UPDATE instrument SET transaction = $4,
+             sent = CASE WHEN $4 = ANY(sent) THEN sent ELSE array_append(sent, $4::text) END
+           WHERE network = $1 AND key = $2 AND NOT final AND fence = $3`,
+        [network, key, fence, transaction],
+      );
+      return r.rowCount === 1;
     },
     async submitting(network, key) {
       await pool.query(`UPDATE instrument SET submitted = true WHERE network = $1 AND key = $2 AND NOT final`, [network, key]);
