@@ -42,13 +42,19 @@ function isObject(v: unknown): v is Record<string, unknown> {
  * whose deadline left it no time: it is not sent.
  */
 export class NodeError extends Error {
+  /**
+   * For `http-status`, where the caller that threw it gives them: the status, the body the node answered with it, and
+   * its `Retry-After` header.
+   */
+  readonly answered?: { readonly status: number; readonly body: Uint8Array; readonly retryAfter?: string };
   constructor(
     readonly code: "timeout" | "transport" | "http-status" | "too-large" | "malformed" | "spent",
     readonly sent: boolean,
     detail: string,
-    options?: ErrorOptions,
+    options?: ErrorOptions & { answered?: { readonly status: number; readonly body: Uint8Array; readonly retryAfter?: string } },
   ) {
     super(`${code}: ${detail}`, options);
+    if (options?.answered !== undefined) this.answered = options.answered;
   }
 }
 
@@ -90,7 +96,10 @@ export async function postJson(
     throw new NodeError("transport", !unsent, e instanceof Error ? e.message : String(e), { cause: e });
   }
   const bytes = await readBounded(res, signal, maxBytes);
-  if (res.status < 200 || res.status > 299) throw new NodeError("http-status", true, `status ${res.status}`);
+  if (res.status < 200 || res.status > 299) {
+    const retryAfter = res.headers.get("retry-after");
+    throw new NodeError("http-status", true, `status ${res.status}`, { answered: { status: res.status, body: bytes, ...(retryAfter === null ? {} : { retryAfter }) } });
+  }
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
   } catch (e) {

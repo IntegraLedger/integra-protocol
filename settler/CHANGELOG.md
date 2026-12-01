@@ -348,6 +348,15 @@ configuration, the answers or the storage.
   above the finalized block): the position can be past that transaction, and the next repeat, searching on from it,
   never met the transaction again, so a hold that had landed was answered `unexpected_settle_error` on every repeat.
   The next repeat now searches again from the position the row holds.
+- `evm`: the node reader's log queries. A refusal that states the most blocks one query may span (in its message or
+  its `data`, with whatever HTTP status) is read as that bound: the range is asked in calls of that many blocks, at
+  most 20 a query, and the endpoint is not asked a wider range again while the process runs; a refusal that states no
+  bound halves the range for that query. A rate limit (HTTP 429, or a JSON-RPC error that says so with any status) is
+  no longer read as a range too large: the read pauses as long as `Retry-After` says, or 250 ms doubling, at most four
+  times and never past its deadline, and asks the same range again. A range the answering node says is past its head
+  is asked again, not halved. Before, an endpoint that takes fewer than 2,000 blocks a query left an escrow message
+  whose read needs the search `settlement_pending` on every repeat. The search still starts at its first block on
+  each repeat.
 
 ### Documentation
 

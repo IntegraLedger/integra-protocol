@@ -1313,6 +1313,48 @@ describe("an endpoint that answers it is asked too fast", () => {
     ["HTTP 429 with a JSON-RPC error body", { status: 429, body: JSON.stringify({ code: -32007, message: "25/second request limit reached" }) }],
     ["HTTP 200 with a JSON-RPC error", { status: 200, body: JSON.stringify({ jsonrpc: "2.0", id: 1, error: { code: -32011, message: "request limit reached" } }) }],
     ["HTTP 429 with error -32005", { status: 429, body: JSON.stringify({ id: 1, jsonrpc: "2.0", error: { code: -32005, message: "rate limit exceeded" } }) }],
+    [
+      "HTTP 429 with error 429 in the words of a compute-unit limit",
+      {
+        status: 429,
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          error: { code: 429, message: "Your app has exceeded its compute units per second capacity. If you have retries enabled, you can safely ignore this message." },
+        }),
+      },
+    ],
+    [
+      "HTTP 200 with error 429 in the words of a compute-unit limit",
+      {
+        status: 200,
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          error: { code: 429, message: "Your app has exceeded its compute units per second capacity. If you have retries enabled, you can safely ignore this message." },
+        }),
+      },
+    ],
+    // Rate limits as public endpoints answered them: status, code and words as answered; ids, and fields naming the
+    // caller, the moment or the advice, left out.
+    ["HTTP 429, a plain-text body", { status: 429, body: "Too Many Requests" }],
+    ["HTTP 429 with error 15", { status: 429, body: '{"id":1,"jsonrpc":"2.0","error":{"message":"You reached Public endpoint rate limit, please upgrade to paid plan","code":15}}' }],
+    ["HTTP 429 with error -32016", { status: 429, body: '{"jsonrpc":"2.0","error":{"code":-32016,"message":"over rate limit"},"id":1}' }],
+    ["HTTP 429 with error -32011", { status: 429, body: '{"jsonrpc":"2.0","id":1,"error":{"code":-32011,"message":"request limit reached"}}' }],
+    [
+      "HTTP 429 with error -32005 and data",
+      {
+        status: 429,
+        body: '{"jsonrpc":"2.0","id":1,"error":{"data":{"code":"ErrAuthRateLimitRuleExceeded","message":"auth-level rate limit rule exceeded"},"code":-32005,"message":"rate-limit exceeded"}}',
+      },
+    ],
+    [
+      "HTTP 429 with a proxy's own JSON, no JSON-RPC error",
+      {
+        status: 429,
+        body: '{"type":"https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-1xxx-errors/error-1015/","title":"Error 1015: You are being rate limited","status":429,"detail":"You are being rate-limited by the website owner\'s configuration.","error_code":1015,"error_name":"rate_limited","error_category":"rate_limit","retryable":true,"retry_after":30}',
+      },
+    ],
   ] as const) {
     it(`asks the refused call again after a pause, slows every later call, and gives the proof in one go (${name})`, async () => {
       const other = long();

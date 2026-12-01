@@ -30,7 +30,7 @@
  * since replaced, as after a reset) can show a block of that other history as final.
  */
 import { ReaderError, type Hex } from "@integraledger/lcp/evm";
-import { rpcCall } from "./node.js";
+import { Refusal, rpcCall } from "./node.js";
 
 /**
  * What the finalized chain shows of a key's nonce: `taken-by-another`, a transaction whose hash is none of `ours` took
@@ -80,7 +80,10 @@ const PAUSE_MOST = 1_000;
 const PAUSE_EASES = 10_000;
 /** How often one call is asked again after such an answer, where the proof's deadline leaves the time. */
 const ASKED_AGAIN = 3;
-/** A node's answer that it is asked too fast: HTTP 429, or a JSON-RPC error that says so. */
+/**
+ * A node's answer that it is asked too fast, in words: HTTP 429, or a JSON-RPC error that says so. The node call's own
+ * reading of a rate limit (`Refusal` `why` "rate"), by HTTP status 429, JSON-RPC code 429 or such words, comes first.
+ */
 const TOO_FAST = /status 429|rate.?limit|request limit|too many requests/i;
 
 interface Pace {
@@ -161,7 +164,7 @@ function callOf(rpc: string, deadline: number): Call {
       } catch (e) {
         if (e instanceof Stopped) throw e;
         const text = e instanceof Error ? e.message : String(e);
-        if (TOO_FAST.test(text)) {
+        if ((e instanceof Refusal && e.why === "rate") || TOO_FAST.test(text)) {
           const p = paceOf(rpc);
           const now = performance.now();
           // Longer only where the endpoint refuses a call that waited the pause: calls refused at one moment count once.

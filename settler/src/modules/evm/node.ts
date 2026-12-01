@@ -5,7 +5,7 @@
 import { ReaderError, type EvmLogEntry, type EvmReader, type EvmReceipt, type EvmTransaction, type Hex } from "@integraledger/lcp/evm";
 import type { Eip155 } from "@integraledger/lcp/evm";
 import { encodeFunctionData, serializeTransaction } from "viem";
-import { NodeError, postJson } from "../../http.js";
+import { NodeError, postJson, sleep } from "../../http.js";
 import type { Charged, FeeNeeds } from "../../module.js";
 
 const HEX_QUANTITY = /^0x[0-9a-fA-F]{1,64}$/;
@@ -35,13 +35,92 @@ function hex(v: bigint): string {
   return `0x${v.toString(16)}`;
 }
 
-/** A JSON-RPC error the node answered: the range of a log query it will not serve, history it does not hold, or other. */
-function nodeRefused(e: unknown): Error {
+/**
+ * A refusal the node answered, as lcp's `ReaderError`, with what the reader's own log search acts on: `why`, and for a
+ * log range the node bounds, the most blocks it says it takes (`span`), or for a rate limit, how long it asks the
+ * caller to wait (`waitMs`).
+ */
+export class Refusal extends ReaderError {
+  constructor(
+    kind: ReaderError["kind"],
+    message: string,
+    readonly why: "rate" | "range" | "ahead" | "other",
+    readonly span?: bigint,
+    readonly waitMs?: number,
+  ) {
+    super(kind, message);
+  }
+}
+
+/** A rate limit, in the words endpoints answer one with. */
+const RATE = /rate.?limit|request rate|too many requests|request limit|\/second|over rate|cu limit|too fast|traffic is too high|throttl/i;
+/** A log range that ends past the head of the node that answered: no bound on the range, and no smaller range helps. */
+const AHEAD = /beyond current head|BlockOutOfRange/i;
+/** A log query the node will not serve whole: its range in blocks, or the size of its answer. */
+const RANGE = /range|too many|limit|exceed|too big|too large|more than \d+ results/i;
+/** A refusal that speaks of a range of blocks: a bound on the query, whatever other words it uses. */
+const BLOCKS = /block range|\bblocks\b|\d range\b/i;
+/** The contract's own revert of a call, which is no refusal of the endpoint's, whatever its reason says. */
+const REVERT = /^execution reverted|^VM Exception|\brevert/i;
+/**
+ * The words after which an endpoint states the most blocks one log query may span, the number as digits with an
+ * optional `k` for thousands; a number of results is no span.
+ */
+const SPAN = [
+  /"maxAllowedRange"\s*:\s*([\d,]+)()/i,
+  /(?:maximum|max(?:imum)? block range:?|up to a|limited to a|ranges over|range greater than|max allowed range:?)\s*([\d,]+)(k?)(?![\d,.]*\s*(?:results|logs|bytes))/i,
+];
+
+/** The most blocks one log query may span, where the endpoint's refusal states it. */
+function spanIn(text: string): bigint | undefined {
+  for (const r of SPAN) {
+    const m = r.exec(text);
+    if (m === null) continue;
+    const n = BigInt(m[1]!.replace(/,/g, "")) * (m[2] === "" ? 1n : 1000n);
+    if (n > 0n) return n;
+  }
+  return undefined;
+}
+
+/** A `Retry-After` header as milliseconds: its seconds, or the time until its date. */
+function waitOf(retryAfter: string | undefined): number | undefined {
+  if (retryAfter === undefined) return undefined;
+  const seconds = Number(retryAfter);
+  if (Number.isFinite(seconds) && seconds >= 0) return seconds * 1000;
+  const at = Date.parse(retryAfter);
+  return Number.isNaN(at) ? undefined : Math.max(0, at - Date.now());
+}
+
+/**
+ * A JSON-RPC error the node answered, with the HTTP status and `Retry-After` it came with where it had one: a rate
+ * limit (`transport`: asking for less changes nothing), the range of a log query it will not serve (`too-large`),
+ * a range past its head (`transport`), history it does not hold, or other. The error's `data` is read with its
+ * message, since some endpoints state the bound there.
+ */
+function nodeRefused(e: unknown, status?: number, retryAfter?: string): Error {
   const code = isObject(e) ? e["code"] : undefined;
-  const message = isObject(e) && typeof e["message"] === "string" ? e["message"] : "";
-  if (code === -32005 || /range|too many|limit|exceed/i.test(message)) return new ReaderError("too-large", message);
+  const own = typeof e === "string" ? e : isObject(e) && typeof e["message"] === "string" ? e["message"] : "";
+  const data = isObject(e) && e["data"] !== undefined ? (typeof e["data"] === "string" ? e["data"] : JSON.stringify(e["data"])) : "";
+  const message = data === "" ? own : `${own}: ${data}`;
+  // A contract's revert is the call's own answer, never the endpoint's limit, whatever words its reason holds.
+  if (code === 3 || REVERT.test(own)) return new ReaderError("transport", message);
+  if (AHEAD.test(message)) return new Refusal("transport", message, "ahead");
+  // A bound on a range of blocks first: one stated as a "request limit" is still a range to split, not a rate.
+  if (status !== 429 && code !== 429 && BLOCKS.test(message) && RANGE.test(message)) return new Refusal("too-large", message, "range", spanIn(message));
+  if (status === 429 || code === 429 || RATE.test(message)) return new Refusal("transport", message || "rate limit", "rate", undefined, waitOf(retryAfter));
+  if (code === -32005 || status === 413 || RANGE.test(message)) return new Refusal("too-large", message, "range", spanIn(message));
   if (/missing trie node|pruned|history|not available|header not found/i.test(message)) return new ReaderError("history", message);
   return new ReaderError("transport", message || `JSON-RPC error ${String(code)}`);
+}
+
+/** The JSON-RPC error in the body a node answered with an HTTP status that is not a success, where it holds one. */
+function errorIn(body: Uint8Array): unknown {
+  try {
+    const parsed: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    return isObject(parsed) ? parsed["error"] : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** One JSON-RPC call to `rpc` that ends by `deadline`, a `performance.now()` time. */
@@ -53,12 +132,32 @@ export async function rpcCall(rpc: string, method: string, params: readonly unkn
     if (e instanceof NodeError && (e.code === "malformed" || e.code === "too-large")) {
       throw new ReaderError(e.code === "too-large" ? "too-large" : "malformed", e.message);
     }
+    // A refusal answered with an HTTP status: a rate limit (429), or a JSON-RPC error in the body, read as one is.
+    if (e instanceof NodeError && e.answered !== undefined) {
+      const error = errorIn(e.answered.body);
+      if (error !== undefined || e.answered.status === 429) throw nodeRefused(error, e.answered.status, e.answered.retryAfter);
+    }
     throw new ReaderError(e instanceof NodeError && e.code === "timeout" ? "timeout" : "transport", String(e));
   }
   if (!isObject(answer)) malformed(method);
   if (answer["error"] !== undefined) throw nodeRefused(answer["error"]);
   if (!("result" in answer)) malformed(method);
   return answer["result"];
+}
+
+/** How often a read the endpoint refused for its rate, or for a range past the answering node's head, is asked again. */
+const READ_RETRIES = 4;
+/** The longest one pause before a read is asked again. */
+const PAUSE_MAX_MS = 2_000;
+/** The most `eth_getLogs` calls one `logs` call of the reader makes for a range the endpoint bounds. */
+export const LOG_CALLS_MAX = 20n;
+
+/** The most blocks one `eth_getLogs` call may span, as each endpoint stated it in a refusal, for the process's life. */
+const spans = new Map<string, bigint>();
+
+/** Forgets the bound each endpoint stated on a log query's range. */
+export function forgetEndpoints(): void {
+  spans.clear();
 }
 
 function logOf(l: unknown, what: string): { address: Hex; topics: Hex[]; data: Hex } {
@@ -79,7 +178,21 @@ function tag(at: "latest" | "safe" | "finalized" | bigint): string {
 
 /** lcp's reader of `network` over the JSON-RPC endpoint `rpc`, each call ending by `deadline`. */
 export function evmReader(network: Eip155, rpc: string, deadline: number): EvmReader {
-  const call = (method: string, params: readonly unknown[]) => rpcCall(rpc, method, params, deadline);
+  // A read the endpoint refuses for its rate is asked again after the pause it names, or a short one that doubles; one
+  // it refuses because the node that answered is behind the range, at once and then after short pauses, since another
+  // of the endpoint's nodes may hold it. Neither is asked again past the deadline: the refusal then stands.
+  const call = async (method: string, params: readonly unknown[]): Promise<unknown> => {
+    for (let tries = 0; ; tries++) {
+      try {
+        return await rpcCall(rpc, method, params, deadline);
+      } catch (e) {
+        if (!(e instanceof Refusal) || (e.why !== "rate" && e.why !== "ahead") || tries === READ_RETRIES) throw e;
+        const pause = e.why === "ahead" ? 50 * tries : (e.waitMs ?? 250 * 2 ** tries);
+        if (pause > PAUSE_MAX_MS || performance.now() + pause >= deadline) throw e;
+        if (pause > 0) await sleep(pause);
+      }
+    }
+  };
   const block = async (at: "latest" | "safe" | "finalized" | bigint) => {
     const b = await call("eth_getBlockByNumber", [tag(at), false]);
     if (b === null) throw new ReaderError("history", `no block ${tag(at)}`);
@@ -118,24 +231,56 @@ export function evmReader(network: Eip155, rpc: string, deadline: number): EvmRe
     async call(to: Hex, input: Hex, at: bigint): Promise<Hex> {
       return data(await call("eth_call", [{ to, data: input }, hex(at)]), "call result");
     },
+    /**
+     * `eth_getLogs` over the range asked, in as many calls as the endpoint's bound on a call's range needs: the bound
+     * the endpoint stated before, or states now in refusing a call (the blocks it names, else half the range refused).
+     * A range that would take more than `LOG_CALLS_MAX` calls rejects `too-large`, as one the endpoint refuses at one
+     * block does, so that a caller that pages asks for less. Nothing of a range is answered unless every call of it
+     * was: a call that fails rejects the whole.
+     */
     async logs(filter): Promise<readonly EvmLogEntry[]> {
-      const params: Record<string, unknown> = {
-        topics: filter.topics,
-        fromBlock: hex(filter.fromBlock),
-        toBlock: hex(filter.toBlock),
+      const one = async (fromBlock: bigint, toBlock: bigint): Promise<EvmLogEntry[]> => {
+        const params: Record<string, unknown> = { topics: filter.topics, fromBlock: hex(fromBlock), toBlock: hex(toBlock) };
+        if (filter.address !== undefined) params["address"] = filter.address;
+        const logs = await call("eth_getLogs", [params]);
+        if (!Array.isArray(logs)) malformed("logs");
+        return logs.map((l) => {
+          if (!isObject(l) || typeof l["transactionHash"] !== "string" || !HASH.test(l["transactionHash"])) malformed("log");
+          return {
+            ...logOf(l, "log"),
+            transactionHash: l["transactionHash"].toLowerCase() as Hex,
+            blockNumber: quantity(l["blockNumber"], "log block"),
+            logIndex: Number(quantity(l["logIndex"], "log index")),
+          };
+        });
       };
-      if (filter.address !== undefined) params["address"] = filter.address;
-      const logs = await call("eth_getLogs", [params]);
-      if (!Array.isArray(logs)) malformed("logs");
-      return logs.map((l) => {
-        if (!isObject(l) || typeof l["transactionHash"] !== "string" || !HASH.test(l["transactionHash"])) malformed("log");
-        return {
-          ...logOf(l, "log"),
-          transactionHash: l["transactionHash"].toLowerCase() as Hex,
-          blockNumber: quantity(l["blockNumber"], "log block"),
-          logIndex: Number(quantity(l["logIndex"], "log index")),
-        };
-      });
+      const out: EvmLogEntry[] = [];
+      // The bound for this call alone, where the endpoint refuses a range without stating one.
+      let halved: bigint | undefined;
+      let calls = 0n;
+      let lo = filter.fromBlock;
+      while (lo <= filter.toBlock) {
+        const stated = spans.get(rpc);
+        const span = halved !== undefined && (stated === undefined || halved < stated) ? halved : stated;
+        const hi = span === undefined || lo + span - 1n > filter.toBlock ? filter.toBlock : lo + span - 1n;
+        if (span !== undefined && calls + (filter.toBlock - lo) / span + 1n > LOG_CALLS_MAX) {
+          throw new Refusal("too-large", `the range takes more than ${LOG_CALLS_MAX} calls of ${span} blocks`, "range", span);
+        }
+        let page: EvmLogEntry[];
+        try {
+          page = await one(lo, hi);
+        } catch (e) {
+          if (!(e instanceof Refusal) || e.why !== "range" || hi === lo) throw e;
+          const width = hi - lo + 1n;
+          if (e.span !== undefined && e.span < width) spans.set(rpc, e.span);
+          else halved = width / 2n;
+          continue;
+        }
+        calls++;
+        out.push(...page);
+        lo = hi + 1n;
+      }
+      return out;
     },
     block,
   };

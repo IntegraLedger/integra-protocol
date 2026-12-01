@@ -1,0 +1,247 @@
+{
+  "recorded": "Answers of public JSON-RPC endpoints of EVM networks to a read they refused, recorded on 2026-11-30: the HTTP status, the Retry-After header where one came, and the body as received (the request id set to 1). `want` is how the reader is to take each: the kind of lcp ReaderError, why, and the most blocks one log query may span where the answer states it.",
+  "answers": [
+    {
+      "method": "eth_getLogs",
+      "status": 400,
+      "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"ranges over 100 blocks are not supported on free plan\",\"code\":35}}",
+      "want": {
+        "kind": "too-large",
+        "why": "range",
+        "span": "100"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"block range extends beyond current head block\"}}\n",
+      "want": {
+        "kind": "transport",
+        "why": "ahead"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"block range extends beyond current head block: requested 64349855, head 64345930\"}}\n",
+      "want": {
+        "kind": "transport",
+        "why": "ahead"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32000,\"message\":\"logs matched by query exceeds limit of 10000\"}}\n",
+      "want": {
+        "kind": "too-large",
+        "why": "range"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32701,\"message\":\"exceed maximum block range: 50000\"},\"id\":1}\n",
+      "want": {
+        "kind": "too-large",
+        "why": "range",
+        "span": "50000"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"invalid params\",\"data\":\"Block range too large: maximum 1000 blocks without an access key. Try [0x3d5c704, 0x3d5caec], or use an access key for larger ranges.\"}}",
+      "want": {
+        "kind": "too-large",
+        "why": "range",
+        "span": "1000"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 413,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32614,\"message\":\"eth_getLogs is limited to a 200 range\"}}",
+      "want": {
+        "kind": "too-large",
+        "why": "range",
+        "span": "200"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 413,
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32614,\"message\":\"eth_getLogs is limited to a 10,000 range\"},\"id\":1}\n",
+      "want": {
+        "kind": "too-large",
+        "why": "range",
+        "span": "10000"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 400,
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"block range greater than 2000 max\"},\"id\":1}\n",
+      "want": {
+        "kind": "too-large",
+        "why": "range",
+        "span": "2000"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 400,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32600,\"message\":\"You can make eth_getLogs requests with up to a 10000 block range. Based on your parameters, this block range should work: [0x2c84e22, 0x2c87531]\"}}",
+      "want": {
+        "kind": "too-large",
+        "why": "range",
+        "span": "10000"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32602,\"message\":\"query exceeds max block range 100000\"}}",
+      "want": {
+        "kind": "too-large",
+        "why": "range",
+        "span": "100000"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32012,\"message\":\"getLogs request exceeded max allowed range\",\"data\":{\"code\":\"ErrGetLogsExceededMaxAllowedRange\",\"message\":\"getLogs request exceeded max allowed range\",\"details\":{\"requestRange\":50000,\"maxAllowedRange\":30000}}}}",
+      "want": {
+        "kind": "too-large",
+        "why": "range",
+        "span": "30000"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"query exceeds max results 200000, retry with the range 26527542-26527858\"},\"id\":1}\n",
+      "want": {
+        "kind": "too-large",
+        "why": "range"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32602,\"message\":\"invalid params\",\"data\":\"Query returned more than 20000 results. Try with this block range [0x3ea48bd, 0x3ea4ac0].\"}}",
+      "want": {
+        "kind": "too-large",
+        "why": "range"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32008,\"message\":\"Response is too big\",\"data\":\"Exceeded max limit of 167772160\"}}",
+      "want": {
+        "kind": "too-large",
+        "why": "range"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 400,
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32020,\"message\":\"backend response too large\"},\"id\":1}\n",
+      "want": {
+        "kind": "too-large",
+        "why": "range"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32011,\"message\":\"request limit reached\"}}",
+      "want": {
+        "kind": "transport",
+        "why": "rate"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 429,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32011,\"message\":\"request limit reached\"}}",
+      "want": {
+        "kind": "transport",
+        "why": "rate"
+      }
+    },
+    {
+      "method": "eth_getTransactionCount",
+      "status": 429,
+      "body": "{\"code\":-32007,\"message\":\"25/second request limit reached\"}",
+      "want": {
+        "kind": "transport",
+        "why": "rate"
+      }
+    },
+    {
+      "method": "eth_getTransactionCount",
+      "status": 429,
+      "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"message\":\"You reached Public endpoint rate limit, please upgrade to paid plan\",\"code\":15}}",
+      "want": {
+        "kind": "transport",
+        "why": "rate"
+      }
+    },
+    {
+      "method": "eth_call",
+      "status": 429,
+      "body": "{\"id\":1,\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32005,\"message\":\"rate limit exceeded\"}}",
+      "want": {
+        "kind": "transport",
+        "why": "rate"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 429,
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32005,\"message\":\"Rate limit exceeded. To obtain higher limits, please request a personal token or a dedicated node: https://www.allnodes.com/publicnode\"},\"id\":1}",
+      "want": {
+        "kind": "transport",
+        "why": "rate"
+      }
+    },
+    {
+      "method": "eth_getBlockByHash",
+      "status": 429,
+      "body": "{\"jsonrpc\":\"2.0\",\"error\":{\"code\":-32016,\"message\":\"over rate limit\"},\"id\":1}\n",
+      "want": {
+        "kind": "transport",
+        "why": "rate"
+      }
+    },
+    {
+      "method": "eth_blockNumber",
+      "status": 200,
+      "body": "{\"timestamp\":\"2026-11-30T17:35:27.236411172Z\",\"status\":200,\"error\":\"cu limit exceeded; Request too fast per second. Please visit https://zan.top/ and register to unlock more.\",\"path\":\"/eth-mainnet\",\"trace_id\":\"1a22d869fff97ce9\"}",
+      "want": {
+        "kind": "transport",
+        "why": "rate"
+      }
+    },
+    {
+      "method": "eth_getBlockByNumber",
+      "status": 429,
+      "body": "Too Many Requests",
+      "want": {
+        "kind": "transport",
+        "why": "rate"
+      }
+    },
+    {
+      "method": "eth_getLogs",
+      "status": 200,
+      "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":4444,\"message\":\"pruned history unavailable\"}}",
+      "want": {
+        "kind": "history"
+      }
+    }
+  ]
+}
