@@ -497,7 +497,9 @@ id's position, the operation's TOID with its low 12 bits cleared, which must be 
 it (its ledger and application order); an event that does not decode, or whose transaction is not found, does not
 decode or sits at another position, is an item the search could not decode, held at that position. At most
 `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a search that reaches either, or whose events index answers below
-the latest closed ledger read first, is not read through, and gives the position the next call resumes at. A network
+the latest closed ledger read first, is not read through, and gives the position the next call resumes at: just past
+what the RPC's cursor shows it scanned, and no further. A later page the reader fails to answer ends the
+search there in the same way, at the position the pages before it reached. A network
 whose passphrase is not the reference's is `chain-mismatch`; an RPC whose oldest ledger is above the ledger the search
 starts from, `history-gap`; an answer out of the reader's form, `unparseable`; a rejected read by its reason. The
 search needs @stellar/stellar-sdk to write its filter and decode events: without it, it is `unparseable`.

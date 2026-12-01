@@ -56,6 +56,20 @@ const PAGE = 100;
 
 const isLedger = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 0xffffffff;
 
+/** Stellar RPC's `getEvents` cursor: an event id, its operation's TOID in 19 digits, `-`, and an index in 10. */
+const CURSOR = /^([0-9]{19})-([0-9]{10})$/;
+/**
+ * The ledger a `getEvents` cursor shows scanned through, where it is the cursor the RPC gives at the end of its scan:
+ * the TOID of the ledger's last possible operation (its low 32 bits all set) and the index 2^32 − 1. Undefined for any
+ * other cursor, such as the id of the last event a page holds.
+ */
+const scannedThrough = (c: string): number | undefined => {
+  const m = CURSOR.exec(c);
+  if (m === null || m[2] !== "4294967295") return undefined;
+  const toid = BigInt(m[1]!);
+  return (toid & 0xffffffffn) === 0xffffffffn ? Number(toid >> 32n) : undefined;
+};
+
 export interface StellarNode {
   passphrase(deadline: number): Promise<string>;
   latestLedger(deadline: number): Promise<{ sequence: number; closeTime?: number }>;
@@ -154,7 +168,9 @@ export function stellarNode(url: string): StellarNode {
           };
         },
         // Stellar RPC's `getEvents` takes a ledger range or a cursor, never both, and its `endLedger` is exclusive (lcp's
-        // `StellarReader.events`); a page shorter than the page asked for is the last of the range.
+        // `StellarReader.events`). The RPC scans at most 10,000 ledgers per call: a page shorter than the page asked for,
+        // even an empty one, ends the range only where its cursor names a ledger at or past the last one asked for or
+        // the last one the RPC holds.
         async events(f) {
           const filters = [{ type: "contract", topics: f.topics }];
           const params =
@@ -181,8 +197,16 @@ export function stellarNode(url: string): StellarNode {
               value: e["value"] as string,
             });
           }
-          const more = rows.length === PAGE && !past && typeof r["cursor"] === "string";
-          return { events, oldestLedger: r["oldestLedger"], latestLedger: r["latestLedger"], ...(more ? { cursor: r["cursor"] as string } : {}) };
+          // A page that met no event past the range ends it only by a cursor at the end of a scan that reached the last
+          // ledger asked for or the last the RPC holds; a page with no cursor in the documented form is out of form.
+          const cursor = r["cursor"];
+          let more = false;
+          if (!past) {
+            if (typeof cursor !== "string" || !CURSOR.test(cursor)) return malformed("getEvents");
+            const scanned = scannedThrough(cursor);
+            more = rows.length === PAGE || scanned === undefined || scanned < Math.min(f.toLedger, r["latestLedger"]);
+          }
+          return { events, oldestLedger: r["oldestLedger"], latestLedger: r["latestLedger"], ...(more ? { cursor: cursor as string } : {}) };
         },
       };
     },

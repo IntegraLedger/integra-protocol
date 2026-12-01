@@ -357,6 +357,11 @@ configuration, the answers or the storage.
   is asked again, not halved. Before, an endpoint that takes fewer than 2,000 blocks a query left an escrow message
   whose read needs the search `settlement_pending` on every repeat. The search still starts at its first block on
   each repeat.
+- `stellar`: the reader follows `getEvents`'s cursor until it names the end of a scan at or past the last ledger asked
+  for or the last one the RPC holds. Stellar RPC scans at most 10,000 ledgers per call, and a page that matched nothing
+  in them is short or empty and carries a cursor: such a page was taken as the end of the range, so a payment more than
+  10,000 ledgers past the search's start was never found, and the search said it had read through. A page with no
+  cursor in the RPC's form is out of form, never the end of the range.
 
 ### Documentation
 

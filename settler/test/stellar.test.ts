@@ -198,7 +198,9 @@ function rpc(method: string, params: Record<string, unknown>): unknown {
             value: scval(ev.data),
           };
         });
-      return { events, latestLedger: chain.latest, oldestLedger: 1, cursor: "" };
+      // The cursor names the last ledger scanned, as Stellar RPC's does (an event id whose index is 2^32 - 1).
+      const scanned = (BigInt(Math.min(end, chain.latest)) << 32n) | 0xffffffffn;
+      return { events, latestLedger: chain.latest, oldestLedger: 1, cursor: `${scanned.toString().padStart(19, "0")}-4294967295` };
     }
   }
   throw new Error(`no stub answer for ${method}`);

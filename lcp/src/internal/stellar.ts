@@ -963,7 +963,9 @@ function rejected(e: unknown): UnreadableReason {
  * it (its ledger and application order); an event that does not decode, or whose transaction is not found, does not
  * decode or sits at another position, is an item the search could not decode, held at that position. At most
  * `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a search that reaches either, or whose events index answers below
- * the latest closed ledger read first, is not read through, and gives the position the next call resumes at. A network
+ * the latest closed ledger read first, is not read through, and gives the position the next call resumes at: just past
+ * what the RPC's cursor shows it scanned, and no further. A later page the reader fails to answer ends the
+ * search there in the same way, at the position the pages before it reached. A network
  * whose passphrase is not the reference's is `chain-mismatch`; an RPC whose oldest ledger is above the ledger the search
  * starts from, `history-gap`; an answer out of the reader's form, `unparseable`; a rejected read by its reason. The
  * search needs @stellar/stellar-sdk to write its filter and decode events: without it, it is `unparseable`.
@@ -994,7 +996,16 @@ export async function stellarLocate(
     let behind: number | undefined;
     let last: string | undefined;
     pages: for (let page = 0; page < MAX_PAGES; page++) {
-      const r = await reader.events({ fromLedger: start, toLedger: latest, topics, ...(cursor === undefined ? {} : { cursor }) });
+      let r: Awaited<ReturnType<StellarReader["events"]>>;
+      try {
+        r = await reader.events({ fromLedger: start, toLedger: latest, topics, ...(cursor === undefined ? {} : { cursor }) });
+      } catch (e) {
+        // A later page the reader could not read: the pages before it stand, and the search resumes where they ended.
+        const kept = cursor === undefined ? undefined : cursorPosition(cursor, latest);
+        if (kept === undefined) throw e;
+        at = kept;
+        break;
+      }
       if (!isObject(r) || !Array.isArray(r.events) || !isLedgerSequence(r.oldestLedger) || !isLedgerSequence(r.latestLedger)) {
         throw new Malformed();
       }
@@ -1042,7 +1053,7 @@ export async function stellarLocate(
         break;
       }
       cursor = r.cursor;
-      if (page === MAX_PAGES - 1) at = last;
+      if (page === MAX_PAGES - 1) at = cursorPosition(r.cursor, latest) ?? last;
     }
     if (behind !== undefined && at === undefined) {
       const next = stellarPosition(behind + 1, 1);
@@ -1053,6 +1064,22 @@ export async function stellarLocate(
   } catch (e) {
     return { unreadable: rejected(e) };
   }
+}
+
+/**
+ * The position a search resumes at after the pages up to `cursor`: the position of the transaction of the operation
+ * the cursor's TOID names. A cursor that names the end of a ledger's scan (Stellar RPC's `getEvents` gives one after a
+ * page that matched nothing more in the ledgers it scanned) holds the largest application order, so the search resumes
+ * in that ledger past every transaction in it, never past a ledger it did not scan. A cursor past `latest`, the last
+ * ledger the search reads, gives the last position of `latest`. Undefined for a cursor not in the form of an event id.
+ */
+function cursorPosition(cursor: string, latest: number): string | undefined {
+  const id = EVENT_ID.exec(cursor);
+  if (id === null) return undefined;
+  const v = BigInt(id[1]!) & ~0xfffn;
+  const cap = BigInt(lastPositionOf(latest));
+  const p = (v > cap ? cap : v).toString();
+  return isRefusal(parseStellarPosition(p)) ? undefined : p;
 }
 
 /**

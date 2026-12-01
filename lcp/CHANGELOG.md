@@ -207,6 +207,10 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   transaction the search met in the logs whose receipt the endpoint then did not show (an endpoint whose calls are
   answered by nodes at different heads), and such a search is not read whole. Before, the transaction was passed over,
   the position was where the search's pages ended, and a caller resuming from it never met the transaction again.
+- `stellarLocate` (`@integraledger/lcp/stellar`), and so the `x402/exact/stellar/precondition` read, gives a search
+  that reaches `MAX_PAGES` the position just past what the reader's last cursor shows the RPC scanned, not the last event
+  met: a search whose pages matched nothing gave no position, and a repeated read started over from `fromLedger`. A
+  later page the reader fails to answer ends the search, not read through, at the position the pages before it reached.
 
 ## [0.6.3] - 2026-11-20
 
