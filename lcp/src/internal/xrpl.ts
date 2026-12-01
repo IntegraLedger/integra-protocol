@@ -51,7 +51,11 @@ export interface XrplLanded {
   readonly result: string;
   /** The signed transaction, hex (`tx_blob`); an inner `Batch` transaction's own serialization. */
   readonly blob: string;
-  /** `meta.delivered_amount` where the metadata gives one: drops, or an issued or MPT amount. */
+  /**
+   * What it delivered, where the answer shows it: `meta.delivered_amount`, which rippled writes in a JSON answer only;
+   * in a binary one, `DeliveredAmount`, or a successful Payment's `Amount` where it is not a partial payment. Drops, or
+   * an issued or MPT amount.
+   */
   readonly delivered?: XrplAmount;
   /** The ids of the `PayChannel` entries the metadata creates. */
   readonly createdChannels?: readonly string[];

@@ -53,7 +53,7 @@ A transaction as the server answers it: its signed blob and what its metadata sh
 | <a id="property-blob"></a> `blob` | `readonly` | `string` | The signed transaction, hex (`tx_blob`); an inner `Batch` transaction's own serialization. |
 | <a id="property-createdchannels"></a> `createdChannels?` | `readonly` | readonly `string`[] | The ids of the `PayChannel` entries the metadata creates. |
 | <a id="property-deletedchannels"></a> `deletedChannels?` | `readonly` | readonly `string`[] | The ids of the `PayChannel` entries the metadata deletes. |
-| <a id="property-delivered"></a> `delivered?` | `readonly` | [`XrplAmount`](#xrplamount) | `meta.delivered_amount` where the metadata gives one: drops, or an issued or MPT amount. |
+| <a id="property-delivered"></a> `delivered?` | `readonly` | [`XrplAmount`](#xrplamount) | What it delivered, where the answer shows it: `meta.delivered_amount`, which rippled writes in a JSON answer only; in a binary one, `DeliveredAmount`, or a successful Payment's `Amount` where it is not a partial payment. Drops, or an issued or MPT amount. |
 | <a id="property-hash"></a> `hash` | `readonly` | `string` | The transaction's hash, 64 hex digits, as the server names it. |
 | <a id="property-ledgerindex"></a> `ledgerIndex?` | `readonly` | `number` | The index of the ledger that holds it; absent where the server names none. |
 | <a id="property-parent"></a> `parent?` | `readonly` | `string` | For an inner `Batch` transaction, the hash of the `Batch` that holds it (`meta.ParentBatchID`). |

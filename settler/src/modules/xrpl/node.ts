@@ -30,6 +30,29 @@ const int = (v: unknown): number | undefined => (typeof v === "number" && Number
 const hexOf = (t: Record<string, unknown>, ...names: string[]): string | undefined =>
   names.map((n) => t[n]).find((v): v is string => typeof v === "string");
 
+/** A Payment's flag that lets it deliver less than its `Amount` (`tfPartialPayment`). */
+const PARTIAL_PAYMENT = 0x00020000;
+
+/**
+ * What a successful Payment delivered where its metadata names no amount: its `Amount`, unless it is a partial payment.
+ * A binary answer's metadata never holds `delivered_amount`, which rippled adds to a JSON answer only, and holds
+ * `DeliveredAmount` for a partial payment only; a Payment that is not partial delivers its `Amount` exactly or fails
+ * (xrpl.org, "Partial Payments", "The delivered_amount Field"). A partial payment with no `DeliveredAmount` names none.
+ */
+function deliveredOf(blob: string, result: string): unknown {
+  if (result !== "tesSUCCESS") return undefined;
+  let tx: Record<string, unknown>;
+  try {
+    tx = decode(blob);
+  } catch {
+    // A transaction the codec cannot decode names nothing delivered here; lcp reads its blob as it reads any other.
+    return undefined;
+  }
+  if (tx["TransactionType"] !== "Payment") return undefined;
+  const flags = typeof tx["Flags"] === "number" ? tx["Flags"] : 0;
+  return (flags & PARTIAL_PAYMENT) === 0 ? tx["Amount"] : undefined;
+}
+
 /** A landed transaction from its binary transaction and metadata, in any of the forms rippled answers. */
 function landedOf(t: Record<string, unknown>, method: string): XrplLanded {
   const blob = hexOf(t, "tx_blob", "tx");
@@ -47,7 +70,7 @@ function landedOf(t: Record<string, unknown>, method: string): XrplLanded {
       if (isObject(node) && node["LedgerEntryType"] === "PayChannel" && typeof node["LedgerIndex"] === "string") out.push(node["LedgerIndex"]);
     }
   }
-  const delivered = meta["delivered_amount"] ?? meta["DeliveredAmount"];
+  const delivered = meta["delivered_amount"] ?? meta["DeliveredAmount"] ?? deliveredOf(blob, result);
   const index = int(t["ledger_index"]);
   const parent = meta["ParentBatchID"];
   return {

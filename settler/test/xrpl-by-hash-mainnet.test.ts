@@ -7,6 +7,7 @@
 // the same transaction (`binary: false`), recorded beside it.
 import type { AtrHash } from "@integraledger/lcp";
 import { xrplChargeStatus, xrplStatus, type XrplReader } from "@integraledger/lcp/xrpl";
+import { decode, encode } from "xrpl";
 import { afterEach, describe, expect, it } from "vitest";
 import { xrplReader } from "../src/modules/xrpl/node.js";
 import { fixture, stub, type Stub } from "./support.js";
@@ -21,8 +22,9 @@ const F = fixture("xrpl-mainnet-by-hash.json.gz") as {
 };
 const INFO = F.calls.find((c) => c.request.method === "server_info")!.answer.result;
 const VALIDATED = (INFO["info"] as { validated_ledger: { seq: number } }).validated_ledger.seq;
-const INVOICE = F.payments[1]!;
+const [XRP, INVOICE] = F.payments as [(typeof F.payments)[number], (typeof F.payments)[number]];
 const INVOICE_ACCOUNT = INVOICE.account;
+const PARTIAL = "6002C4D4E166669C9C759DC0A85B0433BC111A6B54FCC2CD17905CF68B6E558C";
 const NEVER = "AB".repeat(32);
 
 /**
@@ -44,6 +46,8 @@ function recorded(method: string, params: Record<string, unknown>): Record<strin
   const key = JSON.stringify({ method, params });
   return F.calls.find((c) => JSON.stringify({ method: c.request.method, params: c.request.params[0] }) === key)?.answer.result;
 }
+/** The chain's own JSON answer for a transaction. */
+const json = (hash: string) => recorded("tx", { transaction: hash, binary: false })!;
 
 let node: Stub | undefined;
 const sent: { method: string; params: Record<string, unknown> }[] = [];
@@ -66,6 +70,11 @@ async function server(edit: (method: string, p: Record<string, unknown>, r: Reco
 }
 
 const tooWide = () => sent.filter((c) => c.method === "tx" && typeof c.params["min_ledger"] === "number" && (c.params["max_ledger"] as number) - (c.params["min_ledger"] as number) > 1000);
+const moved = (hash: string) => {
+  const j = json(hash);
+  const d = (j["meta"] as { delivered_amount: string | { currency: string; issuer: string; value: string } }).delivered_amount;
+  return typeof d === "string" ? { asset: "XRP", amount: d } : { asset: `${d.currency}:${d.issuer}`, amount: d.value };
+};
 
 describe("a payment presented by its hash, read more than 1,000 ledgers after its issue ledger", () => {
   it("the recording: rippled refuses `tx` over 1,001 ledgers and answers it over 1,000", () => {
@@ -75,11 +84,12 @@ describe("a payment presented by its hash, read more than 1,000 ledgers after it
     expect(VALIDATED - INVOICE.fromLedger).toBeGreaterThan(1000);
   });
 
-  it("settles a real MPP charge on the transaction that carries H, with no ranged `tx` rippled refuses", async () => {
+  it("settles a real MPP charge on the transaction that carries H, what it delivered named, with no ranged `tx` rippled refuses", async () => {
     const reader = await server();
     const ref = { network: "xrpl:0", transaction: INVOICE.hash, h: `0x${INVOICE.invoice!.toLowerCase()}` as AtrHash, payee: INVOICE.destination, fromLedger: INVOICE.fromLedger };
     const s = await xrplChargeStatus(ref as never, reader, { act: "payment", finality: "validated" });
     expect(s).toMatchObject({ state: "settled", transaction: INVOICE.hash, position: INVOICE.ledger, presented: "yes" });
+    expect((s as { moved?: unknown }).moved).toEqual([{ ...moved(INVOICE.hash), to: INVOICE.destination, transaction: INVOICE.hash }]);
     expect(tooWide()).toEqual([]);
   });
 
@@ -141,5 +151,60 @@ describe("a stale node at the by-hash ask: the transaction counts only on the po
     });
     const s = await xrplChargeStatus(ref(INVOICE.fromLedger) as never, reader, { act: "payment", finality: "validated" });
     expect(s.state).toBe("pending");
+  });
+});
+
+describe("what a payment delivered, from its binary metadata", () => {
+  it("the recording: a binary answer's metadata carries no `delivered_amount`, and a non-partial payment none of `DeliveredAmount`", () => {
+    const meta = decode(recorded("tx", { transaction: XRP.hash, binary: true })!["meta"] as string);
+    expect(meta["delivered_amount"]).toBeUndefined();
+    expect(meta["DeliveredAmount"]).toBeUndefined();
+  });
+
+  it.each([
+    ["an XRP payment", XRP.hash],
+    ["an issued-currency payment", INVOICE.hash],
+  ])("%s that is not partial delivered its Amount, as the chain's JSON answer states", async (_n, hash) => {
+    const reader = await server();
+    const l = await reader.tx(hash, null);
+    const d = (json(hash)["meta"] as { delivered_amount: unknown }).delivered_amount;
+    expect(l).toMatchObject({ validated: true, result: "tesSUCCESS", delivered: d });
+  });
+
+  it("a partial payment delivered its `DeliveredAmount`, not its Amount", async () => {
+    const reader = await server();
+    const l = await reader.tx(PARTIAL, null);
+    const j = json(PARTIAL);
+    expect((j["Flags"] as number) & 0x00020000).not.toBe(0);
+    expect(l).toMatchObject({ delivered: (j["meta"] as { delivered_amount: unknown }).delivered_amount });
+    expect((l as { delivered?: unknown }).delivered).not.toEqual(j["Amount"]);
+  });
+
+  it("a partial payment whose metadata names no `DeliveredAmount` names nothing delivered, never its Amount", async () => {
+    const binary = recorded("tx", { transaction: PARTIAL, binary: true })!;
+    const meta = decode(binary["meta"] as string) as Record<string, unknown>;
+    delete meta["DeliveredAmount"];
+    const reader = await server((m, p, r) => (m === "tx" && p["transaction"] === PARTIAL && p["binary"] === true ? { ...r, meta: encode(meta as never) } : r));
+    const l = await reader.tx(PARTIAL, null);
+    expect(l).toMatchObject({ result: "tesSUCCESS" });
+    expect((l as { delivered?: unknown }).delivered).toBeUndefined();
+  });
+
+  it("a failed payment names nothing delivered", async () => {
+    const binary = recorded("tx", { transaction: XRP.hash, binary: true })!;
+    const meta = decode(binary["meta"] as string) as Record<string, unknown>;
+    const reader = await server((m, p, r) => (m === "tx" && p["transaction"] === XRP.hash && p["binary"] === true ? { ...r, meta: encode({ ...meta, TransactionResult: "tecPATH_DRY" } as never) } : r));
+    const l = await reader.tx(XRP.hash, null);
+    expect(l).toMatchObject({ result: "tecPATH_DRY" });
+    expect((l as { delivered?: unknown }).delivered).toBeUndefined();
+  });
+
+  it("a successful transaction whose blob the codec cannot decode still reads, naming nothing delivered", async () => {
+    // A transaction type the installed codec does not know (here an unknown TransactionType code), with the payment's
+    // own successful metadata: the answer stands, as it did before the delivered amount was derived from the blob.
+    const reader = await server((m, p, r) => (m === "tx" && p["transaction"] === XRP.hash && p["binary"] === true ? { ...r, tx: "1200FF" } : r));
+    const l = await reader.tx(XRP.hash, null);
+    expect(l).toMatchObject({ result: "tesSUCCESS", blob: "1200FF" });
+    expect((l as { delivered?: unknown }).delivered).toBeUndefined();
   });
 });

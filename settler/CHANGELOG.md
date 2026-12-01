@@ -367,6 +367,11 @@ configuration, the answers or the storage.
 - `stellar`: the RPC's refusal of a start below its oldest ledger (`-32600`, "startLedger must be within the ledger
   range") is the read's `history-gap`, not `transport`, which a caller would retry on the same node for good.
 
+- `xrpl`: the reader names what a successful Payment that is not partial delivered, its `Amount`. It asks rippled for
+  binary answers, whose metadata never holds `delivered_amount` (rippled adds it to JSON answers only) and holds
+  `DeliveredAmount` for a partial payment only, so `moved` was missing on every such payment. A partial payment names
+  only its `DeliveredAmount`; a transaction the codec cannot decode names nothing delivered.
+
 ### Documentation
 
 - The README's module table lists the networks each stock class takes: `hedera:mainnet` and `hedera:testnet` (not
