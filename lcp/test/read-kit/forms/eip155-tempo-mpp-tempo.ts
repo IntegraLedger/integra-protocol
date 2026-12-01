@@ -291,12 +291,25 @@ const BOTH: Inapplicable[] = [
 const HOLDS = STATED("on the split-memo charge's pull, since the read holds what the payer signed, its transaction, and reads that value");
 
 /**
+ * The cases whose answer settles on an act of the payer's that is not the payment presented and that the read does not
+ * show consumed the act's value: each hit is tested against the act asked about (rule 10), and such an act is a second
+ * act of the payer under H, which decides nothing.
+ */
+const SECOND_ACT = (form: string): string =>
+  STATED(
+    `on the split-memo charge's ${form}, since each hit is tested against the act asked about (rule 10), so an act of ` +
+      "the payer's that is not the payment presented and that the read does not show consumed its value is a second act " +
+      "of the payer under H, which the answer does not settle on (read-status rule 15)",
+  );
+
+/**
  * Declared on pull alone: the read always holds the value, so `not-found` and, so, *a read with no means to read the
  * single-use value*; *search-incomplete is answered before not-found* runs, a search not read whole answering it.
  */
 const PULL_ONLY: Inapplicable[] = [
   ...answering("not-found", HOLDS),
   ...opening("a read with no means to read the single-use value", HOLDS),
+  ...opening("an act carrying H that names no account and consumed nothing", SECOND_ACT("pull")).map((d) => ({ ...d, acts: ["agreement" as const] })),
 ];
 
 /**
@@ -304,14 +317,17 @@ const PULL_ONLY: Inapplicable[] = [
  * and every transaction a block includes has consumed its own nonce whatever its calls' result, so a failed result the
  * read meets consumed the value.
  */
-const PUSH_ONLY: Inapplicable[] = opening(
-  "a read with no means to read the single-use value that meets a failed result of the payer's",
-  STATED(
-    "on the split-memo charge's push, since the read meets a failed result of the payer's only as the transaction the " +
-      "credential names, and every transaction a block includes consumed its nonce before its calls ran, whatever their " +
-      "result (rule 8), so a failed result the read meets consumed the value",
+const PUSH_ONLY: Inapplicable[] = [
+  ...opening(
+    "a read with no means to read the single-use value that meets a failed result of the payer's",
+    STATED(
+      "on the split-memo charge's push, since the read meets a failed result of the payer's only as the transaction the " +
+        "credential names, and every transaction a block includes consumed its nonce before its calls ran, whatever their " +
+        "result (rule 8), so a failed result the read meets consumed the value",
+    ),
   ),
-);
+  ...opening("an act whose signed message differs in a member from the payment presented", SECOND_ACT("push")).map((d) => ({ ...d, acts: ["payment" as const] })),
+];
 
 function splitForm(subject: "mpp/charge/tempo/split-memo" | "mpp/charge/tempo/split-memo/push", inapplicable: Inapplicable[]): DeclaredForm {
   const push = subject.endsWith("/push");

@@ -511,7 +511,7 @@ async function splitFacts(
     }
     undecoded.sort((a, b) => (a.at! < b.at! ? -1 : a.at! > b.at! ? 1 : 0));
     return {
-      seen,
+      seen: seen.filter((s) => !otherAct(s, own, query)),
       ...(read === undefined ? {} : { value: read.value }),
       search: whole || from === undefined ? { whole } : { whole: false, at: from },
       ...(undecoded.length === 0 ? {} : { undecoded }),
@@ -520,6 +520,29 @@ async function splitFacts(
   } catch (e) {
     return nothing(rejected(e));
   }
+}
+
+/**
+ * Whether a hit, tested against the act asked about (profile rule 10), is a second act of the payer under H
+ * (`read-status` rule 15): one that is not the act's own transaction (`own`: the one the credential names, or the one
+ * the caller gives), did not consume the act's value, is not the payment presented, and meets every test of the act
+ * asked about, so that no foreign reason holds for it: it succeeded, carries H, is the payer's, is of the act's kind, was
+ * not given by the caller, and, for the act `payment`, names the payee's account. The answer does not settle on it and
+ * does not name it. A hit for which a foreign reason holds is kept, so the answer names it.
+ */
+function otherAct(s: Seen<bigint, EvmMark>, own: readonly Hex[], query: TempoSplitQuery): boolean {
+  const given = s.given === true || (query.others ?? []).some((o) => "transaction" in o && sameBytes(o.transaction, s.transaction));
+  return (
+    !own.some((t) => sameBytes(t, s.transaction)) &&
+    !s.consumed &&
+    s.presented !== "yes" &&
+    s.result === "succeeded" &&
+    s.carries &&
+    s.party === "payer" &&
+    s.kind === "same" &&
+    !given &&
+    (query.act === "agreement" || s.account === "payee")
+  );
 }
 
 /** The recipient of a `transfer` or `transferWithMemo` call, or undefined for any other input. */

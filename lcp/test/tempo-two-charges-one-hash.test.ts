@@ -1,0 +1,161 @@
+// The Tempo split-memo charge's `status` (profile `mpp/charge/tempo/split-memo`, rule 10) where the payer paid two
+// charges under one H: each stock `mppx` 0.17.6 transaction signs its own expiring nonce, so both can land. Each hit of
+// the search is tested against the act asked about, the presented transaction on pull and the named one on push, so the
+// read of the second charge answers by the second charge, never by the first. On a constructed ledger
+// (test/eip155-tempo-mpp-ledger.ts); the transactions are signed through the vectors' oracle
+// (test/eip155-tempo-mpp-split-oracle.ts) with Anvil's published development keys, #0 the payer and #2 the payee,
+// under a challenge lcp's `advertise` placed; their receipts carry the `Transfer` and `TransferWithMemo` logs a TIP-20
+// `transferWithMemo` call emits, written here.
+import { describe, expect, it } from "vitest";
+import type { Hex } from "../src/evm-abi.js";
+import type { EvmLog } from "../src/evm.js";
+import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitQuery, type TempoSplitRef } from "../src/mpp-tempo.js";
+import { TRANSFER_WITH_MEMO_TOPIC } from "../src/tempo.js";
+import { TRANSFER_TOPIC } from "../src/internal/evm.js";
+import { privateKeyToAccount } from "viem/accounts";
+import { txHashOf, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import { tempoLedgerReader as ledgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
+import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
+
+const PAYEE_KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as const;
+const PAYER = privateKeyToAccount(DEV_KEY).address;
+const PAYEE = privateKeyToAccount(PAYEE_KEY).address;
+/** pathUSD, Tempo's TIP-20 at its fixed address. */
+const CURRENCY = "0x20c0000000000000000000000000000000000000" as const;
+const LINK = "https://seller.example/atr";
+
+const b64 = (o: unknown): string => Buffer.from(JSON.stringify(o)).toString("base64url");
+const word = (a: string): Hex => `0x${a.slice(2).toLowerCase().padStart(64, "0")}`;
+const uint = (n: bigint): Hex => `0x${n.toString(16).padStart(64, "0")}`;
+
+/** A Tempo charge challenge to the payee, as lcp's `advertise` places it for the form `mode` names. */
+function placed(mode: "pull" | "push"): WireChallenge {
+  const offer = {
+    realm: "api.seller.example",
+    method: "tempo",
+    intent: "charge",
+    expires: "2026-09-21T14:18:20Z",
+    request: b64({ amount: "10000", currency: CURRENCY, recipient: PAYEE, methodDetails: { chainId: 42431, feePayer: false, supportedModes: [mode] } }),
+  } as WireChallenge;
+  const codec = mode === "pull" ? tempoSplitMemo : tempoSplitMemoPush;
+  const out = codec.advertise([offer] as never, H as never, LINK, offer as never, 0);
+  if (!Array.isArray(out)) throw new Error(`advertise refused: ${JSON.stringify(out)}`);
+  return out[0] as unknown as WireChallenge;
+}
+
+/** The pull form: the stock client's signed transaction at `now` under the placed challenge, and its credential. */
+async function pulled(now: number): Promise<{ raw: Hex; credential: unknown }> {
+  const paid = await mppxPays(placed("pull"), "pull", now, DEV_KEY);
+  return { raw: paid.credential.payload["signature"] as Hex, credential: paid.credential };
+}
+
+function transferLogs(from: string, to: string, amount: bigint, memo?: Hex): EvmLog[] {
+  const logs: EvmLog[] = [{ address: CURRENCY, topics: [TRANSFER_TOPIC, word(from), word(to)], data: uint(amount) }];
+  if (memo !== undefined) logs.push({ address: CURRENCY, topics: [TRANSFER_WITH_MEMO_TOPIC, word(from), word(to), memo], data: uint(amount) });
+  return logs;
+}
+
+/** The logs the stock client's transaction emits on success: the primary with its attribution memo, then H's split. */
+function paidLogs(raw: Hex): EvmLog[] {
+  const primary = viemRead(raw).calls[0]!.data;
+  const attribution = `0x${primary.slice(2 + 8 + 64 + 64)}` as Hex;
+  return [...transferLogs(PAYER, PAYEE, 9999n, attribution), ...transferLogs(PAYER, PAYEE, 1n, H)];
+}
+
+function tx(name: string, block: bigint, raw: Hex): LedgerTx {
+  return { hash: txHashOf(name), block, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: paidLogs(raw), raw };
+}
+
+function ledger(txs: readonly LedgerTx[], heads = { latest: 30n, safe: 30n, finalized: 30n }): LedgerSpec {
+  return { network: "eip155:42431", heads, txs };
+}
+
+const query = (extra: Partial<TempoSplitQuery> = {}): TempoSplitQuery => ({ act: "payment", finality: "finalized", ...extra });
+
+async function pullRef(credential: unknown): Promise<TempoSplitRef> {
+  const ref = await tempoSplitMemo.reference(credential as never, placed("pull") as never);
+  if ("refused" in ref) throw new Error(`reference refused: ${ref.code}`);
+  return ref;
+}
+
+/** The first charge, landed at block 10, and the second, the one asked about, signed 30 seconds later. */
+async function twoCharges() {
+  const first = await pulled(NOW);
+  const second = await pulled(NOW + 30);
+  return { first, second, firstRef: await pullRef(first.credential), ref: await pullRef(second.credential) };
+}
+
+describe("mpp/charge/tempo/split-memo: two charges of the payer under one H, read by the second (pull)", () => {
+  it("settles on the second's own transaction, presented, where the first landed before it; the first is named in no answer", async () => {
+    const { first, second, ref } = await twoCharges();
+    const both = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)]);
+    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query())).toMatchObject({
+      state: "settled",
+      transaction: txHashOf("second"),
+      position: 12n,
+      presented: "yes",
+      foreign: [],
+    });
+  });
+
+  it("settles on the second where the caller gives its transaction, and where it reads from a position below both", async () => {
+    const { first, second, ref } = await twoCharges();
+    const both = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)]);
+    const named = { ...ref, transaction: txHashOf("second") };
+    expect(await tempoSplitMemo.status(named, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query({ after: 5n }))).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
+  });
+
+  it("is pending instrument-live, never settled on the first, where the second was signed and never sent; settled on it once it lands", async () => {
+    const { first, second, ref } = await twoCharges();
+    const unsent = ledger([tx("first", 10n, first.raw)]);
+    expect(await tempoSplitMemo.status(ref, ledgerReader(unsent), query())).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    const late = ledger([tx("first", 10n, first.raw), tx("second", 25n, second.raw)]);
+    expect(await tempoSplitMemo.status(ref, ledgerReader(late), query())).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
+  });
+
+  // A node one block behind at the call that matters: the second is mined at the latest head and its finalized block is
+  // one below it, so the read waits on the second, and the first, finalized, never answers in its place.
+  it("is pending below-mark on the second where the node's finalized block is one behind it", async () => {
+    const { first, second, ref } = await twoCharges();
+    const behind = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)], { latest: 12n, safe: 11n, finalized: 11n });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(behind), query())).toMatchObject({ state: "pending", reason: "below-mark", transaction: txHashOf("second") });
+  });
+
+  it("settles on the first for the first's own reference, and names the first as given where the caller gives it", async () => {
+    const { first, second, firstRef, ref } = await twoCharges();
+    const both = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)]);
+    expect(await tempoSplitMemo.status(firstRef, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("first"), presented: "yes", foreign: [] });
+    const given = await tempoSplitMemo.status(ref, ledgerReader(both), query({ others: [{ ref: firstRef }] }));
+    expect(given).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
+    expect(given.foreign.map((f) => [f.transaction, f.reason])).toEqual([[txHashOf("first"), "given"]]);
+    // Given by its transaction alone, the first is named as given all the same, and the second never sent is pending.
+    const unsent = ledger([tx("first", 10n, first.raw)]);
+    const byTransaction = await tempoSplitMemo.status(ref, ledgerReader(unsent), query({ others: [{ transaction: txHashOf("first") }] }));
+    expect(byTransaction).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(byTransaction.foreign.map((f) => [f.transaction, f.reason])).toEqual([[txHashOf("first"), "given"]]);
+  });
+});
+
+describe("mpp/charge/tempo/split-memo push: two pushes of the payer under one H, read by the second", () => {
+  it("settles on the transaction the credential names, never on the earlier push", async () => {
+    const challenge = placed("push");
+    const earlier = await mppxPays(challenge, "push", NOW);
+    const later = await mppxPays(challenge, "push", NOW + 30);
+    const named = later.credential.payload["hash"] as Hex;
+    const both = ledger([
+      { ...tx("earlier", 10n, earlier.sent!), hash: earlier.credential.payload["hash"] as Hex },
+      { ...tx("later", 12n, later.sent!), hash: named },
+    ]);
+    const landed = await tempoSplitMemoPush.fetchPresented(later.credential as never, ledgerReader(both));
+    expect(landed).not.toHaveProperty("refused");
+    const ref = await tempoSplitMemoPush.reference(landed as never, challenge as never);
+    if ("refused" in ref) throw new Error(`reference refused: ${ref.code}`);
+    expect(await tempoSplitMemoPush.status(ref as TempoSplitRef, ledgerReader(both), query())).toMatchObject({
+      state: "settled",
+      transaction: named,
+      presented: "yes",
+      foreign: [],
+    });
+  });
+});

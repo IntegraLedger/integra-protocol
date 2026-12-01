@@ -77,6 +77,15 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   `instrument-live`. A `byAuthorization` that is not a boolean makes the reference `unparseable`. A caller that does not
   read by the authorization is answered, as before, on the first act under H. Profile `x402-exact-eip155-eip3009`,
   rule 13, states it.
+- `mpp/charge/tempo/split-memo`, `status`, pull and push: each hit of the search is tested against the act asked about,
+  as profile rule 10 states. A hit that is not the act's own transaction (the one the credential names on push, or the
+  one the caller gives), did not consume the act's value, is not the payment presented and meets every test of the act
+  asked about is a second act of the payer under H: the answer does not settle on it or name it. Two charges of one
+  payer under one H read `settled` naming the second's transaction, `presented: "yes"`, for the second's reference; the
+  second signed and not yet landed reads `pending`, `instrument-live`. Before, the read settled on the first charge,
+  `presented: "no"`. Profile `mpp-charge-tempo-split-memo` states it in rule 10, and in rule 14 names the two read kit
+  cases whose answer settles on such an act: on pull, *an act carrying H that names no account and consumed nothing*
+  on the act `agreement`; on push, *an act whose signed message differs in a member from the payment presented*.
 - `mpp/session/tempo` builds what the stock mppx 0.17.6 and 0.21.1 client and server take. Where draft-tempo-session-00
   differs, lcp follows the stock library: the draft's opening voucher is "the initial zero-amount voucher", its close
   payload carries one signature, and it defines no `source`. The profile `mpp/session/evm-tempo` rule 2 states these
