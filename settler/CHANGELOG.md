@@ -25,6 +25,9 @@ configuration, the answers or the storage.
   row as a final row is answered; a claim another settle took, pending naming what its row names or
   `unexpected_settle_error`; a final read by its answer), never a refusal of a payment another settle executed. A
   refusal at the check before the claim reads the row again too, and a claim made since is answered as a held one.
+- A store call that fails inside the class's settle of a submission (the module's state, the fee meter's count, the
+  naming write), which the class turns into a refusal carrying the database's text, is answered
+  `unexpected_settle_error` where nothing was named, never that refusal: nothing was sent, and a repeat asks again.
 - `evm`, `erc7710`: a success the class answers on one receipt at the head is given at once, and the row stays open,
   naming its transaction, until lcp's read shows the payment final on the finalized chain (a read made at once, for at
   most a second, or a repeat's). Until then a repeat reads the chain and answers what it shows: `settlement_pending`

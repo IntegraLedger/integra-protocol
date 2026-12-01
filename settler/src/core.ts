@@ -30,8 +30,10 @@ import {
   type ChainRead,
   type Core,
   type Instrumented,
+  type FeeMeter,
   type LiveAnswer,
   type Module,
+  type ModuleState,
   type ModuleName,
   type OfferedHandoff,
   type Registration,
@@ -182,6 +184,45 @@ const OWN_FAILURE = (unexpectedSettle(() => {}, { event: "", network: "" }) as {
 /** A read the core could not make: nothing is known of the instrument. */
 const UNREAD: ChainRead = { outcome: "live", answer: { state: "unreadable", reason: "transport", foreign: [] } };
 
+/**
+ * The store calls made inside the class's settle of a submission (the module's state, the fee meter, the naming write):
+ * the first that failed, where one did. The class turns such a failure into a refusal carrying the database's text, made
+ * before anything was sent, which is no answer about the payment.
+ */
+const storeFaults = new AsyncLocalStorage<{ cause?: unknown }>();
+
+/** `p`, a store call, its failure kept for the submission it is made in. */
+function faulting<T>(p: Promise<T>): Promise<T> {
+  return p.catch((e: unknown) => {
+    const f = storeFaults.getStore();
+    if (f !== undefined && f.cause === undefined) f.cause = e;
+    throw e;
+  });
+}
+
+/** A module's state whose failures inside a submission are kept for it (`storeFaults`). */
+function watchedState(state: ModuleState): ModuleState {
+  return {
+    get: (key) => faulting(state.get(key)),
+    set: (key, value) => faulting(state.set(key, value)),
+    swap: (key, expected, value) => faulting(state.swap(key, expected, value)),
+    delete: (key) => faulting(state.delete(key)),
+    pendingSettlements() {
+      const p = state.pendingSettlements();
+      return {
+        get: (key) => faulting(p.get(key)),
+        set: (key, txHash) => faulting(p.set(key, txHash)),
+        delete: (key) => faulting(p.delete(key)),
+      };
+    },
+  };
+}
+
+/** A fee meter whose `sending`, a store call, fails into `storeFaults` inside a submission. */
+function watchedMeter(meter: FeeMeter): FeeMeter {
+  return { ...meter, sending: (s) => faulting(meter.sending(s)), included: (i) => meter.included(i), sent: (t, shown) => meter.sent(t, shown) };
+}
+
 /** One settle of one instrument, as the core carries it through its steps. */
 interface Attempt {
   readonly network: Network;
@@ -249,10 +290,10 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       const core: Core = {
         log,
         settleWaitMs,
-        state: moduleState(pool, listed.name),
+        state: watchedState(moduleState(pool, listed.name)),
         meter: (network) => {
           meters.add(network);
-          return fees.meter(network, () => Date.now(), log);
+          return watchedMeter(fees.meter(network, () => Date.now(), log));
         },
         naming,
       };
@@ -604,7 +645,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       const fenced = async (transaction: string, call: string): Promise<void> => {
         let kept: boolean;
         try {
-          kept = await inTime(record.naming(a.network, a.key, fence, transaction), a.deadline);
+          kept = await faulting(inTime(record.naming(a.network, a.key, fence, transaction), a.deadline));
         } catch (e) {
           log({ ...about(a, { transaction }), event: "store-call-failed", call }, e);
           throw e;
@@ -655,9 +696,11 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         announced.push(transaction);
       };
       const throughBeforeSend = a.instrumented.landsOnce === true || a.instrumented.resendable === true;
+      // A store call that failed inside the class's settle, before anything was sent or named.
+      const faults: { cause?: unknown } = {};
       try {
         const call = () => settling.settle(a.payment.payload, a.payment.requirements);
-        s = await inSubmission.run(keep, () => (throughBeforeSend ? namingSends({ name, named: sent }, call) : call()));
+        s = await storeFaults.run(faults, () => inSubmission.run(keep, () => (throughBeforeSend ? namingSends({ name, named: sent }, call) : call())));
       } catch (e) {
         thrown = { cause: e };
       }
@@ -727,6 +770,11 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         // and settled the payment while this one waited.
         const now = await lastLook(a, fence, all, s.payer ?? payer, claimed, since, repeat?.atHead);
         if (now !== undefined) return now;
+      }
+      if (s !== undefined && refusing && faults.cause !== undefined) {
+        // The class's refusal of a store call that failed in its settle (the database's own text), with nothing named:
+        // not an answer about the payment, and nothing reads final. The settler's own failure, which a repeat asks again.
+        return unexpectedSettle(log, { ...about(a), event: "store-call-failed", call: "submission", refused: s.errorReason }, faults.cause);
       }
       if (s !== undefined) {
         // A claim given to the class before, unnamed, whose row names nothing: the class's refusal may be of that

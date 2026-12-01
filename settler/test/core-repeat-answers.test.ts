@@ -24,6 +24,11 @@ import type { Stub } from "./support.js";
  * reaches the store and the call fails, as a store call that errs does.
  */
 const naming = vi.hoisted(() => ({ before: undefined as (() => Promise<void>) | undefined }));
+/**
+ * The module's state call whose key `key` matches next fails once, as a store call that errs: the database's own text,
+ * never reaching the store.
+ */
+const stateFault = vi.hoisted(() => ({ key: undefined as RegExp | undefined, hits: 0 }));
 vi.mock("../src/record.js", async (original) => {
   const m = await original<typeof import("../src/record.js")>();
   return {
@@ -38,6 +43,21 @@ vi.mock("../src/record.js", async (original) => {
           if (before !== undefined) await before();
           return r.naming(...n);
         },
+      };
+    },
+    moduleState: (...a: Parameters<typeof m.moduleState>) => {
+      const st = m.moduleState(...a);
+      const fault = async (key: string) => {
+        if (stateFault.key === undefined || !stateFault.key.test(key)) return;
+        stateFault.key = undefined;
+        stateFault.hits += 1;
+        throw new Error("Connection terminated unexpectedly");
+      };
+      return {
+        ...st,
+        get: async (key: string) => (await fault(key), st.get(key)),
+        set: async (key: string, value: unknown) => (await fault(key), st.set(key, value)),
+        swap: async (key: string, expected: unknown, value: unknown) => (await fault(key), st.swap(key, expected, value)),
       };
     },
   };
@@ -514,6 +534,29 @@ describe("x402/auth-capture/eip155: the escrow's capture, void and refund after 
       expect(again, JSON.stringify(again)).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: h.hold });
       chain.finalized = undefined;
       expect(await h.s.settle(h.m.payload, h.m.requirements)).toMatchObject({ success: true, transaction: h.hold });
+    }, 60_000);
+  }
+
+  /** Whether an answer reads final: neither a success, pending nor the settler's own failure, which a repeat asks again. */
+  const readsFinal = (a: { success: boolean; errorReason?: string }) => a.success !== true && a.errorReason !== "settlement_pending" && a.errorReason !== "unexpected_settle_error";
+
+  for (const [where, arm] of [
+    ["the core's naming write", () => (naming.before = async () => Promise.reject(new Error("Connection terminated unexpectedly")))],
+    ["the module's read of the message's signed bytes", () => (stateFault.key = /^signed-for:/)],
+  ] as const) {
+    it(`answers a capture whose store call fails at ${where}, before anything is sent, the settler's own failure, never a refusal carrying the database's text; a repeat sends it once`, async () => {
+      const h = await held("capture");
+      stateFault.hits = 0;
+      arm();
+      const first = await h.send();
+      expect(naming.before === undefined && stateFault.key === undefined, "the fault was not reached").toBe(true);
+      // Nothing was sent.
+      expect(calls()).toEqual(h.before);
+      expect(first, JSON.stringify(first)).toMatchObject({ success: false, errorReason: "unexpected_settle_error" });
+      expect(readsFinal(first)).toBe(false);
+      const m = h.settled.at(-1)!;
+      expect(await h.s.settle(m.payload, m.requirements)).toMatchObject({ success: true });
+      expect(calls()).toEqual([...h.before, "capture"]);
     }, 60_000);
   }
 });
