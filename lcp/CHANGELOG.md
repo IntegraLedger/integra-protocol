@@ -211,6 +211,11 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   that reaches `MAX_PAGES` the position just past what the reader's last cursor shows the RPC scanned, not the last event
   met: a search whose pages matched nothing gave no position, and a repeated read started over from `fromLedger`. A
   later page the reader fails to answer ends the search, not read through, at the position the pages before it reached.
+- The XRPL read of a payment presented by its hash (`xrplStatus`, `xrplChargeStatus`) asks `tx` by the hash alone where
+  the range from the issue ledger to the validated ledger is wider than 1,000 ledgers, which rippled refuses
+  (`excessiveLgrRange`): every read made more than about an hour after the issue ledger was `unreadable`. The
+  transaction counts only where its answer shows it validated in a ledger from the issue ledger to the validated ledger
+  the read holds; not found by the hash alone is never a search read whole.
 
 ## [0.6.3] - 2026-11-20
 

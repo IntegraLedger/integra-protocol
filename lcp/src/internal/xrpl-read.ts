@@ -410,6 +410,25 @@ function precheck(query: unknown, refOk: boolean, reader: unknown, network: Xrpl
   return undefined;
 }
 
+/** The widest ledger range rippled searches by `tx`, `max_ledger` less `min_ledger` (rippled 3.4.1, `Tx.cpp`). */
+const TX_MAX_RANGE = 1000;
+
+/**
+ * The answer of a `tx` asked by the hash alone, as the ranged ask from `from` to `validated` would answer it: not found
+ * where it holds no transaction validated in a ledger of that range, and never searched whole, since a lookup with no
+ * range searched no range. A transaction answered unvalidated is kept: it is read at `current`, no mark.
+ */
+function withinIssue(
+  lookup: XrplLanded | { notFound: true; searchedAll: boolean },
+  from: number,
+  validated: number,
+): XrplLanded | { notFound: true; searchedAll: boolean } {
+  if ("notFound" in lookup) return { notFound: true, searchedAll: false };
+  if (lookup.validated !== true) return lookup;
+  const at = lookup.ledgerIndex;
+  return isIndex(at) && at >= from && at <= validated ? lookup : { notFound: true, searchedAll: false };
+}
+
 const FULL = xrplLedger("full");
 const NONE = xrplLedger("none");
 
@@ -417,7 +436,8 @@ const NONE = xrplLedger("none");
  * The read of a payment or an opening at coverage `full` whose H rides in `form`, as the profile `read-status`
  * answers it. It reads `server_info`; the presented transaction by its hash, a way to look, which, where the payment
  * was presented by its hash alone, names the instrument once found and is otherwise the read, a lookup from the issue
- * ledger to the validated ledger; the instrument at the validated ledger and the current one (`account_info`, or the
+ * ledger to the validated ledger (by the hash alone where that range is wider than rippled searches, the transaction
+ * then held only where its answer shows it validated in a ledger of the range, and the lookup never searched whole); the instrument at the validated ledger and the current one (`account_info`, or the
  * ticket's `ledger_entry`); and the payer's `account_tx` from the issue ledger, or the search position the query
  * gives, to the latest validated ledger (`XrplServer.validated`). Every transaction it meets that carries H in any of the
  * family's forms, took the instrument, or is the presented one, is classified for `decide`: its signer against the payee (an
@@ -445,10 +465,12 @@ export function xrplPaymentStatus(form: XrplForm) {
       let history = holds(completeRanges(server.completeLedgers), ref.fromLedger, server.validated);
       const presentedHash = ref.transaction.toUpperCase();
       const byHash = ref.signed === undefined;
-      const lookup = await call(() =>
-        reader.tx(presentedHash, byHash ? { min: ref.fromLedger, max: server.validated } : null),
-      );
+      // rippled refuses `tx` over a range of more than `TX_MAX_RANGE` ledgers (`excessiveLgrRange`): a wider lookup asks
+      // by the hash alone, and holds its answer only on the facts it carries.
+      const ranged = byHash && server.validated - ref.fromLedger <= TX_MAX_RANGE;
+      let lookup = await call(() => reader.tx(presentedHash, ranged ? { min: ref.fromLedger, max: server.validated } : null));
       if (!isObject(lookup)) unparseable();
+      if (byHash && !ranged) lookup = withinIssue(lookup, ref.fromLedger, server.validated);
       let signed = ref.signed;
       if (!("notFound" in lookup) && signed === undefined) {
         const d = await decodeBlob((lookup as XrplLanded).blob);
