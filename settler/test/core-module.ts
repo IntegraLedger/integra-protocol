@@ -23,6 +23,11 @@ export interface TestModuleConfig {
   readonly extra?: Record<string, unknown>;
   /** False where the module shows no fee it paid (`FeeNeeds.charged` left out). */
   readonly charged?: false;
+  /**
+   * Where set, the payment is keyed as a form with no single-use value is: by a digest of what it signed, nonce
+   * `unshown`, and its read shows nothing of it (`not-found`).
+   */
+  readonly digest?: "unshown";
   /** Where set, the payment is a later message the record does not hold (`Instrumented.unrecorded`). */
   readonly unrecorded?: true;
 }
@@ -97,6 +102,14 @@ function moduleOf(c: TestModuleConfig, pairing: PairingId, form: string | undefi
         const a = authorizationOf(p.payload);
         if (a === undefined) return { refused: "invalid_payload" };
         const n = nonceOf(p.payload, p.requirements);
+        if (c.digest !== undefined) {
+          return {
+            pairing,
+            instrument: { by: "digest", network: c.network, digest: `${n.signer}|${n.token}|${n.value}` },
+            nonce: "unshown",
+            keep: { until: "settler" },
+          };
+        }
         return {
           pairing,
           instrument: { by: "single-use", network: c.network, signer: n.signer, value: n.value, scope: n.token },
@@ -106,6 +119,7 @@ function moduleOf(c: TestModuleConfig, pairing: PairingId, form: string | undefi
         };
       },
       async read(p, at) {
+        if (c.digest !== undefined) return outcomeOf({ state: "pending", reason: "not-found", foreign: [] });
         const from = at.from === undefined ? null : String((at.from as { block: bigint }).block);
         const validBefore = authorizationOf(p.payload)!.validBefore;
         const answer = await ask(`${c.node}/read`, { ...nonceOf(p.payload, p.requirements), validBefore, from, transaction: at.transaction ?? null });

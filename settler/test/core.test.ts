@@ -99,8 +99,8 @@ const LEDGER_NOW = Number((V2.payload["authorization"] as Authorization).validBe
 class Ledger {
   readonly consumed = new Map<string, string>();
   readonly sends: unknown[] = [];
-  /** What `/send` answers instead, given the send's number from 1: nothing is consumed. */
-  sending?: (n: number) => { transaction: string; included: boolean };
+  /** What `/send` answers instead, given the send's number from 1: nothing is consumed. Undefined sends as usual. */
+  sending?: (n: number) => { transaction: string; included: boolean; reason?: string } | undefined;
   /** How long `/send` takes. */
   sendMs = 0;
   /** How long `/check`, the class's check, takes. */
@@ -122,8 +122,9 @@ class Ledger {
       this.sends.push(body);
       if (this.sendMs > 0) await new Promise((resolve) => setTimeout(resolve, this.sendMs));
       await this.sent?.();
-      if (this.sending !== undefined) return this.sending(this.sends.length);
-      const transaction = sentFor(b);
+      const instead = this.sending?.(this.sends.length);
+      if (instead !== undefined) return instead;
+      const transaction = (body as { transaction?: string }).transaction ?? sentFor(b);
       this.consumed.set(Ledger.key(b), transaction);
       return { transaction, included: true };
     }
@@ -360,6 +361,23 @@ describe("the record", () => {
     expect(ledger.sends).toHaveLength(2);
   });
 
+  describe("a claim keyed by its digest whose module does not name its transactions before sending them", () => {
+    // What the core decides here rests on the instrument the module declares (a digest, no `landsOnce`) and on the row,
+    // not on any chain answer: such a module's read asks no node and answers `not-found` for every claim, as the Solana
+    // module's read of a collection settle it cannot read does, and `presented` is never reached. A claim whose module
+    // names its transactions, and whose read is a chain's, is tested on x402's class in solana-upto-claims.test.ts.
+    const refusal = "invalid_upto_svm_channel_state";
+    const refused = { success: false, errorReason: refusal, transaction: "", network: NETWORK };
+
+    it("sends nothing again where the module does not name its transactions before sending them", async () => {
+      await start({ digest: "unshown" });
+      ledger.sending = (n) => (n === 1 ? { transaction: "", included: false, reason: refusal } : undefined);
+      expect(await settle(body())).toEqual(refused);
+      expect(await settle(body())).toEqual({ success: false, errorReason: "unexpected_settle_error", transaction: "", network: NETWORK });
+      expect(ledger.sends).toHaveLength(1);
+    });
+  });
+
   it("sends a held claim again only as the body that claimed it: a copy re-signed under its nonce is sent nothing", async () => {
     sender = await stub((path, b) => ledger.answer(path, b), () => false);
     await sender.close();
@@ -441,7 +459,10 @@ describe("the fee budget", () => {
     const fresh = payment({ nonce: nonce("H2") });
     expect(await s(body(fresh))).toEqual(spent);
     expect(ledger.sends).toHaveLength(1);
-    expect((await db.pool.query("SELECT final FROM instrument ORDER BY claimed")).rows).toEqual([{ final: true }, { final: false }]);
+    expect((await db.pool.query("SELECT final, submitted FROM instrument ORDER BY claimed")).rows).toEqual([
+      { final: true, submitted: true },
+      { final: false, submitted: false },
+    ]);
     // /verify refuses a payment the settler would submit.
     expect(await verify(body(payment({ nonce: nonce("H3") })), CREDENTIAL)).toEqual({ isValid: false, invalidReason: "fee_budget_spent" });
     // A repeat of the final answer is answered from the record.

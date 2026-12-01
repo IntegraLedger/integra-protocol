@@ -50,7 +50,7 @@ x402 codec reads, and 1,024 bytes for the envelope.
 | `invalid_payload` | yes | yes | The payload does not match the profile or the requirements. |
 | `unsupported_permission` | yes | yes | Tron: the owner's permission does not accept the transaction's signatures. |
 | `invalid_transaction` | yes | yes | The node refuses the transaction in simulation or validation, in a module of the settler's own. |
-| `invalid_transaction_state` | yes | yes | `/verify`: the record or the chain already holds the payment. `/settle`: a repeat of a final row, or a payment the chain shows failed, consumed by another act, lapsed or landed by another route; each names the transaction where one is known. |
+| `invalid_transaction_state` | yes | yes | `/verify`: the record or the chain already holds the payment. `/settle`: a repeat of a final row, or a payment the chain shows failed, consumed by another act, lapsed or landed by another route; each names the transaction where one is known. The one exception: where a settle holding the claim gave the body that claimed the row to the class's settle and this call presents that body, a transaction the settler sent shown landed and not read as another body, or the presented body shown landed (`presented` `yes`), is a success, whatever route it landed by (see *A claim whose hold has ended*). |
 | `fee_budget_spent` | yes | yes | The network's fee budget is spent, and the module's key would pay the fee. |
 | `settlement_pending` | no | yes | Submitted, or possibly submitted, and not yet final or not yet stored when the wait ended; `transaction` names it. |
 | `unexpected_verify_error` | yes | no | A node or the store could not be read. |
@@ -104,6 +104,7 @@ which forms it can offer with this settler, and `extra.acceptsZero` before choos
 8. lcp's read of the chain: a payment the chain shows final (landed, or consumed by another act) is refused
    `invalid_transaction_state`. A read that fails goes to the operator log and leaves the class's answer.
 
+Step 8 is not made for a later message the record does not hold, which the class's verify answers.
 The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, invalidMessage?, payer?}`.
 
 ### `/settle`
@@ -140,7 +141,10 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
    Solana `upto` class adds `amount`). Anything else is classified by lcp's read: a payment the
    chain shows final is stored final and answered (success only where the read shows a transaction this settler sent,
    or the payment it presented, settled); one still live is answered `settlement_pending` naming the transaction sent,
-   or the class's own failure where it named no transaction or its failure consumed nothing.
+   or the class's own failure where it named no transaction or its failure consumed nothing. Where the module named a
+   transaction before sending it (`beforeSend`: Solana's `upto` claim, an escrow's capture, void or refund) and the
+   class's answer names none, the answer is `settlement_pending` naming that transaction, unless the read shows it
+   unable to land.
 
 A success is answered once, only by the settle whose write stored it: of two settles of one payment, only one answers
 success, and the other answers `invalid_transaction_state` naming the transaction, or `settlement_pending` where its
@@ -157,14 +161,16 @@ that a copy signed again would change. An agreement and a payment of one payer u
 
 A row is **final** once its answer can never change: a success; a failed result that consumed the single-use value; a
 value another act consumed; a validity that passed with the value unconsumed; or a payment that landed by another
-route. A refused submission, one that cannot have reached the node, and a failed result that consumed nothing leave the
-row a claim, which a repeat reads again. A claim is never removed.
+route. Another body under a claim never makes its row final where the read shows it
+settled and a settle gave the claim's body to the class. A refused submission, one that cannot have reached
+the node, and a failed result that consumed nothing leave the row a claim, which a repeat reads again. A claim is never
+removed.
 
 | A repeated `/settle` finds | It answers |
 |---|---|
 | A final row | `invalid_transaction_state` naming the transaction the row holds. Never a second success, as x402's `exact` family requires: a consumed payment produces a settlement failure. |
-| A claim another settle holds | It reads the row every second and sends nothing, until that settle answers or its hold ends; then the row's answer, or lcp's read. It answers `settlement_pending` naming the transaction where one is known, and `unexpected_settle_error` where none is known when its wait ends. |
-| A claim whose hold has ended | It takes the claim and reads the chain. A payment the chain shows final is stored and answered. The identical signed payment is submitted again only where the pairing's `nonce` is `single-use` in lcp's registry, the row is not named by the digest of the signed payment, the read shows the value unconsumed and its validity open, the body is the one that claimed the row, and the class's verify passes again. Another body under the same instrument is answered `invalid_transaction_state`. Otherwise `settlement_pending` naming the transaction sent, or `unexpected_settle_error` where none is known. |
+| A claim another settle holds | It reads the row every second and sends nothing, until that settle answers or its hold ends; then the row's answer, or lcp's read, answered as for a claim whose hold has ended, except that it never takes the claim, sends nothing. It answers `settlement_pending` naming the transaction where one is known, and `unexpected_settle_error` where none is known when its wait ends. |
+| A claim whose hold has ended | It takes the claim and reads the chain. A payment the chain shows final is stored and answered. It is a success where a settle holding the claim gave the body that claimed the row to the class's settle, this call presents that body, and the read shows it settled, whatever the class answered. A failure naming no transaction is the same answer whether or not the node took the send (its answer lost, a class that names nothing on any failure after its broadcast), and so is no answer (the settler stopped, or the class's settle outlasted the hold). So that body landing by another route after it was given to the class is answered success too. That success needs the read to show the presented body (`presented` `yes`) where it names none of the transactions the settler's submissions named: a read that answers `presented` `unshown`, as lcp's reads do where they cannot read every member of the landed act, never reaches it, and is answered `invalid_transaction_state` naming the transaction, the row made final. The identical signed payment is submitted again only where the body is the one that claimed the row, the class's verify passes again, and the pairing's `nonce` is `single-use` in lcp's registry, the row is not named by the digest of the signed payment and the read shows the value unconsumed and its validity open. A transaction sent for it that may still land is answered `settlement_pending` naming it, and nothing is sent again. Another body under the same instrument is answered `invalid_transaction_state`, naming the transaction the read found, and the row stays a claim: the settler never gave that body to the class, so it is not this settler's payment even where the read shows it settled. The body is the payload with its requirements, so the same payload under changed requirements is another body. Otherwise `settlement_pending` naming the transaction sent, or `unexpected_settle_error` where none is known. |
 | No row, and the store cannot be read | `settlement_pending` where the payment's transaction id is known before it is sent, else `unexpected_settle_error`: the settler cannot know whether it was sent. |
 
 When the wait ends first, `/settle` answers `{success: false, errorReason: "settlement_pending", transaction}`; x402
@@ -197,6 +203,7 @@ CREATE TABLE IF NOT EXISTS instrument (
   search jsonb,
   since jsonb,
   keep_until bigint,
+  submitted boolean NOT NULL DEFAULT false,
   PRIMARY KEY (network, key)
 );
 CREATE INDEX IF NOT EXISTS instrument_final_keep ON instrument (keep_until) WHERE final AND keep_until IS NOT NULL;
@@ -220,9 +227,15 @@ CREATE TABLE IF NOT EXISTS module_state (
 - `instrument` is the record: `key` is the instrument, its kind and parts as a JSON array. `held_until` is when the
   settle holding the claim may no longer send (0 once it answered); `answer` is the answer as first given, once
   `final`; `transaction` the transaction the row names; `sent` every transaction the settler's submissions for the
-  claim named, any of which can be the one that lands; `body` the SHA-256 of the body that claimed the row, the only
-  body sent again; `search` where the next read resumes; `since` the chain's position read just before the claim; times
-  are Unix milliseconds.
+  claim named, any of which can be the one that lands; `body` the SHA-256 of the body that claimed the row, the only body sent again and the
+  only body a landed payment is this settler's for; `search` where the next read resumes;
+  `since` the chain's position read just before the claim; times are Unix milliseconds; `submitted` whether a settle holding the claim gave the
+  claim's body to the class's settle, set before it sends;. A limit: the wait for the write
+  that sets `submitted` ends at what is left before the call's deadline or at 5 seconds, counted from before the store
+  hands the write a connection, while the statement's own bound starts once it is sent, so it can commit after the call
+  answered
+  `unexpected_settle_error` with nothing sent. The row is then marked though the class's settle was never called, and a
+  later settle answers success where the claim's body is shown landed by another route.
 - `fee` is the fee count: one row per transaction a keyed module submitted on a network with a budget.
 - `module_state` is the modules' durable state, under each module's name: a class's pending settlements, Cardano's
   broadcast guard, Solana's channels.

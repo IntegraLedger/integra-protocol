@@ -183,6 +183,68 @@ describe("x402/exact/eip155/eip3009 through the evm module", () => {
     expect(await settler.fees()).toEqual([{ transaction: tx.hash, fee: String(65_000n * 1_500_000_000n), included: true }]);
   });
 
+  it("answers a copy re-signed under a claim's nonce, which landed by another route, invalid_transaction_state and leaves the row the claim's: the settler never gave that body to the class", async () => {
+    const { settler } = await exactOn();
+    // The claim: V2's payment, given to x402's class, whose send the node refuses, taking nothing.
+    chain.refuse = 1;
+    expect(await settler.settle(PAYMENT_3009)).toMatchObject({ success: false, transaction: "" });
+    expect(chain.sent).toHaveLength(0);
+    expect((await settler.rows()).map((r) => r.final)).toEqual([false]);
+    // The copy: the payer signs, with lcp's build, the same H as the nonce at a value of 1, and another account sends it
+    // to the token, so the chain shows the claim's nonce used by a transfer of 1.
+    const accepted = { ...PAYMENT_3009.accepted, amount: "1" };
+    const required = { x402Version: 2 as const, resource: PAYMENT_3009.resource!, accepts: [accepted] };
+    const unsigned = await exactEip3009.build({ required, accepted, from: FIXED.payer, now: FIXED.now } as never, FIXED.H);
+    if ("refused" in unsigned) throw new Error(String(unsigned.code));
+    const copy = unsigned.complete(await privateKeyToAccount(FIXED.payerKey).signTypedData(unsigned.typedData as never)) as LcpPayload as unknown as PaymentPayload;
+    const a = (copy.payload as { authorization: Record<string, string> }).authorization;
+    expect([a["nonce"], a["value"]]).toEqual([FIXED.H, "1"]);
+    const sig = parseSignature((copy.payload as { signature: Hex }).signature);
+    await gasKey(node!.url).writeContract({
+      address: TOKEN as Hex,
+      abi: eip3009ABI,
+      functionName: "transferWithAuthorization",
+      args: [a["from"], a["to"], BigInt(a["value"]!), BigInt(a["validAfter"]!), BigInt(a["validBefore"]!), a["nonce"], Number(sig.v), sig.r, sig.s],
+    });
+    const landed = chain.sent[0]!.hash;
+    // lcp's read shows the copy as the payment presented; the row's body is V2's, so the copy is not this settler's.
+    expect(await settler.settle(copy)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: landed, network: NETWORK });
+    expect((await settler.rows()).map((r) => r.final)).toEqual([false]);
+    expect(chain.sent).toHaveLength(1);
+    // The claim's own body is not what landed: lcp's read shows another payment, and the row is made final on that.
+    expect(await settler.settle(PAYMENT_3009)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: landed, network: NETWORK });
+    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[true, landed]]);
+    expect(chain.sent).toHaveLength(1);
+  });
+
+  it("answers a copy re-signed under a claim's nonce invalid_transaction_state where the claim's own payment landed by another route, and leaves the row the claim's: that payment's own repeat is then its success", async () => {
+    const { settler } = await exactOn();
+    chain.refuse = 1;
+    expect(await settler.settle(PAYMENT_3009)).toMatchObject({ success: false, transaction: "" });
+    // V2's authorization, sent to the token by another account: the payment the claim gave to the class lands.
+    const a = (PAYMENT_3009.payload as { authorization: Record<string, string> }).authorization;
+    const sig = parseSignature((PAYMENT_3009.payload as { signature: Hex }).signature);
+    await gasKey(node!.url).writeContract({
+      address: TOKEN as Hex,
+      abi: eip3009ABI,
+      functionName: "transferWithAuthorization",
+      args: [a["from"], a["to"], BigInt(a["value"]!), BigInt(a["validAfter"]!), BigInt(a["validBefore"]!), a["nonce"], Number(sig.v), sig.r, sig.s],
+    });
+    const landed = chain.sent[0]!.hash;
+    // A copy under the same H at a value of 1, which lcp's read shows is not what landed.
+    const accepted = { ...PAYMENT_3009.accepted, amount: "1" };
+    const required = { x402Version: 2 as const, resource: PAYMENT_3009.resource!, accepts: [accepted] };
+    const unsigned = await exactEip3009.build({ required, accepted, from: FIXED.payer, now: FIXED.now } as never, FIXED.H);
+    if ("refused" in unsigned) throw new Error(String(unsigned.code));
+    const copy = unsigned.complete(await privateKeyToAccount(FIXED.payerKey).signTypedData(unsigned.typedData as never)) as LcpPayload as unknown as PaymentPayload;
+    expect(await settler.settle(copy)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: landed, network: NETWORK });
+    expect((await settler.rows()).map((r) => r.final)).toEqual([false]);
+    // The claim's own body: given to the class, and what landed.
+    expect(await settler.settle(PAYMENT_3009)).toEqual({ success: true, transaction: landed, network: NETWORK, payer: FIXED.payer });
+    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[true, landed]]);
+    expect(chain.sent).toHaveLength(1);
+  });
+
   it("counts on an OP Stack network the L1 data fee its key pays beside the L2 fee: the GasPriceOracle's getL1Fee in the bound, the receipt's l1Fee once included", async () => {
     const { settler } = await exactOn({ feeBudgets: [{ network: NETWORK, amount: 10n ** 18n, periodSeconds: 3600 }] });
     // As an OP Stack node answers: the GasPriceOracle predeploy's getL1Fee(bytes), and a receipt's L1 members.

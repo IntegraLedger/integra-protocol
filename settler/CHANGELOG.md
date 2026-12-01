@@ -6,6 +6,10 @@ configuration, the answers or the storage.
 
 ## [Unreleased]
 
+### Added
+
+- The record's `instrument` table has a column `submitted`, set just before the class's settle is called.
+
 ### Changed
 
 - `solana` `x402/upto/solana` and `x402/batch-settlement/solana`: the answers that rest on lcp's read of a channel
@@ -40,6 +44,15 @@ configuration, the answers or the storage.
 
 ### Fixed
 
+- `/settle` answers success for a payment the settler gave to the class's settle once lcp's read shows that payment
+  settled, whatever the class answered: an answer to the send that was lost, a class that answers `transaction: ""` on
+  a failure after its broadcast (`@x402/tvm`, `@x402/aptos` and `@x402/near` 2.31.0), a class's settle that
+  outlasts the claim's hold, or the settler stopped between the send and its answer. A class's failure naming no
+  transaction reads the same whether or not the node took the send, so the payment the settler gave to the class is its
+  success even where it landed by another route. Only the body that claimed the row is: a call presenting another body
+  under the same instrument (a copy signed again under its nonce) is answered `invalid_transaction_state` and the row
+  stays a claim. A payment the settler never gave to the class (one with no claim, or under a claim refused before the
+  class's settle: a spent fee budget, the settle's wait over) is answered `invalid_transaction_state`.
 - `/settle` refused by the checks of `/verify` answers their reason and, where they gave one, their message as
   `errorMessage`, on every module, for every payment the settler records. A later message the settler does not record
   (batch settlement's claim and settle on `evm`, and claim, seal and settle on `solana`) is answered with the reason of

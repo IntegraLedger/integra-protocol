@@ -82,6 +82,8 @@ export interface Settler {
   rows(): Promise<RecordRow[]>;
   /** The fee count's rows. */
   fees(): Promise<{ transaction: string; fee: string; included: boolean }[]>;
+  /** What each row holds of the claim's submissions: whether a settle gave it to the class, and what was sent. */
+  claims(): Promise<{ final: boolean; outcome: string | null; submitted: boolean; sent: string[] }[]>;
   /** What the modules' durable state holds. */
   state(): Promise<{ module: string; key: string; value: unknown }[]>;
   close(): Promise<void>;
@@ -131,6 +133,11 @@ export async function settlerOf(
     },
     async fees() {
       return (await db.pool.query<{ transaction: string; fee: string; included: boolean }>("SELECT transaction, fee::text, included FROM fee ORDER BY at")).rows;
+    },
+    async claims() {
+      // Each row whole, so that a column a schema lacks reads as absent rather than failing the query.
+      const rows = (await db.pool.query<{ r: Record<string, unknown> }>("SELECT to_jsonb(i) AS r FROM instrument i ORDER BY claimed, key")).rows;
+      return rows.map(({ r }) => ({ final: r["final"], outcome: r["outcome"], submitted: r["submitted"], sent: r["sent"] }) as never);
     },
     async state() {
       return (await db.pool.query<{ module: string; key: string; value: unknown }>("SELECT module, key, value FROM module_state ORDER BY module, key")).rows;
