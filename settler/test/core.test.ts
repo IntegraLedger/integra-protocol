@@ -103,6 +103,8 @@ class Ledger {
   sending?: (n: number) => { transaction: string; included: boolean };
   /** How long `/send` takes. */
   sendMs = 0;
+  /** How long `/check`, the class's check, takes. */
+  checkMs = 0;
   /** What `/send` does once it has taken `sendMs`, before it answers. */
   sent?: () => Promise<void>;
   /** What a settled read states of the landed act against the payment presented. */
@@ -112,7 +114,10 @@ class Ledger {
   }
   async answer(path: string, body: unknown): Promise<unknown> {
     const b = body as { signer: string; token: string; value: string; validBefore?: string };
-    if (path === "/check") return { used: this.consumed.has(Ledger.key(b)) };
+    if (path === "/check") {
+      if (this.checkMs > 0) await new Promise((resolve) => setTimeout(resolve, this.checkMs));
+      return { used: this.consumed.has(Ledger.key(b)) };
+    }
     if (path === "/send") {
       this.sends.push(body);
       if (this.sendMs > 0) await new Promise((resolve) => setTimeout(resolve, this.sendMs));
@@ -388,6 +393,19 @@ describe("the record", () => {
     // The row is final: a repeat is answered from it alone.
     expect(await settle(body())).toEqual(held(landed));
     expect(nodePaths()).toEqual(["/check", "/read"]);
+  });
+});
+
+describe("a later message the record does not hold", () => {
+  it("is given to the class's settle only where the request's wait leaves time for it: a check that outlasts the wait sends nothing", async () => {
+    await start({ unrecorded: true }, { settleWaitMs: 1_000 });
+    ledger.checkMs = 1_200;
+    expect(await settle(body())).toEqual({ success: false, errorReason: "unexpected_settle_error", transaction: "", network: NETWORK });
+    expect(ledger.sends).toHaveLength(0);
+    expect(await rows()).toBe(0);
+    ledger.checkMs = 0;
+    expect(await settle(body())).toEqual(success());
+    expect(ledger.sends).toHaveLength(1);
   });
 });
 

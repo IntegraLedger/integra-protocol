@@ -41,7 +41,9 @@ configuration, the answers or the storage.
 ### Fixed
 
 - `/settle` refused by the checks of `/verify` answers their reason and, where they gave one, their message as
-  `errorMessage`, on every module.
+  `errorMessage`, on every module, for every payment the settler records. A later message the settler does not record
+  (batch settlement's claim and settle on `evm`, and claim, seal and settle on `solana`) is answered with the reason of
+  the class's check alone where that check refuses it at `/settle`.
 - `solana` exact, `upto` and batch settlement, and `xrpl` exact: a payment whose `accepted` differs from the
   requirements only where the scheme lets it is verified and settled. On Solana that is the members the stock server
   of the scheme declares as its dynamic fields, which a stock resource server rebuilds for the paid request:
@@ -91,6 +93,24 @@ configuration, the answers or the storage.
   ([The modules](./README.md#the-modules)).
 - `x402/upto/xrpl`: `/settle` with no `settlementTransaction` is refused
   `invalid_upto_xrpl_missing_settlement_transaction`, the scheme's code, at any charge.
+- The later messages of the multi-step schemes reach x402's class, as they reach it without the settler, so a seller
+  whose only facilitator is the settler can collect:
+  - `evm` `batch-settlement`: the claim, settle and refund x402's channel manager sends, under its own requirements at
+    amount `"0"`. At `/settle` the class's `settle` checks a claim, settle or refund before it sends. A claim and a
+    settle are not recorded: the manager sends the same settle in every round.
+  - `solana` `batch-settlement`: the claim, seal and settle, checked at `/settle` by the class's `settle`, as `upto`'s
+    claim is, and not recorded.
+
+  A later message the record does not hold (a batch settlement's `claim` and `settle`, and `seal` on `solana`) is
+  given to the class's settle only where the request's wait leaves time for it, as a recorded payment is; otherwise
+  nothing is sent and the answer is `unexpected_settle_error`. What each message moves is bounded on chain by what the
+  opening funded: the channel contract and program claim only above the recorded total and at most the payer-signed
+  voucher.
+  A channel refund the chain mined and reverted is final once its block is
+  finalized (a final answer that rests on a receipt is given only where
+  the receipt's block, named by its hash, is shown on the finalized chain), `invalid_transaction_state` naming it, and `settlement_pending` naming it before; a repeat of it, and the
+  channel manager's refund of the same channel signed again by a deterministic receiver authorizer (the same payload),
+  send nothing.
 
 ### Documentation
 
@@ -103,6 +123,11 @@ configuration, the answers or the storage.
   refused `invalid_payment_requirements` (`x402/option-not-this-pairing`), and that server's start-up check does not
   read the voucher mode, so the refusal comes at the first deposit. The route's `extra.voucherSigner` `"client"` opts
   out.
+- The README, the settler guide and the reference state that `evm`'s `batch-settlement` admits a channel's `refund`
+  as a later message by its payload's type alone, the buyer's own refund request (x402's client `refundChannel`, under
+  the route's option) too, without lcp's option filter, lcp's channel read or the zero-amount rule: the record, what
+  the kind declares, the fee budget and the class still hold it, and the class settles a refund only with the receiver
+  authorizer's signature, whose key the settler does not hold.
 
 ## [0.5.1] - 2026-11-20
 

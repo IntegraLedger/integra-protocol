@@ -384,7 +384,33 @@ Each member, one entry per network unless it says otherwise:
   `transferWithAuthorization` of 0 succeeds, emitting `AuthorizationUsed` and a `Transfer` of 0 (`eth_simulateV1` at
   block 61198157); at block 61194449, x402's `exact` and `upto` Permit2 proxies revert `InvalidAmount` and the
   commerce-payments escrow's `authorize` reverts `ZeroAmount`; batch settlement's facilitator requires a deposit above
-  0.
+  0. The later messages of the multi-step schemes, which a resource server sends after the payment opened, go to the
+  class as x402's own code sends them: `batch-settlement`'s `claim`, `settle` and `refund` (x402's channel manager,
+  whose requirements are its own, at amount `"0"`). The class checks each (the channel's state), and the channel
+  contract bounds what it moves by what the opening funded. A channel's refund is keyed by the digest of its payload.
+  A channel's `refund` is admitted as a later message by its payload's type alone, whoever sends it, the buyer's own
+  refund request too (x402's client `refundChannel` sends it under the route's own option, and x402's resource server
+  has it verified before it adds the receiver authorizer's signatures and settles): lcp's option filter, lcp's channel
+  read and the zero-amount rule are not applied to it. The record (a repeat is answered from its row), what the kind
+  declares and the fee budget still hold it, and the class makes the payment's own checks, its `verify` at `/verify`
+  and its `settle` at `/settle`. The class settles a refund only with the receiver authorizer's signature, and the
+  settler holds no receiver authorizer key. A channel's `claim` and `settle` are not recorded: the manager sends the
+  same settle in every round, and the contract claims only above the channel's recorded total and settles only what is
+  claimed and unpaid, to the channel's receiver. At `/settle` of a `claim`, `settle` or `refund`, which the batch
+  class's `verify` does not take under the manager's requirements, the class's `settle` makes the check, simulating
+  the call before it sends; at `/verify` the class's `verify` answers them, as without the settler.
+  A channel refund (`batch-settlement`'s `refund`) is read by its
+  receipt: one the finalized chain shows mined and reverted (its receipt's block, by its hash, shown on the finalized
+  chain) is answered `settlement_pending` naming it while its block is above the
+  finalized one, and final once that block is finalized, `invalid_transaction_state` naming it, by every repeat. One
+  the finalized chain shows mined and executed, whose own receipt in that block holds the channel contract's
+  `Refunded` for the channel its `channelConfig` names, is answered the same way while its block is above the finalized
+  one, and once it is finalized is the success, naming it, the row final, so that a refund whose first answer was lost
+  is answered once it is shown; any other refund not answered a success stays `settlement_pending`. The refund is sent by x402's class, once, for its
+  row: a repeat of the same refund payload sends nothing, and x402's channel manager signing the refund of the same
+  channel again, with a receiver authorizer that signs deterministically, makes the same payload, so a refund the chain
+  reverted is never sent again by the settler, whether or not the reason it reverted has passed. A refund signed over
+  other members is another row, sent once the class's own simulation of it passes.
 - **`erc7710`**: `network`; `rpc`; `signer`, the seller's gas key, whose node must answer `eth_simulateV1`. The key
   sends from its first address, so that address is the delegate the leaf delegation must name (or the reference
   implementation's wildcard delegate), and the account the simulation runs from. It registers nothing of its own: on
@@ -425,7 +451,11 @@ Each member, one entry per network unless it says otherwise:
   database. `upto` is settled in the order x402's `upto` resource server sends it: `/verify` of the opening as the buyer
   sent it, then `/settle` of its deposit before the resource server's handler runs and of its claim after, each
   carrying the `type` (`deposit`, `claim`) that server adds. A claim needs the voucher of the option's
-  `extra.receiverAuthorizer`, which the module does not sign: the resource server signs it with its own key.
+  `extra.receiverAuthorizer`, which the module does not sign: the resource server signs it with its own key. `batch-settlement`'s `claim`, `seal` and
+  `settle`, which x402's channel manager sends, go to the class's `settle`, which checks each before it sends anything
+  (the channel, its status, and the payer authorizer's voucher), each time they are sent: they are not recorded, and
+  the program moves nothing twice for them; the class's `verify`, which takes only what a buyer sends, answers them at
+  `/verify`.
 - **`starknet`**: an object `{ networks }`, one entry per network: `network`; `rpc`, a JSON-RPC node (specification 0.9
   or later) that serves `starknet_traceTransaction` and `starknet_simulateTransactions`; `executor`, an `address` and
   its `signer`, the account the payer's outside execution names as its caller, stated as `extra.feePayer`, which
@@ -651,7 +681,9 @@ await settler.close();
 4. The record: a payment it holds, claimed or final, is refused `invalid_transaction_state`, since `isValid: true`
    tells the caller that a settle may follow.
 5. What the kind declares: an amount of zero whose pairing `extra.acceptsZero` does not name, and a form outside the
-   pairings of the module the payment goes to, are refused `invalid_payment_requirements`.
+   pairings of the module the payment goes to, are refused `invalid_payment_requirements`. A later message of a
+   multi-step scheme (a channel's claim, settle or refund) pays no option's
+   amount, and the zero rule does not hold it.
 6. The fee budget, where the module's key pays the fee: a spent budget is refused `fee_budget_spent`.
 7. The class's verify, unchanged, with its own reasons.
 8. lcp's read of the chain: a payment the chain shows final (landed, or consumed by another act) is refused
@@ -663,13 +695,20 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
 
 1. Steps 1 to 3 of `/verify`, with `errorMessage` for `invalidMessage`; `lnbtc` is served here.
 2. The record: a final row is answered `invalid_transaction_state` naming the transaction it holds, never a second
-   success.
+   success. A batch settlement's `claim` and `settle` (and `seal` on `solana`), which carry no single-use value and
+   which the channel contract or program makes inert on a repeat, are not recorded: what the kind declares, the fee
+   budget, the class's check and its settle are made each time, and the answer is the class's; a refusal by its check
+   is answered with its reason alone, with no `errorMessage`. Where the check leaves the request's wait no time, the
+   settle is not made, and the answer is `unexpected_settle_error`.
 3. What the kind declares, as `/verify` checks it.
 4. A claim the record holds that is not final, which another settle holds or whose hold has ended: it is answered as
    [the record](#the-record-and-what-a-repeat-answers) says, and no step below is made.
-5. The class's verify. Where it refuses, lcp's read of the chain: a payment the chain shows landed, or whose value
-   another act consumed, is stored final and answered `invalid_transaction_state` naming its transaction; otherwise the
-   class's refusal is the answer, nothing is stored, and a repeat is checked again.
+5. The class's verify. On `evm` and `solana`, batch settlement's `claim` and `settle` (`seal` too on `solana`, and
+   `refund` on `evm`), which x402's channel manager sends and the class's verify does not take under the manager's
+   requirements, are checked by the class's settle before it sends anything. Where it refuses, lcp's read of the chain:
+   a payment the chain shows landed, or whose value another act consumed, is stored final and answered
+   `invalid_transaction_state` naming its transaction; otherwise the class's refusal is the answer, its reason and,
+   where it gave one, its message as `errorMessage`; nothing is stored, and a repeat is checked again.
 6. Where the module's read searches from a position no x402 call carries (a ledger, a slot, a block), the chain's
    position, read just before the claim, which the row keeps for every later read.
 7. The claim: one conditional insert of the payment's row, held by this settle for `settleWaitMs`, so that of two
@@ -677,7 +716,8 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
 8. The fee budget, where the module's key pays the fee: a spent budget answers `fee_budget_spent`, sends nothing, and
    leaves the claim, not final.
 9. The class's settle, which submits what the payer signed. A success that names a transaction is stored final, then
-   answered `{success: true, transaction, network, payer}`. Anything else is classified by lcp's read: a payment the
+   answered as the class gave it, `{success: true, transaction, network, payer}` with any member the class adds (x402's
+   Solana `upto` class adds `amount`). Anything else is classified by lcp's read: a payment the
    chain shows final is stored final and answered (success only where the read shows a transaction this settler sent,
    or the payment it presented, settled); one still live is answered `settlement_pending` naming the transaction sent,
    or the class's own failure where it named no transaction or its failure consumed nothing.
@@ -783,7 +823,7 @@ Its stated costs:
 |---|---|
 | `GET /supported` | `200` `{kinds, extensions, signers}`. |
 | `POST /verify` | `200` `{isValid: true, payer}` or `{isValid: false, invalidReason, invalidMessage?, payer?}`; `400` `{isValid: false, invalidReason: "invalid_payload"}` when the body is not JSON. |
-| `POST /settle` | `200` `{success: true, transaction, network, payer}` or `{success: false, errorReason, errorMessage?, transaction, network}`; `400` with `errorReason` `invalid_payload` when the body is not JSON. |
+| `POST /settle` | `200` `{success: true, transaction, network, payer}` (with any member the class's success adds) or `{success: false, errorReason, errorMessage?, transaction, network}`; `400` with `errorReason` `invalid_payload` when the body is not JSON. |
 | A call without the credential, where one is configured | `401` `{error: "unauthorized"}` with `WWW-Authenticate: Bearer`, before the body is read; the connection is closed. |
 | A body over 132,096 bytes | `413`, and the connection is closed. |
 | Another method on a served path | `405` `{error}`. |

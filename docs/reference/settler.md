@@ -29,7 +29,7 @@ The [API pages](./api/index.md) cover `@integraledger/lcp` alone; the settler's 
 |---|---|
 | `GET /supported` | `200` `{kinds, extensions, signers}`. |
 | `POST /verify` | `200` `{isValid: true, payer}` or `{isValid: false, invalidReason, invalidMessage?, payer?}`; `400` `{isValid: false, invalidReason: "invalid_payload"}` when the body is not JSON. |
-| `POST /settle` | `200` `{success: true, transaction, network, payer}` or `{success: false, errorReason, errorMessage?, transaction, network}`; `400` with `errorReason` `invalid_payload` when the body is not JSON. |
+| `POST /settle` | `200` `{success: true, transaction, network, payer}` (with any member the class's success adds) or `{success: false, errorReason, errorMessage?, transaction, network}`; `400` with `errorReason` `invalid_payload` when the body is not JSON. |
 | A call without the credential, where one is configured | `401` `{error: "unauthorized"}` with `WWW-Authenticate: Bearer`, before the body is read; the connection is closed. |
 | A body over 132,096 bytes | `413`, and the connection is closed. |
 | Another method on a served path | `405` `{error}`. |
@@ -92,7 +92,13 @@ which forms it can offer with this settler, and `extra.acceptsZero` before choos
 4. The record: a payment it holds, claimed or final, is refused `invalid_transaction_state`, since `isValid: true`
    tells the caller that a settle may follow.
 5. What the kind declares: an amount of zero whose pairing `extra.acceptsZero` does not name, and a form outside the
-   pairings of the module the payment goes to, are refused `invalid_payment_requirements`.
+   pairings of the module the payment goes to, are refused `invalid_payment_requirements`. A later message of a
+   multi-step scheme (a channel's claim, settle or refund) pays no option's
+   amount, and the zero rule does not hold it.
+   On `evm`, a `batch-settlement` later message is admitted at step 3 by its payload's type alone, before lcp's option
+   filter, so a channel's `refund`, the buyer's own refund request (x402's client `refundChannel`, under the route's
+   option) included, meets neither that filter, lcp's channel read nor the zero rule; steps 4 to 7 hold it otherwise,
+   and the class settles a refund only with the receiver authorizer's signature, whose key the settler does not hold.
 6. The fee budget, where the module's key pays the fee: a spent budget is refused `fee_budget_spent`.
 7. The class's verify, unchanged, with its own reasons.
 8. lcp's read of the chain: a payment the chain shows final (landed, or consumed by another act) is refused
@@ -106,14 +112,20 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
    requirements carry the charge, the `evm` module holds requirements that are the option the payment accepted in
    every member but an `amount` at or below the accepted one as that option.
 2. The record: a final row is answered `invalid_transaction_state` naming the transaction it holds, never a second
-   success.
+   success. A batch settlement's `claim` and `settle` (and `seal` on `solana`), which carry no single-use value and
+   which the channel contract or program makes inert on a repeat, are not recorded: what the kind declares, the fee
+   budget, the class's check and its settle are made each time, and the answer is the class's; a refusal by its check
+   is answered with its reason alone, with no `errorMessage`. Where the check leaves the request's wait no time, the
+   settle is not made, and the answer is `unexpected_settle_error`.
 3. What the kind declares, as `/verify` checks it.
 4. A claim the record holds that is not final, which another settle holds or whose hold has ended: it is answered as
    [the record](#the-record-and-what-a-repeat-answers) says, and no step below is made.
 5. The class's verify; on `upto`, the check the class's own settle makes before it submits. On `evm`, the permit
    against the maximum the payment accepted. On `solana`, a deposit's opening as the buyer sent it, without the `type`
    the resource server adds to each settle; a claim against an open channel, which the class's verify never takes, is
-   checked by its settle, before it sends anything. Where it refuses, lcp's read of the chain: a payment the chain
+   checked by its settle, before it sends anything. The same on `evm` and `solana` for batch settlement's `claim` and
+   `settle` (`seal` too on `solana`, and `refund` on `evm`), which x402's channel manager sends and the class's verify
+   does not take under the manager's requirements. Where it refuses, lcp's read of the chain: a payment the chain
    shows landed, or whose value another act consumed, is stored final and answered `invalid_transaction_state` naming
    its transaction; otherwise the class's refusal is the answer, its reason and, where it gave one, its message as
    `errorMessage`; nothing is stored, and a repeat is checked again.
@@ -124,7 +136,8 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
 8. The fee budget, where the module's key pays the fee: a spent budget answers `fee_budget_spent`, sends nothing, and
    leaves the claim, not final.
 9. The class's settle, which submits what the payer signed. A success that names a transaction is stored final, then
-   answered `{success: true, transaction, network, payer}`. Anything else is classified by lcp's read: a payment the
+   answered as the class gave it, `{success: true, transaction, network, payer}` with any member the class adds (x402's
+   Solana `upto` class adds `amount`). Anything else is classified by lcp's read: a payment the
    chain shows final is stored final and answered (success only where the read shows a transaction this settler sent,
    or the payment it presented, settled); one still live is answered `settlement_pending` naming the transaction sent,
    or the class's own failure where it named no transaction or its failure consumed nothing.

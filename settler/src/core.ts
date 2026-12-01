@@ -607,6 +607,39 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     }
 
     /**
+     * A later message the record does not hold (`Instrumented.unrecorded`): what the kind declares, the fee budget, then
+     * the class's check and its settle, each time it is sent, the settle only where the request's wait leaves time for
+     * it. Its answer is the class's; nothing is stored.
+     */
+    async function unrecorded(a: Attempt): Promise<SettleAnswer | SettleResponse> {
+      const excluded = declared(a.kind, a.module, a.payment, a.instrumented, "settle");
+      if (excluded !== undefined) return failed(excluded, "", a.network);
+      if (gated(a.module, a.payment)) {
+        let spent: boolean;
+        try {
+          spent = await inTime(fees.spent(a.network, Date.now()), a.deadline);
+        } catch (e) {
+          return unexpectedSettle(log, { ...about(a), event: "store-call-failed", call: "fee" }, e);
+        }
+        if (spent) return failed("fee_budget_spent", "", a.network);
+      }
+      const v = await settling.verify(a.payment.payload, a.payment.requirements);
+      if (!v.isValid) return failed(settleReason(v.invalidReason ?? "invalid_payload"), "", a.network);
+      // As for a claim: nothing is given to the class's settle once the request's wait has no time left for it.
+      if (a.waitUntil - performance.now() <= 0) {
+        return unexpectedSettle(log, { ...about(a), event: "settle-deadline-passed", before: "submission", settleWaitMs });
+      }
+      let s: SettleResponse;
+      try {
+        s = await settling.settle(a.payment.payload, a.payment.requirements);
+      } catch (e) {
+        return unexpectedSettle(log, { ...about(a), event: "settle-error" }, e);
+      }
+      if (s.transaction !== "") void countFee(a, s.transaction);
+      return s;
+    }
+
+    /**
      * Whether a held claim may be sent again: only where the form's nonce is single-use, and never for an instrument
      * named by the digest of its signed payment, which one settler submits once.
      */
@@ -644,13 +677,16 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         if (m.descriptor.verifyForbidden === true) return invalid("unsupported_scheme");
         const i = await m.record.instrument(p);
         if ("refused" in i) return { isValid: false, invalidReason: i.refused, ...(i.message === undefined ? {} : { invalidMessage: i.message }) };
-        let row: Row | undefined;
-        try {
-          row = await inTime(record.read(network, keyOf(i.instrument)), Infinity);
-        } catch (e) {
-          return invalid(unexpectedVerify(log, { event: "store-call-failed", network, call: "read" }, e));
+        // A message the record does not hold (`Instrumented.unrecorded`) is judged by the class alone.
+        if (i.unrecorded !== true) {
+          let row: Row | undefined;
+          try {
+            row = await inTime(record.read(network, keyOf(i.instrument)), Infinity);
+          } catch (e) {
+            return invalid(unexpectedVerify(log, { event: "store-call-failed", network, call: "read" }, e));
+          }
+          if (row !== undefined) return invalid("invalid_transaction_state", row.payer);
         }
-        if (row !== undefined) return invalid("invalid_transaction_state", row.payer);
         const excluded = declared(kind, m, p, i, "verify");
         if (excluded !== undefined) return { isValid: false, invalidReason: excluded };
         if (gated(m, p)) {
@@ -663,7 +699,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           if (spent) return invalid("fee_budget_spent");
         }
         const v = await facilitator.verify(p.payload, p.requirements);
-        if (!v.isValid) return v;
+        if (!v.isValid || i.unrecorded === true) return v;
         let read: ChainRead;
         try {
           read = await m.record.read(p, { deadline: performance.now() + settleWaitMs });
@@ -701,6 +737,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           deadline,
           waitUntil: deadline - answerReserve(settleWaitMs),
         };
+        if (i.unrecorded === true) return await unrecorded(a);
         let row: Row | undefined;
         try {
           row = await inTime(record.read(network, a.key), deadline);

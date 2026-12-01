@@ -23,6 +23,8 @@ export interface TestModuleConfig {
   readonly extra?: Record<string, unknown>;
   /** False where the module shows no fee it paid (`FeeNeeds.charged` left out). */
   readonly charged?: false;
+  /** Where set, the payment is a later message the record does not hold (`Instrumented.unrecorded`). */
+  readonly unrecorded?: true;
 }
 
 /** x402's EIP-3009 authorization, as payload.authorization carries it. */
@@ -100,6 +102,7 @@ function moduleOf(c: TestModuleConfig, pairing: PairingId, form: string | undefi
           instrument: { by: "single-use", network: c.network, signer: n.signer, value: n.value, scope: n.token },
           nonce: "single-use",
           keep: { until: "lapse", at: Number(a.validBefore) * 1000 },
+          ...(c.unrecorded === true ? { later: true as const, unrecorded: true as const } : {}),
         };
       },
       async read(p, at) {

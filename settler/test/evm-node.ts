@@ -9,11 +9,12 @@ import {
   keccak256,
   parseTransaction,
   recoverTransactionAddress,
+  toHex,
   type Hex,
   type TransactionSerialized,
 } from "viem";
 import { eip3009ABI, x402ExactPermit2ProxyABI, x402UptoPermit2ProxyABI } from "@x402/evm";
-import { stub, type Stub } from "./support.js";
+import { RawBody, stub, type Stub } from "./support.js";
 
 export { TRANSFER_TOPIC, AUTHORIZATION_USED_TOPIC } from "@integraledger/lcp/evm";
 import { AUTHORIZATION_STATE_SELECTOR, AUTHORIZATION_USED_TOPIC, NONCE_BITMAP_SELECTOR, TRANSFER_TOPIC } from "@integraledger/lcp/evm";
@@ -39,6 +40,11 @@ export interface Sent {
   input: Hex;
   gas: bigint;
   maxFeePerGas: bigint;
+  nonce: bigint;
+  /** The signed transaction as sent, serialized. */
+  raw: Hex;
+  /** Its priority fee, where it names one (EIP-1559); its gas price otherwise. */
+  maxPriorityFeePerGas?: bigint;
 }
 
 export interface EvmChain {
@@ -55,12 +61,65 @@ export interface EvmChain {
   readonly spent: Map<string, bigint[]>;
   /** Whether a sent transaction's receipt is withheld: the node shows it unmined. */
   withhold: boolean;
+  /** How many of the next sent transactions the node refuses with a JSON-RPC error, taking nothing. */
+  refuse?: number | undefined;
+  /**
+   * How many of the next sends never reach the node: a gateway in front of it answers a page that is no JSON-RPC
+   * answer, and the node takes nothing.
+   */
+  unreached?: number | undefined;
+  /** How many of the next sends the node takes, while its answer is lost: a page that is no JSON-RPC answer comes back. */
+  lost?: number | undefined;
+  /**
+   * How many of the last transactions sent the node holds unmined in its pool: its transaction count at `latest` leaves
+   * them out, at `pending` counts them. None where undefined.
+   */
+  unmined?: number | undefined;
+  /**
+   * Whether the node takes a transaction only at the next nonce, as a node takes one key's transactions (every
+   * transaction here is the gas key's): one whose nonce a transaction already took is refused `nonce too low`.
+   */
+  nonces?: boolean | undefined;
+  /** Awaited before the node answers each call, so that a test can order a call against another settle's. */
+  hook?: ((method: string, params: unknown[]) => Promise<void>) | undefined;
+  /**
+   * Awaited after the node has acted on a call and before its answer leaves, as an answer that is slow to come back:
+   * a transaction it took is already on the chain while the sender still waits.
+   */
+  answered?: ((method: string) => Promise<void>) | undefined;
+  /**
+   * The transactions the node holds unmined in its pool, by hash, while it mines every other: no receipt and no logs,
+   * found by hash with no block, as a transaction is whose fee is too low for the blocks being built.
+   */
+  pooled?: Set<string> | undefined;
+  /**
+   * The transactions the node no longer finds by their hash, though they are mined (no receipt, none by hash), as a node
+   * that does not keep an index of old transactions, or an endpoint whose node answering the lookup lacks it: the
+   * blocks still hold them, and the key's count at each block counts them.
+   */
+  forgets?: Set<string> | undefined;
+  /** The base fee of every block the node answers, in wei; 1 gwei where undefined. */
+  baseFee?: bigint | undefined;
+  /** The tip the node suggests (`eth_maxPriorityFeePerGas`), in wei; 0.5 gwei where undefined. */
+  tip?: bigint | undefined;
+  /**
+   * The block the node names `finalized`, where its finalized mark trails the head; the head where undefined. The
+   * transaction count at `finalized` is not affected.
+   */
+  finalized?: bigint | undefined;
   /** Members every receipt carries beside Ethereum's, as an OP Stack node's carry the L1 data fee (`l1Fee`). */
   receiptMore?: Record<string, Hex> | undefined;
   /** What a call or a sent transaction's input emits, by the profile of the form it is; undefined for no logs. */
   logsOf: (to: Hex, input: Hex) => EvmLog[] | undefined;
   /** A contract's own answer to an `eth_call`, where the form's profile names one; the defaults below where undefined. */
   answers?: ((to: Hex, input: Hex) => Hex | undefined) | undefined;
+  /**
+   * The transactions, by hash, whose receipt the endpoint answers from a node on another fork: the receipt names a
+   * block at the same number whose hash is not the chain's.
+   */
+  forked?: Set<string> | undefined;
+  /** Empty blocks mined above the transactions sent: every block the node holds is that many deeper below its head. */
+  deeper?: bigint | undefined;
   /** What a simulated call emits (`eth_simulateV1`); `logsOf` where absent. */
   simulate?: ((to: Hex, input: Hex) => { ok: boolean; logs: EvmLog[] }) | undefined;
 }
@@ -165,20 +224,45 @@ const TRY_AGGREGATE_ABI = [
 /** The node: a JSON-RPC stub over `chain`. */
 export async function evmNode(chain: EvmChain): Promise<Stub> {
   const receipts = new Map<string, { status: 0 | 1; logs: EvmLog[]; sent: Sent; block: bigint }>();
-  const mined = () => (chain.withhold ? [] : [...receipts.values()].filter((r) => r.status === 1).flatMap((r) => r.logs));
-  const head = () => 1000n + BigInt(chain.sent.length);
-  const block = (n: bigint) => ({
+  const unmined = (hash: string) => chain.pooled?.has(hash) === true;
+  const mined = () => (chain.withhold ? [] : [...receipts.values()].filter((r) => r.status === 1 && !unmined(r.sent.hash)).flatMap((r) => r.logs));
+  const head = () => 1000n + BigInt(chain.sent.length) + (chain.deeper ?? 0n);
+  // Each block named by a hash of its number. The transactions mined in a block are those whose receipt names it.
+  // Block hashes by number, and numbers by hash, computed once each.
+  const hashes = new Map<bigint, Hex>();
+  const numbers = new Map<string, bigint>();
+  const hashOf = (n: bigint): Hex => {
+    let h = hashes.get(n);
+    if (h === undefined) {
+      h = keccak256(word(hex(n)));
+      hashes.set(n, h);
+      numbers.set(h, n);
+    }
+    return h;
+  };
+  const numberOf = (hash: unknown): bigint | undefined => {
+    const want = String(hash).toLowerCase();
+    const known = numbers.get(want);
+    if (known !== undefined) return known <= head() ? known : undefined;
+    for (let n = head(); n >= 0n && n >= head() - 5000n; n--) if (hashOf(n) === want) return n;
+    return undefined;
+  };
+  // Mined: not pooled, nor among the last `unmined` sent, nor withheld.
+  const isMined = (r: { sent: Sent }) => !unmined(r.sent.hash) && !chain.withhold && chain.sent.indexOf(r.sent) < chain.sent.length - (chain.unmined ?? 0);
+  const minedIn = (n: bigint) => [...receipts.values()].filter((r) => r.block === n && isMined(r));
+  const countAt = (n: bigint) => BigInt([...receipts.values()].filter((r) => r.block <= n && isMined(r)).length);
+  const block = (n: bigint, whole = false) => ({
     number: hex(n),
-    hash: keccak256(word(hex(n))),
-    parentHash: `0x${"00".repeat(32)}`,
+    hash: hashOf(n),
+    parentHash: n === 0n ? `0x${"00".repeat(32)}` : hashOf(n - 1n),
     timestamp: hex(chain.now),
-    baseFeePerGas: hex(1_000_000_000n),
+    baseFeePerGas: hex(chain.baseFee ?? 1_000_000_000n),
     gasLimit: hex(30_000_000n),
     gasUsed: "0x0",
     miner: `0x${"00".repeat(20)}`,
     extraData: "0x",
     logsBloom: `0x${"00".repeat(256)}`,
-    transactions: [],
+    transactions: whole ? minedIn(n).map((r) => ({ hash: r.sent.hash, from: r.sent.from, nonce: hex(r.sent.nonce) })) : minedIn(n).map((r) => r.sent.hash),
     uncles: [],
     difficulty: "0x0",
     nonce: "0x0000000000000000",
@@ -200,21 +284,37 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
   });
   const answer = async (method: string, params: unknown[]): Promise<unknown> => {
     chain.methods.push(method);
+    if (chain.hook !== undefined) await chain.hook(method, params);
     switch (method) {
       case "eth_chainId":
         return hex(chain.chainId);
       case "eth_blockNumber":
         return hex(head());
-      case "eth_getBlockByNumber":
-        return block(head());
+      case "eth_getBlockByNumber": {
+        const tag = String(params[0]);
+        if (tag.startsWith("0x")) return BigInt(tag) <= head() ? block(BigInt(tag), params[1] === true) : null;
+        return block(tag === "finalized" && chain.finalized !== undefined ? chain.finalized : head(), params[1] === true);
+      }
+      case "eth_getBlockByHash": {
+        const n = numberOf(params[0]);
+        return n === undefined ? null : block(n, params[1] === true);
+      }
       case "eth_maxPriorityFeePerGas":
-        return hex(500_000_000n);
+        return hex(chain.tip ?? 500_000_000n);
       case "eth_gasPrice":
         return hex(EFFECTIVE_GAS_PRICE);
       case "eth_estimateGas":
         return hex(GAS_USED * 2n);
-      case "eth_getTransactionCount":
-        return hex(chain.sent.length);
+      case "eth_getTransactionCount": {
+        // At a block, by its number or its hash (EIP-1898): every transaction mined at or below it, whoever sent it (every
+        // sender here is the gas key).
+        const at = typeof params[1] === "object" && params[1] !== null ? numberOf((params[1] as { blockHash?: string }).blockHash) : String(params[1]).startsWith("0x") ? BigInt(String(params[1])) : undefined;
+        if (typeof params[1] === "object" || at !== undefined) {
+          if (at === undefined) throw new Error("header not found");
+          return hex(countAt(at));
+        }
+        return hex(chain.sent.length - (params[1] === "pending" ? 0 : (chain.unmined ?? 0)));
+      }
       case "eth_getCode":
         return chain.code.has(String(params[0]).toLowerCase()) ? CODE : "0x";
       case "eth_call": {
@@ -253,7 +353,12 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
       }
       case "eth_sendRawTransaction": {
         const raw = params[0] as TransactionSerialized;
+        if ((chain.refuse ?? 0) > 0) {
+          chain.refuse = chain.refuse! - 1;
+          throw new Error("the node refused the transaction");
+        }
         const tx = parseTransaction(raw);
+        if (chain.nonces === true && (tx.nonce ?? 0) < chain.sent.length) throw new Error("nonce too low");
         const from = (await recoverTransactionAddress({ serializedTransaction: raw })).toLowerCase() as Hex;
         const sent: Sent = {
           hash: keccak256(raw),
@@ -262,6 +367,9 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
           input: (tx.data ?? "0x") as Hex,
           gas: tx.gas ?? 0n,
           maxFeePerGas: tx.maxFeePerGas ?? tx.gasPrice ?? 0n,
+          nonce: BigInt(tx.nonce ?? 0),
+          raw,
+          maxPriorityFeePerGas: tx.maxPriorityFeePerGas ?? tx.gasPrice ?? 0n,
         };
         chain.sent.push(sent);
         const logs = chain.logsOf(sent.to, sent.input);
@@ -271,12 +379,12 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
         return sent.hash;
       }
       case "eth_getTransactionReceipt": {
-        const r = receipts.get(String(params[0]).toLowerCase());
-        if (r === undefined || chain.withhold) return null;
+        const r = unmined(String(params[0]).toLowerCase()) ? undefined : receipts.get(String(params[0]).toLowerCase());
+        if (r === undefined || chain.withhold || chain.forgets?.has(r.sent.hash) === true) return null;
         return {
           transactionHash: r.sent.hash,
           transactionIndex: "0x0",
-          blockHash: keccak256(word(hex(r.block))),
+          blockHash: chain.forked?.has(r.sent.hash) === true ? keccak256(toHex(`fork:${r.block}`)) : keccak256(word(hex(r.block))),
           blockNumber: hex(r.block),
           from: r.sent.from,
           to: r.sent.to,
@@ -293,7 +401,7 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
       }
       case "eth_getTransactionByHash": {
         const r = receipts.get(String(params[0]).toLowerCase());
-        if (r === undefined) return null;
+        if (r === undefined || chain.forgets?.has(r.sent.hash) === true) return null;
         return {
           hash: r.sent.hash,
           from: r.sent.from,
@@ -301,12 +409,12 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
           input: r.sent.input,
           gas: hex(r.sent.gas),
           maxFeePerGas: hex(r.sent.maxFeePerGas),
-          maxPriorityFeePerGas: hex(500_000_000n),
-          nonce: "0x0",
+          maxPriorityFeePerGas: hex(r.sent.maxPriorityFeePerGas ?? 500_000_000n),
+          nonce: hex(r.sent.nonce),
           value: "0x0",
           type: "0x2",
           chainId: hex(chain.chainId),
-          blockNumber: chain.withhold ? null : hex(r.block),
+          blockNumber: chain.withhold || chain.pooled?.has(r.sent.hash) === true ? null : hex(r.block),
           blockHash: null,
           transactionIndex: null,
           v: "0x0",
@@ -317,10 +425,13 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
         };
       }
       case "eth_getLogs": {
-        const f = params[0] as { address?: string; topics: (string | null)[] };
+        const f = params[0] as { address?: string; topics: (string | null)[]; fromBlock?: string; toBlock?: string };
         const out: unknown[] = [];
         if (chain.withhold) return out;
+        const bound = (b: string | undefined, none: bigint) => (b === undefined || !b.startsWith("0x") ? none : BigInt(b));
+        const [lo, hi] = [bound(f.fromBlock, 0n), bound(f.toBlock, head())];
         for (const r of receipts.values()) {
+          if (r.block < lo || r.block > hi || unmined(r.sent.hash)) continue;
           r.logs.forEach((l, i) => {
             if (r.status !== 1) return;
             if (f.address !== undefined && f.address.toLowerCase() !== l.address) return;
@@ -334,10 +445,23 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
         throw new Error(`the stub answers no ${method}`);
     }
   };
+  const GATEWAY_PAGE = new RawBody("<html><body>502 Bad Gateway</body></html>");
   return stub(async (_path, body) => {
     const b = body as { id: number; method: string; params?: unknown[] };
+    if (b.method === "eth_sendRawTransaction" && (chain.unreached ?? 0) > 0) {
+      chain.unreached = chain.unreached! - 1;
+      return GATEWAY_PAGE;
+    }
+    if (b.method === "eth_sendRawTransaction" && (chain.lost ?? 0) > 0) {
+      chain.lost = chain.lost! - 1;
+      await answer(b.method, b.params ?? []);
+      await chain.answered?.(b.method);
+      return GATEWAY_PAGE;
+    }
     try {
-      return { jsonrpc: "2.0", id: b.id, result: await answer(b.method, b.params ?? []) };
+      const result = await answer(b.method, b.params ?? []);
+      await chain.answered?.(b.method);
+      return { jsonrpc: "2.0", id: b.id, result };
     } catch (e) {
       return { jsonrpc: "2.0", id: b.id, error: { code: -32601, message: e instanceof Error ? e.message : String(e) } };
     }

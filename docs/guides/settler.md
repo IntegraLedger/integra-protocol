@@ -342,7 +342,33 @@ Each member, one entry per network unless it says otherwise:
   `transferWithAuthorization` of 0 succeeds, emitting `AuthorizationUsed` and a `Transfer` of 0 (`eth_simulateV1` at
   block 61198157); at block 61194449, x402's `exact` and `upto` Permit2 proxies revert `InvalidAmount` and the
   commerce-payments escrow's `authorize` reverts `ZeroAmount`; batch settlement's facilitator requires a deposit above
-  0.
+  0. The later messages of the multi-step schemes, which a resource server sends after the payment opened, go to the
+  class as x402's own code sends them: `batch-settlement`'s `claim`, `settle` and `refund` (x402's channel manager,
+  whose requirements are its own, at amount `"0"`). The class checks each (the channel's state), and the channel
+  contract bounds what it moves by what the opening funded. A channel's refund is keyed by the digest of its payload.
+  A channel's `refund` is admitted as a later message by its payload's type alone, whoever sends it, the buyer's own
+  refund request too (x402's client `refundChannel` sends it under the route's own option, and x402's resource server
+  has it verified before it adds the receiver authorizer's signatures and settles): lcp's option filter, lcp's channel
+  read and the zero-amount rule are not applied to it. The record (a repeat is answered from its row), what the kind
+  declares and the fee budget still hold it, and the class makes the payment's own checks, its `verify` at `/verify`
+  and its `settle` at `/settle`. The class settles a refund only with the receiver authorizer's signature, and the
+  settler holds no receiver authorizer key. A channel's `claim` and `settle` are not recorded: the manager sends the
+  same settle in every round, and the contract claims only above the channel's recorded total and settles only what is
+  claimed and unpaid, to the channel's receiver. At `/settle` of a `claim`, `settle` or `refund`, which the batch
+  class's `verify` does not take under the manager's requirements, the class's `settle` makes the check, simulating
+  the call before it sends; at `/verify` the class's `verify` answers them, as without the settler.
+  A channel refund (`batch-settlement`'s `refund`) is read by its
+  receipt: one the finalized chain shows mined and reverted (its receipt's block, by its hash, shown on the finalized
+  chain) is answered `settlement_pending` naming it while its block is above the
+  finalized one, and final once that block is finalized, `invalid_transaction_state` naming it, by every repeat. One
+  the finalized chain shows mined and executed, whose own receipt in that block holds the channel contract's
+  `Refunded` for the channel its `channelConfig` names, is answered the same way while its block is above the finalized
+  one, and once it is finalized is the success, naming it, the row final, so that a refund whose first answer was lost
+  is answered once it is shown; any other refund not answered a success stays `settlement_pending`. The refund is sent by x402's class, once, for its
+  row: a repeat of the same refund payload sends nothing, and x402's channel manager signing the refund of the same
+  channel again, with a receiver authorizer that signs deterministically, makes the same payload, so a refund the chain
+  reverted is never sent again by the settler, whether or not the reason it reverted has passed. A refund signed over
+  other members is another row, sent once the class's own simulation of it passes.
 - **`erc7710`**: `network`; `rpc`; `signer`, the seller's gas key, whose node must answer `eth_simulateV1`. The key
   sends from its first address, so that address is the delegate the leaf delegation must name (or the reference
   implementation's wildcard delegate), and the account the simulation runs from. It registers nothing of its own: on
@@ -384,6 +410,11 @@ Each member, one entry per network unless it says otherwise:
   sent it, then `/settle` of its deposit before the resource server's handler runs and of its claim after, each
   carrying the `type` (`deposit`, `claim`) that server adds. A claim needs the voucher of the option's
   `extra.receiverAuthorizer`, which the module does not sign: the resource server signs it with its own key.
+  `batch-settlement`'s `claim`, `seal` and
+  `settle`, which x402's channel manager sends, go to the class's `settle`, which checks each before it sends anything
+  (the channel, its status, and the payer authorizer's voucher), each time they are sent: they are not recorded, and
+  the program moves nothing twice for them; the class's `verify`, which takes only what a buyer sends, answers them at
+  `/verify`.
 - **`starknet`**: an object `{ networks }`, one entry per network: `network`; `rpc`, a JSON-RPC node (specification 0.9
   or later) that serves `starknet_traceTransaction` and `starknet_simulateTransactions`; `executor`, an `address` and
   its `signer`, the account the payer's outside execution names as its caller, stated as `extra.feePayer`, which

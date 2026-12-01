@@ -13,15 +13,18 @@ import type { Eip155, Hex } from "@integraledger/lcp/evm";
 import type { PendingSettlementStore } from "@x402/core/facilitator";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator } from "@x402/core/types";
 import { AuthCaptureEvmScheme, type AuthCaptureFacilitatorConfig } from "@x402/evm/auth-capture/facilitator";
+import { batchSettlementABI, computeChannelId } from "@x402/evm/batch-settlement";
 import { BatchSettlementEvmScheme } from "@x402/evm/batch-settlement/facilitator";
 import { ExactEvmScheme } from "@x402/evm/exact/facilitator";
 import { UptoEvmScheme } from "@x402/evm/upto/facilitator";
-import type { FacilitatorEvmSigner } from "@x402/evm";
+import { BATCH_SETTLEMENT_ADDRESS, type FacilitatorEvmSigner } from "@x402/evm";
+import { encodeEventTopics } from "viem";
 import { NODE_TIMEOUT_MS } from "../../http.js";
-import { phaseOf, type FeeMeter, type FeeNeeds, type Module, type ModuleStarter, type RecordNeeds, type Registration } from "../../module.js";
+import { outcomeOf, phaseOf, type ChainRead, type FeeMeter, type FeeNeeds, type Module, type ModuleStarter, type ModuleState, type RecordNeeds, type Registration, type X402Payment } from "../../module.js";
 import { exactEip3009 } from "@integraledger/lcp/x402";
 import { admit, instrumentOf, PAIRINGS, readOf, type EvmScheme } from "./forms.js";
-import { chargedFrom, evmReader, feeShown } from "./node.js";
+import { chargedFrom, evmReader, feeShown, rpcCall } from "./node.js";
+import { anchorsIn, finalizedReceipt, registerAnchors } from "./nonce-proof.js";
 
 /** One `eip155` network the `evm` module serves. */
 export interface EvmConfig {
@@ -40,6 +43,59 @@ export interface EvmConfig {
   readonly eip6492AllowedFactories?: readonly string[];
   /** `auth-capture`'s own configuration (fee terms, operators, its authorizers), passed to its class unchanged. */
   readonly authCapture?: AuthCaptureFacilitatorConfig;
+}
+
+/** The type a batch settlement's later message names (`claim`, `settle`, `refund`); undefined for any other payload. */
+function kindOf(p: X402Payment): unknown {
+  return (p.payload.payload as Record<string, unknown> | undefined)?.["type"];
+}
+
+/**
+ * The final answer for a transaction the finalized chain shows mined and reverted (`finalizedReceipt`: its block, by
+ * the receipt's hash, on the chain below the finalized block's own hash): `failed` (`transaction-failed`), naming it.
+ * Undefined while its receipt is not shown, it executed, or its block is not shown on the finalized chain: its fate is
+ * then not known, or not this read's to state.
+ */
+async function revertedAtFinalized(rpc: string, transaction: Hex, deadline: number): Promise<ChainRead | undefined> {
+  const r = await finalizedReceipt(rpc, transaction, deadline);
+  if (r === undefined || r.status !== 0) return undefined;
+  return outcomeOf({ state: "failed", reason: "transaction-failed", transaction, finality: "finalized", foreign: [] });
+}
+
+/** A JSON-RPC object, as the node answers one. */
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+/**
+ * The final answer for a channel refund the finalized chain shows mined and executed (`finalizedReceipt`), whose own
+ * receipt, in that same block, holds the channel contract's `Refunded` for the channel the refund names (its id
+ * computed from the payload's `channelConfig`, as the contract computes it): `settled`, naming it. Undefined while its
+ * receipt is not shown on the finalized chain, it reverted, or its logs hold no such event: its fate is then not known,
+ * or not this read's to state.
+ */
+async function refundedAtFinalized(rpc: string, transaction: Hex, p: X402Payment, deadline: number): Promise<ChainRead | undefined> {
+  const config = (p.payload.payload as Record<string, unknown> | undefined)?.["channelConfig"];
+  if (!isRecord(config)) return undefined;
+  const channel = computeChannelId(config as never, p.requirements.network).toLowerCase();
+  const r = await finalizedReceipt(rpc, transaction, deadline);
+  if (r === undefined || r.status !== 1) return undefined;
+  const receipt = await rpcCall(rpc, "eth_getTransactionReceipt", [transaction], deadline);
+  if (!isRecord(receipt) || typeof receipt["blockHash"] !== "string" || receipt["blockHash"].toLowerCase() !== r.blockHash.toLowerCase()) return undefined;
+  if (typeof receipt["transactionHash"] !== "string" || receipt["transactionHash"].toLowerCase() !== transaction.toLowerCase()) return undefined;
+  const [topic] = encodeEventTopics({ abi: batchSettlementABI, eventName: "Refunded" }) as Hex[];
+  const logs = Array.isArray(receipt["logs"]) ? receipt["logs"] : [];
+  const refunded = logs.some(
+    (l) =>
+      isRecord(l) &&
+      typeof l["address"] === "string" &&
+      l["address"].toLowerCase() === BATCH_SETTLEMENT_ADDRESS.toLowerCase() &&
+      Array.isArray(l["topics"]) &&
+      String(l["topics"][0]).toLowerCase() === topic!.toLowerCase() &&
+      String(l["topics"][1]).toLowerCase() === channel,
+  );
+  if (!refunded) return undefined;
+  return outcomeOf({ state: "settled", transaction, finality: "finalized", presented: "yes", foreign: [] });
 }
 
 /** A module whose key pays the fee of what it sends, with the read of each transaction's fee. */
@@ -110,10 +166,25 @@ function payerOf(payload: PaymentPayload): string | undefined {
 }
 
 /**
+ * Whether the class's own `settle` is the check of a payment at `/settle`: a batch settlement's `claim`, `settle` or
+ * `refund`. The channel manager sends each under requirements of its own (amount `"0"`, no `extra`), which the class's
+ * `verify` refuses for a refund (`invalid_batch_settlement_evm_receiver_authorizer_mismatch`, as it reads the
+ * requirements' `receiverAuthorizer`); the manager itself never asks `verify`, and the class's `settle` checks the
+ * refundable amount and the signatures and simulates the contract's call before it sends anything.
+ */
+function settleChecks(scheme: EvmScheme, payload: PaymentPayload): boolean {
+  const kind = (payload.payload as Record<string, unknown> | undefined)?.["type"];
+  return scheme === "batch-settlement" && (kind === "claim" || kind === "settle" || kind === "refund");
+}
+
+/**
  * The class behind the profile's pure checks: a payment they refuse is answered with their reason and never reaches
  * the class; every other call is the class's own, its `getExtra` and `getSigners` included. At `/settle` of `upto`,
  * whose requirements carry the charge, the class's `verify` is given them at the maximum the payment accepted, as its
- * own `settle` verifies the permit before it submits.
+ * own `settle` verifies the permit before it submits. At `/settle` of a batch settlement's `claim`, `settle` or
+ * `refund`, which the class's `verify` does not take under the channel manager's requirements (`settleChecks`), the
+ * class's check is its own `settle`, which simulates the contract's call before it sends anything; at `/verify` the
+ * class's `verify` answers them, as it answers them without the settler.
  */
 function checked(scheme: EvmScheme, inner: SchemeNetworkFacilitator, pairings: readonly string[]): SchemeNetworkFacilitator {
   return {
@@ -127,6 +198,7 @@ function checked(scheme: EvmScheme, inner: SchemeNetworkFacilitator, pairings: r
         const payer = payerOf(payload);
         return payer === undefined ? { isValid: false, invalidReason: a.refused } : { isValid: false, invalidReason: a.refused, payer };
       }
+      if (phaseOf(context) === "settle" && settleChecks(scheme, payload)) return { isValid: true };
       const held = scheme === "upto" && phaseOf(context) === "settle" ? { ...requirements, amount: payload.accepted.amount } : requirements;
       return inner.verify(payload, held, context);
     },
@@ -144,8 +216,10 @@ function checked(scheme: EvmScheme, inner: SchemeNetworkFacilitator, pairings: r
  * sent and the chain does not yet show, so that a retried settle reconciles against it; each class keeps its own in
  * memory where absent.
  */
-export function evmModules(c: EvmConfig, meter: FeeMeter, pending?: PendingSettlementStore): EvmModule[] {
+export function evmModules(c: EvmConfig, meter: FeeMeter, state: ModuleState, pending?: PendingSettlementStore): EvmModule[] {
   const network = c.network as Network;
+  // The blocks a proof showed on the finalized chain, kept so that a later proof walks on from them.
+  registerAnchors(c.rpc, anchorsIn(state, `finalized-anchors:${c.network}`));
   const signer = counted(c.signer, meter, c.rpc);
   return (c.schemes ?? SCHEMES).map((scheme): EvmModule => {
     const pairings = PAIRINGS[scheme];
@@ -157,7 +231,14 @@ export function evmModules(c: EvmConfig, meter: FeeMeter, pending?: PendingSettl
       async read(p, at) {
         const a = await admit(scheme, p, pairings);
         if ("refused" in a) return { outcome: "live", answer: { state: "unreadable", reason: "unparseable", foreign: [] } };
-        return readOf(evmReader(c.network as Eip155, c.rpc, at.deadline), a, at);
+        const reader = evmReader(c.network as Eip155, c.rpc, at.deadline);
+        if (scheme === "batch-settlement" && a.later === true && at.transaction !== undefined && kindOf(p) === "refund") {
+          const reverted = await revertedAtFinalized(c.rpc, at.transaction.toLowerCase() as Hex, at.deadline).catch(() => undefined);
+          if (reverted !== undefined) return reverted;
+          const refunded = await refundedAtFinalized(c.rpc, at.transaction.toLowerCase() as Hex, p, at.deadline).catch(() => undefined);
+          if (refunded !== undefined) return refunded;
+        }
+        return readOf(reader, a, at);
       },
     };
     return {
@@ -193,7 +274,7 @@ export const starter: ModuleStarter<readonly EvmConfig[]> = {
     const pending = core.state.pendingSettlements();
     return {
       registrations: networks.flatMap((c) =>
-        evmModules(c, core.meter(c.network as Network), pending).map(
+        evmModules(c, core.meter(c.network as Network), core.state, pending).map(
           (module): Registration => ({ network: module.network, module, own: [] }),
         ),
       ),
