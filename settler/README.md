@@ -1086,8 +1086,10 @@ Where the count has reached the amount:
 - A repeat of a payment the record holds sends nothing before its read: no transaction its row names is sent again,
   and none is replaced at its nonce (`auth-capture`, `erc7710`). A repeat whose read shows the payment unsent (an
   `auth-capture` message whose amounts still stand, another form's unconsumed value, or a row that names none) is
-  refused `fee_budget_spent`, naming nothing, as a first settle is; any other is answered from its read, which, as any
-  repeat's, starts from the transaction the row names, `settlement_pending` while nothing final is shown.
+  refused `fee_budget_spent`, naming nothing, as a first settle is, unless its row names a transaction an earlier
+  settle gave to the class, which may still land: that repeat is `settlement_pending` naming it. Any other is answered
+  from its read, which, as any repeat's, starts from the transaction the row names, `settlement_pending` while nothing
+  final is shown.
 - Each kind of the network states `extra.feeBudget: true`, so that a resource server learns that the settler may refuse
   every payment on that network for a period.
 
@@ -1269,7 +1271,8 @@ CREATE TABLE IF NOT EXISTS module_state (
   `operator-log-failed` entry. The core's entries are `verify-error`, `settle-error` and `request-error` (an error the
   handling threw); `read-failed` and `position-unread` (lcp's read, or the position before a claim, could not be made);
   `store-call-failed` (with the `call`), `store-connection-error` and `answer-not-stored`; `settle-deadline-passed`
-  (with `before`, the step not started); `claim-unread` (a held claim whose read told nothing); `success-not-stored`;
+  (with `before`, the step not started); `claim-unread` (a held claim whose read told nothing); `refusal-withheld`
+  (with the `reason` a repeat was not answered, its row naming a transaction that may still land); `success-not-stored`;
   and `fee-not-counted`. Each module adds its own, such as `node-call-failed` and `settlement-failed`. Every
   `unexpected_verify_error` and `unexpected_settle_error` has an entry that names why, written when it is first given.
 

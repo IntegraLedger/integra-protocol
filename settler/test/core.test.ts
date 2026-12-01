@@ -407,7 +407,9 @@ describe("the record", () => {
 
     it("is given to the class again where its module states the body as the signed message: the class's check judges the signature", async () => {
       await unreached({ body: "signed" });
-      expect(await settle(body(unreadable))).toEqual({ success: false, errorReason: "invalid_exact_evm_payload_signature", transaction: "", network: NETWORK });
+      // The class's check refuses the signature. The claim was given to the class before and its row names nothing, so
+      // the refusal is not the answer (it could be of that submission's own transaction): the settler's own failure.
+      expect(await settle(body(unreadable))).toEqual({ success: false, errorReason: "unexpected_settle_error", transaction: "", network: NETWORK });
       expect(sender!.calls).toEqual([]);
       expect(await settle(body(resigned))).toEqual(success());
       expect(sender!.calls.map((c) => c.path)).toEqual(["/send"]);

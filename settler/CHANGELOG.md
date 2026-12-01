@@ -324,6 +324,30 @@ configuration, the answers or the storage.
   the receipt's block, named by its hash, is shown on the finalized chain), `invalid_transaction_state` naming it, and `settlement_pending` naming it before; a repeat of it, and the
   channel manager's refund of the same channel signed again by a deterministic receiver authorizer (the same payload),
   send nothing.
+- A repeat of a payment whose row names a transaction an earlier settle gave to the class is never answered a refusal
+  that names nothing while that transaction may still land or has landed. Where the class's check refuses the repeat,
+  the class's settle fails naming nothing (the gas key's own refusal to send among them), the network's fee budget is
+  spent, the settle wait has no time left, or a store call before the submission fails, `/settle` answers
+  `settlement_pending` naming the row's transaction, and what it withheld goes to the operator log (`refusal-withheld`
+  with the `reason`, or the failure's own entry, each with the transaction). Before, each was answered as for a row
+  that names nothing (the class's reason, the gas key's error text, `fee_budget_spent` or `unexpected_settle_error`,
+  with no transaction) while the settler's own transaction had executed or could still land. A copy of a named
+  message that the class's check refuses for a fault of its own (another signature) is answered the same way; nothing
+  is sent for it. An instrument keyed by its transaction's id, which its row names from the claim on, is answered as
+  before.
+- Where the read made after the class's settle failed names a transaction of the instrument above the finalized block,
+  `/settle` answers `settlement_pending` naming it, on a first settle and on a repeat; before, it gave the class's
+  failure. A repeat of a claim an earlier settle gave to the class unnamed (an escrow's hold, a published class's own
+  send) whose row names nothing is no longer answered the class's refusal, which may be of that earlier submission's
+  own transaction (a hold was refused `invalid_auth_capture_evm_simulation_failed` while it had executed): where the
+  class's check or its settle refuses it naming nothing, the read is made, a final read decides, one that names a
+  transaction above the finalized block is `settlement_pending` naming it, and any other is
+  `unexpected_settle_error` (`claim-unread`, with the reason refused), until a read names the transaction or shows
+  the instrument final.
+- A repeat keeps no search position from a read whose answer names a transaction the row does not name (one found
+  above the finalized block): the position can be past that transaction, and the next repeat, searching on from it,
+  never met the transaction again, so a hold that had landed was answered `unexpected_settle_error` on every repeat.
+  The next repeat now searches again from the position the row holds.
 
 ### Documentation
 

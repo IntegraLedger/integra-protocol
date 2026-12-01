@@ -1953,9 +1953,10 @@ describe("x402/auth-capture/eip155: the escrow's capture, void and refund after 
     // The same message, so the same row and the same body: signed by another key.
     const stranger = privateKeyToAccount(key("not-the-receiver-authorizer"));
     const unsigned = { ...m.payload, payload: { ...(m.payload.payload as object), authorizerSignature: await stranger.signMessage({ message: "capture" }) } } as PaymentPayload;
-    // The class's check of the receiver authorizer's signature refuses it, and nothing is sent.
+    // The class's check of the receiver authorizer's signature refuses it, and nothing is sent. The row names the
+    // transaction signed for the message, which may still land: the answer is pending naming it, never a refusal.
     const twin = await h.s.settle(unsigned, m.requirements);
-    expect(twin).toMatchObject({ success: false, errorReason: "invalid_auth_capture_evm_authorizer_signature" });
+    expect(twin).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: (await h.s.claims()).find((c) => !c.final)!.sent.at(-1) });
     expect(calls()).toEqual(h.before);
     expect(await h.s.settle(m.payload, m.requirements)).toMatchObject({ success: true });
     expect(calls()).toEqual([...h.before, "capture"]);

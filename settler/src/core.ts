@@ -518,7 +518,13 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
      * `landsOnce` or is `resendable`), which the row holds already. `fence` is the claim's fencing number as this attempt
      * took it: a transaction a module names, by either call, is kept in the row only while the row's fencing number is
      * still `fence`, in the same write, and is otherwise not sent, so that a settle whose hold lapsed and was taken by
-     * another sends nothing after it.
+     * another sends nothing after it. `repeat` is given by a repeat that took a claim an earlier settle gave to the
+     * class: `names`, the transaction the row names for it where it may still land. While the row names one, no exit
+     * answers a refusal that names nothing: each is `settlement_pending` naming it, the refusal going to the operator
+     * log. Where the row names none and its claim is one given to the class unnamed, the class's refusal naming nothing
+     * is never the answer: it may be of the earlier submission's own transaction, which no read that finds nothing
+     * rules out, so the answer is the settler's own failure (`claim-unread`) until a read names the transaction or
+     * shows the instrument final.
      */
     async function submit(
       a: Attempt,
@@ -527,30 +533,35 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       claimed: number,
       since: unknown,
       fence: number,
+      repeat?: { readonly names: string | undefined; readonly unnamed: boolean },
     ): Promise<SettleAnswer | SettleResponse> {
+      const names = repeat?.names;
       if (gated(a.module, a.payment)) {
         let spent: boolean;
         try {
           spent = await inTime(fees.spent(a.network, Date.now()), a.deadline);
         } catch (e) {
           await release(a, fence, {});
-          return unexpectedSettle(log, { ...about(a, { ...(payer === undefined ? {} : { payer }) }), event: "store-call-failed", call: "fee" }, e);
+          const entry = { ...about(a, { ...(payer === undefined ? {} : { payer }) }), event: "store-call-failed", call: "fee" };
+          return names === undefined ? unexpectedSettle(log, entry, e) : withheld(a, names, entry, e);
         }
         if (spent) {
           await release(a, fence, {});
-          return failed("fee_budget_spent", "", a.network);
+          return names === undefined ? failed("fee_budget_spent", "", a.network) : withheld(a, names, { ...about(a), event: "refusal-withheld", reason: "fee_budget_spent" });
         }
       }
       if (a.waitUntil - performance.now() <= 0) {
         await release(a, fence, {});
-        return unexpectedSettle(log, { ...about(a), event: "settle-deadline-passed", before: "submission", settleWaitMs });
+        const entry = { ...about(a), event: "settle-deadline-passed", before: "submission", settleWaitMs };
+        return names === undefined ? unexpectedSettle(log, entry) : withheld(a, names, entry);
       }
       try {
         // Before anything can be sent: a lost answer, or a stop before it, is then still known as this settler's.
         await inTime(record.submitting(a.network, a.key), a.deadline);
       } catch (e) {
         await release(a, fence, {});
-        return unexpectedSettle(log, { ...about(a, { ...(payer === undefined ? {} : { payer }) }), event: "store-call-failed", call: "submitting" }, e);
+        const entry = { ...about(a, { ...(payer === undefined ? {} : { payer }) }), event: "store-call-failed", call: "submitting" };
+        return names === undefined ? unexpectedSettle(log, entry, e) : withheld(a, names, entry, e);
       }
       let s: SettleResponse | undefined;
       let thrown: { cause: unknown } | undefined;
@@ -586,7 +597,11 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           log({ ...about(a, { transaction }), event: "store-call-failed", call: "unsent" }, e);
         }
       };
+      // Whether the module named a transaction in this submission before sending it: one that does shows, by a row
+      // that names nothing, that nothing of the claim is out.
+      let namesFirst = false;
       const keep = async (transaction: string): Promise<() => Promise<void>> => {
+        namesFirst = true;
         try {
           await fenced(transaction, "naming");
         } catch (e) {
@@ -643,7 +658,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       if (thrown !== undefined && (read.outcome === "final" || all.length > 0)) log(failure, thrown.cause);
       if (read.outcome === "final") return byFinalRead(a, read, all, true, true, fence, s?.payer ?? payer, claimed, s);
       const live = read.answer;
-      await release(a, fence, live.state === "pending" && live.search !== undefined ? { search: live.search } : {});
+      await release(a, fence, learnt(live, all.at(-1)));
       if (s !== undefined && named !== undefined) {
         // A failed result that consumed nothing is the class's own answer; anything else sent is not yet shown.
         const consumedNothing = live.state === "pending" && live.reason === "instrument-live" && live.transaction !== undefined;
@@ -658,9 +673,59 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         // where the send's answer was lost or its wait threw): it may land, so the answer is pending, never a refusal.
         return pending(lastAnnounced, a.network);
       }
-      if (s !== undefined) return s;
+      // The read names a transaction of the instrument above the mark it reads at: nothing is final, whatever the class
+      // answered, and the answer is pending naming it, as a repeat's is.
+      if (live.state === "pending" && live.reason === "below-mark" && live.transaction !== undefined) {
+        if (s !== undefined) log({ ...about(a, { transaction: live.transaction }), event: "refusal-withheld", reason: s.errorReason });
+        return pending(live.transaction, a.network);
+      }
+      // The row names a transaction an earlier submission sent, which may still land or has: never a refusal naming nothing.
+      if (names !== undefined && !cannotLand(names)) {
+        return withheld(a, names, { ...about(a), event: "refusal-withheld", reason: s?.errorReason ?? "settle-error" });
+      }
+      if (s !== undefined) {
+        // A claim given to the class before, unnamed, whose row names nothing: the class's refusal may be of that
+        // submission's own transaction (its authorization used by it, mined or held by the node). Not where the module
+        // named a transaction before sending it in this submission: it names what it sends, so nothing is out.
+        if (repeat?.unnamed === true && !namedBeforeSent(a) && !namesFirst) {
+          return unexpectedSettle(log, { ...about(a), event: "claim-unread", reason: live.reason, refused: s.errorReason });
+        }
+        return s;
+      }
       const last = all.at(-1);
       return last === undefined ? unexpectedSettle(log, failure, thrown?.cause) : pending(last, a.network);
+    }
+
+    /**
+     * `settlement_pending` naming `transaction`, the one a repeat's row names, in place of an answer that names nothing:
+     * `entry`, what was withheld, goes to the operator log, with its transaction.
+     */
+    function withheld(a: Attempt, transaction: string, entry: OperatorEntry, cause?: unknown): SettleAnswer {
+      log({ ...entry, transaction }, cause);
+      return pending(transaction, a.network);
+    }
+
+    /**
+     * Whether the attempt's module names every transaction it sends for the claim in the row before it sends it
+     * (`beforeSend`, or `Core.naming` with `RecordNeeds.resend` for a claim named by its digest): a row of such a claim
+     * that names nothing shows nothing was sent for it. Any other claim (an escrow's hold, a published class's own send)
+     * is given to the class unnamed, and a row naming nothing says nothing of what was sent.
+     */
+    function namedBeforeSent(a: Attempt): boolean {
+      const i = a.instrumented;
+      return i.landsOnce === true || i.resendable === true || (a.module.record.resend !== undefined && i.instrument.by === "digest");
+    }
+
+    /**
+     * The search position a read that is not final gives, as the row keeps it for the next read to resume from: none
+     * where the answer names a transaction the row does not name (`named`), one the read found above the mark it reads
+     * at. The position can be past that transaction, and the row keeps no name a read found: the next read then
+     * searches again from the position the row holds, and meets the transaction again.
+     */
+    function learnt(live: LiveAnswer, named: string | undefined): { search?: unknown } {
+      if (live.state !== "pending" || live.search === undefined) return {};
+      if (live.transaction !== undefined && (named === undefined || !sameTransaction(live.transaction, named))) return {};
+      return { search: live.search };
     }
 
     /**
@@ -735,7 +800,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       const read = await readChain(a, now);
       if (read.outcome === "final") return byFinalRead(a, read, now.sent, now.submitted, now.body === bodyOf(a.payment, a.instrumented), now.fence, now.payer, now.claimed);
       const live = read.answer;
-      const search = live.state === "pending" && live.search !== undefined ? { search: live.search } : {};
+      const search = learnt(live, now.transaction);
       const again =
         (live.state === "pending" &&
           ((live.reason === "instrument-live" && resendable(a.instrumented)) || unsentOnce(a.instrumented, now, live))) ||
@@ -746,12 +811,45 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           await release(a, now.fence, search);
           return failed("invalid_transaction_state", now.transaction ?? "", a.network);
         }
-        const v = await settling.verify(a.payment.payload, a.payment.requirements);
-        if (!v.isValid) {
+        // What the row names for a claim an earlier settle gave to the class, unless the read shows it unable to land:
+        // while it names one, no exit below answers a refusal that names nothing.
+        // Not an instrument keyed by its transaction's id, which its row names from the claim on, sent or not: a
+        // refusal of one the class never sent stays its refusal.
+        const last = now.submitted && known(a.instrumented) === undefined ? (now.transaction ?? now.sent.at(-1)) : undefined;
+        // Whether the row names nothing, so that it says nothing of what an earlier submission sent.
+        const unnamed = now.transaction === undefined && now.sent.length === 0;
+        const names = last !== undefined && (a.instrumented.resendable === true || !unableToLand(live, last)) ? last : undefined;
+        let v: VerifyResponse;
+        try {
+          v = await settling.verify(a.payment.payload, a.payment.requirements);
+        } catch (e) {
           await release(a, now.fence, search);
-          return refusedAtSettle(v, a.network);
+          const entry = { ...about(a), event: "settle-error" };
+          return names === undefined ? unexpectedSettle(log, entry, e) : withheld(a, names, entry, e);
         }
-        return submit(a, now.payer, now.sent, now.claimed, now.since, now.fence);
+        if (!v.isValid) {
+          const refused = refusedAtSettle(v, a.network);
+          const reason = settleReason(v.invalidReason ?? "invalid_payload");
+          if (names !== undefined) {
+            await release(a, now.fence, search);
+            return withheld(a, names, { ...about(a), event: "refusal-withheld", reason });
+          }
+          if (!now.submitted || !unnamed || namedBeforeSent(a)) {
+            await release(a, now.fence, search);
+            return refused;
+          }
+          // The claim was given to the class before and its row names nothing: the check may refuse the submission's own
+          // transaction, landed since this repeat's read. The read is made again, and decides.
+          const after = await readChain(a, now);
+          if (after.outcome === "final") return byFinalRead(a, after, now.sent, now.submitted, true, now.fence, now.payer, now.claimed);
+          const then = after.answer;
+          await release(a, now.fence, learnt(then, now.transaction));
+          if (then.state === "pending" && then.reason === "below-mark" && then.transaction !== undefined) {
+            return withheld(a, then.transaction, { ...about(a), event: "refusal-withheld", reason });
+          }
+          return unexpectedSettle(log, { ...about(a), event: "claim-unread", reason: then.reason, refused: reason });
+        }
+        return submit(a, now.payer, now.sent, now.claimed, now.since, now.fence, now.submitted ? { names, unnamed } : undefined);
       }
       await release(a, now.fence, search);
       if (live.state === "pending" && live.reason === "below-mark" && live.transaction !== undefined) {
