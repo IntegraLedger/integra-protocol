@@ -45,6 +45,7 @@ import {
   openPool,
   openRecord,
   sweeping,
+  toStored,
   type FeeBudget,
   type Row,
 } from "./record.js";
@@ -157,11 +158,13 @@ function canonical(v: unknown): unknown {
   return Object.fromEntries(Object.keys(o).sort().map((k) => [k, canonical(o[k])]));
 }
 
-/** The digest of a payment's body as presented: its payload and its requirements, whatever order their members came in. */
-function bodyOf(p: X402Payment): string {
-  return createHash("sha256")
-    .update(JSON.stringify(canonical({ payload: p.payload, requirements: p.requirements })))
-    .digest("hex");
+/**
+ * The digest of a payment's body: what its module states makes it one body (`Instrumented.body`), else its payload and
+ * its requirements as presented, whatever order their members came in.
+ */
+function bodyOf(p: X402Payment, i: Instrumented): string {
+  const body = i.body === undefined ? { payload: p.payload, requirements: p.requirements } : { declared: toStored(i.body) };
+  return createHash("sha256").update(JSON.stringify(canonical(body))).digest("hex");
 }
 
 /** A read the core could not make: nothing is known of the instrument. */
@@ -566,7 +569,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         if (current.final) return answerFinal(a, current);
         if (current.heldUntil <= Date.now()) {
           const read = await readChain(a, current);
-          if (read.outcome === "final") return byFinalRead(a, read, current.sent, current.submitted, current.body === bodyOf(a.payment), current.payer, current.claimed);
+          if (read.outcome === "final") return byFinalRead(a, read, current.sent, current.submitted, current.body === bodyOf(a.payment, a.instrumented), current.payer, current.claimed);
           if (read.answer.state === "pending" && read.answer.reason === "below-mark" && read.answer.transaction !== undefined) {
             return pending(read.answer.transaction, a.network);
           }
@@ -608,11 +611,11 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         return watch(a, again ?? { ...row, heldUntil: Date.now() + settleWaitMs });
       }
       const read = await readChain(a, took);
-      if (read.outcome === "final") return byFinalRead(a, read, took.sent, took.submitted, took.body === bodyOf(a.payment), took.payer, took.claimed);
+      if (read.outcome === "final") return byFinalRead(a, read, took.sent, took.submitted, took.body === bodyOf(a.payment, a.instrumented), took.payer, took.claimed);
       const live = read.answer;
       const search = live.state === "pending" && live.search !== undefined ? { search: live.search } : {};
       if (live.state === "pending" && live.reason === "instrument-live" && resendable(a.instrumented)) {
-        if (took.body !== bodyOf(a.payment)) {
+        if (took.body !== bodyOf(a.payment, a.instrumented)) {
           // Another body under the claimed instrument (a copy signed again): never sent in place of the one claimed.
           await release(a, search);
           return failed("invalid_transaction_state", took.transaction ?? "", a.network);
@@ -803,7 +806,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
                 pairing: i.pairing,
               ...(v.payer === undefined ? {} : { payer: v.payer }),
               ...(transaction === undefined ? {} : { transaction }),
-              body: bodyOf(payment),
+              body: bodyOf(payment, i),
               ...(since === undefined ? {} : { since }),
               now: claimed,
               holdMs: settleWaitMs,

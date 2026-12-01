@@ -184,6 +184,14 @@ export interface Instrumented {
    * channel manager sends the same settle message in every round.
    */
   readonly unrecorded?: true;
+  /**
+   * What the module states makes two payments under the instrument one body: a JSON value (a `bigint` within it kept as
+   * one), equal for two payments only where they are one body. The core keeps its digest in the claim's row and
+   * compares a payment presented under a held claim with it: only that body is given to the class's settle again, and
+   * only it is answered a success by what the chain shows of the claim. Where it is left out, the body is the payload
+   * with its requirements as presented, every member of both, the signature among them.
+   */
+  readonly body?: unknown;
 }
 
 /**

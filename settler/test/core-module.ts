@@ -28,6 +28,11 @@ export interface TestModuleConfig {
    * `unshown`, and its read shows nothing of it (`not-found`).
    */
   readonly digest?: "unshown";
+  /**
+   * Where set, the module states the payment's body (`Instrumented.body`) as what the payer signed: the authorization
+   * and the requirements, the signature left out.
+   */
+  readonly body?: "signed";
   /** Where set, the payment is a later message the record does not hold (`Instrumented.unrecorded`). */
   readonly unrecorded?: true;
 }
@@ -115,6 +120,7 @@ function moduleOf(c: TestModuleConfig, pairing: PairingId, form: string | undefi
           instrument: { by: "single-use", network: c.network, signer: n.signer, value: n.value, scope: n.token },
           nonce: "single-use",
           keep: { until: "lapse", at: Number(a.validBefore) * 1000 },
+          ...(c.body === "signed" ? { body: { authorization: a, requirements: p.requirements } } : {}),
           ...(c.unrecorded === true ? { later: true as const, unrecorded: true as const } : {}),
         };
       },

@@ -391,6 +391,37 @@ describe("the record", () => {
     expect(sender.calls.map((c) => c.path)).toEqual(["/send"]);
   });
 
+  describe("a held claim presented under another signature of the same signed message", () => {
+    const signature = V2.payload["signature"] as string;
+    // Another 65 bytes over V2's authorization: its last byte, the recovery value, changed. The test module's check
+    // refuses a signature that is not 65 bytes and takes any other, so the class's check is what judges it.
+    const resigned = { ...V2, payload: { ...V2.payload, signature: `${signature.slice(0, -2)}${signature.endsWith("1b") ? "1c" : "1b"}` } };
+    const unreadable = { ...V2, payload: { ...V2.payload, signature: "0xdead" } };
+    const unreached = async (module: Partial<TestModuleConfig>) => {
+      sender = await stub((path, b) => ledger.answer(path, b), () => false);
+      await sender.close();
+      await start({ ...module, sender: sender.url });
+      expect(await settle(body())).toEqual({ success: false, errorReason: "node_unreachable", transaction: "", network: NETWORK });
+      await sender.listen();
+    };
+
+    it("is given to the class again where its module states the body as the signed message: the class's check judges the signature", async () => {
+      await unreached({ body: "signed" });
+      expect(await settle(body(unreadable))).toEqual({ success: false, errorReason: "invalid_exact_evm_payload_signature", transaction: "", network: NETWORK });
+      expect(sender!.calls).toEqual([]);
+      expect(await settle(body(resigned))).toEqual(success());
+      expect(sender!.calls.map((c) => c.path)).toEqual(["/send"]);
+    });
+
+    it("is another body where its module states none: the payload as presented, its signature among its members, is sent nothing", async () => {
+      await unreached({});
+      expect(await settle(body(resigned))).toEqual(held(""));
+      expect(sender!.calls).toEqual([]);
+      expect(await settle(body())).toEqual(success());
+      expect(sender!.calls.map((c) => c.path)).toEqual(["/send"]);
+    });
+  });
+
   it("stores no final row for a refused payload by its own validity: the payer's valid payment under that nonce then settles", async () => {
     await start();
     // A body under V2's payer and nonce that no key signed, its validity already passed.

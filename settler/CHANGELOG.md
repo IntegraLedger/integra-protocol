@@ -12,6 +12,10 @@ configuration, the answers or the storage.
 
 ### Changed
 
+- A held claim is given to the class's settle again, or answered a success by what the chain shows of it, only for a
+  payment of the body that claimed the row; another signature over it goes to the class's check. The record keeps the
+  body's digest as the row's `body`. The body is what the module states makes two payments under one instrument one
+  payment, and, where it states nothing, the payload with its requirements as presented, the signature among them.
 - `solana` `x402/upto/solana` and `x402/batch-settlement/solana`: the answers that rest on lcp's read of a channel
   opening follow lcp's rule for when an `open` pays the option's payee. The read counts the `open` only where it gives
   the payee a share above zero basis points of what the channel pays out: as the `open`'s payee, where the
