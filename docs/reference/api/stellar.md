@@ -78,13 +78,16 @@ One event `getEvents` answers, as the reader gives it.
 
 ### StellarLanded
 
-What the caller adds to the reference for `stellarStatus`: `fromLedger`, the ledger the search starts from, the ledger recorded at issue.
+What the caller adds to the reference for `stellarStatus`: `fromLedger`, the ledger the search starts from, the ledger
+recorded at issue; and, where the caller submitted the payment, `transaction`, the hash of the transaction it
+submitted (64 lowercase hex digits), by which the read is then made.
 
 #### Properties
 
 | Property | Type |
 | ------ | ------ |
 | <a id="property-fromledger"></a> `fromLedger` | `number` |
+| <a id="property-transaction-1"></a> `transaction?` | `string` |
 
 ***
 
@@ -578,9 +581,14 @@ the search read through, which shows it consumed where a candidate consumed it, 
 latest closed ledger is above the entry's expiration ledger; a search not read through, or that met an item it could
 not decode, reads it neither consumed nor unconsumed. The search proves no absence until a run shows that the event
 search with no contract named holds every act of the buyer, so the read never reports it read whole, and every
-answer it decides but `before-position` is `pending`, `search-incomplete`. `presented` is `yes` where the landed
+answer that would be `failed` but `before-position` is `pending`, `search-incomplete`. `presented` is `yes` where the landed
 entry's digest and payload are the reference's, `no` otherwise. Each transfer is named by its transaction and its
-event's id. A reference, reader or query that is not one is `unparseable`, with nothing read.
+event's id. Where the reference names the transaction the caller submitted (`transaction`), the read is made by that
+transaction, not by the first act under H: an act of the payer that meets every test of the act asked about, did
+not consume the entry's nonce and is not that transaction is a second act of the payer under H, which the answer
+does not settle on and does not name (`read-status` rule 15), so the read settles only on the act that consumed the
+entry's nonce; a candidate for which a foreign reason holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one is
+`unparseable`, with nothing read.
 
 #### Parameters
 

@@ -150,7 +150,11 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
    or the class's own failure where it named no transaction or its failure consumed nothing. Where the module named a
    transaction before sending it (`beforeSend`: Solana's `upto` claim, an escrow's capture, void or refund) and the
    class's answer names none, the answer is `settlement_pending` naming that transaction, unless the read shows it
-   unable to land.
+   unable to land. The read is given the
+   transaction the settler sent; on `stellar` it is made by that transaction, so that a second payment of the buyer
+   under one H which this settler sent answers success once it lands, where the first act under H would be another
+   payment. The `stellar` module keeps the transaction's hash in the row before it sends it, so that a settler that
+   stops before the send's answer leaves the row naming it, and takes it back out where the node refuses the send.
 
 A success is answered once, only by the settle whose write stored it: of two settles of one payment, only one answers
 success, and the other answers `invalid_transaction_state` naming the transaction, or `settlement_pending` where its

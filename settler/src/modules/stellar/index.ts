@@ -316,9 +316,10 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
    * Builds the transaction the module submits: the buyer's, its preconditions, memo and operation (the buyer's entry
    * among it) unchanged, with the source account, the next sequence number, the fee and the simulation's resource data
    * the module's own. The fee meter allows it, the source account's signer signs it, and the buyer's signature of the
-   * signed payload goes beside that signature. A request that cannot have reached the node sends nothing: the module's
-   * own failure with no transaction, as does a node that refuses it. One that may have reached it is read for its
-   * result.
+   * signed payload goes beside that signature. Its hash then goes in the claim's record (`Core.naming`) before it is
+   * sent: where the store does not take it, nothing is sent. A request that cannot have reached the node sends nothing:
+   * the module's own failure with no transaction, as does a node that refuses it, and the hash is taken back out of the
+   * record. One that may have reached it is read for its result.
    */
   async function send(i: Inspected, sim: Extract<Simulated, { ok: true }>, fee: bigint, deadline: number): Promise<{ transaction: string } | { answer: SettleResponse }> {
     let seq: bigint | null;
@@ -356,6 +357,10 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
       return { answer: failed("settle_exact_stellar_transaction_signing_failed", "") };
     }
     const envelope = xdr.TransactionEnvelope.fromXdrObject({ type: 2, v1: { tx, signatures: [...signed, i.payloadSignature] } }).toXdr("base64");
+    // The hash goes in the claim's record before the envelope leaves the settler, so that a stop before the send's
+    // answer still leaves the record naming it, and the read is made by it. Where the store does not take it, nothing
+    // is sent.
+    const withdraw = await core.naming(hash);
     try {
       const sent = await node.send(envelope, deadline);
       if (sent.status === "PENDING" || sent.status === "DUPLICATE") {
@@ -363,6 +368,7 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
         if (sent.hash !== hash) log({ event: "transaction-hash-differs", ...about(i), transaction: sent.hash, computed: hash });
         return { transaction: hash };
       }
+      await withdraw();
       if (sent.status === "TRY_AGAIN_LATER") return { answer: failed("settle_exact_stellar_transaction_submission_retryable", "") };
       const code = resultCode(sent.errorResultXdr);
       if (code === TX_BAD_SEQ) last = undefined;
@@ -372,7 +378,10 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
       };
     } catch (e) {
       const entry = { event: "node-call-failed", ...about(i), call: "sendTransaction", transaction: hash };
-      if (e instanceof RpcFault || (e instanceof NodeError && !e.sent)) return { answer: unexpected(entry, e) };
+      if (e instanceof RpcFault || (e instanceof NodeError && !e.sent)) {
+        await withdraw();
+        return { answer: unexpected(entry, e) };
+      }
       log(entry, e);
       return { transaction: hash };
     }
@@ -450,14 +459,16 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
       },
       /**
        * lcp's read, its search starting at the earliest ledger the buyer's entry can land in: the ledger it was signed
-       * for, its expiration less the option's timeout in ledgers (the profile, rule 5), less x402's tolerance.
+       * for, its expiration less the option's timeout in ledgers (the profile, rule 5), less x402's tolerance. Where the
+       * record holds the transaction the module submitted, the read is made by it, not by the first act under H.
        */
       async read(p, at) {
         const i = await inspect(p.payload, p.requirements);
         if (isNo(i)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const fromLedger = Math.max(0, i.ref.expiration - Math.ceil(i.maxTimeoutSeconds / LEDGER_SECONDS) - EXPIRATION_TOLERANCE);
         const query = { act: "agreement" as const, finality: "finalized" as const, ...(typeof at.search === "string" ? { search: at.search } : {}) };
-        return outcomeOf(await exactStellarPrecondition.status({ ...i.ref, fromLedger }, node.reader(at.deadline), query));
+        const named = at.transaction === undefined ? {} : { transaction: at.transaction.toLowerCase() };
+        return outcomeOf(await exactStellarPrecondition.status({ ...i.ref, fromLedger, ...named }, node.reader(at.deadline), query));
       },
     },
     fees: {

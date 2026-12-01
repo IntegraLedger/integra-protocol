@@ -184,9 +184,14 @@ export interface StellarRef {
   payload: string;
 }
 
-/** What the caller adds to the reference for `stellarStatus`: `fromLedger`, the ledger the search starts from, the ledger recorded at issue. */
+/**
+ * What the caller adds to the reference for `stellarStatus`: `fromLedger`, the ledger the search starts from, the ledger
+ * recorded at issue; and, where the caller submitted the payment, `transaction`, the hash of the transaction it
+ * submitted (64 lowercase hex digits), by which the read is then made.
+ */
 export interface StellarLanded {
   fromLedger: number;
+  transaction?: string;
 }
 
 /** The one mark: a transaction in a closed ledger, which is final. */
@@ -1087,6 +1092,7 @@ function refOf(ref: unknown): (StellarRef & StellarLanded & { h: AtrHash; value:
   if (typeof r.authDigest !== "string" || !DIGEST.test(r.authDigest) || typeof r.payload !== "string" || !PAYLOAD.test(r.payload)) {
     return null;
   }
+  if (r.transaction !== undefined && (typeof r.transaction !== "string" || !TX_HASH.test(r.transaction))) return null;
   const value = BigInt(r.nonce);
   if (value < -(1n << 63n) || value >= 1n << 63n) return null;
   const last = new Uint8Array(8);
@@ -1115,9 +1121,14 @@ function hex0x(b: Uint8Array): string {
  * latest closed ledger is above the entry's expiration ledger; a search not read through, or that met an item it could
  * not decode, reads it neither consumed nor unconsumed. The search proves no absence until a run shows that the event
  * search with no contract named holds every act of the buyer, so the read never reports it read whole, and every
- * answer it decides but `before-position` is `pending`, `search-incomplete`. `presented` is `yes` where the landed
+ * answer that would be `failed` but `before-position` is `pending`, `search-incomplete`. `presented` is `yes` where the landed
  * entry's digest and payload are the reference's, `no` otherwise. Each transfer is named by its transaction and its
- * event's id. A reference, reader or query that is not one is `unparseable`, with nothing read.
+ * event's id. Where the reference names the transaction the caller submitted (`transaction`), the read is made by that
+ * transaction, not by the first act under H: an act of the payer that meets every test of the act asked about, did
+ * not consume the entry's nonce and is not that transaction is a second act of the payer under H, which the answer
+ * does not settle on and does not name (`read-status` rule 15), so the read settles only on the act that consumed the
+ * entry's nonce; a candidate for which a foreign reason holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one is
+ * `unparseable`, with nothing read.
  */
 export async function stellarStatus(
   ref: StellarRef & StellarLanded,
@@ -1140,7 +1151,7 @@ export async function stellarStatus(
   for (const c of found.candidates) {
     const s = classify(c, r, givenRefs);
     if (s === "undecodable") undecoded.push({ transaction: c.transaction, at: c.position });
-    else if (s !== undefined) seen.push(s);
+    else if (s !== undefined && !otherAct(s, r.transaction, query)) seen.push(s);
   }
   const readThrough = found.through && undecoded.length === 0;
   const consumed = seen.some((s) => s.consumed && s.result === "succeeded");
@@ -1153,6 +1164,28 @@ export async function stellarStatus(
   };
   const { after, ...rest } = query;
   return decide(facts, { ...rest, ...(after === undefined ? {} : { after: lastPositionOf(after) }) }, LEDGER);
+}
+
+/**
+ * Whether, the read being made by the transaction the caller submitted (`named`), a candidate is a second act of the
+ * payer under H (`read-status` rule 15): one that is not that transaction, did not consume the entry's nonce, and meets
+ * every test of the act asked about, so that no foreign reason holds for it: it succeeded, carries H, is the payer's,
+ * is of the act's kind, was not given by the caller, and, for the act `payment`, names the payee's account. A candidate
+ * for which a foreign reason holds is kept, so the answer names it.
+ */
+function otherAct(s: Seen<string, StellarMark>, named: string | undefined, query: StellarQuery): boolean {
+  const given = s.given === true || (query.others ?? []).some((o) => "transaction" in o && o.transaction === s.transaction);
+  return (
+    named !== undefined &&
+    s.transaction !== named &&
+    !s.consumed &&
+    s.result === "succeeded" &&
+    s.carries &&
+    s.party === "payer" &&
+    s.kind === "same" &&
+    !given &&
+    (query.act === "agreement" || s.account === "payee")
+  );
 }
 
 /** A candidate as the agreement's read classifies it, undefined where it bears on nothing the read decides. */

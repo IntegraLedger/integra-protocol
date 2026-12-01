@@ -63,6 +63,8 @@ interface Landed {
   status: "SUCCESS" | "FAILED";
   /** The transfer its event shows: from, to, amount. */
   transfer: { from: string; to: string; amount: bigint };
+  /** Sent while `closeOnSend` was false: `getTransaction` answers `NOT_FOUND` until its ledger closes. */
+  awaitsClose?: boolean;
 }
 interface Chain {
   latest: number;
@@ -72,11 +74,24 @@ interface Chain {
   minResourceFee: bigint;
   feeCharged: bigint;
   landed: Map<string, Landed>;
+  /**
+   * True: a transaction sent is shown at once, in the next ledger. False: it is not shown until that ledger closes
+   * (`latest` reaches it), as a node answers a transaction not yet included.
+   */
+  closeOnSend: boolean;
 }
 
 let chain: Chain;
 let node: Stub;
 let sent: string[];
+/**
+ * Called as `sendTransaction` reaches the node, before the node takes the envelope: what the store holds while the
+ * send is with the node. An answer it gives is the node's answer in place of taking the envelope; `{ fault }` is a
+ * JSON-RPC error object in place of a result.
+ */
+let atSend: (() => Promise<unknown>) | undefined;
+/** Called as `getLedgerEntries` reaches the node: the module's read of its source account's sequence number. */
+let atSequence: (() => Promise<void>) | undefined;
 
 /** A Stellar Asset Contract's `transfer` event: topics `transfer`, from, to and the asset's name, data the `i128` amount. */
 function transferEvent(t: { from: string; to: string; amount: bigint }) {
@@ -142,11 +157,18 @@ function rpc(method: string, params: Record<string, unknown>): unknown {
       const [from, to, amount] = body.invokeHostFunctionOp.hostFunction.invokeContract.args as [ScValWire, ScValWire, ScValWire];
       const g = (v: ScValWire) => (v.type === 18 && v.address.type === 0 && v.address.accountId.type === 0 ? StrKey.encodeEd25519PublicKey(Buffer.from(v.address.accountId.ed25519)) : "");
       const lo = amount.type === 10 ? amount.i128.lo : -1n;
-      chain.landed.set(hash, { envelope, ledger: chain.latest + 1, status: "SUCCESS", transfer: { from: g(from), to: g(to), amount: lo } });
+      chain.landed.set(hash, {
+        envelope,
+        ledger: chain.latest + 1,
+        status: "SUCCESS",
+        transfer: { from: g(from), to: g(to), amount: lo },
+        ...(chain.closeOnSend ? {} : { awaitsClose: true }),
+      });
       return { status: "PENDING", hash, latestLedger: chain.latest, latestLedgerCloseTime: "0" };
     }
     case "getTransaction": {
-      const t = chain.landed.get(params["hash"] as string);
+      const found = chain.landed.get(params["hash"] as string);
+      const t = found?.awaitsClose === true && found.ledger > chain.latest ? undefined : found;
       const range = { oldestLedger: 1, latestLedger: Math.max(chain.latest, t?.ledger ?? 0) };
       if (t === undefined) return { status: "NOT_FOUND", ...range };
       const result = xdr.TransactionResult.fromXdrObject({
@@ -182,6 +204,8 @@ function rpc(method: string, params: Record<string, unknown>): unknown {
   throw new Error(`no stub answer for ${method}`);
 }
 
+const isFault = (v: unknown): v is { fault: { code: number; message: string } } => typeof v === "object" && v !== null && "fault" in v;
+
 function methods(): string[] {
   return node.calls.map((c) => (c.body as { method: string }).method);
 }
@@ -212,11 +236,17 @@ beforeEach(async () => {
     minResourceFee: 41_000n,
     feeCharged: 38_250n,
     landed: new Map(),
+    closeOnSend: true,
   };
   sent = [];
-  node = await stub((_path, body) => {
+  atSend = undefined;
+  atSequence = undefined;
+  node = await stub(async (_path, body) => {
     const b = body as { id: number; method: string; params: Record<string, unknown> };
-    return { jsonrpc: "2.0", id: b.id, result: rpc(b.method, b.params ?? {}) };
+    if (b.method === "getLedgerEntries" && atSequence !== undefined) await atSequence();
+    const instead = b.method === "sendTransaction" && atSend !== undefined ? await atSend() : undefined;
+    if (isFault(instead)) return { jsonrpc: "2.0", id: b.id, error: instead.fault };
+    return { jsonrpc: "2.0", id: b.id, result: instead ?? rpc(b.method, b.params ?? {}) };
   });
   db = await freshDatabase();
   const started = await onLockedPort((port) =>
@@ -366,5 +396,136 @@ describe("the Stellar module through the settler's HTTP surface", () => {
     chain.simulation = { error: "HostError: Error(Auth, ExistingValue)" };
     expect(await settle(PAYMENT)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: landedHash, network: NETWORK });
     expect(sent).toEqual([]);
+  });
+
+  // Two payments of the buyer under one H (a wallet that signs again for the same request), each built by lcp's client
+  // from the vectors' simulated transaction, the second with the fresh nonce a simulation gives each entry.
+  async function underOneH(): Promise<[PaymentPayload, PaymentPayload]> {
+    const out: PaymentPayload[] = [];
+    for (const bump of [0n, 1n]) {
+      const sim = envelopeWire(V.build.simulatedXdr);
+      if (sim.type !== 2) throw new Error("not a v1 envelope");
+      const body = sim.v1.tx.operations[0]!.body;
+      if (body.type !== 24) throw new Error("not an invocation");
+      const cred = body.invokeHostFunctionOp.auth[0]!.credentials;
+      if (cred.type !== 1) throw new Error("not an address entry");
+      cred.address.nonce += bump;
+      const u = await exactStellarPrecondition.build(
+        { required: { x402Version: 2, resource: V.fixed.resource, accepts: [OPTION] } as never, accepted: OPTION as never, simulatedXdr: envelopeB64(sim), currentLedger: V.build.currentLedger, payer: V.fixed.buyer },
+        V.fixed.H,
+      );
+      if ("refused" in u) throw new Error(u.code);
+      const p = u.complete({ entry: BUYER.sign(createHash("sha256").update(u.request.preimage).digest()), payload: BUYER.sign(Buffer.from(u.request.payload)) });
+      if ("refused" in p) throw new Error(p.code);
+      out.push(p as PaymentPayload);
+    }
+    const [a, b] = out;
+    expect(await exactStellarPrecondition.bound(a)).toBe(await exactStellarPrecondition.bound(b));
+    expect(((await exactStellarPrecondition.reference(a, OPTION as never)) as { nonce: string }).nonce).not.toBe(
+      ((await exactStellarPrecondition.reference(b, OPTION as never)) as { nonce: string }).nonce,
+    );
+    return [a!, b!];
+  }
+
+  it("answers success for a second payment under one H that it submitted, once it lands, read by the transaction it submitted", async () => {
+    const [p1, p2] = await underOneH();
+    const first = (await settle(p1)) as { success: boolean; transaction: string };
+    expect(first).toEqual({ success: true, transaction: hashOf(sent[0]!), network: NETWORK, payer: V.fixed.buyer });
+    chain.latest += 1;
+    // The second is sent and not shown within the settler's wait: x402's settlement_pending, naming it.
+    chain.closeOnSend = false;
+    const pending = await settle(p2);
+    expect(sent).toHaveLength(2);
+    const second = hashOf(sent[1]!);
+    expect(pending).toEqual({ success: false, errorReason: "settlement_pending", transaction: second, network: NETWORK });
+    // Its ledger closes, and the payee has had the second payment: the repeat is the settler's success, naming it.
+    chain.latest += 1;
+    expect(await settle(p2)).toEqual({ success: true, transaction: second, network: NETWORK, payer: V.fixed.buyer });
+    expect(sent).toHaveLength(2);
+  });
+
+  it("keeps the transaction it sends in the record before the send returns: after a stop there, the repeat is its success once it lands", async () => {
+    const [p1, p2] = await underOneH();
+    const first = (await settle(p1)) as { success: boolean; transaction: string };
+    expect(first.success).toBe(true);
+    chain.latest += 1;
+    chain.closeOnSend = false;
+    // The second payment's row as the store holds it while its send is with the node: what a stop of the settler
+    // between the send and its answer leaves, the settler writing nothing after it.
+    const row = () => db.pool.query<{ sent: string[]; transaction: string | null }>("SELECT sent, transaction FROM instrument WHERE NOT final");
+    let atStop: { sent: string[]; transaction: string | null } | undefined;
+    atSend = async () => {
+      atStop = (await row()).rows[0];
+      return undefined;
+    };
+    await settle(p2);
+    expect(sent).toHaveLength(2);
+    const second = hashOf(sent[1]!);
+    if (atStop === undefined) throw new Error("no row at the send");
+    // The stop: the row as it stood at the send, its hold ended.
+    await db.pool.query("UPDATE instrument SET sent = $1, transaction = $2, held_until = 0 WHERE NOT final", [atStop.sent, atStop.transaction]);
+    // The settler's transaction lands: the repeat is its success, naming it.
+    chain.latest += 1;
+    expect(await settle(p2)).toEqual({ success: true, transaction: second, network: NETWORK, payer: V.fixed.buyer });
+    expect(sent).toHaveLength(2);
+    expect(atStop).toEqual({ sent: [second], transaction: second });
+  });
+
+  it("takes back the transaction it named where the node refuses the send: the record names nothing, and nothing landed", async () => {
+    const reason = "settle_exact_stellar_transaction_submission_failed";
+    for (const status of ["ERROR", "TRY_AGAIN_LATER"] as const) {
+      chain.landed.clear();
+      let named: string | null | undefined;
+      atSend = async () => {
+        named = (await db.pool.query<{ transaction: string | null }>("SELECT transaction FROM instrument WHERE NOT final")).rows[0]?.transaction;
+        return { status, hash: "00".repeat(32), latestLedger: chain.latest, latestLedgerCloseTime: "0" };
+      };
+      const answer = (await settle(PAYMENT)) as { success: boolean; errorReason: string; transaction: string };
+      expect(answer).toMatchObject({ success: false, errorReason: status === "ERROR" ? reason : "settle_exact_stellar_transaction_submission_retryable", transaction: "" });
+      // It was named before the send, and taken back once the node refused it.
+      expect(named).toMatch(/^[0-9a-f]{64}$/);
+      const rows = await db.pool.query<{ sent: string[]; transaction: string | null; final: boolean }>("SELECT sent, transaction, final FROM instrument");
+      expect(rows.rows).toEqual([{ sent: [], transaction: null, final: false }]);
+    }
+  });
+
+  it("takes back the transaction it named where the node answers the send with a JSON-RPC error", async () => {
+    let named: string | null | undefined;
+    atSend = async () => {
+      named = (await db.pool.query<{ transaction: string | null }>("SELECT transaction FROM instrument WHERE NOT final")).rows[0]?.transaction;
+      // Stellar RPC's error for a transaction it cannot decode (JSON-RPC's invalid params).
+      return { fault: { code: -32602, message: "invalid parameters" } };
+    };
+    expect(await settle(PAYMENT)).toMatchObject({ success: false, errorReason: "unexpected_settle_error", transaction: "" });
+    expect(named).toMatch(/^[0-9a-f]{64}$/);
+    const rows = await db.pool.query<{ sent: string[]; transaction: string | null }>("SELECT sent, transaction FROM instrument");
+    expect(rows.rows).toEqual([{ sent: [], transaction: null }]);
+  });
+
+  it("sends nothing where the record does not take the transaction's name: another settle took the claim after this one read its source account", async () => {
+    // Between this settle's claim and its naming, another settle takes the claim: the row's fencing number moves on.
+    atSequence = async () => {
+      await db.pool.query("UPDATE instrument SET fence = fence + 1 WHERE NOT final");
+    };
+    const answer = (await settle(PAYMENT)) as { success: boolean; transaction: string };
+    expect(answer.success).toBe(false);
+    expect(methods()).not.toContain("sendTransaction");
+    expect(sent).toEqual([]);
+    const rows = await db.pool.query<{ sent: string[]; transaction: string | null }>("SELECT sent, transaction FROM instrument");
+    expect(rows.rows).toEqual([{ sent: [], transaction: null }]);
+  });
+
+  it("twin: a second payment under one H that it did not submit, landed by another, is invalid_transaction_state naming the first act under H", async () => {
+    const [p1, p2] = await underOneH();
+    const first = (await settle(p1)) as { success: boolean; transaction: string };
+    expect(first.success).toBe(true);
+    chain.latest += 1;
+    // The second landed through another submitter: its nonce is used, so the simulation fails, and nothing is sent.
+    const other = "9e".repeat(32);
+    chain.landed.set(other, { envelope: (p2.payload as { transaction: string }).transaction, ledger: chain.latest + 1, status: "SUCCESS", transfer: { from: V.fixed.buyer, to: OPTION.payTo, amount: BigInt(OPTION.amount) } });
+    chain.latest += 1;
+    chain.simulation = { error: "HostError: Error(Auth, ExistingValue)" };
+    expect(await settle(p2)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: first.transaction, network: NETWORK });
+    expect(sent).toHaveLength(1);
   });
 });

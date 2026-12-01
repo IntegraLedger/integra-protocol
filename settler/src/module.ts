@@ -489,7 +489,8 @@ export interface Core {
    * sends nothing. It resolves once the store has taken it, to `withdraw`, which the module calls where it knows the
    * transaction can never land, so that nothing names it; where it rejects, the module sends nothing. A module that
    * names its transactions keeps what it signed and gives `RecordNeeds.resend`, so that a named transaction the node
-   * never took is sent again or retired, never named for good.
+   * never took is sent again or retired, never named for good; or its instrument is a single-use value, which a repeat
+   * submits again where the read shows it unconsumed and open, naming the new transaction after it (`stellar`).
    * Called outside a facilitator's `settle` that the core's submission made, it rejects.
    */
   naming(transaction: string): Promise<() => Promise<void>>;

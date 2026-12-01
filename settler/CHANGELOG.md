@@ -75,6 +75,12 @@ configuration, the answers or the storage.
   payment of the body that claimed the row; another signature over it goes to the class's check. The record keeps the
   body's digest as the row's `body`. The body is what the module states makes two payments under one instrument one
   payment, and, where it states nothing, the payload with its requirements as presented, the signature among them.
+- `stellar`: lcp's read is made by the transaction the module submitted, where the record holds one, and by the first
+  act under H otherwise. A buyer who pays twice under one H (a wallet that signs again after `settlement_pending`),
+  the second payment submitted by this settler, is answered success naming the second once it lands. A second payment
+  this settler did not submit is answered `invalid_transaction_state` naming the first. The module keeps its
+  transaction's hash in the record before it sends it, and takes it back out where the node refuses the send, so that
+  a settler that stops before the send's answer still has its read made by that transaction.
 - `solana` `x402/upto/solana` and `x402/batch-settlement/solana`: the answers that rest on lcp's read of a channel
   opening follow lcp's rule for when an `open` pays the option's payee. The read counts the `open` only where it gives
   the payee a share above zero basis points of what the channel pays out: as the `open`'s payee, where the
