@@ -26,8 +26,10 @@ import { createHash } from "node:crypto";
 import { isObject } from "../../answers.js";
 import { NODE_TIMEOUT_MS } from "../../http.js";
 import {
+  beforeSend,
   outcomeOf,
   phaseOf,
+  sendsNamed,
   type ChainRead,
   type FeeMeter,
   type Instrumented,
@@ -39,6 +41,7 @@ import {
 } from "../../module.js";
 import { chargedOn, svmReader } from "./reader.js";
 import { batchPendingStore, channelStorage } from "./state.js";
+import { blockhashOf, blockhashValid, sentBlockhashes, uptoClaimRead, type SentBlockhashes } from "./upto-claim.js";
 
 /** Solana mainnet, where the payment-channels program the `upto` and batch-settlement forms call is not deployed. */
 export const SOLANA_MAINNET = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
@@ -51,6 +54,8 @@ export interface SolanaChannelState {
   readonly pending: PendingSettlementStore;
   /** The batch-settlement class's own pending signatures. */
   readonly batchPending: BatchPendingSettlementStore;
+  /** The blockhash of each `upto` claim transaction named before it was sent, which bounds when it can land. */
+  readonly sent: SentBlockhashes;
 }
 
 export interface SolanaConfig {
@@ -185,6 +190,65 @@ function counted(signer: FacilitatorSvmSigner, meter: FeeMeter, node: string): F
   });
 }
 
+/**
+ * The fee payer's signer object as the `upto` class takes it: where the settle running holds a claim whose transactions
+ * are named before they are sent, each transaction's blockhash is kept and its id given to the core before it is sent,
+ * and nothing is sent where either fails. Before the send, the read node `node` is also asked whether the blockhash is
+ * valid at `confirmed`, and a `true` is kept with its context slot, from which the claim's read later tells the
+ * blockhash ended; an answer of anything else, or none, is kept nowhere and stops nothing. Every other member is
+ * unchanged.
+ */
+function naming(signer: FacilitatorSvmSigner, sent: SentBlockhashes, node: string): FacilitatorSvmSigner {
+  return new Proxy(signer, {
+    get(inner, member) {
+      const value: unknown = Reflect.get(inner, member);
+      if (typeof value !== "function") return value;
+      if (member === "sendTransaction") {
+        return async (wire: string, network: string) => {
+          if (sendsNamed()) {
+            const transaction = txidOf(wire);
+            const blockhash = blockhashOf(wire);
+            if (transaction === undefined || blockhash === undefined) throw new Error("a transaction whose id and blockhash do not decode is not sent");
+            await sent.remember(transaction, blockhash);
+            await beforeSend(transaction);
+            try {
+              const head = await blockhashValid(node, blockhash, "confirmed", performance.now() + NODE_TIMEOUT_MS);
+              if (head?.valid === true) await sent.validAt(transaction, head.slot);
+            } catch {
+              // The claim's read asks again.
+            }
+          }
+          return value.call(inner, wire, network);
+        };
+      }
+      return value.bind(inner);
+    },
+  });
+}
+
+/**
+ * The `upto` class with each claim's first giving kept: before a claim (any settle that is not an opening) reaches the
+ * class's `settle`, the read node's `confirmed` slot is kept for the claim's row, where none is kept yet, so that the
+ * claim's read can tell a row given before its claim landed by another route from one given after. Where the slot
+ * cannot be read, the settle throws and nothing reaches the class.
+ */
+function givenFirst(f: SchemeNetworkFacilitator, c: SolanaConfig, isOpening: (p: X402Payment) => boolean, sent: SentBlockhashes): SchemeNetworkFacilitator {
+  return {
+    ...f,
+    getExtra: (network) => f.getExtra(network),
+    getSigners: (network) => f.getSigners(network),
+    verify: (payload, requirements, context) => f.verify(payload, requirements, context),
+    async settle(payload, requirements, context) {
+      const p = { payload, requirements };
+      if (!isOpening(p)) {
+        const slot = await svmReader(c.network, c.node, performance.now() + NODE_TIMEOUT_MS).slot("confirmed");
+        await sent.given(collectionDigest(c.network, p), slot);
+      }
+      return f.settle(payload, requirements, context);
+    },
+  };
+}
+
 /** A pairing's lcp entry, as far as the module uses it. */
 interface Pairing {
   readonly id: PairingId;
@@ -279,6 +343,8 @@ function moduleOf(
   acceptsZero: readonly PairingId[],
   isOpening: (p: X402Payment) => boolean,
   atSettle?: SettleCheck,
+  sent?: SentBlockhashes,
+  classPending?: PendingSettlementStore,
 ): Module {
   const network = c.network as Network;
   const check: Check = async (payload, requirements) => {
@@ -291,7 +357,7 @@ function moduleOf(
   return {
     descriptor: { name: "solana", key: "fee-payer", pairings: [pairing.id], acceptsZero },
     network,
-    facilitator: behind(cls, check, atSettle),
+    facilitator: pairing.id === uptoSvm.id && sent !== undefined ? givenFirst(behind(cls, check, atSettle), c, isOpening, sent) : behind(cls, check, atSettle),
     record: {
       async instrument(p): Promise<Instrumented | Refused> {
         if (!isOpening(p)) {
@@ -303,6 +369,10 @@ function moduleOf(
             keep: { until: "settler" },
             // Batch settlement's claim, seal and settle (x402's channel manager's) are not recorded: see `batchAtSettle`.
             ...(pairing.id === batchSvm.id && ["claim", "seal", "settle"].includes(String(p.payload.payload["type"])) ? { unrecorded: true as const } : {}),
+            // An `upto` claim (every `upto` settle that is not its opening): its transactions are named before they are
+            // sent, and its read shows the claim landed, the channel ended by another act, or the channel open.
+            // Batch settlement's later messages are not stated so.
+            ...(pairing.id === uptoSvm.id && sent !== undefined ? { landsOnce: true as const } : {}),
           };
         }
         const r = await checked(c.network, pairing, p.payload, p.requirements);
@@ -310,7 +380,11 @@ function moduleOf(
       },
       async read(p, at) {
         if (!isOpening(p)) {
-          // A collection settle carries no H and lcp has no read of it: the read finds nothing it can test.
+          // An `upto` claim is read from the program's channel and the channel's transactions.
+          if (pairing.id === uptoSvm.id && sent !== undefined) {
+            return outcomeOf(await uptoClaimRead(c.node, p, { deadline: at.deadline, row: collectionDigest(network, p), ...(at.transaction === undefined ? {} : { transaction: at.transaction }) }, sent, classPending));
+          }
+          // Another collection settle carries no H and lcp has no read of it: the read finds nothing it can test.
           return outcomeOf({ state: "pending", reason: "not-found", foreign: [] });
         }
         const r = await checked(c.network, pairing, p.payload, p.requirements);
@@ -398,14 +472,14 @@ export function solanaModules(config: SolanaConfig, state?: SolanaChannelState, 
   // lcp's floor on x402/exact/solana is 0: a zero TransferChecked lands, and the class compares amounts by equality.
   const modules = [moduleOf(c, exactSvm, exact, [exactSvm.id], () => true)];
   if (c.network === SOLANA_MAINNET || state === undefined) return modules;
-  const upto = new UptoSvmScheme(c.signer, { ...versions, channelStorage: state.channels, pendingSettlementStore: state.pending });
+  const upto = new UptoSvmScheme(naming(c.signer, state.sent, c.node), { ...versions, channelStorage: state.channels, pendingSettlementStore: state.pending });
   const batch = new BatchSvmScheme(c.signer, {
     ...versions,
     channelStorage: state.channels,
     pendingSettlementStore: state.batchPending,
   });
   // upto: lcp's filter admits a positive amount only. Batch settlement: zero through it has not been read.
-  modules.push(moduleOf(c, uptoSvm, upto, [], uptoOpening, uptoAtSettle));
+  modules.push(moduleOf(c, uptoSvm, upto, [], uptoOpening, uptoAtSettle, state.sent, state.pending));
   modules.push(moduleOf(c, batchSvm, batch, [], batchOpening, batchAtSettle));
   return modules;
 }
@@ -422,6 +496,7 @@ export const starter: ModuleStarter<readonly SolanaConfig[]> = {
       channels: channelStorage(core.state),
       pending: core.state.pendingSettlements(),
       batchPending: batchPendingStore(core.state),
+      sent: sentBlockhashes(core.state),
     };
     return {
       registrations: networks.flatMap((c) =>

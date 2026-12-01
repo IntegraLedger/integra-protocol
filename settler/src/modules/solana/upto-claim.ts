@@ -1,0 +1,303 @@
+/**
+ * The read of an x402 `upto` claim on Solana, which carries no H and which lcp does not read: what the chain shows of
+ * the claim itself, from the payment-channels program's channel account and the channel's own transactions.
+ *
+ * x402's `upto` class settles a claim as one transaction: the ed25519 precompile's check of the voucher (the receiver
+ * authorizer's signature over the channel, the cumulative amount and the expiry), the program's `settle_and_seal` on
+ * the channel, and its `distribute`. A zero-amount claim (the cancel) carries no voucher and its `settle_and_seal` says
+ * so. Once it lands the channel is no longer `Open`. So:
+ *
+ * - the claim landed where a finalized transaction on the channel succeeded with a `settle_and_seal` of that channel
+ *   and, for a positive amount, the precompile instruction carrying this claim's voucher signature, which shows the
+ *   claim presented is the one that landed, whoever sent it;
+ * - another act ended the channel where such a transaction carries another voucher, or none for a positive amount;
+ * - the claim has not landed while the channel account reads `Open` at `finalized`.
+ *
+ * Where the record names a transaction sent for the claim, the read also says whether it can still land: not where the
+ * node shows it landed and failed, nor where its blockhash has ended and the node holds no status for it. A blockhash
+ * has ended by the rule of lcp's `x402-upto-solana` profile: `isBlockhashValid` answers `false` at `finalized` at a
+ * `finalized` slot at least 150 past the context slot of the first answer of `true` at `confirmed`. A node answers
+ * `false` at `finalized` also for a blockhash its `finalized` bank does not hold yet, so an answer of `false` before a
+ * `true` at `confirmed`, or at a slot short of that bound, decides nothing.
+ */
+import { getBase58Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
+import { isObject } from "../../answers.js";
+import type { ModuleState, ReadAnswer, X402Payment } from "../../module.js";
+import { solanaRpc } from "./reader.js";
+
+/** The payment-channels program x402's `upto` and batch-settlement classes call. */
+export const PAYMENT_CHANNELS_PROGRAM = "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX";
+/** Solana's ed25519 signature-verification precompile. */
+const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111";
+/** The program's `settle_and_seal` instruction discriminator; its one argument byte says whether a voucher is checked. */
+const SETTLE_AND_SEAL = 4;
+/** A channel account's `status` byte, after its discriminator, version and bump; `Open` is 0. */
+const STATUS_OFFSET = 3;
+const OPEN = 0;
+/** The signatures one read lists for a channel; an `upto` channel carries a handful. */
+const HISTORY = 1000;
+/** The blocks a blockhash stays valid for after its own, which no count of slots stands in for. */
+const BLOCKHASH_SLOTS = 150n;
+
+/**
+ * Where the module keeps the blockhash of each transaction it named before sending, and the context slot of the first
+ * `isBlockhashValid` answer of `true` at `confirmed` for it, which bound when it can land.
+ */
+export interface SentBlockhashes {
+  remember(transaction: string, blockhash: string): Promise<void>;
+  blockhashOf(transaction: string): Promise<string | undefined>;
+  /** Keeps `slot` where no slot is kept yet for `transaction`: the first answer of `true` stands. */
+  validAt(transaction: string, slot: bigint): Promise<void>;
+  /** The slot kept for `transaction`, where one is. */
+  validSince(transaction: string): Promise<bigint | undefined>;
+  /** Keeps `slot`, the read node's `confirmed` slot, where no slot is kept yet for `row`: when it was first given. */
+  given(row: string, slot: bigint): Promise<void>;
+  /** The slot kept for `row`, where one is. */
+  givenAt(row: string): Promise<bigint | undefined>;
+  /**
+   * Whether the landed claim `transaction`, which no transaction this settler named, is `row`'s: the first row asked
+   * about it holds it, and every other is answered false.
+   */
+  landedFor(transaction: string, row: string): Promise<boolean>;
+}
+
+/**
+ * x402's `upto` class keeps a claim's signature whose confirmation it stopped waiting for, under
+ * `upto:<network>:<channel>`, and on the next settle waits for that signature again instead of building a claim. Where
+ * the chain shows that signature unable to land, the read removes it, so that the class builds the claim again.
+ */
+export interface ClassPending {
+  get(key: string): Promise<string | undefined>;
+  delete(key: string): Promise<void>;
+}
+
+/** The blockhashes in the module's durable state. */
+export function sentBlockhashes(state: ModuleState): SentBlockhashes {
+  const key = (transaction: string) => `sent-blockhash:${transaction}`;
+  const at = (transaction: string) => `sent-blockhash-valid-at:${transaction}`;
+  return {
+    remember: (transaction, blockhash) => state.set(key(transaction), blockhash),
+    async blockhashOf(transaction) {
+      const v = await state.get(key(transaction));
+      return typeof v === "string" ? v : undefined;
+    },
+    async validAt(transaction, slot) {
+      await state.swap(at(transaction), undefined, slot.toString());
+    },
+    async validSince(transaction) {
+      const v = await state.get(at(transaction));
+      return typeof v === "string" && /^[0-9]+$/.test(v) ? BigInt(v) : undefined;
+    },
+    async given(row, slot) {
+      await state.swap(`claim-given:${row}`, undefined, slot.toString());
+    },
+    async givenAt(row) {
+      const v = await state.get(`claim-given:${row}`);
+      return typeof v === "string" && /^[0-9]+$/.test(v) ? BigInt(v) : undefined;
+    },
+    async landedFor(transaction, row) {
+      const k = `landed-claim:${transaction}`;
+      await state.swap(k, undefined, row);
+      return (await state.get(k)) === row;
+    },
+  };
+}
+
+/**
+ * `isBlockhashValid` of `blockhash` at `commitment` on `node`: the answer and its context slot; undefined where the
+ * answer does not hold both.
+ */
+export async function blockhashValid(
+  node: string,
+  blockhash: string,
+  commitment: "confirmed" | "finalized",
+  deadline: number,
+): Promise<{ valid: boolean; slot: bigint } | undefined> {
+  const r = await solanaRpc(node, "isBlockhashValid", [blockhash, { commitment }], deadline);
+  if (!isObject(r) || typeof r["value"] !== "boolean" || !isObject(r["context"])) return undefined;
+  const slot = r["context"]["slot"];
+  if (typeof slot !== "number" || !Number.isSafeInteger(slot) || slot < 0) return undefined;
+  return { valid: r["value"], slot: BigInt(slot) };
+}
+
+/**
+ * A wire transaction's lifetime token, base58: its recent blockhash, or, for a durable-nonce message, the nonce value,
+ * which no node answers valid as a blockhash, so such a transaction is never read as unable to land by its blockhash;
+ * undefined where the wire does not decode.
+ */
+export function blockhashOf(wireBase64: string): string | undefined {
+  try {
+    const tx = getTransactionDecoder().decode(Buffer.from(wireBase64, "base64"));
+    const message = getCompiledTransactionMessageDecoder().decode(tx.messageBytes) as { lifetimeToken?: unknown };
+    return typeof message.lifetimeToken === "string" ? message.lifetimeToken : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What one landed transaction did to the channel: this claim, another claim or cancel, or nothing of either. */
+type Act = "this" | "other" | "none";
+
+/** The program's settle of `channel` in a `getTransaction` answer (JSON encoding), against this claim. */
+function actOf(tx: unknown, channel: string, amount: bigint, voucher: Uint8Array | undefined): Act {
+  if (!isObject(tx)) return "none";
+  const transaction = tx["transaction"];
+  const meta = tx["meta"];
+  if (!isObject(transaction) || !isObject(transaction["message"])) return "none";
+  const message = transaction["message"];
+  const loaded = isObject(meta) && isObject(meta["loadedAddresses"]) ? meta["loadedAddresses"] : {};
+  const keys = [
+    ...(Array.isArray(message["accountKeys"]) ? message["accountKeys"] : []),
+    ...(Array.isArray(loaded["writable"]) ? loaded["writable"] : []),
+    ...(Array.isArray(loaded["readonly"]) ? loaded["readonly"] : []),
+  ] as unknown[];
+  const instructions = Array.isArray(message["instructions"]) ? message["instructions"] : [];
+  let settle: number | undefined;
+  let carries = false;
+  for (const ix of instructions) {
+    if (!isObject(ix) || typeof ix["data"] !== "string" || typeof ix["programIdIndex"] !== "number") continue;
+    const program = keys[ix["programIdIndex"]];
+    const data = new Uint8Array(getBase58Encoder().encode(ix["data"]));
+    const accounts = Array.isArray(ix["accounts"]) ? (ix["accounts"] as unknown[]) : [];
+    if (program === PAYMENT_CHANNELS_PROGRAM && data[0] === SETTLE_AND_SEAL && accounts.some((k) => typeof k === "number" && keys[k] === channel)) {
+      settle = data[1] ?? 0;
+    }
+    if (program === ED25519_PROGRAM && voucher !== undefined && Buffer.from(data).includes(Buffer.from(voucher))) carries = true;
+  }
+  if (settle === undefined) return "none";
+  if (amount === 0n) return settle === 0 ? "this" : "other";
+  return settle === 1 && carries ? "this" : "other";
+}
+
+const pendingAs = (reason: "instrument-live" | "below-mark" | "not-found" | "search-incomplete", transaction?: string): ReadAnswer => ({
+  state: "pending",
+  reason,
+  ...(transaction === undefined ? {} : { transaction }),
+  foreign: [],
+});
+
+/**
+ * Whether `transaction`, sent for the claim, can still land: `instrument-live` naming it where it cannot (the node shows
+ * it landed and failed, or its blockhash has ended, by the profile's rule, and the node holds no status for it), else
+ * `below-mark` naming it.
+ */
+async function fateOf(node: string, transaction: string, sent: SentBlockhashes, deadline: number): Promise<ReadAnswer> {
+  const status = async (): Promise<unknown> => {
+    const r = await solanaRpc(node, "getSignatureStatuses", [[transaction], { searchTransactionHistory: true }], deadline);
+    return isObject(r) && Array.isArray(r["value"]) ? r["value"][0] : undefined;
+  };
+  // A failure is final only once finalized: a fork that drops it may still let the transaction land.
+  const failedFinal = (v: Record<string, unknown>) => v["err"] !== null && v["confirmationStatus"] === "finalized";
+  const first = await status();
+  if (isObject(first)) return failedFinal(first) ? pendingAs("instrument-live", transaction) : pendingAs("below-mark", transaction);
+  const blockhash = await sent.blockhashOf(transaction);
+  if (blockhash === undefined) return pendingAs("below-mark", transaction);
+  // The context slot of the first `true` at `confirmed` is at or past the blockhash's own slot, which bounds it from
+  // above. Without one, a `false` may be a blockhash this node has not reached yet: nothing is decided.
+  let since = await sent.validSince(transaction);
+  if (since === undefined) {
+    const head = await blockhashValid(node, blockhash, "confirmed", deadline);
+    if (head?.valid === true) {
+      await sent.validAt(transaction, head.slot);
+      since = (await sent.validSince(transaction)) ?? head.slot;
+    }
+  }
+  if (since === undefined) return pendingAs("below-mark", transaction);
+  // A `finalized` bank at least 150 slots past it holds the blockhash's block, so its `false` is the blockhash ended,
+  // which no later block reverses.
+  const final = await blockhashValid(node, blockhash, "finalized", deadline);
+  if (final === undefined || final.valid || final.slot < since + BLOCKHASH_SLOTS) return pendingAs("below-mark", transaction);
+  // The blockhash has ended, so no block can take the transaction from now on: a status that appears in between is
+  // read once more.
+  const again = await status();
+  if (isObject(again)) return failedFinal(again) ? pendingAs("instrument-live", transaction) : pendingAs("below-mark", transaction);
+  return pendingAs("instrument-live", transaction);
+}
+
+/**
+ * The read of an `upto` claim (or its zero-amount cancel), at `finalized`. `transaction` is the last one the record
+ * names as sent for the claim, where it names one.
+ */
+export async function uptoClaimRead(
+  node: string,
+  p: X402Payment,
+  at: { readonly deadline: number; readonly transaction?: string; readonly row: string },
+  sent: SentBlockhashes,
+  classPending?: ClassPending,
+): Promise<ReadAnswer> {
+  const body = p.payload.payload;
+  const channel = body["channelId"];
+  const signature = body["voucherSignature"];
+  let amount: bigint;
+  let voucher: Uint8Array | undefined;
+  try {
+    amount = BigInt(p.requirements.amount);
+    voucher = typeof signature === "string" && signature !== "" ? new Uint8Array(getBase58Encoder().encode(signature)) : undefined;
+  } catch {
+    return { state: "unreadable", reason: "unparseable", foreign: [] };
+  }
+  if (typeof channel !== "string" || (amount > 0n && voucher?.length !== 64)) return { state: "unreadable", reason: "unparseable", foreign: [] };
+  try {
+    const history = await solanaRpc(node, "getSignaturesForAddress", [channel, { commitment: "finalized", limit: HISTORY }], at.deadline);
+    if (!Array.isArray(history)) return { state: "unreadable", reason: "unparseable", foreign: [] };
+    let other: string | undefined;
+    for (const h of history) {
+      if (!isObject(h) || typeof h["signature"] !== "string" || h["err"] !== null) continue;
+      const tx = await solanaRpc(
+        node,
+        "getTransaction",
+        [h["signature"], { encoding: "json", commitment: "finalized", maxSupportedTransactionVersion: 1 }],
+        at.deadline,
+      );
+      if (isObject(tx) && isObject(tx["meta"]) && tx["meta"]["err"] !== null) continue;
+      const act = actOf(tx, channel, amount, voucher);
+      if (act === "this") {
+        const landed = h["signature"];
+        const settled = (presented: "yes" | "unshown"): ReadAnswer => ({ state: "settled", transaction: landed, finality: "finalized", presented, foreign: [] });
+        // A cancel carries no voucher, so which body it was is not shown.
+        if (voucher === undefined) return settled("unshown");
+        // A transaction this settler named belongs to the row that named it, whose own record decides it: to any other
+        // row, which body it was is not shown.
+        if ((await sent.blockhashOf(landed)) !== undefined) return settled("unshown");
+        // Landed by another route, it carries the presented voucher signature, which the receiver authorizer made over
+        // the channel, the amount and the expiry, and no other member of the body. Bodies that differ outside the
+        // voucher are rows of their own. Only a row given to the class at a `confirmed` slot below the slot the
+        // transaction landed in, so before it landed, can be the body that landed; of those, the first row read
+        // against the transaction is shown as its body, and no other.
+        const slot = h["slot"];
+        const given = await sent.givenAt(at.row);
+        const before = typeof slot === "number" && given !== undefined && given < BigInt(slot);
+        return settled(before && (await sent.landedFor(landed, at.row)) ? "yes" : "unshown");
+      }
+      if (act === "other") other ??= h["signature"];
+    }
+    const account = await solanaRpc(node, "getAccountInfo", [channel, { encoding: "base64", commitment: "finalized" }], at.deadline);
+    const value = isObject(account) ? account["value"] : undefined;
+    const open =
+      isObject(value) &&
+      value["owner"] === PAYMENT_CHANNELS_PROGRAM &&
+      Array.isArray(value["data"]) &&
+      typeof value["data"][0] === "string" &&
+      Buffer.from(value["data"][0], "base64")[STATUS_OFFSET] === OPEN;
+    if (open) {
+      if (at.transaction === undefined) return pendingAs("instrument-live");
+      const fate = await fateOf(node, at.transaction, sent, at.deadline);
+      if (fate.state === "pending" && fate.reason === "instrument-live" && classPending !== undefined) {
+        const key = `upto:${p.requirements.network}:${channel}`;
+        if ((await classPending.get(key)) === at.transaction) await classPending.delete(key);
+      }
+      return fate;
+    }
+    // Another claim or cancel of the channel landed: this one never can.
+    if (other !== undefined) return { state: "failed", reason: "instrument-consumed", transaction: other, foreign: [] };
+    // No channel, or one no longer open whose settle the history does not show: nothing is decided from an absence.
+    const unseen = value === null && history.length === 0 ? "not-found" : "search-incomplete";
+    if (at.transaction !== undefined) {
+      const fate = await fateOf(node, at.transaction, sent, at.deadline);
+      if (fate.state === "pending" && fate.reason === "below-mark") return fate;
+    }
+    return pendingAs(unseen, at.transaction);
+  } catch {
+    return { state: "unreadable", reason: "transport", foreign: [] };
+  }
+}

@@ -10,6 +10,7 @@
  * a registration names exactly one network, and an own module that settles a payer variant a published class refuses is
  * reached through that class's registration, by a claim, never by a second registration.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { PairingData, PairingId, StatusAnswer } from "@integraledger/lcp";
 import type { PendingSettlementStore } from "@x402/core/facilitator";
 import type {
@@ -166,8 +167,8 @@ export interface Instrumented {
   readonly instrument: Instrument;
   /**
    * The pairing's `nonce`, as lcp's registry states it: under `single-use` a held claim may send the identical signed
-   * payment again where the read shows the value unconsumed and its validity open; otherwise only as
-   * `RecordNeeds.resend` lets.
+   * payment again where the read shows the value unconsumed and its validity open; otherwise only as `landsOnce` says, or
+   * as `RecordNeeds.resend` lets.
    */
   readonly nonce: PairingData["nonce"];
   readonly keep: Keep;
@@ -187,6 +188,16 @@ export interface Instrumented {
    */
   readonly unrecorded?: true;
   /**
+   * For an instrument named by its digest: the module names, through `beforeSend`, every transaction the class sends
+   * for it before that transaction leaves the settler, and its read shows the instrument's own landed act (`settled`),
+   * another act that ended it (`failed`), or the instrument still open (`instrument-live`), naming the last transaction
+   * sent where the chain shows that it can no longer land. A held claim is then given to the class again only where no
+   * transaction was sent for it (never given to the class, or the class refused or stopped before sending), or where
+   * the read shows the instrument open and the last transaction sent for it unable to land; otherwise the read's answer
+   * stands, and a transaction that may still land is answered pending. Solana's `upto` claim is one.
+   */
+  readonly landsOnce?: true;
+  /**
    * What the module states makes two payments under the instrument one body: a JSON value (a `bigint` within it kept as
    * one), equal for two payments only where they are one body. The core keeps its digest in the claim's row and
    * compares a payment presented under a held claim with it: only that body is given to the class's settle again, and
@@ -194,6 +205,44 @@ export interface Instrumented {
    * with its requirements as presented, every member of both, the signature among them.
    */
   readonly body?: unknown;
+}
+
+/**
+ * What the core gives a class's settle for a claim it holds, where the claim's module names its transactions through
+ * `beforeSend` (`Instrumented.landsOnce`): the step before each send, and what was named before.
+ */
+interface ClaimSends {
+  /**
+   * Keeps `transaction` in the claim's row, in the one write that holds only while the row's fencing number is still the
+   * one this settle took it with (`InstrumentRecord.naming`); throws, so that nothing is sent, otherwise.
+   */
+  readonly name: (transaction: string) => Promise<void>;
+  /** Every transaction earlier settles named for the claim, first to last. */
+  readonly named: readonly string[];
+}
+const sending = new AsyncLocalStorage<ClaimSends>();
+
+/**
+ * Runs `settle`, a class's settle for a claim this settle holds under its fencing number, with `s` as what every
+ * transaction a module names through `beforeSend` passes before it is sent.
+ */
+export function namingSends<T>(s: ClaimSends, settle: () => Promise<T>): Promise<T> {
+  return sending.run(s, settle);
+}
+
+/**
+ * Called by a module with the id of a transaction its class is about to send, before it is sent: the core keeps it in
+ * the claim's row in one write that holds only while no other settle has taken the claim since, and throws, so that
+ * nothing is sent, where the write does not hold or fails. Outside a settle that holds a claim it does nothing.
+ */
+export async function beforeSend(transaction: string): Promise<void> {
+  const s = sending.getStore();
+  if (s !== undefined) await s.name(transaction);
+}
+
+/** Whether the class's settle now running holds a claim whose transactions are named before they are sent. */
+export function sendsNamed(): boolean {
+  return sending.getStore() !== undefined;
 }
 
 /**
@@ -419,7 +468,7 @@ export interface Core {
    * an own module that knows its transaction's id before it sends it: called after it is signed and before it is sent,
    * so that a send whose answer is lost, or a stop before the answer, still leaves the record holding it, and lcp's read
    * and a repeat find it. The store takes it in the one write that holds only while the claim's fencing number is still
-   * the one this settle took it with, so that a settle whose hold another settle took names and
+   * the one this settle took it with, as for `beforeSend`, so that a settle whose hold another settle took names and
    * sends nothing. It resolves once the store has taken it, to `withdraw`, which the module calls where it knows the
    * transaction can never land, so that nothing names it; where it rejects, the module sends nothing. A module that
    * names its transactions keeps what it signed and gives `RecordNeeds.resend`, so that a named transaction the node

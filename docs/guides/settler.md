@@ -415,7 +415,47 @@ Each member, one entry per network unless it says otherwise:
   sent it, then `/settle` of its deposit before the resource server's handler runs and of its claim after, each
   carrying the `type` (`deposit`, `claim`) that server adds. A claim needs the voucher of the option's
   `extra.receiverAuthorizer`, which the module does not sign: the resource server signs it with its own key.
-  `batch-settlement`'s `claim`, `seal` and
+  A claim is read from its channel: it has landed where a finalized transaction on the channel succeeded with the
+  payment-channels program's `settle_and_seal` of it and, for a positive amount, the ed25519 check of the claim's own
+  voucher signature, and it has not landed while the channel account reads `Open`. A claim landed by another route, a
+  transaction the settler did not name, that carries the presented claim's voucher signature is read as the body
+  presented only for a row the settler gave to the class at a `confirmed` slot below the slot the transaction landed
+  in, which the module keeps when it first gives the row to the class, and of those, for the first row read against
+  the transaction: the voucher covers the channel, the amount and the expiry and no other member of the body. So the
+  identical claim, given to the class before it landed by another route, is answered success where it is the first
+  such row read against the transaction; any other body carrying the same voucher, and a body first given at a
+  `confirmed` slot at or past the one the transaction landed in, is answered `invalid_transaction_state`. A body given
+  after the transaction landed but while `node`'s `confirmed` slot was still below it counts as given before: how wide
+  that window is depends on how far `node` lags the cluster. A transaction the settler named is decided by the row
+  that named it. Each transaction the class sends for a claim is kept in the claim's row, with its blockhash in the
+  module's state, before it is sent; it is not sent where either cannot be kept or another settle has taken the claim.
+  A transaction sent for a claim can no longer land where the node shows it landed and failed at `finalized`, or where
+  the node holds no status for it and its blockhash has ended: `isBlockhashValid` answers `false` at `finalized` at a
+  `finalized` slot at least 150 past the context slot of the first answer of `true` at `confirmed`, the rule of lcp's
+  `x402-upto-solana` profile. The module asks `node` for that first `true` just before the send, and at each read
+  until one comes. A node answers `false` at `finalized` for a blockhash its `finalized` bank does not hold yet as
+  well (a signer that builds on a `confirmed` blockhash, or a `node` behind the signer's node), so until such a `true`
+  is seen, and until the bound is passed, the claim stays `settlement_pending` naming the transaction, and nothing is
+  sent again. x402's `upto` class (`@x402/svm` 2.31.0) keeps each channel's claim in a window of its own process for
+  120 seconds from the settle that opened it, released only where that settle's simulation failed or it failed
+  outright: within the window, that process answers another settle of the channel `duplicate_settlement` and sends
+  nothing. So after a claim whose send never reached the node, the settler that sent it answers the repeats
+  `settlement_pending` naming that transaction until its blockhash has ended, then gives the claim to its class again,
+  which answers `duplicate_settlement`, sending nothing, until the window closes; another settler process on the same
+  database has a window of its own. A claim's voucher expires at the opening's time plus the route's
+  `maxTimeoutSeconds`, after which the class refuses it (`invalid_upto_svm_payload_expired`): where it expires inside
+  the window, that settler can no longer make the claim, and the channel stays open with nothing paid to the seller.
+  The settler enforces no floor on `maxTimeoutSeconds`. On a local validator (Agave 4.4.1), with one settler process
+  and a claim whose first send never reached the node, the claim was paid about 122 seconds after its first settle, at
+  blocks of about 125 ms and of about 420 ms alike, and the voucher counts from the opening: at blocks of about 420 ms,
+  a route of 150 seconds paid a claim made 16 seconds after the opening and did not pay one made 40 seconds after it,
+  and a route of 60 seconds was not paid. So, as guidance, give a Solana `upto` route at least about 125 seconds more
+  than the longest time from the opening to the claim: 150 seconds covers a claim made within about 25 seconds of the
+  opening, and the 300 that x402's resource server sets where the route names none (`@x402/core` 2.31.0,
+  `buildPaymentRequirements`) one made within about 175 seconds.
+  The read lists one page of the channel's signatures, the latest 1,000 at `finalized`: where more than 1,000
+  transactions name the channel's address after the claim's, which anyone can add, a landed claim reads not shown
+  (`search-incomplete`), and its repeats are never answered success. `batch-settlement`'s `claim`, `seal` and
   `settle`, which x402's channel manager sends, go to the class's `settle`, which checks each before it sends anything
   (the channel, its status, and the payer authorizer's voucher), each time they are sent: they are not recorded, and
   the program moves nothing twice for them; the class's `verify`, which takes only what a buyer sends, answers them at

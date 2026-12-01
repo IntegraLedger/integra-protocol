@@ -69,6 +69,33 @@ configuration, the answers or the storage.
   `getMaxLastLedgerSequence` (the validated ledger plus the requirements' `maxTimeoutSeconds` divided by 5 and rounded
   up, plus 2), is refused; the second `invalid_exact_xrpl_payload_lastledgersequence_too_large`, as the class's
   `verifyLedgerExpiry` refuses a payment signed with one key (`@x402/xrpl` 2.31.0).
+- `/settle` reads an `x402/upto/solana` claim (and its zero-amount cancel) on chain. It has landed where a finalized
+  transaction on its channel succeeded with the payment-channels program's `settle_and_seal` of that channel and, for a
+  positive amount, the ed25519 check of the claim's own voucher signature; it has not landed while the channel account
+  reads `Open`. A claim landed by another route, a transaction the settler did not name, that carries the presented
+  claim's voucher signature is read as the body presented only for a row the settler gave to the class at a
+  `confirmed` slot below the slot the transaction landed in, which the module keeps when it first gives the row to the
+  class, and of those, for the first row read against the transaction: the voucher covers the channel, the amount and
+  the expiry and no other member of the body. So the identical claim, given to the class before it landed by another
+  route, is answered success where it is the first such row read against the transaction; any other body carrying the
+  same voucher, and a body first given at a `confirmed` slot at or past the one the transaction landed in, is answered
+  `invalid_transaction_state`. A body given after the transaction landed but while `node`'s `confirmed` slot was still
+  below it counts as given before: how wide that window is depends on how far `node` lags the cluster. A transaction
+  the settler named is decided by the row that named it. Each transaction the class sends for a claim is kept in the
+  claim's row before it is sent, and is not sent where the row cannot keep it or another settle has taken the claim.
+  The claim is given to the class again only where no transaction was sent for it (the class refused or threw before
+  sending, or it was never given to the class), or where the channel reads `Open` and the last transaction sent for it
+  can no longer land: it landed and failed, or its blockhash has ended and the node holds no status for it. The
+  blockhash has ended where `isBlockhashValid` answers `false` at `finalized` at a `finalized` slot at least 150 past
+  the context slot of the first answer of `true` at `confirmed`, which the module asks for just before the send and at
+  each read until one comes: the rule of lcp's `x402-upto-solana` profile. A `false` before such a `true`, or short of
+  that slot, decides nothing, since a node answers `false` at `finalized` for a blockhash its `finalized` bank does
+  not hold yet. Where the class answers a failure naming no transaction after sending one, `/settle` answers
+  `settlement_pending` naming the transaction sent, and success once the read shows it landed. Where another claim or
+  cancel of the channel landed, the claim is answered `invalid_transaction_state` naming that transaction. Every form
+  keyed by its digest that the settler records, batch settlement's refund among them, is never sent twice at once.
+  Batch settlement's claim and settle, and on `solana` its seal, are not recorded, and go to the class each time they
+  are sent (below).
 - `erc7710`: a redemption is keyed by the delegation and the H the payment echoes: each sale is its own row, and the
   same sale presented again, in sequence or at once, is answered from its row. x402's ERC-7710 delegation is one-time or
   multi-use, its caveats the limit: on the level that signs no H (`x402/exact/eip155/erc7710`) the H is not signed, so
@@ -214,6 +241,14 @@ configuration, the answers or the storage.
   refused `invalid_payment_requirements` (`x402/option-not-this-pairing`), and that server's start-up check does not
   read the voucher mode, so the refusal comes at the first deposit. The route's `extra.voucherSigner` `"client"` opts
   out.
+- The README and the settler guide give a floor for a Solana `upto` route's `maxTimeoutSeconds` as guidance, which
+  the settler does not enforce: about 125 seconds more than the longest time from the channel's opening to the claim,
+  since the voucher counts from the opening and a claim whose voucher expires inside the stock class's 120-second
+  window of its process cannot be made by that process; 150 seconds covers a claim made within about 25 seconds of the
+  opening, and 300 one made within about 175. On a local validator, after a first send that never reached the node,
+  the claim was paid about 122 seconds after its first settle at blocks of about 125 ms and of about 420 ms alike; at
+  about 420 ms, a route of 150 seconds paid a claim made 16 seconds after the opening and not one made 40 seconds
+  after it.
 - The README, the settler guide and the reference state that `evm`'s `batch-settlement` admits a channel's `refund`
   as a later message by its payload's type alone, the buyer's own refund request (x402's client `refundChannel`, under
   the route's option) too, without lcp's option filter, lcp's channel read or the zero-amount rule: the record, what

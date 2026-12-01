@@ -25,15 +25,17 @@ import {
   type VerifyAnswer,
 } from "./answers.js";
 import { NODE_TIMEOUT_MS, readRequestJson, sendJson, sleep, X402_REQUEST_MAX_BYTES } from "./http.js";
-import type {
-  ChainRead,
-  Core,
-  Instrumented,
-  Module,
-  ModuleName,
-  OfferedHandoff,
-  Registration,
-  X402Payment,
+import {
+  namingSends,
+  type ChainRead,
+  type Core,
+  type Instrumented,
+  type LiveAnswer,
+  type Module,
+  type ModuleName,
+  type OfferedHandoff,
+  type Registration,
+  type X402Payment,
 } from "./module.js";
 import type { Listed, ModulesConfig } from "./modules/index.js";
 import {
@@ -512,10 +514,11 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
      * For a claim this attempt holds: the fee budget, just before anything is sent; the submission of what
      * the payer signed, through x402's class and the kind's wrapper; then the answer: a success the class gives once
      * it is stored final, else by lcp's read. `sent` is every transaction earlier submissions for the claim named; the
-     * read also takes each one the module named before it sent it (`Core.naming`), which the row holds already. `fence`
-     * is the claim's fencing number as this attempt took it: a transaction a module names is kept in the row only while
-     * the row's fencing number is still `fence`, in the same write, and is otherwise not sent, so that a settle whose
-     * hold lapsed and was taken by another sends nothing after it.
+     * read also takes each one the module named before it sent it (`Core.naming`, or `beforeSend` for a claim that
+     * `landsOnce`), which the row holds already. `fence` is the claim's fencing number as this attempt
+     * took it: a transaction a module names, by either call, is kept in the row only while the row's fencing number is
+     * still `fence`, in the same write, and is otherwise not sent, so that a settle whose hold lapsed and was taken by
+     * another sends nothing after it.
      */
     async function submit(
       a: Attempt,
@@ -551,9 +554,9 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       }
       let s: SettleResponse | undefined;
       let thrown: { cause: unknown } | undefined;
-      // Every transaction a module names before it sends it (`Core.naming`) is kept in the row by the one write that
-      // holds only while the row's fencing number is still this attempt's: a settle whose hold another took sends
-      // nothing.
+      // Every transaction a module names before it sends it, by `Core.naming` or `beforeSend`, is kept in the row by the
+      // one write that holds only while the row's fencing number is still this attempt's: a settle whose hold another
+      // took sends nothing.
       const fenced = async (transaction: string, call: string): Promise<void> => {
         let kept: boolean;
         try {
@@ -597,9 +600,16 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         namedFirst.push(transaction);
         return () => withdraw(transaction);
       };
+      // Each transaction a module names through `beforeSend` (a claim that `landsOnce`).
+      const announced: string[] = [];
+      const name = async (transaction: string): Promise<void> => {
+        await fenced(transaction, "naming");
+        announced.push(transaction);
+      };
+      const throughBeforeSend = a.instrumented.landsOnce === true;
       try {
         const call = () => settling.settle(a.payment.payload, a.payment.requirements);
-        s = await inSubmission.run(keep, call);
+        s = await inSubmission.run(keep, () => (throughBeforeSend ? namingSends({ name, named: sent }, call) : call()));
       } catch (e) {
         thrown = { cause: e };
       }
@@ -624,7 +634,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         return pending(named, a.network);
       }
       const all = [...sent];
-      for (const t of [...namedFirst, ...(named === undefined ? [] : [named])]) if (!all.some((h) => sameTransaction(h, t))) all.push(t);
+      for (const t of [...namedFirst, ...announced, ...(named === undefined ? [] : [named])]) if (!all.some((h) => sameTransaction(h, t))) all.push(t);
       if (named !== undefined) {
         await note(a, named);
         void countFee(a, named);
@@ -638,6 +648,12 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         // A failed result that consumed nothing is the class's own answer; anything else sent is not yet shown.
         const consumedNothing = live.state === "pending" && live.reason === "instrument-live" && live.transaction !== undefined;
         return consumedNothing ? s : pending(named, a.network);
+      }
+      const lastAnnounced = announced.at(-1);
+      if (lastAnnounced !== undefined && !unableToLand(live, lastAnnounced)) {
+        // The module named a transaction it sent, which the class's answer does not name (x402's classes answer `""`
+        // where the send's answer was lost or its wait threw): it may land, so the answer is pending, never a refusal.
+        return pending(lastAnnounced, a.network);
       }
       if (s !== undefined) return s;
       const last = all.at(-1);
@@ -682,9 +698,11 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
      * A claim the record holds that is not final. Where another settle holds it, this one watches. Otherwise it takes
      * the claim, reads the chain, and submits the identical signed payment again only where the body is the one that
      * claimed the row, `/verify`'s checks pass for it again, and either the form's nonce is single-use and the read
-     * shows the value unconsumed and its validity open (`instrument-live`), or its module names every transaction
-     * before sending it and keeps what it signed (`RecordNeeds.resend`) and the row, as taken, named none (`unnamed`).
-     * Before the read, such a module sends each transaction the row names again or retires it
+     * shows the value unconsumed and its validity open (`instrument-live`), or the instrument is named by its digest,
+     * its module names every transaction before sending it (`landsOnce`), the read shows it not landed, and either no
+     * transaction was sent for it or the read shows the last one unable to land (`unsentOnce`), or its module names
+     * every transaction before sending it and keeps what it signed (`RecordNeeds.resend`) and the row, as taken, named
+     * none (`unnamed`). Before the read, such a module sends each transaction the row names again or retires it
      * (`resent`), except where the network's fee budget is spent, and nothing is then sent before the read.
      */
     async function held(a: Attempt, row: Row): Promise<SettleAnswer | SettleResponse> {
@@ -715,7 +733,10 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       if (read.outcome === "final") return byFinalRead(a, read, now.sent, now.submitted, now.body === bodyOf(a.payment, a.instrumented), now.fence, now.payer, now.claimed);
       const live = read.answer;
       const search = live.state === "pending" && live.search !== undefined ? { search: live.search } : {};
-      const again = (live.state === "pending" && live.reason === "instrument-live" && resendable(a.instrumented)) || unnamed(a, took);
+      const again =
+        (live.state === "pending" &&
+          ((live.reason === "instrument-live" && resendable(a.instrumented)) || unsentOnce(a.instrumented, now, live))) ||
+        unnamed(a, took);
       if (again) {
         if (now.body !== bodyOf(a.payment, a.instrumented)) {
           // Another body under the claimed instrument (a copy signed again): never sent in place of the one claimed.
@@ -847,8 +868,9 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     }
 
     /**
-     * Whether a held claim may be sent again: only where the form's nonce is single-use, and never for an instrument
-     * named by the digest of its signed payment, which one settler submits once.
+     * Whether a held claim the read shows live may be sent again: only where the form's nonce is single-use, and never
+     * for an instrument named by the digest of its signed payment, whose read cannot show its value unconsumed
+     * (`unsentOnce` decides those).
      */
     function resendable(i: Instrumented): boolean {
       return i.nonce === "single-use" && i.instrument.by !== "digest";
@@ -865,6 +887,25 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
      */
     function unnamed(a: Attempt, row: Row): boolean {
       return a.module.record.resend !== undefined && a.instrumented.instrument.by === "digest" && row.sent.length === 0 && row.transaction === undefined;
+    }
+
+    /**
+     * Whether a held claim named by its digest, whose read shows it not landed, may be given to the class again: only
+     * where its module names every transaction before it is sent (`landsOnce`), and either none was sent for the claim
+     * (it was never given to the class, or the class refused or stopped before sending), or the read shows the
+     * instrument open and the last transaction sent for it unable to land. A transaction that may still land is
+     * answered pending, as for any other form.
+     */
+    function unsentOnce(i: Instrumented, row: Row, live: LiveAnswer): boolean {
+      if (i.instrument.by !== "digest" || i.landsOnce !== true || live.state !== "pending") return false;
+      const last = row.sent.at(-1);
+      if (last === undefined) return row.transaction === undefined && (live.reason === "not-found" || live.reason === "instrument-live");
+      return unableToLand(live, last);
+    }
+
+    /** Whether the read shows the instrument open and `transaction`, sent for it, unable to land. */
+    function unableToLand(live: LiveAnswer, transaction: string): boolean {
+      return live.state === "pending" && live.reason === "instrument-live" && live.transaction !== undefined && sameTransaction(live.transaction, transaction);
     }
 
     /** The transaction an instrument keyed by its transaction id names, which is known before it is sent. */
