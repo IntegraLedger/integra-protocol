@@ -154,6 +154,12 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 
 ### Fixed
 
+- The Hedera read's search for H (`hederaStatus`, the `status` of `x402/exact/hedera` and the MPP Hedera
+  pairings) follows the `next` link of a page with no transaction: the Mirror Node pages an account in windows (60 days
+  on the public mainnet mirror) and answers a window that holds none of its transactions with an empty page whose
+  `next` link names that window's end. The search moved on only past entries it read, so it stopped there and answered
+  the same position on every read. It now moves to the lower bound the link names, within the read's range and only
+  forward, and answers that bound as its position where its pages run out.
 - `exactAvm.build` writes the fee payer's fee as the sum of the fees the node's suggested parameters give, capped at
   5,000 microAlgos for each transaction of the group, 10,000 for the fee payer's payment and the buyer's transfer: the
   stock x402 facilitator's cap. A suggested sum above the cap, as at 18 microAlgos a byte (10,386), gave a group the

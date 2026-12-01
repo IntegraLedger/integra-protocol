@@ -614,8 +614,10 @@ type Search = { seen: HederaSeen[]; undecoded: Undecoded<string>[]; at?: string 
 /**
  * The search for H (the profile `x402/exact/hedera`, rule 13): the payer's transactions after `from` up to `until`,
  * the mirror's latest consensus timestamp read first, page by page, each entry that decides and whose memo is H's
- * string byte for byte classified; an entry under the presented id is the one the id's read already holds. Its
- * position is the consensus timestamp of the last entry read, where the last page names no next page, a page is left
+ * string byte for byte classified; an entry under the presented id is the one the id's read already holds. A page with
+ * no entry whose `next` link names a later lower bound within the range, the end of the window the mirror read, moves
+ * the search to that bound, and the search reads on from there. Its position is the consensus timestamp of the last
+ * entry read, or that bound where an empty page came after it, where the last page names no next page, a page is left
  * at the read's bound, or the reader refused a page. It is never read whole: three facts it rests on are not yet shown
  * by a run (the profile `x402/exact/hedera`, rule 13), so it proves no absence and every `failed` but `before-position`
  * waits. An entry it cannot decode is named by its transaction id, the position held one nanosecond before its
@@ -651,9 +653,31 @@ async function searchForH(
       else if (s !== undefined) seen.push(s);
       cursor = t as string;
     }
-    if (answer.next === null || answer.transactions.length === 0) break;
+    if (answer.next === null) break;
+    if (answer.transactions.length === 0) {
+      // The mirror answers a window that holds none of the account's transactions with no entry and a `next` link whose
+      // lower bound is that window's end: the search has read through it.
+      const bound = boundOf(answer.next, ref.payer);
+      if (bound === undefined || consensusKey(bound) <= consensusKey(cursor) || consensusKey(bound) > consensusKey(until)) break;
+      cursor = bound;
+    }
   }
   return { seen, undecoded, at: cursor };
+}
+
+/**
+ * The lower bound an empty page's `next` link names, its `timestamp` `gt:` value, where the link is a page of
+ * `account`'s transactions with one such bound; else undefined.
+ */
+function boundOf(next: string, account: string): string | undefined {
+  const at = next.indexOf("?");
+  if (at < 0) return undefined;
+  const q = new URLSearchParams(next.slice(at + 1));
+  if (q.getAll("account.id").length !== 1 || q.get("account.id") !== account) return undefined;
+  const bounds = q.getAll("timestamp").filter((t) => t.startsWith("gt:"));
+  if (bounds.length !== 1) return undefined;
+  const bound = bounds[0]!.slice(3);
+  return consensusKey(bound) >= 0n ? bound : undefined;
 }
 
 /** The consensus timestamp one nanosecond before `t`, so that a search resumed after it reads `t` again. */
