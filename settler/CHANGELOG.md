@@ -92,6 +92,10 @@ configuration, the answers or the storage.
 - `xrpl`, multisigned payer: a signer whose account the ledger does not hold, which a signer list allows and rippled
   executes, is taken where it signs with the key its address derives from, and refused
   `invalid_exact_xrpl_payload_signer_not_authorized` otherwise, as rippled does.
+- `xrpl`, `x402/upto/xrpl`: a settle-time `amount` that is not a string of canonical drops (zero, or a positive
+  decimal with no sign, space or leading zero, below 10^17) is refused `invalid_payment_requirements`
+  (`x402/option-malformed`) before anything is submitted, `""`, `" 0"`, `"0x0"`, `"00"`, `"+0"`, `0` and `["0"]`
+  among them.
 - `x402/upto/xrpl`: a claim is a success only where its metadata shows the delivery, as the scheme says a facilitator
   should confirm it: the channel's `Balance` after the claim at or above the charge. rippled closes a channel that has
   expired by the ledger the claim lands in (its `CancelAfter`, or the payer's requested close, `Expiration`) without
@@ -101,7 +105,8 @@ configuration, the answers or the storage.
   another claim is answered `invalid_transaction_state` and leaves the row as it was. Metadata that shows no node of
   the channel, which a claim landing with `tesSUCCESS` always modifies or deletes, is unreadable, not a failure:
   `/settle` answers `settlement_pending` naming the claim, the row stays open, and a repeat reads the claim again.
-  Against such metadata a bare close is judged by the presented `amount`. The
+  Against such metadata a bare close is judged by the presented `amount`, and a repeat whose `amount` is not canonical
+  drops is unreadable too: `settlement_pending` naming the claim, the row left open, never a final failure. The
   settle-time headroom check is an admission floor against the validated ledger, as the scheme's rule 7 states it
   ([The modules](./README.md#the-modules)).
 - `x402/upto/xrpl`: `/settle` with no `settlementTransaction` is refused

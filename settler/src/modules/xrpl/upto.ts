@@ -35,6 +35,12 @@ const TF_CLOSE = 0x00020000;
 const TF_RENEW = 0x00010000;
 /** The largest network id that carries no `NetworkID` field. */
 const LEGACY_NETWORK_ID = 1024;
+/**
+ * The settle-time charge in canonical drops (the scheme's `amount`, a string): zero, or a positive decimal with no sign, space or
+ * leading zero, below 10^17 as lcp holds an option's amount. `BigInt` reads `""`, `" 0"` and `"0x0"` as zero, so the
+ * form is checked before the charge is read, and before anything is submitted.
+ */
+const CHARGE = /^(0|[1-9][0-9]{0,16})$/;
 
 type Failure = { readonly reason: string; readonly code?: string };
 
@@ -209,14 +215,15 @@ async function settlementChecks(
  * (`Expiration`), closes the channel delivering nothing and still answers `tesSUCCESS`: the metadata, not the result
  * code nor the settle-time headroom check, is what the landing ledger did. Metadata that shows no node of the channel,
  * which a claim landing with `tesSUCCESS` always modifies or deletes, does not show what the claim did: that is
- * `unread`, never a shortfall, since an answer the module cannot read is no evidence that nothing was delivered.
+ * `unread`, never a shortfall, since an answer the module cannot read is no evidence that nothing was delivered. A
+ * charge that is not canonical drops (`CHARGE`) is `unread` too: no delivery can be judged against it.
  */
 function deliveredOf(
   channels: ChannelBalances | undefined,
   channelId: string,
   charge: string,
 ): { delivered: true } | { delivered: false; message: string } | { unread: string } {
-  if (!/^[0-9]{1,19}$/.test(charge)) return { delivered: false, message: `the charge ${JSON.stringify(charge)} is not a number of drops` };
+  if (typeof charge !== "string" || !CHARGE.test(charge)) return { unread: `the charge ${JSON.stringify(charge)} is not a number of drops` };
   if (BigInt(charge) === 0n) return { delivered: true };
   const c = channels?.get(channelId.toUpperCase());
   if (c === undefined) return { unread: `the transaction's metadata shows no node of channel ${channelId}` };
@@ -230,7 +237,7 @@ function deliveredOf(
  * bare close carries none: it is sent only for a charge of zero or one the channel had already delivered, which closing
  * takes nothing back from, so its charge is met by the `Balance` the channel carried before it. Where the metadata
  * shows no node of the channel, `charge`, the presented requirements' amount: such a claim reads as unread at any
- * charge above zero.
+ * charge above zero, and at one that is not canonical drops.
  */
 function chargeOf(t: { channels?: ChannelBalances; balance?: string }, channelId: string, charge: string): string {
   if (t.balance !== undefined) return t.balance;
@@ -244,7 +251,11 @@ function verifyFailure(f: Failure, payer?: string): VerifyResponse {
 
 /** The settler's own `upto` facilitator over the seller's server. */
 function uptoFacilitator(network: XrplNetwork, node: XrplNode): SchemeNetworkFacilitator {
-  /** The scheme's checks at `/verify`, or at `/settle` (`settling`), where the settlement transaction is the server's. */
+  /**
+   * The scheme's checks at `/verify`, or at `/settle` (`settling`), where the settlement transaction is the server's and
+   * the requirements' `amount` the charge, refused `invalid_payment_requirements` (`x402/option-malformed`) where it is
+   * not a string of `CHARGE`'s canonical drops, before the node is read.
+   */
   const checked = async (payload: PaymentPayload, r: PaymentRequirements, settling: boolean) => {
     const p = await pure(network, payload, r, settling);
     if (!isPresented(p)) return p;
@@ -254,6 +265,7 @@ function uptoFacilitator(network: XrplNetwork, node: XrplNode): SchemeNetworkFac
     if (settling && p.settlementTransaction === undefined) {
       return { reason: "invalid_upto_xrpl_missing_settlement_transaction", payer: p.payer };
     }
+    if (settling && (typeof r.amount !== "string" || !CHARGE.test(r.amount))) return { reason: "invalid_payment_requirements", code: "x402/option-malformed", payer: p.payer };
     const c = await channelChecks(node, p, r, settling);
     if ("reason" in c) return { ...c, payer: p.payer };
     if (settling) {

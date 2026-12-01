@@ -472,12 +472,19 @@ Each member, one entry per network unless it says otherwise:
   payer opens a payment channel to `payTo` and signs one claim off the ledger; at `/settle` the resource server adds
   `settlementTransaction`, a `PaymentChannelClaim` its `payTo` key signed for the actual charge with `tfClose`, which
   the module checks and submits unchanged; `/verify` refuses a payload that already carries one, and `/settle` refuses
-  one that carries none with `invalid_upto_xrpl_missing_settlement_transaction` at any charge, as the scheme requires. A
+  one that carries none with `invalid_upto_xrpl_missing_settlement_transaction` at any charge, as the scheme requires.
+  A settle-time `amount` that is not a string of canonical drops (zero, or a positive decimal with no sign, space or leading zero,
+  below 10^17) is refused `invalid_payment_requirements` (`x402/option-malformed`) before anything is submitted. A
   claim in a validated ledger with `tesSUCCESS` is a success only where its metadata shows the channel's `Balance` at or
   above the charge: a claim on a channel that expired by the ledger it lands in closes it delivering nothing and still
   answers `tesSUCCESS`. Metadata that shows no node of the channel does not show what the claim did, and is unreadable,
   never a failure: `/settle` answers `settlement_pending` naming the claim, and a repeat reads it again. Against such
-  metadata a bare close is judged by the presented `amount`. `/settle`
+  metadata a bare close is judged by the presented `amount`; a repeat whose `amount` is not canonical drops is
+  unreadable as well, answered `settlement_pending` naming the claim, and the row stays open. Nothing bounds that
+  state: a validated transaction's metadata does not change, so on a node that leaves the channel's node out, every
+  repeat of a claim that carries a `Balance`, and every repeat of a bare close at a charge above zero or one that is
+  not canonical drops, is answered `settlement_pending`, until an answer that shows the node, from another server or a
+  corrected one; a bare close repeated at a charge of `"0"` asks nothing, and is answered by the read. `/settle`
   answers a claim short of the charge `transaction_failed`; a repeat of the payment, after that answer or after a lost
   one, is answered `invalid_transaction_state` naming the claim, and the row is final. A repeat after a lost answer is
   judged by the charge of the claim the record holds, the `Balance` it carries, whoever presents the payment next; one

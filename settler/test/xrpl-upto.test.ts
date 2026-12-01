@@ -333,6 +333,76 @@ describe("x402/upto/xrpl through the XRPL module", () => {
     expect(await s.verify(body({ ...P, accepted: asked }, asked))).toMatchObject({ isValid: false, invalidReason: "invalid_upto_xrpl_payload_amount_mismatch" });
   });
 
+  /** The bare close the resource server signs for a charge of zero, which carries no claim, by xrpl.js. */
+  const bareClose = () =>
+    SERVER.sign({
+      TransactionType: "PaymentChannelClaim",
+      Account: O.payTo,
+      Channel: P.payload["channelId"] as string,
+      Flags: 0x00020000,
+      Fee: "12",
+      Sequence: 1,
+      LastLedgerSequence: VALIDATED + 20,
+    }).tx_blob;
+
+  it.each<[string, unknown]>([["\"\"", ""], ["\" 0\"", " 0"], ["\"0x0\"", "0x0"], ["\"00\"", "00"], ["\"+0\"", "+0"], ["the number 0", 0], ["the array [\"0\"]", ["0"]], ["the array [0]", [0]]])(
+    "refuses a settle-time amount of %s, which is no canonical number of drops, submitting nothing",
+    async (_label, amount) => {
+    const s = await serve();
+    const paid = { ...P, payload: { ...P.payload, settlementTransaction: bareClose() } };
+    const asked = { ...(V.fixed.OSettle as PaymentRequirements), amount } as unknown as PaymentRequirements;
+    expect(await s.settle(body(paid, asked))).toMatchObject({ success: false, errorReason: "invalid_payment_requirements", errorMessage: "x402/option-malformed", transaction: "" });
+    expect(methods()).not.toContain("submit");
+    },
+  );
+
+  it("answers a repeat presenting an amount that is no canonical number of drops, after a bare close whose metadata shows no node of the channel, as pending: the row stays open to the claim's own body", async () => {
+    const s = await serve();
+    landing = "pending";
+    const close = bareClose();
+    const hash = hashes.hashSignedTx(close);
+    const paid = { ...P, payload: { ...P.payload, settlementTransaction: close } };
+    const zero = { ...(V.fixed.OSettle as PaymentRequirements), amount: "0" };
+    expect(await s.settle(body(paid, zero))).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: hash });
+    landing = "no-channel-node";
+    // The presented amount is the only charge the read could judge such a claim by, and it is no number of drops: the
+    // read cannot tell what was delivered, which is no verdict.
+    const amounts: unknown[] = ["", "00", " 0", 0];
+    const answers: unknown[] = [];
+    for (const amount of amounts) answers.push(await s.settle(body(paid, { ...zero, amount } as unknown as PaymentRequirements)));
+    // The body that claimed the channel, presented again, is answered by the close it sent: a charge of zero asks nothing.
+    answers.push(await s.settle(body(paid, zero)));
+    expect(answers).toEqual([
+      ...amounts.map(() => ({ success: false, errorReason: "settlement_pending", transaction: hash, network: NETWORK })),
+      { success: true, transaction: hash, network: NETWORK, payer: CREATE.Account },
+    ]);
+    expect(methods().filter((m) => m === "submit")).toHaveLength(1);
+  }, 15_000);
+
+  it("twin: the same repeats after a bare close whose metadata shows the channel's node are judged by that node", async () => {
+    const s = await serve();
+    landing = "pending";
+    const close = bareClose();
+    const hash = hashes.hashSignedTx(close);
+    const paid = { ...P, payload: { ...P.payload, settlementTransaction: close } };
+    const zero = { ...(V.fixed.OSettle as PaymentRequirements), amount: "0" };
+    expect(await s.settle(body(paid, zero))).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: hash });
+    landing = "delivers";
+    // The node shows what the close found: the malformed body is another body than the claim's, never its success.
+    expect(await s.settle(body(paid, { ...zero, amount: "" }))).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: hash, network: NETWORK });
+    expect(await s.settle(body(paid, zero))).toEqual({ success: true, transaction: hash, network: NETWORK, payer: CREATE.Account });
+    expect(methods().filter((m) => m === "submit")).toHaveLength(1);
+  }, 15_000);
+
+  it("submits the same bare close under the canonical amount \"0\" (twin)", async () => {
+    const s = await serve();
+    const close = bareClose();
+    const paid = { ...P, payload: { ...P.payload, settlementTransaction: close } };
+    const asked = { ...(V.fixed.OSettle as PaymentRequirements), amount: "0" };
+    expect(await s.settle(body(paid, asked))).toEqual({ success: true, transaction: hashes.hashSignedTx(close), network: NETWORK, payer: CREATE.Account, amount: "0" });
+    expect(methods().filter((m) => m === "submit")).toHaveLength(1);
+  });
+
   it("refuses a claim signed by a key payTo does not answer to, submitting nothing", async () => {
     const s = await serve();
     const settleTerms = V.fixed.OSettle as PaymentRequirements;
