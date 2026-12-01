@@ -262,3 +262,42 @@ describe("x402/exact/eip155/eip3009: a copy whose own validity passed, under a c
     expect(chain.sent.filter((t) => t.from === key.toLowerCase())).toHaveLength(1);
   });
 });
+
+describe("x402/exact/eip155/eip3009: a settle whose hold another settle took", () => {
+  it("ends no hold but its own: a settle that outlasted its hold and reads the payment unlanded leaves the hold of the settle that took the claim, and a third settle sends nothing", async () => {
+    const { settler, key } = await exactOn();
+    // The node answers each of the first two sends only once the test lets it.
+    const gates = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    const reached = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+    let sends = 0;
+    chain.hook = async (method) => {
+      if (method !== "eth_sendRawTransaction") return;
+      const n = sends++;
+      if (n >= gates.length) return;
+      reached[n]!.resolve();
+      await gates[n]!.promise;
+    };
+    // A claims the payment and sends; its send stalls.
+    const a = settler.settle(PAYMENT);
+    await reached[0]!.promise;
+    // A's hold ends by the clock the holds are read by, while A's own deadline, on another clock, has not passed.
+    vi.setSystemTime(Date.now() + 6_000);
+    // B takes the claim, reads the payment unlanded, checks it again and sends; its send stalls.
+    const b = settler.settle(PAYMENT);
+    await reached[1]!.promise;
+    // A's send is refused by the node, which takes nothing: A reads the payment unlanded and ends its hold.
+    chain.refuse = 1;
+    gates[0]!.resolve();
+    expect(decided(await a)).toEqual(decided(await classAlone((c) => (c.refuse = 1))));
+    // C, within B's hold, finds the claim held, and sends nothing while B's send is out.
+    const c = settler.settle(PAYMENT);
+    await sleep(300);
+    gates[1]!.resolve();
+    const own = await b;
+    const landed = chain.sent.filter((t) => t.from === key.toLowerCase());
+    expect(landed.map((t) => t.hash)).toEqual([own.transaction]);
+    expect(own).toEqual(success(own.transaction));
+    expect(await c).toEqual(held(own.transaction));
+    expect(chain.sent).toHaveLength(1);
+  });
+});

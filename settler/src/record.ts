@@ -69,6 +69,7 @@ export const RECORD_SCHEMA = `CREATE TABLE IF NOT EXISTS instrument (
   since jsonb,
   keep_until bigint,
   submitted boolean NOT NULL DEFAULT false,
+  fence bigint NOT NULL DEFAULT 1,
   PRIMARY KEY (network, key)
 );
 CREATE INDEX IF NOT EXISTS instrument_final_keep ON instrument (keep_until) WHERE final AND keep_until IS NOT NULL;
@@ -162,6 +163,11 @@ export interface Row {
    * answer naming a transaction came back (the answer lost, or the settler stopped before it).
    */
   readonly submitted: boolean;
+  /**
+   * The claim's fencing number: 1 for the settle that claimed the row, one more for each settle that took it again
+   * since. Only the settle holding the latest one may end the hold (`release`).
+   */
+  readonly fence: number;
 }
 
 /** What makes a row final. */
@@ -185,16 +191,20 @@ export interface InstrumentRecord {
     c: { pairing: string; payer?: string; transaction?: string; body: string; since?: unknown; now: number; holdMs: number },
   ): Promise<boolean>;
   /**
-   * Takes a claim that is not final and whose hold has ended, until `now + holdMs`: the row as this call took it, or
-   * undefined where it did not take it.
+   * Takes a claim that is not final and whose hold has ended, until `now + holdMs`, with the next fencing number: the
+   * row as this call took it, or undefined where it did not take it.
    */
   retake(network: string, key: string, now: number, holdMs: number): Promise<Row | undefined>;
   /** Adds a transaction the settler's submission named to a claim that is not final, as the one the row names. */
   sent(network: string, key: string, transaction: string): Promise<void>;
   /** Marks a claim that is not final as given to the class's settle; it stays marked. */
   submitting(network: string, key: string): Promise<void>;
-  /** Ends this call's hold of a claim that is not final, keeping the search position of its read. */
-  release(network: string, key: string, learnt: { search?: unknown }): Promise<void>;
+  /**
+   * Ends this call's hold of a claim that is not final, keeping the search position of its read. It writes only where
+   * the row's fencing number is still `fence`, the one this call took the claim with: true where it wrote, false where
+   * the row is final or another settle took the claim since, whose hold it never ends.
+   */
+  release(network: string, key: string, fence: number, learnt: { search?: unknown }): Promise<boolean>;
   /**
    * Makes the row final with `f.answer`, unless it is final already; a row the record does not hold is inserted final.
    * True where this call made it final: the one call whose answer is the row's.
@@ -218,6 +228,7 @@ function rowOf(r: {
   search: unknown;
   since: unknown;
   submitted: boolean;
+  fence: string;
 }): Row {
   return {
     pairing: r.pairing,
@@ -233,11 +244,12 @@ function rowOf(r: {
     ...(r.search === null || r.search === undefined ? {} : { search: fromStored(r.search) }),
     ...(r.since === null || r.since === undefined ? {} : { since: fromStored(r.since) }),
     submitted: r.submitted,
+    fence: Number(r.fence),
   };
 }
 
 /** The columns of a row, as `rowOf` reads them. */
-const COLUMNS = "pairing, claimed, held_until, final, outcome, answer, transaction, sent, body, payer, search, since, submitted";
+const COLUMNS = "pairing, claimed, held_until, final, outcome, answer, transaction, sent, body, payer, search, since, submitted, fence";
 
 /** The record over `pool`, its tables created. */
 export async function openRecord(pool: pg.Pool): Promise<InstrumentRecord> {
@@ -271,7 +283,8 @@ export async function openRecord(pool: pg.Pool): Promise<InstrumentRecord> {
     },
     async retake(network, key, now, holdMs) {
       const r = await pool.query<Parameters<typeof rowOf>[0]>(
-        `UPDATE instrument SET held_until = $4 WHERE network = $1 AND key = $2 AND NOT final AND held_until <= $3
+        `UPDATE instrument SET held_until = $4, fence = fence + 1
+           WHERE network = $1 AND key = $2 AND NOT final AND held_until <= $3
            RETURNING ${COLUMNS}`,
         [network, key, now, now + holdMs],
       );
@@ -288,11 +301,13 @@ export async function openRecord(pool: pg.Pool): Promise<InstrumentRecord> {
     async submitting(network, key) {
       await pool.query(`UPDATE instrument SET submitted = true WHERE network = $1 AND key = $2 AND NOT final`, [network, key]);
     },
-    async release(network, key, learnt) {
-      await pool.query(
-        `UPDATE instrument SET held_until = 0, search = COALESCE($3, search) WHERE network = $1 AND key = $2 AND NOT final`,
-        [network, key, learnt.search === undefined ? null : JSON.stringify(toStored(learnt.search))],
+    async release(network, key, fence, learnt) {
+      const r = await pool.query(
+        `UPDATE instrument SET held_until = 0, search = COALESCE($4, search)
+           WHERE network = $1 AND key = $2 AND NOT final AND fence = $3`,
+        [network, key, fence, learnt.search === undefined ? null : JSON.stringify(toStored(learnt.search))],
       );
+      return r.rowCount === 1;
     },
     async finish(network, key, f) {
       const r = await pool.query(

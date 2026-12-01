@@ -9,6 +9,9 @@ configuration, the answers or the storage.
 ### Added
 
 - The record's `instrument` table has a column `submitted`, set just before the class's settle is called.
+- The record's `instrument` table has a column `fence`, the claim's fencing number: 1 at the claim, one more each time
+  a settle takes the claim again. A settle ends its hold only while the row's number is still the one it took the claim
+  with. A settle that watches a claim another settle holds ends no hold.
 
 ### Changed
 
