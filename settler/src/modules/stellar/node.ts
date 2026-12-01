@@ -82,10 +82,15 @@ export interface StellarNode {
   reader(deadline: number): StellarReader;
 }
 
-export function stellarNode(url: string): StellarNode {
+/**
+ * `eventsTimeoutMs` bounds each `getEvents` call, which an RPC answers by scanning up to 10,000 ledgers and can take
+ * longer than the settler's other node calls; without it, each is bounded by the read's deadline alone.
+ */
+export function stellarNode(url: string, options: { eventsTimeoutMs?: number } = {}): StellarNode {
   let id = 0;
-  async function call(method: string, params: unknown, deadline: number): Promise<Record<string, unknown>> {
-    const answer = await postJson(url, { jsonrpc: "2.0", id: ++id, method, params }, deadline - performance.now());
+  const eventsCap = options.eventsTimeoutMs !== undefined && options.eventsTimeoutMs > 0 ? options.eventsTimeoutMs : Infinity;
+  async function call(method: string, params: unknown, deadline: number, capMs?: number): Promise<Record<string, unknown>> {
+    const answer = await postJson(url, { jsonrpc: "2.0", id: ++id, method, params }, deadline - performance.now(), undefined, capMs);
     if (!isObject(answer)) throw new NodeError("malformed", true, method);
     const error = answer["error"];
     if (isObject(error)) throw new RpcFault(Number(error["code"]), String(error["message"]));
@@ -177,7 +182,7 @@ export function stellarNode(url: string): StellarNode {
             f.cursor === undefined
               ? { startLedger: f.fromLedger, endLedger: f.toLedger + 1, filters, pagination: { limit: PAGE } }
               : { filters, pagination: { cursor: f.cursor, limit: PAGE } };
-          const r = await call("getEvents", params, deadline);
+          const r = await call("getEvents", params, deadline, eventsCap);
           const rows = r["events"];
           if (!Array.isArray(rows) || !isLedger(r["oldestLedger"]) || !isLedger(r["latestLedger"])) return malformed("getEvents");
           const events: StellarEventRow[] = [];

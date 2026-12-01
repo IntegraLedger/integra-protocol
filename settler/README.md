@@ -765,8 +765,9 @@ Each member, one entry per network unless it says otherwise:
 - **`stellar`**: an object `{ networks }`: `network`; `rpc`, a Stellar RPC endpoint that holds the history the read
   searches; `source`, the seller's funded account as a signer (`address` and `signTransaction`, such as x402's
   `createEd25519Signer` of `@x402/stellar` or a SEP-43 wallet), the transaction's source, which pays its fee;
-  `maxTransactionFeeStroops`, optional (default 50,000), and `inclusionFeeStroops`, optional (at least 100, default
-  100). It serves the agreement form, the option whose `extra.assetTransferMethod` is `lcp-precondition`: the module
+  `maxTransactionFeeStroops`, optional (default 50,000); `inclusionFeeStroops`, optional (at least 100, default
+  100); and `eventsTimeoutMs`, optional, the most one `getEvents` call of the read may take (without it, each is bounded
+  by the read's deadline alone, since an RPC scans up to 10,000 ledgers per call). It serves the agreement form, the option whose `extra.assetTransferMethod` is `lcp-precondition`: the module
   builds the transaction around the buyer's operation and preconditions, unchanged, signs it as its source, and carries
   the buyer's payload signature with its own.
 - **`sui`**: an object `{ networks }`: `network` (`sui:mainnet`, `sui:testnet` or `sui:devnet`); `graphql`, the seller's
@@ -1253,7 +1254,8 @@ CREATE TABLE IF NOT EXISTS module_state (
 ## Bounds and logs
 
 - Each node call the settler makes itself has a timeout of at most 5 seconds and an answer of at most 4 MiB, except
-  Polkadot's block reads, bounded by the runtime's `System.BlockLength` (at most 4 of them at once in a process). A
+  Polkadot's block reads, bounded by the runtime's `System.BlockLength` (at most 4 of them at once in a process), and
+  Stellar's `getEvents`, bounded by the read's deadline (or `eventsTimeoutMs`). A
   published class's calls are bounded by the class, and its settle takes no deadline: `settleWaitMs` bounds the
   settler's own reads and store calls, and a class's settle runs on its own bounds. x402's EVM signer waits up to
   180 s for a receipt unless `toFacilitatorEvmSigner`'s `confirmationTimeoutMs` is set: set it below `settleWaitMs`,

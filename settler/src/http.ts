@@ -69,17 +69,19 @@ export function isSpent(e: unknown): boolean {
 }
 
 /**
- * POSTs a JSON body and reads a JSON answer within the timeout (at most 5 s) and `maxBytes` (4 MiB unless given). A
- * timeout that leaves no time sends nothing: the call fails as `spent`.
+ * POSTs a JSON body and reads a JSON answer within the timeout (at most `capMs`, 5 s unless given) and `maxBytes`
+ * (4 MiB unless given). A timeout that leaves no time sends nothing: the call fails as `spent`.
  */
 export async function postJson(
   url: string,
   body: unknown,
   timeoutMs = NODE_TIMEOUT_MS,
   maxBytes = NODE_MAX_BYTES,
+  capMs = NODE_TIMEOUT_MS,
 ): Promise<unknown> {
   if (timeoutMs <= 0) throw new NodeError("spent", false, site(url));
-  const ms = Number.isFinite(timeoutMs) ? Math.ceil(Math.min(timeoutMs, NODE_TIMEOUT_MS)) : NODE_TIMEOUT_MS;
+  const cap = Number.isFinite(capMs) ? capMs : Number.isFinite(timeoutMs) ? timeoutMs : NODE_TIMEOUT_MS;
+  const ms = Number.isFinite(timeoutMs) ? Math.ceil(Math.min(timeoutMs, cap)) : Math.ceil(cap);
   const signal = AbortSignal.timeout(ms);
   let res: Response;
   try {

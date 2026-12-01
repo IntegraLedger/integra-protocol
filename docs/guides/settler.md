@@ -588,8 +588,9 @@ Each member, one entry per network unless it says otherwise:
 - **`stellar`**: an object `{ networks }`: `network`; `rpc`, a Stellar RPC endpoint that holds the history the read
   searches; `source`, the seller's funded account as a signer (`address` and `signTransaction`, such as x402's
   `createEd25519Signer` of `@x402/stellar` or a SEP-43 wallet), the transaction's source, which pays its fee;
-  `maxTransactionFeeStroops`, optional (default 50,000), and `inclusionFeeStroops`, optional (at least 100, default
-  100). It serves the agreement form, the option whose `extra.assetTransferMethod` is `lcp-precondition`: the module
+  `maxTransactionFeeStroops`, optional (default 50,000); `inclusionFeeStroops`, optional (at least 100, default
+  100); and `eventsTimeoutMs`, optional, the most one `getEvents` call of the read may take (without it, each is bounded
+  by the read's deadline alone, since an RPC scans up to 10,000 ledgers per call). It serves the agreement form, the option whose `extra.assetTransferMethod` is `lcp-precondition`: the module
   builds the transaction around the buyer's operation and preconditions, unchanged, signs it as its source, and carries
   the buyer's payload signature with its own.
 - **`sui`**: an object `{ networks }`: `network` (`sui:mainnet`, `sui:testnet` or `sui:devnet`); `graphql`, the seller's

@@ -59,6 +59,11 @@ export interface StellarNetworkConfig {
   maxTransactionFeeStroops?: number;
   /** The inclusion fee bid above the simulated resource fee, in stroops: x402's `inclusionFeeStroops`, at least 100, default 100. */
   inclusionFeeStroops?: number;
+  /**
+   * The most one `getEvents` call of the read may take, in milliseconds. Without it, each is bounded by the read's own
+   * deadline alone: an RPC scans up to 10,000 ledgers per call and can take longer than other node calls.
+   */
+  eventsTimeoutMs?: number;
 }
 
 const ID = exactStellarPrecondition.id;
@@ -143,7 +148,7 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
   const network = c.network;
   const passphrase = PASSPHRASE[network];
   const sourceKey = Keypair.fromPublicKey(source).rawPublicKey();
-  const node: StellarNode = stellarNode(c.rpc.replace(/\/+$/, ""));
+  const node: StellarNode = stellarNode(c.rpc.replace(/\/+$/, ""), c.eventsTimeoutMs === undefined ? {} : { eventsTimeoutMs: c.eventsTimeoutMs });
   const { log, settleWaitMs } = core;
   const meter = core.meter(network as Network);
   /** The source account's transactions are sent one at a time; `last` is the sequence number of the last one sent. */

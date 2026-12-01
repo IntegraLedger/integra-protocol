@@ -362,6 +362,8 @@ configuration, the answers or the storage.
   in them is short or empty and carries a cursor: such a page was taken as the end of the range, so a payment more than
   10,000 ledgers past the search's start was never found, and the search said it had read through. A page with no
   cursor in the RPC's form is out of form, never the end of the range.
+- `stellar`: each `getEvents` call is bounded by the read's deadline, or the network's `eventsTimeoutMs` where set,
+  not 5 s: on mainnet one call from a ledger days back often took longer, and the read gave no answer.
 
 ### Documentation
 
