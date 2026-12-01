@@ -212,7 +212,9 @@ for (const [level, V] of [
           network: NETWORK,
           key: JSON.stringify(["digest", await leafKey(level, payment)]),
           pairing: level,
-          final: true,
+          // Final where the read shows the redemption on the finalized chain at once; on the salt level the stub's search
+          // for H is never read whole, so its row stays live, naming the transaction, as a success at the head leaves it.
+          final: level !== "x402/exact/eip155/erc7710-salt",
           transaction: tx.hash,
           keep_until: null,
         },
@@ -255,7 +257,8 @@ describe("x402/exact/eip155/erc7710-salt presented again in another spelling", (
     const { settler } = await erc7710On(payment);
     const first = await settler.settle(payment);
     expect(first).toMatchObject({ success: true });
-    expect(await settler.settle(respelt)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: first.transaction, network: NETWORK });
+    // The row is live, naming the first redemption (the stub's salt search is never read whole): pending, naming it.
+    expect(await settler.settle(respelt)).toEqual({ success: false, errorReason: "settlement_pending", transaction: first.transaction, network: NETWORK });
     expect(chain.sent).toHaveLength(1);
     expect(await settler.rows()).toHaveLength(1);
   });

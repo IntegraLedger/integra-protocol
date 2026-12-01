@@ -360,8 +360,11 @@ describe("x402/exact/eip155/permit2 through the evm module", () => {
         network: NETWORK,
         key: singleUse(owner, PERMIT2, pointer<string>(P2, "/EV1/expectNonceDecimal")),
         pairing: "x402/exact/eip155/permit2",
-        final: true,
+        // Live, naming its transaction: a success on a receipt at the head is final only once a read shows it final, and
+        // the stub's Permit2 read, which reads the nonce's bitmap at no block but the head, shows no search whole.
+        final: false,
         transaction: tx.hash,
+        // Its keep, by which the sweep drops it should no repeat ever make it final.
         keep_until: String(BigInt(pointer<string>(P2, "/EV1/expectDeadline")) * 1000n),
       },
     ]);

@@ -763,7 +763,8 @@ function checked(
       });
       const voided = async (capture: Hex): Promise<SettleResponse> => {
         const v = await run(remainder!, []);
-        if (v.success) await forget(state, message).catch(() => {});
+        // What was signed is kept until the read shows the message final: a success on a receipt at the head leaves the
+        // row open, and a repeat may find the transaction it named not on the chain.
         // Answered for the capture: a void not sent leaves the capture's own transaction named, so the core answers it pending.
         return forCapture(v, capture);
       };
@@ -798,8 +799,8 @@ function checked(
           if (!v.success) return forCapture(v, s.transaction);
         }
       }
-      // A success the core makes the row final with: no settle of the row sends anything again.
-      if (s.success) await forget(state, message).catch(() => {});
+      // A success on a receipt at the head: the core keeps the row open until its read shows the message final, which
+      // deletes what was signed (`read`); until then a repeat may need it.
       if (s.success || remainder === undefined) return s;
       // The class's capture failed after a send: where the escrow took it (its answer lost), the void is sent now.
       const now = await landed(names);
@@ -838,6 +839,8 @@ export function evmModules(
       () => evmReader(c.network as Eip155, c.rpc, performance.now() + NODE_TIMEOUT_MS),
     );
     const record: RecordNeeds = {
+      // x402's classes answer a success on viem's first receipt, at the head.
+      successAtHead: true,
       async instrument(p) {
         const a = await admit(scheme, p, pairings);
         return "refused" in a ? a : instrumentOf(network, p, a);

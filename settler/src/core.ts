@@ -170,6 +170,12 @@ function bodyOf(p: X402Payment, i: Instrumented): string {
   return createHash("sha256").update(JSON.stringify(canonical(body))).digest("hex");
 }
 
+/**
+ * The longest the read made at once after a success on a receipt at the head may delay that success: the row is made
+ * final then where the finalized chain already shows it, and otherwise by a repeat's read.
+ */
+const AT_HEAD_READ_MS = 1_000;
+
 /** A read the core could not make: nothing is known of the instrument. */
 const UNREAD: ChainRead = { outcome: "live", answer: { state: "unreadable", reason: "transport", foreign: [] } };
 
@@ -452,7 +458,12 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
      * the read found, or the last one the settler sent, or the class's own failure where it named the transaction it
      * sent; where the call presents another body than the claim's, the read is of that body, so the answer is
      * `invalid_transaction_state` and the row stays the claim's. `fence` is the fencing number the attempt holds the claim under, undefined where it holds none: only a holder
-     * ends the hold.
+     * ends the hold. `atHead` is the transaction a success was already given for on a receipt the chain had not shown
+     * final (`RecordNeeds.successAtHead`): where the read shows it settled, the row is made final with that success and
+     * the call is answered as a repeat of a final row is, `invalid_transaction_state` naming it; where the read shows
+     * another transaction of the settler's settled the payment, that is answered a success naming it, stating in
+     * `extra.supersedes` the transaction of the success given before, which the chain does not hold; where the read shows
+     * the instrument failed, its answer stands. Either change goes to the operator log.
      */
     async function byFinalRead(
       a: Attempt,
@@ -464,9 +475,15 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       payer: string | undefined,
       claimed: number | undefined,
       classAnswer?: SettleResponse,
+      atHead?: string,
     ): Promise<SettleAnswer | SettleResponse> {
       const answer = read.answer;
       const kept = { ...(payer === undefined ? {} : { payer }), ...(claimed === undefined ? {} : { claimed }) };
+      const withdrawn = (now: string | undefined) => {
+        if (atHead !== undefined && (now === undefined || !sameTransaction(atHead, now))) {
+          log({ ...about(a, { transaction: atHead }), event: "success-withdrawn", shown: answer.state, ...(now === undefined ? {} : { now }) });
+        }
+      };
       if (answer.state === "settled") {
         const mine = sent.find((t) => sameTransaction(answer.transaction, t));
         if (mine !== undefined && answer.presented === "no") {
@@ -484,12 +501,23 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         }
         if (mine !== undefined || (given && answer.presented === "yes")) {
           const transaction = mine ?? answer.transaction;
-          const success = { success: true as const, transaction, network: a.network, payer: payer ?? "" };
+          const confirmed = atHead !== undefined && sameTransaction(atHead, transaction);
+          const success = {
+            success: true as const,
+            transaction,
+            network: a.network,
+            payer: payer ?? "",
+            ...(atHead === undefined || confirmed ? {} : { extra: { supersedes: atHead } }),
+          };
+          if (atHead !== undefined && !confirmed) log({ ...about(a, { transaction }), event: "success-superseded", supersedes: atHead });
           const wrote = await finish(a, { outcome: "settled", answer: success, transaction, ...kept });
           void countFee(a, transaction);
           if (wrote === undefined) return pending(transaction, a.network);
+          // The success given at the head, now final: a repeat's answer, as from the final row.
+          if (confirmed) return failed("invalid_transaction_state", transaction, a.network);
           return wrote ? success : failed("invalid_transaction_state", transaction, a.network);
         }
+        withdrawn(answer.transaction);
         const refused = failed("invalid_transaction_state", answer.transaction, a.network);
         await finish(a, { outcome: "settled", answer: refused, transaction: answer.transaction, ...kept });
         return refused;
@@ -505,6 +533,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       if (last !== undefined) void countFee(a, last);
       const own = classAnswer !== undefined && classAnswer.transaction !== "" ? classAnswer : undefined;
       const named = answer.transaction ?? own?.transaction ?? last;
+      withdrawn(undefined);
       const refused = own ?? failed("invalid_transaction_state", named ?? "", a.network);
       await finish(a, { outcome: answer.reason, answer: refused, ...(named === undefined ? {} : { transaction: named }), ...kept });
       return refused;
@@ -524,7 +553,8 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
      * log. Where the row names none and its claim is one given to the class unnamed, the class's refusal naming nothing
      * is never the answer: it may be of the earlier submission's own transaction, which no read that finds nothing
      * rules out, so the answer is the settler's own failure (`claim-unread`) until a read names the transaction or
-     * shows the instrument final.
+     * shows the instrument final. `atHead`, where the row holds a success given before on a receipt the chain had not shown
+     * final, is that success's transaction: a success the class now answers naming another states it (`givenAtHead`).
      */
     async function submit(
       a: Attempt,
@@ -533,7 +563,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       claimed: number,
       since: unknown,
       fence: number,
-      repeat?: { readonly names: string | undefined; readonly unnamed: boolean },
+      repeat?: { readonly names: string | undefined; readonly unnamed: boolean; readonly atHead?: string | undefined },
     ): Promise<SettleAnswer | SettleResponse> {
       const names = repeat?.names;
       if (gated(a.module, a.payment)) {
@@ -631,9 +661,13 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       const failure = { ...about(a, { ...(payer === undefined ? {} : { payer }) }), event: "settle-error" };
       const named = s !== undefined && s.transaction !== "" ? s.transaction : undefined;
       if (s?.success === true) {
+        const answerPayer = s.payer ?? payer;
+        // A success on a receipt at the head: given now, the row kept live naming it until a read shows it final.
+        if (named !== undefined && a.module.record.successAtHead === true) {
+          return givenAtHead(a, s, named, { fence, payer: answerPayer, atHead: repeat?.atHead, sent, since, claimed });
+        }
         // A success is given only once the row holds it final, with the transaction it names where it names one (a
         // published class's settle of a zero amount names none): a repeat is then answered from the record.
-        const answerPayer = s.payer ?? payer;
         const wrote = await finish(a, {
           outcome: "settled",
           answer: s,
@@ -656,7 +690,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       }
       const read = await readChain(a, { since, transaction: all.at(-1) });
       if (thrown !== undefined && (read.outcome === "final" || all.length > 0)) log(failure, thrown.cause);
-      if (read.outcome === "final") return byFinalRead(a, read, all, true, true, fence, s?.payer ?? payer, claimed, s);
+      if (read.outcome === "final") return byFinalRead(a, read, all, true, true, fence, s?.payer ?? payer, claimed, s, repeat?.atHead);
       const live = read.answer;
       await release(a, fence, learnt(live, all.at(-1)));
       if (s !== undefined && named !== undefined) {
@@ -694,6 +728,72 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       }
       const last = all.at(-1);
       return last === undefined ? unexpectedSettle(log, failure, thrown?.cause) : pending(last, a.network);
+    }
+
+    /**
+     * A success the class answered on a receipt at the head (`RecordNeeds.successAtHead`), naming `transaction`: kept in
+     * the row, which stays live naming it and is released, and given. The row is made final only by a read that shows
+     * the instrument final: one made at once, within `AT_HEAD_READ_MS` and the request's wait, where the finalized chain already
+     * holds it, else a repeat's (`byFinalRead`); until then a repeat reads the chain and answers what it shows. Where an
+     * earlier success named another transaction (`atHead`), which the chain then did not hold, this one states it in
+     * `extra.supersedes`. Where the store does not take it, the answer is pending naming the transaction; where the row
+     * is final or another settle took the claim, the answer is the row's.
+     */
+    async function givenAtHead(
+      a: Attempt,
+      s: SettleResponse,
+      transaction: string,
+      at: {
+        readonly fence: number;
+        readonly payer: string | undefined;
+        readonly atHead: string | undefined;
+        readonly sent: readonly string[];
+        readonly since: unknown;
+        readonly claimed: number;
+      },
+    ): Promise<SettleAnswer | SettleResponse> {
+      const { fence, payer, atHead } = at;
+      const superseded = atHead !== undefined && !sameTransaction(atHead, transaction);
+      const answer: SettleResponse = superseded ? { ...s, extra: { ...(s.extra ?? {}), supersedes: atHead } } : s;
+      if (superseded) log({ ...about(a, { transaction }), event: "success-superseded", supersedes: atHead });
+      void countFee(a, transaction);
+      let kept: boolean;
+      try {
+        const keep = keepUntil(a.instrumented.keep, a.instrumented.nonce, at.claimed);
+        kept = await inTime(record.answered(a.network, a.key, fence, transaction, toStored(answer) as Record<string, unknown>, payer, keep), Infinity);
+      } catch (e) {
+        log({ ...about(a, { transaction }), event: "answer-not-stored" }, e);
+        return pending(transaction, a.network);
+      }
+      if (kept) {
+        // Final at once only where the finalized chain already shows it, as a read of the row would.
+        const all = at.sent.some((t) => sameTransaction(t, transaction)) ? at.sent : [...at.sent, transaction];
+        const read = await readChain({ ...a, waitUntil: Math.min(a.waitUntil, performance.now() + AT_HEAD_READ_MS) }, { since: at.since, transaction });
+        if (read.outcome !== "final") return answer;
+        if (read.answer.state === "settled" && sameTransaction(read.answer.transaction, transaction)) {
+          await finish(a, {
+            outcome: "settled",
+            answer: answer as unknown as object,
+            transaction,
+            ...(payer === undefined ? {} : { payer }),
+            claimed: at.claimed,
+          });
+          return answer;
+        }
+        // The finalized chain shows another end than the receipt did: what it shows is the answer, the success not given,
+        // stating any success an earlier call was given.
+        return byFinalRead(a, read, all, true, true, fence, payer, at.claimed, undefined, atHead);
+      }
+      log({ ...about(a, { transaction }), event: "claim-taken", call: "answered" });
+      const row = await inTime(record.read(a.network, a.key), Infinity).catch(() => undefined);
+      if (row?.final === true) return answerFinal(a, row);
+      return pending(row?.transaction ?? transaction, a.network);
+    }
+
+    /** The transaction of a success a row that is not final holds, given on a receipt the chain had not shown final. */
+    function givenOf(row: Row): string | undefined {
+      const t = row.final ? undefined : row.answer?.["success"] === true ? row.answer["transaction"] : undefined;
+      return typeof t === "string" && t !== "" ? t : undefined;
     }
 
     /**
@@ -739,7 +839,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         if (current.heldUntil <= Date.now()) {
           const read = await readChain(a, current);
           // This settle holds no claim: it ends no hold.
-          if (read.outcome === "final") return byFinalRead(a, read, current.sent, current.submitted, current.body === bodyOf(a.payment, a.instrumented), undefined, current.payer, current.claimed);
+          if (read.outcome === "final") return byFinalRead(a, read, current.sent, current.submitted, current.body === bodyOf(a.payment, a.instrumented), undefined, current.payer, current.claimed, undefined, givenOf(current));
           if (read.answer.state === "pending" && read.answer.reason === "below-mark" && read.answer.transaction !== undefined) {
             return pending(read.answer.transaction, a.network);
           }
@@ -798,7 +898,8 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       }
       const now = spent ? took : await resent(a, took);
       const read = await readChain(a, now);
-      if (read.outcome === "final") return byFinalRead(a, read, now.sent, now.submitted, now.body === bodyOf(a.payment, a.instrumented), now.fence, now.payer, now.claimed);
+      const atHead = givenOf(took);
+      if (read.outcome === "final") return byFinalRead(a, read, now.sent, now.submitted, now.body === bodyOf(a.payment, a.instrumented), now.fence, now.payer, now.claimed, undefined, atHead);
       const live = read.answer;
       const search = learnt(live, now.transaction);
       const again =
@@ -841,7 +942,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           // The claim was given to the class before and its row names nothing: the check may refuse the submission's own
           // transaction, landed since this repeat's read. The read is made again, and decides.
           const after = await readChain(a, now);
-          if (after.outcome === "final") return byFinalRead(a, after, now.sent, now.submitted, true, now.fence, now.payer, now.claimed);
+          if (after.outcome === "final") return byFinalRead(a, after, now.sent, now.submitted, true, now.fence, now.payer, now.claimed, undefined, atHead);
           const then = after.answer;
           await release(a, now.fence, learnt(then, now.transaction));
           if (then.state === "pending" && then.reason === "below-mark" && then.transaction !== undefined) {
@@ -849,7 +950,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           }
           return unexpectedSettle(log, { ...about(a), event: "claim-unread", reason: then.reason, refused: reason });
         }
-        return submit(a, now.payer, now.sent, now.claimed, now.since, now.fence, now.submitted ? { names, unnamed } : undefined);
+        return submit(a, now.payer, now.sent, now.claimed, now.since, now.fence, now.submitted ? { names, unnamed, atHead } : undefined);
       }
       await release(a, now.fence, search);
       if (live.state === "pending" && live.reason === "below-mark" && live.transaction !== undefined) {

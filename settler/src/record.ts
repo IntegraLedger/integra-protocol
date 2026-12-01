@@ -142,7 +142,10 @@ export interface Row {
   readonly final: boolean;
   /** For a final row: `settled`, or the reason of lcp's `failed` answer that made it final. */
   readonly outcome?: string;
-  /** For a final row: the answer as first given. */
+  /**
+   * For a final row: the answer as first given. For a row that is not final: the success given on a receipt whose block
+   * the chain had not yet shown final (`answered`), which the row's next final read either confirms or replaces.
+   */
   readonly answer?: Record<string, unknown>;
   /** The transaction the row names: the last one the settler's submissions named, or the one a read found. */
   readonly transaction?: string;
@@ -212,6 +215,21 @@ export interface InstrumentRecord {
    * whose hold another settle took.
    */
   naming(network: string, key: string, fence: number, transaction: string): Promise<boolean>;
+  /**
+   * Keeps a success the class answered on a receipt whose block is not yet shown final in a claim that is not final:
+   * `transaction` as the one the row names, `answer` as the success given, and ends the hold, so that the next settle
+   * reads the chain. It writes only where the row's fencing number is still `fence`: true where it wrote, false where the
+   * row is final or another settle took the claim since.
+   */
+  answered(
+    network: string,
+    key: string,
+    fence: number,
+    transaction: string,
+    answer: Record<string, unknown>,
+    payer?: string,
+    keepUntil?: number | null,
+  ): Promise<boolean>;
   /** Marks a claim that is not final as given to the class's settle; it stays marked. */
   submitting(network: string, key: string): Promise<void>;
   /**
@@ -225,7 +243,10 @@ export interface InstrumentRecord {
    * True where this call made it final: the one call whose answer is the row's.
    */
   finish(network: string, key: string, f: Finish): Promise<boolean>;
-  /** Drops the final rows kept past `KEEP_AFTER_MS` after their keep, and the fees older than `feesBefore`. */
+  /**
+   * Drops the final rows, and the open rows holding a success given at the head, kept past `KEEP_AFTER_MS` after their
+   * keep, and the fees older than `feesBefore`.
+   */
   sweep(now: number, feesBefore: number): Promise<void>;
 }
 
@@ -332,6 +353,16 @@ export async function openRecord(pool: pg.Pool): Promise<InstrumentRecord> {
       );
       return r.rowCount === 1;
     },
+    async answered(network, key, fence, transaction, answer, payer, keep) {
+      const r = await pool.query(
+        `UPDATE instrument SET transaction = $4,
+             sent = CASE WHEN $4 = ANY(sent) THEN sent ELSE array_append(sent, $4::text) END,
+             answer = $5, payer = COALESCE(payer, $6), held_until = 0, keep_until = $7
+           WHERE network = $1 AND key = $2 AND NOT final AND fence = $3`,
+        [network, key, fence, transaction, JSON.stringify(answer), payer ?? null, keep ?? null],
+      );
+      return r.rowCount === 1;
+    },
     async submitting(network, key) {
       await pool.query(`UPDATE instrument SET submitted = true WHERE network = $1 AND key = $2 AND NOT final`, [network, key]);
     },
@@ -367,7 +398,9 @@ export async function openRecord(pool: pg.Pool): Promise<InstrumentRecord> {
       return r.rowCount === 1;
     },
     async sweep(now, feesBefore) {
-      await pool.query(`DELETE FROM instrument WHERE final AND keep_until IS NOT NULL AND keep_until < $1`, [
+      // A row left open after a success at the head that no repeat made final is dropped as a final row is: past its
+      // keep, its signed payment can no longer land.
+      await pool.query(`DELETE FROM instrument WHERE (final OR (NOT final AND answer->>'success' = 'true')) AND keep_until IS NOT NULL AND keep_until < $1`, [
         now - KEEP_AFTER_MS,
       ]);
       await pool.query(`DELETE FROM fee WHERE at < $1`, [feesBefore]);

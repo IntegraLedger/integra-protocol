@@ -336,6 +336,13 @@ export interface RecordNeeds<P = X402Payment> {
    * `deadline`, a `performance.now()` time; a failure rejects, and the row is left as it is.
    */
   resend?(payment: P, transaction: string, at: { readonly deadline: number }): Promise<"gone" | "kept">;
+  /**
+   * Set where the facilitator answers a success on one receipt at the chain's head, whose block a node on another fork
+   * can show and the chain then drop (an EVM class's wait for its receipt): the core gives that success at once, keeps
+   * the row live naming its transaction, and makes it final only once `read` shows the instrument final. Until then a
+   * repeat reads the chain and answers what it shows.
+   */
+  readonly successAtHead?: true;
 }
 
 /** What a fee budget needs of a module, for every payment it claims. */

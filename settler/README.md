@@ -31,7 +31,9 @@ settler adds three things:
 - **The record**: one row per payment in Postgres, keyed as its profile names the payment (the single-use value its
   signer signed, or its transaction id), so that one payment is submitted once and answered success once, across
   every process that shares the database.
-- **lcp's read of the chain**, which decides whether a payment the class did not answer success for is final.
+- **lcp's read of the chain**, which decides whether a payment the class did not answer success for is final, and
+  makes final a payment an EVM class answered success for on one receipt at the head: the success is given at once,
+  and the row stays open, naming its transaction, until a read shows the payment on the finalized chain.
 
 ```mermaid
 sequenceDiagram
@@ -1022,7 +1024,7 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
 8. The fee budget, where the module's key pays the fee: a spent budget answers `fee_budget_spent`, sends nothing, and
    leaves the claim, not final.
 9. The class's settle, which submits what the payer signed. A success that names a transaction is stored final, then
-   answered as the class gave it, `{success: true, transaction, network, payer}` with any member the class adds (x402's
+   answered as the class gave it (on `evm` and `erc7710` it is stored open instead, as below), `{success: true, transaction, network, payer}` with any member the class adds (x402's
    Solana `upto` class adds `amount`). Anything else is classified by lcp's read: a payment the
    chain shows final is stored final and answered (success only where the read shows a transaction this settler sent,
    or the payment it presented, settled); one still live is answered `settlement_pending` naming the transaction sent,
@@ -1045,6 +1047,28 @@ A success is answered once, only by the settle whose write stored it: of two set
 success, and the other answers `invalid_transaction_state` naming the transaction, or `settlement_pending` where its
 wait ends first. A success that cannot be stored is answered `settlement_pending` naming its transaction, and a later
 `/settle` reads the chain again.
+
+On `evm` and `erc7710` the class's success rests on one receipt at the chain's head, whose block a node on another
+fork can show and the chain then drop. That success is still answered at once, but the row is stored open, naming the
+transaction and holding the success given, and is made final only once lcp's read shows the payment on the finalized
+chain (a read made at once, for at most a second, or a later `/settle`'s). What a repeat is answered:
+
+- **Between the receipt and finality:** `settlement_pending` naming the same transaction. Nothing is sent again while
+  the read shows that transaction in a block above the finalized one.
+- **Once the finalized chain holds it:** the row is final, and every repeat is answered `invalid_transaction_state`
+  naming that transaction, as for any final row. No second success is given for it.
+- **Where the transaction left the chain** (its block was dropped, another transaction of the gas key took its nonce):
+  repeats are answered `settlement_pending` while the existing rules decide, on facts read at a finalized block, and
+  the same signed payment is sent again where they allow it. If it then lands, the repeat that finds it is answered
+  `success` naming the new transaction, with `extra.supersedes` naming the transaction of the success given before,
+  and the operator log has `success-superseded`. If the read instead shows the payment can never land (its value
+  consumed by another act, its validity passed), the answer is that final read's: `invalid_transaction_state` naming
+  what the read shows, and the operator log has `success-withdrawn`. A success naming another transaction than one
+  given before is never answered without `extra.supersedes`.
+- A row left open, because no repeat came, is dropped by the sweep once past its keep, as a final row is.
+
+This does not close a fork that outlasts the backend's own finality: an endpoint whose backends follow different
+chains past their `finalized` blocks can still show a dropped transaction as final.
 
 ## The record, and what a repeat answers
 

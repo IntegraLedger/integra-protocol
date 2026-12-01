@@ -1156,6 +1156,8 @@ export function erc7710Handoff(c: Erc7710Config, core: Pick<Core, "naming" | "st
   registerAnchors(c.rpc, anchorsIn(core.state, `finalized-anchors:${c.network}`));
   const own = facilitatorOf(c, core);
   const record: RecordNeeds = {
+    // The module's settle answers a success on the redemption's first receipt, at the head.
+    successAtHead: true,
     async instrument(p) {
       const a = await admit("erc7710", p, ERC7710_PAIRINGS);
       return "refused" in a ? a : instrumentOf(network, p, a);

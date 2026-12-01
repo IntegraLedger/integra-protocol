@@ -20,6 +20,14 @@ configuration, the answers or the storage.
 
 ### Changed
 
+- `evm`, `erc7710`: a success the class answers on one receipt at the head is given at once, and the row stays open,
+  naming its transaction, until lcp's read shows the payment final on the finalized chain (a read made at once, for at
+  most a second, or a repeat's). Until then a repeat reads the chain and answers what it shows: `settlement_pending`
+  naming the transaction while its block is above the finalized one, or, where the chain does not hold it (a receipt
+  from a node on another fork), what the existing rules give, the same signed payment sent again among them. A later
+  success naming another transaction carries `extra.supersedes`, the transaction of the success given before; once
+  final, a repeat is answered `invalid_transaction_state` naming the transaction, as before. The operator log has
+  `success-superseded` and `success-withdrawn`.
 - `evm`: the read of an escrow message (`auth-capture`'s capture, void or refund) knows the escrow's hold and charge
   events by the topics its bytecode emits (the event's name and its parameters' types, no member's name): a hold or
   charge after the block read before the claim is replayed, where it was passed over.

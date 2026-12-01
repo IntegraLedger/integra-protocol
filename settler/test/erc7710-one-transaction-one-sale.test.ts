@@ -215,7 +215,9 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
     expect(chain.sent.map((t) => t.hash)).toEqual([first.transaction]);
     expect(sends()).toBe(1);
     expect(two, JSON.stringify(two)).toEqual(nothingSent);
-    expect((await settler.rows()).map((r) => [r.final, r.transaction]).sort()).toEqual([[true, first.transaction], [false, null]].sort());
+    // The first sale's row names its redemption (live until a read shows it final: a success at the head); the second's
+    // names nothing.
+    expect((await settler.rows()).map((r) => r.transaction).sort()).toEqual([first.transaction, null].sort());
     // While the node behind answers, every repeat is answered the same, and nothing is sent.
     vi.setSystemTime(Date.now() + 60_000);
     expect(await settler.settle(second)).toEqual(nothingSent);
@@ -228,7 +230,8 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
     expect(own).toEqual({ success: true, transaction: chain.sent[1]!.hash, network: NETWORK, payer: delegator });
     expect(own.transaction).not.toBe(first.transaction);
     expect(chain.sent.map((t) => t.nonce)).toEqual([0n, 1n]);
-    expect((await settler.rows()).map((r) => [r.final, r.transaction]).sort()).toEqual([[true, first.transaction], [true, own.transaction]].sort());
+    // Each row names its own sale's redemption (each live until a read shows it on the finalized chain).
+    expect((await settler.rows()).map((r) => r.transaction).sort()).toEqual([first.transaction, own.transaction].sort());
   });
 
   it("never answers a later sale success naming a redemption far below the finalized block, where the endpoint answers the key's pending count from a node that many blocks behind: its owner record is gone, and nothing signed below the floor is sent", async () => {
@@ -270,7 +273,8 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
     for (let i = 3; i < 9; i++) expect(await settler.settle(anotherSale(payment, `0x${(i + 1).toString(16).padStart(2, "0").repeat(32)}`))).toMatchObject({ success: true });
     expect(await owners(settler)).toEqual([]);
     expect(await owned(settler)).toEqual({ floor: "9", signed: [] });
-    expect((await settler.rows()).filter((r) => r.final)).toHaveLength(9);
+    // Each row names its sale's redemption, final once a read shows it on the finalized chain.
+    expect((await settler.rows()).filter((r) => r.transaction !== null)).toHaveLength(9);
   });
 
   for (const kind of ["serves state at the finalized block (control)", "serves state only at its latest block"] as const) {
@@ -374,7 +378,7 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
     }
     expect(answers.at(-1), JSON.stringify(answers)).toBe(true);
     expect(chain.sent.map((t) => t.nonce)).toEqual([0n, 1n]);
-    expect((await settler.rows()).filter((r) => r.final).map((r) => r.transaction).sort()).toEqual(chain.sent.map((t) => t.hash).sort());
+    expect((await settler.rows()).filter((r) => r.transaction !== null).map((r) => r.transaction).sort()).toEqual(chain.sent.map((t) => t.hash).sort());
   });
 
   it("control: the second sale is redeemed by its own transaction where the endpoint answers the pending count from the node itself", async () => {

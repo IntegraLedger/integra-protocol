@@ -90,8 +90,11 @@ describe("x402/upto/eip155/permit2 through the evm module", () => {
         network: NETWORK,
         key: JSON.stringify(["single-use", owner.toLowerCase(), PERMIT2.toLowerCase(), permit.nonce, null]),
         pairing: "x402/upto/eip155/permit2",
-        final: true,
+        // Live, naming its transaction: a success on a receipt at the head is final only once a read shows it final, and
+        // the stub's Permit2 read, which reads the nonce's bitmap at no block but the head, shows no search whole.
+        final: false,
         transaction: tx.hash,
+        // Its keep, by which the sweep drops it should no repeat ever make it final.
         keep_until: String(BigInt(permit.deadline) * 1000n),
       },
     ]);
@@ -141,7 +144,9 @@ describe("x402/auth-capture/eip155 through the evm module", () => {
       expect(tx.to).toBe(AUTH_CAPTURE_ESCROW_ADDRESS.toLowerCase());
       expect(tx.input.toLowerCase()).toContain((payment.payload as { signature: Hex }).signature.slice(2, 130).toLowerCase());
       const [row] = await settler.rows();
-      expect(row).toMatchObject({ network: NETWORK, pairing, final: true, transaction: tx.hash });
+      // Live, naming its transaction: a success on a receipt at the head is final only once a read shows it final, and
+      // the stub shows the escrow's hold by no event a read finds.
+      expect(row).toMatchObject({ network: NETWORK, pairing, final: false, transaction: tx.hash });
       // The collector's signed nonce, counted in the token's nonce space (ERC-3009) or Permit2's one bitmap per owner.
       const scope = pairing.endsWith("/eip3009") ? payment.accepted.asset : PERMIT2;
       expect((JSON.parse(row!.key) as unknown[]).slice(0, 3)).toEqual(["single-use", payer.toLowerCase(), scope.toLowerCase()]);
