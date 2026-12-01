@@ -507,7 +507,7 @@
     {
       "unit": "TON",
       "exports": {
-        "./tvm": ["MAX_TVM_ATTACHED_ABOVE_FORWARD", "MAX_TVM_BOC_BYTES", "MAX_TVM_CELLS", "MAX_TVM_DEPTH", "MAX_TVM_LISTED", "OP", "TVM_EXPIRY_MARGIN", "TonAccountState", "TonAccountStatus", "TonCell", "TonIndexed", "TonLink", "TonOutMsg", "TonTx", "TonWalletState", "TvmNetwork", "TvmReader", "TvmRef", "TvmSearch", "TvmStatus", "TvmUnsigned", "W5R1_CODE_HASH", "exactTvm", "lcpComment", "tvmCarrier", "tvmRecover", "tvmRequest", "tvmStatus", "TvmChoice", "TvmMark", "TvmPayment", "X402Payment", "X402Read"]
+        "./tvm": ["MAX_TVM_ATTACHED_ABOVE_FORWARD", "MAX_TVM_BOC_BYTES", "MAX_TVM_CELLS", "MAX_TVM_DEPTH", "MAX_TVM_LISTED", "OP", "TVM_EXPIRY_MARGIN", "TonAccountState", "TonAccountStatus", "TonCell", "TonIndexed", "TonLink", "TonOutMsg", "TonTx", "TonWalletState", "TvmNetwork", "TvmReader", "TvmByRequest", "TvmRef", "TvmSearch", "TvmStatus", "TvmUnsigned", "W5R1_CODE_HASH", "exactTvm", "lcpComment", "tvmCarrier", "tvmRecover", "tvmRequest", "tvmStatus", "TvmChoice", "TvmMark", "TvmPayment", "X402Payment", "X402Read"]
       },
       "use": "Any TON buyer's client sends a Jetton transfer whose forward payload is H as a text comment, any server validates it before it is relayed, and anyone reads it back, reads whether it settled, and reads its lapse from the wallet's state and its linked list of transactions.",
       "fixedBy": "x402's exact scheme on TON; TEP-74; x402-exact-tvm.md."

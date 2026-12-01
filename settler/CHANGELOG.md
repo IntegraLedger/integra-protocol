@@ -81,6 +81,11 @@ configuration, the answers or the storage.
   this settler did not submit is answered `invalid_transaction_state` naming the first. The module keeps its
   transaction's hash in the record before it sends it, and takes it back out where the node refuses the send, so that
   a settler that stops before the send's answer still has its read made by that transaction.
+- `ton`: lcp's read is made by the request the payment presents (`byRequest`), the payer's signed W5 request, which
+  names it by its body hash before anything is sent. A buyer who pays twice under one H, each request at its own
+  sequence number, is answered for the second by the second's run: success naming it once it lands, where the class's
+  answer was lost or the settler stopped before it, and `pending` while it has not run. A payment at another sequence
+  number never decides the second's answer.
 - `solana` `x402/upto/solana` and `x402/batch-settlement/solana`: the answers that rest on lcp's read of a channel
   opening follow lcp's rule for when an `open` pays the option's payee. The read counts the `open` only where it gives
   the payee a share above zero basis points of what the channel pays out: as the `open`'s payee, where the

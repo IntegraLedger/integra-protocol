@@ -216,6 +216,13 @@ export interface TvmRef {
   codeHash?: Hex;
 }
 
+/**
+ * What the caller adds to the reference for `tvmStatus`: `byRequest`, true where the read is made by the request the
+ * reference names, its signed W5 request by `requestBodyHash`, as a caller that relays that request makes it.
+ */
+export interface TvmByRequest {
+  byRequest?: boolean;
+}
 
 /** A transaction of the wallet's list by the two members its successor links it by: its hash and its logical time. */
 export interface TonLink {
@@ -1202,9 +1209,17 @@ const TEXT_COMMENT = 0;
  * `chain-mismatch`; a rejected read is `transport`, or `too-large` or `unparseable` for a `ReaderError` of that kind;
  * an answer out of the reader's form is `unparseable`. A frozen account, its code removed, runs no request until a
  * message restores the state its hash fixes, its number among it, so it reads as `uninit` and `nonexist` do: the number
- * not passed.
+ * not passed. Where the reference is read by its request (`byRequest`), the read is made by that request, not by the
+ * first act under H: a listed run of the payer that meets every test of the act asked about, did not run at the signed
+ * number and is not the request is a second act of the payer under H, which the answer does not settle on and does not
+ * name (`read-status` rule 15), so the read settles only on a run at the signed number; a run for which a foreign
+ * reason holds, the payee's among them, is named as a foreign item.
  */
-export async function tvmStatus(ref: TvmRef, reader: TvmReader, query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>): Promise<TvmStatus> {
+export async function tvmStatus(
+  ref: TvmRef & TvmByRequest,
+  reader: TvmReader,
+  query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
+): Promise<TvmStatus> {
   if (!isQuery(query, MARKS, isPosition) || (query.search !== undefined && !isSearch(query.search))) return UNPARSEABLE;
   return decide(await readTvm(ref, reader, query), query, LEDGER);
 }
@@ -1266,12 +1281,13 @@ function isRef(ref: unknown): ref is TvmRef {
     rawKey(ref["payee"]) !== null &&
     isUint32(ref["validUntil"]) &&
     isUint32(ref["seqno"]) &&
-    (ref["codeHash"] === undefined || normalHash(ref["codeHash"]) !== null)
+    (ref["codeHash"] === undefined || normalHash(ref["codeHash"]) !== null) &&
+    (ref["byRequest"] === undefined || typeof ref["byRequest"] === "boolean")
   );
 }
 
 async function readTvm(
-  ref: TvmRef,
+  ref: TvmRef & TvmByRequest,
   reader: TvmReader,
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
 ): Promise<Facts<bigint, TvmMark, TvmSearch>> {
@@ -1287,7 +1303,7 @@ async function readTvm(
 }
 
 async function factsOf(
-  ref: TvmRef,
+  ref: TvmRef & TvmByRequest,
   reader: TvmReader,
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
 ): Promise<Facts<bigint, TvmMark, TvmSearch>> {
@@ -1548,12 +1564,33 @@ async function factsOf(
       return c === undefined ? { transaction: u.transaction } : { transaction: u.transaction, at: c };
     });
   return {
-    seen,
+    seen: ref.byRequest === true ? seen.filter((s) => !otherAct(s, ownHashes, query)) : seen,
     ...(value === undefined ? {} : { value }),
     search: at === undefined ? { whole } : { whole, at },
     ...(undecoded.length === 0 ? {} : { undecoded }),
     history,
   };
+}
+
+/**
+ * Whether, the read being made by the request the reference names, a candidate is a second act of the payer under H
+ * (`read-status` rule 15): one that is not a transaction the lookup by the request's body hash found (`own`), did not
+ * run at the signed number, and meets every test of the act asked about, so that no foreign reason holds for it: it
+ * succeeded, carries H, is the payer's, is of the act's kind, was not given by the caller, and, for the act `payment`,
+ * names the payee's account. A candidate for which a foreign reason holds is kept, so the answer names it.
+ */
+function otherAct(s: TvmSeen, own: ReadonlySet<string>, query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>): boolean {
+  const given = s.given === true || (query.others ?? []).some((o) => "transaction" in o && o.transaction === s.transaction);
+  return (
+    !own.has(s.transaction) &&
+    !s.consumed &&
+    s.result === "succeeded" &&
+    s.carries &&
+    s.party === "payer" &&
+    s.kind === "same" &&
+    !given &&
+    (query.act === "agreement" || s.account === "payee")
+  );
 }
 
 /**

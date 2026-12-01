@@ -1033,6 +1033,9 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
    under one H which this settler sent answers success once it lands, where the first act under H would be another
    payment. The `stellar` module keeps the transaction's hash in the row before it sends it, so that a settler that
    stops before the send's answer leaves the row naming it, and takes it back out where the node refuses the send.
+   On `ton` the read is made by the request the payment presents, which the payer's signature names by its body hash
+   before anything is sent, so that a second payment of the buyer under one H, at its own sequence number, is
+   answered by its own run, never by the first payment's.
 
 A success is answered once, only by the settle whose write stored it: of two settles of one payment, only one answers
 success, and the other answers `invalid_transaction_state` naming the transaction, or `settlement_pending` where its

@@ -15,6 +15,8 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   of the `eip712` requests a `WithinSigningRequest` may hold.
 - `StellarLanded.transaction` (`@integraledger/lcp/stellar`): optional, the hash of the transaction the caller submitted
   for the payment, 64 lowercase hex digits, by which the `x402/exact/stellar/precondition` read is made.
+- `TvmByRequest.byRequest` (`@integraledger/lcp/tvm`): optional, true where the `x402/exact/tvm` read is made by the
+  request the reference names, its signed W5 request by `requestBodyHash`.
 
 ### Changed
 
@@ -53,6 +55,15 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   payee-signed one among them, is named as a foreign item whether or not a transaction is named. A reference whose
   `transaction` is not 64 lowercase hex digits is `unparseable`. Two payments of one buyer under one H, the second
   submitted by the caller and named, read `settled` naming the second, `presented: "yes"`.
+- `x402/exact/tvm`, `status`: where the reference is read by its request (`byRequest`), the read is made by that
+  request, not by the first act under H. A listed run of the payer's W5 wallet that meets every test of the act asked
+  about (it succeeded, carries H, is the payer's, of the act's kind, not one the caller gave, and for the act `payment`
+  names the payee's account), did not run at the signed sequence number, and is not the request found by its body hash
+  is a second act of the payer under H: the answer does not settle on it or name it, and settles only on a run at the
+  signed number. A run for which a foreign reason holds, a payee-signed one among them, is named as a foreign item. A
+  `byRequest` that is not a boolean makes the reference `unparseable`. Two payments of one W5 wallet under one H, each
+  at its own sequence number, read `settled` naming the second's run, `presented: "yes"`, for the second's reference;
+  the second not yet run reads `pending`. Profile `x402-exact-tvm`, rule 6, states it.
 - `mpp/session/tempo` builds what the stock mppx 0.17.6 and 0.21.1 client and server take. Where draft-tempo-session-00
   differs, lcp follows the stock library: the draft's opening voucher is "the initial zero-amount voucher", its close
   payload carries one signature, and it defines no `source`. The profile `mpp/session/evm-tempo` rule 2 states these
