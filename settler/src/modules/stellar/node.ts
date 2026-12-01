@@ -69,6 +69,8 @@ const scannedThrough = (c: string): number | undefined => {
   const toid = BigInt(m[1]!);
   return (toid & 0xffffffffn) === 0xffffffffn ? Number(toid >> 32n) : undefined;
 };
+/** The RPC's refusal of a `startLedger` outside what it holds, which names that range. */
+const OUT_OF_RANGE = /^startLedger must be within the ledger range: ([0-9]+) - ([0-9]+)$/;
 
 export interface StellarNode {
   passphrase(deadline: number): Promise<string>;
@@ -175,14 +177,24 @@ export function stellarNode(url: string, options: { eventsTimeoutMs?: number } =
         // Stellar RPC's `getEvents` takes a ledger range or a cursor, never both, and its `endLedger` is exclusive (lcp's
         // `StellarReader.events`). The RPC scans at most 10,000 ledgers per call: a page shorter than the page asked for,
         // even an empty one, ends the range only where its cursor names a ledger at or past the last one asked for or
-        // the last one the RPC holds.
+        // the last one the RPC holds. A refusal of a start below the oldest ledger the RPC holds answers that oldest
+        // ledger, which is the history gap it is; a refusal of one above its latest is the node behind, a failure.
         async events(f) {
           const filters = [{ type: "contract", topics: f.topics }];
           const params =
             f.cursor === undefined
               ? { startLedger: f.fromLedger, endLedger: f.toLedger + 1, filters, pagination: { limit: PAGE } }
               : { filters, pagination: { cursor: f.cursor, limit: PAGE } };
-          const r = await call("getEvents", params, deadline, eventsCap);
+          let r: Record<string, unknown>;
+          try {
+            r = await call("getEvents", params, deadline, eventsCap);
+          } catch (e) {
+            const range = e instanceof RpcFault && e.code === -32600 && f.cursor === undefined ? OUT_OF_RANGE.exec(e.message.slice(e.message.indexOf(": ") + 2)) : null;
+            const oldest = range === null ? NaN : Number(range[1]);
+            const latest = range === null ? NaN : Number(range[2]);
+            if (isLedger(oldest) && isLedger(latest) && oldest > f.fromLedger) return { events: [], oldestLedger: oldest, latestLedger: latest };
+            throw e;
+          }
           const rows = r["events"];
           if (!Array.isArray(rows) || !isLedger(r["oldestLedger"]) || !isLedger(r["latestLedger"])) return malformed("getEvents");
           const events: StellarEventRow[] = [];

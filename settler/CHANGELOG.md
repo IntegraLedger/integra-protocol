@@ -364,6 +364,8 @@ configuration, the answers or the storage.
   cursor in the RPC's form is out of form, never the end of the range.
 - `stellar`: each `getEvents` call is bounded by the read's deadline, or the network's `eventsTimeoutMs` where set,
   not 5 s: on mainnet one call from a ledger days back often took longer, and the read gave no answer.
+- `stellar`: the RPC's refusal of a start below its oldest ledger (`-32600`, "startLedger must be within the ledger
+  range") is the read's `history-gap`, not `transport`, which a caller would retry on the same node for good.
 
 ### Documentation
 
