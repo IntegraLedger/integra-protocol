@@ -132,7 +132,6 @@ describe("x402/exact/eip155/eip3009: a claim given to x402's class whose answer 
 
   it("answers one success where the class's settle outlasts the hold and its payment lands: the repeat that reads it, never both", async () => {
     const { settler } = await exactOn({ settleWaitMs: 1_000 });
-    const alone = await classAlone((c) => (c.lost = 1));
     // The node takes the send at once; its answer, which is lost, comes 2.5 s later, past the claim's hold.
     chain.lost = 1;
     let slow = true;
@@ -148,8 +147,9 @@ describe("x402/exact/eip155/eip3009: a claim given to x402's class whose answer 
     const landed = chain.sent[0]!.hash;
     // The repeat takes the ended hold and reads the payment landed: the row says a settle gave it to the class.
     expect(await settler.settle(PAYMENT)).toEqual(success(landed));
-    // The first, its wait over, gives the class's own failure: no second success.
-    expect(decided(await first)).toEqual(decided(alone));
+    // The first, its wait over, reads the row again before the class's own failure: final, by the repeat's success, so
+    // it is answered as a final row is, naming the transaction: no second success, and no refusal of a payment that landed.
+    expect(await first).toEqual(held(landed));
     expect(await settler.settle(PAYMENT)).toEqual(held(landed));
     expect(chain.sent).toHaveLength(1);
   });
@@ -288,7 +288,9 @@ describe("x402/exact/eip155/eip3009: a settle whose hold another settle took", (
     // A's send is refused by the node, which takes nothing: A reads the payment unlanded and ends its hold.
     chain.refuse = 1;
     gates[0]!.resolve();
-    expect(decided(await a)).toEqual(decided(await classAlone((c) => (c.refuse = 1))));
+    // B took the claim and may be sending: A reads the row again before the class's refusal, and answers the settler's
+    // own failure, which a repeat asks again, never a refusal of a payment B may execute.
+    expect(await a).toMatchObject({ success: false, errorReason: "unexpected_settle_error" });
     // C, within B's hold, finds the claim held, and sends nothing while B's send is out.
     const c = settler.settle(PAYMENT);
     await sleep(300);

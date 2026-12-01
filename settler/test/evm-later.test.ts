@@ -776,7 +776,9 @@ describe("x402/auth-capture/eip155: the escrow's capture, void and refund after 
       vi.useRealTimers();
     }
     expect(b).toBeDefined();
-    expect(a).toMatchObject({ success: false, errorReason: expect.stringMatching(/claim was taken by another settle/) });
+    // B took the claim and named its capture: A, its naming refused by the fence, reads the row again and answers pending
+    // naming what the row names, never the class's refusal.
+    expect(a).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: chain.sent.at(-1)!.hash });
     expect(calls()).toEqual([...h.before, "capture"]);
     const landed = chain.sent.at(-1)!.hash;
     // A's bytes were B's: the same transaction, marked never named by A after B named and sent it.
@@ -824,7 +826,8 @@ describe("x402/auth-capture/eip155: the escrow's capture, void and refund after 
       const b = await h.s.settle(m.payload, m.requirements);
       // A signed its capture and its naming was refused by the fence: its bytes were kept, marked never named, and were
       // never given to the node.
-      expect(await a).toMatchObject({ success: false, errorReason: expect.stringMatching(/claim was taken by another settle/) });
+      // Answered from the row read again: pending, naming what the settle that took the claim named.
+      expect(await a).toMatchObject({ success: false, errorReason: "settlement_pending" });
       const marked = afterA.filter((e) => e.key.startsWith("unnamed:")).map((e) => e.key.slice("unnamed:".length));
       expect(marked).toHaveLength(1);
       expect(afterA.some((e) => e.key === `signed:${marked[0]}`)).toBe(true);

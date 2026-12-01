@@ -176,6 +176,9 @@ function bodyOf(p: X402Payment, i: Instrumented): string {
  */
 const AT_HEAD_READ_MS = 1_000;
 
+/** The reason of the settler's own failure (`unexpectedSettle`), which a repeat asks again: never a refusal. */
+const OWN_FAILURE = (unexpectedSettle(() => {}, { event: "", network: "" }) as { errorReason: string }).errorReason;
+
 /** A read the core could not make: nothing is known of the instrument. */
 const UNREAD: ChainRead = { outcome: "live", answer: { state: "unreadable", reason: "transport", foreign: [] } };
 
@@ -717,6 +720,14 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       if (names !== undefined && !cannotLand(names)) {
         return withheld(a, names, { ...about(a), event: "refusal-withheld", reason: s?.errorReason ?? "settle-error" });
       }
+      // A refusal that reads final: not pending, nor the settler's own failure, which a repeat asks again.
+      const refusing = s !== undefined && s.errorReason !== "settlement_pending" && s.errorReason !== OWN_FAILURE;
+      if (s !== undefined && refusing) {
+        // Before the class's refusal: what the row and the chain show now, where another settle may have taken the claim
+        // and settled the payment while this one waited.
+        const now = await lastLook(a, fence, all, s.payer ?? payer, claimed, since, repeat?.atHead);
+        if (now !== undefined) return now;
+      }
       if (s !== undefined) {
         // A claim given to the class before, unnamed, whose row names nothing: the class's refusal may be of that
         // submission's own transaction (its authorization used by it, mined or held by the node). Not where the module
@@ -794,6 +805,46 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     function givenOf(row: Row): string | undefined {
       const t = row.final ? undefined : row.answer?.["success"] === true ? row.answer["transaction"] : undefined;
       return typeof t === "string" && t !== "" ? t : undefined;
+    }
+
+    /**
+     * Before a refusal that reads final is given for a claim this settle took under `fence` (undefined: it took none): the
+     * row read again, then, where the request's wait left no time for the chain's read, the chain, each on its own bound,
+     * so that a settle that paused past its hold, or lost the race to the claim, answers what they show and not the
+     * refusal of a payment another settle executed. A final row is answered as a final row is; a claim another settle
+     * holds or took since is pending naming what its row names, or the settler's own failure (`claim-taken`); a read
+     * the chain shows final decides. Undefined where neither shows anything: the refusal stands. A store call that fails
+     * here is the settler's own failure.
+     */
+    async function lastLook(
+      a: Attempt,
+      fence: number | undefined,
+      sent: readonly string[],
+      payer: string | undefined,
+      claimed: number | undefined,
+      since: unknown,
+      atHead: string | undefined,
+    ): Promise<SettleAnswer | SettleResponse | undefined> {
+      let row: Row | undefined;
+      try {
+        row = await inTime(record.read(a.network, a.key), Infinity);
+      } catch (e) {
+        return unexpectedSettle(log, { ...about(a), event: "store-call-failed", call: "read" }, e);
+      }
+      if (row?.final === true) return answerFinal(a, row);
+      if (row !== undefined && (fence === undefined || row.fence !== fence)) {
+        if (row.transaction !== undefined) return pending(row.transaction, a.network);
+        return unexpectedSettle(log, { ...about(a), event: "claim-taken", call: "refusal" });
+      }
+      if (a.waitUntil - performance.now() > 0) return undefined;
+      const read = await readChain({ ...a, waitUntil: performance.now() + NODE_TIMEOUT_MS }, { since, transaction: sent.at(-1) });
+      // Past the request's wait its caller may be gone: a settled read is answered pending, naming the transaction, and
+      // the next repeat's read makes the row final with the success; a failed one is final as read.
+      if (read.outcome === "final" && read.answer.state === "settled") return pending(read.answer.transaction, a.network);
+      if (read.outcome === "final") return byFinalRead(a, read, sent, true, true, fence, payer, claimed, undefined, atHead);
+      const live = read.answer;
+      if (live.state === "pending" && live.reason === "below-mark" && live.transaction !== undefined) return pending(live.transaction, a.network);
+      return undefined;
     }
 
     /**
@@ -1221,6 +1272,14 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           const read = await readChain(a, {});
           const lapsed = read.answer.state === "failed" && read.answer.reason === "instrument-unused";
           if (read.outcome === "final" && !lapsed) return byFinalRead(a, read, [], false, true, undefined, v.payer, undefined);
+          // Another settle may have claimed the payment since the record was read, and sent it: its claim decides.
+          let since: Row | undefined;
+          try {
+            since = await inTime(record.read(network, a.key), Infinity);
+          } catch (e) {
+            return unread(a, e, "read");
+          }
+          if (since !== undefined) return since.final ? answerFinal(a, since) : held(a, since);
           return refusedAtSettle(v, network);
         }
         // The claim, with the chain's position the module reads for it, where its read searches from one.

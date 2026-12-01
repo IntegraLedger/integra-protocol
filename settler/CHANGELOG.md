@@ -20,6 +20,11 @@ configuration, the answers or the storage.
 
 ### Changed
 
+- Before a refusal that reads final, a settle reads its row again, and, where its wait left no time for the chain's
+  read, the chain: a settle that paused past its hold, or lost the race to the claim, answers what they show (a final
+  row as a final row is answered; a claim another settle took, pending naming what its row names or
+  `unexpected_settle_error`; a final read by its answer), never a refusal of a payment another settle executed. A
+  refusal at the check before the claim reads the row again too, and a claim made since is answered as a held one.
 - `evm`, `erc7710`: a success the class answers on one receipt at the head is given at once, and the row stays open,
   naming its transaction, until lcp's read shows the payment final on the finalized chain (a read made at once, for at
   most a second, or a repeat's). Until then a repeat reads the chain and answers what it shows: `settlement_pending`
