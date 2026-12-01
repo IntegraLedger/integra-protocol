@@ -191,6 +191,10 @@ configuration, the answers or the storage.
 
 ### Fixed
 
+- `solana`: the reader asks `getSignaturesForAddress` again, about a slot later and at most five times within the
+  read's deadline, where the node answers JSON-RPC error -32016 (its `minContextSlot` not yet reached). A load-balanced
+  endpoint answers it from a backend a slot or two behind the one that gave lcp the slot, and the read was `unreadable`
+  on the first such answer. Any other error, and the last refusal, still reject.
 - `evm`'s `auth-capture` and `erc7710`: a repeat's read and its `settlement_pending` answer start from the transaction
   the row names once that repeat's sends and namings are done (for an escrow message, the read then judges whichever
   transaction at its nonce the node shows a receipt for): after a replacement's send failed and the row names the held

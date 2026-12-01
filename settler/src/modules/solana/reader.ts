@@ -1,18 +1,39 @@
 /**
  * lcp's Solana reader over one Solana JSON-RPC endpoint: the calls `SvmReader` names, each a POST of one JSON-RPC
  * request bounded by the settler's node bounds and by the read's deadline, a `performance.now()` time. Every failure
- * rejects, an error answer of the node among them, so lcp reads it as `unreadable`.
+ * rejects, an error answer of the node among them, so lcp reads it as `unreadable`; a `getSignaturesForAddress` the
+ * node refuses as not yet at its `minContextSlot` is first asked again, a few times within the deadline.
  */
 import type { SolanaNetwork, SvmCommitment, SvmInner, SvmLanded, SvmReader, SvmSignature, SvmTokenBalance } from "@integraledger/lcp/svm";
 import { getBase58Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { isObject } from "../../answers.js";
-import { NodeError, postJson } from "../../http.js";
+import { NodeError, postJson, sleep } from "../../http.js";
+
+/** A JSON-RPC error the node answered, with its code where it gave a number. */
+class RpcRefusal extends NodeError {
+  constructor(
+    readonly rpcCode: number | undefined,
+    detail: string,
+  ) {
+    super("malformed", true, detail);
+  }
+}
+
+/** Solana's JSON-RPC error for a request whose `minContextSlot` the node has not reached. */
+const MIN_CONTEXT_SLOT_NOT_REACHED = -32016;
+/** The tries of a call the node answers with that error, and the wait before each next one: about a slot. */
+const BEHIND_TRIES = 5;
+const BEHIND_WAIT_MS = 400;
 
 /** One JSON-RPC call: its `result`, or a rejection where the node answers an error or no result. */
 export async function solanaRpc(url: string, method: string, params: unknown[], deadline: number): Promise<unknown> {
   const answer = await postJson(url, { jsonrpc: "2.0", id: 1, method, params }, deadline - performance.now());
   if (!isObject(answer)) throw new NodeError("malformed", true, `${method}: the answer is not an object`);
-  if (answer["error"] !== undefined) throw new NodeError("malformed", true, `${method}: ${JSON.stringify(answer["error"])}`);
+  const error = answer["error"];
+  if (error !== undefined) {
+    const code = isObject(error) && typeof error["code"] === "number" ? error["code"] : undefined;
+    throw new RpcRefusal(code, `${method}: ${JSON.stringify(error)}`);
+  }
   if (!("result" in answer)) throw new NodeError("malformed", true, `${method}: no result`);
   return answer["result"];
 }
@@ -122,7 +143,20 @@ export function svmReader(network: SolanaNetwork, url: string, deadline: number)
         return malformed("getSignaturesForAddress's minContextSlot is not a slot");
       }
       const options = minContextSlot === undefined ? rest : { ...rest, minContextSlot: Number(minContextSlot) };
-      const result = await call("getSignaturesForAddress", [address, options]);
+      // A node not yet at `minContextSlot` refuses the call: a load-balanced endpoint can answer it from a backend a
+      // slot or two behind the one that gave lcp the slot. It is asked again, about a slot later, a few times within the
+      // deadline; the refusal is never an answer, and the last one rejects.
+      let result: unknown;
+      for (let tried = 1; ; tried++) {
+        try {
+          result = await call("getSignaturesForAddress", [address, options]);
+          break;
+        } catch (e) {
+          const behind = e instanceof RpcRefusal && e.rpcCode === MIN_CONTEXT_SLOT_NOT_REACHED;
+          if (!behind || tried >= BEHIND_TRIES || deadline - performance.now() <= BEHIND_WAIT_MS) throw e;
+          await sleep(BEHIND_WAIT_MS);
+        }
+      }
       if (!Array.isArray(result)) return malformed("getSignaturesForAddress is not a list");
       return result.map((s): SvmSignature => {
         if (!isObject(s) || typeof s["signature"] !== "string") return malformed("a signature entry");
