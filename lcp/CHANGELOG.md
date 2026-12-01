@@ -17,6 +17,8 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   for the payment, 64 lowercase hex digits, by which the `x402/exact/stellar/precondition` read is made.
 - `TvmByRequest.byRequest` (`@integraledger/lcp/tvm`): optional, true where the `x402/exact/tvm` read is made by the
   request the reference names, its signed W5 request by `requestBodyHash`.
+- `Eip3009Ref.byAuthorization` (`@integraledger/lcp/evm`): optional, true where the `x402/exact/eip155/eip3009` read is
+  made by the authorization the reference names, its use on the asset.
 
 ### Changed
 
@@ -64,6 +66,17 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   `byRequest` that is not a boolean makes the reference `unparseable`. Two payments of one W5 wallet under one H, each
   at its own sequence number, read `settled` naming the second's run, `presented: "yes"`, for the second's reference;
   the second not yet run reads `pending`. Profile `x402-exact-tvm`, rule 6, states it.
+- `x402/exact/eip155/eip3009`, `status`: where the reference is read by its authorization (`byAuthorization`), the read
+  is made by the authorization's use on the asset, not by the first act under H. H is the nonce, single-use only on the
+  token it is used on, so the payer can sign it on a second EIP-3009 token. A use that did not consume the asset's
+  nonce and meets every test of the act asked about (it succeeded, carries H, is the payer's, of the act's kind, not one
+  the caller gave, and for the act `payment` names the payee's account), the payer's use of H on another token, is a
+  second act of the payer under H: the answer does not settle on it or name it, whatever transaction the reference
+  names. Two payments of one payer under one H, the first on another token, read `settled` naming the second's use on
+  the asset, `presented: "yes"`, for the second's reference; the second not yet landed reads `pending`,
+  `instrument-live`. A `byAuthorization` that is not a boolean makes the reference `unparseable`. A caller that does not
+  read by the authorization is answered, as before, on the first act under H. Profile `x402-exact-eip155-eip3009`,
+  rule 13, states it.
 - `mpp/session/tempo` builds what the stock mppx 0.17.6 and 0.21.1 client and server take. Where draft-tempo-session-00
   differs, lcp follows the stock library: the draft's opening voucher is "the initial zero-amount voucher", its close
   payload carries one signature, and it defines no `source`. The profile `mpp/session/evm-tempo` rule 2 states these

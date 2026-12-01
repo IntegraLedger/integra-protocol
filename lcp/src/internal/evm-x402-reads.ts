@@ -69,6 +69,11 @@ export interface Eip3009Ref extends X402EvmRefBase {
   readonly validBefore: string;
   /** The members of the payment presented: the token, `from`, `to`, `value` and `nonce`, lowercase, value in decimal. */
   readonly presented: Signed;
+  /**
+   * True where the read is made by the authorization the reference names, its use on the asset, as a caller that
+   * relays that authorization makes it: the payer's use of H on another token is then a second act, never the answer.
+   */
+  readonly byAuthorization?: boolean;
 }
 
 /** An `eip155:<chain id>` network, the chain id a positive safe integer, as a reference must name one. */
@@ -84,20 +89,27 @@ function isEip3009Ref(r: unknown): r is Eip3009Ref {
     isAddress(r["payer"]) &&
     typeof r["payee"] === "string" &&
     uint256Of(r["validBefore"]) !== undefined &&
-    isSigned(r["presented"], EIP3009_PRESENTED)
+    isSigned(r["presented"], EIP3009_PRESENTED) &&
+    (r["byAuthorization"] === undefined || typeof r["byAuthorization"] === "boolean")
   );
 }
 
 
-/** The read of `x402/exact/eip155/eip3009`. */
-export const EIP3009_READ: ReadSpec<Eip3009Ref> = eip3009Spec({
-  coverage: "full",
-  agreementValue: true,
-  check: isEip3009Ref,
-  token: (ref) => ref.asset,
-  payer: (ref) => ref.payer,
-  validBefore: (ref) => BigInt(ref.validBefore),
-});
+/**
+ * The read of `x402/exact/eip155/eip3009`; where the reference is read by its authorization (`byAuthorization`), by the
+ * authorization's use on the asset.
+ */
+export const EIP3009_READ: ReadSpec<Eip3009Ref> = {
+  ...eip3009Spec({
+    coverage: "full",
+    agreementValue: true,
+    check: isEip3009Ref,
+    token: (ref) => ref.asset,
+    payer: (ref) => ref.payer,
+    validBefore: (ref) => BigInt(ref.validBefore),
+  }),
+  byValue: (ref) => ref.byAuthorization === true,
+};
 
 /** `status` of `x402/exact/eip155/eip3009`. */
 export const eip3009Read = statusOf(EIP3009_READ);

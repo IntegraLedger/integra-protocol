@@ -239,6 +239,7 @@ The reference the `exact` EIP-3009 read takes.
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
 | <a id="property-asset-2"></a> `asset` | `readonly` | `` `0x${string}` `` | The token under whose domain the authorization is signed, the option's `asset`. | - |
+| <a id="property-byauthorization"></a> `byAuthorization?` | `readonly` | `boolean` | True where the read is made by the authorization the reference names, its use on the asset, as a caller that relays that authorization makes it: the payer's use of H on another token is then a second act, never the answer. | - |
 | <a id="property-h-2"></a> `h` | `readonly` | `` `0x${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`h`](#property-h-5) |
 | <a id="property-network-2"></a> `network` | `readonly` | `` `eip155:${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`network`](#property-network-9) |
 | <a id="property-payee-2"></a> `payee` | `readonly` | `string` | - | [`X402EvmRefBase`](#x402evmrefbase).[`payee`](#property-payee-8) |

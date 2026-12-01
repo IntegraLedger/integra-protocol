@@ -143,6 +143,11 @@ export interface ReadSpec<R> {
   readonly presented: (ref: unknown) => Signed | undefined;
   /** The reference's payer, against which a signer is tested. */
   readonly payer: (ref: R) => Hex;
+  /**
+   * Whether the read is made by the single-use value the reference names, not by the first act under H: an act that did
+   * not consume it is then a second act of the payer under H (`otherAct`); absent, never.
+   */
+  readonly byValue?: (ref: R) => boolean;
 }
 
 /** The reference every read over `statusOf` takes: the network, the option's payee, and a named transaction as a hint. */
@@ -357,6 +362,7 @@ async function factsOf<R extends EvmReadRefBase>(
   }
   // The act at the lowest position first, so `decide` settles on the first that landed.
   seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
+  const byValue = spec.byValue?.(ref) === true;
 
   // Whether the reader showed it holds the history the act would be in: a read answered at the position given.
   let history = true;
@@ -383,13 +389,33 @@ async function factsOf<R extends EvmReadRefBase>(
   }
   return {
     facts: {
-      seen,
+      seen: byValue ? seen.filter((s) => !otherAct(s, query)) : seen,
       ...(value === undefined ? {} : { value }),
       search: { whole, ...(at === undefined ? {} : { at }) },
       ...(undecoded.length === 0 ? {} : { undecoded: undecoded.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)) }),
       history,
     },
   };
+}
+
+/**
+ * Whether, the read being made by the single-use value the reference names (`ReadSpec.byValue`), an act met is a second
+ * act of the payer under H (`read-status` rule 15): one that did not consume that value and meets every test of the act
+ * asked about, so that no foreign reason holds for it: it succeeded, carries H, is the payer's, is of the act's kind, was
+ * not given by the caller, and, for the act `payment`, names the payee's account. The transaction the reference names
+ * is no exception: the payment's own act consumed the value. An act for which a foreign reason holds is kept, so the
+ * answer names it.
+ */
+function otherAct(s: SeenEvm, query: EvmQuery<unknown>): boolean {
+  return (
+    !s.consumed &&
+    s.result === "succeeded" &&
+    s.carries &&
+    s.party === "payer" &&
+    s.kind === "same" &&
+    s.given !== true &&
+    (query.act === "agreement" || s.account === "payee")
+  );
 }
 
 /**

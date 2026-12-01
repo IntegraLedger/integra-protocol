@@ -86,6 +86,11 @@ configuration, the answers or the storage.
   sequence number, is answered for the second by the second's run: success naming it once it lands, where the class's
   answer was lost or the settler stopped before it, and `pending` while it has not run. A payment at another sequence
   number never decides the second's answer.
+- `evm` `x402/exact/eip155/eip3009`: lcp's read is made by the authorization the payment presents (`byAuthorization`),
+  its use on the asset. A buyer who pays under one H on one EIP-3009 token and then on another, the nonce being
+  single-use only on each token, is answered for the payment presented by its own use: success naming it once it lands,
+  where the class's answer was lost, and the class's own answer while it has not landed. The payer's use of H on another
+  token never decides the answer, and never makes the row final.
 - `solana` `x402/upto/solana` and `x402/batch-settlement/solana`: the answers that rest on lcp's read of a channel
   opening follow lcp's rule for when an `open` pays the option's payee. The read counts the `open` only where it gives
   the payee a share above zero basis points of what the channel pays out: as the `open`'s payee, where the

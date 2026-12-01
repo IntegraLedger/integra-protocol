@@ -158,6 +158,9 @@ The answer is `{isValid: true, payer}` or `{isValid: false, invalidReason, inval
    On `ton` the read is made by the request the payment presents, which the payer's signature names by its body hash
    before anything is sent, so that a second payment of the buyer under one H, at its own sequence number, is
    answered by its own run, never by the first payment's.
+   On `evm`'s `exact` EIP-3009 payment the read is made by the authorization the payment presents, its use on the
+   asset, so that a second payment of the buyer under one H on another EIP-3009 token, whose nonce H is unused there,
+   never answers the payment presented.
 
 A success is answered once, only by the settle whose write stored it: of two settles of one payment, only one answers
 success, and the other answers `invalid_transaction_state` naming the transaction, or `settlement_pending` where its
