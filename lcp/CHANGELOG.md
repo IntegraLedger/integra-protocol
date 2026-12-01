@@ -203,6 +203,10 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   `server_info` and its `ledger_entry` is found, not answered a final `failed`, `before-position`. Behind a balancer
   whose second answer comes from a node behind the one that read the entry, the race stays, since `XrplChannelEntry`
   names no ledger. Each channel read makes two `server()` calls.
+- `status` of the x402 and MPP pairings on EVM chains: the search position a `pending` answer returns is never past a
+  transaction the search met in the logs whose receipt the endpoint then did not show (an endpoint whose calls are
+  answered by nodes at different heads), and such a search is not read whole. Before, the transaction was passed over,
+  the position was where the search's pages ended, and a caller resuming from it never met the transaction again.
 
 ## [0.6.3] - 2026-11-20
 

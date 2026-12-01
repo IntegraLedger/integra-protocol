@@ -269,7 +269,15 @@ async function factsOf<R extends EvmReadRefBase>(
   // Every transaction the search met, and the one the reference names, classified from what landed.
   const hashes = new Map<string, Hex>();
   if (ref.transaction !== undefined) hashes.set(ref.transaction.toLowerCase(), ref.transaction);
-  for (const e of entries) if (spec.entry?.(ref, values, e) ?? true) hashes.set(e.transactionHash.toLowerCase(), e.transactionHash);
+  // The lowest block the search met each transaction in.
+  const metAt = new Map<string, bigint>();
+  for (const e of entries) {
+    if (!(spec.entry?.(ref, values, e) ?? true)) continue;
+    const key = e.transactionHash.toLowerCase();
+    hashes.set(key, e.transactionHash);
+    const met = metAt.get(key);
+    if (met === undefined || e.blockNumber < met) metAt.set(key, e.blockNumber);
+  }
   const others = (query.others ?? []) as readonly Record<string, unknown>[];
   // An other act given by its transaction, or by a reference that names the transaction it landed in, is that
   // transaction's act; one given by a reference alone is matched by the members of what its payer signed.
@@ -326,14 +334,30 @@ async function factsOf<R extends EvmReadRefBase>(
   const seen: SeenEvm[] = [];
   const undecoded: { transaction: Hex; at: bigint }[] = [];
   let lookupMissing = false;
+  // The lowest block of a transaction the search met whose receipt the endpoint did not show.
+  let unread: bigint | undefined;
   for (const [key, hash] of hashes) {
     const c = await classified(key, hash);
     if ("unreadable" in c) return c;
-    if ("missing" in c) lookupMissing = true;
-    else if ("undecodable" in c) {
+    const met = metAt.get(key);
+    if ("missing" in c) {
+      lookupMissing = true;
+      // A transaction the search met whose receipt the endpoint does not hold, as where the logs and the receipt are
+      // answered by backends at different heads: it is unread, and so is the search.
+      if (met !== undefined) {
+        if (unread === undefined || met < unread) unread = met;
+        whole = false;
+      }
+    } else if ("undecodable" in c) {
       if (!valueIsSearch) undecoded.push({ transaction: hash, at: c.undecodable });
     } else seen.push(...c.seen);
   }
+  // The position the search answers is never past a transaction it met and could not read: the next call, resuming
+  // from the position, meets it again. (One it read and named, above the final mark, does not hold the position: the
+  // answer names it, and the caller gives it back.)
+  if (at !== undefined && unread !== undefined && unread < at) at = unread;
+  // Nor is the position an item it could not decode holds the search at.
+  if (unread !== undefined) for (const u of undecoded) if (u.at > unread) u.at = unread;
 
   // Below the position given: where the value reads consumed and the search found no transaction that consumed it,
   // the value read at that position shows whether it was consumed at or before it; where it was, the first block at

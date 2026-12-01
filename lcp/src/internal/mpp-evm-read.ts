@@ -335,7 +335,16 @@ async function chargeFacts<R extends ChargeRefBase>(
   const name = (h: Hex): Hex => (byTx.get(lower(h)) as Hex | undefined) ?? h;
   const hashes = new Map<string, Hex>();
   if (ref.transaction !== undefined) hashes.set(lower(ref.transaction), ref.transaction);
-  for (const e of s.entries) if (!hashes.has(lower(e.transactionHash))) hashes.set(lower(e.transactionHash), e.transactionHash);
+  // The lowest block the search met each transaction in.
+  const metAt = new Map<string, bigint>();
+  for (const e of s.entries) {
+    const key = lower(e.transactionHash);
+    if (!hashes.has(key)) hashes.set(key, e.transactionHash);
+    const met = metAt.get(key);
+    if (met === undefined || e.blockNumber < met) metAt.set(key, e.blockNumber);
+  }
+  // The lowest block of a transaction the search met whose receipt the endpoint did not show.
+  let unread: bigint | undefined;
   const seen: SeenEvm[] = [];
   const undecoded: { transaction: Hex; at: bigint }[] = [];
   // One transaction read and classified; below the position given (`below`), only the acts that consumed the value are
@@ -347,7 +356,13 @@ async function chargeFacts<R extends ChargeRefBase>(
     } catch (e) {
       return { unreadable: whyRejected(e) };
     }
-    if (receipt === null) return undefined;
+    const met = below ? undefined : metAt.get(key);
+    if (receipt === null) {
+      // A transaction the search met whose receipt the endpoint does not hold, as where the logs and the receipt are
+      // answered by backends at different heads: it is unread, and so is the search.
+      if (met !== undefined && (unread === undefined || met < unread)) unread = met;
+      return undefined;
+    }
     if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return { unreadable: "unparseable" };
     let body: EvmTransaction | null | { unreadable: UnreadableReason } | undefined;
     const view: TxView = {
@@ -408,11 +423,17 @@ async function chargeFacts<R extends ChargeRefBase>(
   // The act at the lowest position first, so that `decide` settles on the first that landed.
   seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
   undecoded.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  // The position the search answers is never past a transaction it met and could not read: the next call, resuming
+  // from the position, meets it again. (One it read and named, above the final mark, does not hold the position: the
+  // answer names it, and the caller gives it back.)
+  const at = s.at !== undefined && unread !== undefined && unread < s.at ? unread : s.at;
+  // Nor is the position an item it could not decode holds the search at.
+  if (unread !== undefined) for (const u of undecoded) if (u.at > unread) u.at = unread;
   return {
     facts: {
       seen,
       value,
-      search: { whole: s.whole && spec.notForH === undefined, ...(s.at === undefined ? {} : { at: s.at }) },
+      search: { whole: s.whole && unread === undefined && spec.notForH === undefined, ...(at === undefined ? {} : { at }) },
       ...(undecoded.length === 0 ? {} : { undecoded }),
       history: true,
     },
