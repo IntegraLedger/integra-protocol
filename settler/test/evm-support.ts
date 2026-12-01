@@ -61,7 +61,10 @@ export function gasKey(url: string, key: Hex = generatePrivateKey()): Facilitato
   // The fee members a request names, as a replacement at the same nonce names them.
   const fees = (r: object) => {
     const f = r as { maxFeePerGas?: bigint; maxPriorityFeePerGas?: bigint };
-    return { ...(f.maxFeePerGas === undefined ? {} : { maxFeePerGas: f.maxFeePerGas }), ...(f.maxPriorityFeePerGas === undefined ? {} : { maxPriorityFeePerGas: f.maxPriorityFeePerGas }) };
+    return {
+      ...(f.maxFeePerGas === undefined ? {} : { maxFeePerGas: f.maxFeePerGas }),
+      ...(f.maxPriorityFeePerGas === undefined ? {} : { maxPriorityFeePerGas: f.maxPriorityFeePerGas }),
+    };
   };
   // The key signs without sending and sends what it signed, as an operator composes it from the same client.
   const sender: EvmSender = {

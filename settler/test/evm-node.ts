@@ -86,6 +86,12 @@ export interface EvmChain {
    * takes them out of `sent`. The same bytes sent again are held again.
    */
   evicted?: Set<string> | undefined;
+  /**
+   * Whether the endpoint answers a lookup by hash from a node that does not yet hold the unmined transactions another
+   * of its nodes took (an endpoint that spreads calls over several nodes): while `withhold`, no transaction is found by
+   * its hash, though the key's `pending` count includes it.
+   */
+  unindexed?: boolean | undefined;
   /** Awaited before the node answers each call, so that a test can order a call against another settle's. */
   hook?: ((method: string, params: unknown[]) => Promise<void>) | undefined;
   /**
@@ -120,10 +126,22 @@ export interface EvmChain {
   /** A contract's own answer to an `eth_call`, where the form's profile names one; the defaults below where undefined. */
   answers?: ((to: Hex, input: Hex) => Hex | undefined) | undefined;
   /**
+   * A contract's own answer to an `eth_call` at a block named by its hash (EIP-1898), which every node that holds the
+   * block answers alike: the chain's own state there, whatever a node behind answers at `latest`. `answers` where
+   * undefined, or where it answers undefined.
+   */
+  answersAtHash?: ((to: Hex, input: Hex, block: bigint) => Hex | undefined) | undefined;
+  /**
    * The transactions, by hash, whose receipt the endpoint answers from a node on another fork: the receipt names a
    * block at the same number whose hash is not the chain's.
    */
   forked?: Set<string> | undefined;
+  /**
+   * The transactions, by hash, whose logs `eth_getLogs` answers from a node on another fork, where another transaction
+   * emitted them: each log names that transaction (the map's value) and a block at the same number whose hash is not
+   * the chain's. Receipts and lookups by hash are the chain's own, which holds no such transaction.
+   */
+  forkLogs?: Map<string, Hex> | undefined;
   /** Empty blocks mined above the transactions sent: every block the node holds is that many deeper below its head. */
   deeper?: bigint | undefined;
   /** The transactions, by hash, the endpoint's lookups by hash (transaction and receipt) do not find, mined or not. */
@@ -291,6 +309,15 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
     logIndex: hex(i),
     removed: false,
   });
+  // The number of the block a by-hash block parameter (EIP-1898) names, among those up to the head; undefined for a
+  // tag or number. A hash the node does not hold is refused, as a node refuses it.
+  const byHash = (b: unknown): bigint | undefined => {
+    if (typeof b !== "object" || b === null || typeof (b as { blockHash?: unknown }).blockHash !== "string") return undefined;
+    const hash = String((b as { blockHash: string }).blockHash).toLowerCase();
+    const n = numberOf(hash);
+    if (n !== undefined) return n;
+    throw new Error("header not found");
+  };
   const answer = async (method: string, params: unknown[]): Promise<unknown> => {
     chain.methods.push(method);
     if (chain.hook !== undefined) await chain.hook(method, params);
@@ -347,6 +374,9 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
           for (const n of chain.spent.get(owner) ?? []) if (n >> 8n === position) bits |= 1n << (n & 0xffn);
           return encodeAbiParameters([{ type: "uint256" }], [bits]);
         }
+        const at = byHash(params[1]);
+        const atHash = at === undefined ? undefined : chain.answersAtHash?.(c.to.toLowerCase() as Hex, input as Hex, at);
+        if (atHash !== undefined) return atHash;
         return callAnswer(c.to, input, chain.answers);
       }
       case "eth_simulateV1": {
@@ -418,7 +448,7 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
       case "eth_getTransactionByHash": {
         if (chain.unfound?.has(String(params[0]).toLowerCase()) === true) return null;
         const r = chain.evicted?.has(String(params[0]).toLowerCase()) === true ? undefined : receipts.get(String(params[0]).toLowerCase());
-        if (r === undefined || chain.forgets?.has(r.sent.hash) === true) return null;
+        if (r === undefined || (chain.unindexed === true && chain.withhold) || chain.forgets?.has(r.sent.hash) === true) return null;
         return {
           hash: r.sent.hash,
           from: r.sent.from,
@@ -453,7 +483,8 @@ export async function evmNode(chain: EvmChain): Promise<Stub> {
             if (r.status !== 1) return;
             if (f.address !== undefined && f.address.toLowerCase() !== l.address) return;
             if (f.topics.some((t, k) => t !== null && t.toLowerCase() !== l.topics[k]?.toLowerCase())) return;
-            out.push(logFields(l, i, r.sent.hash, r.block));
+            const other = chain.forkLogs?.get(r.sent.hash);
+            out.push(other === undefined ? logFields(l, i, r.sent.hash, r.block) : { ...logFields(l, i, other, r.block), blockHash: keccak256(toHex(`fork:${r.block}`)) });
           });
         }
         return out;

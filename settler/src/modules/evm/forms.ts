@@ -18,6 +18,7 @@ import {
 } from "@integraledger/lcp/x402";
 import { batchEvm } from "@integraledger/lcp/x402-batch-settlement";
 import type { Network, PaymentRequirements } from "@x402/core/types";
+import { resolveAuthCaptureDeployment } from "@x402/evm";
 import { outcomeOf, type ChainRead, type Instrument, type Instrumented, type Keep, type ReadAnswer, type Refused, type X402Payment } from "../../module.js";
 
 /** The forms of one scheme on EVM, by the lcp pairing ids the scheme's class submits. */
@@ -73,11 +74,15 @@ function isObject(v: unknown): v is Record<string, unknown> {
 
 /**
  * The payload types x402's classes (`@x402/evm` 2.31.0) take as a later message on an instrument an earlier payment
- * opened, which a resource server sends and the payer did not sign as a payment: `BatchSettlementEvmScheme` takes
- * `claim`, `settle` and `refund` as the channel contract's call of that name, `claim` and `settle` as x402's channel
- * manager builds them, under requirements of its own (amount `"0"`, no `extra`) that name no lcp pairing.
+ * opened, which a resource server sends and the payer did not sign as a payment: `AuthCaptureEvmScheme` takes every
+ * payload of type `capture`, `void` or `refund` as the escrow's lifecycle call of that name (`isLifecyclePayload`),
+ * the hold's own payload the resource server stamps with a type (its capture after the handler, its void on cancel)
+ * among them; `BatchSettlementEvmScheme` takes `claim`, `settle` and `refund` as the channel contract's call of that
+ * name, `claim` and `settle` as x402's channel manager builds them, under requirements of its own (amount `"0"`, no
+ * `extra`) that name no lcp pairing.
  */
 const LATER: Partial<Record<EvmScheme, readonly string[]>> = {
+  "auth-capture": ["capture", "void", "refund"],
   "batch-settlement": ["claim", "settle", "refund"],
 };
 
@@ -139,9 +144,10 @@ function uptoOption(p: X402Payment): PaymentRequirements {
  * pairing's as lcp's `reference` reads it against the option (`invalid_payload` otherwise), an `upto` option being
  * the one `uptoOption` holds it to. A batch settlement's payment that is no opening has no reference: lcp's channel
  * read holds a voucher's or top-up's configuration to its voucher's channel. A later message of the scheme
- * (`laterMessage`: a channel's claim, settle or refund) has no reference either, since lcp does not decode it: it is
- * x402's class's to check, and the channel contract bounds what it moves by what the opening funded. A batch
- * settlement's is admitted before its requirements are read, since the channel manager's name no pairing.
+ * (`laterMessage`: an escrow's capture, void or refund; a channel's claim, settle or refund) has no reference either,
+ * since lcp does not decode it: it is x402's class's to check, and the escrow or the channel contract bounds what it
+ * moves by what the opening funded. A batch settlement's is admitted before its requirements are read, since the
+ * channel manager's name no pairing; an auth-capture one's requirements are the option the hold answered.
  */
 export async function admit(scheme: EvmScheme | "erc7710", p: X402Payment, pairings: readonly PairingId[]): Promise<Admitted | Refused> {
   const { payload, requirements } = p;
@@ -156,6 +162,7 @@ export async function admit(scheme: EvmScheme | "erc7710", p: X402Payment, pairi
     return { refused: "invalid_payment_requirements" };
   }
   const pairing = level as EvmPairing;
+  if (later) return { pairing, later: true };
   if (pairing === batchEvm.id) {
     const k = batchEvm.channel.kind(payload as never);
     if (isRefusal(k)) return { refused: "invalid_payload" };
@@ -206,15 +213,20 @@ export function delegationOf(p: X402Payment, a: Admitted): Record<string, string
  * owner, kept to the deadline. Neither is the nonce alone, and for an agreement the nonce signed is the agreement's own
  * value, so one payer's agreement and payment under one H are two rows. A batch settlement's call and an ERC-7710
  * redemption hold no single-use value: each is keyed by a digest, for the settler's life. A batch call's is the digest
- * of its signed payload. A redemption's is the digest of the delegation it redeems as signed, whatever its spelling,
- * and of the sale: the manager and the delegator in lowercase, the leaf delegation's EIP-712 hash where the context
- * decodes as the reference manager's encoding (the hash commits to its caveats, its salt and, through its authority,
- * the chain above it; not to the signatures or the encoding's padding), else the context's bytes in lowercase hex, and
- * the H the payment echoes. So one sale through one delegation is one row, presented in any letter case or re-encoded,
- * and each other sale through a delegation that may be redeemed again (x402's ERC-7710 is one-time or multi-use, its
- * caveats the limit) is its own row, which the redemption's simulation refuses once the caveats are spent. A batch
- * settlement's later message is keyed by the digest of its signed payload; its claim and settle are not recorded
- * (`Instrumented.unrecorded`).
+ * of its signed payload. A redemption's is the digest of the delegation it redeems as signed, whatever its spelling, and
+ * of the sale: the manager and the delegator in lowercase, the leaf delegation's EIP-712 hash where the context decodes
+ * as the reference manager's encoding (the hash commits to its caveats, its salt and, through its authority, the chain
+ * above it; not to the signatures or the encoding's padding), else the context's bytes in lowercase hex, and the H the
+ * payment echoes. So one sale through one delegation is one row, presented in any letter case or re-encoded, and each
+ * other sale through a delegation that may be redeemed again (x402's ERC-7710 is one-time or multi-use, its caveats
+ * the limit) is its own row, which the redemption's simulation refuses once the caveats are spent.
+ * An escrow's capture, void or refund (`Admitted.later`) is its own row, never the row of the hold whose signed
+ * authorization a payload the resource server stamps with a type still carries: the digest of the message its receiver
+ * authorizer signs (`signedMessage`), every member it signs and nothing else, its signature excluded; the core also
+ * takes that message as the row's body (`Instrumented.body`). The escrow's amounts only fall as a payment's lifecycle
+ * goes on, so each such message occurs once in it, and one message spelt two ways, or signed again, is one row: never
+ * sent twice at once. A batch settlement's later message is keyed by the digest of its signed payload; its claim and settle are not
+ * recorded (`Instrumented.unrecorded`).
  */
 export async function instrumentOf(network: Network, p: X402Payment, a: Admitted): Promise<Instrumented | Refused> {
   const nonce = CODEC[a.pairing].nonce;
@@ -233,6 +245,13 @@ export async function instrumentOf(network: Network, p: X402Payment, a: Admitted
     };
   };
   const digest = () => digestOf(p.payload.payload);
+  if (escrowMessage(a)) {
+    // The row's key and its body are the message the receiver authorizer signs, so that one message signed again (a
+    // signer that does not sign deterministically) is one row and one body, and its signature is the class's to judge.
+    const message = signedMessage(p);
+    const keyed = await digestOf(message);
+    return "refused" in keyed ? keyed : { ...keyed, resendable: true, body: message };
+  }
   if (a.pairing === exactErc7710.id || a.pairing === exactErc7710Salt.id) return digestOf({ ...delegationOf(p, a), h: lower(a.ref?.["h"]) });
   if (ref === undefined) return digest();
   const presented = isObject(ref["presented"]) ? ref["presented"] : {};
@@ -260,6 +279,87 @@ export async function instrumentOf(network: Network, p: X402Payment, a: Admitted
       return digest();
   }
   return { pairing: a.pairing, instrument, nonce, keep };
+}
+
+/**
+ * A value as a signature binds it: text `BigInt` reads as an integer, as its decimal digits, since x402's class and
+ * viem's encoder read a message's numbers with `BigInt` (so `" 400000"`, `"+400000"` and `"0x61a80"` are one amount);
+ * other text in lowercase.
+ */
+function bound(v: unknown): unknown {
+  if (typeof v !== "string") return v;
+  try {
+    return BigInt(v).toString(10);
+  } catch {
+    return v.toLowerCase();
+  }
+}
+
+/** Whether an admitted payment is an auth-capture escrow's later message: its capture, void or refund. */
+export function escrowMessage(a: Admitted): boolean {
+  return a.later === true && (a.pairing === authCaptureEip3009.id || a.pairing === authCapturePermit2.id);
+}
+
+/** The members of the commerce-payments escrow's `PaymentInfo`, in its order. */
+const PAYMENT_INFO = [
+  "operator",
+  "payer",
+  "receiver",
+  "token",
+  "maxAmount",
+  "preApprovalExpiry",
+  "authorizationExpiry",
+  "refundExpiry",
+  "minFeeBps",
+  "maxFeeBps",
+  "feeReceiver",
+  "salt",
+] as const;
+
+/**
+ * The EIP-712 domain's name and version under which x402's `AuthCaptureEvmScheme` of `@x402/evm` 2.31.0 has the receiver
+ * authorizer sign a capture, void or refund (its `getOperatorEip712Domain`, whose `verifyingContract` is the
+ * requirements' `captureAuthorizer` and whose `chainId` is the network's).
+ */
+const OPERATOR_DOMAIN = { name: "x402 Auth Capture Operator", version: "1" } as const;
+
+/**
+ * The message the receiver authorizer of an auth-capture lifecycle message signs, as x402's `AuthCaptureEvmScheme` of
+ * `@x402/evm` 2.31.0 has it signed and verifies it, every member it signs, as `instrumentOf` keys the row and states
+ * its body; the signatures are not in it. The typed-data domain: its name and version, the network's chain id, and the
+ * requirements' `captureAuthorizer` as its verifying contract. The payment's hash (`paymentInfoHash`) as the members it
+ * commits to: the chain id, the escrow of the requirements' deployment, and the twelve members of the escrow's
+ * `PaymentInfo`. Its type; for a capture, its amount, its fee receiver and fee (`feeBps` or `feeAmount`, as the
+ * deployment's version signs) and the capturable and refundable amounts it expects; for a refund, its amount, its token
+ * collector (the deployment's `operatorRefundCollector`, which the class has signed and verifies) and the amounts it
+ * expects. Each integer or address is the number it is, so one message spelt two ways is one. The void of the
+ * payment's remainder a capture may carry is another message the receiver authorizer signs (`Void`, over the payment's
+ * hash alone), which the escrow's event of the capture does not show: a capture with it and the same capture without
+ * it are one message, one row and one body, and the void goes with whichever carries it.
+ */
+function signedMessage(p: X402Payment): Record<string, unknown> {
+  const payload = p.payload.payload;
+  const body = isObject(payload) ? payload : {};
+  const extra = isObject(p.requirements.extra) ? p.requirements.extra : {};
+  const info = isObject(body["paymentInfo"]) ? body["paymentInfo"] : {};
+  const deployment = resolveAuthCaptureDeployment(typeof extra["authCaptureEscrow"] === "string" ? extra["authCaptureEscrow"] : undefined);
+  const chainId = String(p.requirements.network).startsWith("eip155:") ? bound(String(p.requirements.network).slice("eip155:".length)) : null;
+  const domain = { ...OPERATOR_DOMAIN, chainId, verifyingContract: bound(extra["captureAuthorizer"]) ?? null };
+  // The members the escrow's `PaymentInfo` holds, and so its hash: a member the escrow does not take changes nothing.
+  const paymentInfo = Object.fromEntries(PAYMENT_INFO.map((k) => [k, bound(info[k]) ?? null]));
+  const payment = { chainId, escrow: deployment === undefined ? null : bound(deployment.escrow), paymentInfo };
+  const type = body["type"];
+  const member = (k: string) => bound(body[k]) ?? null;
+  const expected = [member("expectedCapturableAmount"), member("expectedRefundableAmount")];
+  if (type === "capture") {
+    const fee = body["feeAmount"] !== undefined ? { feeAmount: member("feeAmount") } : { feeBps: member("feeBps") };
+    return { domain, type, payment, amount: member("amount"), feeReceiver: member("feeReceiver"), ...fee, expected };
+  }
+  if (type === "refund") {
+    const tokenCollector = deployment === undefined ? null : bound(deployment.operatorRefundCollector);
+    return { domain, type, payment, amount: member("amount"), tokenCollector, expected };
+  }
+  return { domain, type, payment };
 }
 
 /**

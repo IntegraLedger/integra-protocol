@@ -426,7 +426,9 @@ export function feesOn(pool: pg.Pool, budgets: readonly FeeBudget[]): Fees {
       );
     },
     meter(network, now, log) {
+      const budget = byNetwork.get(network)?.amount;
       return {
+        ...(budget === undefined ? {} : { budget }),
         async sending(s) {
           const b = byNetwork.get(network);
           if (b === undefined) return true;

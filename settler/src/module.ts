@@ -173,9 +173,10 @@ export interface Instrumented {
   readonly nonce: PairingData["nonce"];
   readonly keep: Keep;
   /**
-   * Set where the payment is a later message of a multi-step scheme, on an instrument an earlier payment opened (a
-   * batch-settlement channel's claim, settle or refund): its requirements' amount is not an amount it pays, so the
-   * kind's zero-amount rule does not hold it. What it moves is bounded on chain by what the opening funded.
+   * Set where the payment is a later message of a multi-step scheme, on an instrument an earlier payment opened (an
+   * auth-capture escrow's capture, void or refund; a batch-settlement channel's claim, settle or refund): its
+   * requirements' amount is not an amount it pays, so the kind's zero-amount rule does not hold it. What it moves is
+   * bounded on chain by what the opening funded.
    */
   readonly later?: true;
   /**
@@ -198,6 +199,14 @@ export interface Instrumented {
    */
   readonly landsOnce?: true;
   /**
+   * Set where the instrument is keyed by a digest, the module names, through `beforeSend`, every transaction the class
+   * sends for it before that transaction leaves the settler, and its `read` still shows whether the message landed: it
+   * answers `instrument-live` only where the chain would take the identical message as signed and nothing the module's
+   * key sent for it is unmined. A claim the record holds is then sent again on that answer, as a single-use value is
+   * (an auth-capture escrow's capture, void or refund, whose expected amounts the escrow's state shows standing).
+   */
+  readonly resendable?: true;
+  /**
    * What the module states makes two payments under the instrument one body: a JSON value (a `bigint` within it kept as
    * one), equal for two payments only where they are one body. The core keeps its digest in the claim's row and
    * compares a payment presented under a held claim with it: only that body is given to the class's settle again, and
@@ -209,7 +218,8 @@ export interface Instrumented {
 
 /**
  * What the core gives a class's settle for a claim it holds, where the claim's module names its transactions through
- * `beforeSend` (`Instrumented.landsOnce`): the step before each send, and what was named before.
+ * `beforeSend` (`Instrumented.landsOnce`, `Instrumented.resendable`): the step before each send, and what was named
+ * before.
  */
 interface ClaimSends {
   /**
@@ -243,6 +253,11 @@ export async function beforeSend(transaction: string): Promise<void> {
 /** Whether the class's settle now running holds a claim whose transactions are named before they are sent. */
 export function sendsNamed(): boolean {
   return sending.getStore() !== undefined;
+}
+
+/** The transactions earlier settles of the claim the running settle holds named, first to last; none outside one. */
+export function namedBefore(): readonly string[] {
+  return sending.getStore()?.named ?? [];
 }
 
 /**
@@ -380,6 +395,8 @@ export interface Included {
  * the transaction included. Until then the count holds the transaction's bound.
  */
 export interface FeeMeter {
+  /** The network's fee budget over one period, in the smallest unit of its fee asset; undefined where it has none. */
+  readonly budget?: bigint;
   sending(sending: Sending): Promise<boolean>;
   included(included: Included): void;
   /**

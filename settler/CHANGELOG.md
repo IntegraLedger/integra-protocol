@@ -15,9 +15,44 @@ configuration, the answers or the storage.
   leaves that settle's name in the row and its hold in place, so a repeat never finds the row naming nothing while
   another settle's send of the same bytes is out, and a third settle never takes the claim while the second is
   sending. A settle that watches a claim another settle holds ends no hold.
+- `evm`: a network's `signer` may give `signTransaction` and `sendRawTransaction` (`EvmSender`) beside
+  `FacilitatorEvmSigner`. `auth-capture` requires them (below).
 
 ### Changed
 
+- `evm`: the read of an escrow message (`auth-capture`'s capture, void or refund) knows the escrow's hold and charge
+  events by the topics its bytecode emits (the event's name and its parameters' types, no member's name): a hold or
+  charge after the block read before the claim is replayed, where it was passed over.
+- `evm`: an escrow message is not answered `invalid_transaction_state` for good while a transaction the settler signed
+  for its call may have executed it or still may. The refusal is given only where one finalized block, read by its
+  hash, shows of each such transaction that its nonce is not taken while the escrow's amounts let no call of the
+  message execute any more, or that another transaction of the key took its nonce, or that it reverted; where the
+  finalized chain shows one of them executed with the message's event, the answer is the success naming it; otherwise
+  `settlement_pending` naming the row's transaction. A capture its own transaction executed after another capture of
+  the payment was answered `invalid_transaction_state` for good where one lookup by its hash found nothing.
+- `evm`: a transaction of an escrow message the node shows in a block while it answers no receipt for it is no longer
+  read as held unmined: it is settled where one finalized block shows it at the gas key's nonce and the events of its
+  block, read by that block's hash, hold the message's event by it.
+- `evm`: where the block read before an escrow message's claim could not be read, the node's head is read again
+  before the message's first signing and kept in the module's state, and nothing is signed where it cannot be read;
+  the message's reads search from it. Such a row answered `settlement_pending` on every repeat once its amounts no
+  longer stood.
+- `evm`: a transaction of an escrow message the node dropped for a fee cap below the base fee is signed again at the
+  same nonce with a replacement's fees, named in the row and sent, where the node shows none of the transactions
+  signed at that nonce and its `pending` count shows none of the key there. Its same bytes were sent again and
+  refused while the base fee stayed above their cap.
+- `evm`: no replacement of an escrow message's transaction is signed whose own bound (gas limit times fee cap) is
+  above the network's whole fee budget.
+- `evm`: a repeat of an escrow hold (`auth-capture`'s authorize or charge) whose authorization the chain shows unused
+  sends nothing while the node holds a transaction of the gas key unmined (its `pending` count above its `latest` one),
+  as a repeat of a capture, void or refund does. It is answered `settlement_pending` naming the hold's transaction
+  where the row names it, and `unexpected_settle_error` where it names none (the answer to the hold's send was lost).
+- `evm`: where a network registers `auth-capture`, as the default scheme list (`exact`, `upto`, `auth-capture`,
+  `batch-settlement`) does, its `signer` must give `signTransaction` and `sendRawTransaction`; the settler does not
+  start with one that lacks either (`evm on <network>: auth-capture needs a signer that gives signTransaction and
+  sendRawTransaction`). With viem: `signTransaction: async (r) => client.signTransaction(await
+  client.prepareTransactionRequest(r))`, `sendRawTransaction: (r) => client.sendRawTransaction(r)`. A network that
+  names `schemes` without `auth-capture` needs neither.
 - `erc7710`: the module's signer gives `signTransaction` and `sendRawTransaction` (with viem:
   `signTransaction: async (r) => client.signTransaction(await client.prepareTransactionRequest(r))`,
   `sendRawTransaction: (r) => client.sendRawTransaction(r)`); the settler does not start without them
@@ -140,6 +175,22 @@ configuration, the answers or the storage.
 
 ### Fixed
 
+- `evm`'s `auth-capture` and `erc7710`: a repeat's read and its `settlement_pending` answer start from the transaction
+  the row names once that repeat's sends and namings are done (for an escrow message, the read then judges whichever
+  transaction at its nonce the node shows a receipt for): after a replacement's send failed and the row names the held
+  transaction again, that one; after the row names a replacement the node holds, that replacement.
+- A repeat of a payment the record holds sends nothing before its read where the network's fee budget is spent: no
+  transaction its row names is sent again or replaced at its nonce (`auth-capture`, `erc7710`), and it is answered
+  from the read. Each transaction a repeat names before it sends it is counted against the budget by its hash.
+- `evm`'s `batch-settlement`: a channel refund the finalized chain shows executed, its own receipt holding the channel
+  contract's `Refunded` for the channel its `channelConfig` names, is the success, naming it, the row final. A refund
+  whose first answer was lost is answered once its block is finalized.
+- `evm`'s `auth-capture` and `erc7710`: a settle answers success only on the receipt of the transaction it sent. viem's
+  `waitForTransactionReceipt` answers the receipt of another transaction of the gas key at the same nonce where it
+  finds one: a replacement a repeat made at the same nonce, or another payment's transaction, which never executed
+  this sale or escrow message. A settle given such a receipt answers `settlement_pending` naming its own transaction
+  and keeps what it signed, and the read decides on a repeat: the replacement's success, or, where another payment
+  took the nonce, nothing paid yet.
 - `/settle` of another body under a claim the record holds (a copy the payer signed again under the same nonce) is
   answered `invalid_transaction_state`, and the row stays the claim's, where lcp's read shows that body failed, as
   where it shows it settled. A copy whose own validity passed leaves the row a claim while the claim's own transaction
@@ -213,6 +264,12 @@ configuration, the answers or the storage.
   `invalid_upto_xrpl_missing_settlement_transaction`, the scheme's code, at any charge.
 - The later messages of the multi-step schemes reach x402's class, as they reach it without the settler, so a seller
   whose only facilitator is the settler can collect:
+  - `evm` `auth-capture`: the capture, void and refund x402's lifecycle manager sends, and the hold's own payload the
+    resource server stamps `capture` after its handler or `void` on cancel. Each is its own row, keyed by the message
+    its receiver authorizer signs, every member it signs (the typed-data domain, the payment's hash as the members it
+    commits to, its type, and its amounts, fee terms and refund collector as the class signs them, each number as
+    `BigInt` reads it, as the class does), which is also the row's body: one message spelt two ways, or signed again by
+    a signer whose signatures differ each time, is sent once, and another signature over it goes to the class's check.
   - `evm` `batch-settlement`: the claim, settle and refund x402's channel manager sends, under its own requirements at
     amount `"0"`. At `/settle` the class's `settle` checks a claim, settle or refund before it sends. A claim and a
     settle are not recorded: the manager sends the same settle in every round.
@@ -222,10 +279,32 @@ configuration, the answers or the storage.
   A later message the record does not hold (a batch settlement's `claim` and `settle`, and `seal` on `solana`) is
   given to the class's settle only where the request's wait leaves time for it, as a recorded payment is; otherwise
   nothing is sent and the answer is `unexpected_settle_error`. What each message moves is bounded on chain by what the
-  opening funded: the channel contract and program claim only above the recorded total and at most the payer-signed
-  voucher.
-  A channel refund the chain mined and reverted is final once its block is
-  finalized (a final answer that rests on a receipt, a redemption's too, is given only where
+  opening funded: the escrow captures at most what is capturable and refunds at most what was captured; the channel
+  contract and program claim only above the recorded total and at most the payer-signed voucher. A repeat of an escrow
+  message that landed is answered from its row and sends nothing. An escrow refund for the default `delegated`
+  operator is funded by the seller's gas key: the class refuses it unless `authCapture.refundFunding` is set. An
+  escrow message is read from the escrow, its `paymentState` and its events by the payment's hash, since the escrow
+  itself takes a second identical capture or refund while enough is capturable or refundable. The gas key signs each
+  escrow call first (`EvmSender`, above), and the transaction is named in the row before it is sent, by a write that
+  holds only while no later settle has taken the claim: a settle that had not named its transaction when another took
+  the claim sends nothing, and one that had is found by the next settle's read of that transaction and of the key's
+  mined count. A transaction signed for an escrow message is sent again only as its same signed bytes, or replaced at
+  its own nonce, named in the row first, by the rule the `erc7710` module replaces a redemption by: where the node
+  shows one signed at that nonce by its hash unmined, and none signed after it, with its fee cap below the latest base
+  fee, or its tip below the node's suggestion a whole settle wait after the last at that nonce was signed.
+  A message is signed at a new nonce only where, for every transaction signed for it that the node does not show, the
+  block the node names `finalized`, read by its hash (EIP-1898), shows both the gas key's count past that
+  transaction's nonce and the escrow's amounts still those the message expects; the void of a capture's remainder
+  likewise. One that was marked, when signed, as not yet named, and that the row does not name, was never sent, and
+  is passed over: another settle took the claim before its naming, or a stop came between the two. A first send that never reached the node, or that the gas key could not pay for, then lands once, on a
+  repeat of the identical message, the lifecycle manager's own included. A transaction named and sent for an escrow
+  message is answered `settlement_pending` naming it, whatever failure the class answers, until the read shows the
+  message final. A message the escrow reverted is final at the `finalized` block, answered
+  `invalid_transaction_state` naming the reverted transaction; one another act made impossible is
+  `invalid_transaction_state` naming that act's transaction, or naming nothing where the escrow's amounts had passed it
+  at the block read before the claim (the latest), once that block is finalized (`before-position`); one the read
+  cannot place stays `settlement_pending`. A channel refund the chain mined and reverted is final once its block is
+  finalized (a final answer that rests on a receipt, an escrow message's and a redemption's too, is given only where
   the receipt's block, named by its hash, is shown on the finalized chain), `invalid_transaction_state` naming it, and `settlement_pending` naming it before; a repeat of it, and the
   channel manager's refund of the same channel signed again by a deterministic receiver authorizer (the same payload),
   send nothing.
@@ -253,7 +332,11 @@ configuration, the answers or the storage.
   as a later message by its payload's type alone, the buyer's own refund request (x402's client `refundChannel`, under
   the route's option) too, without lcp's option filter, lcp's channel read or the zero-amount rule: the record, what
   the kind declares, the fee budget and the class still hold it, and the class settles a refund only with the receiver
-  authorizer's signature, whose key the settler does not hold.
+  authorizer's signature, whose key the settler does not hold. They state that where `authCapture` delegates the
+  receiver authorizer to the class, nothing the settler passes authenticates the caller to `resolveCallerIdentity`: a
+  resolver that identifies the caller by an extension finds none, and the class refuses each call it would sign; one
+  that derives an identity from the payment or its requirements makes holding the settler's credential the whole
+  authority for a void or a refund the class signs as that authorizer.
 
 ## [0.5.1] - 2026-11-20
 
