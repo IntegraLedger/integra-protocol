@@ -221,6 +221,24 @@ configuration, the answers or the storage.
 - `evm`'s `batch-settlement`: a channel refund the finalized chain shows executed, its own receipt holding the channel
   contract's `Refunded` for the channel its `channelConfig` names, is the success, naming it, the row final. A refund
   whose first answer was lost is answered once its block is finalized.
+- `evm`'s `exact`, `upto` and `batch-settlement` claims: a settle answers success only on a receipt that carries its
+  own payment. Where another transaction of the gas key took the nonce of a settle's transaction, viem's wait answers
+  that transaction's receipt, which x402's class takes as its own on Permit2 `exact`, `upto` and a channel's claim
+  whatever that transaction was, and on EIP-3009 `exact` where it moved the same value between the same parties of the
+  same token (a repeat purchase), the receipt check x402's class makes there. The settle takes it only where the node
+  shows that transaction as the same call of the same account at the same nonce (the transaction sent, signed again at
+  another fee), and its answer then names that transaction; any other, and a receipt that names no transaction where
+  the node does not show the receipt of the transaction waited for, answers `settlement_pending` naming its own
+  transaction. Each call of these classes is signed before it is sent where the gas key gives `signTransaction` and
+  `sendRawTransaction`, so that its account, nonce and call are known whatever the node later shows of it. The
+  transaction `exact` and `upto` keep as a pending settlement is let go once one finalized block, read by its hash,
+  shows a different transaction of the gas key at its nonce that did not execute its call, searched from the node's head
+  as it was signed; a repeat then sends the same signed authorization again, which the token or Permit2 executes once.
+  Until then a repeat waits for the transaction the class keeps. The module's own node calls hold a settle at most two
+  seconds before the class's wait for a receipt and at most two seconds after one that ended with a receipt that does
+  not name the transaction waited for, and not at all where the wait ends with the transaction's own receipt or with
+  none. A channel's deposit whose transaction the node dropped stays `settlement_pending`, and nothing is sent for it
+  again.
 - `evm`'s `auth-capture` and `erc7710`: a settle answers success only on the receipt of the transaction it sent. viem's
   `waitForTransactionReceipt` answers the receipt of another transaction of the gas key at the same nonce where it
   finds one: a replacement a repeat made at the same nonce, or another payment's transaction, which never executed

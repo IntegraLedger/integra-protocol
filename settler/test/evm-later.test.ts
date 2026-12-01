@@ -2213,7 +2213,10 @@ describe("x402/batch-settlement/eip155: the channel manager's claim and settle",
     return { channels, receivers, rk };
   }
 
-  async function channelSettler(): Promise<Settler> {
+  /** Whether a gas key made `bare` gives x402's receipt and no more, from now on. */
+  let bareReceipts = true;
+
+  async function channelSettler(waitMs?: number, bare = false): Promise<Settler> {
     chain = chainOf(Math.floor(Date.now() / 1000), [USDC, PERMIT2, BATCH_SETTLEMENT_ADDRESS, ERC3009_DEPOSIT_COLLECTOR_ADDRESS]);
     const base = chain.logsOf;
     chain.logsOf = (to, input) => {
@@ -2272,9 +2275,195 @@ describe("x402/batch-settlement/eip155: the channel manager's claim and settle",
       return undefined;
     };
     node = await evmNode(chain);
-    settler = await settlerOf({ evm: [{ network: NETWORK, rpc: node.url, signer: gasKey(node.url, GAS_KEY), schemes: ["batch-settlement"] }] });
+    const signer = gasKey(node.url, GAS_KEY);
+    if (waitMs !== undefined) {
+      // A receipt wait that outlasts what happens beside it, as x402's 180 s wait does.
+      const client = createPublicClient({ transport: http(node.url, { retryCount: 0 }), pollingInterval: 20 });
+      Object.assign(signer, { waitForTransactionReceipt: (a: { hash: Hex }) => client.waitForTransactionReceipt({ ...a, timeout: waitMs }) });
+    }
+    if (bare) {
+      // A gas key whose receipt is x402's `FacilitatorEvmSigner` receipt and no more: its status and its logs.
+      const client = createPublicClient({ transport: http(node.url, { retryCount: 0 }), pollingInterval: 20 });
+      Object.assign(signer, {
+        waitForTransactionReceipt: async (a: { hash: Hex }) => {
+          const r = await client.waitForTransactionReceipt({ ...a, timeout: waitMs ?? 2_000 });
+          return bareReceipts ? { status: r.status, logs: r.logs } : r;
+        },
+      });
+    }
+    settler = await settlerOf({ evm: [{ network: NETWORK, rpc: node.url, signer, schemes: ["batch-settlement"] }] });
     return settler;
   }
+
+  it("never answers the manager's claim success on another transaction's receipt where the node dropped the claim and another transaction of the gas key took its nonce, and sends the claim again on its next call, claimed once", async () => {
+    const s = await channelSettler(10_000);
+    const settled: { payload: PaymentPayload; requirements: PaymentRequirements }[] = [];
+    const scheme = new BatchServer(payTo, { receiverAuthorizerSigner: authorizer as never });
+    const server = new x402ResourceServer(facilitatorOf(s, settled) as never).register(NETWORK, scheme as never);
+    await server.initialize();
+    const [option] = await server.buildPaymentRequirements({
+      scheme: "batch-settlement",
+      payTo,
+      price: { amount: "1000", asset: USDC, extra: { name: "USDC", version: "2" } },
+      network: NETWORK,
+      maxTimeoutSeconds: 3600,
+    } as never);
+    const client = new BatchClient(payer as never);
+    const signed = await client.createPaymentPayload(2, option as never);
+    const payment = { x402Version: 2, accepted: option!, payload: signed.payload } as PaymentPayload;
+    expect(await server.verifyPayment(payment, option!)).toMatchObject({ isValid: true });
+    expect(await server.settlePayment(payment, option!)).toMatchObject({ success: true });
+    expect(calls()).toEqual(["deposit"]);
+    // The manager's claim, kept rather than sent, so that the test presents it.
+    const kept: { payload: PaymentPayload; requirements: PaymentRequirements }[] = [];
+    // The manager reads the kept claim's failure as a failed claim.
+    await expect(scheme.createChannelManager(facilitatorOf(s, kept, true) as never, NETWORK, USDC as Hex).claim()).rejects.toThrow("Claim failed: kept");
+    const claim = kept.at(-1)!;
+    // Another account the gas key pays, whose call succeeds.
+    const OTHER = `0x${"11".repeat(20)}` as Hex;
+    const logs = chain.logsOf;
+    chain.logsOf = (to, input) => (to.toLowerCase() === OTHER ? [] : logs(to, input));
+    chain.withhold = true;
+    const first = s.settle(claim.payload, claim.requirements);
+    // Until the class's wait has looked the claim up by its hash after its first look for a receipt.
+    for (let i = 0; i < 500; i++) {
+      const m = chain.methods;
+      const receipt = m.indexOf("eth_getTransactionReceipt", m.lastIndexOf("eth_sendRawTransaction"));
+      if (chain.sent.length === 2 && receipt >= 0 && m.lastIndexOf("eth_getTransactionByHash") > receipt) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const held = chain.sent[1]!;
+    expect(calls()).toEqual(["deposit", "claimWithSignature"]);
+    // The node drops the claim; another transaction of the gas key is signed at its nonce and mined.
+    chain.evicted = new Set([held.hash]);
+    chain.sent.splice(1, 1);
+    chain.withhold = false;
+    chain.deeper = 2n;
+    await gasKey(node!.url, GAS_KEY).sendTransaction({ to: OTHER, data: "0x" });
+    expect(chain.sent[1]!.nonce).toBe(held.nonce);
+    const answer = await first;
+    expect(answer).not.toMatchObject({ success: true });
+    expect(answer).toMatchObject({ errorReason: "settlement_pending", transaction: held.hash });
+    // The manager's claim again: the class simulates it and sends it, and it is claimed once.
+    expect(await s.settle(claim.payload, claim.requirements)).toMatchObject({ success: true });
+    expect(calls()).toEqual(["deposit", "claimWithSignature"]);
+    expect(fold().receivers.get(`${payTo.toLowerCase()}|${USDC.toLowerCase()}`)).toEqual({ claimed: 1000n, settled: 0n });
+    // A claim is kept as no pending settlement: nothing the waits noted of it stays in the module's state.
+    expect((await s.state()).filter((r) => r.key.startsWith("sent-at:"))).toEqual([]);
+  });
+
+  it("leaves a channel deposit whose transaction the node dropped, and whose nonce another transaction of the gas key took, settlement_pending on every repeat, sending nothing again: the core does not give a deposit's repeat back to the class", async () => {
+    const s = await channelSettler(10_000);
+    const settled: { payload: PaymentPayload; requirements: PaymentRequirements }[] = [];
+    const scheme = new BatchServer(payTo, { receiverAuthorizerSigner: authorizer as never });
+    const server = new x402ResourceServer(facilitatorOf(s, settled) as never).register(NETWORK, scheme as never);
+    await server.initialize();
+    const [option] = await server.buildPaymentRequirements({
+      scheme: "batch-settlement",
+      payTo,
+      price: { amount: "1000", asset: USDC, extra: { name: "USDC", version: "2" } },
+      network: NETWORK,
+      maxTimeoutSeconds: 3600,
+    } as never);
+    const client = new BatchClient(payer as never);
+    const signed = await client.createPaymentPayload(2, option as never);
+    const payment = { x402Version: 2, accepted: option!, payload: signed.payload } as PaymentPayload;
+    const OTHER = `0x${"11".repeat(20)}` as Hex;
+    const logs = chain.logsOf;
+    chain.logsOf = (to, input) => (to.toLowerCase() === OTHER ? [] : logs(to, input));
+    chain.withhold = true;
+    const first = server.settlePayment(payment, option!).catch((e: unknown) => ({ thrown: String(e) }));
+    for (let i = 0; i < 500; i++) {
+      const m = chain.methods;
+      const receipt = m.indexOf("eth_getTransactionReceipt", m.lastIndexOf("eth_sendRawTransaction"));
+      if (chain.sent.length === 1 && receipt >= 0 && m.lastIndexOf("eth_getTransactionByHash") > receipt) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    const held = chain.sent[0]!;
+    expect(calls()).toEqual(["deposit"]);
+    // The node drops the deposit; another transaction of the gas key takes its nonce, and is mined and finalized.
+    chain.evicted = new Set([held.hash]);
+    chain.sent.splice(0, 1);
+    chain.withhold = false;
+    chain.deeper = 2n;
+    await gasKey(node!.url, GAS_KEY).sendTransaction({ to: OTHER, data: "0x" });
+    expect(chain.sent[0]!.nonce).toBe(held.nonce);
+    await first;
+    const deposit = settled.at(-1)!;
+    for (let i = 0; i < 3; i++) {
+      vi.setSystemTime(Date.now() + 6_000);
+      expect(await s.settle(deposit.payload, deposit.requirements)).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: held.hash });
+    }
+    // Nothing sent again: the gas key's only transaction is the other one.
+    expect(chain.sent.map((t) => t.hash)).not.toContain(held.hash);
+    expect(chain.sent).toHaveLength(1);
+    expect((await s.state()).filter((r) => r.key.startsWith("sent-at:"))).toEqual([]);
+  });
+
+  it("answers a mined channel deposit success where the gas key gives a receipt of x402's own shape, its status and logs, and no transaction hash", async () => {
+    bareReceipts = true;
+    const s = await channelSettler(2_000, true);
+    // The node's finalized mark trails its head, as every network's does.
+    chain.finalized = 1000n;
+    const settled: { payload: PaymentPayload; requirements: PaymentRequirements }[] = [];
+    const scheme = new BatchServer(payTo, { receiverAuthorizerSigner: authorizer as never });
+    const server = new x402ResourceServer(facilitatorOf(s, settled) as never).register(NETWORK, scheme as never);
+    await server.initialize();
+    const [option] = await server.buildPaymentRequirements({
+      scheme: "batch-settlement",
+      payTo,
+      price: { amount: "1000", asset: USDC, extra: { name: "USDC", version: "2" } },
+      network: NETWORK,
+      maxTimeoutSeconds: 3600,
+    } as never);
+    const client = new BatchClient(payer as never);
+    const signed = await client.createPaymentPayload(2, option as never);
+    const payment = { x402Version: 2, accepted: option!, payload: signed.payload } as PaymentPayload;
+    expect(await server.verifyPayment(payment, option!)).toMatchObject({ isValid: true });
+    const deposit = await server.settlePayment(payment, option!);
+    expect(calls()).toEqual(["deposit"]);
+    expect(deposit).toMatchObject({ success: true, transaction: chain.sent[0]!.hash });
+  });
+
+  it("answers the manager's mined claim success where the gas key gives a receipt of x402's own shape, its status and logs, and no transaction hash", async () => {
+    // The deposit is answered on a receipt that names its transaction; the claim's receipt is x402's and no more.
+    bareReceipts = false;
+    const s = await channelSettler(2_000, true);
+    const settled: { payload: PaymentPayload; requirements: PaymentRequirements }[] = [];
+    const scheme = new BatchServer(payTo, { receiverAuthorizerSigner: authorizer as never });
+    const server = new x402ResourceServer(facilitatorOf(s, settled) as never).register(NETWORK, scheme as never);
+    await server.initialize();
+    const [option] = await server.buildPaymentRequirements({
+      scheme: "batch-settlement",
+      payTo,
+      price: { amount: "1000", asset: USDC, extra: { name: "USDC", version: "2" } },
+      network: NETWORK,
+      maxTimeoutSeconds: 3600,
+    } as never);
+    const client = new BatchClient(payer as never);
+    const signed = await client.createPaymentPayload(2, option as never);
+    const payment = { x402Version: 2, accepted: option!, payload: signed.payload } as PaymentPayload;
+    expect(await server.verifyPayment(payment, option!)).toMatchObject({ isValid: true });
+    expect(await server.settlePayment(payment, option!)).toMatchObject({ success: true });
+    expect(calls()).toEqual(["deposit"]);
+    bareReceipts = true;
+    chain.finalized = 1001n;
+    const kept: { payload: PaymentPayload; requirements: PaymentRequirements }[] = [];
+    await expect(scheme.createChannelManager(facilitatorOf(s, kept, true) as never, NETWORK, USDC as Hex).claim()).rejects.toThrow("Claim failed: kept");
+    const claim = kept.at(-1)!;
+    // The manager's claim, and its repeats as a manager whose claim was not answered success makes them.
+    const answers: unknown[] = [];
+    for (let i = 0; i < 3; i++) {
+      vi.setSystemTime(Date.now() + 6_000);
+      const a = await s.settle(claim.payload, claim.requirements);
+      answers.push({ success: a.success, ...(a.success ? {} : { errorReason: a.errorReason }) });
+    }
+    console.log(`claim answers: ${JSON.stringify(answers)}; calls sent: ${JSON.stringify(calls())}`);
+    // The first is mined, and the released settler answers it success: a manager then presents it no more. (The stub's
+    // contract takes a claim presented again; what was sent for each presentation is printed above, not asserted.)
+    expect.soft(answers[0]).toEqual({ success: true });
+    expect(fold().receivers.get(`${payTo.toLowerCase()}|${USDC.toLowerCase()}`)).toEqual({ claimed: 1000n, settled: 0n });
+  });
 
   it("settles the manager's claim of the payer's latest voucher and its settle in each round on one channel, and sends nothing for a claim no receiver authorizer signed", async () => {
     const s = await channelSettler();

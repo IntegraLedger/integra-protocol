@@ -345,7 +345,30 @@ Each member, one entry per network unless it says otherwise:
   other than the asset), which no published EVM class settles. At `/settle`, `upto` settles the amount its requirements
   state, the charge: requirements that are the option the payment accepted in every member but an `amount` at or below
   the accepted one are held as that option, and the class checks the permit against the accepted maximum, as its own
-  settle does; any other requirements are refused `invalid_payload`. `exact`'s `extra.acceptsZero` names
+  settle does; any other requirements are refused `invalid_payload`. Where another transaction
+  of the gas key took the nonce of a settle's transaction, viem's `waitForTransactionReceipt` answers that
+  transaction's receipt. A settle of `exact` (Permit2 or EIP-3009), `upto` or a `batch-settlement` claim takes it as
+  its own only where the node shows that transaction, by its hash, as the same call (the same contract and call data)
+  of the same account at the same nonce: the transaction sent, signed again at another fee, which executed this
+  payment, and which the answer names. Any other receipt executed nothing of this payment, and the settle is answered
+  `settlement_pending` naming its own transaction; so is a settle whose receipt names no transaction (x402's own
+  receipt type, a status and logs), unless the node shows the receipt of the transaction waited for. Where the gas key
+  gives `signTransaction` and `sendRawTransaction`, as the example composes them, each call of these classes is signed
+  before it is sent, so that its account, nonce and call are known whatever the node later shows of it; with a key that
+  does not, they are learnt from the node's answer by the transaction's hash, and of a transaction the node never showed
+  only the account and nonce are known, once viem answers the receipt of the transaction that took its nonce: any
+  transaction a finalized block shows there then lets it go. The transaction `exact` and `upto` keep as a pending settlement, and wait for again on a repeat
+  instead of sending, is let go only where one finalized block, read by its hash, shows a different transaction of the
+  gas key at its nonce that did not execute its call (another call, or the same call reverted), searched from the node's head as it was signed, so that a node that
+  keeps recent state only can show it; the repeat then checks the payment again and sends the same signed
+  authorization, which the token or Permit2 executes once. Where that block shows the same call there, executed, nothing is let
+  go, and lcp's read answers the payment. Where no finalized block shows it, a repeat waits for the transaction the
+  class keeps. The module's own node calls hold a settle at most two seconds before the class's wait for a receipt (the
+  proof, on a repeat of a pending settlement; one that takes longer goes on beside the wait, and the next repeat has
+  its answer) and at most two seconds after a wait that ended with a receipt that does not name the transaction waited
+  for; a wait that ends with the transaction's own receipt, or with none, is held by none. A `batch-settlement` deposit
+  whose transaction the node dropped while another transaction of the gas key took its nonce stays `settlement_pending`
+  on every repeat, and nothing is sent for it again: the settler gives a deposit's repeat back to no class. `exact`'s `extra.acceptsZero` names
   `x402/exact/eip155/eip3009` alone, and every other kind's is `[]`. On Base Sepolia, USDC's EIP-3009
   `transferWithAuthorization` of 0 succeeds, emitting `AuthorizationUsed` and a `Transfer` of 0 (`eth_simulateV1` at
   block 61198157); at block 61194449, x402's `exact` and `upto` Permit2 proxies revert `InvalidAmount` and the

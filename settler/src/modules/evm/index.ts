@@ -42,7 +42,7 @@ import { exactEip3009 } from "@integraledger/lcp/x402";
 import { captureLanded, countAt, escrowPosition, escrowRead, finalizedBlock, isVoidCall, unexecutedAt, voidOf, type FinalizedBlock, type SignedCall } from "./escrow.js";
 import { admit, escrowMessage, instrumentOf, PAIRINGS, readOf, type Admitted, type EvmScheme } from "./forms.js";
 import { chargedFrom, evmReader, feeShown, rpcCall } from "./node.js";
-import { anchorsIn, finalizedReceipt, registerAnchors } from "./nonce-proof.js";
+import { anchorsIn, finalizedReceipt, nonceProof, registerAnchors } from "./nonce-proof.js";
 
 /** One `eip155` network the `evm` module serves. */
 export interface EvmConfig {
@@ -586,11 +586,263 @@ export type EvmModule = Module & { readonly fees: Required<FeeNeeds> };
 
 const SCHEMES: readonly EvmScheme[] = ["exact", "upto", "auth-capture", "batch-settlement"];
 
+/** A transaction's hash, as JSON-RPC answers one. */
+const HASH = /^0x[0-9a-fA-F]{64}$/;
+
+/** Where the module keeps the sending account, nonce, call and send head of a pending settlement's transaction, by its hash. */
+function sentAt(transaction: string): string {
+  return `sent-at:${transaction.toLowerCase()}`;
+}
+
+/**
+ * The most the module's own node calls hold a class's settle, in milliseconds: before a wait for a transaction the
+ * class keeps (the proof that lets it go, where no earlier call made it; a proof still running then goes on beside the
+ * wait, and the next repeat has its answer), and after a wait that ended with a receipt that does not name the
+ * transaction waited for. A wait that ends with the transaction's own receipt, and one that ends with none, make no
+ * node call of the module's before the class has its answer.
+ */
+const HELD_MS = 2_000;
+
+/** The call a transaction makes, as one value: the contract it calls and its call data. */
+function callOf(to: string, data: string): string {
+  return keccak256(concat([to.toLowerCase() as Hex, data.toLowerCase() as Hex]));
+}
+
+/**
+ * What the module knows of a transaction a class sent through the key, by its hash: its account, its nonce and its call
+ * (`callOf`), from the signed transaction where the key signs without sending (`EvmSender`), else from the node's answer
+ * by its hash; and `since`, the node's head as it was signed, which only steers where the proof's search reads first
+ * (where its nonce was already taken by then, the search reads below it, and a node that keeps recent state only may
+ * then give no answer). `kept` once `exact` or `upto` keeps the transaction as a pending settlement: what is known of it
+ * is then in the module's state too (`keep`), and what is learnt later is written there.
+ */
+interface Note {
+  from?: string;
+  nonce?: string;
+  call?: string;
+  since?: string;
+  kept?: true;
+}
+
+/** What a transaction that took a kept transaction's nonce on the finalized chain is to its payment (`takenBy`). */
+interface Taken {
+  /** The transaction the finalized block holds at the nonce. */
+  readonly transaction: Hex;
+  /**
+   * Whether it executed the kept transaction's own call: it makes that call (a repricing of the kept transaction), and
+   * its receipt on the finalized chain states success. One that makes the call and reverted executed nothing.
+   */
+  readonly executed: boolean;
+}
+
+/**
+ * What the gas key the stock classes are given, and the pending-settlement store beside it, hold between them, in
+ * memory, the oldest dropped past `NOTED`: what is known of each transaction (`n`); for a transaction whose wait ended
+ * with the receipt of its repricing, that repricing (`landed`), until the class's answer names it; what a finalized
+ * block showed at a kept transaction's nonce (`taken`), which no later block changes; and the proofs under way
+ * (`proving`).
+ */
+interface Notes {
+  readonly n: Map<string, Note>;
+  readonly state: ModuleState;
+  readonly landed: Map<string, Hex>;
+  readonly taken: Map<string, Taken>;
+  readonly proving: Map<string, Promise<Taken | undefined>>;
+}
+const NOTED = 4096;
+
+/** Sets `key` in `m`, the oldest entry dropped past `NOTED`. */
+function capped<V>(m: Map<string, V>, key: string, value: V): V {
+  m.set(key, value);
+  if (m.size > NOTED) m.delete(m.keys().next().value!);
+  return value;
+}
+
+function noted(notes: Notes, transaction: string): Note {
+  const key = transaction.toLowerCase();
+  return notes.n.get(key) ?? capped(notes.n, key, {});
+}
+
+/**
+ * Writes what is known of `transaction` to the module's state, where a class keeps it and its account and nonce are
+ * known. A write that fails leaves nothing, and the pending settlement then stays as x402's class keeps it.
+ */
+async function keep(notes: Notes, transaction: string): Promise<void> {
+  const key = transaction.toLowerCase();
+  const v = notes.n.get(key);
+  if (v?.kept !== true || v.from === undefined || v.nonce === undefined) return;
+  const row = { from: v.from, nonce: v.nonce, ...(v.call === undefined ? {} : { call: v.call }), ...(v.since === undefined ? {} : { since: v.since }) };
+  await notes.state.set(sentAt(key), row).catch(() => {});
+  // Shown or let go while it was written: nothing is left of it.
+  if (notes.n.get(key)?.kept !== true) await notes.state.delete(sentAt(key)).catch(() => {});
+}
+
+/** Forgets `transaction`: what is known of it, and what the module's state keeps of it where a class kept it. */
+async function forgetSent(notes: Notes, transaction: string, kept?: boolean): Promise<void> {
+  const key = transaction.toLowerCase();
+  const was = notes.n.get(key);
+  notes.n.delete(key);
+  notes.taken.delete(key);
+  if (kept ?? was?.kept === true) await notes.state.delete(sentAt(key)).catch(() => {});
+}
+
+/** The node's head, as a decimal string; undefined where the read fails. Never rejects. */
+async function headOf(rpc: string): Promise<string | undefined> {
+  try {
+    const head = await rpcCall(rpc, "eth_blockNumber", [], performance.now() + NODE_TIMEOUT_MS);
+    return typeof head === "string" && /^0x[0-9a-fA-F]{1,16}$/.test(head) ? BigInt(head).toString(10) : undefined;
+  } catch {
+    // No head noted: the proof then searches from the network's first block.
+    return undefined;
+  }
+}
+
+/** Notes `head`, once it is read, as the head `transaction` was signed at; written where a class keeps it by then. */
+function sinceHead(notes: Notes, transaction: string, head: Promise<string | undefined>): void {
+  void head.then(async (since) => {
+    const v = notes.n.get(transaction.toLowerCase());
+    if (since === undefined || v === undefined || v.since !== undefined) return;
+    v.since = since;
+    await keep(notes, transaction);
+  });
+}
+
+/** A transaction as the node answers it by `hash`: its account, nonce and call. Undefined where it answers another, or none. */
+async function shownBy(rpc: string, hash: string, deadline: number): Promise<{ from: string; nonce: string; call: string } | undefined> {
+  const t = await rpcCall(rpc, "eth_getTransactionByHash", [hash], deadline);
+  if (!isRecord(t) || typeof t["hash"] !== "string" || t["hash"].toLowerCase() !== hash.toLowerCase()) return undefined;
+  if (typeof t["from"] !== "string" || typeof t["nonce"] !== "string" || !/^0x[0-9a-fA-F]{1,16}$/.test(t["nonce"])) return undefined;
+  if (typeof t["to"] !== "string" || typeof t["input"] !== "string" || !/^0x([0-9a-fA-F]{2})*$/.test(t["input"]) || !/^0x[0-9a-fA-F]{40}$/.test(t["to"])) return undefined;
+  return { from: t["from"].toLowerCase(), nonce: BigInt(t["nonce"]).toString(10), call: callOf(t["to"], t["input"]) };
+}
+
+/**
+ * Notes the account, nonce and call of `transaction` from the node's answer by its hash. A node that shows nothing, or
+ * answers another hash, notes nothing, and decides nothing. Only for a transaction whose account and nonce are not
+ * known from its signing: a key that does not sign without sending. Never awaited by a class's settle.
+ */
+async function noteSent(rpc: string, notes: Notes, transaction: string): Promise<void> {
+  const key = transaction.toLowerCase();
+  if (notes.n.get(key)?.from !== undefined) return;
+  try {
+    const t = await shownBy(rpc, key, performance.now() + NODE_TIMEOUT_MS);
+    const v = notes.n.get(key);
+    if (t === undefined || v === undefined || v.from !== undefined) return;
+    Object.assign(v, t);
+    await keep(notes, key);
+  } catch {
+    // Nothing noted: the pending settlement then stays as x402's class keeps it.
+  }
+}
+
+/** The call a class writes, as the transaction's `to` and `data`: what viem's `writeContract` sends. */
+function writeOf(args: { address: Hex; abi: Abi; functionName: string; args?: readonly unknown[]; dataSuffix?: Hex }): { to: Hex; data: Hex } {
+  return {
+    to: args.address,
+    data: concat([encodeFunctionData({ abi: args.abi, functionName: args.functionName, args: (args.args ?? []) as never }), ...(args.dataSuffix === undefined ? [] : [args.dataSuffix])]),
+  };
+}
+
+/**
+ * Sends a call a stock class writes. Where the key signs without sending (`EvmSender`), the call is signed first, so
+ * that its account, nonce and call are known from the signed bytes whatever the node later shows of it, then those
+ * bytes are sent. Where the key does not, or does not sign this call (its own preparation failed, or it signed another
+ * call), the call goes to the key's own `writeContract`, whose answer or error is then the class's as without the
+ * settler, and the node is asked for the transaction by its hash beside the class's wait for it (`counted`). The
+ * node's head is read beside the signing, and nothing waits for it.
+ */
+async function written(inner: FacilitatorEvmSigner & Partial<EvmSender>, write: (args: unknown) => Promise<Hex>, args: unknown, rpc: string, notes: Notes): Promise<Hex> {
+  const head = headOf(rpc);
+  const { signTransaction, sendRawTransaction } = inner;
+  if (signTransaction !== undefined && sendRawTransaction !== undefined) {
+    let signed: { raw: Hex; transaction: Hex; from: string; nonce: string; call: string } | undefined;
+    try {
+      const a = args as Parameters<typeof writeOf>[0] & { gas?: bigint };
+      const { to, data } = writeOf(a);
+      const raw = await signTransaction.call(inner, { to, data, ...(a.gas === undefined ? {} : { gas: a.gas }) });
+      const t = parseTransaction(raw);
+      if ((t.to ?? "").toLowerCase() === to.toLowerCase() && (t.data ?? "0x").toLowerCase() === data.toLowerCase() && t.nonce !== undefined) {
+        const { from, nonce } = await senderOf(raw);
+        signed = { raw, transaction: keccak256(raw), from, nonce: String(nonce), call: callOf(to, data) };
+      }
+    } catch {
+      // Not signed: the key's own `writeContract` answers the class.
+    }
+    if (signed !== undefined) {
+      Object.assign(noted(notes, signed.transaction), { from: signed.from, nonce: signed.nonce, call: signed.call });
+      sinceHead(notes, signed.transaction, head);
+      await sendRawTransaction.call(inner, { serializedTransaction: signed.raw });
+      return signed.transaction;
+    }
+  }
+  const transaction = await write(args);
+  if (typeof transaction === "string" && HASH.test(transaction)) {
+    noted(notes, transaction);
+    sinceHead(notes, transaction, head);
+  }
+  return transaction;
+}
+
+/**
+ * Whether the node shows the receipt of `transaction` itself, mined, with the status `receipt` states: then a receipt
+ * that names no transaction, as x402's own receipt type (`{ status, logs? }`) names none, is that transaction's own,
+ * since the chain that holds it holds no other transaction of the key at its nonce. A read that fails, or a node that
+ * does not show it (one behind the block that holds it), is false, and the settle is then answered pending.
+ */
+async function ownShown(rpc: string, transaction: Hex, receipt: unknown, deadline: number): Promise<boolean> {
+  try {
+    const r = await rpcCall(rpc, "eth_getTransactionReceipt", [transaction], deadline);
+    if (!isRecord(r) || typeof r["transactionHash"] !== "string" || r["transactionHash"].toLowerCase() !== transaction.toLowerCase()) return false;
+    if (typeof r["blockHash"] !== "string" || !HASH.test(r["blockHash"])) return false;
+    const status = (receipt as { status?: unknown } | null)?.status;
+    return (r["status"] === "0x1" && status === "success") || (r["status"] === "0x0" && status === "reverted");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Whether `other`, the transaction whose receipt ended the wait for `transaction`, carries this payment's own
+ * execution: the node shows it by its hash as a transaction of the same account at the same nonce making the same call
+ * (the same contract, the same call data), which is the transaction waited for at another fee. Its receipt is then this
+ * payment's. Any other transaction at the nonce is another's, and so is one the node does not show, or whose call is
+ * not known: for a transaction whose account and nonce were never learnt, they are noted from it, as viem matched it
+ * to them.
+ */
+async function carries(rpc: string, notes: Notes, transaction: Hex, other: string, deadline: number): Promise<boolean> {
+  try {
+    const t = await shownBy(rpc, other, deadline);
+    if (t === undefined) return false;
+    const v = noted(notes, transaction);
+    if (v.from === undefined) {
+      v.from = t.from;
+      v.nonce = t.nonce;
+      void keep(notes, transaction);
+      return false;
+    }
+    return v.call !== undefined && t.from === v.from && t.nonce === v.nonce && t.call === v.call;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * The gas key as the classes take it, each transaction it sends (`writeContract`, `sendTransaction`) given to the
- * network's fee meter once sent and again once a class's wait for its receipt ends; every other member unchanged.
+ * network's fee meter once sent and again once a class's wait for its receipt ends. A wait for a receipt ends only with
+ * a receipt that carries the execution of the transaction waited for: its own (`ownReceipt`), or, for the key of the
+ * stock classes (`notes`), that of the same call signed again at its nonce at another fee (`carries`), which the
+ * class's answer then names (`landed`), or one that names no transaction where the node shows the transaction's own
+ * receipt (`ownShown`). viem's `waitForTransactionReceipt` answers the receipt of another transaction of the key at the
+ * same nonce where it finds one, and x402's classes answer success on any receipt whose status is success: a receipt
+ * that does not carry this payment ends the wait with an error, which the classes answer pending. Where `notes` is
+ * given, the key of the classes whose pending settlements `proven` reads (the one key every scheme of the network is
+ * given, `batch-settlement` included, whose notes no store writes), each call a class writes is signed before it is
+ * sent where the key can (`written`), so that what `proven` needs of it is known without the node; a wait makes none of
+ * the module's node calls before it, and none after it but for a receipt that does not name the transaction waited for
+ * (one lookup, `HELD_MS` at most); and a wait that ends with the transaction's own receipt forgets what is known of
+ * it, and deletes what `proven` kept for it. Every other member unchanged.
  */
-function counted(signer: FacilitatorEvmSigner, meter: FeeMeter, rpc: string): FacilitatorEvmSigner {
+function counted(signer: FacilitatorEvmSigner & Partial<EvmSender>, meter: FeeMeter, rpc: string, notes?: Notes): FacilitatorEvmSigner {
   const count = (transaction: Hex): void => meter.sent(transaction, () => feeShown(rpc, transaction, performance.now() + NODE_TIMEOUT_MS));
   return new Proxy(signer, {
     get(inner, member) {
@@ -598,7 +850,7 @@ function counted(signer: FacilitatorEvmSigner, meter: FeeMeter, rpc: string): Fa
       if (typeof value !== "function") return value;
       if (member === "writeContract" || member === "sendTransaction") {
         return async (args: unknown) => {
-          const transaction = (await value.call(inner, args)) as Hex;
+          const transaction = member === "writeContract" && notes !== undefined ? await written(inner, (a) => value.call(inner, a) as Promise<Hex>, args, rpc, notes) : ((await value.call(inner, args)) as Hex);
           count(transaction);
           return transaction;
         };
@@ -606,7 +858,30 @@ function counted(signer: FacilitatorEvmSigner, meter: FeeMeter, rpc: string): Fa
       if (member === "waitForTransactionReceipt") {
         return async (args: { hash: Hex }) => {
           try {
-            return await value.call(inner, args);
+            // Its account and nonce, where they are not known from its signing, asked of the node beside the wait.
+            if (notes !== undefined && noted(notes, args.hash).from === undefined) void noteSent(rpc, notes, args.hash);
+            let receipt: unknown;
+            try {
+              receipt = await value.call(inner, args);
+            } catch (e) {
+              // And again where they are still not known: beside the class's answer.
+              if (notes !== undefined) void noteSent(rpc, notes, args.hash);
+              throw e;
+            }
+            if (notes === undefined) return ownReceipt(args.hash, receipt);
+            const named = (receipt as { transactionHash?: unknown } | null)?.transactionHash;
+            if (typeof named !== "string") {
+              if (!(await ownShown(rpc, args.hash, receipt, performance.now() + HELD_MS))) {
+                throw new Error(`the receipt answered for ${args.hash} names no transaction, and the node does not show that transaction's own: its fate is not shown`);
+              }
+            } else if (named.toLowerCase() !== args.hash.toLowerCase()) {
+              if (!HASH.test(named) || !(await carries(rpc, notes, args.hash, named, performance.now() + HELD_MS))) return ownReceipt(args.hash, receipt);
+              capped(notes.landed, args.hash.toLowerCase(), named.toLowerCase() as Hex);
+              count(named.toLowerCase() as Hex);
+            }
+            // No longer needed once a receipt that carries it is shown: what is known of it, and what `proven` kept.
+            await forgetSent(notes, args.hash);
+            return receipt;
           } finally {
             count(args.hash);
           }
@@ -615,6 +890,120 @@ function counted(signer: FacilitatorEvmSigner, meter: FeeMeter, rpc: string): Fa
       return value.bind(inner);
     },
   });
+}
+
+/**
+ * What one finalized block, read by its hash, shows at the nonce of `transaction`, a transaction `exact` or `upto`
+ * keeps as a pending settlement, of which `v` is known: undefined while it shows no other transaction of the account
+ * there (`nonceProof` is not `taken-by-another`; its search starts at the head noted as the transaction was signed, so
+ * that a node that keeps only recent state can answer it), or where that other transaction's call, or the receipt of
+ * one that makes the same call, cannot be read; else that transaction, and whether it executed the same call (the
+ * node's answer by the hash the proof names, of the same account and nonce, and its receipt on the finalized chain,
+ * `finalizedReceipt`). A finalized block's facts stand for ever, so what it showed is kept in memory and read no more. The answer
+ * is waited for `waitMs` at most: a proof that takes longer goes on, bounded by its own deadline, and a later call has
+ * its answer. A lookup that finds nothing, or a failed read, is undefined: it decides nothing.
+ */
+async function takenBy(rpc: string, notes: Notes, transaction: string, v: Note, waitMs: number): Promise<Taken | undefined> {
+  const key = transaction.toLowerCase();
+  const known = notes.taken.get(key);
+  if (known !== undefined) return known;
+  if (v.from === undefined || v.nonce === undefined) return undefined;
+  const { from, nonce, call, since } = v;
+  const prove = async (): Promise<Taken | undefined> => {
+    const deadline = performance.now() + NODE_TIMEOUT_MS;
+    const proof = await nonceProof(rpc, from as Hex, BigInt(nonce), [key], { deadline, ...(since === undefined ? {} : { from: BigInt(since) }) });
+    if (proof.answer !== "taken-by-another") return undefined;
+    let executed = false;
+    if (call !== undefined) {
+      const t = await shownBy(rpc, proof.transaction, deadline).catch(() => undefined);
+      if (t === undefined || t.from !== from || t.nonce !== nonce) return undefined;
+      if (t.call === call) {
+        // The same call: whether it executed is its receipt's to state, on the finalized chain.
+        const r = await finalizedReceipt(rpc, proof.transaction, deadline);
+        if (r === undefined) return undefined;
+        executed = r.status === 1;
+      }
+    }
+    return capped(notes.taken, key, { transaction: proof.transaction, executed });
+  };
+  let running = notes.proving.get(key);
+  if (running === undefined) {
+    running = prove()
+      .catch(() => undefined)
+      .finally(() => notes.proving.delete(key));
+    notes.proving.set(key, running);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((r) => {
+    timer = setTimeout(() => r(undefined), waitMs);
+  });
+  try {
+    return await Promise.race([running, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * What is known of `transaction` where a class keeps it as a pending settlement: from memory, else from the module's
+ * state (after a restart), which is then held in memory again. Undefined where nothing is kept of it, or what is kept
+ * names no account and nonce.
+ */
+async function keptOf(notes: Notes, transaction: string): Promise<Note | undefined> {
+  const key = transaction.toLowerCase();
+  const v = notes.n.get(key);
+  if (v?.kept === true) return v.from === undefined || v.nonce === undefined ? undefined : v;
+  const kept = await notes.state.get(sentAt(key));
+  if (!isRecord(kept) || typeof kept["from"] !== "string" || typeof kept["nonce"] !== "string" || !/^[0-9]+$/.test(kept["nonce"])) return undefined;
+  return capped(notes.n, key, {
+    from: kept["from"].toLowerCase(),
+    nonce: kept["nonce"],
+    ...(typeof kept["call"] === "string" && HASH.test(kept["call"]) ? { call: kept["call"].toLowerCase() } : {}),
+    ...(typeof kept["since"] === "string" && /^[0-9]+$/.test(kept["since"]) ? { since: kept["since"] } : {}),
+    kept: true,
+  });
+}
+
+/**
+ * x402's pending-settlement store, as `exact` and `upto` keep in it the transaction they sent and wait for again on a
+ * repeat instead of sending. Where the class keeps a transaction, what is known of it (`counted`) is written to the
+ * module's state. A transaction it holds is given back to the class unless one finalized block, read by its hash, shows
+ * a different transaction of the same account at its nonce that did not execute its call (`takenBy`): another call, or
+ * the same call reverted. Then it can never land, and nothing executed its payment at its nonce: the entry is deleted,
+ * and the class checks the payment again and may send the same signed authorization, which the token or Permit2
+ * executes once. A transaction at its nonce that executed the same call executed this payment: nothing is let go, and
+ * the record's read answers the payment once it shows it. A lookup that finds nothing, a failed read or an account and
+ * nonce never learnt changes nothing. `batch-settlement` is not given it: the core never gives a repeat of a channel's
+ * deposit back to the class (its row is keyed by a digest, neither `resendable` nor `landsOnce`), so it would never be
+ * read.
+ */
+function proven(store: PendingSettlementStore, rpc: string, notes: Notes): PendingSettlementStore {
+  return {
+    async get(key) {
+      const transaction = await store.get(key);
+      if (transaction === undefined) return transaction;
+      try {
+        const v = await keptOf(notes, transaction);
+        if (v === undefined) return transaction;
+        const taken = await takenBy(rpc, notes, transaction, v, HELD_MS);
+        if (taken === undefined || taken.executed) return transaction;
+        await store.delete(key);
+        await forgetSent(notes, transaction, true);
+        return undefined;
+      } catch {
+        return transaction;
+      }
+    },
+    async set(key, transaction) {
+      const v = notes.n.get(transaction.toLowerCase());
+      if (v !== undefined && v.kept !== true) {
+        v.kept = true;
+        await keep(notes, transaction);
+      }
+      await store.set(key, transaction);
+    },
+    delete: (key) => store.delete(key),
+  };
 }
 
 /**
@@ -701,7 +1090,17 @@ function checked(
   state: ModuleState,
   rpc: string,
   reader: () => EvmReader,
+  landed?: Map<string, Hex>,
 ): SchemeNetworkFacilitator {
+  // The class's answer, naming the transaction whose receipt ended its wait where that was the same call signed again
+  // at its nonce (`counted`): the transaction that executed the payment, in place of the one the class sent.
+  const naming = (s: SettleResponse): SettleResponse => {
+    const key = typeof s.transaction === "string" ? s.transaction.toLowerCase() : "";
+    const by = landed?.get(key);
+    if (by === undefined) return s;
+    landed!.delete(key);
+    return { ...s, transaction: by };
+  };
   return {
     scheme: inner.scheme,
     caipFamily: inner.caipFamily,
@@ -732,7 +1131,7 @@ function checked(
       const a = await admit(scheme, { payload, requirements }, pairings as never);
       if ("refused" in a) return { success: false, errorReason: a.refused, transaction: "", network: requirements.network };
       const message = escrowMessage(a) ? await messageKey(requirements.network, { payload, requirements }, a) : undefined;
-      if (message === undefined) return inner.settle(payload, requirements, context);
+      if (message === undefined) return naming(await inner.settle(payload, requirements, context));
       // A capture that voids the payment's remainder, whose own capture an earlier settle of the claim sent and the escrow
       // took (its answer lost): the void is still to send, as x402's class sends it once its capture settled. Only the
       // void is sent, and the answer names the capture.
@@ -826,17 +1225,21 @@ export function evmModules(
   const network = c.network as Network;
   // The blocks a proof showed on the finalized chain, kept so that a later proof walks on from them.
   registerAnchors(c.rpc, anchorsIn(state, `finalized-anchors:${c.network}`));
-  const signer = counted(c.signer, meter, c.rpc);
+  // What is known of each transaction the stock classes send, and of what took the place of one they keep.
+  const notes: Notes | undefined = pending === undefined ? undefined : { n: new Map(), state, landed: new Map(), taken: new Map(), proving: new Map() };
+  const signer = counted(c.signer, meter, c.rpc, notes);
+  const stored = pending === undefined || notes === undefined ? undefined : proven(pending, c.rpc, notes);
   return (c.schemes ?? SCHEMES).map((scheme): EvmModule => {
     const key = scheme === "auth-capture" ? counted(named(c.signer, c.rpc, state), meter, c.rpc) : signer;
     const pairings = PAIRINGS[scheme];
     const facilitator = checked(
       scheme,
-      classOf(scheme, c, key, pending),
+      classOf(scheme, c, key, scheme === "exact" || scheme === "upto" ? stored : pending),
       pairings,
       state,
       c.rpc,
       () => evmReader(c.network as Eip155, c.rpc, performance.now() + NODE_TIMEOUT_MS),
+      scheme === "auth-capture" ? undefined : notes?.landed,
     );
     const record: RecordNeeds = {
       // x402's classes answer a success on viem's first receipt, at the head.
@@ -857,6 +1260,11 @@ export function evmModules(
         }
         if (!escrowMessage(a)) {
           const read = await readOf(reader, a, at);
+          // Final: no settle of the row gives the payment to the class again, so what was kept of the transaction the
+          // row names is no longer needed. A failure to delete it leaves it, and changes no answer.
+          if ((scheme === "exact" || scheme === "upto") && notes !== undefined && at.transaction !== undefined && read.outcome === "final") {
+            await forgetSent(notes, at.transaction, true);
+          }
           // The escrow's hold (its authorize or charge): an authorization the chain shows unused, while a transaction of
           // the gas key is unmined, which may be the hold's own send. Read as `escrowRead` reads a later message: pending
           // (`below-mark`), so that no repeat signs the hold again beside it, at any nonce.
