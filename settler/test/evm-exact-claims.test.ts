@@ -90,6 +90,26 @@ async function copyUnderTheNonce(): Promise<PaymentPayload> {
   return copy;
 }
 
+/**
+ * A copy under the claim's nonce whose own validity ends first: the payer signs, with lcp's build, the same H and value
+ * under an option of a shorter timeout (30 s, against the claim's 60 s).
+ */
+async function copyLapsingFirst(): Promise<PaymentPayload> {
+  const accepted = { ...PAYMENT.accepted, maxTimeoutSeconds: 30 };
+  const required = { x402Version: 2 as const, resource: PAYMENT.resource!, accepts: [accepted] };
+  const unsigned = await exactEip3009.build({ required, accepted, from: FIXED.payer, now: FIXED.now } as never, FIXED.H);
+  if ("refused" in unsigned) throw new Error(String(unsigned.code));
+  const copy = unsigned.complete(await privateKeyToAccount(FIXED.payerKey).signTypedData(unsigned.typedData as never)) as LcpPayload as unknown as PaymentPayload;
+  const a = (copy.payload as { authorization: Record<string, string> }).authorization;
+  const claim = (PAYMENT.payload as { authorization: Record<string, string> }).authorization;
+  expect([a["nonce"], a["value"]]).toEqual([FIXED.H, claim["value"]]);
+  expect(Number(a["validBefore"])).toBeLessThan(Number(claim["validBefore"]));
+  return copy;
+}
+
+/** The chain's head moved on to `seconds` past the vector's `now`, as the node's blocks are. */
+const headAt = (seconds: number) => ((chain as { now: number }).now = FIXED.now + seconds);
+
 const success = (transaction: string) => ({ success: true, transaction, network: NETWORK, payer: FIXED.payer });
 const held = (transaction: string) => ({ success: false, errorReason: "invalid_transaction_state", transaction, network: NETWORK });
 
@@ -191,6 +211,54 @@ describe("x402/exact/eip155/eip3009: a copy re-signed under a claim's nonce", ()
     const landed = await landedByAnother(copy);
     expect(await settler.settle(copy)).toEqual(held(landed));
     expect(await settler.claims()).toEqual([{ final: false, outcome: null, submitted: true, sent: [own] }]);
+    expect(chain.sent.filter((t) => t.from === key.toLowerCase())).toHaveLength(1);
+  });
+});
+
+describe("x402/exact/eip155/eip3009: a copy whose own validity passed, under a claim whose transaction is unmined", () => {
+  it("answers the copy invalid_transaction_state and leaves the row the claim's: the claim's own transaction then lands, and the claim's body is its success", async () => {
+    const { settler, key } = await exactOn();
+    // The node takes the settler's transaction and shows no receipt for it within the class's wait.
+    chain.withhold = true;
+    const answer = await settler.settle(PAYMENT);
+    const own = chain.sent[0]!.hash;
+    expect(answer).toEqual({ success: false, errorReason: "settlement_pending", transaction: own, network: NETWORK });
+    // The copy's validity ends at the head, the claim's does not: lcp's read of the copy shows its value unused.
+    const copy = await copyLapsingFirst();
+    const lapse = Number((copy.payload as { authorization: Record<string, string> }).authorization["validBefore"]) - FIXED.now;
+    headAt(lapse + 10);
+    expect(await settler.settle(copy)).toEqual(held(own));
+    expect(await settler.claims()).toEqual([{ final: false, outcome: null, submitted: true, sent: [own] }]);
+    // The settler's own transaction is mined.
+    chain.withhold = false;
+    expect(await settler.settle(PAYMENT)).toEqual(success(own));
+    expect(await settler.claims()).toEqual([{ final: true, outcome: "settled", submitted: true, sent: [own] }]);
+    expect(chain.sent.filter((t) => t.from === key.toLowerCase())).toHaveLength(1);
+  });
+
+  it("answers the copy invalid_transaction_state where it watched the claim's hold end, and leaves the row the claim's", async () => {
+    const { settler, key } = await exactOn();
+    chain.withhold = true;
+    // The claim's send takes 500 ms; the copy, presented meanwhile, finds the row held and watches it.
+    let slow = true;
+    chain.hook = async (method) => {
+      if (method === "eth_sendRawTransaction" && slow) {
+        slow = false;
+        await sleep(500);
+      }
+    };
+    const first = settler.settle(PAYMENT);
+    await sleep(200);
+    const copy = await copyLapsingFirst();
+    const watching = settler.settle(copy);
+    const lapse = Number((copy.payload as { authorization: Record<string, string> }).authorization["validBefore"]) - FIXED.now;
+    headAt(lapse + 10);
+    const own = (await first).transaction;
+    expect(chain.sent.map((t) => t.hash)).toEqual([own]);
+    expect(await watching).toEqual(held(own));
+    expect(await settler.claims()).toEqual([{ final: false, outcome: null, submitted: true, sent: [own] }]);
+    chain.withhold = false;
+    expect(await settler.settle(PAYMENT)).toEqual(success(own));
     expect(chain.sent.filter((t) => t.from === key.toLowerCase())).toHaveLength(1);
   });
 });

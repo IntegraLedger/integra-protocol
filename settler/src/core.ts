@@ -426,7 +426,8 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
      * route where no settle gave the claim to the class (no claim, or a claim refused before the class's settle) is
      * `invalid_transaction_state` naming it. A failed instrument is `invalid_transaction_state` naming the transaction
      * the read found, or the last one the settler sent, or the class's own failure where it named the transaction it
-     * sent.
+     * sent; where the call presents another body than the claim's, the read is of that body, so the answer is
+     * `invalid_transaction_state` and the row stays the claim's.
      */
     async function byFinalRead(
       a: Attempt,
@@ -468,6 +469,13 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
         return refused;
       }
       const last = sent.at(-1);
+      if (!claimBody) {
+        // What the read shows of another body than the one that claimed the row (its own validity passed, or the value
+        // consumed by an act the read names): never the claim's answer. The row stays the claim's, whose own body's next
+        // read decides it.
+        await release(a, {});
+        return failed("invalid_transaction_state", answer.transaction ?? last ?? "", a.network);
+      }
       if (last !== undefined) void countFee(a, last);
       const own = classAnswer !== undefined && classAnswer.transaction !== "" ? classAnswer : undefined;
       const named = answer.transaction ?? own?.transaction ?? last;

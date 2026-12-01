@@ -48,6 +48,10 @@ configuration, the answers or the storage.
 
 ### Fixed
 
+- `/settle` of another body under a claim the record holds (a copy the payer signed again under the same nonce) is
+  answered `invalid_transaction_state`, and the row stays the claim's, where lcp's read shows that body failed, as
+  where it shows it settled. A copy whose own validity passed leaves the row a claim while the claim's own transaction
+  can still land, and the claim's body is answered by its own read: a success once that transaction lands.
 - `/settle` answers success for a payment the settler gave to the class's settle once lcp's read shows that payment
   settled, whatever the class answered: an answer to the send that was lost, a class that answers `transaction: ""` on
   a failure after its broadcast (`@x402/tvm`, `@x402/aptos` and `@x402/near` 2.31.0), a class's settle that
