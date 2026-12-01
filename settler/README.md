@@ -426,7 +426,7 @@ Each member, one entry per network unless it says otherwise:
   that hash whatever the failure, a lost answer, a send that never reached the node or the node's JSON-RPC error alike,
   since none shows that the node took nothing. A repeat that takes the claim sends the same bytes again where the
   transaction count of the key that signed them, at the finalized block, has not passed their nonce, its pending count
-  is not above that nonce (the node holds no transaction of the key there),,
+  is not above that nonce (the node holds no transaction of the key there), and no other sale's redemption under the same root delegator is in flight (the repeat then holds that mark, naming them),
   so a send that never reached the node, or a stop before it, is made by the repeat; a nonce is taken once, so the
   bytes land at most once. Where the node shows one of them by its hash unmined and underpriced, and shows none signed
   after it at their nonce, its fee cap below the base fee of the node's latest block, or its tip (for one priced by
@@ -476,7 +476,60 @@ Each member, one entry per network unless it says otherwise:
   meet another redemption carrying H. The seller can settle such a sale outside the settler by reading the chain for
   a redemption that carries H, the reverted one the answer names or any other: the reference DelegationManager's
   `RedeemedDelegation` logs with the payer as root delegator, a transaction that did not revert, whose delegation
-  carries H as its salt (the profile, rule 10).
+  carries H as its salt (the profile, rule 10). One transaction is one sale's payment, before its receipt and after
+  it: the module keeps, by the hash of each redemption it signs, the sale it was signed for, and where a signing gives
+  a sale the bytes of another sale's redemption (the level that signs no H gives two sales of one price the same call;
+  a signer answered by a node behind signs it at a nonce already taken, which is then the same transaction) nothing is
+  sent or named for that sale, and it is answered `unexpected_settle_error`; its repeat signs again, and is redeemed by
+  its own transaction once the signer is answered the key's next nonce. That record goes only once the key's
+  transaction count at the block the node names `finalized`, read by that block's hash, is above the redemption's
+  nonce; the module keeps that count as the key's floor, which never falls, and sends nothing signed below it. So the
+  records kept are one for each redemption signed at a nonce the finalized chain had not passed when the module last
+  sent a redemption, and one list of them for each key. Where several redemptions were signed at one nonce and the
+  node shows one of them mined, a repeat names that one in the row, so that the read is of the one that landed. A
+  redemption whose buyer never asks again does not hold back the other sales: where it never reached the node and the
+  next sale of the same price signs the same bytes, that sale's settle sends those bytes for the sale that owns them,
+  as that sale's own repeat would (their nonce still the key's next, the finalized chain not past it, the node holding
+  nothing there, under the mark, which passes to their sale), and is itself answered `unexpected_settle_error`, its
+  repeat redeemed by its own transaction; and where the node holds it unmined and underpriced, at the lowest unmined
+  nonce of the gas key or under the mark a later sale of the same root delegator waits on, that sale's settle or
+  repeat replaces it by the rule above, for the sale that owns it. Such a replacement is not in the other sale's row
+  when it is sent: it is kept, with the sale it is for, among those signed at its nonce, and that sale's next repeat
+  names it in its row before it judges any of them, and counts it against the fee budget then. Only a redemption the
+  key that signed it still signs for is replaced. One redemption
+  per sale: each sale through a delegation is its own row, keyed by the delegation and the H the payment echoes, and
+  the same sale presented again, in sequence or at once, is answered from its row. x402's ERC-7710 is one-time or
+  multi-use, its caveats the limit, so a second sale through a multi-use delegation is redeemed where its simulation
+  shows the transfer. On the level that signs no H the H is not signed, so whoever presents the payload chooses it:
+  what can be redeemed through one delegation, beyond what the delegator holds, is bounded by the caveats the
+  delegator signed, and by nothing else. One
+  redemption per root delegator (the payload's `delegator`, whose funds the transfer moves) is in flight at a time on
+  a network, whatever delegation it comes through: a second sale's settle waits, up to half the settle wait, until
+  the first's is mined or can never land, and only then simulates its own, so that two leaves under one root
+  delegation, or two delegations of one delegator, are simulated one after the other and a delegation with one use
+  left is sent once; where the wait ends first, nothing is sent and the answer is `unexpected_settle_error`. The
+  first's mark ends only on what the node shows, never on its age once it names a redemption: the redemption, or
+  another signed at its nonce (one it replaced, or its replacement), mined (a receipt, or the node's answer for its
+  hash naming a block), or, where the gas key signed it, the key's count at the node's latest block past that nonce;
+  one finalized block showing that it or another transaction took its nonce, or the signing key's count at the
+  finalized block, read by its hash, past its nonce; or, where the gas key signed it, the node's pending count showing
+  no transaction of the key at that nonce, which is still the key's next, and then the second sale's redemption is
+  signed at that same nonce, so that of the two one can land. Where the second sends nothing, the mark keeps naming
+  that nonce for the next sale, which is signed at it only where the node's pending count, read just before signing,
+  shows no transaction of the key held there, whichever scheme sent it. That mark ends once the nonce is taken: the
+  gas key's count at the node's latest block past it, or, for a key the settler no longer signs with, that key's count
+  at the finalized block past it; meanwhile a repeat of the sale whose redemption it names may still send, or replace,
+  those kept bytes at that nonce. So the module never signs at a nonce at which the node holds a transaction of the
+  gas key, other than its own replacement of the sale's own held redemption, and a pending count it could not read
+  signs nothing. A lookup by hash that finds nothing ends nothing: while the node's pending count shows a transaction
+  at that nonce, the second sale is sent nothing, however long the first waits unmined. A redemption signed by a key
+  the settler no longer signs with ends its mark only on a receipt, the node's answer naming its block, or a finalized
+  fact about that key's nonce. A mark whose settle named no redemption,
+  which therefore sent none, lapses after the settle wait; that settle then sends nothing, since it names its
+  redemption by swapping the mark it holds. A transaction is one
+  sale's: two sales of one price on the level that signs no H are one call, and signed at one nonce the same bytes,
+  so such a redemption is not sent for the second sale, answered `unexpected_settle_error`; its repeat, which is
+  submitted again since nothing of it was sent, redeems it by its own transaction once the key's nonce has moved on.
 - **`hedera`**: `network`; `signer`, the seller's fee-payer account and its key (`FacilitatorHederaSigner`): the class
   takes only a payment whose transaction id names an account it manages as `extra.feePayer`; `mirror`, the seller's
   Mirror Node REST base URL, which lcp's read and the fee count use; `archival`, optional, true where it holds every
@@ -922,7 +975,7 @@ x402 codec reads, and 1,024 bytes for the envelope.
 | `fee_budget_spent` | yes | yes | The network's fee budget is spent, and the module's key would pay the fee. |
 | `settlement_pending` | no | yes | Submitted, or possibly submitted, and not yet final or not yet stored when the wait ended; `transaction` names it. |
 | `unexpected_verify_error` | yes | no | A node or the store could not be read. |
-| `unexpected_settle_error` | no | yes | A node or the store could not be read before submission, the settle's wait ended before it, or the submission failed with nothing sent. `erc7710`, with nothing sent: where its signer could not sign the redemption; where its own state could not be written before the send; where its send failed and the node then shows the bytes can never land; on the repeat that retires a named redemption as unable to land. A repeat settles it. |
+| `unexpected_settle_error` | no | yes | A node or the store could not be read before submission, the settle's wait ended before it, or the submission failed with nothing sent. `erc7710`, with nothing sent: where its signer could not sign the redemption; where its own state could not be written before the send; where its send failed and the node then shows the bytes can never land; on the repeat that retires a named redemption as unable to land; where the wait for another sale's redemption in flight under the same root delegator ends; and for a sale whose redemption is the same bytes as another sale's, or was signed at a nonce the finalized chain has passed. A repeat settles it. |
 
 `unsupported_permission`, `invalid_transaction` and `fee_budget_spent` are the settler's own; the others are x402's. A
 published class's own reasons, such as `invalid_exact_evm_payload_signature`, pass unchanged.
@@ -988,7 +1041,9 @@ CREATE TABLE IF NOT EXISTS module_state (
 - `fee` is the fee count: one row per transaction a keyed module submitted on a network with a budget.
 - `module_state` is the modules' durable state, under each module's name: a class's pending settlements, Cardano's
   broadcast guard, Solana's channels, the `erc7710` module's signed redemptions (each removed where the module's own
-  settle sees its receipt, and kept otherwise, a settle that sends nothing included).
+  settle sees its receipt, and kept otherwise, a settle that sends nothing included), the sale each was signed for
+  (removed once the finalized chain has passed its nonce), for each key on a network the list of those and the nonce
+  below which it sends nothing, and, for each root delegator on a network, the redemption in flight.
 - A sweep every minute drops the final rows kept 24 hours past their keep, and the fees older than the longest budget
   period. The pool holds at most 10 connections; acquiring one, each query and each statement are bounded by 5 seconds.
 

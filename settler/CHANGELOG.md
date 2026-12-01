@@ -22,8 +22,20 @@ configuration, the answers or the storage.
   `signTransaction: async (r) => client.signTransaction(await client.prepareTransactionRequest(r))`,
   `sendRawTransaction: (r) => client.sendRawTransaction(r)`); the settler does not start without them
   (`erc7710 on <network>: the signer must give signTransaction and sendRawTransaction`).
-- `erc7710`: `module_state` holds the module's signed redemptions, each removed where the module's own settle sees
-  its receipt, and kept otherwise, a settle that sends nothing included.
+- `erc7710`: `module_state` holds the module's signed redemptions, each removed where the module's own settle sees its
+  receipt, and kept otherwise, a settle that sends nothing included; the sale each was signed for, removed once the
+  key's transaction count at a finalized block, read by its hash, is above its nonce; for each key on a network the
+  list of those and the nonce below which nothing is sent; and, for each root delegator on a network, the redemption
+  in flight. One transaction is one sale's payment after its receipt as before it: a sale whose signing gives another
+  sale's bytes, or bytes at a nonce the finalized chain has passed, is answered `unexpected_settle_error` with nothing
+  sent, and its repeat is redeemed by its own transaction.
+- `erc7710`: a redemption whose buyer never asks again does not hold back other sales. One that never reached the node
+  is sent again, the same bytes, by the settle of the next sale that signs those bytes; one the node holds unmined and
+  underpriced is replaced at its nonce, by the module's rule for a replacement, by the settle or repeat of a sale that
+  waits behind it. Either is done for the sale that owns the redemption, and its next repeat names a replacement in
+  its row before it judges any redemption at that nonce. Where several were signed at one nonce and the node shows
+  one mined, a repeat names that one in the row. A held redemption a key the settler no longer signs with signed is
+  not replaced.
 - A held claim is given to the class's settle again, or answered a success by what the chain shows of it, only for a
   payment of the body that claimed the row; another signature over it goes to the class's check. The record keeps the
   body's digest as the row's `body`. The body is what the module states makes two payments under one instrument one
@@ -57,6 +69,18 @@ configuration, the answers or the storage.
   `getMaxLastLedgerSequence` (the validated ledger plus the requirements' `maxTimeoutSeconds` divided by 5 and rounded
   up, plus 2), is refused; the second `invalid_exact_xrpl_payload_lastledgersequence_too_large`, as the class's
   `verifyLedgerExpiry` refuses a payment signed with one key (`@x402/xrpl` 2.31.0).
+- `erc7710`: a redemption is keyed by the delegation and the H the payment echoes: each sale is its own row, and the
+  same sale presented again, in sequence or at once, is answered from its row. x402's ERC-7710 delegation is one-time or
+  multi-use, its caveats the limit: on the level that signs no H (`x402/exact/eip155/erc7710`) the H is not signed, so
+  what can be redeemed through one delegation, beyond what the delegator holds, is bounded by the caveats the
+  delegator signed, and by nothing else. One redemption per root delegator (the payload's `delegator`) is in flight at
+  a time on a network, whatever delegation it comes through: a second sale's settle waits, up to half the settle wait,
+  until the first's redemption is mined or can never land, and only then simulates its own; where the wait ends first,
+  nothing is sent and the answer is `unexpected_settle_error`, which a repeat settles. The first's mark ends on what
+  the node shows, never on its age once it names a redemption, and a lookup by hash that finds nothing ends nothing;
+  where the gas key signed it and the node's pending count shows no transaction of the key at its nonce, which is
+  still the key's next, the second sale's redemption is signed at that same nonce. The module signs at a named nonce only where the node's
+  pending count, read then, shows no transaction of the gas key held there, whichever scheme sent it.
 - `erc7710`: the module signs each redemption before it sends it, keeps the signed bytes in its state, and the record
   holds their hash before they are sent: on the level that signs no H lcp's read finds a redemption only by the
   transaction the record holds, so a lost answer to the send, or a stop between the send and its answer, is still

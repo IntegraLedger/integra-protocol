@@ -185,18 +185,36 @@ function lapse(seconds: unknown): Keep {
 }
 
 /**
+ * The delegation an admitted ERC-7710 payment redeems, as signed, whatever its spelling: the manager and the delegator
+ * in lowercase, and the leaf delegation's EIP-712 hash where the context decodes as the reference manager's encoding,
+ * else the context's bytes in lowercase hex. A redemption's record key is its digest with the sale's H.
+ */
+export function delegationOf(p: X402Payment, a: Admitted): Record<string, string> {
+  const r = isObject(p.payload.payload) ? p.payload.payload : {};
+  const leaf = isObject(a.ref?.["presented"]) ? a.ref["presented"]["delegation"] : undefined;
+  return {
+    delegationManager: lower(r["delegationManager"]),
+    delegator: lower(r["delegator"]),
+    ...(typeof leaf === "string" ? { delegation: lower(leaf) } : { permissionContext: lower(r["permissionContext"]) }),
+  };
+}
+
+/**
  * The record's key and keep for an admitted payment. EIP-3009: the network, the token, the authorization's `from` and
  * its nonce, kept to `validBefore`; the auth-capture escrow's ERC-3009 collector signs its nonce in the token's one
  * nonce space, so it is keyed alike. Permit2: the network, the owner and the permit's nonce in Permit2's one bitmap per
  * owner, kept to the deadline. Neither is the nonce alone, and for an agreement the nonce signed is the agreement's own
  * value, so one payer's agreement and payment under one H are two rows. A batch settlement's call and an ERC-7710
  * redemption hold no single-use value: each is keyed by a digest, for the settler's life. A batch call's is the digest
- * of its signed payload. A redemption's is the digest of the delegation it redeems as signed, whatever its spelling:
- * the manager and the delegator in lowercase, and the leaf delegation's EIP-712 hash where the context decodes as the
- * reference manager's encoding (the hash commits to its caveats, its salt and, through its authority, the chain above
- * it; not to the signatures or the encoding's padding), else the context's bytes in lowercase hex. So one delegation is
- * one row, presented in any letter case or re-encoded. A batch settlement's later message is keyed by the digest of its
- * signed payload; its claim and settle are not recorded (`Instrumented.unrecorded`).
+ * of its signed payload. A redemption's is the digest of the delegation it redeems as signed, whatever its spelling,
+ * and of the sale: the manager and the delegator in lowercase, the leaf delegation's EIP-712 hash where the context
+ * decodes as the reference manager's encoding (the hash commits to its caveats, its salt and, through its authority,
+ * the chain above it; not to the signatures or the encoding's padding), else the context's bytes in lowercase hex, and
+ * the H the payment echoes. So one sale through one delegation is one row, presented in any letter case or re-encoded,
+ * and each other sale through a delegation that may be redeemed again (x402's ERC-7710 is one-time or multi-use, its
+ * caveats the limit) is its own row, which the redemption's simulation refuses once the caveats are spent. A batch
+ * settlement's later message is keyed by the digest of its signed payload; its claim and settle are not recorded
+ * (`Instrumented.unrecorded`).
  */
 export async function instrumentOf(network: Network, p: X402Payment, a: Admitted): Promise<Instrumented | Refused> {
   const nonce = CODEC[a.pairing].nonce;
@@ -215,15 +233,7 @@ export async function instrumentOf(network: Network, p: X402Payment, a: Admitted
     };
   };
   const digest = () => digestOf(p.payload.payload);
-  if (a.pairing === exactErc7710.id || a.pairing === exactErc7710Salt.id) {
-    const r = isObject(p.payload.payload) ? p.payload.payload : {};
-    const leaf = isObject(ref?.["presented"]) ? ref["presented"]["delegation"] : undefined;
-    return digestOf({
-      delegationManager: lower(r["delegationManager"]),
-      delegator: lower(r["delegator"]),
-      ...(typeof leaf === "string" ? { delegation: lower(leaf) } : { permissionContext: lower(r["permissionContext"]) }),
-    });
-  }
+  if (a.pairing === exactErc7710.id || a.pairing === exactErc7710Salt.id) return digestOf({ ...delegationOf(p, a), h: lower(a.ref?.["h"]) });
   if (ref === undefined) return digest();
   const presented = isObject(ref["presented"]) ? ref["presented"] : {};
   let instrument: Instrument;

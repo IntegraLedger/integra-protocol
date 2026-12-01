@@ -54,7 +54,7 @@ x402 codec reads, and 1,024 bytes for the envelope.
 | `fee_budget_spent` | yes | yes | The network's fee budget is spent, and the module's key would pay the fee. |
 | `settlement_pending` | no | yes | Submitted, or possibly submitted, and not yet final or not yet stored when the wait ended; `transaction` names it. |
 | `unexpected_verify_error` | yes | no | A node or the store could not be read. |
-| `unexpected_settle_error` | no | yes | A node or the store could not be read before submission, the settle's wait ended before it, or the submission failed with nothing sent. `erc7710`, with nothing sent: where its signer could not sign the redemption; where its own state could not be written before the send; where its send failed and the node then shows the bytes can never land; on the repeat that retires a named redemption as unable to land. A repeat settles it. |
+| `unexpected_settle_error` | no | yes | A node or the store could not be read before submission, the settle's wait ended before it, or the submission failed with nothing sent. `erc7710`, with nothing sent: where its signer could not sign the redemption; where its own state could not be written before the send; where its send failed and the node then shows the bytes can never land; on the repeat that retires a named redemption as unable to land; where the wait for another sale's redemption in flight under the same root delegator ends; and for a sale whose redemption is the same bytes as another sale's. A repeat settles it. |
 
 `unsupported_permission`, `invalid_transaction` and `fee_budget_spent` are the settler's own; the others are x402's. A
 published class's own reasons, such as `invalid_exact_evm_payload_signature`, pass unchanged.
@@ -243,8 +243,9 @@ CREATE TABLE IF NOT EXISTS module_state (
   later settle answers success where the claim's body is shown landed by another route.
 - `fee` is the fee count: one row per transaction a keyed module submitted on a network with a budget.
 - `module_state` is the modules' durable state, under each module's name: a class's pending settlements, Cardano's
-  broadcast guard, Solana's channels, the `erc7710` module's signed redemptions (each removed where the module's own
-  settle sees its receipt, and kept otherwise, a settle that sends nothing included).
+  broadcast guard, Solana's channels, the `erc7710` module's signed redemptions and the sale each was signed for (each
+  removed where the module's own settle sees its receipt, and kept otherwise, a settle that sends nothing included)
+  and, for each root delegator on a network, the redemption in flight.
 - A sweep every minute drops the final rows kept 24 hours past their keep, and the fees older than the longest budget
   period. The pool holds at most 10 connections; acquiring one, each query and each statement are bounded by 5 seconds.
 

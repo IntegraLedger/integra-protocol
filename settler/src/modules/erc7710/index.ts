@@ -7,23 +7,25 @@
  * option's amount of its asset to `payTo`. The redemption is signed first: the module keeps the signed bytes, and the
  * record holds their hash before they are sent, so a repeat can send exactly those bytes again, replace them at the same
  * nonce with a higher fee where the node holds them unmined below the base fee, or, where one finalized block shows that a
- * different transaction took their nonce (`nonceProof`), retire the hash. Its key is the seller's gas key, which must be the delegate the leaf delegation
+ * different transaction took their nonce (`nonceProof`), retire the hash. A redemption is one sale's for good: the sale
+ * it was signed for is kept by its hash after it is mined, until a finalized block shows its nonce taken, and nothing
+ * signed below that nonce is sent again. Its key is the seller's gas key, which must be the delegate the leaf delegation
  * names (or the reference implementation's wildcard delegate); it sends the transaction and pays its gas.
  * It registers nothing of its own: it is offered to the `exact` registration the `evm` module makes on each of its
  * networks, which hands it every payment whose option names `erc7710`, and the settler does not start where the `evm`
  * module does not register `exact` on such a network.
  */
 import { decodePermissionContext, type Eip155, type Hex } from "@integraledger/lcp/evm";
-import { isRefusal } from "@integraledger/lcp";
+import { digestJson, isRefusal } from "@integraledger/lcp";
 import { exactErc7710 } from "@integraledger/lcp/x402";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator, SettleResponse, VerifyResponse } from "@x402/core/types";
 import type { FacilitatorEvmSigner } from "@x402/evm";
 import { encodeFunctionData, encodePacked, getAddress, isAddress, isHex, keccak256, parseTransaction, recoverTransactionAddress, type Log } from "viem";
 import { outcomeOf, type Core, type Handoff, type ModuleStarter, type RecordNeeds } from "../../module.js";
-import { admit, ERC7710_PAIRINGS, instrumentOf, readOf } from "../evm/forms.js";
+import { admit, delegationOf, ERC7710_PAIRINGS, instrumentOf, readOf } from "../evm/forms.js";
 import { chargedFrom, evmReader, rpcCall } from "../evm/node.js";
-import { anchorsIn, finalizedReceipt, nonceProof, registerAnchors } from "../evm/nonce-proof.js";
-import { NODE_TIMEOUT_MS } from "../../http.js";
+import { anchorsIn, finalizedReceipt, nonceProof, passedAtFinalized, registerAnchors } from "../evm/nonce-proof.js";
+import { NODE_TIMEOUT_MS, sleep } from "../../http.js";
 import { unexpectedSettle } from "../../unexpected.js";
 import { ownReceipt, type EvmModule, type EvmSender } from "../evm/index.js";
 
@@ -135,20 +137,71 @@ function keptAt(transaction: string): string {
   return `signed:${transaction.toLowerCase()}`;
 }
 
+/**
+ * Where the module keeps the sale a signed redemption was named for, by its hash: one transaction, one sale. Kept
+ * after the redemption is mined, until the floor of the key that signed it is above its nonce (`Owned`).
+ */
+function ownerAt(transaction: string): string {
+  return `sale:${transaction.toLowerCase()}`;
+}
+
 /** Where the module keeps, by the hash of each redemption signed at one nonce, every hash signed at it (`Signed`). */
 function nonceAt(transaction: string): string {
   return `nonce:${transaction.toLowerCase()}`;
 }
 
 /**
+ * Where the module keeps, for one key on one network, the redemptions signed with it whose owner record stands, and
+ * the nonce below which it sends nothing signed with that key (`Owned`).
+ */
+function ownedAt(network: string, key: string): string {
+  return `owned:${network}:${key.toLowerCase()}`;
+}
+
+/**
+ * The owner records of one key on one network: `floor`, a nonce (a decimal string) the key's transaction count at a
+ * finalized block, read by that block's hash, was seen to have reached, below which nothing signed with the key is
+ * sent or named; and `signed`, the nonce and hash of each redemption signed with the key whose owner record
+ * (`ownerAt`) may stand. An owner record is removed only once `floor` is above its nonce, or where one finalized block
+ * showed that another transaction took its nonce (`send`), so every hash that can still land, or has landed, is either
+ * owned or below the floor: no such redemption is ever taken by a second sale. The floor never falls: on a network
+ * whose history was replaced by one in which the key's count is lower, nothing is signed with the key until its count
+ * is the floor again or this record is removed.
+ */
+interface Owned {
+  readonly floor: string;
+  readonly signed: readonly (readonly [nonce: string, hash: string])[];
+}
+
+function isOwned(v: unknown): v is Owned {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    typeof (v as Owned).floor === "string" &&
+    /^[0-9]+$/.test((v as Owned).floor) &&
+    Array.isArray((v as Owned).signed) &&
+    (v as Owned).signed.every((e) => Array.isArray(e) && e.length === 2 && typeof e[0] === "string" && /^[0-9]+$/.test(e[0]) && typeof e[1] === "string")
+  );
+}
+
+/** How often a write that lost to another writer of the same record is made again from what the store then holds. */
+const SWAP_TRIES = 64;
+
+/**
  * The redemptions signed at one nonce of the key: the hash of each, first to last; the block the node's head was when
- * the first was signed, below which the nonce was not yet taken (a decimal string); and when the last was signed (Unix
- * milliseconds).
+ * the first was signed, below which the nonce was not yet taken (a decimal string); when the last was signed (Unix
+ * milliseconds); the mark their sale's redemptions are held under (`markOf`'s digest); whether the sale's row was seen
+ * to name the first (`named`, written once `Core.naming` resolved for it); and those another sale's settle signed and
+ * sent for this sale, which its row does not name yet (`unnamed`). The record under the first hash is the one every
+ * writer swaps; those under the other hashes are copies of it.
  */
 interface Signed {
   readonly hashes: readonly string[];
   readonly since?: string;
   readonly last?: number;
+  readonly mark?: string;
+  readonly named?: true;
+  readonly unnamed?: readonly string[];
 }
 
 function isSigned(v: unknown): v is Signed {
@@ -160,6 +213,54 @@ function isSigned(v: unknown): v is Signed {
 function raised(fee: bigint): bigint {
   return fee + fee / 8n + 1n;
 }
+
+/** Where the module marks the one redemption it has in flight under a mark key (`markOf`). */
+function flightAt(mark: string): string {
+  return `flight:${mark}`;
+}
+
+/**
+ * What a redemption in flight is marked under, so that one redemption under it is in flight at a time: the root
+ * delegator, the payload's `delegator`, whose funds the transfer moves, on the network. Every redemption that draws on
+ * what that delegator signed or holds shares it: two leaves under one root delegation whose caveats allow one more call,
+ * and two delegations of one delegator whose balance holds one more price. The one place the mark's key is chosen.
+ */
+function markOf(delegation: Readonly<Record<string, string>>, network: string): unknown {
+  return { network, delegator: delegation["delegator"] };
+}
+
+/**
+ * A redemption in flight: the sale (its record key's digest) whose settle holds the mark, the hash of what that settle
+ * signed once it has signed, and when it took the mark (Unix milliseconds); and, where the mark passed to it from a
+ * redemption the node does not hold that can still be sent at its nonce (`stands`), that nonce (a decimal string) and
+ * the key whose nonce it is (its address, lowercase), at which alone this sale's redemption is signed, so that only one
+ * of the two can land.
+ */
+interface Flight {
+  readonly sale: string;
+  readonly transaction?: string;
+  readonly since: number;
+  readonly at?: { readonly nonce: string; readonly key: string };
+}
+
+/**
+ * Whether another sale's mark stands (`stands`): it stands; it has ended; or it has ended for a sale that signs with
+ * the key named at the nonce named, and at no other.
+ */
+type Standing = "stands" | "ended" | { readonly at: bigint; readonly key: string };
+
+/** The digests of the mark a redemption is held under (`markOf`) and of its sale. */
+interface Keys {
+  readonly mark: string;
+  readonly sale: string;
+}
+
+function isFlight(v: unknown): v is Flight {
+  return typeof v === "object" && v !== null && typeof (v as Flight).sale === "string" && typeof (v as Flight).since === "number";
+}
+
+/** How often a settle waiting on another sale's redemption under its mark looks again, in milliseconds. */
+const FLIGHT_POLL_MS = 200;
 
 /** A transaction count or a nonce as the node answers it. */
 function quantity(v: unknown, what: string): bigint {
@@ -178,7 +279,8 @@ function isObject(v: unknown): v is Record<string, unknown> {
  * - `gone`, where one finalized block shows a different transaction took its nonce, another key's redemption or
  *   another of those signed at the nonce (`nonceProof`), so that these bytes can never land;
  * - `open`, where the key's count at the finalized block has not passed the nonce, with whether the nonce is still the
- *   key's next, no transaction of the key at or past it in the node's pool;
+ *   key's next, no transaction of the key at or past it in the node's pool or in its latest block (both counts are
+ *   read: a `pending` count below the `latest` one, as a node answers just after a block, shows nothing);
  * - `unknown`, where the finalized chain, as read, shows none of these: a read failed, or the node does not hold the
  *   block or the state the proof reads. A lookup by hash that finds nothing is none of these facts.
  * Each node call ends by `deadline`, a `performance.now()` time; a failed lookup by hash or count rejects.
@@ -204,14 +306,17 @@ async function fateOf(rpc: string, signed: Hex, at: Signed, deadline: number): P
   if (proof.answer === "taken-by-another") return "gone";
   if (proof.answer === "ours") return proof.transaction === transaction.toLowerCase() ? "landed" : "gone";
   if (proof.reason !== "not-finalized") return "unknown";
+  // A node can answer a `pending` count below its own `latest` count for a moment after a block: the nonce is the key's
+  // next only where neither count has passed it.
   const pending = quantity(await rpcCall(rpc, "eth_getTransactionCount", [from, "pending"], deadline), "pending transaction count");
-  return { open: { next: pending <= nonce } };
+  const latest = quantity(await rpcCall(rpc, "eth_getTransactionCount", [from, "latest"], deadline), "transaction count");
+  return { open: { next: pending <= nonce && latest <= nonce } };
 }
 
 /**
  * The module's own facilitator for x402's `erc7710` method, and the record's resend of a redemption it named: `naming`
- * keeps a transaction in the record before it is sent, and `state` keeps its signed bytes and, by each hash, the
- * redemptions signed at its nonce.
+ * keeps a transaction in the record before it is sent, and `state` keeps its signed bytes, the sale each hash was named
+ * for, and the one redemption in flight under each mark (`markOf`).
  */
 function facilitatorOf(
   c: Erc7710Config,
@@ -219,22 +324,334 @@ function facilitatorOf(
 ): { readonly facilitator: SchemeNetworkFacilitator; readonly resend: NonNullable<RecordNeeds["resend"]> } {
   const signer = c.signer;
 
-  /** Every redemption signed at the nonce of the one `transaction` names; that one alone where none is kept. */
-  async function signedAt(transaction: string): Promise<Signed> {
-    const kept = await core.state.get(nonceAt(transaction));
-    return isSigned(kept) ? kept : { hashes: [transaction.toLowerCase()] };
+  /** The digests of the mark an admitted payment's redemption is held under and of its sale (the record's key); else undefined. */
+  async function keysOf(payload: PaymentPayload, requirements: PaymentRequirements): Promise<Keys | undefined> {
+    const p = { payload, requirements };
+    const a = await admit("erc7710", p, ERC7710_PAIRINGS);
+    if ("refused" in a) return undefined;
+    const d = delegationOf(p, a);
+    const h = a.ref?.["h"];
+    const mark = await digestJson(markOf(d, requirements.network) as never);
+    const sale = await digestJson({ ...d, h: typeof h === "string" ? h.toLowerCase() : "" } as never);
+    return isRefusal(mark) || isRefusal(sale) ? undefined : { mark: mark as string, sale: sale as string };
   }
 
   /**
-   * Sends the redemption, signed first. Its signed bytes are kept in the module's state, then its hash goes in the
-   * claim's record, and only then is it sent: where either cannot be kept, nothing is sent. A send that fails may still
-   * have reached the node (its answer lost, or a gateway that forwarded it and then answered an error), so it is read
-   * on by the hash, and a repeat sends the same bytes again; the hash is taken back only where the node shows the bytes
-   * can never land (`fateOf`). The transaction; undefined where nothing was sent, which a repeat may settle: the signer
-   * failed to sign it (it reads the gas, the fees and the nonce from the node), a call to the module's state failed, or
-   * the node shows the bytes can never land right after a send that failed.
+   * Every redemption signed at the nonce of the one `transaction` names, as the record under the first of them holds
+   * them (`Signed`); that one alone where none is kept.
    */
-  async function send(r: Redemption, network: string): Promise<Hex | undefined> {
+  async function signedAt(transaction: string): Promise<Signed> {
+    const kept = await core.state.get(nonceAt(transaction));
+    if (!isSigned(kept)) return { hashes: [transaction.toLowerCase()] };
+    const first = kept.hashes[0];
+    if (first === undefined || first.toLowerCase() === transaction.toLowerCase()) return kept;
+    const whole = await core.state.get(nonceAt(first));
+    return isSigned(whole) && whole.hashes.some((h) => h.toLowerCase() === transaction.toLowerCase()) ? whole : kept;
+  }
+
+  /**
+   * Writes what `change` makes of the redemptions signed at the nonce of `at`'s first, as the store holds them when it
+   * is written (`at` where it holds none), under each of their hashes; two writers never lose one another's. A store
+   * call that fails rejects.
+   */
+  async function revise(at: Signed, change: (current: Signed) => Signed): Promise<Signed> {
+    const first = at.hashes[0];
+    if (first === undefined) return at;
+    for (let i = 0; i < SWAP_TRIES; i++) {
+      const stored = await core.state.get(nonceAt(first));
+      const next = change(isSigned(stored) ? stored : at);
+      if (!(await core.state.swap(nonceAt(first), stored, next))) continue;
+      for (const h of next.hashes.slice(1)) await core.state.set(nonceAt(h), next);
+      return next;
+    }
+    throw new Error("the redemptions signed at a nonce could not be written");
+  }
+
+  /**
+   * Whether the redemptions signed at the nonce of `transaction` are still those `judged`, which a proof was made
+   * against: another sale's settle lists a replacement there before it sends it (`moveOn`), so a proof that met one
+   * listed since it was read took it for another payment's transaction, and retires nothing. A store call that fails
+   * rejects.
+   */
+  async function stillAsJudged(transaction: string, judged: Signed): Promise<boolean> {
+    const now = await signedAt(transaction);
+    return (now.unnamed ?? []).length === 0 && now.hashes.length === judged.hashes.length && now.hashes.every((h, i) => h.toLowerCase() === judged.hashes[i]?.toLowerCase());
+  }
+
+  /** The address the gas key signs from, lowercase; undefined where it gives none. */
+  function ownKey(): string | undefined {
+    return signer.getAddresses()[0]?.toLowerCase();
+  }
+
+  /** The owner records of `key` on the network (`Owned`); none, and a floor of 0, where none is kept. */
+  async function ownedOf(key: string): Promise<Owned> {
+    const stored = await core.state.get(ownedAt(c.network, key));
+    return isOwned(stored) ? stored : { floor: "0", signed: [] };
+  }
+
+  /**
+   * Lists `transaction`, signed by `key` at `nonce`, among the key's owner records, before its owner record is written,
+   * so that every owner record is listed and is removed once the floor passes its nonce (`prune`). A store call that
+   * fails rejects.
+   */
+  async function listOwned(key: string, nonce: bigint, transaction: string): Promise<void> {
+    const hash = transaction.toLowerCase();
+    for (let i = 0; i < SWAP_TRIES; i++) {
+      const stored = await core.state.get(ownedAt(c.network, key));
+      const current: Owned = isOwned(stored) ? stored : { floor: "0", signed: [] };
+      if (current.signed.some(([, h]) => h === hash)) return;
+      if (await core.state.swap(ownedAt(c.network, key), stored, { floor: current.floor, signed: [...current.signed, [nonce.toString(), hash]] } satisfies Owned)) return;
+    }
+    throw new Error("the owner records of the key could not be written");
+  }
+
+  /**
+   * Removes the owner records of the gas key that can no longer matter, so that they do not grow with the sales: it
+   * reads the key's transaction count at the block the node names `finalized`, by that block's hash; raises the floor
+   * to it, in the store, first; and only then removes each owner record whose nonce is below the stored floor, and
+   * takes it off the list. A node behind answers a lower count, which raises nothing and removes nothing. Where the
+   * node serves no state at that block, the count there is shown by a receipt instead: a listed redemption's own
+   * receipt that the finalized chain shows (`finalizedReceipt`), mined or reverted, shows its nonce, and every one
+   * below it, taken at a finalized block, so the count there is above its nonce; the highest such nonce counts, and
+   * none shown raises nothing. What is left is one record for each redemption signed at a nonce the finalized chain
+   * has not passed. A failure goes to the log, and the records stay.
+   */
+  async function prune(network: string): Promise<void> {
+    const key = ownKey();
+    if (key === undefined) return;
+    try {
+      if ((await ownedOf(key)).signed.length === 0) return;
+      const deadline = performance.now() + NODE_TIMEOUT_MS;
+      const finalized = await rpcCall(c.rpc, "eth_getBlockByNumber", ["finalized", false], deadline);
+      if (!isObject(finalized) || typeof finalized["hash"] !== "string" || !isHex(finalized["hash"])) return;
+      let count: bigint;
+      try {
+        count = quantity(await rpcCall(c.rpc, "eth_getTransactionCount", [key, { blockHash: finalized["hash"], requireCanonical: true }], deadline), "transaction count");
+      } catch (e) {
+        count = await countShown((await ownedOf(key)).signed, deadline);
+        if (count === 0n) throw e;
+      }
+      for (let i = 0; i < SWAP_TRIES; i++) {
+        const stored = await core.state.get(ownedAt(c.network, key));
+        if (!isOwned(stored)) return;
+        const floor = BigInt(stored.floor) > count ? BigInt(stored.floor) : count;
+        const below = stored.signed.filter(([n]) => BigInt(n) < floor);
+        if (below.length === 0 && floor === BigInt(stored.floor)) return;
+        // The floor first: an owner record goes only once the store holds a floor above its nonce.
+        if (floor !== BigInt(stored.floor)) {
+          await core.state.swap(ownedAt(c.network, key), stored, { floor: floor.toString(), signed: stored.signed } satisfies Owned);
+          continue;
+        }
+        for (const [, h] of below) await core.state.delete(ownerAt(h));
+        if (await core.state.swap(ownedAt(c.network, key), stored, { floor: stored.floor, signed: stored.signed.filter(([n]) => BigInt(n) >= floor) } satisfies Owned)) return;
+      }
+    } catch (e) {
+      core.log({ event: "owner-records-not-pruned", network }, e);
+    }
+  }
+
+  /**
+   * The key's count at a finalized block as the owner records `signed` show it with no state: one more than a nonce at
+   * which a listed redemption's own receipt is on the finalized chain (`finalizedReceipt`); 0 where none is found. The
+   * listed nonces are searched by halves, since the newest are the ones not yet final: a few reads find a nonce near
+   * the highest so shown within the deadline. Any nonce found is so shown, whichever it is.
+   */
+  async function countShown(signed: Owned["signed"], deadline: number): Promise<bigint> {
+    const nonces = [...new Set(signed.map(([n]) => n))].map((n) => BigInt(n)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    const shown = async (n: bigint): Promise<boolean> => {
+      for (const [m, h] of signed) {
+        if (BigInt(m) === n && isHex(h) && (await finalizedReceipt(c.rpc, h as Hex, deadline)) !== undefined) return true;
+      }
+      return false;
+    };
+    let count = 0n;
+    for (let lo = 0, hi = nonces.length - 1; lo <= hi; ) {
+      const mid = (lo + hi) >> 1;
+      if (await shown(nonces[mid]!)) {
+        count = nonces[mid]! + 1n;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    return count;
+  }
+
+  /**
+   * What the node shows of `transaction` by its hash: whether it is mined, and its fee cap; undefined where it shows
+   * none, which is no fact about it. A failed lookup rejects.
+   */
+  async function shownBy(transaction: string, deadline: number): Promise<{ readonly mined: boolean; readonly feeCap: bigint | undefined } | undefined> {
+    const t = await rpcCall(c.rpc, "eth_getTransactionByHash", [transaction], deadline);
+    if (!isObject(t)) return undefined;
+    const cap = t["maxFeePerGas"] ?? t["gasPrice"];
+    return { mined: t["blockNumber"] !== null && t["blockNumber"] !== undefined, feeCap: typeof cap === "string" ? quantity(cap, "fee cap") : undefined };
+  }
+
+  /**
+   * Whether `key`'s count at the node's latest block has passed `nonce`: a transaction of that key at that nonce is
+   * mined, whichever it is, so nothing else at it can land, and what a redemption at it spent shows in the next
+   * simulation. A read that fails rejects.
+   */
+  async function minedAt(key: string, nonce: bigint, deadline: number): Promise<boolean> {
+    return quantity(await rpcCall(c.rpc, "eth_getTransactionCount", [key, "latest"], deadline), "transaction count") > nonce;
+  }
+
+  /**
+   * Whether the node's `pending` count for `key`, or its count at the latest block, is above `nonce`: the node holds a
+   * transaction of that key at that nonce, mined or in its pool, whichever scheme sent it. Both are read, since a node
+   * can answer a `pending` count below its own `latest` count for a moment after a block. Only where both are at or
+   * below `nonce` is none shown held there; a read that fails rejects.
+   */
+  async function heldAt(key: string, nonce: bigint, deadline: number): Promise<boolean> {
+    if (quantity(await rpcCall(c.rpc, "eth_getTransactionCount", [key, "pending"], deadline), "pending transaction count") > nonce) return true;
+    return minedAt(key, nonce, deadline);
+  }
+
+  /**
+   * Whether `key`'s nonce `nonce` is taken for good: for the gas key, its count at the latest block has passed it
+   * (`minedAt`); for a key the settler no longer signs with, its count at the finalized block, read by that block's
+   * hash, has passed it (`passedAtFinalized`).
+   */
+  async function takenAt(key: string, nonce: bigint, deadline: number): Promise<boolean> {
+    return key === ownKey() ? minedAt(key, nonce, deadline) : passedAtFinalized(c.rpc, key as Hex, nonce, deadline);
+  }
+
+  /**
+   * Whether another sale's mark still stands. It ends only on a fact the node shows, never on its age or on a lookup
+   * that finds nothing:
+   * - its settle named no transaction and the hold has passed: nothing was sent under it, and that settle sends nothing
+   *   once the mark has moved, since it names its transaction by swapping the mark it holds (`send`);
+   * - the redemption it names, or another signed at its nonce, is mined, by a receipt or by the node's answer for its
+   *   hash; the gas key signed it and the key's count at the node's latest block has passed its nonce (`minedAt`); or
+   *   its signed bytes are no
+   *   longer kept, which follows only a receipt its settle saw. A mined redemption, reverted or not, has taken its
+   *   nonce, so what it spent shows in the next simulation;
+   * - one finalized block shows that it took its nonce or that another transaction did (`fateOf`), or the key's count
+   *   at the finalized block, read by its hash, has passed its nonce: nothing at that nonce can land any more;
+   * - the gas key signed it, and the node's `pending` count shows no transaction of the key at its nonce, which is
+   *   still the key's next (`fateOf` `open`): the mark passes on, naming that nonce and key, at which alone the sale
+   *   taking it signs, so that of the two only one can land. A mark that lapsed naming a nonce passes on again only
+   *   while the `pending` count still shows nothing held at it, and ends once that nonce is taken (`takenAt`).
+   * Anything else leaves it standing, however old: where the node holds a transaction of the key at that nonce and finds
+   * none by this hash, the redemption may still land, and a transaction another scheme sent at that nonce is not to be
+   * replaced. A redemption signed by a key the settler no longer signs with ends only on a receipt, the node's answer
+   * naming its block, or a finalized fact about that key's nonce.
+   */
+  async function stands(f: Flight, deadline: number): Promise<Standing> {
+    if (f.transaction === undefined) {
+      if (Date.now() - f.since < core.settleWaitMs) return "stands";
+      if (f.at === undefined) return "ended";
+      // A nonce named, nothing sent at it under this mark: ended once that nonce is taken (`takenAt`); passed on only
+      // while the node's pending count shows nothing of the key held at it.
+      const nonce = BigInt(f.at.nonce);
+      if (await takenAt(f.at.key, nonce, deadline)) return "ended";
+      if (f.at.key !== ownKey() || (await heldAt(f.at.key, nonce, deadline))) return "stands";
+      return { at: nonce, key: f.at.key };
+    }
+    // Mined, it or another signed at its nonce (one it replaced, or its replacement): the nonce is taken.
+    const all = await signedAt(f.transaction);
+    for (const h of new Set([f.transaction.toLowerCase(), ...all.hashes.map((x) => x.toLowerCase())])) {
+      if ((await rpcCall(c.rpc, "eth_getTransactionReceipt", [h], deadline)) !== null) return "ended";
+    }
+    const signed = await core.state.get(keptAt(f.transaction));
+    if (typeof signed !== "string" || !isHex(signed)) return "ended";
+    const nonce = BigInt(parseTransaction(signed).nonce ?? 0);
+    // The key that signed it, which may be one the settler no longer signs with.
+    const from = (await recoverTransactionAddress({ serializedTransaction: signed as never })).toLowerCase();
+    const own = from === ownKey();
+    if (own && (await minedAt(from, nonce, deadline))) return "ended";
+    const fate = await fateOf(c.rpc, signed, all, deadline);
+    if (fate === "gone" || fate === "landed") return "ended";
+    if (fate === "unknown") return (await passedAtFinalized(c.rpc, from as Hex, nonce, deadline)) ? "ended" : "stands";
+    if ("held" in fate) return fate.held.mined ? "ended" : "stands";
+    return own && fate.open.next ? { at: nonce, key: from } : "stands";
+  }
+
+  /**
+   * Takes the mark for this sale, waiting while another sale's stands, until `until` (a
+   * `performance.now()` time). The mark taken, or undefined where another sale's still stands then. A read or store
+   * call that fails rejects.
+   */
+  async function take(keys: Keys, until: number): Promise<Flight | undefined> {
+    const at = flightAt(keys.mark);
+    for (;;) {
+      const current = await core.state.get(at);
+      const standing: Standing = !isFlight(current) || current.sale === keys.sale ? "ended" : await stands(current, performance.now() + NODE_TIMEOUT_MS);
+      if (standing !== "stands") {
+        // The nonce the mark passes on with, or this sale's own mark's.
+        let named = typeof standing === "object" ? { nonce: standing.at.toString(), key: standing.key } : isFlight(current) && current.sale === keys.sale ? current.at : undefined;
+        // This sale's own mark names a nonce since taken: it binds no more.
+        if (typeof standing !== "object" && named !== undefined && (await takenAt(named.key, BigInt(named.nonce), performance.now() + NODE_TIMEOUT_MS))) named = undefined;
+        const mine: Flight = { sale: keys.sale, since: Date.now(), ...(named === undefined ? {} : { at: named }) };
+        if (await core.state.swap(at, current, mine)) return mine;
+        continue;
+      }
+      if (performance.now() + FLIGHT_POLL_MS > until) return undefined;
+      await sleep(FLIGHT_POLL_MS);
+    }
+  }
+
+  /**
+   * Gives the mark back where it is still `mine`; a failure goes to the log, and the mark then ends as `stands` shows.
+   * Where it names a nonce and nothing was sent under it (`unsent`), it stays, lapsed, naming that nonce, so that the
+   * next sale taking it signs at that nonce too: the redemption it passed on from may still land there.
+   */
+  async function free(keys: Keys, mine: Flight, network: string, unsent = false): Promise<void> {
+    try {
+      await core.state.swap(flightAt(keys.mark), mine, unsent && mine.at !== undefined ? { sale: mine.sale, since: 0, at: mine.at } : null);
+    } catch (e) {
+      core.log({ event: "store-call-failed", network, call: "state" }, e);
+    }
+  }
+
+  /**
+   * Sends again, for the sale that owns them, the bytes this sale's signing gave where they are another sale's
+   * redemption (the level that signs no H gives two sales of one price the same call, and one nonce and one fee then the
+   * same transaction): a redemption that never reached the node, whose buyer does not ask again, would otherwise hold
+   * back every sale that signs those bytes. Only the very bytes kept, only where their sale's row was seen to name them
+   * (`Signed.named`), and only as that sale's own repeat sends them (`resend`): their nonce still the key's next, the
+   * finalized chain not past it, the node holding nothing there. The mark, which this sale holds, passes to the sale
+   * whose redemption it is, naming it, before the send. Nothing is named for this sale, which is answered as having
+   * sent nothing; its repeat signs its own redemption once the node shows that nonce taken. A failure goes to the log.
+   */
+  async function sendForOwner(network: string, signed: Hex, keys: Keys, mine: Flight): Promise<void> {
+    const transaction = keccak256(signed);
+    try {
+      const owner = await core.state.get(ownerAt(transaction));
+      const kept = await core.state.get(keptAt(transaction));
+      if (typeof owner !== "string" || owner === keys.sale || typeof kept !== "string" || kept.toLowerCase() !== signed.toLowerCase()) return;
+      const all = await signedAt(transaction);
+      if (all.named !== true) return;
+      const fate = await fateOf(c.rpc, signed, all, performance.now() + NODE_TIMEOUT_MS);
+      if (typeof fate !== "object" || !("open" in fate) || !fate.open.next) return;
+      if (!(await core.state.swap(flightAt(keys.mark), mine, { sale: owner, transaction, since: Date.now() } satisfies Flight))) return;
+      core.log({ event: "sent-for-its-sale", network, transaction });
+      try {
+        await signer.sendRawTransaction({ serializedTransaction: signed });
+      } catch (e) {
+        core.log({ event: "send-failed", network, transaction, named: "kept" }, e);
+      }
+    } catch (e) {
+      core.log({ event: "read-failed", network, transaction }, e);
+    }
+  }
+
+  /**
+   * Sends the redemption, signed first, for the sale `keys` names, which holds the mark `mine`. The hash
+   * is taken for this sale alone: where another sale's redemption signed the same bytes (the level that signs no H
+   * gives two sales of one price the same call, and one nonce then the same transaction), nothing is sent, so that no
+   * transaction is ever two sales' payment; where those bytes are a redemption their own sale's row names and the node
+   * does not hold, they are sent for that sale (`sendForOwner`), and nothing is named for this one. Nothing is sent
+   * either where they are signed at a nonce below the floor of the key (`Owned`), which a finalized block showed
+   * taken: a signer answered by a node behind signs there. Its signed bytes are kept in the module's state, the mark names it, then
+   * its hash goes in the claim's record, and only then is it sent: where any of these cannot be kept, nothing is sent. A
+   * send that fails may still have reached the node (its answer lost, or a gateway that forwarded it and then answered
+   * an error), so it is read on by the hash, and a repeat sends the same bytes again; the hash is taken back only where
+   * the node shows the bytes can never land (`fateOf`). The transaction and the mark naming it; undefined where
+   * nothing was sent, which a repeat may settle: the signer failed to sign it (it reads the gas, the fees and the nonce
+   * from the node), the hash is another sale's, it is signed below the floor, the mark was lost, a call to the
+   * module's state failed, or the node shows the bytes can never land right after a send that failed.
+   */
+  async function send(r: Redemption, network: string, keys: Keys, mine: Flight): Promise<{ transaction: Hex; flight: Flight } | undefined> {
     const data = encodeFunctionData({ abi: REDEEM_ABI, functionName: "redeemDelegations", args: redeemCall(r) });
     let signed: Hex;
     let since: bigint | undefined;
@@ -244,38 +661,101 @@ function facilitatorOf(
     } catch (e) {
       core.log({ event: "read-failed", network }, e);
     }
+    if (mine.at !== undefined) {
+      // A nonce named: signed only by the key it is a nonce of, and only where the node's pending count, read now,
+      // shows no transaction of the key held at it, whichever scheme sent one, so that none is replaced.
+      if (mine.at.key !== ownKey()) {
+        core.log({ event: "nonce-of-another-key", network, nonce: mine.at.nonce });
+        return undefined;
+      }
+      let held: boolean;
+      try {
+        held = await heldAt(mine.at.key, BigInt(mine.at.nonce), performance.now() + NODE_TIMEOUT_MS);
+      } catch (e) {
+        core.log({ event: "read-failed", network }, e);
+        return undefined;
+      }
+      if (held) {
+        core.log({ event: "nonce-held", network, nonce: mine.at.nonce });
+        return undefined;
+      }
+    }
     try {
-      signed = await signer.signTransaction({ to: r.manager, data });
+      signed = await signer.signTransaction({ to: r.manager, data, ...(mine.at === undefined ? {} : { nonce: Number(mine.at.nonce) }) });
     } catch (e) {
       core.log({ event: "sign-failed", network }, e);
       return undefined;
     }
+    // The mark passed on naming a nonce: signed at any other, it could land beside the redemption at that one.
+    if (mine.at !== undefined && BigInt(parseTransaction(signed).nonce ?? 0) !== BigInt(mine.at.nonce)) {
+      core.log({ event: "redemption-not-signed-at-nonce", network, nonce: mine.at.nonce });
+      return undefined;
+    }
     const transaction = keccak256(signed);
+    const flight: Flight = { ...mine, transaction };
+    const nonce = BigInt(parseTransaction(signed).nonce ?? 0);
+    // The owner record is kept where nothing is sent, and after the redemption is mined: another settle of the same sale
+    // may have written it (it is found by reading as well as by writing) and named the same bytes, and a signer answered
+    // by a node behind signs at a nonce already taken, which for another sale of the same price is the same bytes. It
+    // goes only once the floor is above its nonce (`prune`), and nothing signed below the floor is sent.
     try {
+      const by = (await recoverTransactionAddress({ serializedTransaction: signed as never })).toLowerCase();
+      await listOwned(by, nonce, transaction);
+      const fresh = await core.state.swap(ownerAt(transaction), undefined, keys.sale);
+      const owned = fresh || (await core.state.get(ownerAt(transaction))) === keys.sale;
+      if (!owned) {
+        core.log({ event: "transaction-of-another-sale", network, transaction });
+        await sendForOwner(network, signed, keys, mine);
+        return undefined;
+      }
+      // Read after the owner record is written: the record of a hash goes only after the floor passed its nonce.
+      if (nonce < BigInt((await ownedOf(by)).floor)) {
+        core.log({ event: "signed-below-finalized-nonce", network, transaction, nonce: nonce.toString() });
+        if (fresh) await core.state.delete(ownerAt(transaction));
+        return undefined;
+      }
       await core.state.set(keptAt(transaction), signed);
-      await core.state.set(nonceAt(transaction), { hashes: [transaction], ...(since === undefined ? {} : { since: since.toString() }), last: Date.now() } satisfies Signed);
+      // Kept as first written where these bytes were signed before: the redemptions signed at their nonce since stay listed.
+      await core.state.swap(nonceAt(transaction), undefined, { hashes: [transaction], ...(since === undefined ? {} : { since: since.toString() }), last: Date.now(), mark: keys.mark } satisfies Signed);
+      if (!(await core.state.swap(flightAt(keys.mark), mine, flight))) {
+        core.log({ event: "mark-lost", network, transaction });
+        return undefined;
+      }
     } catch (e) {
       core.log({ event: "store-call-failed", network, transaction, call: "state" }, e);
       return undefined;
     }
-    const withdraw = await core.naming(transaction);
+    let withdraw: () => Promise<void>;
+    try {
+      withdraw = await core.naming(transaction);
+    } catch (e) {
+      // The hash stays this sale's: a write that lands after its call failed leaves the row naming it.
+      await free(keys, flight, network, true);
+      throw e;
+    }
+    // The row names it: only such a redemption does another sale's settle send again or replace for its sale.
+    await revise(await signedAt(transaction), (current) => ({ ...current, named: true })).catch((e: unknown) => core.log({ event: "store-call-failed", network, transaction, call: "state" }, e));
     try {
       await signer.sendRawTransaction({ serializedTransaction: signed });
     } catch (e) {
       let fate: Fate | undefined;
       try {
-        fate = await fateOf(c.rpc, signed, await signedAt(transaction), performance.now() + NODE_TIMEOUT_MS);
+        const judged = await signedAt(transaction);
+        fate = await fateOf(c.rpc, signed, judged, performance.now() + NODE_TIMEOUT_MS);
+        if (fate === "gone" && !(await stillAsJudged(transaction, judged))) fate = "unknown";
       } catch (f) {
         core.log({ event: "read-failed", network, transaction }, f);
       }
       if (fate === "gone") {
         core.log({ event: "send-failed", network, transaction, named: "withdrawn" }, e);
         await withdraw();
+        await core.state.delete(ownerAt(transaction)).catch(() => {});
+        await free(keys, flight, network);
         return undefined;
       }
       core.log({ event: "send-failed", network, transaction, named: "kept" }, e);
     }
-    return transaction;
+    return { transaction, flight };
   }
 
   /** lcp's checks, the leaf's delegate, the manager's code and the simulation, in that order; nothing is sent. */
@@ -310,6 +790,43 @@ function facilitatorOf(
   }
 
   /**
+   * Takes the mark for a repeat's send of a redemption the row names, naming `transaction`: undefined where another
+   * sale's mark stands or the mark was lost, and nothing may then be sent.
+   */
+  async function markFor(p: Parameters<NonNullable<RecordNeeds["resend"]>>[0], transaction: string, deadline: number): Promise<{ keys: Keys; flight: Flight } | undefined> {
+    const keys = await keysOf(p.payload, p.requirements);
+    return keys === undefined ? undefined : markOfSale(keys, p.requirements.network, transaction, deadline);
+  }
+
+  /** `markFor`, for the sale and mark `keys` names. */
+  async function markOfSale(keys: Keys, network: string, transaction: string, deadline: number): Promise<{ keys: Keys; flight: Flight } | undefined> {
+    const current = await core.state.get(flightAt(keys.mark));
+    if (isFlight(current) && current.sale !== keys.sale) {
+      const standing = await stands(current, deadline);
+      // A mark passed on naming a nonce is taken only to send at that nonce of that key. A mark that lapsed naming a
+      // nonce (past the hold, its settle having sent nothing) is taken for kept bytes at exactly that nonce of that key,
+      // whatever else stands: they are what it names,
+      // and the repeat sends them only where the node holds nothing at that nonce (`resend`), or replaces them only
+      // where the node holds them (`replace`).
+      const kept = typeof standing === "object" || current.at !== undefined ? await core.state.get(keptAt(transaction)) : undefined;
+      const at = typeof kept === "string" && isHex(kept) ? BigInt(parseTransaction(kept).nonce ?? 0) : undefined;
+      const by = typeof kept === "string" && isHex(kept) ? (await recoverTransactionAddress({ serializedTransaction: kept as never })).toLowerCase() : undefined;
+      const lapsedAt =
+        current.transaction === undefined && current.at !== undefined && Date.now() - current.since >= core.settleWaitMs && at === BigInt(current.at.nonce) && by === current.at.key;
+      if (!lapsedAt && (standing === "stands" || (typeof standing === "object" && (standing.at !== at || standing.key !== by)))) {
+        core.log({ event: "delegation-in-flight", network, transaction, named: "kept" });
+        return undefined;
+      }
+    }
+    const flight: Flight = { sale: keys.sale, transaction, since: Date.now() };
+    if (!(await core.state.swap(flightAt(keys.mark), current, flight))) {
+      core.log({ event: "mark-lost", network, transaction, named: "kept" });
+      return undefined;
+    }
+    return { keys, flight };
+  }
+
+  /**
    * Replaces a redemption the node holds unmined and underpriced by the same call signed at the same nonce: its fee cap
    * below the base fee of the node's latest block, or its tip below the tip the node suggests
    * (`eth_maxPriorityFeePerGas`) a whole settle wait after the last redemption at its nonce was signed. One priced by
@@ -318,14 +835,17 @@ function facilitatorOf(
    * larger of the held one's raised by an eighth and twice the base fee and the tip, so that a replacement is made again
    * only where the base fee passes its cap or the node's suggested tip rises past its own: the fees follow what the
    * node asks, and repeats alone never raise them. Named in the row first (`Core.naming`), kept with every redemption
-   * signed at the nonce, and sent. Both can be the one that lands, and the nonce lets one only. Nothing
-   * is sent where the signer does not sign at that nonce with those fees. Where its send fails and the node does not
+   * signed at the nonce, and sent under the mark of the sale `keys` names. Where `inRow` is false the caller is another
+   * sale's settle (`moveOn`), which cannot write that sale's row: the replacement is then listed among those signed at
+   * the nonce as one the row does not name yet, before it is sent, and never named in the caller's row. Both can be the
+   * one that lands, and the nonce lets one only. Nothing
+   * is sent where the signer does not sign at that nonce with those fees, where the held one was signed by a key the
+   * settler no longer signs with, or below the floor of the key (`Owned`). Where its send fails and the node does not
    * show it by its hash, the row names the held one again, which a later repeat replaces again: with the
    * same fees while the node asks the same. Where the node shows it later, the sale's next repeat names it in the row
    * (`resend`).
    */
-  async function replace(p: Parameters<NonNullable<RecordNeeds["resend"]>>[0], transaction: string, signed: Hex, at: Signed, feeCap: bigint, deadline: number): Promise<void> {
-    const network = p.requirements.network;
+  async function replace(keys: Keys, network: string, transaction: string, signed: Hex, at: Signed, feeCap: bigint, deadline: number, inRow: boolean): Promise<void> {
     const latest = await rpcCall(c.rpc, "eth_getBlockByNumber", ["latest", false], deadline);
     if (!isObject(latest) || typeof latest["baseFeePerGas"] !== "string") return;
     const base = quantity(latest["baseFeePerGas"], "base fee");
@@ -345,6 +865,10 @@ function facilitatorOf(
     if (feeCap >= base && !(waited && heldTip < suggested)) return;
     const old = held;
     if (old.to === undefined || old.to === null || old.nonce === undefined) return;
+    // Only the key that signed the held one signs at its nonce, and never below the floor (`Owned`): a transaction of
+    // another key at that nonce could land beside it, and one below the floor can never land.
+    const by = (await recoverTransactionAddress({ serializedTransaction: signed as never })).toLowerCase();
+    if (by !== ownKey() || BigInt(old.nonce) < BigInt((await ownedOf(by)).floor)) return;
     const larger = (a: bigint, b: bigint) => (a > b ? a : b);
     const tip = larger(raised(offered), suggested);
     const cap = larger(raised(old.maxFeePerGas ?? old.gasPrice ?? 0n), 2n * base + tip);
@@ -362,16 +886,34 @@ function facilitatorOf(
       return;
     }
     const replacement = keccak256(next);
-    await core.state.set(keptAt(replacement), next);
-    try {
-      await core.naming(replacement);
-    } catch (e) {
-      core.log({ event: "store-call-failed", network, transaction: replacement, call: "naming" }, e);
+    if ((await recoverTransactionAddress({ serializedTransaction: next as never })).toLowerCase() !== by) {
+      core.log({ event: "replacement-not-signed", network, transaction });
       return;
     }
-    // Named: kept with every redemption signed at the nonce before it is sent.
-    const all: Signed = { ...at, hashes: [...at.hashes.filter((h) => h !== replacement), replacement], last: Date.now() };
-    for (const h of all.hashes) await core.state.set(nonceAt(h), all);
+    await listOwned(by, BigInt(old.nonce), replacement);
+    if (!((await core.state.swap(ownerAt(replacement), undefined, keys.sale)) || (await core.state.get(ownerAt(replacement))) === keys.sale)) {
+      core.log({ event: "transaction-of-another-sale", network, transaction: replacement });
+      return;
+    }
+    await core.state.set(keptAt(replacement), next);
+    const mark = await markOfSale(keys, network, replacement, deadline);
+    if (mark === undefined) return;
+    if (inRow) {
+      try {
+        await core.naming(replacement);
+      } catch (e) {
+        core.log({ event: "store-call-failed", network, transaction: replacement, call: "naming" }, e);
+        return;
+      }
+    }
+    // Named, or listed as one its sale's row does not name yet: kept with every redemption signed at the nonce before
+    // it is sent, so that its sale's next repeat names it before it judges any of them (`resend`).
+    await revise(at, (current) => ({
+      ...current,
+      hashes: [...current.hashes.filter((h) => h !== replacement), replacement],
+      last: Date.now(),
+      ...(inRow ? {} : { unnamed: [...(current.unnamed ?? []).filter((h) => h !== replacement), replacement] }),
+    }));
     try {
       await signer.sendRawTransaction({ serializedTransaction: next });
       core.log({ event: "replaced", network, transaction, replacement });
@@ -386,7 +928,7 @@ function facilitatorOf(
         core.log({ event: "read-failed", network, transaction: replacement }, f);
         return;
       }
-      if (isObject(shown)) return;
+      if (isObject(shown) || !inRow) return;
       try {
         await core.naming(transaction);
       } catch (f) {
@@ -408,19 +950,92 @@ function facilitatorOf(
   }
 
   /**
+   * Replaces, for the sale that owns it, another sale's redemption that holds back this one, `hash` being one of those
+   * signed at its nonce: the last of them the node shows by its hash, where it shows it unmined and underpriced,
+   * exactly as that sale's own repeat replaces it (`replace`): the same call at the same nonce, signed by the same
+   * key, under the same rule for its fees, under that sale's mark. Only where that sale's row was seen to name the
+   * first signed at the nonce (`Signed.named`). The replacement is this settle's to send and not this sale's: this
+   * sale's row never names it. It is kept, owned by its sale and listed among those signed at the nonce as one that
+   * sale's row does not name yet, before it is sent, and that sale's next repeat names it in its row before it judges
+   * any of them (`resend`). A failure goes to the log, and nothing is sent.
+   */
+  async function moveOn(network: string, hash: string, deadline: number): Promise<void> {
+    try {
+      const all = await signedAt(hash);
+      if (all.named !== true || all.mark === undefined) return;
+      for (const h of [...all.hashes].reverse()) {
+        const held = await shownBy(h, deadline);
+        if (held === undefined) continue;
+        if (held.mined || held.feeCap === undefined) return;
+        const signed = await core.state.get(keptAt(h));
+        const owner = await core.state.get(ownerAt(h));
+        if (typeof signed !== "string" || !isHex(signed) || typeof owner !== "string") return;
+        await replace({ mark: all.mark, sale: owner }, network, h, signed, all, held.feeCap, deadline, false);
+        return;
+      }
+    } catch (e) {
+      core.log({ event: "read-failed", network, transaction: hash }, e);
+    }
+  }
+
+  /**
+   * Where `signed`, a redemption of the gas key the node holds unmined, waits behind a lower nonce of the key (the
+   * key's count at the node's latest block is below its nonce), moves on the redemption the module signed at that
+   * lowest unmined nonce (`moveOn`). A transaction there that is not the module's, another scheme's, is left alone. A
+   * failure goes to the log.
+   */
+  async function unblock(network: string, signed: Hex, deadline: number): Promise<void> {
+    try {
+      const key = ownKey();
+      if (key === undefined || (await recoverTransactionAddress({ serializedTransaction: signed as never })).toLowerCase() !== key) return;
+      const lowest = quantity(await rpcCall(c.rpc, "eth_getTransactionCount", [key, "latest"], deadline), "transaction count");
+      if (lowest >= BigInt(parseTransaction(signed).nonce ?? 0)) return;
+      const there = (await ownedOf(key)).signed.filter(([n]) => BigInt(n) === lowest).at(-1);
+      if (there !== undefined) await moveOn(network, there[1], deadline);
+    } catch (e) {
+      core.log({ event: "read-failed", network }, e);
+    }
+  }
+
+  /**
    * A redemption named before it was sent, on a repeat. Its kept bytes are sent again where their nonce is still the
    * key's next and the finalized chain has not passed it; where the node holds them unmined below the base fee they are
    * replaced at the same nonce (`replace`); `gone` only where one finalized block shows a different transaction took
    * their nonce (`fateOf`). Where the chain as read shows none of these, nothing is sent and the hash stays named.
+   * Where several were signed at the nonce and the chain shows this one mined, the row names it, so that the record's
+   * read is of the one that landed and not of a replacement that can no longer land. A replacement another sale's
+   * settle sent for this sale is named in the row first of all. Where this one is held unmined behind a lower nonce
+   * of the gas key, the module's redemption at that nonce is moved on (`unblock`). A
+   * send is a redemption in flight like any other, so it is made only under the mark, taken for its sale and naming
+   * its hash: while another sale's mark stands, nothing is sent, so that no redemption under the same root delegator is
+   * simulated and sent beside it.
    */
   async function resend(p: Parameters<NonNullable<RecordNeeds["resend"]>>[0], transaction: string, at: { readonly deadline: number }): Promise<"gone" | "kept"> {
     const network = p.requirements.network;
     const signed = await core.state.get(keptAt(transaction));
     if (typeof signed !== "string" || !isHex(signed)) return "kept";
-    const all = await signedAt(transaction);
+    let all = await signedAt(transaction);
+    // A replacement another sale's settle signed and sent for this sale (`moveOn`): named in the row before any
+    // redemption at the nonce is judged, so that none is taken out of the row while one the row does not name can land.
+    const unnamed = all.unnamed ?? [];
+    if (unnamed.length > 0) {
+      for (const u of unnamed) await core.naming(u);
+      all = await revise(all, (current) => {
+        const { unnamed: listed, ...rest } = current;
+        const left = (listed ?? []).filter((h) => !unnamed.includes(h));
+        return left.length === 0 ? rest : { ...rest, unnamed: left };
+      });
+    }
     const fate = await fateOf(c.rpc, signed, all, at.deadline);
-    if (fate === "gone") return "gone";
-    if (fate === "landed" || fate === "unknown") return "kept";
+    // Retired only where the proof was made against every redemption signed at the nonce: one listed since stays for
+    // the next repeat, which names it first.
+    if (fate === "gone") return (await stillAsJudged(transaction, all)) ? "gone" : "kept";
+    if (fate === "unknown") return "kept";
+    // Of several signed at the nonce, the one the chain shows mined is the one the row names: the record's read is of
+    // the transaction the row names, and the row may name a replacement of it that can no longer land.
+    const mined = fate === "landed" || ("held" in fate && fate.held.mined);
+    if (mined && all.hashes.length > 1) await core.naming(transaction);
+    if (fate === "landed") return "kept";
     if ("held" in fate) {
       // Replaced where the node shows it unmined and shows none signed after it at the nonce, which is judged on its
       // own: a replacement the node never took is judged only once the node shows it.
@@ -428,11 +1043,15 @@ function facilitatorOf(
         // The one the node holds is the one the row names (a replacement whose send failed and that reached the node
         // later, or the redemption it would have replaced).
         await core.naming(transaction);
-        await replace(p, transaction, signed, all, fate.held.feeCap, at.deadline);
+        const keys = await keysOf(p.payload, p.requirements);
+        if (keys !== undefined) await replace(keys, network, transaction, signed, all, fate.held.feeCap, at.deadline, true);
       }
+      // Held unmined behind a lower nonce of the gas key: the redemption there is moved on, where it is the module's.
+      if (!fate.held.mined) await unblock(network, signed, at.deadline);
       return "kept";
     }
     if (!fate.open.next) return "kept";
+    if ((await markFor(p, transaction, at.deadline)) === undefined) return "kept";
     // Named again under this repeat's hold before it is sent, as any send of the claim is: the core then counts it
     // against the fee budget, and nothing is sent where the claim was taken since.
     await core.naming(transaction);
@@ -455,6 +1074,7 @@ function facilitatorOf(
     },
     async settle(payload, requirements): Promise<SettleResponse> {
       const network = requirements.network;
+      const until = performance.now() + core.settleWaitMs / 2;
       const refusal = (v: VerifyResponse): SettleResponse => ({
         success: false,
         errorReason: v.invalidReason ?? "invalid_payload",
@@ -462,13 +1082,47 @@ function facilitatorOf(
         network,
         ...(v.payer === undefined ? {} : { payer: v.payer }),
       });
-      const checked = await check(payload, requirements);
-      if (!("redemption" in checked)) return refusal(checked);
-      const r = checked.redemption;
+      const keys = await keysOf(payload, requirements);
+      if (keys === undefined) {
+        const checked = await check(payload, requirements);
+        return "redemption" in checked ? refusal({ isValid: false, invalidReason: "invalid_payload" }) : refusal(checked);
+      }
+      // One redemption under the mark in flight at a time: another sale's, not yet mined, is waited for, so that the
+      // simulation below sees what it spent of the caveats or the balance, and nothing is sent that they then refuse.
+      let mine: Flight | undefined;
+      try {
+        mine = await take(keys, until);
+      } catch (e) {
+        return unexpectedSettle(core.log, { event: "store-call-failed", network, call: "state" }, e) as SettleResponse;
+      }
+      // Another sale's redemption under the mark still in flight when the wait ends: nothing sent, and a repeat
+      // settles this sale.
+      if (mine === undefined) {
+        // The redemption that holds this sale back is moved on where the node holds it unmined and underpriced
+        // (`moveOn`): its own buyer may never ask again.
+        try {
+          const standing = await core.state.get(flightAt(keys.mark));
+          if (isFlight(standing) && standing.sale !== keys.sale && standing.transaction !== undefined) await moveOn(network, standing.transaction, performance.now() + NODE_TIMEOUT_MS);
+        } catch (e) {
+          core.log({ event: "store-call-failed", network, call: "state" }, e);
+        }
+        return unexpectedSettle(core.log, { event: "delegation-in-flight", network }) as SettleResponse;
+      }
+      let sent: { transaction: Hex; flight: Flight } | undefined;
+      let r: Redemption;
+      try {
+        const checked = await check(payload, requirements);
+        if (!("redemption" in checked)) return refusal(checked);
+        r = checked.redemption;
+        sent = await send(r, network, keys, mine);
+        // Nothing sent, and a repeat may send it: the sale's own refusal is its simulation's, above.
+        if (sent === undefined) return { ...(unexpectedSettle(core.log, { event: "redemption-not-sent", network }) as SettleResponse), payer: r.delegator };
+      } finally {
+        if (sent === undefined) await free(keys, mine, network, true);
+      }
       const payer = r.delegator;
-      const transaction = await send(r, network);
-      // Nothing sent, and a repeat may send it: the sale's own refusal is its simulation's, above.
-      if (transaction === undefined) return { ...(unexpectedSettle(core.log, { event: "redemption-not-sent", network }) as SettleResponse), payer };
+      const transaction = sent.transaction;
+      await prune(network);
       let receipt: Awaited<ReturnType<FacilitatorEvmSigner["waitForTransactionReceipt"]>>;
       try {
         // Its own receipt only (`ownReceipt`): another transaction at its nonce is no fact about this sale, and what it
@@ -477,9 +1131,12 @@ function facilitatorOf(
       } catch {
         return { success: false, errorReason: "settlement_pending", transaction, network, payer };
       }
-      // Mined: its bytes are not sent again, and its nonce is taken.
+      // Mined: its bytes are not sent again, its nonce is taken, and the next sale under the mark may simulate. Its owner
+      // record stays: a receipt does not stop a signer answered by a node behind from signing the same bytes for
+      // another sale. It goes once the floor is above its nonce (`prune`).
       await core.state.delete(keptAt(transaction)).catch(() => {});
       await core.state.delete(nonceAt(transaction)).catch(() => {});
+      await free(keys, sent.flight, network);
       // Mined and reverted: the claim's failure, naming it, once the record's read shows it at the finalized block.
       if (receipt.status !== "success") return { success: false, errorReason: "invalid_transaction_state", transaction, network, payer };
       if (!transfers(receipt.logs, r)) return { success: false, errorReason: "invalid_transaction", transaction, network, payer };

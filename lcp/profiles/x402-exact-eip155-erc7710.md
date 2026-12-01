@@ -24,7 +24,7 @@ This pairing serves x402's `exact` scheme with `assetTransferMethod` `erc7710` f
 
 **What a record proves**
 
-10. That an account signed an agreement transaction carrying this ATR's hash before this payment was taken, which shows neither that the account is the payer nor what the agreement moved; that the ATR was assembled and delivered before the payment, and that the payment echoed its hash in the legal-context extension; and that the named settlement transaction holds a transfer from the delegator to the payee. The delegation does not sign the hash, and the settlement transaction does not carry it.
+10. That an account signed an agreement transaction carrying this ATR's hash before this payment was taken, which shows neither that the account is the payer nor what the agreement moved; that the ATR was assembled and delivered before the payment, and that the payment echoed its hash in the legal-context extension; and that the named settlement transaction holds a transfer from the delegator to the payee. The delegation does not sign the hash, and the settlement transaction does not carry it. Beyond what the delegator holds, what can be redeemed through one delegation at this level is bounded by the caveats its delegator signed, and by nothing else: H is not signed, so whoever presents the payload chooses the H it echoes, and each new H is a new sale wherever those caveats still allow the transfer.
 
 **The read kit**
 

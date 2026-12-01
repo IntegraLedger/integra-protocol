@@ -379,7 +379,8 @@ Each member, one entry per network unless it says otherwise:
   its own: on each of its networks it is offered to the `evm` module's `exact` registration, which hands it every
   payment whose option names `erc7710`. The settler does not start where the `evm` module does not register `exact` on
   such a network. It simulates the redemption the payment names, then calls `redeemDelegations` on the delegation
-  manager the payload names, with one execution that transfers the option's amount to `payTo`.
+  manager the payload names, with one execution that transfers the option's amount to `payTo`. It redeems once per
+  sale, one redemption per root delegator in flight at a time, as the settler's README states.
 - **`hedera`**: `network`; `signer`, the seller's fee-payer account and its key (`FacilitatorHederaSigner`): the class
   takes only a payment whose transaction id names an account it manages as `extra.feePayer`; `mirror`, the seller's
   Mirror Node REST base URL, which lcp's read and the fee count use; `archival`, optional, true where it holds every
