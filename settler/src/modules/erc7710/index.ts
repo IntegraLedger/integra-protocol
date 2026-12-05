@@ -132,7 +132,10 @@ function transfers(logs: readonly Pick<Log, "address" | "topics" | "data">[] | u
   );
 }
 
-/** Where the module keeps the signed bytes of a redemption it named, by their hash. */
+/**
+ * Where the module keeps the signed bytes of a redemption it named, by their hash. Kept after the redemption is mined,
+ * until the finalized chain shows its own receipt (`prune`).
+ */
 function keptAt(transaction: string): string {
   return `signed:${transaction.toLowerCase()}`;
 }
@@ -145,7 +148,10 @@ function ownerAt(transaction: string): string {
   return `sale:${transaction.toLowerCase()}`;
 }
 
-/** Where the module keeps, by the hash of each redemption signed at one nonce, every hash signed at it (`Signed`). */
+/**
+ * Where the module keeps, by the hash of each redemption signed at one nonce, every hash signed at it (`Signed`). Kept
+ * as long as that redemption's signed bytes are.
+ */
 function nonceAt(transaction: string): string {
   return `nonce:${transaction.toLowerCase()}`;
 }
@@ -414,7 +420,10 @@ function facilitatorOf(
    * receipt that the finalized chain shows (`finalizedReceipt`), mined or reverted, shows its nonce, and every one
    * below it, taken at a finalized block, so the count there is above its nonce; the highest such nonce counts, and
    * none shown raises nothing. What is left is one record for each redemption signed at a nonce the finalized chain
-   * has not passed. A failure goes to the log, and the records stay.
+   * has not passed. With an owner record go the signed bytes and the nonce record of its redemption, where the
+   * finalized chain shows that redemption's own receipt: a receipt at the head does not remove them, since the chain
+   * can drop its block, and those of a redemption the finalized chain does not show stay, so that a repeat reads its
+   * fate (`resend`). A failure goes to the log, and the records stay.
    */
   async function prune(network: string): Promise<void> {
     const key = ownKey();
@@ -442,7 +451,15 @@ function facilitatorOf(
           await core.state.swap(ownedAt(c.network, key), stored, { floor: floor.toString(), signed: stored.signed } satisfies Owned);
           continue;
         }
-        for (const [, h] of below) await core.state.delete(ownerAt(h));
+        for (const [, h] of below) {
+          // What was signed goes with the owner record only where the finalized chain shows that redemption itself: one
+          // whose nonce another transaction took is not shown, and its bytes stay, so that a repeat reads its fate.
+          if (isHex(h) && (await finalizedReceipt(c.rpc, h as Hex, deadline)) !== undefined) {
+            await core.state.delete(keptAt(h));
+            await core.state.delete(nonceAt(h));
+          }
+          await core.state.delete(ownerAt(h));
+        }
         if (await core.state.swap(ownedAt(c.network, key), stored, { floor: stored.floor, signed: stored.signed.filter(([n]) => BigInt(n) >= floor) } satisfies Owned)) return;
       }
     } catch (e) {
@@ -1131,11 +1148,10 @@ function facilitatorOf(
       } catch {
         return { success: false, errorReason: "settlement_pending", transaction, network, payer };
       }
-      // Mined: its bytes are not sent again, its nonce is taken, and the next sale under the mark may simulate. Its owner
-      // record stays: a receipt does not stop a signer answered by a node behind from signing the same bytes for
-      // another sale. It goes once the floor is above its nonce (`prune`).
-      await core.state.delete(keptAt(transaction)).catch(() => {});
-      await core.state.delete(nonceAt(transaction)).catch(() => {});
+      // Mined at the head: the next sale under the mark may simulate. What it signed is kept, since the chain can drop
+      // the receipt's block and a repeat then reads its fate by the bytes (`resend`); it goes once the finalized chain
+      // shows the redemption (`prune`). Its owner record stays too: a receipt does not stop a signer answered by a
+      // node behind from signing the same bytes for another sale. It goes once the floor is above its nonce (`prune`).
       await free(keys, sent.flight, network);
       // Mined and reverted: the claim's failure, naming it, once the record's read shows it at the finalized block.
       if (receipt.status !== "success") return { success: false, errorReason: "invalid_transaction_state", transaction, network, payer };

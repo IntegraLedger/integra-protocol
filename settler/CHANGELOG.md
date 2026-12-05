@@ -36,6 +36,9 @@ configuration, the answers or the storage.
   success naming another transaction carries `extra.supersedes`, the transaction of the success given before; once
   final, a repeat is answered `invalid_transaction_state` naming the transaction, as before. The operator log has
   `success-superseded` and `success-withdrawn`.
+- The README states whose finality the settler's is: its endpoint's, read from no second source. An operator puts
+  behind one endpoint only backends that agree on every block at or below their `finalized` ones, and carries the risk
+  of a chain whose `finalized` block its consensus does not make irreversible.
 - `evm`: the read of an escrow message (`auth-capture`'s capture, void or refund) knows the escrow's hold and charge
   events by the topics its bytecode emits (the event's name and its parameters' types, no member's name): a hold or
   charge after the block read before the claim is replayed, where it was passed over.
@@ -73,8 +76,11 @@ configuration, the answers or the storage.
   `signTransaction: async (r) => client.signTransaction(await client.prepareTransactionRequest(r))`,
   `sendRawTransaction: (r) => client.sendRawTransaction(r)`); the settler does not start without them
   (`erc7710 on <network>: the signer must give signTransaction and sendRawTransaction`).
-- `erc7710`: `module_state` holds the module's signed redemptions, each removed where the module's own settle sees its
-  receipt, and kept otherwise, a settle that sends nothing included; the sale each was signed for, removed once the
+- `erc7710`: `module_state` holds the module's signed redemptions, each removed once the finalized chain shows that
+  redemption's receipt, and kept otherwise, a settle that sends nothing included: one answered a success on a receipt
+  at the head whose block the chain then drops, its nonce taken by another transaction of the key, is still read by a
+  repeat, retired, and the sale redeemed by a transaction of its own, whose success carries `extra.supersedes`. It
+  holds the sale each was signed for, removed once the
   key's transaction count at a finalized block, read by its hash, is above its nonce; for each key on a network the
   list of those and the nonce below which nothing is sent; and, for each root delegator on a network, the redemption
   in flight. One transaction is one sale's payment after its receipt as before it: a sale whose signing gives another

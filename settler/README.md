@@ -1091,7 +1091,11 @@ chain (a read made at once, for at most a second, or a later `/settle`'s). What 
 - A row left open, because no repeat came, is dropped by the sweep once past its keep, as a final row is.
 
 This does not close a fork that outlasts the backend's own finality: an endpoint whose backends follow different
-chains past their `finalized` blocks can still show a dropped transaction as final.
+chains past their `finalized` blocks can still show a dropped transaction as final. The settler's finality is its
+endpoint's: it holds final what the endpoint shows on the chain below the block it names `finalized`, and reads no
+second source. An operator puts behind one endpoint only backends that agree on every block at or below their
+`finalized` ones; and on a chain whose `finalized` block its consensus does not make irreversible, a reorganisation
+below that block can leave a dropped payment final in the record. That risk is the operator's.
 
 ## The record, and what a repeat answers
 

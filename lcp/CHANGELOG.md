@@ -86,6 +86,10 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   `presented: "no"`. Profile `mpp-charge-tempo-split-memo` states it in rule 10, and in rule 14 names the two read kit
   cases whose answer settles on such an act: on pull, *an act carrying H that names no account and consumed nothing*
   on the act `agreement`; on push, *an act whose signed message differs in a member from the payment presented*.
+- Profile `read-status`, rule 28: a pairing's suite skips a read kit case where the pairing's profile states that the
+  case cannot arise there, or states the rule of its own by which its read answers the case otherwise; a case skipped
+  without either statement fails. Profile `mpp-charge-tempo-split-memo`, rule 14, names its skipped cases under those
+  two grounds: those that cannot arise on its ledger, and the two that arise and that its read answers by rule 10.
 - `mpp/session/tempo` builds what the stock mppx 0.17.6 and 0.21.1 client and server take. Where draft-tempo-session-00
   differs, lcp follows the stock library: the draft's opening voucher is "the initial zero-amount voucher", its close
   payload carries one signature, and it defines no `source`. The profile `mpp/session/evm-tempo` rule 2 states these

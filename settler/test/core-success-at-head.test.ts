@@ -39,13 +39,13 @@ afterEach(async () => {
 }, 60_000);
 
 /** The settler with `exact`, its key's receipt wait polling the stub every 20 ms. */
-async function exactOn(): Promise<Settler> {
+async function exactOn(more: Parameters<typeof settlerOf>[1] = {}): Promise<Settler> {
   chain = chainOf(NOW, [TOKEN, x402ExactPermit2ProxyAddress, PERMIT2]);
   node = await evmNode(chain);
   const signer = gasKey(node.url, ANVIL_2);
   const client = createPublicClient({ transport: http(node.url, { retryCount: 0 }), pollingInterval: 20 });
   Object.assign(signer, { waitForTransactionReceipt: (a: { hash: Hex }) => client.waitForTransactionReceipt({ ...a, timeout: 10_000 }) });
-  settler = await settlerOf({ evm: [{ network: NETWORK, rpc: node.url, signer, schemes: ["exact"] }] });
+  settler = await settlerOf({ evm: [{ network: NETWORK, rpc: node.url, signer, schemes: ["exact"] }] }, more);
   return settler;
 }
 
@@ -125,6 +125,35 @@ describe("x402/exact/eip155: a success on one receipt at the head", () => {
     expect(await s.settle(PAYMENT_3009)).toMatchObject({ success: false, errorReason: "invalid_transaction_state", transaction: again });
     expect((await s.rows()).find((r) => r.transaction === again)?.final).toBe(true);
     expect(chain.sent).toHaveLength(2);
+  });
+});
+
+describe("x402/exact/eip155: a success on one receipt at the head, for a payment that can then never land", () => {
+  it("where the chain never holds the transaction a fork's receipt named and the authorization's validity passes unused, answers the final read's refusal on a repeat, sends nothing, and tells the operator the success is withdrawn", async () => {
+    const logged: Record<string, unknown>[] = [];
+    const s = await exactOn({ operatorLog: (entry: unknown) => void logged.push(entry as Record<string, unknown>) });
+    forkReceipt(true);
+    const first = await s.settle(PAYMENT_3009);
+    const gone = [...chain.evicted!][0]!;
+    expect(first).toMatchObject({ success: true, transaction: gone });
+    expect(logged.filter((e) => e["event"] === "success-withdrawn")).toEqual([]);
+    // The authorization's validity passes with the chain holding no use of it.
+    const validBefore = Number((PAYMENT_3009.payload as { authorization: { validBefore: string } }).authorization.validBefore);
+    vi.setSystemTime((validBefore + 600) * 1000);
+    // The node's clock passes it too: its blocks carry that time.
+    (chain as { now: number }).now = validBefore + 600;
+    const answers: Record<string, unknown>[] = [];
+    for (let i = 0; i < 3 && answers.at(-1)?.["errorReason"] !== "invalid_transaction_state" && answers.at(-1)?.["success"] !== true; i++) {
+      answers.push((await s.settle(PAYMENT_3009)) as unknown as Record<string, unknown>);
+      vi.setSystemTime(Date.now() + 6_000);
+    }
+    // The final read's answer, never a second success; the row is final, and nothing of the payment was sent again.
+    expect(answers.at(-1), JSON.stringify(answers)).toMatchObject({ success: false, errorReason: "invalid_transaction_state" });
+    expect((await s.claims()).map((r) => [r.final, r.outcome])).toEqual([[true, "instrument-unused"]]);
+    expect(chain.sent).toHaveLength(0);
+    const withdrawn = logged.filter((e) => e["event"] === "success-withdrawn");
+    expect(withdrawn, JSON.stringify(logged.map((e) => e["event"]))).toHaveLength(1);
+    expect(withdrawn[0]).toMatchObject({ transaction: gone, shown: "failed" });
   });
 });
 
