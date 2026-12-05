@@ -4,11 +4,13 @@ Every release of `@integraledger/profile-facilitator`, the settler, with what an
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The package is 0.x: a minor release may change the
 configuration, the answers or the storage.
 
-## [Unreleased]
+## [0.6.0] - 2026-12-05
 
 ### Added
 
-- The record's `instrument` table has a column `submitted`, set just before the class's settle is called.
+- The record's `instrument` table has a column `submitted`, set just before the class's settle is called. Both new columns are
+  created with the table only: 0.6.0 does not serve a database 0.5.x made
+  ([Upgrading from 0.5.x](./README.md#upgrading-from-05x)).
 - The record's `instrument` table has a column `fence`, the claim's fencing number: 1 at the claim, one more each time
   a settle takes the claim again. A settle names a transaction for the claim, takes one back and ends its hold only
   while the row's number is still the one it took the claim with. A settle whose hold lapsed and was taken by another
@@ -20,6 +22,8 @@ configuration, the answers or the storage.
 
 ### Changed
 
+- The peer dependency is `@integraledger/lcp` `~0.7.0` (0.5.1: `~0.6.3`). Install `@integraledger/lcp@~0.7.0` beside
+  it. [Upgrading from 0.5.x](./README.md#upgrading-from-05x) states what an operator changes.
 - Before a refusal that reads final, a settle reads its row again, and, where its wait left no time for the chain's
   read, the chain: a settle that paused past its hold, or lost the race to the claim, answers what they show (a final
   row as a final row is answered; a claim another settle took, pending naming what its row names or
@@ -547,5 +551,6 @@ and lcp's read of the chain ([Upgrading from 0.4.0](./README.md#upgrading-from-0
   them with lcp's `status`, and do not run both versions at once for the same payments: each keeps its own record, and
   each can answer one payment success.
 
+[0.6.0]: https://github.com/IntegraLedger/integra-protocol/tree/settler-v0.6.0/settler
 [0.5.1]: https://github.com/IntegraLedger/integra-protocol/tree/settler-v0.5.1/settler
 [0.5.0]: https://github.com/IntegraLedger/integra-protocol/tree/settler-v0.5.0/settler

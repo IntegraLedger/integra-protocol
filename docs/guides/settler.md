@@ -16,11 +16,11 @@ these pages, does not run them.
 ## Install
 
 ```sh
-npm install @integraledger/profile-facilitator @integraledger/lcp@~0.6.3
+npm install @integraledger/profile-facilitator @integraledger/lcp@~0.7.0
 ```
 
 It needs Node.js `>=24.22.1`, Postgres 11 or later ([The database](#the-database)), and, for each network it serves,
-the node its module reads. It is ESM only. `@integraledger/lcp` is its peer dependency, at `~0.6.3`: install it with
+the node its module reads. It is ESM only. `@integraledger/lcp` is its peer dependency, at `~0.7.0`: install it with
 the settler ([Versions](#versions)). A module that holds a key takes it as the signer object of x402's class for that
 chain; make it with that chain's x402 package at 2.31.0, the release the settler's classes are pinned to
 (`@x402/evm`, `@x402/svm`, `@x402/avm`, and so on).
@@ -880,10 +880,30 @@ What each kind of repeat answers is in [the reference](../reference/settler.md#t
 
 ## Versions
 
-0.5.1 takes `@integraledger/lcp` `~0.6.3` as its peer dependency: install `@integraledger/lcp@~0.6.3` beside it. A later
+0.6.0 takes `@integraledger/lcp` `~0.7.0` as its peer dependency: install `@integraledger/lcp@~0.7.0` beside it. A later
 lcp minor release needs a settler release that names it. While both packages are 0.x, a minor release may change the
 configuration, the answers or the storage; [the CHANGELOG](../../settler/CHANGELOG.md) lists what each release changes.
 It needs Node.js 24.22.1 or later.
+
+### Upgrading from 0.5.x
+
+0.6.0 needs `@integraledger/lcp` `~0.7.0` (0.5.1 took `~0.6.3`). Its configuration members are those of 0.5.1, with two
+signers that must give more:
+
+- **`evm`, where a network registers `auth-capture`,** as the default scheme list does: the `signer` gives
+  `signTransaction` and `sendRawTransaction` beside `FacilitatorEvmSigner`. The settler does not start without them. A
+  network that names `schemes` without `auth-capture` needs neither.
+- **`erc7710`:** the `signer` gives `signTransaction` and `sendRawTransaction`. The settler does not start without them.
+
+**The database.** 0.6.0 does not serve a database 0.5.x made: its `instrument` table has two columns more, `submitted`
+and `fence`, which it creates only with the table. Start it on a database or a schema of its own, or drop the three
+tables first; it then knows no payment 0.5.x answered, and a repeated `/settle` of one is judged afresh, by the
+module's checks and lcp's read of the chain.
+
+**The answers.** On `evm` and `erc7710` a success is given on the first receipt, at the head, and its row is final
+only once the finalized chain holds the payment. Until then a repeat is answered `settlement_pending` naming the
+transaction, and a later success that names another transaction carries `extra.supersedes`
+([Pending and repeated settles](#pending-and-repeated-settles)). [The CHANGELOG](../../settler/CHANGELOG.md) lists every change.
 
 ### Upgrading from 0.4.0
 
