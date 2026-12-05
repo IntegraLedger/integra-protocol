@@ -327,12 +327,12 @@ extension at its URI, `https://lcp.integraledger.com/a2a/legal-context/v1`, and 
 
 ## Versions and upgrading
 
-While the version is 0.x, a minor release (0.5 to 0.6) may remove or rename exports and pairing ids and change a
-function's arguments or answers; a patch release does not. Pin the package with a tilde range, such as `~0.6.0`, which
+While the version is 0.x, a minor release (0.6 to 0.7) may remove or rename exports and pairing ids and change a
+function's arguments or answers; a patch release does not. Pin the package with a tilde range, such as `~0.7.0`, which
 takes patch releases only, and read the
 [changelog](https://github.com/IntegraLedger/integra-protocol/blob/main/lcp/CHANGELOG.md) before you move to the next
 minor. [Upgrading](https://github.com/IntegraLedger/integra-protocol/blob/main/docs/upgrading.md) gives each change a
-caller of 0.5.x makes for 0.6.0. The settler, `@integraledger/profile-facilitator`, names this package as a peer
+caller of 0.6.x makes for 0.7.0, and of 0.5.x for 0.6.0. The settler, `@integraledger/profile-facilitator`, names this package as a peer
 dependency with such a range.
 
 ## Requirements

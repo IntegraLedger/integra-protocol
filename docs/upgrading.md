@@ -1,22 +1,22 @@
 ---
 title: Upgrading
-description: What a 0.x release of @integraledger/lcp may change, the ranges to pin, what 0.6's patch releases add, and each change a caller of 0.5.x makes for 0.6.0.
+description: What a 0.x release of @integraledger/lcp may change, the ranges to pin, each change a caller of 0.6.x makes for 0.7.0, what 0.6's patch releases added, and each change a caller of 0.5.x makes for 0.6.0.
 ---
 
 # Upgrading
 
 This page is for a developer whose code already uses `@integraledger/lcp` and who is moving it to a newer release. At
 the end you know what a release may change, how to pin the package and its peers, and each change your code makes to
-move from 0.5.x to 0.6.0. The [changelog](../lcp/CHANGELOG.md) records every release.
+move from 0.6.x to 0.7.0, and from 0.5.x to 0.6.0. The [changelog](../lcp/CHANGELOG.md) records every release.
 
 ## What 0.x means for this package
 
-While the version is 0.x, a minor release, such as 0.5 to 0.6, may remove or rename exports and pairing ids and change
+While the version is 0.x, a minor release, such as 0.6 to 0.7, may remove or rename exports and pairing ids and change
 a function's arguments or answers. A patch release does not. Pin the package with a tilde range, which takes patch
 releases only, and read the changelog before you move to the next minor:
 
 ```sh
-npm install @integraledger/lcp@~0.6.0
+npm install @integraledger/lcp@~0.7.0
 ```
 
 ## The ranges
@@ -25,12 +25,49 @@ npm install @integraledger/lcp@~0.6.0
 |---|---|
 | Node.js | `>=24.22.1`, the package's `engines.node`. CI runs the package's tests on Node.js 24.22.1 and on 26. |
 | The settler, `@integraledger/profile-facilitator` 0.5.1 | Its peer dependency on this package is `~0.6.3`, so install the two together with `npm install @integraledger/profile-facilitator @integraledger/lcp@~0.6.3`. Without the range, npm takes the newest lcp, which a later minor puts outside the settler's peer range. |
-| The buyer packages, `@integraledger/terms` 0.5.x | The same peer dependency, `~0.6.0`. |
+| The buyer packages, `@integraledger/terms` 0.5.x | Their peer dependency is `~0.6.0`, which 0.7.0 is outside: beside them, keep this package at `~0.6.3` until a release of theirs names `~0.7.0`. |
 | The optional rail peers | `@solana/kit` `^8.3.0`, `@stellar/stellar-sdk` `^17.1.0`, `ripple-binary-codec` `~2.11.0`, `@mysten/sui` `^2.31.3`, `borsh` `^2.0.0`, `@ton/core` `^0.63.1` and `algosdk` `^3.8.0`. `~2.11.0` admits 2.11.x only and `^0.63.1` admits 0.63.x only, so install those two with their range ([the package README](../lcp/README.md#install)). |
+
+## From 0.6.x to 0.7.0
+
+The core, the x402 flow and every pairing id are as in 0.6.3. Three calls change, one MPP form changes on the wire, and
+several reads answer differently; the [changelog](../lcp/CHANGELOG.md) lists every change.
+
+### Calls that change
+
+- **`mpp/subscription/tempo`.** `KeyAuthorizationUnsigned.complete` (`@integraledger/lcp/tempo`) takes
+  `accountSignature`, the payer's account's signature over the key authorization's `digest`: by the account's own key,
+  or, for a Tempo configurable account, by its owners' approvals.
+- **`mpp/session/tempo`, the close.** On the v2 reserve, `buildWithin`'s close has two requests, the final voucher and
+  then `CloseAuthorizationTypedData`, and `complete` takes the two signatures in that order; given one, it answers
+  `mpp/credential-malformed`. A v2 voucher, and a v1 close, are one request as before.
+- **An XRPL reader of your own.** `XrplServer` (`@integraledger/lcp/xrpl`) has no `latest`: a reader states
+  `validated`, `completeLedgers` and `networkId`. Every search of `account_tx` reads to `validated`, and a
+  transaction the server knows that no validated ledger holds is answered as not found, `searchedAll` false.
+
+### `mpp/session/tempo` on the wire
+
+lcp builds what the stock `mppx` 0.17.6 and 0.21.1 client and server take, so the buyer and the seller of a Tempo
+session both need 0.7.0:
+
+- `build`'s opening signs its voucher at the challenge's `amount`, the request the opening pays; a `deposit` below the
+  `amount` is `mpp/input-malformed`, and the choice's `now` must be a non-negative safe integer.
+- `build`'s `funding.validBefore` is the challenge's `expires`, or `now` plus 240 seconds where that is earlier.
+- `buildWithin`'s voucher and close carry `source`, the payer's DID.
+
+### Reads
+
+- Three references take an optional member that names what the read is made by: `Eip3009Ref.byAuthorization`
+  (`x402/exact/eip155/eip3009`), `TvmByRequest.byRequest` (`x402/exact/tvm`) and `StellarLanded.transaction`
+  (`x402/exact/stellar/precondition`). Without the member a read answers as in 0.6.3.
+- `mpp/charge/tempo/split-memo`: each hit of the search is tested against the act asked about, so two charges of one
+  payer under one H read `settled` naming the second's transaction for the second's reference, where 0.6.x settled on
+  the first.
+- An XRPL channel the validated ledger does not show reads `pending`, `not-found`.
 
 ## Within 0.6
 
-0.6.1, 0.6.2 and 0.6.3 add exports and registry members and correct reads; no call your code makes changes, and the
+0.6.1, 0.6.2 and 0.6.3 added exports and registry members and corrected reads; no call your code makes changes, and the
 [changelog](../lcp/CHANGELOG.md) lists each addition. One addition in 0.6.2 is visible on the wire. An agreement
 option's served member may name the charge options of any ATR binding slot as `<slot>/<i>`, such as `card/0` or
 `acp/1`, where 0.6.0 and 0.6.1 read only `x402/<i>` and `mpp/<i>`. Their `servesOf` refuses an agreement option
