@@ -212,4 +212,51 @@ describe("x402/exact/eip155/erc7710: what the module signed is kept until the fi
     expect((await kept(s, "signed")).filter((h) => h !== last)).toEqual([]);
     expect((await kept(s, "nonce")).filter((h) => h !== last)).toEqual([]);
   }, 60_000);
+
+  it("removes them for a redemption the finalized chain shows where the node failed its receipt once while the records were pruned", async () => {
+    const s = await start(payment);
+    chain.finalized = 1000n;
+    const first = await s.settle(sale(0));
+    expect(first).toMatchObject({ success: true });
+    const h0 = first.transaction.toLowerCase();
+    chain.finalized = undefined;
+    let failed = 0;
+    chain.hook = async (method, params) => {
+      if (method !== "eth_getTransactionReceipt" || String(params[0]).toLowerCase() !== h0) return;
+      failed++;
+      throw new Error("node busy");
+    };
+    expect(await s.settle(sale(1))).toMatchObject({ success: true });
+    chain.hook = undefined;
+    expect(failed, "the node was never asked for the receipt").toBeGreaterThan(0);
+    for (let i = 2; i < 6; i++) expect(await s.settle(sale(i))).toMatchObject({ success: true });
+    expect(await kept(s, "signed")).not.toContain(h0);
+    expect(await kept(s, "nonce")).not.toContain(h0);
+  }, 60_000);
+
+  it("removes them by a later settle where one node read outlasted the time the pruning had", async () => {
+    const s = await start(payment);
+    chain.finalized = 1000n;
+    const hashes: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const a = await s.settle(sale(i));
+      expect(a).toMatchObject({ success: true });
+      hashes.push(a.transaction.toLowerCase());
+    }
+    chain.finalized = undefined;
+    let slowed = false;
+    chain.hook = async (method, params) => {
+      if (slowed || method !== "eth_getTransactionReceipt" || String(params[0]).toLowerCase() !== hashes[0]) return;
+      slowed = true;
+      await new Promise((r) => setTimeout(r, 5_500));
+    };
+    expect(await s.settle(sale(4))).toMatchObject({ success: true });
+    chain.hook = undefined;
+    expect(slowed, "no read was slowed").toBe(true);
+    for (let i = 5; i < 8; i++) expect(await s.settle(sale(i))).toMatchObject({ success: true });
+    for (const h of hashes) {
+      expect(await kept(s, "signed")).not.toContain(h);
+      expect(await kept(s, "nonce")).not.toContain(h);
+    }
+  }, 60_000);
 });

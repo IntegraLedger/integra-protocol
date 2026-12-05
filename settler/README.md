@@ -1082,7 +1082,8 @@ chain (a read made at once, for at most a second, or a later `/settle`'s). What 
   naming that transaction, as for any final row. No second success is given for it.
 - **Where the transaction left the chain** (its block was dropped, another transaction of the gas key took its nonce):
   repeats are answered `settlement_pending` while the existing rules decide, on facts read at a finalized block, and
-  the same signed payment is sent again where they allow it. If it then lands, the repeat that finds it is answered
+  the same signed payment is sent again where they allow it (`erc7710`: the repeat that retires the redemption is
+  answered `unexpected_settle_error` naming none, and the next redeems the sale by a transaction of its own). If it then lands, the repeat that finds it is answered
   `success` naming the new transaction, with `extra.supersedes` naming the transaction of the success given before,
   and the operator log has `success-superseded`. If the read instead shows the payment can never land (its value
   consumed by another act, its validity passed), the answer is that final read's: `invalid_transaction_state` naming
@@ -1092,7 +1093,7 @@ chain (a read made at once, for at most a second, or a later `/settle`'s). What 
 
 This does not close a fork that outlasts the backend's own finality: an endpoint whose backends follow different
 chains past their `finalized` blocks can still show a dropped transaction as final. The settler's finality is its
-endpoint's: it holds final what the endpoint shows on the chain below the block it names `finalized`, and reads no
+endpoint's: it holds final what the endpoint shows on the chain at or below the block it names `finalized`, and reads no
 second source. An operator puts behind one endpoint only backends that agree on every block at or below their
 `finalized` ones; and on a chain whose `finalized` block its consensus does not make irreversible, a reorganisation
 below that block can leave a dropped payment final in the record. That risk is the operator's.
@@ -1295,9 +1296,10 @@ CREATE TABLE IF NOT EXISTS module_state (
   called, and a later settle answers success where the claim's body is shown landed by another route.
 - `fee` is the fee count: one row per transaction a keyed module submitted on a network with a budget.
 - `module_state` is the modules' durable state, under each module's name: a class's pending settlements, Cardano's
-  broadcast guard, Solana's channels, the `erc7710` module's signed redemptions (each removed where the module's own
-  settle sees its receipt, and kept otherwise, a settle that sends nothing included), the sale each was signed for
-  (removed once the finalized chain has passed its nonce), for each key on a network the list of those and the nonce
+  broadcast guard, Solana's channels, the `erc7710` module's signed redemptions (each removed once the finalized
+  chain shows its receipt, by a later settle of the module on that network, and kept otherwise, a settle that sends
+  nothing included: one whose nonce another transaction took is kept after its retirement), the sale each was signed
+  for (removed once the finalized chain has passed its nonce and shows what took it), for each key on a network the list of those and the nonce
   below which it sends nothing, and, for each root delegator on a network, the redemption in flight.
 - A sweep every minute drops the final rows kept 24 hours past their keep, and the fees older than the longest budget
   period. The pool holds at most 10 connections; acquiring one, each query and each statement are bounded by 5 seconds.

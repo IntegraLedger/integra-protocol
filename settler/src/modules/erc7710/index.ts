@@ -420,10 +420,13 @@ function facilitatorOf(
    * receipt that the finalized chain shows (`finalizedReceipt`), mined or reverted, shows its nonce, and every one
    * below it, taken at a finalized block, so the count there is above its nonce; the highest such nonce counts, and
    * none shown raises nothing. What is left is one record for each redemption signed at a nonce the finalized chain
-   * has not passed. With an owner record go the signed bytes and the nonce record of its redemption, where the
-   * finalized chain shows that redemption's own receipt: a receipt at the head does not remove them, since the chain
-   * can drop its block, and those of a redemption the finalized chain does not show stay, so that a repeat reads its
-   * fate (`resend`). A failure goes to the log, and the records stay.
+   * has not passed, and one for each below it whose fate could not be read. With an owner record go the signed bytes
+   * and the nonce record of its redemption, where the finalized chain shows that redemption's own receipt: a receipt
+   * at the head does not remove them, since the chain can drop its block. Where one finalized block shows that another
+   * transaction took its nonce (`nonceProof`), the owner record goes and the bytes and the nonce record stay, so that
+   * a repeat reads its fate and retires it (`resend`); they are not removed after it. Where neither is shown (a read
+   * failed or ran out of time, the node does not hold the block), nothing of it is removed and it stays listed, for
+   * the next call. A failure goes to the log, and the records stay.
    */
   async function prune(network: string): Promise<void> {
     const key = ownKey();
@@ -451,20 +454,44 @@ function facilitatorOf(
           await core.state.swap(ownedAt(c.network, key), stored, { floor: floor.toString(), signed: stored.signed } satisfies Owned);
           continue;
         }
-        for (const [, h] of below) {
+        // Those below the floor whose fate the finalized chain did not show as read: they stay listed, with all of theirs.
+        const unread = new Set<string>();
+        for (const [n, h] of below) {
+          const shown = await shownFinal(key, BigInt(n), h, deadline);
+          if (shown === "unread") {
+            unread.add(h);
+            continue;
+          }
           // What was signed goes with the owner record only where the finalized chain shows that redemption itself: one
-          // whose nonce another transaction took is not shown, and its bytes stay, so that a repeat reads its fate.
-          if (isHex(h) && (await finalizedReceipt(c.rpc, h as Hex, deadline)) !== undefined) {
+          // whose nonce another transaction took keeps its bytes, so that a repeat reads its fate.
+          if (shown === "landed") {
             await core.state.delete(keptAt(h));
             await core.state.delete(nonceAt(h));
           }
           await core.state.delete(ownerAt(h));
         }
-        if (await core.state.swap(ownedAt(c.network, key), stored, { floor: stored.floor, signed: stored.signed.filter(([n]) => BigInt(n) >= floor) } satisfies Owned)) return;
+        if (await core.state.swap(ownedAt(c.network, key), stored, { floor: stored.floor, signed: stored.signed.filter(([n, h]) => BigInt(n) >= floor || unread.has(h)) } satisfies Owned)) return;
       }
     } catch (e) {
       core.log({ event: "owner-records-not-pruned", network }, e);
     }
+  }
+
+  /**
+   * What the finalized chain shows of the redemption `transaction`, which `key` signed at `nonce`, a nonce the key's
+   * count at a finalized block has passed: `landed`, where it shows that redemption's own receipt (`finalizedReceipt`),
+   * or nothing of it is kept to read; `taken`, where one finalized block shows that another transaction took the nonce
+   * (`nonceProof`); `unread`, where it shows neither as read, a failed read and one past `deadline` among them. A
+   * store call that fails rejects.
+   */
+  async function shownFinal(key: string, nonce: bigint, transaction: string, deadline: number): Promise<"landed" | "taken" | "unread"> {
+    if (!isHex(transaction)) return "landed";
+    if ((await finalizedReceipt(c.rpc, transaction as Hex, deadline)) !== undefined) return "landed";
+    const at = await signedAt(transaction);
+    const since = at.since === undefined ? undefined : BigInt(at.since);
+    const proof = await nonceProof(c.rpc, key as Hex, nonce, [...at.hashes, transaction], { deadline, ...(since === undefined ? {} : { from: since }) });
+    if (proof.answer === "ours") return proof.transaction === transaction.toLowerCase() ? "landed" : "taken";
+    return proof.answer === "taken-by-another" ? "taken" : "unread";
   }
 
   /**
@@ -540,7 +567,7 @@ function facilitatorOf(
    * - the redemption it names, or another signed at its nonce, is mined, by a receipt or by the node's answer for its
    *   hash; the gas key signed it and the key's count at the node's latest block has passed its nonce (`minedAt`); or
    *   its signed bytes are no
-   *   longer kept, which follows only a receipt its settle saw. A mined redemption, reverted or not, has taken its
+   *   longer kept, which follows only its receipt on the finalized chain (`prune`). A mined redemption, reverted or not, has taken its
    *   nonce, so what it spent shows in the next simulation;
    * - one finalized block shows that it took its nonce or that another transaction did (`fateOf`), or the key's count
    *   at the finalized block, read by its hash, has passed its nonce: nothing at that nonce can land any more;
