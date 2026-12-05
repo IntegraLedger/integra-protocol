@@ -77,12 +77,14 @@ configuration, the answers or the storage.
   `sendRawTransaction: (r) => client.sendRawTransaction(r)`); the settler does not start without them
   (`erc7710 on <network>: the signer must give signTransaction and sendRawTransaction`).
 - `erc7710`: `module_state` holds the module's signed redemptions, each removed once the finalized chain shows that
-  redemption's receipt, by a later settle of the module on that network, and kept otherwise, a settle that sends
+  redemption's receipt, by a later settle of the module that sends a redemption on that network, and kept otherwise, a settle that sends
   nothing included: one answered a success on a receipt at the head whose block the chain then drops, its nonce taken
   by another transaction of the key, is still read by a repeat, retired, and the sale redeemed by a transaction of its
   own, whose success carries `extra.supersedes`; its bytes are kept after that. It holds the sale each was signed for,
   removed once the key's transaction count at a finalized block, read by its hash, is above its nonce and the
-  finalized chain shows what took that nonce; for each key on a network the
+  finalized chain shows what took that nonce, or was read eight times without showing it; for each network the keys whose records are listed, so that those of a
+  key the settler no longer signs with are removed as its own are; a settle waits a quarter of a second at most for
+  these removals, which go on beside its receipt wait; for each key on a network the
   list of those and the nonce below which nothing is sent; and, for each root delegator on a network, the redemption
   in flight. One transaction is one sale's payment after its receipt as before it: a sale whose signing gives another
   sale's bytes, or bytes at a nonce the finalized chain has passed, is answered `unexpected_settle_error` with nothing

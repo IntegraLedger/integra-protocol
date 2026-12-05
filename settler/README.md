@@ -1297,10 +1297,11 @@ CREATE TABLE IF NOT EXISTS module_state (
 - `fee` is the fee count: one row per transaction a keyed module submitted on a network with a budget.
 - `module_state` is the modules' durable state, under each module's name: a class's pending settlements, Cardano's
   broadcast guard, Solana's channels, the `erc7710` module's signed redemptions (each removed once the finalized
-  chain shows its receipt, by a later settle of the module on that network, and kept otherwise, a settle that sends
-  nothing included: one whose nonce another transaction took is kept after its retirement), the sale each was signed
-  for (removed once the finalized chain has passed its nonce and shows what took it), for each key on a network the list of those and the nonce
-  below which it sends nothing, and, for each root delegator on a network, the redemption in flight.
+  chain shows its receipt, by a later settle of the module that sends a redemption on that network, and kept
+  otherwise, a settle that sends nothing included: one whose nonce another transaction took is kept after its
+  retirement), the sale each was signed for (removed once the finalized chain has passed its nonce and shows what took
+  it, or was read eight times without showing it), for each key on a network the list of those and the nonce below
+  which it sends nothing, for each network the keys so listed (one the settler no longer signs with among them), and, for each root delegator on a network, the redemption in flight.
 - A sweep every minute drops the final rows kept 24 hours past their keep, and the fees older than the longest budget
   period. The pool holds at most 10 connections; acquiring one, each query and each statement are bounded by 5 seconds.
 
