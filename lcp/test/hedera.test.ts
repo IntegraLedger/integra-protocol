@@ -205,6 +205,27 @@ describe("x402-exact-hedera.json", () => {
     });
   }
 
+  it("keeps what the read of the entries under the id read, where the search's first page fails", async () => {
+    // The entry under the id, read before the search, consumed the id as another act (another memo), so the search runs;
+    // its first page refused answered `unreadable`, discarding the entry read (read-status rule 19). The id's act itself
+    // ends the read at that entry, with no search to fail.
+    const rows = V.V5.rows as { case: string; query: object; mirror: Mirror }[];
+    const row = rows.find((r) => r.case.startsWith("the entry under the id carries another memo"))!;
+    const refused = { ...row.mirror, pages: ["refused" as const] };
+    expect(await hederaStatus(V.V5.reference, mirrorReader(refused), row.query as never)).toMatchObject({
+      state: "pending",
+      reason: "search-incomplete",
+      search: "1699999999.000000000",
+    });
+    // No entry under the id is nothing read: the failure is unreadable by its reason.
+    const none = rows.find((r) => r.case.startsWith("no entry under the id, its validity passed, every page"))!;
+    expect(await hederaStatus(V.V5.reference, mirrorReader({ ...none.mirror, pages: ["refused"] }), none.query as never)).toEqual({
+      state: "unreadable",
+      reason: "transport",
+      foreign: [],
+    });
+  });
+
   // recover's answer for each reader answer. A Hedera transaction that reaches consensus with a status other than
   // SUCCESS is final: the network charges its fee and makes none of its transfers (HAPI: the TransactionReceipt's
   // status, a ResponseCodeEnum, and the Mirror Node's `result`). recover refuses such entries hedera/not-success; a

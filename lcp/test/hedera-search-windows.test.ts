@@ -25,14 +25,17 @@ const PAYER = F.transactionId.split("-")[0]!;
  * The mirror as recorded, archival unless `oldest` is given, with the account creations `created` gives and no newest
  * transaction; each account page asked for is counted in `asked`, and answered by `page` where it is given.
  */
-function mirror(o: { oldest?: string; created?: MirrorEntry[]; page?: (after: string, until: string) => MirrorPage | undefined } = {}) {
+function mirror(o: { oldest?: string; created?: MirrorEntry[] | "refused"; page?: (after: string, until: string) => MirrorPage | undefined } = {}) {
   const asked: string[] = [];
   const reader: HederaReader = {
     network: "hedera:mainnet",
     transactions: async () => F.byId.transactions,
     latest: async () => F.latest,
     oldest: async () => o.oldest ?? "archival",
-    created: async () => o.created ?? [],
+    created: async () => {
+      if (o.created === "refused") throw new Error("refused");
+      return o.created ?? [];
+    },
     newest: async () => [],
     accountTransactions: async (q) => {
       asked.push(q.after);
@@ -115,10 +118,17 @@ describe("the search for H over the mirror's empty 60-day windows", () => {
     expect(m.asked).toEqual([]);
   });
 
-  it("a page the mirror refuses holds the position where it is", async () => {
+  // read-status rule 19: what the read of the entries under the id read stands, so a failure before any page of the
+  // search holds the search at its start, from which the next call makes that read again.
+  it("a page the mirror refuses before any page of the search was read holds the search at its start", async () => {
     const m = mirror({ created: [WITNESS] });
-    const a = (await read(m.reader, boundOf(2))) as { state: string; search?: string };
-    expect(a).toMatchObject({ state: "pending", search: boundOf(2) });
+    expect(await read(m.reader, boundOf(2))).toEqual({ state: "pending", reason: "search-incomplete", search: "15552000.000000000", foreign: [] });
     expect(m.asked).toEqual([boundOf(2)]);
+  });
+
+  it("a witness read the mirror refuses, which leaves the search no page to ask, holds the search at its start", async () => {
+    const m = mirror({ created: "refused" });
+    expect(await read(m.reader, boundOf(2))).toEqual({ state: "pending", reason: "search-incomplete", search: "15552000.000000000", foreign: [] });
+    expect(m.asked).toEqual([]);
   });
 });

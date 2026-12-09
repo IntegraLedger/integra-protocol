@@ -635,19 +635,29 @@ type Search = { seen: HederaSeen[]; undecoded: Undecoded<string>[]; at?: string;
  */
 type Witness = { account: string; at: string };
 
+/** A witness read: the witness, undefined where the mirror names none, or the reason the read failed. */
+type Witnessed = Witness | undefined | { readonly failed: UnreadableReason };
+
+/** The reason a list read failed: an answer that is no list `unparseable`, and one past `PAGE_LIMIT` entries `too-large`. */
+function listFault(listed: unknown): UnreadableReason | undefined {
+  return !Array.isArray(listed) ? "unparseable" : listed.length > PAGE_LIMIT ? "too-large" : undefined;
+}
+
 /**
  * The newest account creation at or before `t` that the reader's `created` names and whose `transfers` credit the
  * account it creates, as a witness: no transaction names that account before its creation, so it adds the one entry to
- * the pages. Undefined where the reader refuses or names none.
+ * the pages. Undefined where the reader names none; `failed`, `transport`, where it refuses, and by `listFault` where it
+ * answers out of its form.
  */
-async function creationAt(reader: HederaReader, t: string): Promise<Witness | undefined> {
+async function creationAt(reader: HederaReader, t: string): Promise<Witnessed> {
   let created: unknown;
   try {
     created = await reader.created(t);
   } catch {
-    return undefined;
+    return { failed: "transport" };
   }
-  if (!Array.isArray(created) || created.length > PAGE_LIMIT) return undefined;
+  const fault = listFault(created);
+  if (fault !== undefined) return { failed: fault };
   let found: Witness | undefined;
   for (const e of created as readonly unknown[]) {
     if (!isObject(e) || e["name"] !== "CRYPTOCREATEACCOUNT" || e["result"] !== SUCCESS || !isEntity(e["entity_id"])) continue;
@@ -665,17 +675,18 @@ async function creationAt(reader: HederaReader, t: string): Promise<Witness | un
 /**
  * The newest transaction at or before `t` that the reader's `newest` names, as a witness, with the account of the
  * highest number among those its `transfers` and `token_transfers` name, the payer aside: the account created last, as
- * a rule the one with the fewest entries before it. Undefined where the reader refuses or names none, or the
- * transaction names no other account.
+ * a rule the one with the fewest entries before it. Undefined where the reader names none, or the transaction names no
+ * other account; `failed`, `transport`, where the reader refuses, and by `listFault` where it answers out of its form.
  */
-async function transactionAt(reader: HederaReader, t: string, payer: string): Promise<Witness | undefined> {
+async function transactionAt(reader: HederaReader, t: string, payer: string): Promise<Witnessed> {
   let listed: unknown;
   try {
     listed = await reader.newest(t);
   } catch {
-    return undefined;
+    return { failed: "transport" };
   }
-  if (!Array.isArray(listed) || listed.length > PAGE_LIMIT) return undefined;
+  const fault = listFault(listed);
+  if (fault !== undefined) return { failed: fault };
   let e: Record<string, unknown> | undefined;
   for (const x of listed as readonly unknown[]) {
     const k = isObject(x) ? consensusKey(x["consensus_timestamp"]) : -1n;
@@ -702,13 +713,18 @@ function entityKey(a: string): bigint {
 
 /**
  * A witness within the window a page was cut at, after `floor` and at or before `end`: the newest account creation in
- * it that credits the account it creates, else its newest transaction.
+ * it that credits the account it creates, else its newest transaction; `failed` where the read of the newest
+ * transaction failed, the creation's read having given none.
  */
-async function windowAt(reader: HederaReader, end: string, floor: string, payer: string): Promise<Witness | undefined> {
+async function windowAt(reader: HederaReader, end: string, floor: string, payer: string): Promise<Witnessed> {
   const created = await creationAt(reader, end);
-  if (created !== undefined && consensusKey(created.at) > consensusKey(floor)) return created;
+  if (isWitness(created) && consensusKey(created.at) > consensusKey(floor)) return created;
   const newest = await transactionAt(reader, end, payer);
-  return newest !== undefined && consensusKey(newest.at) > consensusKey(floor) ? newest : undefined;
+  return isWitness(newest) ? (consensusKey(newest.at) > consensusKey(floor) ? newest : undefined) : newest;
+}
+
+function isWitness(w: Witnessed): w is Witness {
+  return w !== undefined && !("failed" in w);
 }
 
 /**
@@ -730,7 +746,11 @@ async function windowAt(reader: HederaReader, end: string, floor: string, payer:
  * window the mirror cut the page at, is asked again up to a witness within that window, the newest account creation in
  * it that credits its account, else its newest transaction, and the search goes on from that witness once a page lists
  * it. An entry it cannot decode is named by its transaction id, the position held one nanosecond before its consensus
- * timestamp, and the search reads on.
+ * timestamp, and the search reads on. A page the mirror refuses or answers out of its form (no list, a `next` that is
+ * no link, more than 100 entries, or an entry with no consensus timestamp in the range asked) ends the search at the
+ * last entry read, and so does a witness read that fails where the search has no other witness to read to; it is
+ * unreadable by its reason where it ends the search before a page or an entry of it, or an entry under the presented id
+ * (`idHeld`), was read (read-status rule 19).
  */
 async function searchForH(
   ref: HederaRef,
@@ -739,17 +759,28 @@ async function searchForH(
   head: string,
   idHeld: boolean,
   classify: (e: MirrorEntry) => Promise<HederaSeen | null | undefined>,
-): Promise<Search> {
+): Promise<Search | { unreadable: UnreadableReason }> {
   const seen: HederaSeen[] = [];
   const undecoded: Undecoded<string>[] = [];
   let cursor = from;
   // A position at or after the head is one an earlier read proved absence up to: nothing is left to read.
   if (consensusKey(cursor) >= consensusKey(head)) return { seen, undecoded, at: cursor, whole: true };
-  const creation = await creationAt(reader, head);
+  // Whether the read has read anything: the entry under the id, read before the search (`idHeld`), a page read to its
+  // end, or an entry of one; and the failure that ended it, or the last witness read that failed. With the entry under
+  // the id read, a failure before the first page holds the search at its start (read-status rule 19).
+  let read = idHeld;
+  let ended: UnreadableReason | undefined;
+  let witnessFailed: UnreadableReason | undefined;
+  const witnessOf = (w: Witnessed): Witness | undefined => {
+    if (isWitness(w)) return w;
+    if (w !== undefined) witnessFailed = w.failed;
+    return undefined;
+  };
+  const creation = witnessOf(await creationAt(reader, head));
   // The leg to the head: the transaction at the head as its witness; with none, the creation's account, which finds an
   // act up to the head and proves absence only to the last entry a page lists.
   const toHead = async (): Promise<Witness | undefined> => {
-    const w = await transactionAt(reader, head, ref.payer);
+    const w = witnessOf(await transactionAt(reader, head, ref.payer));
     if (w !== undefined && consensusKey(w.at) === consensusKey(head)) return w;
     return creation === undefined ? undefined : { account: creation.account, at: head };
   };
@@ -761,26 +792,35 @@ async function searchForH(
     try {
       answer = await reader.accountTransactions({ account: ref.payer, after: cursor, until: target.at, witness: target.account });
     } catch {
+      ended = "transport";
       break;
     }
-    if (!isObject(answer) || !Array.isArray(answer.transactions) || answer.transactions.length > PAGE_LIMIT) break;
-    if (answer.next !== null && typeof answer.next !== "string") break;
+    const fault = isObject(answer) ? listFault(answer.transactions) : "unparseable";
+    if (fault !== undefined || (answer.next !== null && typeof answer.next !== "string")) {
+      ended = fault ?? "unparseable";
+      break;
+    }
     let reached = false;
     for (const e of answer.transactions as readonly unknown[]) {
       const t = isObject(e) ? e["consensus_timestamp"] : undefined;
       const k = consensusKey(t);
       // An entry with no consensus timestamp in the range cannot be placed: the search holds where it is.
-      if (k <= consensusKey(cursor) || k > consensusKey(target.at)) break pages;
+      if (k <= consensusKey(cursor) || k > consensusKey(target.at)) {
+        ended = "unparseable";
+        break pages;
+      }
       if (k === consensusKey(target.at)) reached = true;
       // An entry of the witness's account is no transaction of the payer's unless it names the payer.
       if (namesAccount(e, target.account) && !namesAccount(e, ref.payer)) {
         cursor = t as string;
+        read = true;
         continue;
       }
       if (isEntry(e) && e.transaction_id === ref.transactionId) {
         // The id's read held no entry that decides, and the search lists one: the two were answered by views that differ.
         if (!idHeld && decides(e)) break pages;
         cursor = t as string;
+        read = true;
         continue;
       }
       const id = isObject(e) && typeof e["transaction_id"] === "string" && MIRROR_ID.test(e["transaction_id"]) ? e["transaction_id"] : undefined;
@@ -788,7 +828,9 @@ async function searchForH(
       if (s === null) undecoded.push({ transaction: id ?? (t as string), at: previous(t as string) });
       else if (s !== undefined) seen.push(s);
       cursor = t as string;
+      read = true;
     }
+    read = true;
     if (reached) {
       // A window's witness reached: the leg goes on from it.
       if (target !== leg) {
@@ -810,8 +852,14 @@ async function searchForH(
     const bound = boundOf(answer.next, ref.payer, target.account);
     if (bound === undefined || consensusKey(bound) <= consensusKey(cursor) || consensusKey(bound) >= consensusKey(target.at)) break;
     const w = await windowAt(reader, bound, cursor, ref.payer);
-    if (w === undefined) break;
+    if (!isWitness(w)) break;
     target = w;
+  }
+  // Ended before it read anything: by the failure that ended it, or with no witness to read to, by the witness read
+  // that failed; with no failure, its position is held where it is.
+  if (!read && !whole) {
+    const why = ended ?? (leg === undefined || target === undefined ? witnessFailed : undefined);
+    if (why !== undefined) return { unreadable: why };
   }
   return { seen, undecoded, at: cursor, whole };
 }
@@ -940,7 +988,10 @@ function presentedOf(e: MirrorEntry, ref: HederaRef): "yes" | "no" | "unshown" {
  * and then to the transaction at the head, and is read whole where a page lists that transaction. Where it is read
  * whole and finds no act, and the entry under the id lies at or before its position, the answer is `failed`; otherwise
  * `pending`, `search-incomplete`, at the search's position, the point up to which it proved absence, from which the
- * next call resumes. A `settled` answer states `presented`.
+ * next call resumes. A page the mirror refuses or answers out of its form ends the search there, and so does a witness
+ * read that fails where the search has no other witness to read to: before the search read a page or an entry of one,
+ * the answer is `unreadable` by its reason; after, what it read stands, an act found settles, and the answer is
+ * otherwise `pending`, `search-incomplete`, at the last entry read. A `settled` answer states `presented`.
  */
 export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: HederaQuery<HederaRef>): Promise<HederaStatus> {
   const ledger = hederaLedger(HEDERA[EXACT].coverage);
@@ -1025,12 +1076,14 @@ export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: 
     if (typeof held === "string") return unreadable(held);
     if (!held) return unreadable("history-gap");
     history = true;
-    search = await searchForH(ref, reader, from, head, under !== undefined, async (e) => {
+    const s = await searchForH(ref, reader, from, head, under !== undefined, async (e) => {
       if (!decides(e)) return undefined;
       const m = memoOf(e);
       if (m === null) return null;
       return sameBytes(m, memo) ? classify([e], false) : undefined;
     });
+    if ("unreadable" in s) return unreadable(s.unreadable);
+    search = s;
   }
   // A search read whole proves absence up to the head the read took, and beyond it to its position where an earlier read
   // proved more: a `failed` answer rests on it only where the entry under the id lies at or before that position. A

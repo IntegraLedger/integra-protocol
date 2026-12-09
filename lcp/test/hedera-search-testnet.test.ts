@@ -7,9 +7,9 @@
 // over the newest block, asked immediately after it, holds the block's count, to the timestamp the read takes as
 // latest, the block's last transaction lying at that timestamp. Each answer names one cluster (x-cluster-id), which
 // shows nothing of the database view behind it. A page shows how far its view holds only by listing a witness (rule 13),
-// and every page names one; this recording holds no answer to the requests the witnesses are read by, so the read takes
-// none and asks no page, and fixtures/hedera-witness-testnet.json holds the reads to a witness. Every answer is a
-// recorded one; a request the recording does not hold is refused.
+// and every page names one; this recording holds no answer to the requests the witnesses are read by, so the reader
+// refuses them and the read, with no witness to read to, asks no page; fixtures/hedera-witness-testnet.json holds the
+// reads to a witness. Every answer is a recorded one; a request the recording does not hold is refused.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactHedera, type HederaReader, type MirrorEntry, type MirrorRow } from "../src/hedera.js";
@@ -139,7 +139,9 @@ describe("the search for H over the testnet buyer's account, whose fee the settl
     expect(m.asked).toEqual([]);
   });
 
-  it("the payment given as another act: with no witness the mirror answers, the read asks no page and holds at its position, proving no absence", async () => {
+  // read-status rule 19: the read of the entries under the id has read the payment, so a witness read refused after it,
+  // which leaves the search no witness, holds the search at its start; the read proves no absence.
+  it("the payment given as another act: the witness reads refused, the read asks no page and holds at its position, proving no absence", async () => {
     const m = mirror();
     const a = await read(m.reader, { others: [{ transaction: F.payment }] });
     expect(m.asked).toEqual([]);
