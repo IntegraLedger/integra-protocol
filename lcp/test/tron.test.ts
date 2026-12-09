@@ -283,8 +283,9 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     type Receipt = { level: "solid" | "head"; blockNumber: string; result: string; logs: TronInfo["logs"] };
     type Row = {
       case: string; after: string; solid: { number: string; timestamp: string }; head: string;
-      blocks?: Record<string, string[]>; receipts?: Record<string, Receipt>; lookup?: Receipt;
-      linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string;
+      blocks?: Record<string, string[]>; receipts?: Record<string, Receipt | "reader-error">; lookup?: Receipt;
+      linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; rejectFrom?: string; headFails?: boolean;
+      unshaped?: string;
       search?: { number: string; blockId: `0x${string}` }; expect: unknown;
     };
     const txs: Record<string, string> = V.V5.transactions;
@@ -302,6 +303,12 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
       const infoOf = (r: Receipt) => ({ blockNumber: BigInt(r.blockNumber), result: r.result, logs: r.logs });
       const missing = row.missing === undefined ? undefined : BigInt(row.missing);
       const nodeHead = (level: "solid" | "head") => (row.nodeHead === undefined ? top[level] : BigInt(row.nodeHead));
+      /** A block read whose first block is at or past the row's `rejectFrom` rejects, as a rate limit makes it. */
+      const reject = (first: bigint) => {
+        if (row.rejectFrom !== undefined && first >= BigInt(row.rejectFrom)) throw new ReaderError("transport", "rate limited");
+      };
+      /** Whether the node answers a block read whose first block is `first` out of its documented shape. */
+      const unshaped = (first: bigint) => row.unshaped !== undefined && first >= BigInt(row.unshaped);
       const reader: TronReader = {
         network: REF.network,
         info: async (txid, level) => {
@@ -310,11 +317,17 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
             return l !== undefined && (level === "head" || l.level === "solid") ? infoOf(l) : { notFound: true, timestamp: BigInt(row.solid.timestamp) };
           }
           const r = receipts.get(txid);
+          if (r === "reader-error") throw new ReaderError("transport", "rate limited");
           return r !== undefined && (level === "head" || r.level === "solid") ? infoOf(r) : { notFound: true, timestamp: BigInt(row.solid.timestamp) };
         },
         transaction: async () => null,
-        now: async (level) => ({ number: top[level], blockId: blockId(top[level]), timestamp: BigInt(row.solid.timestamp) }),
+        now: async (level) => {
+          if (level === "head" && row.headFails === true) throw new ReaderError("transport", "rate limited");
+          return { number: top[level], blockId: blockId(top[level]), timestamp: BigInt(row.solid.timestamp) };
+        },
         blocks: async (start, end, level) => {
+          reject(start);
+          if (unshaped(start)) return { head: nodeHead(level), blocks: null } as never;
           const out = [];
           for (let n = start; n < end && n <= top[level]; n++) {
             if (row.tooLarge !== undefined && n === BigInt(row.tooLarge)) throw new ReaderError("too-large");
@@ -324,6 +337,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
           return { head: nodeHead(level), blocks: out };
         },
         block: async (n, level) => {
+          reject(n);
+          if (unshaped(n)) return { head: nodeHead(level), block: { blockId: blockId(n), parentHash: blockId(n - 1n), transactions: [] } } as never;
           if (row.tooLarge !== undefined && n === BigInt(row.tooLarge)) throw new ReaderError("too-large");
           return { head: nodeHead(level), block: n === missing || n > top[level] ? null : block(n) };
         },

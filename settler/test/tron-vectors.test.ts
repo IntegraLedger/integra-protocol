@@ -234,9 +234,10 @@ function rowNode(row: {
   head?: unknown;
   solidHead?: { number: string; timestamp: string } | null;
   blocks?: Record<string, string[]>;
-  receipts?: Record<string, { level: string; blockNumber: string; result: string; logs: unknown[] }>;
+  receipts?: Record<string, { level: string; blockNumber: string; result: string; logs: unknown[] } | "reader-error">;
   headTop?: string;
   linkBreak?: string;
+  rejectFrom?: string;
 }, txs: Record<string, string> = {}) {
   const top = (level: string) => BigInt(level === "head" && row.headTop !== undefined ? row.headTop : (row.solidHead?.number ?? "0"));
   const nowAt = (level: string, timestamp: string | undefined) => {
@@ -280,16 +281,21 @@ function rowNode(row: {
         return infoOf(lookup as never);
       }
       const r = receipts.get(id);
+      if (r === "reader-error") return "not json";
       return r !== undefined && (level === "head" || r.level === "solid") ? infoOf(r) : {};
     }
+    // A block read whose first block is at or past the row's `rejectFrom` fails, as lcp's own fixture rejects it.
+    const rejected = (first: number) => row.rejectFrom !== undefined && BigInt(first) >= BigInt(row.rejectFrom);
     if (call === "getblockbylimitnext") {
       const { startNum, endNum } = body as { startNum: number; endNum: number };
+      if (rejected(startNum)) return "not json";
       const out = [];
       for (let n = BigInt(startNum); n < BigInt(endNum) && n <= top(level); n++) out.push(block(n));
       return out.length === 0 ? {} : { block: out };
     }
     if (call === "getblockbynum") {
       const n = BigInt((body as { num: number }).num);
+      if (rejected(Number(n))) return "not json";
       return n <= top(level) ? block(n) : {};
     }
     return {};
@@ -328,9 +334,14 @@ describe("lcp's read of the payment, through the module's reader over the node",
   });
 
   it("answers V5's search for H over constructed blocks as the vector states, reading the blocks from the node", async () => {
-    type V5Row = Row & { solid: { number: string; timestamp: string }; head: string; blocks?: Record<string, string[]>; receipts?: Record<string, never>; lookup?: unknown; linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; search?: unknown };
-    // A row whose node lags at one block, or answers one block over the byte bound, needs a node other than this stub.
-    const rows = (V.V5.status as V5Row[]).filter((r) => r.missing === undefined && r.tooLarge === undefined);
+    type V5Row = Row & { solid: { number: string; timestamp: string }; head: string; blocks?: Record<string, string[]>; receipts?: Record<string, never>; lookup?: unknown; linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; headFails?: boolean; unshaped?: string; search?: unknown };
+    // A row whose node lags at one block, or answers one block over the byte bound, needs a node other than this stub;
+    // so does one whose node fails only the search's read of the full node's latest block, which the module's reader
+    // also reads before each lookup and each block read at that level; and one whose node answers a block read out of
+    // its documented shape, which the module's reader rejects rather than gives to lcp.
+    const rows = (V.V5.status as V5Row[]).filter(
+      (r) => r.missing === undefined && r.tooLarge === undefined && r.headFails === undefined && r.unshaped === undefined,
+    );
     expect(rows).not.toHaveLength(0);
     for (const row of rows) {
       const lookup = row.lookup as { level: string } | undefined;

@@ -1037,13 +1037,14 @@
   ]
  },
  "V5": {
-  "case": "the search for H over constructed blocks, the presented transaction absent and past its lapse unless the row gives its lookup",
+  "case": "the search for H over constructed blocks, the presented transaction absent and past its lapse unless the row gives its lookup; where a row gives rejectFrom, the node rejects every block read whose first block is at or past it, a range or a block read alone, where it gives headFails, its read of the full node's latest block, and a receipt it gives as \"reader-error\" is a lookup of that transaction it rejects; where it gives unshaped, it answers every block read whose first block is at or past it out of its documented shape, a range with no list of blocks and a block read alone with no number",
   "transactions": {
    "resigned": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561645aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541f39fd6e51aad88f6f4ce6ab8827279cfffb92266121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f",
    "other-account": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561645aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541f39fd6e51aad88f6f4ce6ab8827279cfffb92266121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb0000000000000000000000001111111111111111111111111111111111111111000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f",
    "payee-owned": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561645aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541209693bc6afc0c5328ba36faf03c514ef312287c121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000271070c2e1f0b18d34900180c2d72f",
    "undecodable": "0000",
-   "resigned-upper": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078424137383136424638463031434645413431343134304445354441453232323342303033363141333936313737413943423431304646363146323030313541445aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541f39fd6e51aad88f6f4ce6ab8827279cfffb92266121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f"
+   "resigned-upper": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078424137383136424638463031434645413431343134304445354441453232323342303033363141333936313737413943423431304646363146323030313541445aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541f39fd6e51aad88f6f4ce6ab8827279cfffb92266121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f",
+   "not-hex": "zz"
   },
   "status": [
    {
@@ -1419,6 +1420,180 @@
       "number": "86542792",
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
      },
+     "foreign": []
+    }
+   },
+   {
+    "case": "the node failing every range from block 86542891, after the range before it was read, as a rate limit makes it: the blocks read stand, search-incomplete at the last block linked",
+    "after": "86542790",
+    "solid": {
+     "number": "86543100",
+     "timestamp": "1790300730000"
+    },
+    "head": "86543100",
+    "rejectFrom": "86542891",
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542890",
+      "blockId": "0x0000000005288a2aabababababababababababababababababababababababab"
+     },
+     "foreign": []
+    }
+   },
+   {
+    "case": "a block missing from the range's answer, read alone from a node at or past it that fails that read, after the blocks before it were read: the blocks read stand, search-incomplete at the last block linked",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "missing": "86542793",
+    "nodeHead": "86542795",
+    "rejectFrom": "86542793",
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542792",
+      "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
+     },
+     "foreign": []
+    }
+   },
+   {
+    "case": "a transaction carrying H in block 86542793 whose lookup by its id the node fails, after the blocks before it were read: the blocks read stand, search-incomplete at the last block linked before it",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "blocks": {
+     "86542793": [
+      "resigned"
+     ]
+    },
+    "receipts": {
+     "resigned": "reader-error"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542792",
+      "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
+     },
+     "foreign": []
+    }
+   },
+   {
+    "case": "the next call from the position the row above returned, on a node that serves every read: the block whose lookup failed is read again, and the act in it settled",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "search": {
+     "number": "86542792",
+     "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
+    },
+    "blocks": {
+     "86542793": [
+      "resigned"
+     ]
+    },
+    "receipts": {
+     "resigned": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     }
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "0x5b7d02aa19f7fceafe427faeac196d3500a96b2cb953c8780719ac43814c0167",
+     "position": "86542793",
+     "finality": "solidified",
+     "moved": [
+      {
+       "asset": "0x41a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+       "amount": "10000",
+       "to": "0x41209693bc6afc0c5328ba36faf03c514ef312287c",
+       "transaction": "0x5b7d02aa19f7fceafe427faeac196d3500a96b2cb953c8780719ac43814c0167",
+       "place": 0
+      }
+     ],
+     "signer": "TYBNgWfhGuNzdLtjKtxXTfskAhTbMcqbaG",
+     "authority": "Permission_id 0",
+     "presented": "no",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the node failing its read of the full node's latest block, after the blocks to the solidified head were read: the blocks read stand, search-incomplete at the solidified head",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "headFails": true,
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542795",
+      "blockId": "0x00000000052889cbabababababababababababababababababababababababab"
+     },
+     "foreign": []
+    }
+   },
+   {
+    "case": "the first range answered out of the node's documented shape, before any block was read: unparseable, never a search held at the position given",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "unshaped": "86542791",
+    "expect": {
+     "state": "unreadable",
+     "reason": "unparseable",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the first block read holding a transaction that is not hex: unparseable, never a search held at the position given",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "blocks": {
+     "86542791": [
+      "not-hex"
+     ]
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "unparseable",
      "foreign": []
     }
    },

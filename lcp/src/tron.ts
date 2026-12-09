@@ -589,8 +589,9 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * block, a search read whole proves no absence, so no `failed` but `before-position` is answered. A ref, a reader or a
  * query that is not one, a ref whose `raw` does not hash to its `txid`, is not the form's or is not owned by its
  * `payer`, or a search position that is not a `TronCursor`, is unreadable `unparseable`, with nothing read; a reader for
- * another network `chain-mismatch`; a read that rejects `transport`; one block over the reader's byte bound
- * `too-large`; and absence where the node does not hold the history `history-gap`.
+ * another network `chain-mismatch`; a read that rejects `transport`, and one block over the reader's byte bound
+ * `too-large`, except in the search after a block of it was read, where each holds the search at the last block linked
+ * (the profile `x402/exact/tron/lcp-trc20-memo`); and absence where the node does not hold the history `history-gap`.
  */
 export async function tronStatus(ref: TronRef, reader: TronReader, query: TronQuery): Promise<TronStatus> {
   if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
@@ -838,8 +839,9 @@ interface Searched {
  * `TRON_BOUNDS.searchBlocks` blocks. Complete where every block was read, each block's number is the one asked and its
  * `parentHash` the `blockID` of the one before it, and the last block of each part is that part's head. A link that
  * fails starts the search again at the position given: it gives no position. Any other stop holds the search at the
- * last block linked, at or below the solidified head, a range the node fails after a block before it was read among
- * them; one it fails before any block was read is unreadable by its rejection.
+ * last block linked, at or below the solidified head, a range, a found transaction's lookup or the full node's head
+ * that the node fails, and an answer of no documented shape, after a block was read among them; before any block was
+ * read, a call the node fails is unreadable by its rejection, and an answer of no documented shape `unparseable`.
  */
 async function searchH(
   reader: TronReader,
@@ -856,7 +858,13 @@ async function searchH(
   const held = (): TronCursor => (last.number <= solid.number ? last : { number: solid.number, blockId: solid.blockId });
   let budget = BigInt(TRON_BOUNDS.searchBlocks);
   for (const level of ["solid", "head"] as const) {
-    const top = level === "solid" ? solid : await nowOf(reader, "head");
+    // The blocks read stand: the full node's head read that the node fails, after a block was read, holds the search at
+    // the last block linked, as a range it fails does.
+    const top = level === "solid" ? solid : await nowOf(reader, "head").catch((e: unknown) => {
+      if (e instanceof Stop && e.reason !== "unparseable" && last.number >= from.start) return e;
+      throw e;
+    });
+    if (top instanceof Stop) return { ...out, at: held() };
     while (last.number < top.number) {
       if (budget <= 0n) return { ...out, at: held() };
       const start = last.number + 1n;
@@ -868,15 +876,22 @@ async function searchH(
         if (b.number !== last.number + 1n || b.parentHash !== last.blockId) return out;
         const before = held();
         const stop = await scan(reader, b, level, p, ref, payTo, others, lookedUp, out, before);
-        if (stop) return { ...out, at: before };
+        // A block whose transactions are not hex is out of the node's documented shape: `unparseable` where it is the
+        // first block the search reads, as every stop before a block was read is by its reason; after a block was read
+        // it holds the search, and the next call meets it first.
+        if (stop === "unparsed" && last.number < from.start) throw new Stop("unparseable");
+        if (stop !== false) return { ...out, at: before };
         last = { number: b.number, blockId: b.blockId };
         budget -= 1n;
       }
       if (range.stop === "gap") throw new Stop("history-gap");
-      // The blocks read stand: a range the node fails is unreadable by its rejection only where no block was read
-      // before it; after one was, it holds the search at the last block linked, as any other stop does, so a node that
-      // serves fewer ranges a call than the search needs, as a rate limit makes it, still moves it on.
-      if (range.stop instanceof Stop && last.number < from.start) throw range.stop;
+      // The blocks read stand: a range the node fails is unreadable by its rejection, and one it answers out of its
+      // documented shape `unparseable`, only where no block was read before it; after one was, it holds the search at
+      // the last block linked, as any other stop does, so a node that serves fewer ranges a call than the search needs,
+      // as a rate limit makes it, still moves it on, and the next call meets an answer out of shape first.
+      if (last.number < from.start && (range.stop instanceof Stop || range.stop === "unparsed")) {
+        throw range.stop === "unparsed" ? new Stop("unparseable") : range.stop;
+      }
       if (range.stop !== undefined) return { ...out, at: held() };
     }
     if (last.number !== top.number || last.blockId !== top.blockId) return out;
@@ -887,8 +902,8 @@ async function searchH(
 /**
  * Reads one block's transactions for H: each whose `data` is H's LCP string is read by its id at the block's level and
  * added to what the search found. A transaction whose bytes are not a protobuf message is an item the search could not
- * decode, held at `before`. True where the search stops before this block: a transaction found whose receipt the
- * lookup by its id does not return, or a block whose transactions are not hex.
+ * decode, held at `before`. True where the search stops before this block, a transaction found whose receipt the
+ * lookup by its id does not return or the node fails; `unparsed` where the block's transactions are not hex.
  */
 async function scan(
   reader: TronReader,
@@ -901,10 +916,10 @@ async function scan(
   lookedUp: boolean,
   out: Searched,
   before: TronCursor,
-): Promise<boolean> {
+): Promise<boolean | "unparsed"> {
   for (const hexed of b.transactions) {
     const bytes = bytesOfHexDigits(hexed.toLowerCase());
-    if (bytes === null) return true;
+    if (bytes === null) return "unparsed";
     const fields = fieldsOf(bytes);
     const id = await hash(bytes);
     if (fields === null) {
@@ -914,7 +929,15 @@ async function scan(
     // H's LCP string as `bound` reads it: its hex digits in either case.
     if (!fields.some((f) => f.no === 10 && f.wire === 2 && f.value.length === MEMO_BYTES && carries(f.value, p.h))) continue;
     if (id === p.txid && lookedUp) continue;
-    const info: unknown = await call(() => reader.info(id as Hex, level));
+    let info: unknown;
+    try {
+      info = await reader.info(id as Hex, level);
+    } catch {
+      // The blocks read stand: a lookup the node fails holds the search before this block, which the next call reads
+      // again, so a node that serves fewer calls a read than the search needs, as a rate limit makes it, still moves it
+      // on.
+      return true;
+    }
     if (notFoundPoint(info, "timestamp") !== undefined) return true;
     if (!isInfo(info)) throw new Stop("unparseable");
     const raw = decodeRaw(bytes);
