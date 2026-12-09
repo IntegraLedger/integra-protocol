@@ -191,7 +191,7 @@ export interface HederaReader {
   transactions(mirrorId: string): Promise<readonly MirrorEntry[] | null>;
   /**
    * The mirror's latest consensus timestamp: the end of its newest block, `timestamp.to` of
-   * `GET /api/v1/blocks?order=desc&limit=1`.
+   * `GET /api/v1/blocks?order=desc&limit=1`, which is the consensus timestamp of the block's last transaction.
    */
   latest(): Promise<string>;
   /**
@@ -200,19 +200,24 @@ export interface HederaReader {
    */
   oldest(): Promise<string | "archival">;
   /**
-   * One page of an account's transactions, oldest first: `GET /api/v1/transactions` with `account.id` the account,
-   * `timestamp` `gt:` `after` and `lte:` `until`, `order` `asc` and `limit` 100. Where `witness` is given, `account.id`
-   * is given twice, the account and then the witness (`account.id=<account>&account.id=<witness>`), and the page lists
-   * the transactions of either.
+   * One page of the transactions of an account and of a witness's account, oldest first: `GET /api/v1/transactions`
+   * with `account.id` given twice, the account and then the witness (`account.id=<account>&account.id=<witness>`),
+   * `timestamp` `gt:` `after` and `lte:` `until`, `order` `asc` and `limit` 100. The page lists the transactions of
+   * either account.
    */
-  accountTransactions(q: { account: string; after: string; until: string; witness?: string }): Promise<MirrorPage>;
+  accountTransactions(q: { account: string; after: string; until: string; witness: string }): Promise<MirrorPage>;
   /**
    * The account creations at or before `t`, newest first: the answer's `transactions` to `GET /api/v1/transactions`
    * with `transactiontype` `CRYPTOCREATEACCOUNT`, `result` `success`, `timestamp` `lte:` `t`, `order` `desc` and
-   * `limit` 100. The search for H takes its witnesses from them (the profile `x402/exact/hedera`, rule 13); a reader
-   * without it gives the search none, and the search is never read whole.
+   * `limit` 100. The search for H takes witnesses from them (the profile `x402/exact/hedera`, rule 13).
    */
-  created?(t: string): Promise<readonly MirrorEntry[]>;
+  created(t: string): Promise<readonly MirrorEntry[]>;
+  /**
+   * The newest transaction at or before `t`: the answer's `transactions` to `GET /api/v1/transactions` with
+   * `timestamp` `lte:` `t`, `order` `desc` and `limit` 1. The search for H takes from it the witness of the head, the
+   * transaction at the mirror's latest consensus timestamp (the profile `x402/exact/hedera`, rule 13).
+   */
+  newest(t: string): Promise<readonly MirrorEntry[]>;
 }
 
 /** The members of the body the payer signed that the read compares with the landed entry, as presented. */
@@ -618,24 +623,24 @@ function isHederaRef(ref: unknown): ref is HederaRef {
 
 /**
  * The search for H over the payer's transactions: the acts it found, the entries it could not decode, each with the
- * position held at it, its position, whether it was read whole, and its moment, the creation of the witness it was
- * read to (`searchForH`).
+ * position held at it, its position, the point up to which it proves absence, and whether that point is the head the
+ * read took (`searchForH`).
  */
-type Search = { seen: HederaSeen[]; undecoded: Undecoded<string>[]; at?: string; whole: boolean; moment?: string };
+type Search = { seen: HederaSeen[]; undecoded: Undecoded<string>[]; at?: string; whole: boolean };
 
 /**
- * A witness (the profile `x402/exact/hedera`, rule 13): an account and its creation, `at`, which credits it. No entry
- * names an account before its creation, so a page that lists the account beside the payer holds one entry more, at
- * `at`, and lists it only where the view that answered the page holds `at`.
+ * A witness (the profile `x402/exact/hedera`, rule 13): a transaction at `at`, and an account it names. A page asked up
+ * to `at` with the account beside the payer's lists that transaction only where the view that answered the page holds
+ * it, and a view that holds a transaction holds every transaction before it.
  */
 type Witness = { account: string; at: string };
 
 /**
- * The newest account creation the reader's `created` names at or before `t` and after `floor` whose transfers credit the
- * account it creates, as a witness; undefined where the reader has no `created`, refuses, or names none.
+ * The newest account creation at or before `t` that the reader's `created` names and whose `transfers` credit the
+ * account it creates, as a witness: no transaction names that account before its creation, so it adds the one entry to
+ * the pages. Undefined where the reader refuses or names none.
  */
-async function witnessAt(reader: HederaReader, t: string, floor: string): Promise<Witness | undefined> {
-  if (typeof reader.created !== "function") return undefined;
+async function creationAt(reader: HederaReader, t: string): Promise<Witness | undefined> {
   let created: unknown;
   try {
     created = await reader.created(t);
@@ -647,7 +652,7 @@ async function witnessAt(reader: HederaReader, t: string, floor: string): Promis
   for (const e of created as readonly unknown[]) {
     if (!isObject(e) || e["name"] !== "CRYPTOCREATEACCOUNT" || e["result"] !== SUCCESS || !isEntity(e["entity_id"])) continue;
     const k = consensusKey(e["consensus_timestamp"]);
-    if (k <= consensusKey(floor) || k > consensusKey(t) || (found !== undefined && k <= consensusKey(found.at))) continue;
+    if (k < 0n || k > consensusKey(t) || (found !== undefined && k <= consensusKey(found.at))) continue;
     const rows = e["transfers"];
     const credits =
       Array.isArray(rows) &&
@@ -658,21 +663,74 @@ async function witnessAt(reader: HederaReader, t: string, floor: string): Promis
 }
 
 /**
- * The search for H (the profile `x402/exact/hedera`, rule 13): the payer's transactions after `from`, page by page, each
- * entry that decides and whose memo is H's string byte for byte classified. Its moment is the creation of its witness,
- * the newest account creation the reader's `created` names at or before `head`, the mirror's latest consensus
- * timestamp read first, that credits the account it creates: each page is asked up to that creation, with the
- * witness's account beside the payer's. A view that lists an entry holds every transaction up to it (rule 13), so a
- * page holds every transaction of the payer's up to the last entry it lists, whichever view answered it, and the last
- * page holds every one up to the moment only where it lists the creation: the search is read whole where a page lists
- * it. An entry under the presented id is the one the id's read already holds; where that read held none that decides,
- * an entry under the id that decides holds the search before it, the two reads having been answered by views that
- * differ. A page that lists no entry and names a next page with a later lower bound, the end of the window the mirror
- * cut the page at, is asked again up to the creation of a witness within that window, the newest at or before its
- * end, and the search goes on from that creation once a page lists it. Its position is the consensus timestamp of the
- * last entry read, or of the last creation reached after it. With no witness the pages are asked up to `head`, the
- * search is never read whole, and it holds at a window that lists no entry. An entry it cannot decode is named by its
- * transaction id, the position held one nanosecond before its consensus timestamp, and the search reads on.
+ * The newest transaction at or before `t` that the reader's `newest` names, as a witness, with the account of the
+ * highest number among those its `transfers` and `token_transfers` name, the payer aside: the account created last, as
+ * a rule the one with the fewest entries before it. Undefined where the reader refuses or names none, or the
+ * transaction names no other account.
+ */
+async function transactionAt(reader: HederaReader, t: string, payer: string): Promise<Witness | undefined> {
+  let listed: unknown;
+  try {
+    listed = await reader.newest(t);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(listed) || listed.length > PAGE_LIMIT) return undefined;
+  let e: Record<string, unknown> | undefined;
+  for (const x of listed as readonly unknown[]) {
+    const k = isObject(x) ? consensusKey(x["consensus_timestamp"]) : -1n;
+    if (k >= 0n && k <= consensusKey(t) && (e === undefined || k > consensusKey(e["consensus_timestamp"]))) e = x as Record<string, unknown>;
+  }
+  if (e === undefined) return undefined;
+  let account: string | undefined;
+  for (const m of ["transfers", "token_transfers"] as const) {
+    const rows = e[m];
+    if (!Array.isArray(rows)) continue;
+    for (const r of rows as readonly unknown[]) {
+      const a = isObject(r) ? r["account"] : undefined;
+      if (isEntity(a) && a !== payer && (account === undefined || entityKey(a) > entityKey(account))) account = a;
+    }
+  }
+  return account === undefined ? undefined : { account, at: e["consensus_timestamp"] as string };
+}
+
+/** An entity `shard.realm.num` as one number that orders entities as the network numbers them. */
+function entityKey(a: string): bigint {
+  const [shard, realm, num] = a.split(".").map(BigInt) as [bigint, bigint, bigint];
+  return (shard << 128n) | (realm << 64n) | num;
+}
+
+/**
+ * A witness within the window a page was cut at, after `floor` and at or before `end`: the newest account creation in
+ * it that credits the account it creates, else its newest transaction.
+ */
+async function windowAt(reader: HederaReader, end: string, floor: string, payer: string): Promise<Witness | undefined> {
+  const created = await creationAt(reader, end);
+  if (created !== undefined && consensusKey(created.at) > consensusKey(floor)) return created;
+  const newest = await transactionAt(reader, end, payer);
+  return newest !== undefined && consensusKey(newest.at) > consensusKey(floor) ? newest : undefined;
+}
+
+/**
+ * The search for H (the profile `x402/exact/hedera`, rule 13): the payer's transactions after `from` up to `head`, the
+ * mirror's latest consensus timestamp read first, page by page, each entry that decides and whose memo is H's string
+ * byte for byte classified. Every page is asked up to a witness, a transaction the read knows, with an account it names
+ * beside the payer's. A view that lists an entry holds every transaction up to it, so a page holds every transaction of
+ * the payer's up to the last entry it lists, whichever view answered it, and the search proves absence up to its
+ * position, the consensus timestamp of the last entry a page listed. It is read to two witnesses in turn: the newest
+ * account creation at or before `head` that credits the account it creates, where it lies after the position, and then
+ * the transaction at `head` itself, with the account of the highest number its rows name; a page that lists the
+ * transaction at `head` proves absence up to the head, and the search is read whole there. Where the mirror names no
+ * transaction at `head`, the pages after the creation are asked up to `head` with the creation's account, so that an
+ * act there is found, and the search is read whole only where a page lists a transaction at `head`. A position at or
+ * after `head` is read whole with no page. An entry under the presented id is the one the id's read already holds;
+ * where that read held none that decides, an entry under the id that decides holds the search before it, the two reads
+ * having been answered by views that differ. An entry that names the witness's account and not the payer's is no
+ * transaction of the payer's. A page that lists no entry and names a next page with a later lower bound, the end of the
+ * window the mirror cut the page at, is asked again up to a witness within that window, the newest account creation in
+ * it that credits its account, else its newest transaction, and the search goes on from that witness once a page lists
+ * it. An entry it cannot decode is named by its transaction id, the position held one nanosecond before its consensus
+ * timestamp, and the search reads on.
  */
 async function searchForH(
   ref: HederaRef,
@@ -685,15 +743,23 @@ async function searchForH(
   const seen: HederaSeen[] = [];
   const undecoded: Undecoded<string>[] = [];
   let cursor = from;
-  const final = await witnessAt(reader, head, from);
-  const end: { account?: string; at: string } = final ?? { at: head };
-  let target = end;
+  // A position at or after the head is one an earlier read proved absence up to: nothing is left to read.
+  if (consensusKey(cursor) >= consensusKey(head)) return { seen, undecoded, at: cursor, whole: true };
+  const creation = await creationAt(reader, head);
+  // The leg to the head: the transaction at the head as its witness; with none, the creation's account, which finds an
+  // act up to the head and proves absence only to the last entry a page lists.
+  const toHead = async (): Promise<Witness | undefined> => {
+    const w = await transactionAt(reader, head, ref.payer);
+    if (w !== undefined && consensusKey(w.at) === consensusKey(head)) return w;
+    return creation === undefined ? undefined : { account: creation.account, at: head };
+  };
+  let leg = creation !== undefined && consensusKey(creation.at) > consensusKey(cursor) ? creation : await toHead();
+  let target = leg;
   let whole = false;
-  pages: for (let page = 0; page < MAX_SEARCH_PAGES; page++) {
+  pages: for (let page = 0; page < MAX_SEARCH_PAGES && leg !== undefined && target !== undefined; page++) {
     let answer: MirrorPage;
     try {
-      const witness = target.account === undefined ? {} : { witness: target.account };
-      answer = await reader.accountTransactions({ account: ref.payer, after: cursor, until: target.at, ...witness });
+      answer = await reader.accountTransactions({ account: ref.payer, after: cursor, until: target.at, witness: target.account });
     } catch {
       break;
     }
@@ -705,13 +771,11 @@ async function searchForH(
       const k = consensusKey(t);
       // An entry with no consensus timestamp in the range cannot be placed: the search holds where it is.
       if (k <= consensusKey(cursor) || k > consensusKey(target.at)) break pages;
-      if (target.account !== undefined && k === consensusKey(target.at)) {
-        reached = true;
-        // The witness's creation is no transaction of the payer's unless it names the payer.
-        if (!namesAccount(e, ref.payer)) {
-          cursor = t as string;
-          continue;
-        }
+      if (k === consensusKey(target.at)) reached = true;
+      // An entry of the witness's account is no transaction of the payer's unless it names the payer.
+      if (namesAccount(e, target.account) && !namesAccount(e, ref.payer)) {
+        cursor = t as string;
+        continue;
       }
       if (isEntry(e) && e.transaction_id === ref.transactionId) {
         // The id's read held no entry that decides, and the search lists one: the two were answered by views that differ.
@@ -726,11 +790,17 @@ async function searchForH(
       cursor = t as string;
     }
     if (reached) {
-      if (target === end) {
+      // A window's witness reached: the leg goes on from it.
+      if (target !== leg) {
+        target = leg;
+        continue;
+      }
+      if (consensusKey(leg.at) >= consensusKey(head)) {
         whole = true;
         break;
       }
-      target = end;
+      leg = await toHead();
+      target = leg;
       continue;
     }
     if (answer.next === null) break;
@@ -739,24 +809,23 @@ async function searchForH(
     // nothing in the window is shown absent until a page asked up to a witness within it lists the witness.
     const bound = boundOf(answer.next, ref.payer, target.account);
     if (bound === undefined || consensusKey(bound) <= consensusKey(cursor) || consensusKey(bound) >= consensusKey(target.at)) break;
-    const w = await witnessAt(reader, bound, cursor);
+    const w = await windowAt(reader, bound, cursor, ref.payer);
     if (w === undefined) break;
     target = w;
   }
-  return { seen, undecoded, at: cursor, whole, ...(final === undefined ? {} : { moment: final.at }) };
+  return { seen, undecoded, at: cursor, whole };
 }
 
 /**
- * The lower bound a page's `next` link names, its `timestamp` `gt:` value, where the link is a page of `account`'s
- * transactions, and of `witness`'s where one is given, with one such bound; else undefined.
+ * The lower bound a page's `next` link names, its `timestamp` `gt:` value, where the link is a page of the
+ * transactions of `account` and `witness`, with one such bound; else undefined.
  */
-function boundOf(next: string, account: string, witness?: string): string | undefined {
+function boundOf(next: string, account: string, witness: string): string | undefined {
   const at = next.indexOf("?");
   if (at < 0) return undefined;
   const q = new URLSearchParams(next.slice(at + 1));
   const ids = q.getAll("account.id");
-  const named = witness === undefined ? [account] : [account, witness];
-  if (ids.length !== named.length || !named.every((a) => ids.includes(a))) return undefined;
+  if (ids.length !== 2 || !ids.includes(account) || !ids.includes(witness)) return undefined;
   const bounds = q.getAll("timestamp").filter((t) => t.startsWith("gt:"));
   if (bounds.length !== 1) return undefined;
   const bound = bounds[0]!.slice(3);
@@ -865,12 +934,13 @@ function presentedOf(e: MirrorEntry, ref: HederaRef): "yes" | "no" | "unshown" {
  * act's own failed result. With no such entry the id is unconsumed, live while the mirror holds records back to the
  * valid start (else `history-gap`), and lapsed once the valid start plus the valid duration is strictly before the
  * timestamp read first. Before a `failed`, the search for H over the payer's transactions, from the position the
- * caller gives, or the search position an earlier answer returned, to a witness, an account's creation at or before
- * that timestamp, whose account each page lists beside the payer's; an act it finds is the act. A search that lists the
- * witness is read whole and proves absence up to the witness's creation, its moment, where the validity passed before
- * the moment or the entry under the id lies at or before it; with no act found the answer is then `failed`, and
- * otherwise `pending`, `search-incomplete`, at the search's position. A reader without `created` gives the search no
- * witness. A `settled` answer states `presented`.
+ * caller gives, or the search position an earlier answer returned, to that timestamp, the head; an act it finds is the
+ * act. Each page names beside the payer's account a witness's, and the search proves absence up to the last entry a
+ * page lists: it is read to the newest account creation at or before the head that credits the account it creates,
+ * and then to the transaction at the head, and is read whole where a page lists that transaction. Where it is read
+ * whole and finds no act, and the entry under the id lies at or before its position, the answer is `failed`; otherwise
+ * `pending`, `search-incomplete`, at the search's position, the point up to which it proved absence, from which the
+ * next call resumes. A `settled` answer states `presented`.
  */
 export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: HederaQuery<HederaRef>): Promise<HederaStatus> {
   const ledger = hederaLedger(HEDERA[EXACT].coverage);
@@ -962,11 +1032,13 @@ export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: 
       return sameBytes(m, memo) ? classify([e], false) : undefined;
     });
   }
-  // A search that listed its witness holds every act up to the witness's creation, its moment: a `failed` answer rests
-  // on it only where the value's fate lies at or before the moment, the entry under the id at or before it or the
-  // validity passed before it.
-  const moment = search.moment === undefined ? -1n : consensusKey(search.moment);
-  const whole = search.whole && (under !== undefined ? consensusKey(under.consensus_timestamp) <= moment : validEnd < moment);
+  // A search read whole proves absence up to the head the read took, and beyond it to its position where an earlier read
+  // proved more: a `failed` answer rests on it only where the entry under the id lies at or before that position. A
+  // lapse is read against the head, so the validity passed before it.
+  const whole =
+    search.whole &&
+    search.at !== undefined &&
+    (under === undefined || consensusKey(under.consensus_timestamp) <= consensusKey(search.at));
   const facts: HederaFacts = {
     seen: [...seen, ...search.seen],
     // One mark, the latest consensus timestamp, which is final: the value read at the final mark is read at the head.

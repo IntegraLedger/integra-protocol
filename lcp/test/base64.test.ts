@@ -290,6 +290,8 @@ describe("what a node answers, with a pad bit set", () => {
       transactions: async () => entries,
       latest: async () => V.V5.rows[0].mirror.latest,
       oldest: async () => "archival",
+      created: async () => [],
+      newest: async () => [],
       accountTransactions: async () => ({ transactions: [], next: null }),
     });
     const memo = (entries: MirrorEntry[], m: (s: string) => string) =>

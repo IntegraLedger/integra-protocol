@@ -187,9 +187,11 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
   const credits = under !== undefined && under.result === "failed" && under.account === "other" ? "other" : "payee";
   const lapsed = f.value === undefined ? under === undefined : f.value.lapsed;
   const latest = lapsed ? ts(1000) : ts(100);
-  // A search read whole is read to a witness, an account's creation one second before the latest timestamp, which the
-  // last page lists after the payer's entries (x402-exact-hedera.md, rule 13).
+  // The search is read to a witness, an account's creation one second before the latest timestamp, which a page lists
+  // after the payer's entries, and then to the transaction at the latest timestamp, which the next page lists: a search
+  // read whole is read to the head (x402-exact-hedera.md, rule 13).
   const witness = witnessOf(lapsed ? ts(999) : ts(99));
+  const head = headOf(latest);
   const page: MirrorEntry[] = [];
   for (const s of f.seen.filter((x) => x !== under)) page.push(entryOf(s, m.idOf(s.transaction), undefined, m));
   for (const u of f.undecoded ?? []) {
@@ -199,7 +201,7 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
   }
   page.sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
   const pages: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[] = [];
-  if (f.search.whole) pages.push({ transactions: [...page, witness], next: null });
+  if (f.search.whole) pages.push({ transactions: [...page, witness], next: null }, { transactions: [head], next: null });
   else if (f.search.at !== undefined) {
     const filler: MirrorEntry = { ...entryOf({ ...own(), carries: false, position: f.search.at, consumed: false }, `${PAYER}-${BASE + 5000n}-000000000`) };
     pages.push({ transactions: [...page, filler], next: "more" }, "refused");
@@ -208,7 +210,8 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
     byId: under === undefined ? null : [entryOf(under, ID, undefined, m)],
     latest,
     oldest: f.history ? "archival" : ts((after ?? 0) + 1),
-    ...(f.search.whole ? { created: [witness] } : {}),
+    created: [witness],
+    ...(f.search.whole ? { newest: [head] } : {}),
     pages,
   });
   return { reader, query: q(), credits };
@@ -247,6 +250,26 @@ function witnessOf(t: string): MirrorEntry {
   };
 }
 
+/** The transaction at the latest timestamp `t`, a transfer between two accounts the case names nowhere: the head's witness. */
+function headOf(t: string): MirrorEntry {
+  return {
+    transaction_id: `0.0.8000-${BigInt(t.split(".")[0]!) - 10n}-000000000`,
+    name: "CRYPTOTRANSFER",
+    result: "SUCCESS",
+    nonce: 0,
+    scheduled: false,
+    memo_base64: "",
+    consensus_timestamp: t,
+    transfers: [
+      { account: "0.0.8000", amount: -101926, is_approval: false },
+      { account: "0.0.8001", amount: 5000, is_approval: false },
+      { account: "0.0.802", amount: 96926, is_approval: false },
+    ],
+    token_transfers: [],
+    staking_reward_transfers: [],
+  };
+}
+
 /** The reference with the body presented crediting `ELSEWHERE` in place of the payee, where `credits` is `other`. */
 function crediting<R extends HederaRef>(ref: R, credits: "payee" | "other"): R {
   if (credits === "payee") return ref;
@@ -268,6 +291,7 @@ function readerOf(
     latest?: string;
     oldest?: string;
     created?: MirrorEntry[];
+    newest?: MirrorEntry[];
     pages?: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[];
   },
   network = "hedera:testnet",
@@ -275,7 +299,8 @@ function readerOf(
   let page = 0;
   return {
     network: network as HederaReader["network"],
-    ...(m.created === undefined ? {} : { created: async () => m.created! }),
+    created: async () => m.created ?? [],
+    newest: async () => m.newest ?? [],
     transactions: async () => m.byId,
     latest: async () => {
       if (m.latest === "throw") throw new Error("transport");

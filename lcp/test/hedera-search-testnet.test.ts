@@ -5,10 +5,10 @@
 // `token_transfers`, the payment among them, and the buyer's pages from its creation sum to the balances the mirror
 // states for the account; and, of one block, that a mirror holding a block holds every transaction in it: the listing
 // over the newest block, asked immediately after it, holds the block's count, to the timestamp the read takes as
-// latest. Each answer names one cluster (x-cluster-id),
-// which shows nothing of the database view behind it. A page shows that its view held the search's end only by listing
-// the search's witness (rule 13), which this reader, having no `created`, does not give, so the search, read to its last
-// page, proves no absence here; fixtures/hedera-witness-testnet.json holds the read to a witness. Every answer is a
+// latest, the block's last transaction lying at that timestamp. Each answer names one cluster (x-cluster-id), which
+// shows nothing of the database view behind it. A page shows how far its view holds only by listing a witness (rule 13),
+// and every page names one; this recording holds no answer to the requests the witnesses are read by, so the read takes
+// none and asks no page, and fixtures/hedera-witness-testnet.json holds the reads to a witness. Every answer is a
 // recorded one; a request the recording does not hold is refused.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -58,9 +58,11 @@ function mirror() {
     transactions: async (id) => answer<{ transactions: MirrorEntry[] }>(`/api/v1/transactions/${id}`).transactions,
     latest: async () => LATEST,
     oldest: async () => OLDEST.timestamp.from,
+    created: async (t) => answer<Listing>(`/api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT&result=success&timestamp=lte:${t}&order=desc&limit=100`).transactions,
+    newest: async (t) => answer<Listing>(`/api/v1/transactions?timestamp=lte:${t}&order=desc&limit=1`).transactions,
     accountTransactions: async (q) => {
       asked.push(q.after);
-      const a = answer<Listing>(pageOf(q.account, `gt:${q.after}`, q.until));
+      const a = answer<Listing>(pageOf(`${q.account}&account.id=${q.witness}`, `gt:${q.after}`, q.until));
       return { transactions: a.transactions, next: a.links.next };
     },
   };
@@ -137,14 +139,14 @@ describe("the search for H over the testnet buyer's account, whose fee the settl
     expect(m.asked).toEqual([]);
   });
 
-  it("the payment given as another act: with no witness, the search, read to its last page, finds no act and proves no absence", async () => {
+  it("the payment given as another act: with no witness the mirror answers, the read asks no page and holds at its position, proving no absence", async () => {
     const m = mirror();
     const a = await read(m.reader, { others: [{ transaction: F.payment }] });
-    expect(m.asked).toEqual([F.after]);
+    expect(m.asked).toEqual([]);
     expect(a).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: SEARCH.transactions.at(-1)!.consensus_timestamp,
+      search: F.after,
       foreign: [
         {
           transaction: F.payment,

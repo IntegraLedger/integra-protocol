@@ -33,19 +33,22 @@ export interface Mirror {
   latest?: string;
   oldest?: string;
   byId: MirrorEntry[] | null | "reader-error";
-  /** The account creations the mirror lists at or before a timestamp; a row without it is read by a reader without `created`. */
+  /** The account creations the mirror lists at or before a timestamp; none where a row gives none. */
   created?: MirrorEntry[];
+  /** The transactions the mirror lists as the newest at or before a timestamp; none where a row gives none. */
+  newest?: MirrorEntry[];
   pages?: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[];
 }
 
 /**
  * A reader answering a row's mirror: the latest and oldest timestamps, the entries under the id, the account creations
- * where the row gives them, and the pages in order.
+ * and the newest transactions the row gives, and the pages in order.
  */
 function mirrorReader(m: Mirror, network = "hedera:testnet"): HederaReader {
   let page = 0;
   return {
-    ...(m.created === undefined ? {} : { created: async () => m.created! }),
+    created: async () => m.created ?? [],
+    newest: async () => m.newest ?? [],
     network: network as HederaReader["network"],
     transactions: async () => {
       if (m.byId === "reader-error") throw new Error("transport");

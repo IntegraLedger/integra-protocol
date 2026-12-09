@@ -24,11 +24,12 @@ export const HEDERA = /* @__PURE__ */ freeze({
         "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Before every `failed` " +
         "but `before-position`, the search for H over the debited account's transactions after the position " +
         "(`GET /api/v1/transactions?account.id=`), 100 a page, at most 8 pages a read, to the mirror's latest consensus " +
-        "timestamp, each `memo_base64` compared with H's string. Each page is asked up to a witness, the newest account " +
-        "creation at or before that timestamp that credits the account it creates, with `account.id` naming that account " +
-        "too; a page that lists the creation was answered by a view holding it, so the search read to it proves absence " +
-        "up to it, whichever view answered each page (`test/fixtures/hedera-witness-testnet.json`). A reader without " +
-        "`created` gives no witness, and its search is never read whole.",
+        "timestamp, the head, each `memo_base64` compared with H's string. Each page names beside the payer's account a " +
+        "witness's: first the account of the newest of the account creations at or before the head that credit the " +
+        "account they create, then an account the transaction at the head names (`GET /api/v1/transactions?timestamp=lte:`, " +
+        "the newest). A page that lists an entry was answered by a view holding every transaction up to it, so the search " +
+        "proves absence up to the last entry a page lists, whichever view answered each page, and is read whole only where " +
+        "a page lists the transaction at the head (`test/fixtures/hedera-witness-testnet.json`).",
       history:
         "the mirror holds records back to the valid start, and for the search back to the position, by the first timestamp " +
         "of its oldest block or the endpoint's archival declaration; otherwise `unreadable`, `history-gap`",
@@ -36,7 +37,7 @@ export const HEDERA = /* @__PURE__ */ freeze({
       lapse:
         "the transaction id consumed by a record that does not settle the payment, or unconsumed with valid start plus " +
         "`validDuration` strictly before the mirror's latest consensus timestamp; each only once the search for H, read " +
-        "whole to its witness's creation, finds no record that settles, the record or the lapse at or before that creation",
+        "whole to that timestamp, finds no record that settles, the record at or before the search's position",
       life: {
         value: 180,
         unit: "seconds",
@@ -78,11 +79,12 @@ export const HEDERA = /* @__PURE__ */ freeze({
         "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Before every `failed` " +
         "but `before-position`, the search for H over the debited account's transactions after the position " +
         "(`GET /api/v1/transactions?account.id=`), 100 a page, at most 8 pages a read, to the mirror's latest consensus " +
-        "timestamp, each `memo_base64` compared with H's string. Each page is asked up to a witness, the newest account " +
-        "creation at or before that timestamp that credits the account it creates, with `account.id` naming that account " +
-        "too; a page that lists the creation was answered by a view holding it, so the search read to it proves absence " +
-        "up to it, whichever view answered each page (`test/fixtures/hedera-witness-testnet.json`). A reader without " +
-        "`created` gives no witness, and its search is never read whole.",
+        "timestamp, the head, each `memo_base64` compared with H's string. Each page names beside the payer's account a " +
+        "witness's: first the account of the newest of the account creations at or before the head that credit the " +
+        "account they create, then an account the transaction at the head names (`GET /api/v1/transactions?timestamp=lte:`, " +
+        "the newest). A page that lists an entry was answered by a view holding every transaction up to it, so the search " +
+        "proves absence up to the last entry a page lists, whichever view answered each page, and is read whole only where " +
+        "a page lists the transaction at the head (`test/fixtures/hedera-witness-testnet.json`).",
       history:
         "the mirror holds records back to the valid start, and for the search back to the position, by the first timestamp " +
         "of its oldest block or the endpoint's archival declaration; otherwise `unreadable`, `history-gap`",
@@ -90,7 +92,7 @@ export const HEDERA = /* @__PURE__ */ freeze({
       lapse:
         "the transaction id consumed by a record that does not settle the payment, or unconsumed with valid start plus " +
         "`validDuration` strictly before the mirror's latest consensus timestamp; each only once the search for H, read " +
-        "whole to its witness's creation, finds no record that settles, the record or the lapse at or before that creation",
+        "whole to that timestamp, finds no record that settles, the record at or before the search's position",
       life: {
         value: 180,
         unit: "seconds",

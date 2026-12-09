@@ -1,10 +1,12 @@
 // The search for H against the public mainnet mirror's account pages, as recorded in
 // fixtures/hedera-mainnet-empty-windows.json: the mirror pages an account in 60-day windows, and a window that holds none
 // of the account's transactions is answered with no transaction and a `next` link whose `timestamp=gt:` lower bound is
-// that window's end. The transaction is a real failed transfer, so the read goes on to the search. The reader here has
-// no `created`, so the search has no witness (x402-exact-hedera.md, rule 13): nothing shows that the view answering an
-// empty window held the window's end, and the search holds where it is. Every page answered here is a recorded answer;
-// a request the recording does not hold is refused.
+// that window's end. The transaction is a real failed transfer, so the read goes on to the search. Every page of the
+// search names a witness beside the payer (x402-exact-hedera.md, rule 13), and nothing shows that the view answering an
+// empty window held the window's end until a page lists a witness within it: a read with no witness asks no page and
+// holds where it is, and a `next` link is followed only within the search's range and only forward. The recording holds
+// the payer's pages alone, which no read asks, and no answer to the requests the witnesses are read by; a page asked
+// here that the recording does not hold is refused, or answered as the test states.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactHedera, type HederaReader, type MirrorEntry, type MirrorPage } from "../src/hedera.js";
@@ -19,24 +21,23 @@ const F = JSON.parse(readFileSync(new URL("./fixtures/hedera-mainnet-empty-windo
 const ENTRY = F.byId.transactions.find((e) => e.nonce === 0)!;
 const PAYER = F.transactionId.split("-")[0]!;
 
-/** The recorded page for a request's lower bound, by its `timestamp=gt:` value. */
-function pageAfter(after: string): MirrorPage | undefined {
-  const p = F.pages.find((r) => new URLSearchParams(r.request.split("?")[1]).getAll("timestamp").includes(`gt:${after}`));
-  return p === undefined ? undefined : { transactions: p.answer.transactions, next: p.answer.links.next };
-}
-
-/** The mirror as recorded, archival unless `oldest` is given; each account page asked for is counted in `asked`. */
-function mirror(o: { oldest?: string; page?: (after: string, until: string) => MirrorPage | undefined } = {}) {
+/**
+ * The mirror as recorded, archival unless `oldest` is given, with the account creations `created` gives and no newest
+ * transaction; each account page asked for is counted in `asked`, and answered by `page` where it is given.
+ */
+function mirror(o: { oldest?: string; created?: MirrorEntry[]; page?: (after: string, until: string) => MirrorPage | undefined } = {}) {
   const asked: string[] = [];
   const reader: HederaReader = {
     network: "hedera:mainnet",
     transactions: async () => F.byId.transactions,
     latest: async () => F.latest,
     oldest: async () => o.oldest ?? "archival",
+    created: async () => o.created ?? [],
+    newest: async () => [],
     accountTransactions: async (q) => {
       asked.push(q.after);
-      if (q.account !== PAYER || q.until !== F.latest) throw new Error("not recorded");
-      const p = (o.page ?? pageAfter)(q.after, q.until);
+      if (q.account !== PAYER) throw new Error("not recorded");
+      const p = o.page?.(q.after, q.until);
       if (p === undefined) throw new Error("not recorded");
       return p;
     },
@@ -57,29 +58,49 @@ const REF = {
 const read = (reader: HederaReader, search?: string) =>
   exactHedera.status(REF as never, reader, { act: "payment", finality: "consensus", ...(search === undefined ? {} : { search }) } as never);
 
-/** The lower bound a recorded page's `next` link names. */
-const boundOf = (i: number) => new URLSearchParams(F.pages[i]!.answer.links.next!.split("?")[1]).getAll("timestamp").find((t) => t.startsWith("gt:"))!.slice(3);
+/** The lower bound of a recorded request (`gt:`), and of the page its `next` link names. */
+const gt = (link: string) => new URLSearchParams(link.split("?")[1]).getAll("timestamp").find((t) => t.startsWith("gt:"))!.slice(3);
+const boundOf = (i: number) => gt(F.pages[i]!.answer.links.next!);
+
+/** An account creation at the recorded latest timestamp, crediting the account it creates: a witness the test gives. */
+const WITNESS: MirrorEntry = {
+  transaction_id: `0.0.2-${F.latest.split(".")[0]}-000000000`,
+  name: "CRYPTOCREATEACCOUNT",
+  entity_id: "0.0.9999",
+  result: "SUCCESS",
+  nonce: 0,
+  scheduled: false,
+  memo_base64: "",
+  consensus_timestamp: F.latest,
+  transfers: [
+    { account: "0.0.2", amount: -100096926, is_approval: false },
+    { account: "0.0.9999", amount: 100000000, is_approval: false },
+  ],
+};
 
 describe("the search for H over the mirror's empty 60-day windows", () => {
-  it("with no witness within it, an empty window holds the search at its position, and the `next` link is not followed", async () => {
-    const m = mirror();
-    const a = (await read(m.reader)) as { state: string; reason?: string; search?: string };
-    expect(a).toMatchObject({ state: "pending", reason: "search-incomplete", search: "0.0" });
-    expect(m.asked).toEqual(["0.0"]);
+  it("the mirror answers each window of the payer's pages with no transaction and a next link 60 days on", () => {
+    expect(F.pages).toHaveLength(17);
+    for (const p of F.pages) {
+      expect(p.answer.transactions).toEqual([]);
+      expect(BigInt(gt(p.answer.links.next!).split(".")[0]!) - BigInt(gt(p.request).split(".")[0]!)).toBe(60n * 86400n);
+    }
   });
 
-  it("resumed from a window's lower bound, holds there", async () => {
-    const m = mirror();
-    const again = (await read(m.reader, boundOf(7))) as { state: string; search?: string };
-    expect(again).toMatchObject({ state: "pending", search: boundOf(7) });
-    expect(m.asked).toEqual([boundOf(7)]);
+  it("with no witness the mirror answers, the read asks no page and holds at its position, from the start or from a window's lower bound", async () => {
+    for (const search of [undefined, boundOf(7)]) {
+      const m = mirror();
+      expect(await read(m.reader, search)).toMatchObject({ state: "pending", reason: "search-incomplete", search: search ?? "0.0" });
+      expect(m.asked).toEqual([]);
+    }
   });
 
-  it("never moves past the read's latest timestamp, nor back, nor on a link for another account", async () => {
+  it("never moves past the page's witness, nor back, nor on a link for another account", async () => {
     const empty = (next: string): MirrorPage => ({ transactions: [], next });
-    const link = (account: string, gt: string) => `/api/v1/transactions?account.id=${account}&order=asc&limit=100&timestamp=lte:${F.latest}&timestamp=gt:${gt}`;
-    for (const next of [link(PAYER, "1896066647.592514104"), link(PAYER, "0.0"), link("0.0.98", "5184000.000000000"), "/api/v1/transactions?account.id=" + PAYER]) {
-      const m = mirror({ page: (after) => (after === "0.0" ? empty(next) : undefined) });
+    const link = (accounts: string, g: string) => `/api/v1/transactions?${accounts}&order=asc&limit=100&timestamp=lte:${F.latest}&timestamp=gt:${g}`;
+    const both = `account.id=${PAYER}&account.id=0.0.9999`;
+    for (const next of [link(both, "1896066647.592514104"), link(both, "0.0"), link("account.id=0.0.98&account.id=0.0.9999", "5184000.000000000"), `/api/v1/transactions?${both}`]) {
+      const m = mirror({ created: [WITNESS], page: (after) => (after === "0.0" ? empty(next) : undefined) });
       const a = (await read(m.reader)) as { state: string; search?: string };
       expect(a.state).toBe("pending");
       expect(a.search).toBe("0.0");
@@ -88,14 +109,14 @@ describe("the search for H over the mirror's empty 60-day windows", () => {
   });
 
   it("a mirror that dropped the records the search starts at answers a history gap, and reads no page", async () => {
-    const m = mirror({ oldest: "1735153305.000000000" });
+    const m = mirror({ oldest: "1735153305.000000000", created: [WITNESS] });
     const a = (await read(m.reader)) as { state: string; reason?: string; search?: string };
     expect(a).toMatchObject({ state: "unreadable", reason: "history-gap" });
     expect(m.asked).toEqual([]);
   });
 
   it("a page the mirror refuses holds the position where it is", async () => {
-    const m = mirror({ page: (after) => (after === boundOf(2) ? undefined : pageAfter(after)) });
+    const m = mirror({ created: [WITNESS] });
     const a = (await read(m.reader, boundOf(2))) as { state: string; search?: string };
     expect(a).toMatchObject({ state: "pending", search: boundOf(2) });
     expect(m.asked).toEqual([boundOf(2)]);

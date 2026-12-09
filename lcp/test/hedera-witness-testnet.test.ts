@@ -2,8 +2,11 @@
 // is read to a witness (x402-exact-hedera.md, rule 13), through the public mirror's recorded answers. A view that lists
 // an entry holds every transaction up to it, so a page that lists the witness's creation was answered by a view that
 // holds the creation, and a search read to it proves absence up to it, whichever view answered each page. A view behind
-// the creation answers the page without it, and the search is not read whole. Every answer is a recorded one; a request
-// the recording does not hold is refused.
+// the creation answers the page without it. The creation lies 731 seconds before the mirror's latest timestamp, the head
+// each read took, and a search is read whole only where a page lists the transaction at the head: the recording holds
+// neither that transaction nor the page after the creation, so each read asks for them, is refused, and answers pending
+// at the creation, where it answered failed when the creation was taken as the end of the search. Every answer is a
+// recorded one; a request the recording does not hold is refused.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactHedera, type HederaReader, type MirrorEntry } from "../src/hedera.js";
@@ -29,6 +32,7 @@ const F = JSON.parse(readFileSync(new URL("./fixtures/hedera-witness-testnet.jso
 const CREATED = (t: string) => `/api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT&result=success&timestamp=lte:${t}&order=desc&limit=100`;
 const PAGE = (account: string, witness: string, after: string, until: string) =>
   `/api/v1/transactions?account.id=${account}&account.id=${witness}&timestamp=gt:${after}&timestamp=lte:${until}&order=asc&limit=100`;
+const NEWEST = (t: string) => `/api/v1/transactions?timestamp=lte:${t}&order=desc&limit=1`;
 
 /** The mirror as one read's recorded calls answer it, a request in `swap` answered by the call given there instead. */
 function mirror(r: Read, swap: Record<string, Call> = {}) {
@@ -49,9 +53,9 @@ function mirror(r: Read, swap: Record<string, Call> = {}) {
     latest: async () => block("/api/v1/blocks?order=desc&limit=1").to,
     oldest: async () => block("/api/v1/blocks?order=asc&limit=1").from,
     created: async (t) => (answer(CREATED(t)).answer as Listing).transactions,
+    newest: async (t) => (answer(NEWEST(t)).answer as Listing).transactions,
     accountTransactions: async (q) => {
-      const ids = `account.id=${q.account}` + (q.witness === undefined ? "" : `&account.id=${q.witness}`);
-      const a = answer(`/api/v1/transactions?${ids}&timestamp=gt:${q.after}&timestamp=lte:${q.until}&order=asc&limit=100`).answer as Listing;
+      const a = answer(PAGE(q.account, q.witness, q.after, q.until)).answer as Listing;
       return { transactions: a.transactions, next: a.links.next };
     },
   };
@@ -69,6 +73,8 @@ const ENTRY = (A.calls.find((c) => c.request === `/api/v1/transactions/${PAYMENT
 const LATEST = (A.calls[0]!.answer as { blocks: { timestamp: { to: string } }[] }).blocks[0]!.timestamp.to;
 const WITNESS = witnessIn(listing(A, CREATED(LATEST)));
 const LAST_PAGE = PAGE(BUYER, WITNESS.entity_id!, A.query.after, WITNESS.consensus_timestamp);
+/** What a read asks after its page lists the creation: the transaction at the head, then the page up to the head. */
+const TO_HEAD = (r: Read, latest: string) => [NEWEST(latest), PAGE(r.reference.payer, WITNESS.entity_id!, WITNESS.consensus_timestamp, latest)];
 
 describe("the search for H read to a witness, on the testnet buyer's account", () => {
   it("the buyer's page to the newest creation that credits its account lists the buyer's 24 entries and then the creation", () => {
@@ -82,20 +88,24 @@ describe("the search for H read to a witness, on the testnet buyer's account", (
     expect(page.transactions.map((e) => e.transaction_id)).toContain(PAYMENT);
   });
 
-  it("the payment given as another act: the search, read whole to the witness's creation, finds no act: failed, instrument-consumed, given", async () => {
+  it("the payment given as another act: the search, read to the witness's creation 731 s before the head, proves no absence after it: pending at the creation, never failed", async () => {
+    expect(BigInt(LATEST.replace(".", "")) - BigInt(WITNESS.consensus_timestamp.replace(".", ""))).toBe(731_588_947_612n);
     const m = mirror(A);
     expect(await read(A, m.reader)).toEqual({
-      state: "failed",
-      reason: "instrument-consumed",
-      transaction: PAYMENT,
-      position: ENTRY.consensus_timestamp,
-      finality: "consensus",
-      moved: [{ asset: "0.0.429274", amount: "1", to: "0.0.11505933", transaction: PAYMENT, place: "0.0.429274/0.0.11505933" }],
-      signer: BUYER,
-      carries: "given",
-      foreign: [],
+      state: "pending",
+      reason: "search-incomplete",
+      search: WITNESS.consensus_timestamp,
+      foreign: [
+        {
+          transaction: PAYMENT,
+          position: ENTRY.consensus_timestamp,
+          signer: BUYER,
+          moved: [{ asset: "0.0.429274", amount: "1", to: "0.0.11505933", transaction: PAYMENT, place: "0.0.429274/0.0.11505933" }],
+          reason: "given",
+        },
+      ],
     });
-    expect(m.asked).toEqual(A.calls.map((c) => c.request));
+    expect(m.asked).toEqual([...A.calls.map((c) => c.request), ...TO_HEAD(A, LATEST)]);
   });
 
   it("a view behind the buyer's last entry answers the page without it and without the witness: not read whole, held at the last entry listed", async () => {
@@ -135,10 +145,11 @@ describe("the search for H read to a witness, on the testnet buyer's account", (
 describe("the search for H read to a witness across a window that lists no entry", () => {
   const B = F.B;
 
-  it("the page cut at the window's end is asked again up to the newest creation in the window, then on to the read's witness: failed, instrument-unused", async () => {
+  it("the page cut at the window's end is asked again up to the newest creation in the window, then on to the read's witness, before the head: pending at the creation", async () => {
     const m = mirror(B);
-    expect(await read(B, m.reader)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] });
-    expect(m.asked).toEqual(B.calls.map((c) => c.request));
+    expect(await read(B, m.reader)).toEqual({ state: "pending", reason: "search-incomplete", search: WITNESS.consensus_timestamp, foreign: [] });
+    const latest = (B.calls[0]!.answer as { blocks: { timestamp: { to: string } }[] }).blocks[0]!.timestamp.to;
+    expect(m.asked).toEqual([...B.calls.map((c) => c.request), ...TO_HEAD(B, latest)]);
     const pages = B.calls.filter((c) => c.request.includes("account.id=")).map((c) => c.answer as Listing);
     expect(pages.map((p) => p.transactions.length)).toEqual([0, 1, 1]);
     // The window: 60 days from the page's lower bound, the end its next page starts after.

@@ -127,6 +127,8 @@ describe("mpp-method-lcp-hedera.json: a payment its payer broadcast", () => {
     },
     latest: async () => "1791145300.000000000",
     oldest: async () => "archival",
+    created: async () => [],
+    newest: async () => [],
     accountTransactions: async () => {
       throw new Error("refused");
     },
@@ -187,6 +189,8 @@ describe("mpp-method-lcp-hedera.json: the credential's own refusals", () => {
     transactions: async () => null,
     latest: async () => "1700000100.000000000",
     oldest: async () => "archival",
+    created: async () => [],
+    newest: async () => [],
     accountTransactions: async () => ({ transactions: [], next: null }),
   });
   it.each(rowsOf(V.credentialRefusals.rows as Row[], "credentialRefusals", { exact: 12 }).map((r) => [r.case, r] as const))("%s", async (_, r) => {
