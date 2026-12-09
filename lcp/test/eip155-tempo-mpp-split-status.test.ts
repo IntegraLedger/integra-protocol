@@ -87,7 +87,7 @@ async function pullRef(credential: unknown): Promise<TempoSplitRef> {
 }
 
 describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
-  it("rule 1, the search: TransferWithMemo by payer and H on every contract and the guard's TransferBlocked, paged from the caller's position, the position returned", async () => {
+  it("rule 1, the search: currency's TransferWithMemo by payer and H and the guard's TransferBlocked of currency, each filter naming its contract, paged from the caller's position, the position returned", async () => {
     const pay = await pulled();
     const ref = await pullRef(pay.credential);
     const heads = { latest: 200_000n, safe: 200_000n, finalized: 200_000n };
@@ -98,13 +98,16 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
 
     // Pages of 10,000 blocks, halved where the endpoint refuses one; at most 8 pages a call, the position reached returned,
     // the value read unconsumed at both heads (instrument-live, answered before search-incomplete).
-    // Each page reads every contract's TransferWithMemo by payer and H, and the guard's TransferBlocked by its topic alone.
+    // Each page reads currency's TransferWithMemo by payer and H, and the guard's TransferBlocked by currency as the held
+    // transfer's token: every filter names its contract, as an endpoint that refuses a filter naming none requires.
     expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "instrument-live", search: 40_000n, foreign: [] });
     expect([filters[0]!.fromBlock, filters[0]!.toBlock, filters[1]!.fromBlock, filters[1]!.toBlock]).toEqual([0n, 9_999n, 0n, 4_999n]);
-    const memo = filters.filter((f) => f.address === undefined);
-    const guard = filters.filter((f) => f.address !== undefined);
-    expect(new Set(memo.map((f) => JSON.stringify(f.topics)))).toEqual(new Set([JSON.stringify([TRANSFER_WITH_MEMO_TOPIC, word(PAYER), null, H])]));
-    expect(new Set(guard.map((f) => JSON.stringify([f.address, f.topics])))).toEqual(new Set([JSON.stringify([RECEIVE_POLICY_GUARD, [TRANSFER_BLOCKED_TOPIC]])]));
+    expect(new Set(filters.map((f) => JSON.stringify([f.address, f.topics])))).toEqual(
+      new Set([
+        JSON.stringify([CURRENCY, [TRANSFER_WITH_MEMO_TOPIC, word(PAYER), null, H]]),
+        JSON.stringify([RECEIVE_POLICY_GUARD, [TRANSFER_BLOCKED_TOPIC, word(CURRENCY)]]),
+      ]),
+    );
     expect(await tempoSplitMemo.status(ref, reader, query({ search: 40_000n }))).toEqual({ state: "pending", reason: "instrument-live", search: 80_000n, foreign: [] });
 
     // The search finds the payment from the position given.

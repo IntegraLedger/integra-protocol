@@ -14,9 +14,11 @@ const NAMED_TRANSACTION =
 const NO_SEARCH_FOR_H = "every answer that would be `failed` is `pending`, `search-incomplete`, since no search for H is defined";
 
 const TEMPO_SPLIT_SEARCH =
-  "`[TransferWithMemo, payer, any, H]` on every contract, by a filter that names no address, and the receive-policy " +
-  "guard's `TransferBlocked` by its topic alone, each receipt kept where its originator is the payer and its memo H, one " +
-  "that does not decode holding the search; from the position the caller gives to the latest head, in pages of at most " +
+  "`[TransferWithMemo, payer, any, H]` on `currency`, and the receive-policy guard's `TransferBlocked` with `currency` " +
+  "as its token topic, each receipt kept where its token is `currency`, its originator the payer and its memo H, one " +
+  "that does not decode holding the search; each filter names its contract, and the search on `currency` is the whole " +
+  "search for H, the split that carries H being a `transferWithMemo` call to `currency`, H in another token's transfer " +
+  "an act of another kind; from the position the caller gives to the latest head, in pages of at most " +
   "10,000 blocks, halved for a range the endpoint refuses; each hit tested against the act asked about: on pull the " +
   "landed transaction's sender-signed fields hashed as `expiringNonceHash` hashes them equal the presented " +
   "transaction's, on push the transaction is the one the credential names. A value read consumed whose transaction the " +
@@ -240,10 +242,10 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["json-rpc"],
       note:
-        "an endpoint that answers `eth_getLogs` with a filter naming no address, in ranges of up to 10,000 blocks, and " +
+        "an endpoint that answers `eth_getLogs` in ranges of up to 10,000 blocks, and " +
         "`eth_getStorageAt`, `eth_call` and `eth_getTransactionCount` at the blocks the value is read at",
       search: TEMPO_SPLIT_SEARCH,
-      contracts: ["the receive-policy guard", "the nonce precompile"],
+      contracts: ["the asset (`currency`, the TIP-20 token the split moves)", "the receive-policy guard", "the nonce precompile"],
       chains: { "the nonce precompile": TEMPO },
       lapse: TEMPO_SPLIT_LAPSE,
     },
@@ -259,7 +261,9 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       feePayer: { may: ["settler", "buyer"] },
       succeeded:
         "the receipt's `status` is 1 for the act's own transaction, whose sender is the payer, a `source` the credential carries " +
-        "naming the same account, and in it a token emitted `TransferWithMemo` from the payer with memo H, its recipient recorded as observed",
+        "naming the same account, and in it `currency` emitted `TransferWithMemo` from the payer with memo H, or, where the payee's " +
+        "receive policy held that transfer, the guard's `TransferBlocked` receipt names `currency`, the payer and H; its recipient " +
+        "recorded as observed",
     },
     proves: TEMPO_SPLIT_PROVES,
   },
@@ -277,10 +281,10 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["json-rpc"],
       note:
-        "an endpoint that answers `eth_getLogs` with a filter naming no address, in ranges of up to 10,000 blocks, and " +
+        "an endpoint that answers `eth_getLogs` in ranges of up to 10,000 blocks, and " +
         "`eth_getStorageAt`, `eth_call` and `eth_getTransactionCount` at the blocks the value is read at",
       search: TEMPO_SPLIT_SEARCH,
-      contracts: ["the receive-policy guard", "the nonce precompile"],
+      contracts: ["the asset (`currency`, the TIP-20 token the split moves)", "the receive-policy guard", "the nonce precompile"],
       chains: { "the nonce precompile": TEMPO },
       lapse: TEMPO_SPLIT_LAPSE,
     },

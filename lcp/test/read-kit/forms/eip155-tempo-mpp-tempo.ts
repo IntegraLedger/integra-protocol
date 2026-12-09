@@ -286,6 +286,13 @@ const BOTH: Inapplicable[] = [
     "a read that did not read the value at the latest head",
     STATED("on the split-memo charge, on pull and on push, since each reads the value at `latest` whenever it reads it at `finalized`"),
   ),
+  ...opening(
+    "a payment act carrying H that moved another asset and amount to the payee's account",
+    STATED(
+      "on the split-memo charge, on pull and on push, since what an act of this pairing moved always holds the transfer of " +
+        "`currency` that carries H, held or not (rules 7 and 11), so no act of its kind moves another asset alone",
+    ),
+  ),
 ];
 
 const HOLDS = STATED("on the split-memo charge's pull, since the read holds what the payer signed, its transaction, and reads that value");
