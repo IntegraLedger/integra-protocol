@@ -36,6 +36,12 @@ export interface ReadKitForm {
   readonly subject: PairingId | "decide";
   /** The case made for the act on this ledger, or the statement of why it cannot arise there. */
   readonly arrange: (c: ReadCase, act: Act) => Arranged | { readonly inapplicable: string };
+  /**
+   * True where the pairing's read gives, on a `pending` answer of a search read whole, the position it reached, from
+   * which the next call reads on (read-status rule 19): such an answer then carries a search position wherever the
+   * case's search is read whole.
+   */
+  readonly reached?: true;
 }
 
 /**

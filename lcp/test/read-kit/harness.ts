@@ -102,9 +102,12 @@ export async function runCase(declared: DeclaredForm, c: ReadCase, act: Act): Pr
   expect(answer).toMatchObject(want);
   if (answer.state === "settled") expect(answer.presented, "a settled answer states presented").toBeDefined();
   expect(foreignOf(answer)).toEqual(foreignOf(want));
-  for (const key of ["transaction", "carries", "search", "undecoded"] as const) {
+  for (const key of ["transaction", "carries", "undecoded"] as const) {
     expect(key in answer, `${key} in the answer`).toBe(key in want);
   }
+  // A read that gives the position a search read whole reached gives one on every pending answer of such a search.
+  const reached = form.reached === true && want.state === "pending" && c.facts.search.whole;
+  expect("search" in answer, "search in the answer").toBe("search" in want || reached);
   return stated === undefined ? "ran" : "ran-stated";
 }
 
