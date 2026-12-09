@@ -50,6 +50,7 @@
       "unit": "The registry of pairings",
       "exports": {
         ".": ["BINDINGS", "Binding", "MppBinding", "X402Binding", "PairingId", "pairingOf", "Presented", "Authorizer", "CarrierAfterH", "FETCHED", "LcpPattern", "AptosPaymentPayload", "AvmPaymentPayload", "BatchPaymentPayload", "CardanoPaymentPayload", "CasperPaymentPayload", "CcdPaymentPayload", "CloudflarePaymentPayload", "ExecutorPayload", "ExecutorPaymentPayload", "HederaPayload", "HederaPaymentPayload", "NearPayment", "PairingOn", "PolkadotPayload", "PolkadotPaymentPayload", "PresentedOn", "PushMode", "StarknetPayment", "StellarPaymentPayload", "SuiPaymentPayload", "Surface", "SurfaceOf", "SvmPaymentPayload", "TronPayment", "TvmPayment", "UptoSvmPaymentPayload", "X402Payment", "XrplPaymentPayload"],
+        "./registry": ["Binding", "MppBinding", "X402Binding", "PairingId", "Presented", "Authorizer", "CarrierAfterH", "PairingOn", "PresentedOn", "PushMode", "Surface", "SurfaceOf"],
         "./x402": ["pairingOfPayment", "LcpPattern", "X402PairingId"],
         "./mpp": ["FETCHED", "MPP_BINDINGS", "MppPairingId"],
         "./hedera": ["FETCHED"]
@@ -60,7 +61,8 @@
     {
       "unit": "The registry entry as data and its codec",
       "exports": {
-        ".": ["Codec", "Entry", "Family", "PairingData", "Carrier", "Coverage", "ReadData", "EndpointKind", "Life", "AgreementData", "FeePayer", "FeeParty", "OptionData", "ChannelKind", "DataMembers", "IsNever", "NonZeroDigit", "NoneWhereNever"]
+        ".": ["Codec", "Entry", "Family", "PairingData", "Carrier", "Coverage", "ReadData", "EndpointKind", "Life", "AgreementData", "FeePayer", "FeeParty", "OptionData", "ChannelKind", "DataMembers", "IsNever", "NonZeroDigit", "NoneWhereNever"],
+        "./registry": ["Codec", "Entry", "Family", "PairingData", "Carrier", "Coverage", "ReadData", "EndpointKind", "Life", "AgreementData", "FeePayer", "FeeParty", "OptionData", "ChannelKind", "DataMembers", "IsNever", "NonZeroDigit", "NoneWhereNever"]
       },
       "use": "The registry entry as data and its codec, typed per family as Codec<Presented, Ref, Reader, F>, F being one descriptor of the family's documents, offers, inputs and read types: any caller reads a pairing's facts (which signed field carries H, whether a payment through it is itself a public proof of H, what reading it back needs and how long a signed payment can stay payable, and the agreement payment it admits) and calls its members with no cast.",
       "fixedBy": "Each pairing's profile; the Legal Context Protocol's binding patterns."
@@ -68,7 +70,8 @@
     {
       "unit": "The read of a landed payment or agreement",
       "exports": {
-        ".": ["Act", "StatusQuery", "OtherAct", "StatusAnswer", "PendingReason", "FailedReason", "UnreadableReason", "ForeignItem", "ForeignReason", "Moved", "RecoverInput", "Named"]
+        ".": ["Act", "StatusQuery", "OtherAct", "StatusAnswer", "PendingReason", "FailedReason", "UnreadableReason", "ForeignItem", "ForeignReason", "Moved", "RecoverInput", "Named"],
+        "./registry": ["Act", "StatusQuery", "OtherAct", "StatusAnswer", "PendingReason", "FailedReason", "UnreadableReason", "ForeignItem", "ForeignReason", "Moved", "RecoverInput", "Named"]
       },
       "use": "What every pairing's status takes and answers, and what its recover takes: any seller, buyer or auditor holding an ATR reads a payment or an agreement back through its own reader, learns whether the act asked about landed, can still land, or can no longer land, and why a transaction that carries H is not that act; and reads H back from a transaction id with the option the ATR's binding slot holds.",
       "fixedBy": "read-status.md; read-status.json."
@@ -121,6 +124,7 @@
       "unit": "The resource bounds",
       "exports": {
         ".": ["MAX_ATR_BYTES", "MAX_CHALLENGES", "MAX_CHALLENGE_DEPTH", "MAX_CREDENTIAL_BYTES", "MAX_HEADER_BYTES", "MAX_JSON_DEPTH", "MAX_LINK_LENGTH", "MAX_OPTIONS", "MAX_REQUEST_BYTES", "MAX_SIGNATURE_BYTES", "MAX_SLOT_NAME_LENGTH"],
+        "./bounds": ["MAX_ATR_BYTES", "MAX_CHALLENGES", "MAX_CHALLENGE_DEPTH", "MAX_CREDENTIAL_BYTES", "MAX_HEADER_BYTES", "MAX_JSON_DEPTH", "MAX_LINK_LENGTH", "MAX_OPTIONS", "MAX_REQUEST_BYTES", "MAX_SIGNATURE_BYTES", "MAX_SLOT_NAME_LENGTH"],
         "./card": ["MAX_CHARGE_REFERENCE", "MAX_CHECKOUT_ID", "MAX_CHECKOUT_JWT", "MAX_TAP_COMPONENTS", "MAX_TAP_FIELD", "MAX_TAP_PATH", "MAX_TAP_MEMBERS", "MAX_VI_DISCLOSURES", "MAX_VI_LAYER"]
       },
       "use": "Any server sizes its own limits from the largest input the package's decoders accept, the largest ATR and the longest slot name assemble accepts, a card agent's signed headers and Verifiable Intent layers among them.",
@@ -273,7 +277,8 @@
     {
       "unit": "The return after an agreement",
       "exports": {
-        ".": ["LEGAL_CONTEXT_HEADER", "LEGAL_CONTEXT_META", "LEGAL_CONTEXT_SERVES", "LegalContextRecord", "LegalContextReturn", "RETURN_VALUE_BYTES", "checkLegalContextReturn", "fromLegalContextHeader", "servesOf", "toLegalContextHeader"]
+        ".": ["LEGAL_CONTEXT_HEADER", "LEGAL_CONTEXT_META", "LEGAL_CONTEXT_SERVES", "LegalContextRecord", "LegalContextReturn", "RETURN_VALUE_BYTES", "checkLegalContextReturn", "fromLegalContextHeader", "servesOf", "toLegalContextHeader"],
+        "./legal-context-return": ["LEGAL_CONTEXT_HEADER", "LEGAL_CONTEXT_META", "LEGAL_CONTEXT_SERVES", "LegalContextRecord", "LegalContextReturn", "RETURN_VALUE_BYTES", "checkLegalContextReturn", "fromLegalContextHeader", "servesOf", "toLegalContextHeader"]
       },
       "use": "Any buyer's agent that has made an agreement returns to the resource server with H, and the sale's return value where it has one, in the Legal-Context header or an MCP _meta, and any resource server reads it and checks it against its own record; any buyer reads which charge options an agreement option serves.",
       "fixedBy": "legal-context-return.md; RFC 9651; legal-context-return.json."

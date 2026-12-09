@@ -8,10 +8,15 @@
  * challenge id and its hash (`challengeId`, `challengeH`, `challengeHash`); the package's size bounds; and `FETCHED`,
  * the key under which a pairing's `fetchPresented` writes the seller's read onto a credential.
  *
+ * The registry's types, the return after an agreement and the size bounds are each also exported by an entry point that
+ * imports no pairing: `@integraledger/lcp/registry`, `@integraledger/lcp/legal-context-return` and
+ * `@integraledger/lcp/bounds`. `BINDINGS` and `pairingOf`, which load every pairing, are the root's alone.
+ *
  * @module
  */
-import { toLegalContext, type AtrHash, type Json } from "./core.js";
-import { isRefusal, type Refusal } from "./refusal.js";
+import { toLegalContext } from "./core.js";
+import { isRefusal } from "./refusal.js";
+import type { Binding, PairingOn } from "./registry.js";
 
 export {
   agreementValue,
@@ -56,6 +61,20 @@ export {
 export type { LegalContextRecord, LegalContextReturn } from "./legal-context-return.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { LcpPattern } from "./x402.js";
+export type {
+  Authorizer,
+  Binding,
+  CarrierAfterH,
+  MppBinding,
+  PairingId,
+  PairingOn,
+  Presented,
+  PresentedOn,
+  PushMode,
+  Surface,
+  SurfaceOf,
+  X402Binding,
+} from "./registry.js";
 export type {
   AgreementData,
   Carrier,
@@ -127,178 +146,32 @@ export type { X402Payment } from "./internal/x402.js";
 export type { XrplPaymentPayload } from "./internal/xrpl.js";
 
 import { paymentRequest } from "./ack.js";
-import { delegated, type Presented as AcpPresented, undelegated } from "./acp.js";
-import { checkoutMandate, checkoutMandateX402, type Presented as Ap2Presented, type X402Presented as Ap2X402Presented } from "./ap2.js";
+import { delegated, undelegated } from "./acp.js";
+import { checkoutMandate, checkoutMandateX402 } from "./ap2.js";
 import { exactAptos } from "./aptos.js";
 import { exactAvm } from "./avm.js";
-import { agentPay, sellerReference, type TapPresented, type VicPresented, viAutonomous, type ViAutonomous, viImmediate, type ViImmediate, visaTap, visaVic } from "./card.js";
+import { agentPay, sellerReference, viAutonomous, viImmediate, visaTap, visaVic } from "./card.js";
 import { exactCardano, exactCardanoLock } from "./cardano.js";
 import { exactCasper } from "./casper.js";
 import { exactCcd } from "./ccd.js";
 import { exactHedera, exactHederaExecutor } from "./hedera.js";
-import type { AptosPaymentPayload } from "./internal/aptos.js";
-import type { AvmPaymentPayload } from "./internal/avm.js";
-import type { CardanoPaymentPayload } from "./internal/cardano.js";
-import type { CasperPaymentPayload } from "./internal/casper.js";
-import type { CcdPaymentPayload } from "./internal/ccd.js";
-import type { ExecutorPaymentPayload, HederaPaymentPayload } from "./internal/hedera.js";
-import type { NearPayment } from "./internal/near.js";
-import type { PolkadotPaymentPayload } from "./internal/polkadot.js";
-import type { StarknetPayment } from "./internal/starknet.js";
-import type { StellarPaymentPayload } from "./internal/stellar.js";
-import type { SuiPaymentPayload } from "./internal/sui.js";
-import type { SvmPaymentPayload, UptoSvmPaymentPayload } from "./internal/svm.js";
-import type { TronPayment } from "./internal/tron.js";
-import type { TvmPayment } from "./internal/tvm.js";
-import type { BatchPaymentPayload, CloudflarePaymentPayload } from "./internal/x402-batch-settlement.js";
-import type { XrplPaymentPayload } from "./internal/xrpl.js";
-import { exactLnbtcPaymentHash, type LnPaymentPayload } from "./lightning.js";
-import { MPP_BINDINGS, type MppCredential } from "./mpp.js";
+import { exactLnbtcPaymentHash } from "./lightning.js";
+import { MPP_BINDINGS } from "./mpp.js";
 import { exactNear } from "./near.js";
 import { exactPolkadotRemark } from "./polkadot.js";
 import { exactStarknet } from "./starknet.js";
-import { spendPermissionsEip155, type SpendPermissionReturn } from "./spend-permissions.js";
+import { spendPermissionsEip155 } from "./spend-permissions.js";
 import { exactStellarPrecondition } from "./x402-exact-stellar-precondition.js";
 import { exactSui } from "./sui.js";
 import { exactTronMemo } from "./tron.js";
 import { exactTvm } from "./tvm.js";
-import { agentSigned, ap2Mandate, bookingAp2Mandate, bookingUnsigned, unsigned, type AgentSignedPresented } from "./ucp.js";
-import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactGatewayBatched, exactPermit2, LEGAL_CONTEXT, LEGAL_CONTEXT_SCHEMA, type PaymentPayload, type PaymentRequired, type PaymentRequirements, uptoPermit2 } from "./x402.js";
+import { agentSigned, ap2Mandate, bookingAp2Mandate, bookingUnsigned, unsigned } from "./ucp.js";
+import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactGatewayBatched, exactPermit2, LEGAL_CONTEXT, LEGAL_CONTEXT_SCHEMA, type PaymentRequired, type PaymentRequirements, uptoPermit2 } from "./x402.js";
 import { batchCloudflare, batchEvm, batchSvm } from "./x402-batch-settlement.js";
 import { exactSvm } from "./x402-exact-solana.js";
 import { exactXrpl } from "./x402-exact-xrpl.js";
 import { uptoSvm } from "./x402-upto-solana.js";
-import { uptoXrpl, type UptoXrplPaymentPayload } from "./x402-upto-xrpl.js";
-
-/** An x402 pairing of scheme and rail. */
-export type X402Binding =
-  | typeof exactEip3009
-  | typeof authCaptureEip3009
-  | typeof authCapturePermit2
-  | typeof batchCloudflare
-  | typeof batchEvm
-  | typeof batchSvm
-  | typeof exactAvm
-  | typeof exactAptos
-  | typeof exactCardano
-  | typeof exactCardanoLock
-  | typeof exactCasper
-  | typeof exactCcd
-  | typeof exactErc7710
-  | typeof exactErc7710Salt
-  | typeof exactPermit2
-  | typeof exactHedera
-  | typeof exactHederaExecutor
-  | typeof exactLnbtcPaymentHash
-  | typeof exactNear
-  | typeof exactPolkadotRemark
-  | typeof exactSvm
-  | typeof exactStarknet
-  | typeof exactStellarPrecondition
-  | typeof exactSui
-  | typeof exactTronMemo
-  | typeof exactTvm
-  | typeof exactXrpl
-  | typeof uptoPermit2
-  | typeof uptoSvm
-  | typeof exactGatewayBatched
-  | typeof uptoXrpl;
-/** An MPP pairing of intent and method. */
-export type MppBinding = (typeof MPP_BINDINGS)[number];
-/** The optional member of a push-mode pairing: the transaction its credential names, or undefined. */
-export interface PushMode {
-  landedTx?(presented: unknown): string | undefined;
-}
-/**
- * The optional member of a pairing whose carrier the seller writes after H: `advertise`'s checks and placement, without
- * the checks on that carrier. It takes the arguments its pairing's `advertise` takes.
- */
-export interface CarrierAfterH {
-  advertiseBeforeCarrier?(doc: never, h: AtrHash, link: string, offer: never, ...rest: never[]): unknown;
-}
-/**
- * The optional member of a pull pairing whose payer signs an authorization that the chain executes later: the account
- * whose signature authorises the pull, from the presented payment, as lowercase hex. With a `reference` that records
- * the authorization as `authorization` (its scheme, the contract that records its use, its nonce, deadline and token),
- * as the MPP EVM `authorization` and `permit2` charges' and the `usdc` EVM charge's do, it is what `authorizationUsed`
- * (`@integraledger/lcp/evm`) needs to read the authorization's use before any transaction is named. The x402 pull
- * pairings' references record no `authorization`.
- */
-export interface Authorizer {
-  authorizer?(presented: unknown): Promise<string | Refusal>;
-}
-/** A pairing of protocol, scheme and rail. */
-export type Binding = (
-  | X402Binding
-  | MppBinding
-  | typeof paymentRequest
-  | typeof delegated
-  | typeof undelegated
-  | typeof checkoutMandate
-  | typeof viAutonomous
-  | typeof viImmediate
-  | typeof sellerReference
-  | typeof visaTap
-  | typeof agentPay
-  | typeof visaVic
-  | typeof bookingAp2Mandate
-  | typeof bookingUnsigned
-  | typeof ap2Mandate
-  | typeof unsigned
-  | typeof checkoutMandateX402
-  | typeof agentSigned
-  | typeof spendPermissionsEip155
-) &
-  PushMode &
-  CarrierAfterH &
-  Authorizer;
-/** The id of a pairing this package implements: the `id` of an entry of `BINDINGS`. */
-export type PairingId = Binding["id"];
-export type SurfaceOf<I> = I extends `${infer S}/${string}` ? S : never;
-/** The surfaces: each pairing id's first "/" segment. */
-export type Surface = SurfaceOf<PairingId>;
-/**
- * What the buyer presents as payment, per surface: the union of the payment types of every pairing on it. Every
- * pairing's `bound` and `reference` take `unknown` and check what they are given. `Presented` indexes it by every
- * surface, so a pairing on a surface it does not name does not compile.
- */
-export interface PresentedOn {
-  /** ACK defines no payer signature; its `bound` refuses whatever is presented. */
-  ack: Json;
-  acp: AcpPresented;
-  ap2: Ap2Presented | Ap2X402Presented;
-  card: TapPresented | VicPresented | ViAutonomous | ViImmediate;
-  mpp: MppCredential;
-  "spend-permissions": SpendPermissionReturn;
-  ucp: Ap2Presented | AgentSignedPresented;
-  x402:
-    | PaymentPayload
-    | AptosPaymentPayload
-    | AvmPaymentPayload
-    | BatchPaymentPayload
-    | CardanoPaymentPayload
-    | CasperPaymentPayload
-    | CcdPaymentPayload
-    | CloudflarePaymentPayload
-    | ExecutorPaymentPayload
-    | HederaPaymentPayload
-    | LnPaymentPayload
-    | NearPayment
-    | PolkadotPaymentPayload
-    | StarknetPayment
-    | StellarPaymentPayload
-    | SuiPaymentPayload
-    | SvmPaymentPayload
-    | TronPayment
-    | TvmPayment
-    | UptoSvmPaymentPayload
-    | UptoXrplPaymentPayload
-    | XrplPaymentPayload;
-}
-/** What the buyer presents as payment. */
-export type Presented = PresentedOn[Surface];
-/** The pairing ids of one surface. */
-export type PairingOn<S extends Surface> = Extract<PairingId, `${S}/${string}`>;
+import { uptoXrpl } from "./x402-upto-xrpl.js";
 
 // Built in a call marked pure, so a bundle that never reads BINDINGS holds none of the pairings it names.
 /** Every pairing this package implements. */

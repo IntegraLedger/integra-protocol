@@ -63,6 +63,10 @@
       "types": "./dist/avm.d.ts",
       "default": "./dist/avm.js"
     },
+    "./bounds": {
+      "types": "./dist/bounds.d.ts",
+      "default": "./dist/bounds.js"
+    },
     "./card": {
       "types": "./dist/card.d.ts",
       "default": "./dist/card.js"
@@ -95,6 +99,10 @@
       "types": "./dist/hedera.d.ts",
       "default": "./dist/hedera.js"
     },
+    "./legal-context-return": {
+      "types": "./dist/legal-context-return.d.ts",
+      "default": "./dist/legal-context-return.js"
+    },
     "./lightning": {
       "types": "./dist/lightning.d.ts",
       "default": "./dist/lightning.js"
@@ -110,6 +118,10 @@
     "./polkadot": {
       "types": "./dist/polkadot.d.ts",
       "default": "./dist/polkadot.js"
+    },
+    "./registry": {
+      "types": "./dist/registry.d.ts",
+      "default": "./dist/registry.js"
     },
     "./spend-permissions": {
       "types": "./dist/spend-permissions.d.ts",

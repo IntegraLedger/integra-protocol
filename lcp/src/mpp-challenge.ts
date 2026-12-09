@@ -21,6 +21,7 @@ import {
 import { bytesOf, hexOf, keccak, keccakHex, sameBytes, type Hex } from "./evm-abi.js";
 import { isAddress, normalHash } from "./fields.js";
 import { agreementFault, agreementUrlFault } from "./internal/agreement.js";
+import { decodeObject, decodeStringMap, MAX_DECODED, opaqueMembers } from "./internal/base64url-json.js";
 import type { Act } from "./internal/read.js";
 import { broadcasterOf, type Broadcaster } from "./internal/broadcaster.js";
 import { REFUSAL_CODES } from "./internal/codes.js";
@@ -58,6 +59,8 @@ import { SOLANA } from "./internal/data/solana.js";
 import { STACKS } from "./internal/data/stacks.js";
 import { XRPL } from "./internal/data/xrpl.js";
 import { HEDERA } from "./internal/data/hedera.js";
+
+export { decodeObject, decodeStringMap, opaqueMembers };
 
 /** A challenge's auth-params after quoted-string unescaping. `request` and `opaque` are base64url-nopad JSON. */
 export interface MppChallenge {
@@ -224,7 +227,6 @@ export interface MppChoice {
 
 const PROBLEM_BASE = "https://paymentauth.org/problems/";
 const MAX_FIELD = 8192;
-const MAX_DECODED = 8192;
 const LCP_KEYS = ["legalContext", "legalContextUrl", "legalContextAgreementUrl"] as const;
 const PARAMS = ["id", "realm", "method", "intent", "request", "expires", "digest", "description", "header", "opaque"];
 const BOUND = ["realm", "method", "intent", "request", "expires", "digest", "header", "opaque"] as const;
@@ -1866,36 +1868,6 @@ function civilDays(y: number, m: number, d: number): number {
   return era * 146097 + doe - 719468;
 }
 
-/** The decoded JSON object of a base64url-nopad value: at most 8 KiB, UTF-8, depth 16, serialisable. */
-export function decodeObject(s: string): { [k: string]: Json } | undefined {
-  const bytes = base64UrlBytes(s, MAX_DECODED);
-  if (typeof bytes === "string") return undefined;
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-  } catch {
-    return undefined;
-  }
-  const v = parseJson(text);
-  if (!isObject(v) || depthOf(v, 0) > MAX_CHALLENGE_DEPTH) return undefined;
-  if (typeof canonicalJson(v) !== "string") return undefined;
-  return v as { [k: string]: Json };
-}
-
-/**
- * The members of a challenge's `opaque`: the flat string-to-string map its base64url decodes to, or, where a credential
- * echoes `opaque` as that map itself, as `mppx` releases before 0.6.4 write it (0.6.3's `Credential.serialize` spreads
- * the challenge with `opaque` decoded; 0.6.5's `Credential.deserialize` reads both), the object's own members, each a
- * string, at most 8 KiB as RFC 8785 text, as a decoded one is. Undefined for any other value.
- */
-export function opaqueMembers(v: unknown): { [k: string]: string } | undefined {
-  if (typeof v === "string") return decodeStringMap(v);
-  if (!isObject(v) || !Object.values(v).every((x) => typeof x === "string")) return undefined;
-  const text = canonicalJson(v);
-  if (typeof text !== "string" || new TextEncoder().encode(text).length > MAX_DECODED) return undefined;
-  return { ...(v as { [k: string]: string }) };
-}
-
 /**
  * A challenge as a credential may echo it: `isChallengeShape`'s members, with `opaque` a string or an object, the form
  * `opaqueMembers` reads.
@@ -1917,13 +1889,6 @@ function asWire(c: MppEchoedChallenge): MppChallenge {
   const members = opaqueMembers(c.opaque);
   const text = members === undefined ? undefined : canonicalJson(members);
   return typeof text === "string" ? { ...c, opaque: toBase64Url(new TextEncoder().encode(text)) } : (c as MppChallenge);
-}
-
-/** A decoded `opaque`: a flat string-to-string map. */
-export function decodeStringMap(s: string): { [k: string]: string } | undefined {
-  const o = decodeObject(s);
-  if (o === undefined || !Object.values(o).every((v) => typeof v === "string")) return undefined;
-  return o as { [k: string]: string };
 }
 
 /** A challenge's shape: string `realm`, `method`, `intent` and `request`, and each other known member a string when present. */
@@ -1975,16 +1940,9 @@ function without(o: { [k: string]: Json }, path: readonly string[]): { [k: strin
   return { ...o, [head]: reduced };
 }
 
-function depthOf(v: unknown, d: number): number {
-  if (d > MAX_CHALLENGE_DEPTH || typeof v !== "object" || v === null) return d;
-  let max = d + 1;
-  for (const x of Object.values(v)) max = Math.max(max, depthOf(x, d + 1));
-  return max;
-}
-
 /**
  * True when `v` is a JSON-like value (bigints allowed) of at most `max` bytes as JSON with at most 16 arrays and objects
- * nested, the outermost counting 1, whatever the innermost holds: the depth `depthOf` counts.
+ * nested, the outermost counting 1, whatever the innermost holds: the depth `decodeObject` admits.
  */
 function jsonWithin(v: unknown, max: number): boolean {
   let budget = max;

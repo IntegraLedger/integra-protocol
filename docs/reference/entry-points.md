@@ -18,6 +18,7 @@ Import each entry point by its subpath. Every entry point is ESM with its own ty
 | [`@integraledger/lcp/ap2`](#integraledgerlcpap2) | AP2 v0.2 checkouts and closed Checkout Mandates, and the `ap2/checkout-mandate` pairing: the ATR hash as the `legalContext` member of the merchant-signed `checkout_jwt` payload, which the buyer's closed Checkout Mandate commits to through `checkout_hash`. |
 | [`@integraledger/lcp/aptos`](#integraledgerlcpaptos) | Aptos, and the `x402/exact/aptos` pairing, served at the seller-tied level: no field of a standard Aptos transfer carries the ATR hash, so the hash is advertised in the challenge and tied to the payment by the seller's claim. |
 | [`@integraledger/lcp/avm`](#integraledgerlcpavm) | Algorand: the pairing `x402/exact/algorand`, in which the payer signs an asset transfer whose note is the ATR hash's LCP string, and the settlement read from an Indexer by the transaction id computed from the signed bytes. |
+| [`@integraledger/lcp/bounds`](#integraledgerlcpbounds) | The package's resource bounds: the largest input each of its decoders accepts, the deepest JSON it writes or reads, and the largest ATR and longest slot name `assemble` accepts, with no pairing, rail or optional peer. |
 | [`@integraledger/lcp/card`](#integraledgerlcpcard) | The `card` entry point: the ATR hash on a card checkout, on five paths: Visa TAP, Mastercard Agent Pay, Visa Intelligent Commerce, Mastercard Verifiable Intent (Immediate and Autonomous) and the plain card checkout. |
 | [`@integraledger/lcp/cardano`](#integraledgerlcpcardano) | Cardano, and its two pairings: `x402/exact/cardano`, x402's address-to-address method, and `x402/exact/cardano/lock`, its two lock methods (`masumi` and `script`). Each carries the ATR hash as a CIP-20 message that the payer's signed body commits to. |
 | [`@integraledger/lcp/casper`](#integraledgerlcpcasper) | CEP-3009 on Casper and the `x402/exact/casper` pairing: the ATR hash as the authorization's 32-byte `nonce`, written by the buyer's signer, read back from what the payer signed, and read from the executed call's arguments. |
@@ -26,10 +27,12 @@ Import each entry point by its subpath. Every entry point is ESM with its own ty
 | [`@integraledger/lcp/discovery`](#integraledgerlcpdiscovery) | The discovery document of LCP §2, served at `/.well-known/legal-context.json`: `parse` reads one, and `emit` writes one. |
 | [`@integraledger/lcp/evm`](#integraledgerlcpevm) | eip155 rail pieces: EIP-3009 and Permit2 typed data, the settlement read from a token's events, the read of a signed pull authorization's use, ERC-7710 permission contexts, the commerce-payments escrow's pieces, and x402's Permit2 proxy addresses. |
 | [`@integraledger/lcp/hedera`](#integraledgerlcphedera) | Hedera: the x402 pairings `x402/exact/hedera` (the ATR hash as the signed body memo) and `x402/exact/hedera/transfer-executor` (the hash advertised in the challenge only), with the transaction wire form and the Mirror Node settlement read. |
+| [`@integraledger/lcp/legal-context-return`](#integraledgerlcplegal-context-return) | The return after an agreement (legal-context-return.md): the `Legal-Context` header, by which a buyer's agent that has made the agreement repeats its request with the sale's H and, where the sale has one, its return value; and the member by which an agreement option names the sale's charge options it serves. |
 | [`@integraledger/lcp/lightning`](#integraledgerlcplightning) | BOLT11 invoices and the Lightning pairings: on x402 (`x402/exact/lnbtc/payment-hash`) the ATR commits the option's `extra.paymentHash`, and on MPP the seller's node writes the ATR hash as the invoice's description hash `h`. |
 | [`@integraledger/lcp/mpp`](#integraledgerlcpmpp) | The `mpp` entry point: MPP's challenge pieces, its three fields (`encodeChallenge` writes a `WWW-Authenticate` value, `encodeCredential` and `decodeCredential` write and read an `Authorization` value, `encodeReceipt` and `decodeReceipt` write and read a `Payment-Receipt` value) and its pairings: the EVM charges, defined here, and every other MPP charge, session and subscription pairing but Lightning's, re-exported from its module. |
 | [`@integraledger/lcp/near`](#integraledgerlcpnear) | NEAR: the pairing `x402/exact/near`. The payer signs a NEP-366 delegate action for one NEP-141 `ft_transfer` whose `memo` argument is the ATR hash's LCP string; a facilitator's relayer submits it. |
 | [`@integraledger/lcp/polkadot`](#integraledgerlcppolkadot) | Polkadot Asset Hub: the profile pairing `x402/exact/polkadot/lcp-assets-remark`, in which the payer signs one extrinsic that transfers an asset and remarks the ATR hash's LCP string. |
+| [`@integraledger/lcp/registry`](#integraledgerlcpregistry) | The registry's types: what a pairing is (`Binding`), its id and surface, what the buyer presents to one (`Presented`), a pairing's data and codec, and the read of a landed payment or agreement (`Act`, `StatusQuery`, `StatusAnswer`), with no pairing. |
 | [`@integraledger/lcp/spend-permissions`](#integraledgerlcpspend-permissions) | The Spend Permission exchange and the pairing `spend-permissions/eip155`: an account's approval, on the SpendPermissionManager, of a Spend Permission whose `salt` is the ATR hash, as the sale's agreement. |
 | [`@integraledger/lcp/stacks`](#integraledgerlcpstacks) | Stacks rail pieces: the transaction id, the reader a read goes through, the read of a payment by its origin and the nonce the origin signed, and the zero-party recovery of the ATR hash from a mined transaction. |
 | [`@integraledger/lcp/starknet`](#integraledgerlcpstarknet) | Starknet: the pairing `x402/exact/starknet`. The payer signs a SNIP-12 `OutsideExecution` (SNIP-9 v2) authorizing one token `transfer`; its `Nonce` is the ATR hash's low 250 bits, or on an agreement the agreement value's. |
@@ -143,6 +146,16 @@ import { AVM_MAX_ENTRY, AVM_MAX_GROUP, AVM_MAX_LIFE, … } from "@integraledger/
 
 **Types (15):** `AlgorandNetwork`, `AvmAssetTransfer`, `AvmIndexed`, `AvmPage`, `AvmParams`, `AvmPaymentPayload`, `AvmPresented`, `AvmReader`, `AvmRef`, `AvmSearch`, `AvmStatus`, `AvmUnsigned`, `Broadcaster`, `X402Payment`, `X402Read`.
 
+## `@integraledger/lcp/bounds`
+
+The package's resource bounds: the largest input each of its decoders accepts, the deepest JSON it writes or reads, and the largest ATR and longest slot name `assemble` accepts, with no pairing, rail or optional peer.
+
+```ts no-check
+import { MAX_ATR_BYTES, MAX_CHALLENGE_DEPTH, MAX_CHALLENGES, … } from "@integraledger/lcp/bounds";
+```
+
+**Values (11):** `MAX_ATR_BYTES`, `MAX_CHALLENGE_DEPTH`, `MAX_CHALLENGES`, `MAX_CREDENTIAL_BYTES`, `MAX_HEADER_BYTES`, `MAX_JSON_DEPTH`, `MAX_LINK_LENGTH`, `MAX_OPTIONS`, `MAX_REQUEST_BYTES`, `MAX_SIGNATURE_BYTES`, `MAX_SLOT_NAME_LENGTH`.
+
 ## `@integraledger/lcp/card`
 
 The `card` entry point: the ATR hash on a card checkout, on five paths: Visa TAP, Mastercard Agent Pay, Visa Intelligent Commerce, Mastercard Verifiable Intent (Immediate and Autonomous) and the plain card checkout.
@@ -249,6 +262,18 @@ import { CHANNEL_CLOSED_TOPIC, CHANNEL_OPENED_TOPIC, decodeHederaTx, … } from 
 
 **Types (23):** `Broadcaster`, `ExecutorPayload`, `ExecutorPaymentPayload`, `ExecutorRef`, `HederaBody`, `HederaChannelConfig`, `HederaCloseRef`, `HederaNetwork`, `HederaPresented`, `HederaQuery`, `HederaReader`, `HederaRef`, `HederaRow`, `HederaStatus`, `HederaTransfer`, `HederaTxId`, `HederaUnsigned`, `HederaVoucherTypedData`, `MirrorEntry`, `MirrorPage`, `MirrorRow`, `X402Payment`, `X402Read`.
 
+## `@integraledger/lcp/legal-context-return`
+
+The return after an agreement (legal-context-return.md): the `Legal-Context` header, by which a buyer's agent that has made the agreement repeats its request with the sale's H and, where the sale has one, its return value; and the member by which an agreement option names the sale's charge options it serves.
+
+```ts no-check
+import { checkLegalContextReturn, fromLegalContextHeader, LEGAL_CONTEXT_HEADER, … } from "@integraledger/lcp/legal-context-return";
+```
+
+**Values (8):** `checkLegalContextReturn`, `fromLegalContextHeader`, `LEGAL_CONTEXT_HEADER`, `LEGAL_CONTEXT_META`, `LEGAL_CONTEXT_SERVES`, `RETURN_VALUE_BYTES`, `servesOf`, `toLegalContextHeader`.
+
+**Types (2):** `LegalContextRecord`, `LegalContextReturn`.
+
 ## `@integraledger/lcp/lightning`
 
 BOLT11 invoices and the Lightning pairings: on x402 (`x402/exact/lnbtc/payment-hash`) the ATR commits the option's `extra.paymentHash`, and on MPP the seller's node writes the ATR hash as the invoice's description hash `h`.
@@ -304,6 +329,16 @@ import { CALL, decodeProfileCall, encodeProfileCall, … } from "@integraledger/
 **Values (11):** `CALL`, `decodeProfileCall`, `encodeProfileCall`, `exactPolkadotRemark`, `extrinsicHash`, `LCP_ASSETS_REMARK`, `POLKADOT_BOUNDS`, `polkadotRecover`, `polkadotStatus`, `splitSigned`, `ss58Decode`.
 
 **Types (17):** `Broadcaster`, `PolkadotCursor`, `PolkadotEra`, `PolkadotExtrinsic`, `PolkadotLanded`, `PolkadotMark`, `PolkadotNetwork`, `PolkadotPayload`, `PolkadotPaymentPayload`, `PolkadotQuery`, `PolkadotReader`, `PolkadotRef`, `PolkadotStatus`, `PolkadotUnsigned`, `ProfileCall`, `X402Payment`, `X402Read`.
+
+## `@integraledger/lcp/registry`
+
+The registry's types: what a pairing is (`Binding`), its id and surface, what the buyer presents to one (`Presented`), a pairing's data and codec, and the read of a landed payment or agreement (`Act`, `StatusQuery`, `StatusAnswer`), with no pairing.
+
+```ts no-check
+import type { Act, AgreementData, Authorizer, … } from "@integraledger/lcp/registry";
+```
+
+**Types (42):** `Act`, `AgreementData`, `Authorizer`, `Binding`, `Carrier`, `CarrierAfterH`, `ChannelKind`, `Codec`, `Coverage`, `DataMembers`, `EndpointKind`, `Entry`, `FailedReason`, `Family`, `FeeParty`, `FeePayer`, `ForeignItem`, `ForeignReason`, `IsNever`, `Life`, `Moved`, `MppBinding`, `Named`, `NoneWhereNever`, `NonZeroDigit`, `OptionData`, `OtherAct`, `PairingData`, `PairingId`, `PairingOn`, `PendingReason`, `Presented`, `PresentedOn`, `PushMode`, `ReadData`, `RecoverInput`, `StatusAnswer`, `StatusQuery`, `Surface`, `SurfaceOf`, `UnreadableReason`, `X402Binding`.
 
 ## `@integraledger/lcp/spend-permissions`
 

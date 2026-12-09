@@ -14,6 +14,10 @@ forms, and hold the https-link rule, `isRefusal` and `readToRepeat`. The return 
 challenge id and its hash (`challengeId`, `challengeH`, `challengeHash`); the package's size bounds; and `FETCHED`,
 the key under which a pairing's `fetchPresented` writes the seller's read onto a credential.
 
+The registry's types, the return after an agreement and the size bounds are each also exported by an entry point that
+imports no pairing: `@integraledger/lcp/registry`, `@integraledger/lcp/legal-context-return` and
+`@integraledger/lcp/bounds`. `BINDINGS` and `pairingOf`, which load every pairing, are the root's alone.
+
 ## Interfaces
 
 ### AgreementData
@@ -45,33 +49,6 @@ Present where the pairing's payment can itself be an agreement.
 | <a id="property-resource"></a> `resource?` | `object` |
 | `resource.url` | `string` |
 | <a id="property-x402version"></a> `x402Version` | `2` |
-
-***
-
-### Authorizer
-
-The optional member of a pull pairing whose payer signs an authorization that the chain executes later: the account
-whose signature authorises the pull, from the presented payment, as lowercase hex. With a `reference` that records
-the authorization as `authorization` (its scheme, the contract that records its use, its nonce, deadline and token),
-as the MPP EVM `authorization` and `permit2` charges' and the `usdc` EVM charge's do, it is what `authorizationUsed`
-(`@integraledger/lcp/evm`) needs to read the authorization's use before any transaction is named. The x402 pull
-pairings' references record no `authorization`.
-
-#### Methods
-
-##### authorizer()?
-
-> `optional` **authorizer**(`presented`): `Promise`\<`string` \| [`Refusal`](#refusal)\>
-
-###### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `presented` | `unknown` |
-
-###### Returns
-
-`Promise`\<`string` \| [`Refusal`](#refusal)\>
 
 ***
 
@@ -116,33 +93,6 @@ Where H rides.
 | ------ | ------ | ------ | ------ |
 | <a id="property-member"></a> `member?` | `readonly` | readonly `string`[] | The member of the option or challenge request the seller writes H into, as a path from the option (x402) or from the decoded request (MPP); absent where the seller writes it into none. |
 | <a id="property-signed"></a> `signed` | `readonly` | `string` \| `null` | The field of what the payer signs that carries H, in the profile's words; null where none does. |
-
-***
-
-### CarrierAfterH
-
-The optional member of a pairing whose carrier the seller writes after H: `advertise`'s checks and placement, without
-the checks on that carrier. It takes the arguments its pairing's `advertise` takes.
-
-#### Methods
-
-##### advertiseBeforeCarrier()?
-
-> `optional` **advertiseBeforeCarrier**(`doc`, `h`, `link`, `offer`, ...`rest`): `unknown`
-
-###### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `doc` | `never` |
-| `h` | `` `0x${string}` `` |
-| `link` | `string` |
-| `offer` | `never` |
-| ...`rest` | `never`[] |
-
-###### Returns
-
-`unknown`
 
 ***
 
@@ -296,32 +246,6 @@ A transaction that carries H, succeeded, and is not the act asked about.
 
 ***
 
-### LegalContextRecord
-
-What a resource server's own record holds for the request a return names: the sale's H, and its return value where it has one.
-
-#### Properties
-
-| Property | Type |
-| ------ | ------ |
-| <a id="property-h"></a> `h` | `` `0x${string}` `` |
-| <a id="property-returnvalue"></a> `returnValue?` | `Uint8Array`\<`ArrayBufferLike`\> |
-
-***
-
-### LegalContextReturn
-
-What a `Legal-Context` header carries: H, and the sale's return value where it has one, as 32 bytes.
-
-#### Properties
-
-| Property | Type |
-| ------ | ------ |
-| <a id="property-h-1"></a> `h` | `` `0x${string}` `` |
-| <a id="property-returnvalue-1"></a> `returnValue?` | `Uint8Array`\<`ArrayBufferLike`\> |
-
-***
-
 ### Life
 
 The longest a signed payment can stay payable where the rail itself bounds it, with the chain rule it comes from.
@@ -389,49 +313,6 @@ What an option of the pairing holds, as data.
 | Property | Modifier | Type | Description |
 | ------ | ------ | ------ | ------ |
 | <a id="property-extra"></a> `extra` | `readonly` | `object` | The members of the option's `extra` the pairing's option filter requires, each with the one value it takes, as the pairing's profile states them: an option that lacks one, or holds another value, is not served as this pairing. |
-
-***
-
-### PresentedOn
-
-What the buyer presents as payment, per surface: the union of the payment types of every pairing on it. Every
-pairing's `bound` and `reference` take `unknown` and check what they are given. `Presented` indexes it by every
-surface, so a pairing on a surface it does not name does not compile.
-
-#### Properties
-
-| Property | Type | Description |
-| ------ | ------ | ------ |
-| <a id="property-ack"></a> `ack` | [`Json`](#json) | ACK defines no payer signature; its `bound` refuses whatever is presented. |
-| <a id="property-acp"></a> `acp` | [`Presented`](acp.md#presented) | - |
-| <a id="property-ap2"></a> `ap2` | [`Presented`](ap2.md#presented) \| [`X402Presented`](ap2.md#x402presented) | - |
-| <a id="property-card"></a> `card` | [`TapPresented`](card.md#tappresented) \| [`VicPresented`](card.md#vicpresented) \| [`ViImmediate`](card.md#viimmediate) \| [`ViAutonomous`](card.md#viautonomous) | - |
-| <a id="property-mpp"></a> `mpp` | [`MppCredential`](mpp.md#mppcredential) | - |
-| <a id="property-spend-permissions"></a> `spend-permissions` | [`SpendPermissionReturn`](spend-permissions.md#spendpermissionreturn) | - |
-| <a id="property-ucp"></a> `ucp` | [`Presented`](ap2.md#presented) \| [`AgentSignedPresented`](ucp.md#agentsignedpresented) | - |
-| <a id="property-x402"></a> `x402` | [`PaymentPayload`](x402.md#paymentpayload) \| [`LnPaymentPayload`](lightning.md#lnpaymentpayload) \| [`SvmPaymentPayload`](#svmpaymentpayload) \| [`UptoSvmPaymentPayload`](#uptosvmpaymentpayload) \| [`XrplPaymentPayload`](#xrplpaymentpayload) \| [`HederaPaymentPayload`](#hederapaymentpayload) \| [`ExecutorPaymentPayload`](#executorpaymentpayload) \| [`AptosPaymentPayload`](#aptospaymentpayload) \| [`AvmPaymentPayload`](#avmpaymentpayload) \| [`CardanoPaymentPayload`](#cardanopaymentpayload) \| [`CasperPaymentPayload`](#casperpaymentpayload) \| [`CcdPaymentPayload`](#ccdpaymentpayload) \| [`NearPayment`](#nearpayment) \| [`PolkadotPaymentPayload`](#polkadotpaymentpayload) \| [`StarknetPayment`](#starknetpayment) \| [`StellarPaymentPayload`](#stellarpaymentpayload) \| [`SuiPaymentPayload`](#suipaymentpayload) \| [`TronPayment`](#tronpayment) \| [`TvmPayment`](#tvmpayment) \| [`BatchPaymentPayload`](#batchpaymentpayload) \| [`CloudflarePaymentPayload`](#cloudflarepaymentpayload) \| [`UptoXrplPaymentPayload`](x402-upto-xrpl.md#uptoxrplpaymentpayload) | - |
-
-***
-
-### PushMode
-
-The optional member of a push-mode pairing: the transaction its credential names, or undefined.
-
-#### Methods
-
-##### landedTx()?
-
-> `optional` **landedTx**(`presented`): `string` \| `undefined`
-
-###### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `presented` | `unknown` |
-
-###### Returns
-
-`string` \| `undefined`
 
 ***
 
@@ -612,14 +493,6 @@ The act `status` is asked about.
 ### AvmPaymentPayload
 
 > **AvmPaymentPayload** = [`X402Payment`](#x402payment)\<[`AvmPresented`](avm.md#avmpresented)\>
-
-***
-
-### Binding
-
-> **Binding** = [`X402Binding`](#x402binding) \| [`MppBinding`](#mppbinding) \| *typeof* [`paymentRequest`](ack.md#paymentrequest) \| *typeof* [`delegated`](acp.md#delegated) \| *typeof* [`undelegated`](acp.md#undelegated) \| *typeof* [`checkoutMandate`](ap2.md#checkoutmandate) \| *typeof* [`viAutonomous`](card.md#viautonomous-1) \| *typeof* [`viImmediate`](card.md#viimmediate-1) \| *typeof* [`sellerReference`](card.md#sellerreference) \| *typeof* [`visaTap`](card.md#visatap) \| *typeof* [`agentPay`](card.md#agentpay) \| *typeof* [`visaVic`](card.md#visavic) \| *typeof* [`bookingAp2Mandate`](ucp.md#bookingap2mandate) \| *typeof* [`bookingUnsigned`](ucp.md#bookingunsigned) \| *typeof* [`ap2Mandate`](ucp.md#ap2mandate) \| *typeof* [`unsigned`](ucp.md#unsigned-1) \| *typeof* [`checkoutMandateX402`](ap2.md#checkoutmandatex402) \| *typeof* [`agentSigned`](ucp.md#agentsigned) \| *typeof* [`spendPermissionsEip155`](spend-permissions.md#spendpermissionseip155) & [`PushMode`](#pushmode) & [`CarrierAfterH`](#carrierafterh) & [`Authorizer`](#authorizer)
-
-A pairing of protocol, scheme and rail.
 
 ***
 
@@ -832,14 +705,6 @@ integers.
 
 ***
 
-### MppBinding
-
-> **MppBinding** = *typeof* [`MPP_BINDINGS`](mpp.md#mpp_bindings)\[`number`\]
-
-An MPP pairing of intent and method.
-
-***
-
 ### NearPayment
 
 > **NearPayment** = [`X402Payment`](#x402payment)\<\{ `signedDelegateAction`: `string`; \}\>
@@ -907,28 +772,6 @@ option's `extra` to hold fixed values, `option` (`OptionData`), whose `extra` na
 
 ***
 
-### PairingId
-
-> **PairingId** = [`Binding`](#binding)\[`"id"`\]
-
-The id of a pairing this package implements: the `id` of an entry of `BINDINGS`.
-
-***
-
-### PairingOn
-
-> **PairingOn**\<`S`\> = `Extract`\<[`PairingId`](#pairingid), `` `${S}/${string}` ``\>
-
-The pairing ids of one surface.
-
-#### Type Parameters
-
-| Type Parameter |
-| ------ |
-| `S` *extends* [`Surface`](#surface) |
-
-***
-
 ### PendingReason
 
 > **PendingReason** = `"below-mark"` \| `"instrument-live"` \| `"search-incomplete"` \| `"not-found"`
@@ -955,14 +798,6 @@ The x402 payload: the signed extrinsic and its call, lowercase hex.
 ### PolkadotPaymentPayload
 
 > **PolkadotPaymentPayload** = [`X402Payment`](#x402payment)\<[`PolkadotPayload`](#polkadotpayload)\>
-
-***
-
-### Presented
-
-> **Presented** = [`PresentedOn`](#presentedon)\[[`Surface`](#surface)\]
-
-What the buyer presents as payment.
 
 ***
 
@@ -1021,26 +856,6 @@ The answer of `status`: one state, one reason of a closed list, what it read, an
 
 ***
 
-### Surface
-
-> **Surface** = [`SurfaceOf`](#surfaceof)\<[`PairingId`](#pairingid)\>
-
-The surfaces: each pairing id's first "/" segment.
-
-***
-
-### SurfaceOf
-
-> **SurfaceOf**\<`I`\> = `I` *extends* `` `${infer S}/${string}` `` ? `S` : `never`
-
-#### Type Parameters
-
-| Type Parameter |
-| ------ |
-| `I` |
-
-***
-
 ### TronPayment
 
 > **TronPayment** = [`X402Payment`](#x402payment)\<\{ `transaction`: `string`; \}\>
@@ -1078,14 +893,6 @@ What the basic URL parser gives for an absolute URL's scheme and authority.
 
 ***
 
-### X402Binding
-
-> **X402Binding** = *typeof* [`exactEip3009`](x402.md#exacteip3009) \| *typeof* [`authCaptureEip3009`](x402.md#authcaptureeip3009) \| *typeof* [`authCapturePermit2`](x402.md#authcapturepermit2) \| *typeof* [`batchCloudflare`](x402-batch-settlement.md#batchcloudflare) \| *typeof* [`batchEvm`](x402-batch-settlement.md#batchevm) \| *typeof* [`batchSvm`](x402-batch-settlement.md#batchsvm) \| *typeof* [`exactAvm`](avm.md#exactavm) \| *typeof* [`exactAptos`](aptos.md#exactaptos) \| *typeof* [`exactCardano`](cardano.md#exactcardano) \| *typeof* [`exactCardanoLock`](cardano.md#exactcardanolock) \| *typeof* [`exactCasper`](casper.md#exactcasper) \| *typeof* [`exactCcd`](ccd.md#exactccd) \| *typeof* [`exactErc7710`](x402.md#exacterc7710) \| *typeof* [`exactErc7710Salt`](x402.md#exacterc7710salt) \| *typeof* [`exactPermit2`](x402.md#exactpermit2) \| *typeof* [`exactHedera`](hedera.md#exacthedera) \| *typeof* [`exactHederaExecutor`](hedera.md#exacthederaexecutor) \| *typeof* [`exactLnbtcPaymentHash`](lightning.md#exactlnbtcpaymenthash) \| *typeof* [`exactNear`](near.md#exactnear) \| *typeof* [`exactPolkadotRemark`](polkadot.md#exactpolkadotremark) \| *typeof* [`exactSvm`](x402-exact-solana.md#exactsvm) \| *typeof* [`exactStarknet`](starknet.md#exactstarknet) \| *typeof* [`exactStellarPrecondition`](x402-exact-stellar.md#exactstellarprecondition) \| *typeof* [`exactSui`](sui.md#exactsui) \| *typeof* [`exactTronMemo`](tron.md#exacttronmemo) \| *typeof* [`exactTvm`](tvm.md#exacttvm) \| *typeof* [`exactXrpl`](x402-exact-xrpl.md#exactxrpl) \| *typeof* [`uptoPermit2`](x402.md#uptopermit2) \| *typeof* [`uptoSvm`](x402-upto-solana.md#uptosvm) \| *typeof* [`exactGatewayBatched`](x402.md#exactgatewaybatched) \| *typeof* [`uptoXrpl`](x402-upto-xrpl.md#uptoxrpl)
-
-An x402 pairing of scheme and rail.
-
-***
-
 ### X402Payment
 
 > **X402Payment**\<`P`\> = `Omit`\<[`PaymentPayload`](x402.md#paymentpayload), `"payload"`\> & `object`
@@ -1108,7 +915,7 @@ An x402 v2 payment whose `payload` is the pairing's own.
 
 ### BINDINGS
 
-> `const` **BINDINGS**: readonly [`Binding`](#binding)[]
+> `const` **BINDINGS**: readonly [`Binding`](registry.md#binding)[]
 
 Every pairing this package implements.
 
@@ -1127,30 +934,6 @@ carries it: `JSON.parse` and `structuredClone` make no symbol-keyed member, and 
 `structuredClone` drop it, so the seller keeps the object `fetchPresented` returned, or a spread or `Object.assign`
 copy of it, both of which copy the member. One symbol, exported from `@integraledger/lcp`, `@integraledger/lcp/mpp`
 and `@integraledger/lcp/hedera`, the entry points whose pairings write it.
-
-***
-
-### LEGAL\_CONTEXT\_HEADER
-
-> `const` **LEGAL\_CONTEXT\_HEADER**: `"Legal-Context"` = `"Legal-Context"`
-
-The header's name.
-
-***
-
-### LEGAL\_CONTEXT\_META
-
-> `const` **LEGAL\_CONTEXT\_META**: `"com.integraledger.lcp/legal-context"` = `"com.integraledger.lcp/legal-context"`
-
-The `_meta` key under which an MCP tool result, and each later tool call's `params`, carry the header's value.
-
-***
-
-### LEGAL\_CONTEXT\_SERVES
-
-> `const` **LEGAL\_CONTEXT\_SERVES**: `"legalContextServes"` = `"legalContextServes"`
-
-The member by which an agreement option names the charge options it serves: in an x402 option's `extra`, in an MPP challenge's `opaque`.
 
 ***
 
@@ -1248,14 +1031,6 @@ form) has no length its standard fixes, so lcp bounds it here, for every pairing
 
 The longest slot name `assemble` accepts, in characters: 64, each from `A-Z`, `a-z`, `0-9`, `.`, `_` and `-`, the
 first a letter or a digit. It bounds the binding's slot and every party slot alike.
-
-***
-
-### RETURN\_VALUE\_BYTES
-
-> `const` **RETURN\_VALUE\_BYTES**: `32` = `32`
-
-The length of a sale's return value, in bytes.
 
 ## Functions
 
@@ -1444,30 +1219,6 @@ base64url, without padding, of H's 32 bytes, then `.` and the challenge's positi
 
 ***
 
-### checkLegalContextReturn()
-
-> **checkLegalContextReturn**(`value`, `record`): `true` \| [`Refusal`](#refusal)
-
-The check a resource server makes of a return: `value`, a `Legal-Context` header's value or the same value from an
-MCP `_meta`, read as `fromLegalContextHeader` reads it (`return/header-malformed`); its H the record's H
-(`return/not-this-sale`); and its return value the record's, compared in constant time, an `rv` given where the
-record holds none and none given where it holds one refused alike (`return/value-mismatch`). True where all hold. A
-record whose H is not a 32-byte hash is `return/not-this-sale`, and one whose return value is not 32 bytes is
-`return/value-mismatch`.
-
-#### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `value` | `unknown` |
-| `record` | [`LegalContextRecord`](#legalcontextrecord) |
-
-#### Returns
-
-`true` \| [`Refusal`](#refusal)
-
-***
-
 ### digestJson()
 
 > **digestJson**(`v`): `Promise`\<`` `0x${string}` `` \| [`CoreRefusal`](#corerefusal)\>
@@ -1591,29 +1342,6 @@ are ignored.
 #### Returns
 
 \{ `h`: `` `0x${string}` ``; `url`: `string`; \} \| `null`
-
-***
-
-### fromLegalContextHeader()
-
-> **fromLegalContextHeader**(`value`): [`Refusal`](#refusal) \| [`LegalContextReturn`](#legalcontextreturn)
-
-H, and the return value where the header carries `rv`, from a `Legal-Context` header's value, parsed as an RFC 9651
-Item (section 4.2): spaces before and after the item and after each `;`; a bare item that is a token, H's LCP string
-in lowercase hex; and parameters whose keys are `rv` alone, a repeated key overwriting the value before it
-(section 4.2.3.2). `rv` is a byte sequence of 32 bytes in the standard base64 alphabet, read with its `=` padding
-absent and with bits set past its last byte, which section 4.2.7 says a parser should not refuse. Any other value is
-`return/header-malformed`.
-
-#### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `value` | `unknown` |
-
-#### Returns
-
-[`Refusal`](#refusal) \| [`LegalContextReturn`](#legalcontextreturn)
 
 ***
 
@@ -1756,7 +1484,7 @@ A random RFC 9562 version 4 UUID, lowercase.
 
 ### pairingOf()
 
-> **pairingOf**(`option`): [`PairingOn`](#pairingon)\<`"x402"`\> \| `undefined`
+> **pairingOf**(`option`): [`PairingOn`](registry.md#pairingon)\<`"x402"`\> \| `undefined`
 
 The x402 pairing that serves an option: the first x402 pairing in `BINDINGS` whose `read` offers it, on a document
 holding that option alone. Undefined when none does. Each pairing's `read` applies the one filter its `advertise`,
@@ -1775,7 +1503,7 @@ the option, or its `bound`, on a presented payment, answers for that pairing alo
 
 #### Returns
 
-[`PairingOn`](#pairingon)\<`"x402"`\> \| `undefined`
+[`PairingOn`](registry.md#pairingon)\<`"x402"`\> \| `undefined`
 
 ***
 
@@ -1881,33 +1609,6 @@ and fragment states accept every input, so they are not read.
 
 ***
 
-### servesOf()
-
-> **servesOf**(`option`, `atr?`): readonly `string`[] \| [`Refusal`](#refusal) \| `undefined`
-
-The charge options an agreement option names as those it serves: each `<slot>/<i>`, the option at index `i` of the
-charge options the ATR binding slot of that name holds: `accepts` of `x402`, `challenges` of `mpp`, `paymentOptions`
-of `ack`, and `options` of `acp`, `ap2`, `card` and `ucp`. On an x402 option the member is
-`extra.legalContextServes`, an array of those strings; on an MPP challenge it is `opaque`'s `legalContextServes`,
-those strings joined by one space. Undefined where the option carries no such member; `return/serves-malformed`
-where the member is not 1 to 32 distinct such strings. Where `atr`, the ATR's bytes, is given, each name is also
-resolved against it: a name whose slot is not the ATR's binding slot (its member after `atrVersion` and `id`), or
-whose index is not below the number of charge options that slot holds, is `return/serves-malformed`, and so is every
-name where `atr` is not the bytes of a UTF-8 JSON object of at most 1 MiB.
-
-#### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `option` | `unknown` |
-| `atr?` | `Uint8Array`\<`ArrayBufferLike`\> |
-
-#### Returns
-
-readonly `string`[] \| [`Refusal`](#refusal) \| `undefined`
-
-***
-
 ### toBase64()
 
 > **toBase64**(`b`): `string`
@@ -1992,27 +1693,6 @@ Throws TypeError when `h` is not a 32-byte hash or `url` is not an `https://` UR
 
 ***
 
-### toLegalContextHeader()
-
-> **toLegalContextHeader**(`h`, `returnValue?`): `string` \| [`Refusal`](#refusal)
-
-The header's value, an RFC 9651 Item: H's LCP string as a token, and, where `returnValue` is given, the parameter
-`rv`, its 32 bytes as a byte sequence. An H that is not a 32-byte hash, or a return value that is not 32 bytes, is
-`return/header-malformed`.
-
-#### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `h` | `` `0x${string}` `` |
-| `returnValue?` | `Uint8Array`\<`ArrayBufferLike`\> |
-
-#### Returns
-
-`string` \| [`Refusal`](#refusal)
-
-***
-
 ### toRawBytes()
 
 > **toRawBytes**(`h`): `Uint8Array`\<`ArrayBuffer`\>
@@ -2031,6 +1711,138 @@ The raw 32 bytes of a hash. Throws TypeError when `h` is not a 32-byte hash.
 
 ## References
 
+### Authorizer
+
+Re-exports [Authorizer](registry.md#authorizer)
+
+***
+
+### Binding
+
+Re-exports [Binding](registry.md#binding)
+
+***
+
+### CarrierAfterH
+
+Re-exports [CarrierAfterH](registry.md#carrierafterh)
+
+***
+
+### checkLegalContextReturn
+
+Re-exports [checkLegalContextReturn](legal-context-return.md#checklegalcontextreturn)
+
+***
+
+### fromLegalContextHeader
+
+Re-exports [fromLegalContextHeader](legal-context-return.md#fromlegalcontextheader)
+
+***
+
 ### LcpPattern
 
 Re-exports [LcpPattern](x402.md#lcppattern)
+
+***
+
+### LEGAL\_CONTEXT\_HEADER
+
+Re-exports [LEGAL_CONTEXT_HEADER](legal-context-return.md#legal_context_header)
+
+***
+
+### LEGAL\_CONTEXT\_META
+
+Re-exports [LEGAL_CONTEXT_META](legal-context-return.md#legal_context_meta)
+
+***
+
+### LEGAL\_CONTEXT\_SERVES
+
+Re-exports [LEGAL_CONTEXT_SERVES](legal-context-return.md#legal_context_serves)
+
+***
+
+### LegalContextRecord
+
+Re-exports [LegalContextRecord](legal-context-return.md#legalcontextrecord)
+
+***
+
+### LegalContextReturn
+
+Re-exports [LegalContextReturn](legal-context-return.md#legalcontextreturn)
+
+***
+
+### MppBinding
+
+Re-exports [MppBinding](registry.md#mppbinding)
+
+***
+
+### PairingId
+
+Re-exports [PairingId](registry.md#pairingid)
+
+***
+
+### PairingOn
+
+Re-exports [PairingOn](registry.md#pairingon)
+
+***
+
+### Presented
+
+Re-exports [Presented](registry.md#presented)
+
+***
+
+### PresentedOn
+
+Re-exports [PresentedOn](registry.md#presentedon)
+
+***
+
+### PushMode
+
+Re-exports [PushMode](registry.md#pushmode)
+
+***
+
+### RETURN\_VALUE\_BYTES
+
+Re-exports [RETURN_VALUE_BYTES](legal-context-return.md#return_value_bytes)
+
+***
+
+### servesOf
+
+Re-exports [servesOf](legal-context-return.md#servesof)
+
+***
+
+### Surface
+
+Re-exports [Surface](registry.md#surface)
+
+***
+
+### SurfaceOf
+
+Re-exports [SurfaceOf](registry.md#surfaceof)
+
+***
+
+### toLegalContextHeader
+
+Re-exports [toLegalContextHeader](legal-context-return.md#tolegalcontextheader)
+
+***
+
+### X402Binding
+
+Re-exports [X402Binding](registry.md#x402binding)

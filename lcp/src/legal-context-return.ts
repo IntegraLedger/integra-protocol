@@ -2,12 +2,17 @@
  * The return after an agreement (legal-context-return.md): the `Legal-Context` header, by which a buyer's agent that has
  * made the agreement repeats its request with the sale's H and, where the sale has one, its return value; and the
  * member by which an agreement option names the sale's charge options it serves.
+ *
+ * It imports no pairing, no rail and no optional peer, so a bundle of it holds these and the core functions they call,
+ * and nothing else. The package root exports the same names: each is one function or value, reached by either path.
+ *
+ * @module
  */
 import { fromLcpString, hashEquals, toLcpString, type AtrHash } from "./core.js";
 import { isObject, normalHash } from "./fields.js";
+import { opaqueMembers } from "./internal/base64url-json.js";
 import { MAX_JSON_DEPTH } from "./internal/bounds.js";
 import { jsonObjectKeys, jsonWithinDepth } from "./internal/core.js";
-import { opaqueMembers } from "./mpp-challenge.js";
 import { fromBase64, toBase64 } from "./rail-bytes.js";
 import { isRefusal, refusal, type Refusal } from "./refusal.js";
 

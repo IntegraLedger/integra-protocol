@@ -226,6 +226,17 @@ and `pairingOf`, each the root's own function, and the types `AtrHash`, `CoreRef
 `UrlAuthority`. It
 imports no pairing, no rail and no optional peer, so the Worker's bundle holds the core alone.
 
+Three more entry points import no pairing, and export names the root exports, each the same function, value or type:
+
+| Entry point | Holds |
+|---|---|
+| `@integraledger/lcp/legal-context-return` | The return after an agreement: the `Legal-Context` header written, read and checked (`toLegalContextHeader`, `fromLegalContextHeader`, `checkLegalContextReturn`), its MCP `_meta` key `LEGAL_CONTEXT_META`, and `servesOf`, the charge options an agreement option serves. |
+| `@integraledger/lcp/bounds` | The package's resource bounds, `MAX_JSON_DEPTH` among them. |
+| `@integraledger/lcp/registry` | Types alone: the registry's (`Binding`, `Presented`, `PairingId`, a pairing's data and codec) and the read's (`Act`, `StatusQuery`, `StatusAnswer`). |
+
+A client that names a pairing's types, or returns after an agreement, imports them from these and not from the root,
+which imports every pairing.
+
 The protocol and rail entry points:
 
 | Entry point | Holds |

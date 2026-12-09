@@ -11,7 +11,10 @@
 // the core's own modules and no other: no pairing, rail, dependency or peer. A Worker that imports `isRefusal` from both
 // the root and `./core` bundles one copy of it, so a refusal made through either path is a refusal to both. A Worker that
 // imports `canonicalJson` alone from the root holds the core's modules and the root's and no pairing: the package
-// declares `"sideEffects": false`, and the root builds `BINDINGS` in a call marked pure.
+// declares `"sideEffects": false`, and the root builds `BINDINGS` in a call marked pure. The entry points that give the
+// root's other names without its pairings hold none either: the `./legal-context-return` bundle holds its own module,
+// the core's modules it calls, `fields.js` and the base64url JSON decoder; the `./bounds` bundle the bounds alone; and
+// the `./registry` bundle, of types alone, no module.
 import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -202,7 +205,7 @@ process.stdout.write(JSON.stringify(out));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
 /** The entry points that export types alone, so a module that loads one holds no binding. */
-const TYPES_ONLY: ReadonlySet<string> = new Set([]);
+const TYPES_ONLY: ReadonlySet<string> = new Set(["./registry"]);
 
 describe("each public entry point bundled for a Worker with no optional peer installed", () => {
   it("each optional peer is unresolvable in the consumer's install", async () => {
@@ -273,6 +276,25 @@ describe("each public entry point bundled for a Worker with no optional peer ins
       `${PKG.name}/dist/refusal.js`,
     ]);
     expect(readFileSync(bundleOf(KEYS.indexOf("./core")), "utf8")).not.toMatch(/\bimport\s*\(/);
+  });
+
+  it("the ./legal-context-return, ./bounds and ./registry bundles hold no pairing, and load nothing at run time", () => {
+    expect(errors).toEqual([]);
+    expect(modules["./legal-context-return"]).toEqual([
+      `${PKG.name}/dist/core.js`,
+      `${PKG.name}/dist/fields.js`,
+      `${PKG.name}/dist/internal/base64url-json.js`,
+      `${PKG.name}/dist/internal/bounds.js`,
+      `${PKG.name}/dist/internal/core.js`,
+      `${PKG.name}/dist/legal-context-return.js`,
+      `${PKG.name}/dist/rail-bytes.js`,
+      `${PKG.name}/dist/refusal.js`,
+    ]);
+    expect(modules["./bounds"]).toEqual([`${PKG.name}/dist/bounds.js`, `${PKG.name}/dist/internal/bounds.js`]);
+    expect(modules["./registry"]).toEqual([]);
+    for (const key of ["./legal-context-return", "./bounds", "./registry"]) {
+      expect(readFileSync(bundleOf(KEYS.indexOf(key)), "utf8"), key).not.toMatch(/\bimport\s*\(/);
+    }
   });
 
   it("a Worker importing from the root and from ./core holds one isRefusal, which knows a refusal from either path", () => {
