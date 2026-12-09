@@ -259,7 +259,7 @@ async function evmBuild(choice: MppChoice, h: AtrHash) {
   const from = choice.from;
   return {
     request: { kind: "eip712" as const, typedData },
-    complete(signature: Hex): MppCredential | Refusal {
+    complete(signature: Hex): MppCredential<MppChallenge> | Refusal {
       if (!isHexBytes(signature, 1, MAX_SIGNATURE_BYTES)) return refusal("mpp/credential-malformed");
       return measured({
         challenge,
@@ -432,7 +432,7 @@ export interface StacksChargeChoice {
 export type UsdcUnsigned =
   | {
       request: { kind: "eip712"; typedData: Eip3009TypedData };
-      complete(signature: Hex): MppCredential | Refusal;
+      complete(signature: Hex): MppCredential<MppChallenge> | Refusal;
     }
   | {
       /**
@@ -453,7 +453,7 @@ export type UsdcUnsigned =
         postConditionMode: "deny";
         anchorMode: "onChainOnly";
       };
-      complete(serializedTx: Uint8Array): MppCredential | Refusal;
+      complete(serializedTx: Uint8Array): MppCredential<MppChallenge> | Refusal;
     }
   | {
       /**
@@ -477,7 +477,7 @@ export type UsdcUnsigned =
         maxFee: string;
         burnIntent: Json;
         signature: Hex;
-      }): MppCredential | Refusal;
+      }): MppCredential<MppChallenge> | Refusal;
     };
 
 /**
@@ -522,7 +522,7 @@ async function stacksBuild(choice: StacksChargeChoice, h: AtrHash) {
       postConditionMode: "deny" as const,
       anchorMode: "onChainOnly" as const,
     },
-    complete(serializedTx: Uint8Array): MppCredential | Refusal {
+    complete(serializedTx: Uint8Array): MppCredential<MppChallenge> | Refusal {
       if (!(serializedTx instanceof Uint8Array)) return refusal("mpp/credential-malformed");
       const credential = measured({
         challenge,
@@ -825,7 +825,7 @@ async function gatewayBuild(choice: GatewayChargeChoice, h: AtrHash) {
       maxFee: string;
       burnIntent: Json;
       signature: Hex;
-    }): MppCredential | Refusal {
+    }): MppCredential<MppChallenge> | Refusal {
       if (!isObject(c) || !isObject(c.burnIntent) || !isHexBytes(c.signature, 1, MAX_SIGNATURE_BYTES)) {
         return refusal("mpp/credential-malformed");
       }

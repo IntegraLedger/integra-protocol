@@ -178,7 +178,7 @@ describe("mpp-session-evm.json", () => {
     expect(hashTypedData(forViem(td))).toBe(E.ES4.expectDigest);
     const signature = await payer.signTypedData(forViem(td));
     affix(signature, E.ES4.expectSignature);
-    const cred = u.complete(signature, await voucherSig(u, signature)) as MppCredential;
+    const cred = u.complete(signature, await voucherSig(u, signature)) as MppCredential<MppChallenge>;
     expect(["broadcast" in u.funding, await sessionEvm.broadcaster(cred)]).toEqual([false, "payee"]);
     // complete's credential is buyer B6's presented, whole; B6's note says how it is written by hand from the draft.
     expect(cred).toStrictEqual(b6(E));
@@ -191,7 +191,7 @@ describe("mpp-session-evm.json", () => {
     // The opening's read keys: the funding's value, the EIP-3009 nonce on the currency, and its bound.
     const ref = (await echoedRef(sessionEvm.reference)(cred)) as SessionRef;
     // Another option than the challenge the credential echoes is refused: the payee the read tests is the option's.
-    expect(await sessionEvm.reference(cred, { ...(cred.challenge as MppChallenge), realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
+    expect(await sessionEvm.reference(cred, { ...cred.challenge, realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
     const usdc = f.usdc.toLowerCase();
     expect(JSON.parse(JSON.stringify(ref))).toMatchObject({
       network: "eip155:84532",
@@ -218,7 +218,7 @@ describe("mpp-session-evm.json", () => {
     expect((td.message as { spender: string }).spender).toBe(f.escrow);
     expect(hashTypedData(forViem(td))).toBe(E.ES6.expectDigest);
     const signature = await payer.signTypedData(forViem(td));
-    const cred = u.complete(signature, await voucherSig(u, signature)) as MppCredential;
+    const cred = u.complete(signature, await voucherSig(u, signature)) as MppCredential<MppChallenge>;
     expect(await sessionEvm.bound(cred)).toBe(H);
     // The opening's read keys: the payer's Permit2 bit at the nonce it signed, on the canonical Permit2, and its deadline.
     const ref = (await echoedRef(sessionEvm.reference)(cred)) as SessionRef;
@@ -236,7 +236,7 @@ describe("mpp-session-evm.json", () => {
     const u = await build("authorization");
     if (u.funding.kind !== "eip712") throw new Error("not eip712");
     const signature = await payer.signTypedData(forViem(u.funding.typedData));
-    const cred = u.complete(signature, await voucherSig(u, signature)) as MppCredential;
+    const cred = u.complete(signature, await voucherSig(u, signature)) as MppCredential<MppChallenge>;
     const { authorization: _a, signature: _s, voucherSignature, ...rest } = cred.payload;
     const hashed: MppCredential = { ...cred, payload: { ...rest, type: "hash", hash: `0x${"55".repeat(32)}`, signature: voucherSignature! } };
     expect(await sessionEvm.bound(hashed)).toEqual(E.ES8.expectHashOpening);
@@ -263,7 +263,7 @@ describe("mpp-session-evm.json", () => {
     const u = await build("authorization");
     if (u.funding.kind !== "eip712") throw new Error("not eip712");
     const funded = await payer.signTypedData(forViem(u.funding.typedData));
-    const cred = u.complete(funded, await voucherSig(u, funded)) as MppCredential;
+    const cred = u.complete(funded, await voucherSig(u, funded)) as MppCredential<MppChallenge>;
     const idH2 = evmChannelId({ payer: f.payer, payee: f.recipient, token: f.usdc, salt: H2, authorizedSigner: ZERO, escrow: f.escrow, chainId: f.chainId });
     expect(await sessionEvm.bound({ ...cred, payload: { ...cred.payload, salt: H2, channelId: idH2 as string } })).toEqual(E.ES8.expectSaltH2);
     expect(await sessionEvm.bound({ ...cred, payload: { ...cred.payload, channelId: idH2 as string } })).toEqual(E.ES8.expectChannelH2);
@@ -314,7 +314,7 @@ describe("mpp-session-evm.json", () => {
     const a = await build("authorization");
     if (a.funding.kind !== "eip712") throw new Error("not eip712");
     const signature = await payer.signTypedData(forViem(a.funding.typedData));
-    const cred = a.complete(signature, await voucherSig(a, signature)) as MppCredential;
+    const cred = a.complete(signature, await voucherSig(a, signature)) as MppCredential<MppChallenge>;
     const five = ["address", "address", "address", "bytes32", "address"].map((type) => ({ type }));
     const nonceH2 = keccak256(encodeAbiParameters(five, [f.payer, f.recipient, f.usdc, H2, ZERO]));
     affix(nonceH2, E.plant3.expectNonceH2);
@@ -492,7 +492,7 @@ describe("mpp-session-tempo.json", () => {
     const v250 = { ...(voucher as object), message: { channelId: T.TS3.expectChannelId, cumulativeAmount: 250n } };
     affix(hashTypedData(forViem(v250)), T.TS4.expectVoucher250);
     expect(hashTypedData(forViem(v250))).toBe(T.TS4.expectVoucher250.whole);
-    const cred = u.complete(toHex(wire), await payer.signTypedData(forViem(voucher))) as MppCredential;
+    const cred = u.complete(toHex(wire), await payer.signTypedData(forViem(voucher))) as MppCredential<MppChallenge>;
     expect([(u.funding as { broadcast?: boolean }).broadcast, await sessionTempo.broadcaster(cred)]).toEqual([false, "payee"]);
     // complete's credential is buyer B6's presented, whole; B6's note says how it is written by hand from the draft.
     expect(cred).toStrictEqual(b6(T));
@@ -504,7 +504,7 @@ describe("mpp-session-tempo.json", () => {
     // The resource server broadcasts the opening once it is presented, so the reference carries the escrow's ChannelOpened filter
     // naming the channel in topic 1, and the opening is found without the seller's report.
     const ref = (await echoedRef(sessionTempo.reference)(cred)) as SessionRef;
-    expect(await sessionTempo.reference(cred, { ...(cred.challenge as MppChallenge), realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
+    expect(await sessionTempo.reference(cred, { ...cred.challenge, realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
     expect(JSON.parse(JSON.stringify(ref))).toEqual({
       network: "eip155:42431",
       settleBy: "1790000060",
@@ -566,7 +566,7 @@ describe("mpp-session-tempo.json", () => {
     const u = unsignedOf(await sessionTempo.build({ challenge: placed(V1), from: f.payer, now: f.now, deposit }, H));
     if (u.funding.kind !== "tempo-call") throw new Error("not a tempo call");
     const { wire } = await signedWire([[f.escrowV1, "0x", u.funding.call.data]], sig65, 42431, [], { key: 0n, validBefore: null });
-    const cred = u.complete(toHex(wire), await sig65(keccak256("0x00"))) as MppCredential;
+    const cred = u.complete(toHex(wire), await sig65(keccak256("0x00"))) as MppCredential<MppChallenge>;
     const ref = (await echoedRef(sessionTempo.reference)(cred)) as SessionRef;
     expect(ref).toMatchObject({ nonce: { key: "0", value: "0" } });
     expect(ref).not.toHaveProperty("settleBy");
@@ -584,7 +584,7 @@ describe("mpp-session-tempo.json", () => {
       const wire = await openWire((u.funding as { call: { data: ViemHex } }).call.data);
       const voucher = u.voucher(toHex(wire)) as { message: { cumulativeAmount: bigint } };
       expect(voucher.message.cumulativeAmount).toBe(BigInt(amount));
-      const cred = u.complete(toHex(wire), await payer.signTypedData(forViem(voucher))) as MppCredential;
+      const cred = u.complete(toHex(wire), await payer.signTypedData(forViem(voucher))) as MppCredential<MppChallenge>;
       expect(cred.payload["cumulativeAmount"]).toBe(amount);
       expect(await sessionTempo.bound(cred)).toBe(H);
     }
@@ -841,7 +841,7 @@ describe("mpp-session-tempo.json", () => {
     const u = unsignedOf(await sessionTempo.build({ challenge: ch, from: f.payer, now: f.now, deposit }, H));
     if (u.funding.kind !== "tempo-call") throw new Error("not a tempo call");
     const wire = await openWire(u.funding.call.data);
-    const cred = u.complete(toHex(wire), `0x${"66".repeat(65)}`) as MppCredential;
+    const cred = u.complete(toHex(wire), `0x${"66".repeat(65)}`) as MppCredential<MppChallenge>;
     const plantedData = u.funding.call.data.replace(H.slice(2), H2.slice(2)) as ViemHex;
     const planted = { ...cred, payload: { ...cred.payload, transaction: toHex(await openWire(plantedData)) } };
     expect(await sessionTempo.bound(planted)).toEqual(T.plant1.expect);
@@ -859,7 +859,7 @@ describe("mpp-session-tempo.json", () => {
     const opened = async (c: MppChallenge, descriptorOperator?: `0x${string}`): Promise<MppCredential> => {
       const u = unsignedOf(await sessionTempo.build({ challenge: placed(c), from: f.payer, now: f.now, deposit }, H));
       if (u.funding.kind !== "tempo-call") throw new Error("not a tempo call");
-      const cred = u.complete(toHex(await openWire(u.funding.call.data)), `0x${"66".repeat(65)}`) as MppCredential;
+      const cred = u.complete(toHex(await openWire(u.funding.call.data)), `0x${"66".repeat(65)}`) as MppCredential<MppChallenge>;
       if (descriptorOperator === undefined) return cred;
       const d = { ...(cred.payload["descriptor"] as ReturnType<typeof descriptor>), operator: descriptorOperator };
       const low = (a: string) => a.toLowerCase() as `0x${string}`;
@@ -937,7 +937,7 @@ describe("mpp-session-tempo.json", () => {
     const u = unsignedOf(await sessionTempo.build({ challenge: placed(V2), from: f.payer, now: f.now, deposit }, H));
     if (u.funding.kind !== "tempo-call") throw new Error("not a tempo call");
     const wire = toHex(await openWire(u.funding.call.data));
-    const cred = u.complete(wire, `0x${"66".repeat(65)}`) as MppCredential;
+    const cred = u.complete(wire, `0x${"66".repeat(65)}`) as MppCredential<MppChallenge>;
     const built = cred.payload["descriptor"] as ReturnType<typeof descriptor>;
     expect(built.expiringNonceHash).toBe(T.TS2.expectNonceHash);
     expect(await sessionTempo.bound(cred)).toBe(H);
@@ -1088,7 +1088,7 @@ describe("mpp-session-tempo.json", () => {
     const u = unsignedOf(await sessionTempo.build({ challenge: placed(V1), from: f.payer, now: f.now, deposit }, H));
     if (u.funding.kind !== "tempo-call") throw new Error("not a tempo call");
     expect(u.funding.call.data).toBe(T.TS5.expectOpenCalldata);
-    const cred = u.complete(toHex(await openWire(u.funding.call.data, sig65, f.escrowV1)), `0x${"66".repeat(65)}`) as MppCredential;
+    const cred = u.complete(toHex(await openWire(u.funding.call.data, sig65, f.escrowV1)), `0x${"66".repeat(65)}`) as MppCredential<MppChallenge>;
     expect(cred.payload["channelId"]).toBe(T.TS5.expectChannelId);
     expect(await sessionTempo.bound(cred)).toBe(H);
     for (const row of rows) {
@@ -1239,7 +1239,7 @@ describe("mpp-session-tempo.json", () => {
     };
     /** The credential complete gives for the transaction signed for the challenge's chain, carrying `wire` in its place. */
     const carrying = (own: Awaited<ReturnType<typeof openedOn>>, wire: `0x${string}`) => {
-      const cred = own.u.complete(own.wire, voucherSignature) as MppCredential;
+      const cred = own.u.complete(own.wire, voucherSignature) as MppCredential<MppChallenge>;
       return { ...cred, payload: { ...cred.payload, transaction: wire } };
     };
     for (const row of rows) {
@@ -1660,7 +1660,7 @@ describe("mpp-subscription-tempo.json", () => {
     expect(u.request.digest).toBe(U.SUB1.expectDigest);
     const rootSignature = await sig65(u.request.digest);
     expect(await recoverAddress({ hash: u.request.digest, signature: rootSignature })).toBe(f.payer);
-    const cred = u.complete(rootSignature) as MppCredential;
+    const cred = u.complete(rootSignature) as MppCredential<MppChallenge>;
     // complete's credential is buyer B6's presented, whole; B6's note says how it is written by hand from the draft.
     expect(cred).toStrictEqual(b6(U));
     expect(JSON.stringify(cred.payload)).toBe(JSON.stringify(b6(U).payload));
@@ -1680,14 +1680,14 @@ describe("mpp-subscription-tempo.json", () => {
   it("SUB2 and SUB3: bound, the channel members and reference", async () => {
     expect(ch.id).toBe("ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0");
     const u = (await subscriptionTempo.build({ challenge: ch, from: f.payer, now: f.now }, H)) as KeyAuthorizationUnsigned;
-    const cred = u.complete(await sig65(u.request.digest)) as MppCredential;
+    const cred = u.complete(await sig65(u.request.digest)) as MppCredential<MppChallenge>;
     expect(await subscriptionTempo.bound(cred)).toBe(H);
     expect(subscriptionTempo.channel.kind(cred)).toBe("open");
     expect(await subscriptionTempo.channel.ref(cred)).toEqual({ network: "eip155:42431", channel: U.SUB2.expectRefChannel });
     expect(await subscriptionTempo.channel.boundWithin(cred)).toEqual({ refused: true, code: "mpp/not-bound-within" });
     expect(subscriptionTempo.channel.until(cred)).toBe(1797724800);
     const ref = (await echoedRef(subscriptionTempo.reference)(cred)) as SessionRef;
-    expect(await subscriptionTempo.reference(cred, { ...(cred.challenge as MppChallenge), realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
+    expect(await subscriptionTempo.reference(cred, { ...cred.challenge, realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
     expect(ref).toEqual({
       network: "eip155:42431",
       bindingLog: { address: ACCOUNT_KEYCHAIN, topic0: KEY_AUTHORIZATION_WITNESS_TOPIC, index: 2, value: H },
@@ -1989,7 +1989,7 @@ describe("mpp-subscription-tempo.json", () => {
 
   it("refusals", async () => {
     const u = (await subscriptionTempo.build({ challenge: ch, from: f.payer, now: f.now }, H)) as KeyAuthorizationUnsigned;
-    const cred = u.complete(await sig65(u.request.digest)) as MppCredential;
+    const cred = u.complete(await sig65(u.request.digest)) as MppCredential<MppChallenge>;
     expect(await subscriptionTempo.bound({ ...cred, payload: { type: "transaction", signature: "0x" } })).toEqual({ refused: true, code: "mpp/not-an-opening" });
     expect(await subscriptionTempo.bound({ ...cred, payload: { type: "keyAuthorization", signature: "0xc0" } })).toEqual({
       refused: true,

@@ -370,7 +370,7 @@ describe("mpp-challenge.json withinChallenge: buildWithin reads the within chall
   type Pairing = ChannelMembers & { buildWithin(w: SessionWithin, h: typeof H): Promise<unknown> };
   type Within = MppChallenge & { id: string };
   /** The pairing, the opening, the within challenge of the opening's request (`control`) and of the row's, and a signature. */
-  type SetUp = { pairing: Pairing; opening: MppCredential; control: Within; within: Within; signature: string };
+  type SetUp = { pairing: Pairing; opening: MppCredential<MppChallenge>; control: Within; within: Within; signature: string };
   /** A placed challenge as the seller issues it within the channel: no `opaque`, and the seller's own id. */
   const issuedOf = (c: MppChallenge): Within => {
     const { id: _id, opaque: _opaque, ...rest } = c;
@@ -388,27 +388,27 @@ describe("mpp-challenge.json withinChallenge: buildWithin reads the within chall
   };
   const evm = (await sessionEvm.build(evmChoice, H)) as SessionUnsigned;
   const funded = `0x${"55".repeat(65)}` as ViemHex;
-  const evmOpening = evm.complete(funded, await payer.signTypedData(forViem(evm.voucher(funded)))) as MppCredential;
+  const evmOpening = evm.complete(funded, await payer.signTypedData(forViem(evm.voucher(funded)))) as MppCredential<MppChallenge>;
   const tempoOpening = async (request: string, escrow: string) => {
     const choice = { challenge: placed(challenge("tempo", "session", request)), from: T.fixed.payer, now: T.fixed.now, deposit: BigInt(T.fixed.deposit) };
     const u = (await sessionTempo.build(choice, H)) as SessionUnsigned;
     const wire = await openWire(escrow, (u.funding as { call: { data: ViemHex } }).call.data);
-    return u.complete(wire, await payer.signTypedData(forViem(u.voucher(wire)))) as MppCredential;
+    return u.complete(wire, await payer.signTypedData(forViem(u.voucher(wire)))) as MppCredential<MppChallenge>;
   };
   const tempo = { v2: await tempoOpening(T.fixed.requestV2, T.fixed.escrowV2), v1: await tempoOpening(T.fixed.requestV1, T.fixed.escrowV1) };
-  const rail = (pairing: Pairing, opening: MppCredential, signature: string): SetUp => ({
+  const rail = (pairing: Pairing, opening: MppCredential<MppChallenge>, signature: string): SetUp => ({
     pairing,
     opening,
-    control: issuedOf(opening.challenge as MppChallenge),
-    within: issuedOf(opening.challenge as MppChallenge),
+    control: issuedOf(opening.challenge),
+    within: issuedOf(opening.challenge),
     signature,
   });
   const setUps: Record<string, (row: WithinRow) => SetUp> = {
     "mpp/session/evm": () => rail(sessionEvm, evmOpening, hex65),
     "mpp/session/tempo": (row) => {
       const opening = row.opening ?? "v2";
-      const within = issuedOf(tempo[row.within ?? opening].challenge as MppChallenge);
-      return { pairing: sessionTempo, opening: tempo[opening], control: issuedOf(tempo[opening].challenge as MppChallenge), within, signature: hex65 };
+      const within = issuedOf(tempo[row.within ?? opening].challenge);
+      return { pairing: sessionTempo, opening: tempo[opening], control: issuedOf(tempo[opening].challenge), within, signature: hex65 };
     },
     "mpp/session/xrpl": () => {
       const payload = { action: "open", transaction: R.XS2.blob, amount: "100", signature: "00" };

@@ -85,12 +85,14 @@ export interface MppEchoedChallenge extends Omit<MppChallenge, "opaque"> {
 }
 
 /**
- * An MPP credential, as the buyer presents it: the challenge it answers, echoed with its `id` and its `opaque` either
- * form `credentialOf` takes, the base64url string or the object of its members; an optional `source` naming the payer,
- * where the method writes one; and the method's `payload`.
+ * An MPP credential, as the buyer presents it: the challenge it answers, echoed with its `id`; an optional `source`
+ * naming the payer, where the method writes one; and the method's `payload`. `C` is the form of the echoed challenge:
+ * by default `MppEchoedChallenge`, whose `opaque` is either form `credentialOf` and `decodeCredential` take, the
+ * base64url string or the object of its members, as a credential a seller is presented may carry it; `MppChallenge`,
+ * whose `opaque` is the base64url string, for a credential lcp writes, which each pairing's `complete` returns.
  */
-export interface MppCredential {
-  challenge: MppEchoedChallenge & { id: string };
+export interface MppCredential<C extends MppEchoedChallenge = MppEchoedChallenge> {
+  challenge: C & { id: string };
   source?: string;
   payload: { [k: string]: Json };
 }

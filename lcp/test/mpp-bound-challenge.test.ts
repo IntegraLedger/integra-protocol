@@ -45,13 +45,13 @@ const MPP = rowsOf(
 );
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-const isCredential = (v: unknown): v is MppCredential =>
+const isCredential = (v: unknown): v is MppCredential<MppChallenge> =>
   isObj(v) && isObj(v["challenge"]) && typeof v["challenge"]["request"] === "string" && isObj(v["payload"]);
 /**
  * Every credential under `v`, with its JSON Pointer (RFC 6901) into the file. A credential held as `presented` beside
  * `fetched`, what fetchPresented read of it, is the credential as the seller holds it (`heldOf`).
  */
-function credentials(v: unknown, at: string, out: [string, MppCredential][]): [string, MppCredential][] {
+function credentials(v: unknown, at: string, out: [string, MppCredential<MppChallenge>][]): [string, MppCredential<MppChallenge>][] {
   if (!isObj(v) && !Array.isArray(v)) return out;
   if (isCredential(v)) out.push([at, v]);
   for (const [k, x] of Object.entries(v)) {
@@ -234,7 +234,7 @@ interface Answer {
   ownReference: unknown;
 }
 
-const PRESENTED: { pairing: Pairing; where: string; credential: MppCredential; own: unknown; ownReference: unknown }[] = [];
+const PRESENTED: { pairing: Pairing; where: string; credential: MppCredential<MppChallenge>; own: unknown; ownReference: unknown }[] = [];
 const answers: Answer[] = [];
 
 describe("each MPP pairing's bound and reference hold the echoed challenge to the pairing's filter", () => {
@@ -248,7 +248,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
       }
     }
     for (const { pairing, where, credential, own, ownReference } of PRESENTED) {
-      for (const [what, challenge] of changed(credential.challenge as MppChallenge)) {
+      for (const [what, challenge] of changed(credential.challenge)) {
         const presented = { ...credential, challenge: challenge as MppCredential["challenge"] };
         const code = filterCode(challenge, pairing.id);
         answers.push({

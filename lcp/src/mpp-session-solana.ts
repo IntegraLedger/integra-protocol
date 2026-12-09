@@ -184,7 +184,7 @@ export interface SolanaSessionUnsigned {
     channel: string;
   };
   /** The open credential for the payer's 64-byte Ed25519 signature over `message`, the operator's slot left zero. */
-  complete(signature: Uint8Array): MppCredential | Refusal;
+  complete(signature: Uint8Array): MppCredential<MppChallenge> | Refusal;
 }
 
 /**
@@ -261,7 +261,7 @@ async function memoBuild(choice: SolanaSessionChoice, h: AtrHash): Promise<Solan
   };
   return {
     request: { kind: "solana-session-open", message, size, channel: open.channel },
-    complete(signature: Uint8Array): MppCredential | Refusal {
+    complete(signature: Uint8Array): MppCredential<MppChallenge> | Refusal {
       const wire = signedWire(message, choice.payer, signature);
       if (isRefusal(wire)) return wire;
       return measured({ challenge, payload: { ...payload, transaction: toBase64(wire) } });

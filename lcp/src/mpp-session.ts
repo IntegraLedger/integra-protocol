@@ -228,7 +228,7 @@ export type SessionUnsigned = {
    * measures every credential, its echoed challenge included: one over the credential size bound, 64 KiB, is
    * `mpp/credential-malformed`, the code `bound` gives it.
    */
-  complete(funded: Hex, voucherSignature: Hex): MppCredential | Refusal;
+  complete(funded: Hex, voucherSignature: Hex): MppCredential<MppChallenge> | Refusal;
 };
 
 /** The settlement read keys of these pairings. */
@@ -315,7 +315,7 @@ export type WithinSigningRequest =
  */
 export interface SessionWithinUnsigned {
   requests: readonly WithinSigningRequest[];
-  complete(signatures: readonly string[]): MppCredential | Refusal;
+  complete(signatures: readonly string[]): MppCredential<MppChallenge> | Refusal;
 }
 
 /** A within challenge as `buildWithin` holds it: the snapshot `challengeSnapshot` takes, with a string id. */
@@ -1685,7 +1685,7 @@ async function evmBuild(choice: SessionChoice, h: AtrHash): Promise<SessionUnsig
    * session's `voucher` does.
    */
   const voucherFor =
-    (complete: (funded: Hex, voucherSignature: Hex) => MppCredential | Refusal) =>
+    (complete: (funded: Hex, voucherSignature: Hex) => MppCredential<MppChallenge> | Refusal) =>
     (funded: Hex): VoucherTypedData | Refusal => {
       const c = complete(funded, "0x00");
       return isRefusal(c) ? c : voucherData("EVM Payment Channel", "uint128", chainId, escrow, channelId);
@@ -1741,7 +1741,7 @@ async function evmBuild(choice: SessionChoice, h: AtrHash): Promise<SessionUnsig
     };
   }
   if (isRefusal(typedData)) return typedData;
-  const complete = (funded: Hex, voucherSignature: Hex): MppCredential | Refusal => {
+  const complete = (funded: Hex, voucherSignature: Hex): MppCredential<MppChallenge> | Refusal => {
     if (!isHexBytes(funded, 1, MAX_SIGNATURE_BYTES) || !isHexBytes(voucherSignature, 1, MAX_SIGNATURE_BYTES)) {
       return refusal("mpp/credential-malformed");
     }
@@ -1941,7 +1941,7 @@ function withinUnsigned(
   const cumulativeAmount = w.cumulativeAmount.toString();
   return {
     requests: [{ kind: "eip712", typedData }],
-    complete(signatures: readonly string[]): MppCredential | Refusal {
+    complete(signatures: readonly string[]): MppCredential<MppChallenge> | Refusal {
       const signature = oneHexSignature(signatures);
       if (isRefusal(signature)) return signature;
       return measured({
@@ -1978,7 +1978,7 @@ function tempoCloseUnsigned(
   };
   return {
     requests: [{ kind: "eip712", typedData }, { kind: "eip712", typedData: authorization }],
-    complete(signatures: readonly string[]): MppCredential | Refusal {
+    complete(signatures: readonly string[]): MppCredential<MppChallenge> | Refusal {
       const signed = twoHexSignatures(signatures);
       if (isRefusal(signed)) return signed;
       const [signature, closeSignature] = signed;
@@ -2252,9 +2252,9 @@ async function tempoBuild(choice: SessionChoice, h: AtrHash): Promise<SessionUns
    * The credential for `signedTx` and `voucherSignature`, once `bound`'s checks (`tempoOpened`) take it; else their
    * refusal, so `complete` returns no credential `bound` refuses.
    */
-  const held = (signedTx: Hex, voucherSignature: Hex): MppCredential | Refusal => {
+  const held = (signedTx: Hex, voucherSignature: Hex): MppCredential<MppChallenge> | Refusal => {
     const c = channelFor(signedTx);
-    const credential: MppCredential = {
+    const credential: MppCredential<MppChallenge> = {
       challenge,
       source,
       payload: {
@@ -2289,7 +2289,7 @@ async function tempoBuild(choice: SessionChoice, h: AtrHash): Promise<SessionUns
         ? voucherData("TIP20 Channel Reserve", "uint96", p.chainId, p.escrow, channelId, initialAmount)
         : voucherData("Tempo Stream Channel", "uint128", p.chainId, p.escrow, channelId, initialAmount);
     },
-    complete(signedTx: Hex, voucherSignature: Hex): MppCredential | Refusal {
+    complete(signedTx: Hex, voucherSignature: Hex): MppCredential<MppChallenge> | Refusal {
       const c = held(signedTx, voucherSignature);
       if (isRefusal(c)) return c;
       if (!isHexBytes(voucherSignature, 1, MAX_SIGNATURE_BYTES)) return refusal("mpp/credential-malformed");
@@ -2546,7 +2546,7 @@ async function subscriptionBuild(choice: SessionChoice, h: AtrHash): Promise<Key
   const source = `did:pkh:eip155:${chainId}:${choice.from}`;
   return {
     request: { kind: "tempo-key-authorization", authorization, digest: keccakHex(unsigned) },
-    complete(accountSignature: Hex): MppCredential | Refusal {
+    complete(accountSignature: Hex): MppCredential<MppChallenge> | Refusal {
       if (!isHexBytes(accountSignature, 1, MAX_SIGNATURE_BYTES)) return refusal("mpp/credential-malformed");
       const signed = encodeKeyAuthorization(authorization, accountSignature);
       // A key authorization over its own bound is still measured in its credential first, as `bound` reads them: the

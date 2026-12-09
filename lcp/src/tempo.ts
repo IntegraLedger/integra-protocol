@@ -182,7 +182,7 @@ export interface KeyAuthorizationUnsigned {
    * credential size bound, 64 KiB, its echoed challenge included, is `mpp/credential-malformed`, then a signed key
    * authorization over 8,192 bytes is `tempo/key-authorization-malformed`, as `bound` refuses each.
    */
-  complete(accountSignature: Hex): MppCredential | Refusal;
+  complete(accountSignature: Hex): MppCredential<MppChallenge> | Refusal;
 }
 
 /**

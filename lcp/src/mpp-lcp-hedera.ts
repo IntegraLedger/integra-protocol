@@ -96,7 +96,7 @@ export interface LcpHederaUnsigned {
    * signature completes, measured against the credential bound (`mpp/credential-malformed`); a signature pair of the
    * wrong key or signature length is `hedera/tx-malformed`.
    */
-  complete(s: { publicKey: Uint8Array; signature: Uint8Array; type: "ed25519" | "ecdsa-secp256k1" }): MppCredential | Refusal;
+  complete(s: { publicKey: Uint8Array; signature: Uint8Array; type: "ed25519" | "ecdsa-secp256k1" }): MppCredential<MppChallenge> | Refusal;
 }
 
 /**

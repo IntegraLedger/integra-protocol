@@ -71,9 +71,9 @@ type NetworkRow = {
 };
 
 /** `chargeUsdcStacks.reference` of a credential, with the challenge it echoes as the option the payment answers. */
-const stacksReference = (c: MppCredential) => chargeUsdcStacks.reference(c, c.challenge as MppChallenge);
+const stacksReference = (c: MppCredential<MppChallenge>) => chargeUsdcStacks.reference(c, c.challenge);
 
-function credential(wire: Uint8Array, format = "stacks_transaction_v1"): MppCredential {
+function credential(wire: Uint8Array, format = "stacks_transaction_v1"): MppCredential<MppChallenge> {
   return {
     challenge: challenge(),
     source: `${F.network}:${F.sender}`,
@@ -726,9 +726,9 @@ describe("mpp/charge/usdc/stacks (M4)", () => {
 
   it("reference refuses a credential whose echoed challenge is not the option given", async () => {
     const c = credential(await withMemo());
-    const other = { ...(c.challenge as MppChallenge), expires: "2026-09-21T14:14:21Z" };
+    const other = { ...c.challenge, expires: "2026-09-21T14:14:21Z" };
     expect(await chargeUsdcStacks.reference(c, other)).toEqual({ refused: true, code: "mpp/challenge-not-option" });
-    const reordered = { ...(c.challenge as MppChallenge), request: b64u(JSON.stringify({ methodDetails: F.request.methodDetails, ...F.request })) };
+    const reordered = { ...c.challenge, request: b64u(JSON.stringify({ methodDetails: F.request.methodDetails, ...F.request })) };
     expect(await chargeUsdcStacks.reference(c, reordered)).toEqual({ ...V.M4.expectReference, payee: F.request.recipient });
   });
 
@@ -760,7 +760,7 @@ describe("mpp/charge/usdc/stacks (M4)", () => {
     const c: MppChallenge = { realm: F.realm, method: "usdc", intent: "charge", request: b64u(JSON.stringify(request)), expires: F.expires };
     const doc = chargeUsdcStacks.advertise([c], F.H, F.link, c, 0);
     if (!Array.isArray(doc)) throw new Error(JSON.stringify(doc));
-    const onMainnet = (wire: Uint8Array): MppCredential => ({ ...credential(wire), challenge: doc[0] as MppChallenge & { id: string } });
+    const onMainnet = (wire: Uint8Array): MppCredential<MppChallenge> => ({ ...credential(wire), challenge: doc[0] as MppChallenge & { id: string } });
     const mainnet = await withMemo({ transactionVersion: 0x00, chainId: 1 });
     expect(await chargeUsdcStacks.bound(onMainnet(mainnet))).toBe(F.H);
     expect(await stacksReference(onMainnet(mainnet))).toMatchObject({ network: "stacks:1", origin: S.getAddressFromPrivateKey(KEY, "mainnet") });

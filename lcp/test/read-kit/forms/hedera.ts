@@ -502,8 +502,8 @@ let lcpRef: Promise<LcpHederaRef> | undefined;
 function lcpReference(): Promise<LcpHederaRef> {
   lcpRef ??= (async () => {
     const header = MC.credentials.transaction.header as string;
-    const wire = JSON.parse(Buffer.from(header.replace(/^Payment /, ""), "base64url").toString("utf8")) as MppCredential;
-    const ref = await chargeLcpHedera.reference({ ...wire, payload: { type: "transaction", transaction: M.accepted[0].transactionBase64 } }, wire.challenge as MppChallenge);
+    const wire = JSON.parse(Buffer.from(header.replace(/^Payment /, ""), "base64url").toString("utf8")) as MppCredential<MppChallenge>;
+    const ref = await chargeLcpHedera.reference({ ...wire, payload: { type: "transaction", transaction: M.accepted[0].transactionBase64 } }, wire.challenge);
     if ("refused" in ref) throw new Error(ref.code);
     return ref;
   })();

@@ -112,7 +112,7 @@ describe("mpp/charge/usdc/evm (M3)", () => {
     expect(keccakJcs(preimage)).toBe(EVM.M3.expectNonce);
   });
 
-  async function signed(): Promise<MppCredential> {
+  async function signed(): Promise<MppCredential<MppChallenge>> {
     const challenge = placedWith(chargeUsdcEvm, c);
     const u = await chargeUsdcEvm.build({ challenge, from: F.payer, now: F.now, tokenDomain: F.tokenDomain }, F.H);
     if ("refused" in u) throw new Error(u.code);
@@ -122,7 +122,7 @@ describe("mpp/charge/usdc/evm (M3)", () => {
     expect(u.request.typedData.message.nonce).toBe(EVM.M3.expectNonce);
     expect(u.request.typedData.message.validBefore.toString()).toBe(EVM.M3.expectValidBefore);
     const signature = await privateKeyToAccount(F.payerKey).signTypedData(typedData);
-    const out = (u as { complete(s: `0x${string}`): MppCredential | { refused: true } }).complete(signature);
+    const out = (u as { complete(s: `0x${string}`): MppCredential<MppChallenge> | { refused: true } }).complete(signature);
     if ("refused" in out) throw new Error("complete refused");
     // complete's credential is buyer B6's presented, whole; B6's note says how it is written by hand from the draft.
     expect(out).toStrictEqual(b6(EVM));
@@ -169,7 +169,7 @@ describe("mpp/charge/usdc/evm (M3)", () => {
 
   it("reference names the AuthorizationUsed nonce and validBefore, and survives JSON", async () => {
     const cred = await signed();
-    const ref = await chargeUsdcEvm.reference(cred, cred.challenge as MppChallenge);
+    const ref = await chargeUsdcEvm.reference(cred, cred.challenge);
     expect(JSON.parse(JSON.stringify(ref))).toEqual(withBigints(ref));
     expect(ref).toMatchObject({
       network: "eip155:84532",
@@ -188,7 +188,7 @@ describe("mpp/charge/usdc/evm (M3)", () => {
   // A receipt at block 100, finalized 100, holding the authorization's AuthorizationUsed and the Transfer it produced.
   it("status settles on the authorization's use and transfer, on the act payment and on the act agreement, and is before a position at its own block", async () => {
     const cred = await signed();
-    const ref = (await chargeUsdcEvm.reference(cred, cred.challenge as MppChallenge)) as Exclude<Awaited<ReturnType<typeof chargeUsdcEvm.reference>>, { refused: true }>;
+    const ref = (await chargeUsdcEvm.reference(cred, cred.challenge)) as Exclude<Awaited<ReturnType<typeof chargeUsdcEvm.reference>>, { refused: true }>;
     const p = cred.payload as { from: string; to: string; value: string };
     const currency = JSON.parse(EVM.M3.requestJson).currency as `0x${string}`;
     const logs: EvmLog[] = [

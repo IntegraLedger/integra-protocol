@@ -120,7 +120,7 @@ export interface HederaSessionUnsigned {
    * the credential size bound, 64 KiB, its echoed challenge included, is `mpp/credential-malformed`, as `bound` refuses
    * it.
    */
-  complete(signed: { openTx: Hex; signature: Hex }): MppCredential | Refusal;
+  complete(signed: { openTx: Hex; signature: Hex }): MppCredential<MppChallenge> | Refusal;
 }
 
 /** An XRPL `PaymentChannelCreate` for the wallet to sign, and the first claim's bytes. */
@@ -130,7 +130,7 @@ export interface XrplSessionUnsigned {
     txJson: XrplTxJson;
     claim: { channelId: string; drops: bigint; bytes: Uint8Array<ArrayBuffer> };
   };
-  complete(signed: { signedBlob: string; claimSignature: string }): Promise<MppCredential | Refusal>;
+  complete(signed: { signedBlob: string; claimSignature: string }): Promise<MppCredential<MppChallenge> | Refusal>;
 }
 
 export type RailSessionUnsigned = HederaSessionUnsigned | SolanaSessionUnsigned | XrplSessionUnsigned;
@@ -429,9 +429,9 @@ async function xrplBuild(choice: RailSessionChoice, h: AtrHash): Promise<XrplSes
   const amount = checked.request["amount"] as string;
   return {
     request: { kind: "xrpl-session-open", txJson, claim: { channelId, drops, bytes: claimBytes } },
-    async complete(signed: { signedBlob: string; claimSignature: string }): Promise<MppCredential | Refusal> {
+    async complete(signed: { signedBlob: string; claimSignature: string }): Promise<MppCredential<MppChallenge> | Refusal> {
       if (!isObject(signed)) return refusal("mpp/credential-malformed");
-      const credential: MppCredential = {
+      const credential: MppCredential<MppChallenge> = {
         challenge,
         source,
         payload: { action: "open", transaction: signed.signedBlob, amount, signature: signed.claimSignature },
@@ -465,7 +465,7 @@ async function xrplBuildWithin(w: SessionWithin, h: AtrHash): Promise<SessionWit
   const { action } = w;
   return {
     requests: [{ kind: "xrpl-claim", channelId, drops, bytes }],
-    complete(signatures: readonly string[]): MppCredential | Refusal {
+    complete(signatures: readonly string[]): MppCredential<MppChallenge> | Refusal {
       const signature = Array.isArray(signatures) && signatures.length === 1 ? signatures[0] : undefined;
       if (typeof signature !== "string" || !HEX.test(signature)) return refusal("mpp/credential-malformed");
       return measured({ challenge, source, payload: { action, channelId, amount: drops.toString(), signature } });

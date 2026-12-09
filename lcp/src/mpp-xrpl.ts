@@ -97,7 +97,7 @@ export interface XrplChargeUnsigned {
    * not hex bytes `xrpl/blob-malformed`); and one whose `NetworkID` the challenge's network does not take is
    * `xrpl/network-mismatch`.
    */
-  complete(signedBlob: string): Promise<MppCredential | Refusal>;
+  complete(signedBlob: string): Promise<MppCredential<MppChallenge> | Refusal>;
 }
 
 /**
@@ -308,7 +308,7 @@ async function build(choice: XrplChargeChoice, h: AtrHash): Promise<XrplChargeUn
   const source = `did:pkh:xrpl:${d["network"] as string}:${choice.account}`;
   return {
     request: { kind: "xrpl-tx", txJson },
-    async complete(signedBlob: string): Promise<MppCredential | Refusal> {
+    async complete(signedBlob: string): Promise<MppCredential<MppChallenge> | Refusal> {
       const payload = { type: "transaction", blob: signedBlob };
       const credential = measured({ challenge, payload, source });
       if (isRefusal(credential)) return credential;

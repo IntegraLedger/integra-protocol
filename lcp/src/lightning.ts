@@ -345,7 +345,7 @@ export interface LnMppUnsigned {
    * challenge included, is `mpp/credential-malformed`, as `bound` refuses it, and is read first; a preimage that is not
    * 64 lowercase hex digits is `ln/preimage-malformed`.
    */
-  complete(preimage: string): MppCredential | Refusal;
+  complete(preimage: string): MppCredential<MppChallenge> | Refusal;
 }
 
 /** A pairing's invoice in the decoded request: `methodDetails.invoice` on the charge, `depositInvoice` on the session. */
@@ -441,7 +441,7 @@ function lnBuild(pairing: LnMppPairingId) {
     const invoice = lnInvoice(pairing, held.checked.request);
     return {
       request: { kind: "bolt11-pay", invoice: invoice as string },
-      complete(preimage: string): MppCredential | Refusal {
+      complete(preimage: string): MppCredential<MppChallenge> | Refusal {
         const credential = measured(
           pairing === LN_CHARGE
             ? { challenge, payload: { preimage } }

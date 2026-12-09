@@ -116,7 +116,7 @@ export interface SolanaChargeUnsigned {
    * The payer's 64-byte Ed25519 signature over `message`. A credential over the credential size bound, 64 KiB, its
    * echoed challenge included, is `mpp/credential-malformed`, as `bound` refuses it.
    */
-  complete(signature: Uint8Array): MppCredential | Refusal;
+  complete(signature: Uint8Array): MppCredential<MppChallenge> | Refusal;
 }
 
 function sameKey(a: Uint8Array | undefined, b: Uint8Array): boolean {
@@ -449,7 +449,7 @@ async function build(
   const challenge = checked.challenge;
   return {
     request: { kind: "solana-message", message: signedMessage },
-    complete(signature: Uint8Array): MppCredential | Refusal {
+    complete(signature: Uint8Array): MppCredential<MppChallenge> | Refusal {
       const wire = signedWire(signedMessage, choice.payer, signature);
       if (isRefusal(wire)) return wire;
       return measured({ challenge, payload: { type: "transaction", transaction: toBase64(wire) } });

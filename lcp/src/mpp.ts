@@ -240,7 +240,7 @@ export type { GatewayChargeChoice, StacksChargeChoice } from "./mpp-usdc.js";
 export type MppUnsigned =
   | {
       request: { kind: "eip712"; typedData: Eip3009TypedData | Permit2TypedData };
-      complete(signature: Hex): MppCredential | Refusal;
+      complete(signature: Hex): MppCredential<MppChallenge> | Refusal;
     }
   | {
       /**
@@ -251,7 +251,7 @@ export type MppUnsigned =
        * fields) is `mpp/credential-malformed`, and one signed for a chain other than `chainId` is `evm/chain-mismatch`.
        */
       request: { kind: "evm-call"; chainId: number; call: { to: Hex; data: Hex }; broadcast: boolean };
-      complete(signedTxOrHash: Hex): MppCredential | Refusal;
+      complete(signedTxOrHash: Hex): MppCredential<MppChallenge> | Refusal;
     };
 
 /**
@@ -469,7 +469,7 @@ async function authorizationBuild(choice: MppChoice, h: AtrHash): Promise<MppUns
   const from = choice.from;
   return {
     request: { kind: "eip712", typedData },
-    complete(signature: Hex): MppCredential | Refusal {
+    complete(signature: Hex): MppCredential<MppChallenge> | Refusal {
       if (!isHexBytes(signature, 1, MAX_SIGNATURE_BYTES)) return refusal("mpp/credential-malformed");
       return measured({
         challenge,
@@ -600,7 +600,7 @@ async function permit2Build(choice: MppChoice, h: AtrHash): Promise<MppUnsigned 
   const from = choice.from;
   return {
     request: { kind: "eip712", typedData },
-    complete(signature: Hex): MppCredential | Refusal {
+    complete(signature: Hex): MppCredential<MppChallenge> | Refusal {
       if (!isHexBytes(signature, 1, MAX_SIGNATURE_BYTES)) return refusal("mpp/credential-malformed");
       return measured({
         challenge,
@@ -821,13 +821,13 @@ function evmCallBuild(pairing: typeof TRANSACTION | typeof HASH) {
     const broadcast = pairing === HASH;
     return {
       request: { kind: "evm-call", chainId, call: { to: str(o.request["currency"]) as Hex, data }, broadcast },
-      complete(signedTxOrHash: Hex): MppCredential | Refusal {
+      complete(signedTxOrHash: Hex): MppCredential<MppChallenge> | Refusal {
         if (broadcast) {
           const hash = normalHash(signedTxOrHash);
           if (hash === null) return refusal("mpp/credential-malformed");
           return measured({ challenge, source, payload: { type: "hash", hash: signedTxOrHash } });
         }
-        const credential: MppCredential = { challenge, source, payload: { type: "transaction", signature: signedTxOrHash } };
+        const credential: MppCredential<MppChallenge> = { challenge, source, payload: { type: "transaction", signature: signedTxOrHash } };
         const held = echoedFor(credential, pairing);
         if (isRefusal(held)) return held;
         if (!isHexBytes(signedTxOrHash, 1, MAX_WIRE)) return refusal("mpp/credential-malformed");

@@ -11,8 +11,8 @@ const V = JSON.parse(readFileSync(new URL("../vectors/mpp-session-solana.json", 
 const H: AtrHash = V.fixed.H;
 const at = (pointer: string): unknown =>
   pointer.split("/").slice(1).reduce((v: unknown, k: string) => (v as Record<string, unknown>)[k], V as unknown);
-const memoCredential = at(V.memo.credential) as MppCredential;
-const placedMemo = memoCredential.challenge as MppChallenge & { id: string };
+const memoCredential = at(V.memo.credential) as MppCredential<MppChallenge>;
+const placedMemo = memoCredential.challenge;
 const refused = (code: string) => ({ refused: true, code });
 const DEVNET = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
 
@@ -69,7 +69,7 @@ describe("mpp-session-solana.json", () => {
     const held = await sessionSolanaStock.fetchPresented(S.credential, reader);
     if ("refused" in held) throw new Error(held.code);
     expect((held as unknown as Record<PropertyKey, unknown>)[FETCHED]).toEqual({ transaction: S.landedWireBase64 });
-    const ref = await sessionSolanaStock.reference(held, S.credential.challenge as MppChallenge);
+    const ref = await sessionSolanaStock.reference(held, S.credential.challenge);
     if ("refused" in ref) throw new Error(ref.code);
     expect([ref.transaction, ref.payer, ref.payee]).toEqual([S.expectTransaction, S.expectPayer, S.expectReferencePayee]);
     expect(await sessionSolanaStock.channel.ref(held)).toEqual({ network: DEVNET, channel: S.expectChannel });
@@ -106,7 +106,7 @@ describe("mpp-session-solana.json", () => {
     const reader = landedAt(S.landedWireBase64, S.expectTransaction, DEVNET);
     const held = await sessionSolanaStock.fetchPresented(S.credential, reader);
     if ("refused" in held) throw new Error(held.code);
-    const ref = await sessionSolanaStock.reference(held, S.credential.challenge as MppChallenge);
+    const ref = await sessionSolanaStock.reference(held, S.credential.challenge);
     if ("refused" in ref) throw new Error(ref.code);
     const b = await sessionSolanaStock.status({ ...ref, h: H } as never, reader, Q);
     expect([b.state, (b as { presented?: string }).presented]).toEqual(["settled", "yes"]);

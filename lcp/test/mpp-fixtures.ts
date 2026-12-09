@@ -20,12 +20,12 @@ export const withBigints = (v: unknown) =>
  * `fetchPresented` read of it, written under `FETCHED` (a `blockNumber` read as a bigint). JSON carries no symbol-keyed
  * member, so a vector file holds the read beside the credential. `presented` alone where the input holds no `fetched`.
  */
-export function heldOf(input: { presented: unknown; fetched?: unknown }): MppCredential {
+export function heldOf(input: { presented: unknown; fetched?: unknown }): MppCredential<MppChallenge> {
   const { presented, fetched } = input;
-  if (fetched === undefined) return presented as MppCredential;
+  if (fetched === undefined) return presented as MppCredential<MppChallenge>;
   const read = fetched as { blockNumber?: unknown };
   const blockNumber = typeof read.blockNumber === "string" ? { blockNumber: BigInt(read.blockNumber) } : {};
-  return { ...(presented as MppCredential), [FETCHED]: { ...read, ...blockNumber } } as MppCredential;
+  return { ...(presented as MppCredential<MppChallenge>), [FETCHED]: { ...read, ...blockNumber } } as MppCredential<MppChallenge>;
 }
 
 /** A pairing's two reads of a credential. */

@@ -44,7 +44,7 @@ function reader(tx: EvmTransaction | null | "error", receipt: Receipt = R.receip
 }
 
 /** The authorization or Permit2 opening of the channel for H, signed off by fixed bytes; no check reads a signature. */
-async function signedOpening(credentialType: "authorization" | "permit2"): Promise<MppCredential> {
+async function signedOpening(credentialType: "authorization" | "permit2"): Promise<MppCredential<MppChallenge>> {
   const ch = (place([challenge("evm", "session", f.request)], H, link, challenge("evm", "session", f.request), 0) as (MppChallenge & { id: string })[])[0]!;
   const u = await sessionEvm.build(
     { challenge: ch, from: f.payer, now: f.now, deposit: BigInt(f.deposit), credentialType, tokenDomain: f.tokenDomain },
@@ -60,7 +60,7 @@ async function signedOpening(credentialType: "authorization" | "permit2"): Promi
 const FINAL = { act: "payment", finality: "finalized" } as const;
 
 /** `sessionEvm.reference` of an opening, with the challenge it echoes as the option the payment answers. */
-const referenceOf = async (cred: MppCredential) => (await sessionEvm.reference(cred, cred.challenge as MppChallenge)) as SessionRef;
+const referenceOf = async (cred: MppCredential<MppChallenge>) => (await sessionEvm.reference(cred, cred.challenge)) as SessionRef;
 
 describe("ES9: the hash opening's calls, and the authorization opening's reference", () => {
   it("the open calls are viem's encoding of the draft's open", () => {

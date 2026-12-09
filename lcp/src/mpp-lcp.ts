@@ -128,7 +128,7 @@ export function lcpPayloadType(payload: { [k: string]: Json }): "transaction" | 
  * `{type: "transaction", transaction}`, measured against the credential bound as `bound` measures it
  * (`mpp/credential-malformed`).
  */
-export function lcpCredential(challenge: MppChallenge & { id: string }, transaction: string): MppCredential | Refusal {
+export function lcpCredential(challenge: MppChallenge & { id: string }, transaction: string): MppCredential<MppChallenge> | Refusal {
   return measured({ challenge, payload: { type: "transaction", transaction } });
 }
 

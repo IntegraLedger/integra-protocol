@@ -92,7 +92,7 @@ describe("mpp-charge-evm-authorization.json", () => {
     const signature = await payer.signTypedData(forViem(u.request.typedData));
     expect(signature).toBe(A.MV5.expectSignature);
     expect(await recoverTypedDataAddress({ ...forViem(u.request.typedData), signature })).toBe(A.fixed.payer);
-    const cred = u.complete(signature) as MppCredential;
+    const cred = u.complete(signature) as MppCredential<MppChallenge>;
     // complete's credential is buyer B6's presented, whole; B6's note says how it is written by hand from the draft.
     expect(cred).toStrictEqual(b6(A));
     expect(JSON.stringify(cred.payload)).toBe(JSON.stringify(b6(A).payload));
@@ -103,7 +103,7 @@ describe("mpp-charge-evm-authorization.json", () => {
     const other = structuredClone(cred);
     other.payload["nonce"] = challengeHash(ch.id, A.fixed.otherRealm);
     expect(await evmAuthorization.bound(other)).toEqual(A.MV5.expectBoundOtherRealm);
-    const ref = (await evmAuthorization.reference(cred, cred.challenge as MppChallenge)) as EvmRef;
+    const ref = (await evmAuthorization.reference(cred, cred.challenge)) as EvmRef;
     expect(ref.transferLog?.digest).toBe(A.MV5.expectTransferDigest);
     expect(JSON.parse(JSON.stringify(ref))).toEqual({
       network: "eip155:84532",
@@ -122,7 +122,7 @@ describe("mpp-charge-evm-authorization.json", () => {
       },
       payee: RECIPIENT_E,
     });
-    expect(await evmAuthorization.reference(cred, { ...(cred.challenge as MppChallenge), request: b64u("{}") })).toEqual({
+    expect(await evmAuthorization.reference(cred, { ...cred.challenge, request: b64u("{}") })).toEqual({
       refused: true,
       code: "mpp/request-malformed",
     });
@@ -131,8 +131,8 @@ describe("mpp-charge-evm-authorization.json", () => {
   });
 
   it("MV5: status reads the authorization's use and its transfer from the named transaction and the search", async () => {
-    const cred = (await build()).complete(A.MV5.expectSignature) as MppCredential;
-    const ref = (await evmAuthorization.reference(cred, cred.challenge as MppChallenge)) as Exclude<Awaited<ReturnType<typeof evmAuthorization.reference>>, { refused: true }>;
+    const cred = (await build()).complete(A.MV5.expectSignature) as MppCredential<MppChallenge>;
+    const ref = (await evmAuthorization.reference(cred, cred.challenge)) as Exclude<Awaited<ReturnType<typeof evmAuthorization.reference>>, { refused: true }>;
     const another = "0x3333333333333333333333333333333333333333";
     const used = (by: string): EvmLog => ({
       address: USDC,
@@ -180,7 +180,7 @@ describe("mpp-charge-evm-authorization.json", () => {
       .toEqual({ refused: true, code: "mpp/id-not-ours" });
     expect(await evmAuthorization.build({ challenge: ch, from: A.fixed.payer, now: 0 }, H)).toEqual({ refused: true, code: "mpp/input-malformed" });
     const u = await build();
-    const cred = u.complete(A.MV5.expectSignature) as MppCredential;
+    const cred = u.complete(A.MV5.expectSignature) as MppCredential<MppChallenge>;
     expect(await evmPermit2.bound(cred)).toEqual({ refused: true, code: "mpp/credential-type" });
     expect(await evmAuthorization.bound({ ...cred, challenge: { ...cred.challenge, id: challengeId(H, 1) as string } }))
       .toEqual({ refused: true, code: "mpp/nonce-not-challenge-hash" });
@@ -217,7 +217,7 @@ describe("mpp-charge-evm-authorization.json", () => {
     const positioned = Array.from({ length: 32 }, (_, i) => keccak256(toBytes(`${challengeId(H, i) as string}${realm}`)));
     expect(positioned).not.toContain(nonce);
     const u = await build();
-    const cred = u.complete(A.MV5.expectSignature) as MppCredential;
+    const cred = u.complete(A.MV5.expectSignature) as MppCredential<MppChallenge>;
     const bareAuth = { ...cred, challenge: { ...cred.challenge, id: bare }, payload: { ...cred.payload, nonce } };
     expect(await evmAuthorization.bound(bareAuth)).toEqual({ refused: true, code: "mpp/id-not-ours" });
     const p2 = await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: 0, spender: P.fixed.spender }, H);
@@ -245,7 +245,7 @@ describe("mpp-charge-evm-permit2.json", () => {
     affix(sep, P.MV6.expectDomainSeparator);
     const signature = await payer.signTypedData(forViem(td));
     expect(signature).toBe(P.MV6.expectSignature);
-    const cred = u.complete(signature) as MppCredential;
+    const cred = u.complete(signature) as MppCredential<MppChallenge>;
     // complete's credential is buyer B6's presented, whole; B6's note says how it is written by hand from the draft.
     expect(cred).toStrictEqual(b6(P));
     expect(JSON.stringify(cred.payload)).toBe(JSON.stringify(b6(P).payload));
@@ -301,15 +301,15 @@ describe("mpp-charge-evm-permit2.json", () => {
     expect(hashTypedData(forViem(td))).toBe(P.MV6b.expectDigest);
     const signature = await payer.signTypedData(forViem(td));
     expect(signature).toBe(P.MV6b.expectSignature);
-    const cred = u.complete(signature) as MppCredential;
+    const cred = u.complete(signature) as MppCredential<MppChallenge>;
     expect(cred.payload["transferDetails"]).toEqual(P.MV6b.expectTransferDetails);
     expect(await evmPermit2.bound(cred)).toBe(H);
-    const ref = (await evmPermit2.reference(cred, cred.challenge as MppChallenge)) as EvmRef;
+    const ref = (await evmPermit2.reference(cred, cred.challenge)) as EvmRef;
     expect(ref.transferLog?.digest).toBe(P.MV6b.expectPrimaryIdentity);
     expect(ref.bindingLog).toBeUndefined();
     expect(ref.search).toBeUndefined();
     expect(ref.settleBy).toBe("1790000060");
-    expect(await evmPermit2.reference({ ...cred, source: undefined } as never, cred.challenge as MppChallenge)).toEqual({
+    expect(await evmPermit2.reference({ ...cred, source: undefined } as never, cred.challenge)).toEqual({
       refused: true,
       code: "mpp/source-required",
     });
@@ -318,8 +318,8 @@ describe("mpp-charge-evm-permit2.json", () => {
   it("MV6b splitOnlyReceipt: a batch whose receipt holds the split's Transfer and not the primary's", async () => {
     const ch = placedOf(challenge("evm", "charge", P.fixed.R_E6b));
     const u = eip712(await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now, spender }, H));
-    const cred = u.complete(P.MV6b.expectSignature) as MppCredential;
-    const ref = (await evmPermit2.reference(cred, cred.challenge as MppChallenge)) as Exclude<Awaited<ReturnType<typeof evmPermit2.reference>>, { refused: true }>;
+    const cred = u.complete(P.MV6b.expectSignature) as MppCredential<MppChallenge>;
+    const ref = (await evmPermit2.reference(cred, cred.challenge)) as Exclude<Awaited<ReturnType<typeof evmPermit2.reference>>, { refused: true }>;
     const p = cred.payload as any;
     const nonce = BigInt(p.permit.nonce);
     // Permit2's batch permitWitnessTransferFrom (Uniswap Permit2 SignatureTransfer.sol), encoded by viem.
@@ -352,8 +352,8 @@ describe("mpp-charge-evm-permit2.json", () => {
   it("MV6: the reference names Permit2's record of the nonce, which status reads with the transaction that spends the permit", async () => {
     const ch = placedOf(C_E);
     const u = eip712(await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now, spender }, H));
-    const cred = u.complete(P.MV6.expectSignature) as MppCredential;
-    const ref = (await evmPermit2.reference(cred, cred.challenge as MppChallenge)) as Exclude<Awaited<ReturnType<typeof evmPermit2.reference>>, { refused: true }>;
+    const cred = u.complete(P.MV6.expectSignature) as MppCredential<MppChallenge>;
+    const ref = (await evmPermit2.reference(cred, cred.challenge)) as Exclude<Awaited<ReturnType<typeof evmPermit2.reference>>, { refused: true }>;
     expect(ref.payee).toBe(RECIPIENT_E);
     // Uniswap's Permit2, at one address on every chain; the Permit2 nonce is the challengeHash (MV5's nonce, the same
     // challenge), and the deadline the challenge's expiry.
@@ -438,8 +438,8 @@ describe("mpp-charge-evm-permit2.json", () => {
     const row = P.witnessOtherNonce;
     const ch = placedOf(C_E);
     const u = eip712(await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now, spender }, H));
-    const cred = u.complete(P.MV6.expectSignature) as MppCredential;
-    const ref = (await evmPermit2.reference(cred, cred.challenge as MppChallenge)) as Exclude<Awaited<ReturnType<typeof evmPermit2.reference>>, { refused: true }>;
+    const cred = u.complete(P.MV6.expectSignature) as MppCredential<MppChallenge>;
+    const ref = (await evmPermit2.reference(cred, cred.challenge)) as Exclude<Awaited<ReturnType<typeof evmPermit2.reference>>, { refused: true }>;
     const PERMIT2 = "0x000000000022D473030F116dDEE9F6B43aC78BA3";
     const nonce = BigInt(row.nonce);
     const p = cred.payload as any;
@@ -479,7 +479,7 @@ describe("mpp-charge-evm-permit2.json", () => {
     const row = P.issueOtherChallenge;
     const ch = placedOf(C_E);
     const u = eip712(await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now, spender }, H));
-    const cred = u.complete(P.MV6.expectSignature) as MppCredential;
+    const cred = u.complete(P.MV6.expectSignature) as MppCredential<MppChallenge>;
     // The issue's other challenges: C_E placed at the row's position, and one admitting `authorization` alone.
     const other = (place([C_E], H, link, C_E, row.position) as MppChallenge[])[0] as MppChallenge & { id: string };
     const r = JSON.parse(V.fixed.R_E);
@@ -487,7 +487,7 @@ describe("mpp-charge-evm-permit2.json", () => {
     const C_A = challenge("evm", "charge", JSON.stringify(r));
     const authOnly = (place([C_A], H, link, C_A, row.authorizationOnlyPosition) as MppChallenge[])[0]!;
     const issue = [ch, other, authOnly];
-    const ref = (await evmPermit2.reference(cred, cred.challenge as MppChallenge, undefined, issue)) as Exclude<Awaited<ReturnType<typeof evmPermit2.reference>>, { refused: true }>;
+    const ref = (await evmPermit2.reference(cred, cred.challenge, undefined, issue)) as Exclude<Awaited<ReturnType<typeof evmPermit2.reference>>, { refused: true }>;
     // The other challenge's permit, built and signed by viem over lcp's typed data, under its own nonce and witness.
     const uo = eip712(await evmPermit2.build({ challenge: other, from: A.fixed.payer, now: A.fixed.now, spender }, H));
     const td = uo.request.typedData as Permit2TypedData;
@@ -526,7 +526,7 @@ describe("mpp-charge-evm-permit2.json", () => {
     });
     expect(withBigints(await evmPermit2.status(ref, reader, FINAL))).toEqual(row.expect);
     // Without the issue the search counts the chosen challenge's word alone, and the permit is not met.
-    const alone = (await evmPermit2.reference(cred, cred.challenge as MppChallenge)) as typeof ref;
+    const alone = (await evmPermit2.reference(cred, cred.challenge)) as typeof ref;
     expect(alone.witnesses).toEqual([ref.presented.witness]);
     expect(withBigints(await evmPermit2.status(alone, reader, FINAL))).toEqual(row.expectWithoutIssue);
   });
@@ -534,25 +534,25 @@ describe("mpp-charge-evm-permit2.json", () => {
   it("the issue a reference is given: each challenge's id is of H, and the issue is a list of challenges", async () => {
     const ch = placedOf(C_E);
     const u = eip712(await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now, spender }, H));
-    const cred = u.complete(P.MV6.expectSignature) as MppCredential;
+    const cred = u.complete(P.MV6.expectSignature) as MppCredential<MppChallenge>;
     const otherH = `0x${"77".repeat(32)}` as typeof H;
     const foreign = (place([C_E], otherH, link, C_E, 1) as MppChallenge[])[0]!;
-    expect(await evmPermit2.reference(cred, cred.challenge as MppChallenge, undefined, [ch, foreign])).toEqual({ refused: true, code: "mpp/id-not-ours" });
-    expect(await evmPermit2.reference(cred, cred.challenge as MppChallenge, undefined, [C_E])).toEqual({ refused: true, code: "mpp/input-malformed" });
-    expect(await evmPermit2.reference(cred, cred.challenge as MppChallenge, undefined, "x" as never)).toEqual({ refused: true, code: "mpp/input-malformed" });
-    expect(await evmPermit2.reference(cred, cred.challenge as MppChallenge, undefined, Array.from({ length: 33 }, () => ch))).toEqual({ refused: true, code: "mpp/input-malformed" });
+    expect(await evmPermit2.reference(cred, cred.challenge, undefined, [ch, foreign])).toEqual({ refused: true, code: "mpp/id-not-ours" });
+    expect(await evmPermit2.reference(cred, cred.challenge, undefined, [C_E])).toEqual({ refused: true, code: "mpp/input-malformed" });
+    expect(await evmPermit2.reference(cred, cred.challenge, undefined, "x" as never)).toEqual({ refused: true, code: "mpp/input-malformed" });
+    expect(await evmPermit2.reference(cred, cred.challenge, undefined, Array.from({ length: 33 }, () => ch))).toEqual({ refused: true, code: "mpp/input-malformed" });
     // A challenge on another chain is not of this pairing and network: its word is not counted.
     const elsewhere = JSON.parse(P.fixed.R_E6b);
     elsewhere.methodDetails.chainId = 1;
     const onOther = (place([challenge("evm", "charge", JSON.stringify(elsewhere))], H, link, challenge("evm", "charge", JSON.stringify(elsewhere)), 3) as MppChallenge[])[0]!;
-    const ref = (await evmPermit2.reference(cred, cred.challenge as MppChallenge, undefined, [ch, onOther])) as { witnesses: readonly string[]; presented: Readonly<Record<string, string>> };
+    const ref = (await evmPermit2.reference(cred, cred.challenge, undefined, [ch, onOther])) as { witnesses: readonly string[]; presented: Readonly<Record<string, string>> };
     expect(ref.witnesses).toEqual([ref.presented.witness]);
   });
 
   it("plant: a witness for the same ATR's other challenge is not bound to this one", async () => {
     const ch = placedOf(challenge("evm", "charge", P.fixed.R_E6b));
     const u = eip712(await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now, spender }, H));
-    const cred = u.complete(P.MV6b.expectSignature) as MppCredential;
+    const cred = u.complete(P.MV6b.expectSignature) as MppCredential<MppChallenge>;
     const planted = structuredClone(cred);
     (planted.payload["witness"] as { challengeHash: string }).challengeHash = P.plant.challengeHashOfPosition1;
     expect(challengeHash(challengeId(H, 1) as string, realm)).toBe(P.plant.challengeHashOfPosition1);
@@ -562,7 +562,7 @@ describe("mpp-charge-evm-permit2.json", () => {
   it("a permit whose nonce is not the challenge hash is not bound", async () => {
     const ch = placedOf(challenge("evm", "charge", P.fixed.R_E6b));
     const u = eip712(await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now, spender }, H));
-    const cred = u.complete(P.MV6b.expectSignature) as MppCredential;
+    const cred = u.complete(P.MV6b.expectSignature) as MppCredential<MppChallenge>;
     expect(await evmPermit2.bound(cred)).toBe(H);
     const planted = structuredClone(cred);
     (planted.payload["permit"] as { nonce: string }).nonce = P.nonceNotChallengeHash.nonce;
@@ -597,7 +597,7 @@ describe("mpp-charge-evm-permit2.json", () => {
     const ch = placedOf(challenge("evm", "charge", JSON.stringify(r)));
     const u = eip712(await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now, spender }, H));
     expect(u.request.typedData.primaryType).toBe("PermitBatchWitnessTransferFrom");
-    const cred = u.complete(P.MV6b.expectSignature) as MppCredential;
+    const cred = u.complete(P.MV6b.expectSignature) as MppCredential<MppChallenge>;
     expect(cred.payload["transferDetails"]).toEqual([
       { to: RECIPIENT_E, requestedAmount: "10000" },
       { to: "0x8Ba1f109551bD432803012645Ac136ddd64DBA72", requestedAmount: "0" },
@@ -609,14 +609,14 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
   // broadcaster.json's refusal rows for these pairings: a credential of a type they do not take.
   it("a credential of another type: reference refuses it as bound does, mpp/credential-type", async () => {
     const rows = load("broadcaster.json").refusals.filter((r: { pairing: string }) => r.pairing === "mpp/charge/evm/transaction" || r.pairing === "mpp/charge/evm/hash");
-    const typed = rowsOf<{ pairing: string; presented: MppCredential; expectRefusal: string }>(
+    const typed = rowsOf<{ pairing: string; presented: MppCredential<MppChallenge>; expectRefusal: string }>(
       rows.filter((r: { presented: { payload?: { type?: unknown } } }) => r.presented?.payload?.type === "authorization"),
       "broadcaster.json's authorization rows under the EVM transaction and hash charges",
       { exact: 2 },
     );
     for (const row of typed) {
       const b = row.pairing === "mpp/charge/evm/hash" ? evmHash : evmTransaction;
-      expect(await b.reference(row.presented, row.presented.challenge as MppChallenge)).toEqual({ refused: true, code: row.expectRefusal });
+      expect(await b.reference(row.presented, row.presented.challenge)).toEqual({ refused: true, code: row.expectRefusal });
     }
   });
 
@@ -643,7 +643,7 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
     expect(sha256(bytes)).toBe(TX.MV11.expectRawSha256);
     expect(keccak256(raw)).toBe(TX.MV11.expectTxHash);
     expect(raw.split(H.slice(2)).length - 1).toBe(TX.MV11.expectHOccurrences);
-    const cred = u.complete(raw) as MppCredential;
+    const cred = u.complete(raw) as MppCredential<MppChallenge>;
     expect([u.request.broadcast, await evmTransaction.broadcaster(cred)]).toEqual([false, "payee"]);
     expect(cred.payload).toEqual({ type: "transaction", signature: raw });
     expect(await evmTransaction.bound(cred)).toEqual(TX.MV11.expectBound);
@@ -695,12 +695,12 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
     const u = await evmHash.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now }, H);
     if ("refused" in u) throw new Error(u.code);
     expect(u.request).toEqual({ kind: "evm-call", chainId: 84532, call: { to: USDC, data: HS.MV12.expectCalldata }, broadcast: true });
-    const cred = u.complete(HS.MV12.hash) as MppCredential;
+    const cred = u.complete(HS.MV12.hash) as MppCredential<MppChallenge>;
     expect([(u.request as { broadcast?: boolean }).broadcast, await evmHash.broadcaster(cred)]).toEqual([true, "payer"]);
     expect(cred.payload).toEqual({ type: "hash", hash: HS.MV12.hash });
     // The reference names the read keys: the challenge's `currency`, and the payer's Transfer, identified by its sender
     // alone, the address of the credential's `did:pkh` source. It names no amount and no payee.
-    const keys = await evmHash.reference(cred, cred.challenge as MppChallenge);
+    const keys = await evmHash.reference(cred, cred.challenge);
     expect(keys).toEqual(HS.MV12.expectReference);
     expect(HS.MV12.expectReference.transferLog.digest).toBe(sha256(toBytes(A.fixed.payer)));
     expect(HS.MV12.expectReference.transferLog.topic0).toBe(keccak256(toBytes("Transfer(address,address,uint256)")));
