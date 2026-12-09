@@ -423,6 +423,73 @@ describe("status over a constructed ledger", () => {
       presented: "no",
     });
   });
+  // read-status: once the search has read anything, a read that ends it keeps what was read, whether the endpoint
+  // rejects it or answers out of the reader's form; where it ends the search at the position it started from, nothing
+  // was read, and the answer is unreadable by its reason unless what was read decides.
+  describe("a read that ends the search", () => {
+    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const other = `0x${"cd".repeat(32)}` as AtrHash;
+    const [N1, N2, N3] = [1, 2, 3].map((n) => pay({ inputs: [inputN(n)], h: other }));
+    const A = pay({ inputs: [inputN(4)] });
+    /** Pages of two, the listed transactions at consecutive heights from 1060. */
+    const ledger = (...txs: { id: `0x${string}`; bytes: Uint8Array }[]) =>
+      world({
+        txs: new Map(txs.map((t, i) => [t.id, at(t, 1060n + BigInt(i))] as const)),
+        listed: txs.map((t, i) => ({ txId: t.id, blockHeight: 1060n + BigInt(i) })),
+      });
+    /** The reader over a ledger whose page at `offset` the endpoint answers out of the reader's form. */
+    const outOfForm = (w: World, offset: number) => {
+      const reader = readerOf(w);
+      const pages = reader.credentialTransactions.bind(reader);
+      reader.credentialTransactions = async (cred, from, to, o) =>
+        (o === offset ? { through: w.through, transactions: "not a list", more: false } : await pages(cred, from, to, o)) as never;
+      return reader;
+    };
+    const status = async (reader: CardanoReader, query: object = q()) => plain(await exactCardano.status(past, reader, query as never));
+
+    it("an act found on a page before a page out of the reader's form is the answer", async () => {
+      // The search answered unreadable, unparseable, discarding the act it had read.
+      expect(await status(outOfForm(ledger(A, N1, N2), 2))).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
+    });
+    it("a page or a listed transaction answered out of the reader's form after pages were read holds the search, as a rejection does", async () => {
+      // The search answered unreadable, unparseable, so a caller resuming read the same pages again.
+      expect(await status(outOfForm(ledger(N1, N2, N3), 2))).toEqual({ state: "pending", reason: "search-incomplete", search: "1060", foreign: [] });
+      const reader = readerOf(ledger(N1, N2, N3));
+      const transaction = reader.transaction.bind(reader);
+      reader.transaction = async (id, withCbor) => (id === N3!.id ? ({ blockHeight: 1062n } as never) : transaction(id, withCbor));
+      expect(await status(reader)).toEqual({ state: "pending", reason: "search-incomplete", search: "1061", foreign: [] });
+    });
+    it("a read that ends the search in the first block it reads is unreadable by its reason, unless what was read decides", async () => {
+      // The search was held at the position it started from, which the next call reads again: a fault no call passes
+      // answered pending forever.
+      const w = ledger(N1, N2);
+      const failing = (kind: "transport" | "too-large" | "absent") => {
+        const reader = readerOf(w);
+        const transaction = reader.transaction.bind(reader);
+        reader.transaction = async (id, withCbor) => {
+          if (id !== N1!.id) return transaction(id, withCbor);
+          if (kind === "absent") return { notFound: true as const, slot: w.tip * 20n };
+          throw new ReaderError(kind);
+        };
+        return reader;
+      };
+      const from = q("payment", { search: 1059n });
+      expect(await status(failing("transport"), from)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+      expect(await status(failing("too-large"), from)).toEqual({ state: "unreadable", reason: "too-large", foreign: [] });
+      expect(await status(failing("absent"), from)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+      // The first page rejected, the reference's own act read before the search: the act answers as found.
+      const own = spentBy(P);
+      const reader = readerOf({ ...own, listed: [{ txId: N1!.id, blockHeight: 1060n }] });
+      reader.credentialTransactions = async () => {
+        throw new ReaderError("transport", "rate limited");
+      };
+      expect(plain(await exactCardano.status(refFor(P.id, H, "default", TTL), reader, q() as never))).toMatchObject({
+        state: "settled",
+        transaction: P.id,
+        presented: "yes",
+      });
+    });
+  });
   it("an item the search could not decode never carries the search position past a range it did not read", async () => {
     const bad = `0x${"9b".repeat(32)}` as const;
     const past = refFor(P.id, H, "default", 1000n * 20n);

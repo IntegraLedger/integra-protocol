@@ -117,17 +117,19 @@ export interface CardanoPage {
 
 /**
  * Bounded, read-only calls against one network's indexer. Every failure rejects, for example with `ReaderError` from
- * `@integraledger/lcp/evm`; any rejection reads as unreadable. `slotAt` answers the slot of the block at a height, or
- * null when the indexer holds no block at it. `transaction` answers `notFound` when the indexer does not hold the
- * transaction, with `slot`: the slot of the latest block the indexer that answered held, read from that same indexer
- * before the lookup, or null when the reader cannot read it from that indexer. A lookup naming no slot never reads
- * failed. `securityParam` is the ledger's security parameter from the endpoint's genesis, the count of confirmations
- * that is the final mark. `output` answers the output an input names (`<transaction id>#<index>`), or `notFound`
- * where the endpoint documents the transaction that created it as absent. `inputAddresses` answers the addresses that
- * hold a transaction's inputs, in its body's order. `credentialTransactions` answers one page of the transactions of a
- * payment credential (`key:` or `script:` and its 28 bytes in hex) with block heights from `from` through `to`. No run
- * has yet shown that any endpoint's listing holds every transaction that spends an output of the credential, or that
- * a page with `more` false is the last (the profile `x402-exact-cardano`), so no search through it is read whole.
+ * `@integraledger/lcp/evm`; a rejection reads as unreadable, by its kind, except one inside the search for H once the
+ * search has moved past the position it started from, which holds the search there (`cardanoStatus`). `slotAt` answers
+ * the slot of the block at a height, or null when the indexer holds no block at it. `transaction` answers `notFound`
+ * when the indexer does not hold the transaction, with `slot`: the slot of the latest block the indexer that answered
+ * held, read from that same indexer before the lookup, or null when the reader cannot read it from that indexer. A
+ * lookup naming no slot never reads failed. `securityParam` is the ledger's security parameter from the endpoint's
+ * genesis, the count of confirmations that is the final mark. `output` answers the output an input names (`<transaction
+ * id>#<index>`), or `notFound` where the endpoint documents the transaction that created it as absent. `inputAddresses`
+ * answers the addresses that hold a transaction's inputs, in its body's order. `credentialTransactions` answers one
+ * page of the transactions of a payment credential (`key:` or `script:` and its 28 bytes in hex) with block heights
+ * from `from` through `to`. No run has yet shown that any endpoint's listing holds every transaction that spends an
+ * output of the credential, or that a page with `more` false is the last (the profile `x402-exact-cardano`), so no
+ * search through it is read whole.
  */
 export interface CardanoReader {
   readonly network: CardanoNetwork;
@@ -330,11 +332,19 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * is another. The search is never read whole: no run has yet shown that a listing holds every transaction of the
  * credential (the profile `x402-exact-cardano`), so every `failed` but `before-position` answers `pending`,
  * `search-incomplete`. Every page is read to the last; the search is held at the lowest height the endpoint named
- * before a page where that is below the tip, before the first listed transaction it did not read where the bound, an
- * absent transaction or a read of it the endpoint fails stopped it, and before the last transaction listed where the
- * endpoint fails a page after a page before it was read; a page it fails before any was read is `unreadable` by its
- * rejection. A listed transaction that does not decode is named, and the answer holds the search there, no item past
- * the position the search is held at; a search read to the tip gives no position.
+ * before a page where that is below the tip, and at the height before the first listed transaction it did not read
+ * where `CARDANO_SEARCH_BOUND` stopped it. A read inside the search that ends it keeps what was read: a page, or a
+ * listed transaction's reads, that the endpoint rejects or answers out of the reader's form, and a listed transaction
+ * it answers it does not hold, hold the search at the height before that transaction's block, or for a page before the
+ * block of the last transaction listed, from which the next call reads it again. Where that height is the position the
+ * search started from, nothing was read, and the answer is `unreadable`, by the rejection's kind, `unparseable` for an
+ * answer out of form, `history-gap` for a transaction not held, unless what the read found settles or is below the
+ * mark asked for. A listed transaction that does not decode is named, and the answer holds the search there, no item
+ * past the position the search is held at; a search read to the tip gives no position. The reads before the search
+ * (the security parameter, the tip, the block at the position given, the input's output, the transaction the reference
+ * names, and the one that spent the input) and the block the security parameter below the tip, read after it, are
+ * `unreadable` by their reason where they fail: a rejection by its kind, an answer out of the reader's form
+ * `unparseable`, no block at the position given `history-gap`.
  */
 export async function cardanoStatus(ref: CardanoRef, reader: CardanoReader, query: CardanoQuery): Promise<CardanoStatus> {
   const unparseable = { state: "unreadable", reason: "unparseable", foreign: [] } as const;
@@ -504,35 +514,52 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
   // The search for H over the payer's payment credential, from the position given to the tip read first. It is never
   // read whole until a run shows the listing whole; it is held where it stopped before the tip.
   let at: bigint | undefined;
+  /**
+   * Where a read inside the search ended it at the position it started from, before anything was read, the reason the
+   * read is `unreadable` by, unless what was read decides.
+   */
+  let unread: UnreadableReason | undefined;
   if (payerCred !== null) {
-    let done = (query.search ?? query.after ?? -1n) as bigint;
+    const start = (query.search ?? query.after ?? -1n) as bigint;
+    let done = start;
     let offset = 0;
     let held = false;
     let lowest: bigint | undefined;
     /** The height of the last transaction listed on the pages read. */
     let lastListed: bigint | undefined;
+    // A read inside the search that ends it, rejected, answered out of the reader's form, or answered as not held,
+    // holds the search at `p`, the height before the block that read is in, from which the next call reads it again,
+    // keeping what was read; at the position the search started from, nothing was read (read-status).
+    const end = (p: bigint, reason: UnreadableReason): void => {
+      done = p;
+      held = true;
+      if (p <= start) unread = reason;
+    };
+    /** The height before the block of the last transaction listed, which may hold more on a page not read. */
+    const beforeLast = (): bigint => (lastListed === undefined ? start : lastListed - 1n);
     while (done < tipHeight && !held) {
       let page: unknown;
       try {
         page = await reader.credentialTransactions(payerCred, done + 1n, tipHeight, offset);
       } catch (e) {
-        // The pages read stand: a page the endpoint fails after one was read holds the search below the height of the
-        // last transaction listed, whose block may hold more on the page that failed, so an endpoint that serves fewer
-        // pages a call than the search needs, as a rate limit makes it, still moves it on.
-        if (lastListed === undefined) throw e;
-        done = lastListed - 1n;
-        held = true;
+        end(beforeLast(), rejected(e));
         break;
       }
-      if (!isObject(page) || !Array.isArray(page["transactions"]) || typeof page["more"] !== "boolean") throw new Shape();
-      const through = bigintOf(page["through"]);
-      const listed = page["transactions"] as unknown[];
-      if (page["more"] === true && listed.length === 0) throw new Shape();
+      const p = isObject(page) ? page : {};
+      const through = typeof p["through"] === "bigint" && p["through"] >= 0n ? p["through"] : undefined;
+      const listed = Array.isArray(p["transactions"]) ? (p["transactions"] as unknown[]) : undefined;
+      const more = p["more"];
+      if (through === undefined || listed === undefined || typeof more !== "boolean" || (more && listed.length === 0)) {
+        end(beforeLast(), "unparseable");
+        break;
+      }
       for (const item of listed) {
-        if (!isObject(item)) throw new Shape();
-        const id = normalHash(item["txId"]);
-        const height = bigintOf(item["blockHeight"]);
-        if (id === null || height <= done || height > tipHeight) throw new Shape();
+        const id = isObject(item) ? normalHash(item["txId"]) : null;
+        const height = isObject(item) ? item["blockHeight"] : undefined;
+        if (id === null || typeof height !== "bigint" || height <= done || height > tipHeight) {
+          end(beforeLast(), "unparseable");
+          break;
+        }
         lastListed = height;
         if (seen.has(id)) continue;
         if (reads >= CARDANO_SEARCH_BOUND + 3) {
@@ -544,18 +571,13 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
         try {
           t = await readTx(id, false);
         } catch (e) {
-          // The pages read stand: a listed transaction whose reads the endpoint fails holds the search below its
-          // height, which the next call reads again, so an endpoint that serves fewer calls a read than the search
-          // needs, as a rate limit makes it, still moves it on. An answer out of the reader's form is `unparseable`, as
-          // elsewhere.
-          if (e instanceof Shape) throw e;
-          held = true;
-          done = height - 1n;
+          // A rejection and an answer out of the reader's form alike.
+          end(height - 1n, rejected(e));
           break;
         }
+        // A listed transaction the endpoint answers it does not hold: the history the search reads is not served there.
         if (t === "absent") {
-          held = true;
-          done = height - 1n;
+          end(height - 1n, "history-gap");
           break;
         }
         // A listed transaction that does not decode is named, and the search reads on: the answer holds it there.
@@ -566,7 +588,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
       // The endpoint named a height before each page: every page is read to the last, and the search is held at the
       // lowest height named where it is below the tip, through which every listed transaction was read.
       lowest = lowest === undefined || through < lowest ? through : lowest;
-      if (page["more"] === true) {
+      if (more) {
         offset += listed.length;
         continue;
       }
@@ -579,10 +601,13 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     if (held) at = done;
   }
   // The items the search could not decode, the earliest first, none past the position the search is held at, so that
-  // the next call reads every range this one did not.
+  // the next call reads every range this one did not. A position below every block's is none: the next call reads the
+  // range from its start.
   const holding = undecoded
     .map((u) => (at !== undefined && u.at !== undefined && u.at > at ? { ...u, at } : u))
+    .map((u) => (u.at !== undefined && u.at < 0n ? { transaction: u.transaction } : u))
     .sort((a, b) => order(a.at ?? -1n, b.at ?? -1n));
+  if (at !== undefined && at < 0n) at = undefined;
 
   // The input is read at the indexer's tip, the latest head; it is consumed at the final mark where the transaction that
   // spent it has the security parameter's confirmations, or cannot be read to show it has fewer.
@@ -624,7 +649,12 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
       ? {}
       : { others: query.others.map((o) => ("transaction" in o ? { transaction: normalHash(o.transaction) ?? String(o.transaction) } : o)) }),
   };
-  return decide(facts, normalised, ledger);
+  const answer = decide(facts, normalised, ledger);
+  if (unread === undefined) return answer;
+  // Ended where it started: only an act found, or a transaction found below the final mark, answers as found.
+  const found = answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
+  if (answer.state === "settled" || found) return answer;
+  return { state: "unreadable", reason: unread, foreign: [] };
 }
 
 function order(a: bigint, b: bigint): number {
