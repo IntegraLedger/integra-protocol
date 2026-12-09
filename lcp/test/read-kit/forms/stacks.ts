@@ -211,7 +211,11 @@ function arrange(c: ReadCase, act: Act) {
     if ("transaction" in a && a.transaction !== undefined) out["transaction"] = nameOf(a.transaction);
     if ("position" in a && a.position !== undefined) out["position"] = Number(a.position - BASE);
     if ("finality" in a && a.finality !== undefined) out["finality"] = fromMark(a.finality);
-    if ("search" in a && a.search !== undefined) out["search"] = nonces.get(a.search) ?? `nonce ${a.search}`;
+    // The search's position at a nonce maps back to the case's; one inside the lookup's fallback no case holds.
+    if ("search" in a && a.search !== undefined) {
+      const { nonce, ...within } = a.search;
+      out["search"] = Object.keys(within).length === 0 ? (nonces.get(nonce) ?? `nonce ${nonce}`) : `nonce ${nonce}, in its fallback`;
+    }
     if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(nameOf);
     if ("moved" in a && a.moved !== undefined) out["moved"] = a.moved.map((m) => movedBack(m, nameOf));
     out["foreign"] = a.foreign.map((x: ForeignItem<bigint>) => ({

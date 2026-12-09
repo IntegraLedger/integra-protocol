@@ -5,7 +5,7 @@ import * as S from "@stacks/transactions";
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { chargeUsdcStacks, network, pairingsOf, type MppChallenge, type MppCredential } from "../src/mpp.js";
-import { stacksRecover, stacksStatus, stacksTxid, type StacksQuery, type StacksReader, type StacksRef } from "../src/stacks.js";
+import { stacksRecover, stacksStatus, stacksTxid, type StacksCursor, type StacksQuery, type StacksReader, type StacksRef } from "../src/stacks.js";
 import { ledgerReader, type Ledger, type LedgerTx } from "./stacks-ledger.js";
 import { b64u, load } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
@@ -821,11 +821,20 @@ describe("mpp/charge/usdc/stacks (M4)", () => {
 /** A transaction of a row's ledger, as the vector file writes it: L or a filler with overrides, or an unmined one. */
 type TxSpec = { like?: "L" | "filler"; mined?: false; [k: string]: unknown };
 
+/** A reader call a row can have the node reject from its nth time. */
+type FailingCall = "byNonce" | "nextTenureBurn" | "inBlock" | "lastNonce";
+
 type Row = {
   case: string;
   txs: TxSpec[];
   ref?: "sponsored" | "nohint";
-  query?: { act?: "payment" | "agreement"; finality?: "block" | "bitcoin"; after?: string; search?: string; others?: unknown[] };
+  query?: {
+    act?: "payment" | "agreement";
+    finality?: "block" | "bitcoin";
+    after?: string;
+    search?: { nonce: string; low?: string; high?: string; page?: number; found?: string };
+    others?: unknown[];
+  };
   finalThrough?: string;
   faults?: Ledger["faults"];
   answers?: Record<string, unknown>;
@@ -839,7 +848,7 @@ type Row = {
    * A call, by the reader's name, that the node rejects from its nth time, counted from 1, as a rate limit does: a
    * number rejects as `transport`, and `{ from, kind }` as `ReaderError` of that kind.
    */
-  failFrom?: Partial<Record<"byNonce" | "nextTenureBurn", number | { from: number; kind: "transport" | "too-large" | "malformed" }>>;
+  failFrom?: Partial<Record<FailingCall, number | { from: number; kind: "transport" | "too-large" | "malformed" }>>;
   readerNetwork?: string;
   expect: unknown;
 };
@@ -905,7 +914,7 @@ function rowReader(row: Partial<Row>): StacksReader & { calls: string[] } {
   const answers = row.answers ?? {};
   const transaction = reader.transaction.bind(reader);
   reader.transaction = async (txid) => (txid.toLowerCase() in answers ? (answers[txid.toLowerCase()] as never) : transaction(txid));
-  for (const [name, fail] of Object.entries(row.failFrom ?? {}) as ["byNonce" | "nextTenureBurn", NonNullable<Row["failFrom"]>["byNonce"]][]) {
+  for (const [name, fail] of Object.entries(row.failFrom ?? {}) as [FailingCall, NonNullable<Row["failFrom"]>["byNonce"]][]) {
     const { from, kind } = typeof fail === "number" ? { from: fail, kind: "transport" as const } : fail!;
     const f = (reader[name] as (...a: unknown[]) => Promise<unknown>).bind(reader);
     let asked = 0;
@@ -924,13 +933,24 @@ const Q = { act: "payment", finality: "bitcoin" } as const;
 const R = { network: ref.network, tx: ref.transaction!, option: challenge() };
 const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 
+/** A search position as the vector file writes it, its heights and nonce decimal strings. */
+function cursorOf(c: NonNullable<NonNullable<Row["query"]>["search"]>): StacksCursor {
+  return {
+    nonce: BigInt(c.nonce),
+    ...(c.low === undefined ? {} : { low: BigInt(c.low) }),
+    ...(c.high === undefined ? {} : { high: BigInt(c.high) }),
+    ...(c.page === undefined ? {} : { page: c.page }),
+    ...(c.found === undefined ? {} : { found: c.found as `0x${string}` }),
+  };
+}
+
 function queryOf(row: Partial<Row>): StacksQuery {
   const q = row.query ?? {};
   return {
     act: q.act ?? "payment",
     finality: q.finality ?? "bitcoin",
     ...(q.after === undefined ? {} : { after: BigInt(q.after) }),
-    ...(q.search === undefined ? {} : { search: BigInt(q.search) }),
+    ...(q.search === undefined ? {} : { search: cursorOf(q.search) }),
     ...(q.others === undefined ? {} : { others: q.others as never }),
   };
 }
@@ -971,7 +991,7 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
       expect([change, await stacksStatus({ ...ref, ...change } as typeof ref, reader, Q)]).toEqual([change, UNPARSEABLE]);
       expect(reader.calls).toEqual([]);
     }
-    for (const q of [{ ...Q, finality: "final" }, { ...Q, after: 5 }, { ...Q, search: -1n }, { act: "charge", finality: "bitcoin" }]) {
+    for (const q of [{ ...Q, finality: "final" }, { ...Q, after: 5 }, { ...Q, search: { nonce: -1n } }, { act: "charge", finality: "bitcoin" }]) {
       const reader = rowReader(row);
       expect(await stacksStatus(ref, reader, q as never)).toEqual(UNPARSEABLE);
       expect(reader.calls).toEqual([]);
@@ -984,8 +1004,32 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
     const row = (V.M4b.rows as Row[]).find((r) => r.case.startsWith("one read searches at most 32"))!;
     const first = await stacksStatus(ref, rowReader(row), Q);
     expect(withBigints(first)).toEqual(row.expect);
-    const second = await stacksStatus(ref, rowReader(row), { ...Q, search: 33n });
+    const second = await stacksStatus(ref, rowReader(row), { ...Q, search: { nonce: 33n } });
     expect(withBigints(second)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: `0x${"f0".repeat(32)}` });
+  });
+
+  // The lookup's fallback at a nonce of the search read a block's pages, and bisected the origin's nonce by height, all
+  // in one call: a node that serves fewer calls than that took held the search at that nonce, where the next call
+  // started over, and every call from there answered unreadable. Each call now moves it on, to the act.
+  it.each([
+    ["one page of the block a call", "a block of 101 transactions the lookup's fallback reads at a nonce of the search"],
+    ["fewer nonce reads a call than the bisection takes", "the lookup's fallback at a nonce of the search, through a node that serves fewer"],
+  ])("a node that serves %s moves the search on, call by call, to the act", async (_, prefix) => {
+    const row = (V.M4b.rows as Row[]).find((r) => r.case.startsWith(prefix))!;
+    const answers: unknown[] = [];
+    let query: StacksQuery = Q;
+    for (let call = 0; call < 6; call++) {
+      const a = await stacksStatus(ref, rowReader(row), query);
+      answers.push(withBigints(a));
+      if (a.state !== "pending" || a.search === undefined) break;
+      query = { ...Q, search: a.search };
+    }
+    expect(answers.at(-1)).toMatchObject({ state: "settled", transaction: `0x${"a1".repeat(32)}`, finality: "bitcoin" });
+    expect(answers[0]).toEqual(row.expect);
+    // Every answer before the act's is held further on than the one before it.
+    const held = answers.slice(0, -1).map((a) => JSON.stringify((a as { search: unknown }).search));
+    expect(new Set(held).size).toBe(held.length);
+    expect(held.length).toBeGreaterThan(1);
   });
 
   it("recover with an option that names no contract is stacks/wrong-reader, with nothing read", async () => {

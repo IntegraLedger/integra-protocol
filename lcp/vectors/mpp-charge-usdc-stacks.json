@@ -796,7 +796,9 @@
      "state": "pending",
      "reason": "search-incomplete",
      "foreign": [],
-     "search": "33"
+     "search": {
+      "nonce": "33"
+     }
     }
    },
    {
@@ -821,7 +823,9 @@
      "state": "pending",
      "reason": "search-incomplete",
      "foreign": [],
-     "search": "3"
+     "search": {
+      "nonce": "3"
+     }
     }
    },
    {
@@ -932,7 +936,9 @@
      "state": "pending",
      "reason": "search-incomplete",
      "foreign": [],
-     "search": "1",
+     "search": {
+      "nonce": "1"
+     },
      "undecoded": [
       "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
      ]
@@ -1128,7 +1134,9 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
-     "search": "1",
+     "search": {
+      "nonce": "1"
+     },
      "undecoded": [
       "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
       "0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
@@ -1287,7 +1295,9 @@
      "state": "pending",
      "reason": "search-incomplete",
      "foreign": [],
-     "search": "3"
+     "search": {
+      "nonce": "3"
+     }
     }
    },
    {
@@ -1326,11 +1336,13 @@
      "state": "pending",
      "reason": "search-incomplete",
      "foreign": [],
-     "search": "2"
+     "search": {
+      "nonce": "2"
+     }
     }
    },
    {
-    "case": "a nonce the node names executed and holds no transaction at, at the nonce the search resumes from: nothing was read, history-gap",
+    "case": "a nonce the node names executed and holds no transaction at, at the nonce the search resumes from: the fallback reads the block where the nonce passes it whole, and the search is held at that block's last page, which the next call reads again",
     "txs": [
      {
       "like": "filler",
@@ -1346,7 +1358,43 @@
      }
     ],
     "query": {
-     "search": "1"
+     "search": {
+      "nonce": "1"
+     }
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": {
+      "nonce": "1",
+      "low": "9021845",
+      "high": "9021845"
+     }
+    }
+   },
+   {
+    "case": "a nonce the node names executed and holds no transaction at, the search resuming at the last page of the block where the nonce passes it: nothing was read past where it started, history-gap",
+    "txs": [
+     {
+      "like": "filler",
+      "txid": "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+      "nonce": "0",
+      "blockHeight": "9021830"
+     },
+     {
+      "like": "filler",
+      "txid": "0xf2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2",
+      "nonce": "2",
+      "blockHeight": "9021845"
+     }
+    ],
+    "query": {
+     "search": {
+      "nonce": "1",
+      "low": "9021845",
+      "high": "9021845"
+     }
     },
     "expect": {
      "state": "unreadable",
@@ -1369,7 +1417,9 @@
     ],
     "finalThrough": "9021800",
     "query": {
-     "search": "1"
+     "search": {
+      "nonce": "1"
+     }
     },
     "failFrom": {
      "byNonce": 1
@@ -1391,7 +1441,9 @@
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
      "foreign": [],
-     "search": "1"
+     "search": {
+      "nonce": "1"
+     }
     }
    },
    {
@@ -1428,7 +1480,9 @@
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
      "foreign": [],
-     "search": "1"
+     "search": {
+      "nonce": "1"
+     }
     }
    },
    {
@@ -1508,6 +1562,98 @@
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
      "foreign": []
+    }
+   },
+   {
+    "case": "a block of 101 transactions the lookup's fallback reads at a nonce of the search, through a node that serves one of its pages a call: the search is held at the page it reached, from which the next call reads on",
+    "txs": [
+     {
+      "like": "filler",
+      "txid": "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+      "nonce": "0",
+      "blockHeight": "9021830"
+     },
+     {
+      "like": "L",
+      "txid": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "sender": {
+       "address": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+       "nonce": "1"
+      },
+      "blockHeight": "9021840",
+      "raw": null
+     }
+    ],
+    "crowd": {
+     "count": "100",
+     "sender": "ST3AZN3BSQYJ5VWMNG92N88Z4G9498VYSHDZD9EK",
+     "blockHeight": "9021840"
+    },
+    "byNonce": {
+     "1": [
+      {
+       "txid": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "sender": "ST3AZN3BSQYJ5VWMNG92N88Z4G9498VYSHDZD9EK",
+       "nonce": "1"
+      }
+     ]
+    },
+    "failFrom": {
+     "inBlock": 2
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": {
+      "nonce": "1",
+      "low": "9021840",
+      "high": "9021840",
+      "page": 1
+     }
+    }
+   },
+   {
+    "case": "the lookup's fallback at a nonce of the search, through a node that serves fewer of its nonce reads a call than the bisection takes: the search is held at the range it narrowed to, from which the next call bisects on",
+    "txs": [
+     {
+      "like": "filler",
+      "txid": "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+      "nonce": "0",
+      "blockHeight": "9021830"
+     },
+     {
+      "like": "L",
+      "txid": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "sender": {
+       "address": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+       "nonce": "1"
+      },
+      "blockHeight": "9021840",
+      "raw": null
+     }
+    ],
+    "byNonce": {
+     "1": [
+      {
+       "txid": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+       "sender": "ST3AZN3BSQYJ5VWMNG92N88Z4G9498VYSHDZD9EK",
+       "nonce": "1"
+      }
+     ]
+    },
+    "failFrom": {
+     "lastNonce": 10
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": {
+      "nonce": "1",
+      "low": "8951418",
+      "high": "9021900"
+     }
     }
    }
   ],
