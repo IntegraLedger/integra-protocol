@@ -234,7 +234,7 @@ function rowNode(row: {
   head?: unknown;
   solidHead?: { number: string; timestamp: string } | null;
   blocks?: Record<string, string[]>;
-  receipts?: Record<string, { level: string; blockNumber: string; result: string; logs: unknown[] } | "reader-error">;
+  receipts?: Record<string, { level: string; blockNumber: string; result: string; logs: unknown[] } | "reader-error" | "out-of-form">;
   headTop?: string;
   linkBreak?: string;
   rejectFrom?: string;
@@ -282,6 +282,8 @@ function rowNode(row: {
       }
       const r = receipts.get(id);
       if (r === "reader-error") return "not json";
+      // A lookup out of its documented shape, as lcp's own fixture answers it: a block number that is not one.
+      if (r === "out-of-form") return { id, blockNumber: "not a number", receipt: { result: "SUCCESS" }, log: [] };
       return r !== undefined && (level === "head" || r.level === "solid") ? infoOf(r) : {};
     }
     // A block read whose first block is at or past the row's `rejectFrom` fails, as lcp's own fixture rejects it.
@@ -334,13 +336,20 @@ describe("lcp's read of the payment, through the module's reader over the node",
   });
 
   it("answers V5's search for H over constructed blocks as the vector states, reading the blocks from the node", async () => {
-    type V5Row = Row & { solid: { number: string; timestamp: string }; head: string; blocks?: Record<string, string[]>; receipts?: Record<string, never>; lookup?: unknown; linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; headFails?: boolean; unshaped?: string; search?: unknown };
+    type V5Row = Row & { solid: { number: string; timestamp: string }; head: string; blocks?: Record<string, string[]>; receipts?: Record<string, never>; lookup?: unknown; linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; headFails?: boolean; headUnshaped?: boolean; unshaped?: string; search?: unknown };
     // A row whose node lags at one block, or answers one block over the byte bound, needs a node other than this stub;
-    // so does one whose node fails only the search's read of the full node's latest block, which the module's reader
-    // also reads before each lookup and each block read at that level; and one whose node answers a block read out of
-    // its documented shape, which the module's reader rejects rather than gives to lcp.
+    // so does one whose node fails, or answers out of its documented shape, only the search's read of the full node's
+    // latest block, which the module's reader also reads before each lookup and each block read at that level; and one
+    // whose node answers a block read out of its documented shape, which the module's reader rejects rather than gives
+    // to lcp. A lookup answered out of its documented shape, which the module's reader rejects, is held as lcp holds
+    // one, and the rows that have one are read here.
     const rows = (V.V5.status as V5Row[]).filter(
-      (r) => r.missing === undefined && r.tooLarge === undefined && r.headFails === undefined && r.unshaped === undefined,
+      (r) =>
+        r.missing === undefined &&
+        r.tooLarge === undefined &&
+        r.headFails === undefined &&
+        r.headUnshaped === undefined &&
+        r.unshaped === undefined,
     );
     expect(rows).not.toHaveLength(0);
     for (const row of rows) {

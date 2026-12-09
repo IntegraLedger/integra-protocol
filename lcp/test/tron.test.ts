@@ -283,9 +283,9 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     type Receipt = { level: "solid" | "head"; blockNumber: string; result: string; logs: TronInfo["logs"] };
     type Row = {
       case: string; after: string; solid: { number: string; timestamp: string }; head: string;
-      blocks?: Record<string, string[]>; receipts?: Record<string, Receipt | "reader-error">; lookup?: Receipt;
+      blocks?: Record<string, string[]>; receipts?: Record<string, Receipt | "reader-error" | "out-of-form">; lookup?: Receipt;
       linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; rejectFrom?: string; headFails?: boolean;
-      unshaped?: string;
+      headUnshaped?: boolean; unshaped?: string;
       search?: { number: string; blockId: `0x${string}` }; expect: unknown;
     };
     const txs: Record<string, string> = V.V5.transactions;
@@ -318,11 +318,13 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
           }
           const r = receipts.get(txid);
           if (r === "reader-error") throw new ReaderError("transport", "rate limited");
+          if (r === "out-of-form") return { blockNumber: "not a number", result: "SUCCESS", logs: [] } as never;
           return r !== undefined && (level === "head" || r.level === "solid") ? infoOf(r) : { notFound: true, timestamp: BigInt(row.solid.timestamp) };
         },
         transaction: async () => null,
         now: async (level) => {
           if (level === "head" && row.headFails === true) throw new ReaderError("transport", "rate limited");
+          if (level === "head" && row.headUnshaped === true) return { number: "not a number", blockId: blockId(top.head), timestamp: 0n } as never;
           return { number: top[level], blockId: blockId(top[level]), timestamp: BigInt(row.solid.timestamp) };
         },
         blocks: async (start, end, level) => {
@@ -345,7 +347,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
       };
       const search = row.search === undefined ? {} : { search: { number: BigInt(row.search.number), blockId: row.search.blockId } };
       const got = await exactTronMemo.status(REF, reader, { ...Q, after: BigInt(row.after), ...search });
-      expect([row.case, plain(got)]).toEqual([row.case, row.expect]);
+      // Soft, so that a run reports every row that fails, each by its case.
+      expect.soft([row.case, plain(got)]).toEqual([row.case, row.expect]);
     }
   });
 
