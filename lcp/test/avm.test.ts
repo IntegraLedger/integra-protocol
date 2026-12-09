@@ -344,7 +344,7 @@ describe("x402-exact-algorand.json", () => {
     }
   });
 
-  it("V4: status, as the read answers while the facts the search rests on are not yet shown, and recover", async () => {
+  it("V4: status and recover", async () => {
     const ref = V.V4.reference;
     for (const row of rowsOf(V.V4.rows as V4Row[], "x402-exact-algorand.json V4.rows")) {
       const reader = readerOf(row);

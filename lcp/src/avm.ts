@@ -483,8 +483,7 @@ function carriedOf(presented: unknown): ReturnType<typeof avmCarrier> {
 
 /**
  * The read of the payment by the transaction id and, where it decides, the search for H, as the profiles
- * `read-status` and `x402/exact/algorand/note` answer it. The facts the search rests on are not yet shown by a run, so
- * a search read whole answers `pending`, `search-incomplete`, where it would answer `failed`.
+ * `read-status` and `x402/exact/algorand/note` answer it. A search read whole proves absence (the profile's rule 16).
  */
 export async function avmStatus(ref: AvmRef, reader: AvmReader, query: StatusQuery<AvmRef, bigint, "final", AvmSearch>): Promise<AvmStatus> {
   return avmRead(ref, reader, query);

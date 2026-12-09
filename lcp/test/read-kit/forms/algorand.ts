@@ -1,9 +1,8 @@
 // The read kit's form for x402/exact/algorand: each case of read-status.json made on Indexer fixtures and run through
-// the pairing's own read, as it ships: the facts its search rests on not yet shown (the profile's rule 16), so the
-// cases its gate holds are declared. The claimed transaction id lands where the case's value
-// is consumed; otherwise it is absent, lapsed where the case needs the search for H, and every other transaction the case
-// names is a page of the payer's transactions. Positions are rounds above a base; the search's positions are the
-// cursors the fixtures give, each mapped to the case's number.
+// the pairing's own read. The claimed transaction id lands where the case's value is consumed; otherwise it is absent,
+// lapsed where the case needs the search for H, and every other transaction the case names is a page of the payer's
+// transactions. Positions are rounds above a base; the search's positions are the cursors the fixtures give, each
+// mapped to the case's number.
 import { sha512_256 } from "@noble/hashes/sha2.js";
 import { base32 } from "@scure/base";
 import { encodeAddress } from "algosdk";
@@ -29,9 +28,8 @@ const BASE = 1000n;
 const LAST_VALID = BASE + 100n;
 
 // --- The cases this read cannot meet, as the profile's rule 18 states them: by a reason, every case whose answer on the
-// act carries it; by the opening words of a case's text, every case that opens so; and the cases the search's gate
-// holds while the facts its search rests on are not yet shown. Each case and act is stated once, under the first
-// statement that takes it.
+// act carries it; and by the opening words of a case's text, every case that opens so. Each case and act is stated
+// once, under the first statement that takes it.
 const RULE = "x402-exact-algorand-note.md, rule 18, cases this read cannot meet";
 const ONE_ROUND = "since the Indexer's one round is the final mark and the latest head";
 const NO_FAILED = "since no failed transaction is included";
@@ -50,14 +48,6 @@ const byWords = (words: string, why: string): Inapplicable[] => {
   if (found.length === 0) throw new Error(`no case of read-status.json opens with "${words}"`);
   return found.map((c) => ({ case: c.case, stated: `${RULE}: *${words}*, ${why}` }));
 };
-/** The cases the search's gate holds: at coverage full, those whose answer on an act is one of the gated failures. */
-const GATED = new Set(["instrument-unused", "instrument-consumed", "transaction-failed"]);
-const gate = (why: string): Inapplicable[] =>
-  READ_STATUS.cases.flatMap((c) => {
-    if (c.coverage !== "full") return [];
-    const acts = ACTS.filter((a) => c.expect[a].state === "failed" && "reason" in c.expect[a] && GATED.has(c.expect[a].reason));
-    return acts.length === 0 ? [] : [{ case: c.case, acts, stated: `${RULE}: ${why}` }];
-  });
 
 /** The statements, the first that takes a case and act holding it. */
 function once(statements: readonly Inapplicable[]): Inapplicable[] {
@@ -90,10 +80,6 @@ const inapplicable: Inapplicable[] = once([
   ...byWords("a read that did not read the value at the latest head", ONE_READ),
   ...byWords("an act the read cannot place against the position given", PLACED),
   ...byWords("an item the search could not decode that gives no position", PLACED),
-  ...gate(
-    "while the search proves no absence (rule 16), the cases its gate holds: its failed answers but before-position, " +
-      "which the read answers pending, search-incomplete",
-  ),
 ]);
 const declared = (c: ReadCase, act: Act): Inapplicable | undefined =>
   inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));

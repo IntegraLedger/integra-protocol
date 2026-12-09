@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/algorand pairing of @integraledger/lcp's avm entry point. H is SHA-256(\"abc\") from FIPS 180-2. The values were computed with py-algorand-sdk 2.12.0 and PyNaCl 1.6.2 on Python 3.12.3, with hashlib's sha512_256 as a second path, 2026-09-25; the seeds are not recorded here. Rounds are decimal strings. The SignedTxn rows of V3's refusals are V2's payment entry decoded and re-encoded with algosdk 3.8.0's msgpackRawDecodeAsMap and msgpackRawEncode (which give V2's entry back unchanged) with one member replaced, and algosdk 3.8.0's decodeSignedTransaction refuses each. The rows of V3's refusals whose case ends \"a string that is not well-formed UTF-8 (RFC 3629 §4)\" are V2's payment entry with one msgpack string written by hand, its length set to its bytes: in place of one of V2's own strings, a map key or a value, or as the key of one member appended, with the value 5, to the entry's map or to its transaction's map, whose count rises by one; RFC 3629 §4's syntax and Python 3.12.3's strict UTF-8 codec refuse each such string. Rows 12 to 16 of V3's refusals are refused as the x402 path reads them: rows 12, 14 and 15 key a member algod does not know, and rows 13 and 16 write a gen whose bytes the x402 facilitator reads as other text. Rows 17 to 39 of V3's refusals are V2's payment entry written by hand in the msgpack specification's formats, with the member each case names written, appended to the payment transaction's map or added to the entry's, whose count rises by one, or the entry followed by one byte. Each is refused by go-algorand v5.0.3's decoder (go-codec v1.1.10 under go-algorand's CodecHandle) or by Transaction.WellFormed's type rules, or is read by algokit-utils 10.0.0-alpha.46's decodeSignedTransaction, the x402 reference facilitator's decoder, as another signed transaction than algod reads, or refused by it or by its transaction id. The x402 reference facilitator's reading is at x402-foundation/x402 e95b0666 (typescript/packages/mechanisms/avm): it decodes each entry's base64 with Node's Buffer.from(entry, \"base64\"), which takes other spellings of the same bytes than the canonical one, and lcp reads the canonical form only (RFC 4648 §3.5), so row 11 of V3's refusals is refused. The V4 rows give status's answer under the profile read-status at the one mark, final, asked about the act payment unless a row's query says otherwise; positions are confirmed rounds; V4's own about states the lookup, the search for H and the answers it gives while the facts the search rests on are not yet shown. V3.authorities holds V2's transaction under each authority, and build's row 6 the option at amount \"0\", each with its source.",
+ "about": "Vectors for the x402/exact/algorand pairing of @integraledger/lcp's avm entry point. H is SHA-256(\"abc\") from FIPS 180-2. The values were computed with py-algorand-sdk 2.12.0 and PyNaCl 1.6.2 on Python 3.12.3, with hashlib's sha512_256 as a second path, 2026-09-25; the seeds are not recorded here. Rounds are decimal strings. The SignedTxn rows of V3's refusals are V2's payment entry decoded and re-encoded with algosdk 3.8.0's msgpackRawDecodeAsMap and msgpackRawEncode (which give V2's entry back unchanged) with one member replaced, and algosdk 3.8.0's decodeSignedTransaction refuses each. The rows of V3's refusals whose case ends \"a string that is not well-formed UTF-8 (RFC 3629 §4)\" are V2's payment entry with one msgpack string written by hand, its length set to its bytes: in place of one of V2's own strings, a map key or a value, or as the key of one member appended, with the value 5, to the entry's map or to its transaction's map, whose count rises by one; RFC 3629 §4's syntax and Python 3.12.3's strict UTF-8 codec refuse each such string. Rows 12 to 16 of V3's refusals are refused as the x402 path reads them: rows 12, 14 and 15 key a member algod does not know, and rows 13 and 16 write a gen whose bytes the x402 facilitator reads as other text. Rows 17 to 39 of V3's refusals are V2's payment entry written by hand in the msgpack specification's formats, with the member each case names written, appended to the payment transaction's map or added to the entry's, whose count rises by one, or the entry followed by one byte. Each is refused by go-algorand v5.0.3's decoder (go-codec v1.1.10 under go-algorand's CodecHandle) or by Transaction.WellFormed's type rules, or is read by algokit-utils 10.0.0-alpha.46's decodeSignedTransaction, the x402 reference facilitator's decoder, as another signed transaction than algod reads, or refused by it or by its transaction id. The x402 reference facilitator's reading is at x402-foundation/x402 e95b0666 (typescript/packages/mechanisms/avm): it decodes each entry's base64 with Node's Buffer.from(entry, \"base64\"), which takes other spellings of the same bytes than the canonical one, and lcp reads the canonical form only (RFC 4648 §3.5), so row 11 of V3's refusals is refused. The V4 rows give status's answer under the profile read-status at the one mark, final, asked about the act payment unless a row's query says otherwise; positions are confirmed rounds; V4's own about states the lookup, the search for H and the answers it gives. V3.authorities holds V2's transaction under each authority, and build's row 6 the option at amount \"0\", each with its source.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
@@ -641,7 +641,7 @@
  },
  "V4": {
   "case": "status and recover on Indexer fixtures",
-  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the records owed are listed in the profile. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; header is GET /v2/blocks/{round}?header-only=true, true where the Indexer answers the header; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask. The query asks the act payment at the one mark, final, unless the row says otherwise. expect is status's answer as the read gives it: the facts the search rests on are not yet shown by a run (the profile's rule 16), so a search read to its end answers pending, search-incomplete, at the round it reached, where it would answer failed. Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
+  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the recorded answers the profile's rule 16 cites are lcp/test/fixtures/avm-search-testnet.json. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; header is GET /v2/blocks/{round}?header-only=true, true where the Indexer answers the header; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask. The query asks the act payment at the one mark, final, unless the row says otherwise. expect is status's answer as the read gives it: a search read to its end proves absence (the profile's rule 16). Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
   "reference": {
    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
    "txid": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
@@ -1088,7 +1088,7 @@
     }
    },
    {
-    "case": "a lapse whose search reads one sub-range, a short page with a token then the empty page, and finds no note H: search-incomplete at the round it reached, the facts it rests on not yet shown",
+    "case": "a lapse whose search reads one sub-range, a short page with a token then the empty page, and finds no note H: failed, instrument-unused",
     "query": {
      "after": "67634700"
     },
@@ -1142,16 +1142,14 @@
      }
     ],
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "foreign": [],
-     "search": {
-      "through": "67634800"
-     }
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "final",
+     "foreign": []
     }
    },
    {
-    "case": "a lapse whose search reads two sub-ranges, the first topped below the lookup's round: search-incomplete at the round it reached, the facts it rests on not yet shown",
+    "case": "a lapse whose search reads two sub-ranges, the first topped below the lookup's round, and finds no note H: failed, instrument-unused",
     "query": {
      "after": "67634700"
     },
@@ -1183,12 +1181,10 @@
      }
     ],
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "foreign": [],
-     "search": {
-      "through": "67634800"
-     }
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "final",
+     "foreign": []
     }
    },
    {
@@ -1325,8 +1321,9 @@
      }
     ],
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "final",
      "foreign": [
       {
        "transaction": "6U5D5VFUXM4TYJUJHYEUVY4DYYBWSGSXTSQ2LARBHZ3N2W2L6CGA",
@@ -1344,10 +1341,7 @@
        ],
        "reason": "given"
       }
-     ],
-     "search": {
-      "through": "67634800"
-     }
+     ]
     }
    },
    {
@@ -1412,8 +1406,9 @@
      }
     ],
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "final",
      "foreign": [
       {
        "transaction": "6U5D5VFUXM4TYJUJHYEUVY4DYYBWSGSXTSQ2LARBHZ3N2W2L6CGA",
@@ -1431,10 +1426,7 @@
        ],
        "reason": "given"
       }
-     ],
-     "search": {
-      "through": "67634800"
-     }
+     ]
     }
    },
    {
@@ -1845,11 +1837,9 @@
      }
     ],
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": {
-      "through": "67634800"
-     },
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "final",
      "foreign": [
       {
        "transaction": "6U5D5VFUXM4TYJUJHYEUVY4DYYBWSGSXTSQ2LARBHZ3N2W2L6CGA",
@@ -1926,7 +1916,7 @@
     }
    },
    {
-    "case": "the claimed id landed with arcv another account, on a charge: search-incomplete, the facts the search rests on not yet shown",
+    "case": "the claimed id landed with arcv another account, on a charge, the search read to its end and finding none: failed, instrument-consumed, naming it, carries other-account",
     "query": {
      "after": "67634700"
     },
@@ -1966,29 +1956,24 @@
      }
     ],
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "foreign": [
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
+     "position": "67634740",
+     "finality": "final",
+     "moved": [
       {
+       "asset": "10458941",
+       "amount": "10000",
+       "to": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
        "transaction": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
-       "position": "67634740",
-       "signer": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
-       "authority": "sig",
-       "moved": [
-        {
-         "asset": "10458941",
-         "amount": "10000",
-         "to": "G7QWRIJODICBDG6JAVXNKHNTCKTBJZBXTSCGQLSMXSCIKEJ5SNFPEJSFQQ",
-         "transaction": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
-         "place": "arcv"
-        }
-       ],
-       "reason": "other-account"
+       "place": "arcv"
       }
      ],
-     "search": {
-      "through": "67634745"
-     }
+     "signer": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
+     "authority": "sig",
+     "carries": "other-account",
+     "foreign": []
     }
    },
    {
@@ -2147,7 +2132,7 @@
     }
    },
    {
-    "case": "the claimed id landed under a logic signature, the search read to its end and finding none: search-incomplete, the facts it rests on not yet shown",
+    "case": "the claimed id landed under a logic signature, the search read to its end and finding none: failed, instrument-consumed, naming it, carries other-signer",
     "query": {
      "after": "67634700"
     },
@@ -2187,33 +2172,28 @@
      }
     ],
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "foreign": [
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
+     "position": "67634740",
+     "finality": "final",
+     "moved": [
       {
+       "asset": "10458941",
+       "amount": "10000",
+       "to": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
        "transaction": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
-       "position": "67634740",
-       "signer": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
-       "authority": "logicsig",
-       "moved": [
-        {
-         "asset": "10458941",
-         "amount": "10000",
-         "to": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
-         "transaction": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
-         "place": "arcv"
-        }
-       ],
-       "reason": "other-signer"
+       "place": "arcv"
       }
      ],
-     "search": {
-      "through": "67634800"
-     }
+     "signer": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
+     "authority": "logicsig",
+     "carries": "other-signer",
+     "foreign": []
     }
    },
    {
-    "case": "the claimed id landed signed by the payee's key, sgnr the payee: search-incomplete, the facts the search rests on not yet shown",
+    "case": "the claimed id landed signed by the payee's key, sgnr the payee, the search read to its end and finding none: failed, instrument-consumed, naming it, carries payee-signed",
     "query": {
      "after": "67634700"
     },
@@ -2253,29 +2233,24 @@
      }
     ],
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "foreign": [
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
+     "position": "67634740",
+     "finality": "final",
+     "moved": [
       {
+       "asset": "10458941",
+       "amount": "10000",
+       "to": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
        "transaction": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
-       "position": "67634740",
-       "signer": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
-       "authority": "sig",
-       "moved": [
-        {
-         "asset": "10458941",
-         "amount": "10000",
-         "to": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
-         "transaction": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
-         "place": "arcv"
-        }
-       ],
-       "reason": "payee-signed"
+       "place": "arcv"
       }
      ],
-     "search": {
-      "through": "67634800"
-     }
+     "signer": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
+     "authority": "sig",
+     "carries": "payee-signed",
+     "foreign": []
     }
    },
    {
@@ -3738,7 +3713,7 @@
     }
    },
    {
-    "case": "the next call, given that position, reads to the end: search-incomplete at the round it reached, the facts it rests on not yet shown",
+    "case": "the next call, given that position, reads to the end and finds no note H: failed, instrument-unused",
     "query": {
      "after": "67634700",
      "search": {
@@ -3768,12 +3743,10 @@
      }
     ],
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "foreign": [],
-     "search": {
-      "through": "67634800"
-     }
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "final",
+     "foreign": []
     }
    },
    {

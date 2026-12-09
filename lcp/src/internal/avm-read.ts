@@ -49,11 +49,9 @@ const unreadable = (reason: UnreadableReason): AvmStatus => ({ state: "unreadabl
  * is the single-use value: a transaction confirmed under it is the act asked about, or consumed it as another; an id
  * the Indexer holds none of, before `lastValid`, is live. Past `lastValid`, or under an id landed as another act, the
  * search for H decides. Absence is read only where the Indexer is declared archival or answers the header at the
- * position the caller gives, and `history-gap` otherwise. The facts the search rests on (that the Indexer holds every
- * transaction of the rounds after a header it answers, and its paging as the profile reads it) are not yet shown by a
- * run (the profile's rule 16), so a search read whole proves no absence: the read reports it not whole, at the round
- * it reached, and answers `pending`, `search-incomplete`, where it would answer `failed` for any reason but
- * `before-position` (`read-status`, rule 25).
+ * position the caller gives, and `history-gap` otherwise. A search read whole proves absence: the Indexer holds every
+ * transaction of the payer's in the rounds after a header it answers, and pages them as the profile reads them, as a
+ * recorded run on the Algorand TestNet shows (the profile's rule 16, `test/fixtures/avm-search-testnet.json`).
  */
 export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Promise<AvmStatus> {
   if (!isRef(ref)) return unreadable("unparseable");
@@ -121,8 +119,7 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
       else seen.push(innerSeen(t.root, t.inner, t.path!, ref, givenIds));
     }
     undecoded = read.undecoded;
-    // Read whole or not, the search proves no absence until a run shows the facts it rests on (rule 16).
-    search = { whole: false, at: read.at };
+    search = { whole: read.whole, at: read.at };
   }
   const facts = { seen, value, search, history: true, ...(undecoded.length === 0 ? {} : { undecoded }) };
   return decide(facts, query, AVM_LEDGER) as AvmStatus;
