@@ -84,6 +84,7 @@ export type {
   Eip155,
   Eip3009TypedData,
   EvmBreadthStatus,
+  EvmCursor,
   EvmLog,
   EvmLogEntry,
   EvmMark,

@@ -9,7 +9,7 @@
 import { concat, keccak256, toHex, toRlp, type Hex as ViemHex } from "viem";
 import { privateKeyToAccount, sign } from "viem/accounts";
 import type { Hex } from "../../../src/evm-abi.js";
-import { ReaderError, type EvmLog } from "../../../src/evm.js";
+import { ReaderError, type EvmCursor, type EvmLog } from "../../../src/evm.js";
 import { TRANSFER_TOPIC } from "../../../src/internal/evm.js";
 import type { Act, ForeignItem, Moved } from "../../../src/internal/read.js";
 import { tempoValueOf } from "../../../src/internal/tempo-nonce.js";
@@ -92,7 +92,9 @@ class Mapping {
       const f = a.finality as unknown as string;
       out["finality"] = f === "finalized" ? "final" : (named !== undefined ? this.marks.get(this.name(named)) : undefined) ?? "included";
     }
-    if ("search" in a && a.search !== undefined) out["search"] = this.blocks.get(a.search as unknown as bigint) ?? this.c.facts.search.at;
+    if ("search" in a && a.search !== undefined) {
+      out["search"] = this.blocks.get((a.search as unknown as EvmCursor).block) ?? this.c.facts.search.at;
+    }
     if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map((u) => this.name(u));
     if ("moved" in a && a.moved !== undefined) {
       const want = this.c.facts.seen.find((s) => s.moved !== undefined)?.moved?.[0];
@@ -250,7 +252,7 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     act,
     finality: "finalized" as const,
     ...(c.query.after === undefined ? {} : { after: BigInt(c.query.after) }),
-    ...(c.query.search === undefined ? {} : { search: BigInt(c.query.search) }),
+    ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
     ...(others.length === 0 ? {} : { others }),
   };
   return { m, ref, reader, query };
@@ -464,7 +466,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     act,
     finality: "finalized" as const,
     ...(c.query.after === undefined ? {} : { after: BigInt(c.query.after) }),
-    ...(c.query.search === undefined ? {} : { search: BigInt(c.query.search) }),
+    ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
     ...(others.length === 0 ? {} : { others }),
   };
   return { m, ref, reader, query };
@@ -670,7 +672,7 @@ async function activationLedger(c: ReadCase, act: Act) {
     act,
     finality: "finalized" as const,
     ...(c.query.after === undefined ? {} : { after: BigInt(c.query.after) }),
-    ...(c.query.search === undefined ? {} : { search: BigInt(c.query.search) }),
+    ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
     ...(others.length === 0 ? {} : { others }),
   };
   return { m, ref, reader, query };

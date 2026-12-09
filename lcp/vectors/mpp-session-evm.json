@@ -1344,7 +1344,9 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
-     "search": "90",
+     "search": {
+      "block": "90"
+     },
      "undecoded": [
       "0xf6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6"
      ],

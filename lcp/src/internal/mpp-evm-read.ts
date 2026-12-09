@@ -4,11 +4,11 @@
  * (`mpp/charge/evm/authorization`, `mpp/charge/usdc/evm`) make the EIP-3009 read of `evm-eip3009.ts` over `statusOf`.
  * The Permit2 charge reads the single-use value at the final mark and at the latest head, and searches for the payer's
  * acts carrying the nonce or the challenge's witness word, from the position the caller gives to the latest head, in
- * the pages and with the look-back below that position the EIP-3009 read makes (`evm-x402.ts` `search` and
- * `firstConsumed`); each transaction met is classified from what landed against the reference's payer and
- * the option's payee. The session's opening is read alike, by its funding, its search being no search for H. The
- * `transaction` and `hash` charges, at coverage `none`, read the transaction the credential names. `decide` composes
- * every answer.
+ * the pages, with the position carrying the transaction that consumed the value and with the look-back below the
+ * position given, that the EIP-3009 read makes (`evm-x402.ts` `search` and `firstConsumed`); each transaction met is
+ * classified from what landed against the reference's payer and the option's payee. The session's opening is read
+ * alike, by its funding, its search being no search for H. The `transaction` and `hash` charges, at coverage `none`,
+ * read the transaction the credential names. `decide` composes every answer.
  */
 import {
   addressOfWord,
@@ -36,6 +36,7 @@ import {
   readerFault,
   rejected,
   type EvmLog,
+  type EvmCursor,
   type EvmMark,
   type EvmQuery,
   type EvmReceipt,
@@ -57,8 +58,11 @@ export type Presentation = Seen<bigint, EvmMark>["presented"];
 /** One transfer an act made, named by its transaction and its `Transfer` log's position among the receipt's logs. */
 export type EvmMoved = Moved & { readonly transaction: Hex; readonly place: number };
 
-/** What an MPP EVM charge's `status` answers: `read-status`'s answer, with `presented` on `settled`. */
-export type MppEvmStatus = StatusAnswer<bigint, EvmMark>;
+/**
+ * What an MPP EVM charge's `status` answers: `read-status`'s answer, with `presented` on `settled`, its search position
+ * an `EvmCursor`.
+ */
+export type MppEvmStatus = StatusAnswer<bigint, EvmMark, EvmCursor>;
 
 /**
  * The reader of an MPP EVM charge's read: `EvmSearchReader`, and `archival`, set where the seller declares the endpoint
@@ -285,7 +289,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   ref: R,
   reader: MppEvmReader,
   query: EvmQuery<unknown>,
-): Promise<{ facts: Facts<bigint, EvmMark> & { seen: readonly SeenEvm[] } } | { unreadable: UnreadableReason }> {
+): Promise<{ facts: Facts<bigint, EvmMark, EvmCursor> & { seen: readonly SeenEvm[] } } | { unreadable: UnreadableReason }> {
   if (!isObject(ref)) return { unreadable: "unparseable" };
   const fault = readerFault(ref, reader);
   if (fault !== undefined) return { unreadable: fault };
@@ -309,44 +313,30 @@ async function chargeFacts<R extends ChargeRefBase>(
   const valueMark: EvmMark = lapsedFinal || !lapsed ? "finalized" : past(heads.safe.timestamp) ? "safe" : "latest";
   const value = { consumed: atFinal, lapsed, mark: valueMark, head: { consumed: atLatest } };
 
-  // The search, from the position an earlier answer returned, else just after the position the caller gives.
-  const start = query.search ?? (query.after !== undefined ? query.after + 1n : 0n);
-  const s = await search(reader, spec.filters(ref), start, heads.latest.number);
-  if ("unreadable" in s) return s;
-
-  // Every transaction the search met, and the one the reference names, classified from what landed.
   const { byTx, byRef } = othersOf(query);
   const name = (h: Hex): Hex => (byTx.get(lower(h)) as Hex | undefined) ?? h;
-  const hashes = new Map<string, Hex>();
-  if (ref.transaction !== undefined) hashes.set(lower(ref.transaction), ref.transaction);
-  // The lowest block the search met each transaction in.
-  const metAt = new Map<string, bigint>();
-  for (const e of s.entries) {
-    const key = lower(e.transactionHash);
-    if (!hashes.has(key)) hashes.set(key, e.transactionHash);
-    const met = metAt.get(key);
-    if (met === undefined || e.blockNumber < met) metAt.set(key, e.blockNumber);
-  }
-  // The lowest block of a transaction the search met whose receipt the endpoint did not show.
-  let unread: bigint | undefined;
   const seen: SeenEvm[] = [];
   const undecoded: { transaction: Hex; at: bigint }[] = [];
-  // One transaction read and classified; below the position given (`below`), only the acts that consumed the value are
-  // kept, and an item the read cannot decode there is no item of the search.
-  const read = async (key: string, hash: Hex, below = false): Promise<{ unreadable: UnreadableReason } | undefined> => {
+  // A call the endpoint failed, a rate limit among them, is `failed` by its reason; an answer out of its form is
+  // `unparseable`.
+  const failure = (why: UnreadableReason): { failed: UnreadableReason } | { unreadable: UnreadableReason } =>
+    why === "unparseable" ? { unreadable: why } : { failed: why };
+  // One transaction read and classified: `missing` where the endpoint holds no receipt for it, and `failed` where it
+  // failed a call the read made of it, its receipt, its body or a call its classification makes. Below the position
+  // given (`below`), only the acts that consumed the value are kept, and an item the read cannot decode there is no item
+  // of the search.
+  const read = async (
+    key: string,
+    hash: Hex,
+    below = false,
+  ): Promise<{ missing: true } | { failed: UnreadableReason } | { unreadable: UnreadableReason } | undefined> => {
     let receipt: EvmReceipt | null;
     try {
       receipt = await reader.receipt(hash);
     } catch (e) {
-      return { unreadable: whyRejected(e) };
+      return failure(whyRejected(e));
     }
-    const met = below ? undefined : metAt.get(key);
-    if (receipt === null) {
-      // A transaction the search met whose receipt the endpoint does not hold, as where the logs and the receipt are
-      // answered by backends at different heads: it is unread, and so is the search.
-      if (met !== undefined && (unread === undefined || met < unread)) unread = met;
-      return undefined;
-    }
+    if (receipt === null) return { missing: true };
     if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return { unreadable: "unparseable" };
     let body: EvmTransaction | null | { unreadable: UnreadableReason } | undefined;
     const view: TxView = {
@@ -364,7 +354,7 @@ async function chargeFacts<R extends ChargeRefBase>(
       },
     };
     const c = await spec.classify(ref, view, reader);
-    if ("unreadable" in c) return c;
+    if ("unreadable" in c) return failure(c.unreadable);
     if ("undecodable" in c) {
       if (!below) undecoded.push({ transaction: name(hash), at: receipt.blockNumber });
       return undefined;
@@ -382,9 +372,54 @@ async function chargeFacts<R extends ChargeRefBase>(
     }
     return undefined;
   };
+
+  // The transaction the reference names, read before the search: it is no item of the search, so a failure to read it
+  // is `unreadable` by its reason and discards no page.
+  const named = ref.transaction === undefined ? undefined : lower(ref.transaction);
+  let namedMissing = false;
+  if (ref.transaction !== undefined) {
+    const r = await read(named!, ref.transaction);
+    if (r !== undefined && "missing" in r) namedMissing = true;
+    else if (r !== undefined) return { unreadable: "failed" in r ? r.failed : r.unreadable };
+  }
+
+  // The search, from the position an earlier answer returned, else just after the position the caller gives.
+  const start = query.search?.block ?? (query.after !== undefined ? query.after + 1n : 0n);
+  const s = await search(reader, spec.filters(ref), start, heads.latest.number);
+  if ("unreadable" in s) return s;
+
+  // Every transaction the search met, but the one the reference names, read already, and the one the position given
+  // carries, which a page of an earlier call met and the range this call resumes from no longer lists. A read whose
+  // search is never whole carries none, since nothing it answers but `before-position` rests on the search.
+  const carries = spec.notForH === undefined;
+  const hashes = new Map<string, Hex>();
+  // The lowest block the search met each transaction in.
+  const metAt = new Map<string, bigint>();
+  for (const e of s.entries) {
+    const key = lower(e.transactionHash);
+    if (key !== named && !hashes.has(key)) hashes.set(key, e.transactionHash);
+    const met = metAt.get(key);
+    if (met === undefined || e.blockNumber < met) metAt.set(key, e.blockNumber);
+  }
+  const carried = carries ? query.search?.found : undefined;
+  if (carried !== undefined && lower(carried) !== named && !hashes.has(lower(carried))) hashes.set(lower(carried), carried);
+  // The lowest block of a transaction the search met that the read could not read; and whether the carried one is unread.
+  let unread: bigint | undefined;
+  let carriedUnread = false;
+  // A transaction the search met whose receipt the endpoint does not hold, as where the logs and the receipt are answered
+  // by backends at different heads, or of which it failed a call after the pages that met it were read, as a rate limit
+  // fails a call: it is unread, and so is the search. The pages read stand. A carried one so unread stays carried.
+  const hold = (key: string): void => {
+    const met = metAt.get(key);
+    if (met === undefined) carriedUnread = true;
+    else if (unread === undefined || met < unread) unread = met;
+  };
+  if (namedMissing && named !== undefined && metAt.has(named)) hold(named);
   for (const [key, hash] of hashes) {
     const r = await read(key, hash);
-    if (r !== undefined) return r;
+    if (r === undefined) continue;
+    if ("unreadable" in r) return r;
+    hold(key);
   }
   // Below the position given: where the value reads consumed and no act read took it, the value read at that position
   // shows whether it was consumed at or before it; where it was, the first block at which it reads consumed holds the
@@ -397,28 +432,36 @@ async function chargeFacts<R extends ChargeRefBase>(
       if ("unreadable" in found) return found;
       for (const e of found.entries) {
         const key = lower(e.transactionHash);
-        if (hashes.has(key)) continue;
+        if (key === named || hashes.has(key)) continue;
         hashes.set(key, e.transactionHash);
         const r = await read(key, e.transactionHash, true);
-        if (r !== undefined) return r;
+        if (r !== undefined && !("missing" in r)) return { unreadable: "failed" in r ? r.failed : r.unreadable };
       }
     }
   }
   // The act at the lowest position first, so that `decide` settles on the first that landed.
   seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
   undecoded.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
-  // The position the search answers is never past a transaction it met and could not read: the next call, resuming
-  // from the position, meets it again. (One it read and named, above the final mark, does not hold the position: the
-  // answer names it, and the caller gives it back.)
-  const at = s.at !== undefined && unread !== undefined && unread < s.at ? unread : s.at;
+  // The position the search answers is never past a transaction it met and could not read, and is that transaction's
+  // block where the search read its range to the end: the next call, resuming from the position, meets it again. (One
+  // it read and named, above the final mark, does not hold the position: the answer names it, and the caller gives it
+  // back.) A search read to its end with the carried transaction unread resumes after the block it read to.
+  let at = unread !== undefined && (s.at === undefined || unread < s.at) ? unread : s.at;
+  if (carriedUnread && at === undefined) {
+    const next = heads.latest.number + 1n;
+    at = next > start ? next : start;
+  }
   // Nor is the position an item it could not decode holds the search at.
   if (unread !== undefined) for (const u of undecoded) if (u.at > unread) u.at = unread;
+  // Each position the read answers carries the transaction that consumed the value, met by this call or an earlier one.
+  const found = !carries ? undefined : carriedUnread ? carried : (seen.find((a) => a.consumed)?.transaction as Hex | undefined);
+  const cursor = (block: bigint): EvmCursor => (found === undefined ? { block } : { block, found });
   return {
     facts: {
       seen,
       value,
-      search: { whole: s.whole && unread === undefined && spec.notForH === undefined, ...(at === undefined ? {} : { at }) },
-      ...(undecoded.length === 0 ? {} : { undecoded }),
+      search: { whole: s.whole && unread === undefined && !carriedUnread && carries, ...(at === undefined ? {} : { at: cursor(at) }) },
+      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction, at: cursor(u.at) })) }),
       history: true,
     },
   };
@@ -1122,7 +1165,7 @@ async function namedFacts(
   ref: MppNamedRef,
   reader: MppEvmReader,
   query: EvmQuery<unknown>,
-): Promise<Facts<bigint, EvmMark> | { unreadable: UnreadableReason }> {
+): Promise<Facts<bigint, EvmMark, EvmCursor> | { unreadable: UnreadableReason }> {
   if (!isObject(ref)) return { unreadable: "unparseable" };
   const fault = readerFault(ref, reader);
   if (fault !== undefined) return { unreadable: fault };

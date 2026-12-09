@@ -3,7 +3,7 @@
 // read is not searched: the position answered is not past it, so the call that resumes from the position meets it again.
 import { describe, expect, it } from "vitest";
 import { addressWord, hexOf, keccakHex, uintWord, type Hex } from "../src/evm-abi.js";
-import { AUTHORIZATION_USED_TOPIC, TRANSFER_TOPIC } from "../src/evm.js";
+import { AUTHORIZATION_USED_TOPIC, TRANSFER_TOPIC, type EvmCursor } from "../src/evm.js";
 import { evmAuthorization } from "../src/mpp.js";
 import { ledgerReader, type LedgerSpec } from "./eip155-tempo-mpp-ledger.js";
 
@@ -47,9 +47,9 @@ describe("the search position of an EVM read behind backends at different heads"
     const first = await evmAuthorization.status(ref, behind, query);
     expect(receipts).toEqual([tx]);
     expect(first).toMatchObject({ state: "pending" });
-    const position = (first as { search?: bigint }).search;
+    const position = (first as { search?: EvmCursor }).search;
     expect(position, JSON.stringify(first, (_k, v) => (typeof v === "bigint" ? v.toString() : v))).toBeDefined();
-    expect(position! <= 5n, `the position answered is ${position}, the transaction met and not read is in block 5`).toBe(true);
+    expect(position!.block <= 5n, `the position answered is ${position?.block}, the transaction met and not read is in block 5`).toBe(true);
     // The next call, from that position, on backends that hold the block and the state: it meets the transaction
     // again, and the payment is settled by it.
     const caughtUp = ledgerReader({ ...spec, call: () => word(1n) });
@@ -60,10 +60,10 @@ describe("the search position of an EVM read behind backends at different heads"
     // Block 5 is above the finalized block, 3: the act is named, and is not yet the answer.
     const above: LedgerSpec = { ...spec, heads: { latest: 20n, safe: 3n, finalized: 3n }, call: (_to, _data, block) => word(block >= 5n ? 1n : 0n) };
     const first = await evmAuthorization.status(ref, ledgerReader(above), query);
-    expect(first).toMatchObject({ state: "pending", reason: "below-mark", transaction: tx, search: 8n });
+    expect(first).toMatchObject({ state: "pending", reason: "below-mark", transaction: tx, search: { block: 8n, found: tx } });
     // The caller keeps the name with the position: the next call reads the transaction named beside the search.
     const final = ledgerReader({ ...spec, call: () => word(1n) });
-    expect(await evmAuthorization.status({ ...ref, transaction: tx }, final, { ...query, search: 8n })).toMatchObject({ state: "settled", transaction: tx });
+    expect(await evmAuthorization.status({ ...ref, transaction: tx }, final, { ...query, search: { block: 8n } })).toMatchObject({ state: "settled", transaction: tx });
   });
 
   it("is not past the transaction it could not read where it also met one it could not decode above it", async () => {
@@ -77,14 +77,14 @@ describe("the search position of an EVM read behind backends at different heads"
     const base = ledgerReader(both);
     const behind = { ...base, receipt: async (h: Hex) => (h === tx ? null : base.receipt(h)) };
     const first = await evmAuthorization.status(ref, behind, query);
-    const position = (first as { search?: bigint }).search;
+    const position = (first as { search?: EvmCursor }).search;
     expect(first).toMatchObject({ state: "pending" });
-    expect(position !== undefined && position <= 5n, `the position answered is ${position}, the transaction met and not read is in block 5`).toBe(true);
+    expect(position !== undefined && position.block <= 5n, `the position answered is ${position?.block}, the transaction met and not read is in block 5`).toBe(true);
   });
 
   it("control: reads on from where it stopped where every transaction it met was read", async () => {
     const none: LedgerSpec = { ...spec, txs: [] };
-    expect(await evmAuthorization.status(ref, ledgerReader(none), query)).toMatchObject({ state: "pending", search: 8n });
+    expect(await evmAuthorization.status(ref, ledgerReader(none), query)).toMatchObject({ state: "pending", search: { block: 8n } });
   });
 
   it("control: counts no page the endpoint refused as searched, and keeps the pages it read", async () => {
@@ -103,6 +103,6 @@ describe("the search position of an EVM read behind backends at different heads"
     // The page of block 4 alone is refused: nothing past block 3 was searched, so the search is held at block 4, where
     // the next call resumes, and the pages through block 3 stand.
     expect(asked.at(-1)).toEqual([4n, 4n]);
-    expect(answer).toMatchObject({ state: "pending", search: 4n });
+    expect(answer).toMatchObject({ state: "pending", search: { block: 4n } });
   });
 });

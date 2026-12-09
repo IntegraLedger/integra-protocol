@@ -100,7 +100,7 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     // the value read unconsumed at both heads (instrument-live, answered before search-incomplete).
     // Each page reads currency's TransferWithMemo by payer and H, and the guard's TransferBlocked by currency as the held
     // transfer's token: every filter names its contract, as an endpoint that refuses a filter naming none requires.
-    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "instrument-live", search: 40_000n, foreign: [] });
+    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "instrument-live", search: { block: 40_000n }, foreign: [] });
     expect([filters[0]!.fromBlock, filters[0]!.toBlock, filters[1]!.fromBlock, filters[1]!.toBlock]).toEqual([0n, 9_999n, 0n, 4_999n]);
     expect(new Set(filters.map((f) => JSON.stringify([f.address, f.topics])))).toEqual(
       new Set([
@@ -108,11 +108,11 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
         JSON.stringify([RECEIVE_POLICY_GUARD, [TRANSFER_BLOCKED_TOPIC, word(CURRENCY)]]),
       ]),
     );
-    expect(await tempoSplitMemo.status(ref, reader, query({ search: 40_000n }))).toEqual({ state: "pending", reason: "instrument-live", search: 80_000n, foreign: [] });
+    expect(await tempoSplitMemo.status(ref, reader, query({ search: { block: 40_000n } }))).toEqual({ state: "pending", reason: "instrument-live", search: { block: 80_000n }, foreign: [] });
 
     // The search finds the payment from the position given.
     const spec = ledger([tx("pay", 170_000n, pay.raw, paidLogs(pay.raw))], heads, 6_000n);
-    const settled = await tempoSplitMemo.status(ref, ledgerReader(spec), query({ search: 160_000n }));
+    const settled = await tempoSplitMemo.status(ref, ledgerReader(spec), query({ search: { block: 160_000n } }));
     expect(settled).toMatchObject({ state: "settled", transaction: txHashOf("pay"), position: 170_000n, finality: "finalized", presented: "yes", foreign: [] });
 
     // A range the endpoint refuses at one block is unreadable, transport; with nothing landed, the search read whole is
@@ -323,7 +323,7 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     expect(await tempoSplitMemo.status(ref, ledgerReader(undecodable), query())).toEqual({
       state: "pending",
       reason: "instrument-live",
-      search: 12n,
+      search: { block: 12n },
       foreign: [],
     });
   });

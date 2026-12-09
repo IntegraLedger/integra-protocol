@@ -36,7 +36,7 @@ import { readReceiptAtMark } from "./receipt.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import { decodeTempoTx, expiringNonceHash, RECEIVE_POLICY_GUARD, TRANSFER_WITH_MEMO_SELECTOR, TRANSFER_WITH_MEMO_TOPIC } from "./tempo.js";
 import { EIP155_TEMPO_MPP } from "./internal/data/eip155-tempo-mpp.js";
-import { ReaderError, rejected, TRANSFER_TOPIC, type EvmMark, type EvmQuery } from "./internal/evm.js";
+import { isEvmCursor, ReaderError, rejected, TRANSFER_TOPIC, type EvmCursor, type EvmMark, type EvmQuery } from "./internal/evm.js";
 import { decide, type Act, type Facts, type Moved, type Seen, type StatusAnswer, type Undecoded, type UnreadableReason } from "./internal/read.js";
 import type { Entry } from "./internal/registry.js";
 import { deepFreeze } from "./mpp-challenge.js";
@@ -90,11 +90,11 @@ export interface TempoSplitLanded {
   transaction?: Hex;
 }
 
-/** What `status` takes beside the reference and the reader: its search position is a block number. */
+/** What `status` takes beside the reference and the reader: its search position is an `EvmCursor`, of which it reads the block. */
 export type TempoSplitQuery = EvmQuery<TempoSplitRef>;
 
-/** What `status` answers: block numbers, EVM marks, the search position a block number. */
-export type TempoSplitStatus = StatusAnswer<bigint, EvmMark>;
+/** What `status` answers: block numbers, EVM marks, the search position an `EvmCursor`. */
+export type TempoSplitStatus = StatusAnswer<bigint, EvmMark, EvmCursor>;
 
 /** A push credential with the named transaction's receipt and signed bytes under `FETCHED`. */
 export interface TempoLandedCredential extends MppCredential {
@@ -419,15 +419,15 @@ async function splitFacts(
   ref: TempoSplitRef & TempoSplitLanded,
   reader: TempoSearchReader,
   query: TempoSplitQuery,
-): Promise<Facts<bigint, EvmMark>> {
-  const nothing = (unreadable: UnreadableReason): Facts<bigint, EvmMark> => ({
+): Promise<Facts<bigint, EvmMark, EvmCursor>> {
+  const nothing = (unreadable: UnreadableReason): Facts<bigint, EvmMark, EvmCursor> => ({
     unreadable,
     seen: [],
     search: { whole: false },
     history: false,
   });
   if (!isRef(ref) || !isObject(query) || (query.after !== undefined && !isBlock(query.after))) return nothing("unparseable");
-  if (query.search !== undefined && !isBlock(query.search)) return nothing("unparseable");
+  if (query.search !== undefined && !isEvmCursor(query.search)) return nothing("unparseable");
   if (query.finality !== "finalized") return nothing("unparseable");
   if (!isObject(reader)) return nothing("transport");
   if (reader.network !== ref.network) return nothing("chain-mismatch");
@@ -436,7 +436,7 @@ async function splitFacts(
     const latest = await reader.block("latest");
     if (!isHead(final) || !isHead(latest)) return nothing("unparseable");
     const lo = query.after ?? 0n;
-    const start = query.search ?? lo;
+    const start = query.search?.block ?? lo;
     let history = true;
     try {
       await reader.block(start < latest.number ? start : latest.number);
@@ -532,8 +532,10 @@ async function splitFacts(
     return {
       seen: seen.filter((s) => !otherAct(s, own, query)),
       ...(read === undefined ? {} : { value: read.value }),
-      search: whole || from === undefined ? { whole } : { whole: false, at: from },
-      ...(undecoded.length === 0 ? {} : { undecoded }),
+      search: whole || from === undefined ? { whole } : { whole: false, at: { block: from } },
+      ...(undecoded.length === 0
+        ? {}
+        : { undecoded: undecoded.map((u) => (u.at === undefined ? { transaction: u.transaction } : { transaction: u.transaction, at: { block: u.at } })) }),
       history,
     };
   } catch (e) {

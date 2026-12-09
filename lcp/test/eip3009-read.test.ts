@@ -178,7 +178,7 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     expect(await r.status(r.ref(PAYER), chainWith([tx(vrsCall(inAsset))], named("USDC", "2")), query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: BASE + 10n,
+      search: { block: BASE + 10n },
       undecoded: [T1],
       foreign: [],
     });

@@ -1162,7 +1162,9 @@
      "expect": {
       "state": "pending",
       "reason": "search-incomplete",
-      "search": "100",
+      "search": {
+       "block": "100"
+      },
       "undecoded": [
        "0x1111111111111111111111111111111111111111111111111111111111111111"
       ],
@@ -1492,7 +1494,9 @@
   "expect": {
    "state": "pending",
    "reason": "search-incomplete",
-   "search": "100",
+   "search": {
+    "block": "100"
+   },
    "undecoded": [
     "0x1111111111111111111111111111111111111111111111111111111111111111"
    ],

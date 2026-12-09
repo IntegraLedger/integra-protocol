@@ -179,7 +179,7 @@ describe("the activation read by the key slot", () => {
     expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: query.after,
+      search: { block: query.after },
       undecoded: [TX.toLowerCase()],
       foreign: [],
     });
@@ -312,7 +312,7 @@ describe("the recorded reverted activation (test/fixtures/tempo-access-key.json,
     expect(await subscriptionTempo.status(recorded as never, reader as never, q)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: q.after,
+      search: { block: q.after },
       undecoded: [r.transactionHash.toLowerCase()],
       foreign: [],
     });

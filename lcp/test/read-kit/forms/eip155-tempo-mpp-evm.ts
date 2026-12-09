@@ -27,7 +27,7 @@ import {
   uintWord,
   type Hex,
 } from "../../../src/evm-abi.js";
-import { AUTHORIZATION_USED_TOPIC, ReaderError, TRANSFER_TOPIC, TRANSFER_WITH_AUTHORIZATION_TYPEHASH, type EvmLog } from "../../../src/evm.js";
+import { AUTHORIZATION_USED_TOPIC, ReaderError, TRANSFER_TOPIC, TRANSFER_WITH_AUTHORIZATION_TYPEHASH, type EvmCursor, type EvmLog } from "../../../src/evm.js";
 import { evmAuthorization, evmHash, evmPermit2, evmTransaction, chargeUsdcEvm, sessionEvm } from "../../../src/mpp.js";
 import {
   AUTHORIZATION_CANCELED_TOPIC,
@@ -189,7 +189,7 @@ function faultOf(c: ReadCase): LedgerSpec["fault"] {
 }
 
 /** A case's answer, put back in its terms. */
-function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized">, plan: Plan, c: ReadCase): CaseAnswer {
+function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", EvmCursor>, plan: Plan, c: ReadCase): CaseAnswer {
   const moved = (m: readonly { asset: string; amount: string; to: string; transaction?: string; place?: number | string }[]) =>
     m.map((x) => ({
       ...x,
@@ -203,7 +203,7 @@ function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized">, pl
   if ("finality" in a && a.finality !== undefined) out["finality"] = CASE_MARK_OF[a.finality];
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
   if ("search" in a && a.search !== undefined) {
-    out["search"] = a.search === plan.start + PAGE_END ? c.facts.search.at : Number(a.search);
+    out["search"] = a.search.block === plan.start + PAGE_END ? c.facts.search.at : Number(a.search.block);
   }
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(txNameOf);
   out["foreign"] = a.foreign.map((f) => ({
@@ -221,7 +221,7 @@ function queryOf(c: ReadCase, act: Act) {
     act,
     finality: ({ included: "latest", safe: "safe", final: "finalized" } as const)[c.query.finality],
     ...(c.query.after === undefined ? {} : { after: BigInt(c.query.after) }),
-    ...(c.query.search === undefined ? {} : { search: BigInt(c.query.search) }),
+    ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
     ...(c.query.others === undefined
       ? {}
       : { others: c.query.others.map((o) => ("transaction" in o ? { transaction: txHashOf(o.transaction) } : o)) }),

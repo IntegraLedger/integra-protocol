@@ -44,6 +44,7 @@ import {
   receiveTypedData,
   unreadable,
   withPayee,
+  type EvmCursor,
   type EvmMark,
   type EvmQuery,
   type ReceiveTypedData,
@@ -1303,7 +1304,7 @@ export const batchEvm = Object.freeze({
     landed: { transaction: Hex };
     network: Eip155;
     query: EvmQuery<BatchEvmRef>;
-    answer: StatusAnswer<bigint, EvmMark>;
+    answer: StatusAnswer<bigint, EvmMark, EvmCursor>;
   }
 >;
 

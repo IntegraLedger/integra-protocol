@@ -10,7 +10,7 @@ import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, parseAbi } 
 import { describe, expect, it } from "vitest";
 import { ReaderError, type Hex } from "../src/evm.js";
 import { mppPermit2Status, mppSessionOpeningStatus, type MppEvmStatus } from "../src/internal/mpp-evm-read.js";
-import type { EvmQuery } from "../src/internal/evm.js";
+import type { EvmCursor, EvmQuery } from "../src/internal/evm.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 
 const EIP3009_ABI = parseAbi([
@@ -142,5 +142,99 @@ describe("mpp/charge/evm/permit2: the look-back below the position", () => {
       moved: [],
       foreign: [],
     });
+  });
+});
+
+describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt the endpoint fails", () => {
+  // The payer's invalidation of the nonce's bit, which took the value, at block `at`.
+  const invalidationAt = (at: bigint): LedgerTx => ({
+    hash: `0x${"a1".repeat(32)}`,
+    block: at,
+    status: 1,
+    from: PAYER,
+    to: PERMIT2,
+    input: "0x",
+    logs: [
+      {
+        address: PERMIT2,
+        topics: encodeEventTopics({ abi: PERMIT2_ABI, eventName: "UnorderedNonceInvalidation", args: { owner: PAYER } }) as Hex[],
+        data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [BigInt(NONCE) >> 8n, 1n << (BigInt(NONCE) & 0xffn)]) as Hex,
+      },
+    ],
+  });
+
+  it("carries the transaction a kept page met that took the bit and reads it again by its hash: instrument-consumed", async () => {
+    // The heads at 25,000, so the search from block 11 reads three pages; the invalidation at block 5,000 is on the
+    // first. The endpoint keeps recent state only: a call at a block below 24,000 is refused as history. A rate-limited
+    // endpoint serves each call the search's first page alone; the control serves every page. The search answered a bare
+    // block past the invalidation; the call that read the rest whole found the bit set and nothing that set it, and
+    // either answered no position, the next call beginning again, or looked below the position by reading the bit at old
+    // blocks, which this endpoint refuses: `unreadable`, though a page had met the invalidation.
+    const held = bitmap(5_000n);
+    const call: LedgerSpec["call"] = (to, data, block) => {
+      if (block < 24_000n) throw new ReaderError("history", "state pruned");
+      return held(to, data, block);
+    };
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n }, txs: [invalidationAt(5_000n)], call };
+    const rated = () => {
+      const r = ledgerReader(spec);
+      let first: bigint | undefined;
+      return {
+        ...r,
+        logs: async (f: Parameters<typeof r.logs>[0]) => {
+          first ??= f.fromBlock;
+          if (f.fromBlock > first) throw new ReaderError("transport", "rate limited");
+          return r.logs(f);
+        },
+      };
+    };
+    const control = await mppPermit2Status(permit2Ref as never, ledgerReader(spec), query);
+    const hash = invalidationAt(5_000n).hash;
+    expect(control).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: hash });
+    const answers: MppEvmStatus[] = [];
+    let search: EvmCursor | undefined;
+    do {
+      const a = await mppPermit2Status(permit2Ref as never, rated(), search === undefined ? query : { ...query, search });
+      answers.push(a);
+      search = a.state === "pending" ? a.search : undefined;
+    } while (search !== undefined && answers.length < 8);
+    expect(answers.map((a) => `${a.state} ${"reason" in a ? a.reason : ""}`)).toEqual([
+      "pending search-incomplete",
+      "pending search-incomplete",
+      "failed instrument-consumed",
+    ]);
+    expect(answers.slice(0, -1).map((a) => (a as { search?: EvmCursor }).search)).toEqual([
+      { block: 10_011n, found: hash },
+      { block: 20_011n, found: hash },
+    ]);
+    expect(answers.at(-1)).toStrictEqual(control);
+  });
+
+  it("keeps the pages read where the endpoint fails a receipt the search met: the search is held at its block", async () => {
+    // The read answered `unreadable` where that receipt failed, as a rate limit fails a call, discarding the pages read.
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [invalidationAt(20n)], call: bitmap(20n) };
+    const failing = { ...ledgerReader(spec), receipt: async () => Promise.reject(new ReaderError("transport", "rate limited")) };
+    expect(await mppPermit2Status(permit2Ref as never, failing, query)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: 20n },
+      foreign: [],
+    });
+    expect(await mppPermit2Status(permit2Ref as never, ledgerReader(spec), { ...query, search: { block: 20n } })).toMatchObject({
+      state: "failed",
+      reason: "instrument-consumed",
+      transaction: invalidationAt(20n).hash,
+    });
+  });
+
+  it("reads the transaction the reference names before the search, so a failure to read it discards no page", async () => {
+    // The read made the search first and the named transaction's lookup after it, so the lookup's failure discarded the
+    // pages read. The transaction named is one the search does not meet.
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: bitmap(undefined) };
+    const r = ledgerReader(spec);
+    const failing = { ...r, receipt: async () => Promise.reject(new ReaderError("transport", "rate limited")) };
+    const named = { ...permit2Ref, transaction: `0x${"b2".repeat(32)}` };
+    expect(await mppPermit2Status(named as never, failing, query)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(r.calls.filter((c) => c === "logs")).toEqual([]);
   });
 });

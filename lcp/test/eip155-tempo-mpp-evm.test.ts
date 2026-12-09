@@ -87,7 +87,7 @@ describe("mpp/charge/evm/authorization's status, a use on another contract", () 
   });
 
   it("holds the search at it where the transaction carries no call the read can decode", async () => {
-    expect(await read("0x")).toMatchObject({ state: "pending", reason: "instrument-live", search: 10n });
+    expect(await read("0x")).toMatchObject({ state: "pending", reason: "instrument-live", search: { block: 10n } });
     const answer = await evmAuthorization.status(
       { ...ref, authorization: { ...ref.authorization, deadline: "0" } },
       ledgerReader({
@@ -98,7 +98,7 @@ describe("mpp/charge/evm/authorization's status, a use on another contract", () 
       }),
       { act: "payment", finality: "finalized" },
     );
-    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", search: 10n, undecoded: [tx], foreign: [] });
+    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 10n }, undecoded: [tx], foreign: [] });
   });
 });
 

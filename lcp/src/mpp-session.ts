@@ -84,6 +84,7 @@ import {
   transferParts,
   unreadable,
   withPayee,
+  type EvmCursor,
   type EvmMark,
   type EvmQuery,
   type EvmRead,
@@ -889,7 +890,7 @@ async function tempoOpeningFacts(
   ref: SessionRef,
   reader: EvmSearchReader,
   query: EvmQuery<unknown>,
-): Promise<{ facts: Facts<bigint, EvmMark> } | { unreadable: UnreadableReason }> {
+): Promise<{ facts: Facts<bigint, EvmMark, EvmCursor> } | { unreadable: UnreadableReason }> {
   if (!isObject(ref)) return { unreadable: "unparseable" };
   const fault = readerFault(ref, reader);
   if (fault !== undefined) return { unreadable: fault };
@@ -914,7 +915,7 @@ async function tempoOpeningFacts(
   // Tempo's one mark: a block above `finalized` is read at the latest head.
   const markOf = (b: bigint): EvmMark => (b <= heads.final ? "finalized" : "latest");
   const lo = query.after ?? 0n;
-  const start = query.search ?? (query.after !== undefined ? query.after + 1n : 0n);
+  const start = query.search?.block ?? (query.after !== undefined ? query.after + 1n : 0n);
   const s = await search(reader, [{ address: o.address, topics: [topic0, o.channel] }], start, heads.latest);
   if ("unreadable" in s) return s;
   let history = true;
@@ -1049,8 +1050,8 @@ async function tempoOpeningFacts(
       seen,
       ...(read === undefined ? {} : { value: read.value }),
       // No search for H: the opening's search is never read whole; its position is returned where it has range left.
-      search: { whole: false, ...(s.at === undefined ? {} : { at: s.at }) },
-      ...(undecoded.length === 0 ? {} : { undecoded }),
+      search: { whole: false, ...(s.at === undefined ? {} : { at: { block: s.at } }) },
+      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction, at: { block: u.at } })) }),
       history,
     },
   };
@@ -1123,7 +1124,7 @@ async function activationFacts(
   ref: SessionRef,
   reader: EvmSearchReader,
   query: EvmQuery<unknown>,
-): Promise<{ facts: Facts<bigint, EvmMark> } | { unreadable: UnreadableReason }> {
+): Promise<{ facts: Facts<bigint, EvmMark, EvmCursor> } | { unreadable: UnreadableReason }> {
   if (!isObject(ref)) return { unreadable: "unparseable" };
   const fault = readerFault(ref, reader);
   if (fault !== undefined) return { unreadable: fault };
@@ -1146,7 +1147,7 @@ async function activationFacts(
   if ("unreadable" in heads) return heads;
   const markOf = (b: bigint): EvmMark => (b <= heads.final ? "finalized" : "latest");
   const lo = query.after ?? 0n;
-  const start = query.search ?? query.after ?? 0n;
+  const start = query.search?.block ?? query.after ?? 0n;
   const s = await search(reader, [{ address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_TOPIC, null, h] }], start, heads.latest);
   if ("unreadable" in s) return s;
   let history = true;
@@ -1299,8 +1300,8 @@ async function activationFacts(
     facts: {
       seen,
       value: read.value,
-      search: { whole: s.whole, ...(s.at === undefined ? {} : { at: s.at }) },
-      ...(undecoded.length === 0 ? {} : { undecoded }),
+      search: { whole: s.whole, ...(s.at === undefined ? {} : { at: { block: s.at } }) },
+      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction, at: { block: u.at } })) }),
       history,
     },
   };

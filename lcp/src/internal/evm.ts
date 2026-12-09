@@ -256,12 +256,33 @@ export interface EvmTxRef {
 export type EvmMark = "latest" | "safe" | "finalized";
 const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
 
-/** What an EVM `status` answers: its positions are block numbers, its marks `EvmMark`. */
-export type EvmStatus = StatusAnswer<bigint, EvmMark>;
+/**
+ * The search's position, which a `pending` answer returns and the next call takes: `block`, the block the search
+ * resumes from; and `found`, the hash of the transaction an earlier call met that consumed the single-use value, which
+ * the next call reads again by its hash, since the range it resumes from no longer lists it, so that a search resumed
+ * across calls answers as one read whole in one call. `found` is absent where no call met such a transaction, and on
+ * a read that carries none.
+ */
+export interface EvmCursor {
+  readonly block: bigint;
+  readonly found?: Hex;
+}
+
+/**
+ * What an EVM `status` answers: its positions are block numbers, its search position an `EvmCursor`, its marks
+ * `EvmMark`.
+ */
+export type EvmStatus = StatusAnswer<bigint, EvmMark, EvmCursor>;
 /** What the EVM breadth pairings' `status` answers, in the same terms as `EvmStatus`. */
-export type EvmBreadthStatus = StatusAnswer<bigint, EvmMark>;
+export type EvmBreadthStatus = StatusAnswer<bigint, EvmMark, EvmCursor>;
 /** What an EVM `status` takes beside the reference and the reader. */
-export type EvmQuery<Ref> = StatusQuery<Ref, bigint, EvmMark>;
+export type EvmQuery<Ref> = StatusQuery<Ref, bigint, EvmMark, EvmCursor>;
+
+/** A search position of the form `EvmCursor` states: a block, and, where it names one, a transaction's hash. */
+export function isEvmCursor(c: unknown): c is EvmCursor {
+  if (!isObject(c) || typeof c["block"] !== "bigint" || c["block"] < 0n) return false;
+  return c["found"] === undefined || (typeof c["found"] === "string" && /^0x[0-9a-fA-F]{64}$/.test(c["found"]));
+}
 
 /** The reasons an EVM read gives for a transaction it did not read as the act. */
 export type EvmWhy =
@@ -316,7 +337,10 @@ export function readerFault(ref: { network?: unknown }, reader: unknown): Unread
   return reader["network"] !== ref.network ? "chain-mismatch" : undefined;
 }
 
-/** True for a query an EVM `status` takes: an act, a mark, and, where given, a block number, a cursor and other acts. */
+/**
+ * True for a query an EVM `status` takes: an act, a mark, and, where given, a block number, a search position of the
+ * form `EvmCursor` and other acts.
+ */
 export function isEvmQuery(q: unknown): q is EvmQuery<unknown> {
   if (!isObject(q)) return false;
   const { act, finality, after, search, others } = q;
@@ -324,7 +348,7 @@ export function isEvmQuery(q: unknown): q is EvmQuery<unknown> {
     (act === "payment" || act === "agreement") &&
     EVM_MARKS.includes(finality as EvmMark) &&
     (after === undefined || (typeof after === "bigint" && after >= 0n)) &&
-    (search === undefined || (typeof search === "bigint" && search >= 0n)) &&
+    (search === undefined || isEvmCursor(search)) &&
     (others === undefined || (Array.isArray(others) && others.every(isObject)))
   );
 }
@@ -348,7 +372,7 @@ export function evmLedger(coverage: Coverage): Ledger<bigint, EvmMark> {
  * reads the single-use value or a search, and none shows the history. The read reads the logs the reference names and
  * no member of the message the payer signed, so `presented` is `unshown`.
  */
-export function evmFacts(read: EvmRead<string>, ref: { transaction: Hex }, coverage: Coverage): Facts<bigint, EvmMark> {
+export function evmFacts(read: EvmRead<string>, ref: { transaction: Hex }, coverage: Coverage): Facts<bigint, EvmMark, EvmCursor> {
   if (read.state === "unreadable") return { unreadable: read.reason, seen: [], search: { whole: false }, history: false };
   const row = { transaction: ref.transaction, carries: true, party: "payer", kind: "same", account: "payee", presented: "unshown" } as const;
   if (read.state === "settled") {

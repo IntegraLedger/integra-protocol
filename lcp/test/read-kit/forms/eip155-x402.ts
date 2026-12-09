@@ -18,7 +18,7 @@ import { x402ExactPermit2ProxyABI, x402UptoPermit2ProxyABI, eip3009ABI } from "@
 import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, hashStruct, hashTypedData, keccak256, parseAbi, toBytes, zeroAddress, type Hex as ViemHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { agreementValue, type AtrHash } from "../../../src/core.js";
-import { DELEGATION_MANAGER, ESCROW, EXACT_PERMIT2_PROXY, PAYMENT_AUTHORIZED_TOPIC, PERMIT2, REDEEMED_DELEGATION_TOPIC, ReaderError, UPTO_PERMIT2_PROXY, type Hex } from "../../../src/evm.js";
+import { DELEGATION_MANAGER, ESCROW, EXACT_PERMIT2_PROXY, PAYMENT_AUTHORIZED_TOPIC, PERMIT2, REDEEMED_DELEGATION_TOPIC, ReaderError, UPTO_PERMIT2_PROXY, type EvmCursor, type Hex } from "../../../src/evm.js";
 import type { Act, StatusAnswer } from "../../../src/internal/read.js";
 import { BATCH_SETTLEMENT, CHANNEL_CREATED_TOPIC, DEPOSITED_TOPIC, batchChannelId, batchEvm } from "../../../src/x402-batch-settlement.js";
 import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exactErc7710Salt, exactPermit2, uptoPermit2 } from "../../../src/x402.js";
@@ -117,7 +117,7 @@ function lapseOf(c: ReadCase): CaseMark | "never" {
 }
 
 /** The answer in the case's terms: names for hashes, positions for blocks, the cases' marks, `A`/`B` and account names. */
-function back(a: StatusAnswer<bigint, "latest" | "safe" | "finalized">, l: Layout): CaseAnswer {
+function back(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", EvmCursor>, l: Layout): CaseAnswer {
   const mark = (m: string): CaseMark => (m === "finalized" ? "final" : m === "latest" ? "included" : "safe");
   const name = (h: string): string => NAME_OF[h.toLowerCase()] ?? h;
   const moved = (ms: readonly { asset: string; amount: string; to: string; transaction?: string; place?: number | string }[]) =>
@@ -132,7 +132,9 @@ function back(a: StatusAnswer<bigint, "latest" | "safe" | "finalized">, l: Layou
   if ("position" in a && a.position !== undefined) out["position"] = l.posOf(a.position);
   if ("finality" in a && a.finality !== undefined) out["finality"] = mark(a.finality);
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
-  if ("search" in a && a.search !== undefined) out["search"] = l.posOf(a.search);
+  // The search position is an `EvmCursor`; the case states its block alone, the transaction it carries being the read's
+  // own way back to what an earlier call found.
+  if ("search" in a && a.search !== undefined) out["search"] = l.posOf(a.search.block);
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(name);
   out["foreign"] = a.foreign.map((x) => ({
     ...x,
@@ -327,7 +329,7 @@ function consumedFromOf(c: ReadCase, l: Layout, txs: readonly ChainTx[], consume
 
 /** The read an EIP-3009 ledger's cases run through: a pairing's `status`, and the nonces of the act asked about. */
 interface Eip3009Read {
-  readonly status: (ref: never, reader: never, query: never) => Promise<StatusAnswer<bigint, "latest" | "safe" | "finalized">>;
+  readonly status: (ref: never, reader: never, query: never) => Promise<StatusAnswer<bigint, "latest" | "safe" | "finalized", EvmCursor>>;
   readonly values: (act: Act) => Promise<{ v: Hex; w: Hex }>;
 }
 

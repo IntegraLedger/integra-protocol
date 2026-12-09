@@ -19,7 +19,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
 import { authCaptureEip3009, exactEip3009, exactErc7710, exactPermit2 } from "../src/x402.js";
 import { x402ExactPermit2ProxyABI } from "@x402/evm";
-import { ESCROW, EXACT_PERMIT2_PROXY, PAYMENT_AUTHORIZED_TOPIC, ReaderError, type Hex } from "../src/evm.js";
+import { ESCROW, EXACT_PERMIT2_PROXY, PAYMENT_AUTHORIZED_TOPIC, ReaderError, type EvmStatus, type Hex } from "../src/evm.js";
 import { SYSTEM_TRANSFER_EMITTER } from "../src/internal/evm-x402.js";
 import { abiStringOf, readerOf, wordOf, type Chain, type ChainTx } from "./evm-chain.js";
 
@@ -194,7 +194,7 @@ describe("x402/exact/eip155/eip3009: a use on another contract than the asset", 
     const m = await signedIn(payer, payer.address, { ...otherDomain, salt: SALT });
     const tx: ChainTx = { hash: T1, block: BASE + 10n, status: 1, logs: useLogs(OTHER_TOKEN), to: OTHER_TOKEN, input: vrsCall(m) as Hex };
     const a = await exactEip3009.status(ref as never, readerOf(chainWith([tx], namedOther("Other", "1"), true)), query);
-    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: BASE + 10n, undecoded: [T1], foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { block: BASE + 10n }, undecoded: [T1], foreign: [] });
   });
 
   it("counts where the contract states that domain by EIP-5267's eip712Domain()", async () => {
@@ -218,7 +218,7 @@ describe("x402/exact/eip155/eip3009: a use on another contract than the asset", 
     const m = await signed(payer, ASSET, "USDC", "2");
     const tx: ChainTx = { hash: T1, block: BASE + 10n, status: 1, logs: useLogs(OTHER_TOKEN), to: OTHER_TOKEN, input: vrsCall(m) as Hex };
     const a = await exactEip3009.status(ref as never, readerOf(chainWith([tx], namedOther("USDC", "2"), true)), query);
-    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: BASE + 10n, undecoded: [T1], foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { block: BASE + 10n }, undecoded: [T1], foreign: [] });
   });
 
   it("counts for nothing where the contract publishes its separator, the signature verifies only in the asset's domain, and the payer has no code", async () => {
@@ -254,14 +254,14 @@ describe("x402/exact/eip155/eip3009: a use on another contract than the asset", 
     });
     const tx: ChainTx = { hash: T1, block: BASE + 10n, status: 1, logs: useLogs(OTHER_TOKEN), to: OTHER_TOKEN, input: input as Hex };
     const a = await exactEip3009.status(ref as never, readerOf(chainWith([tx], namedOther("Other", "1"), true)), query);
-    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: BASE + 10n, undecoded: [T1], foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { block: BASE + 10n }, undecoded: [T1], foreign: [] });
   });
 
   it("holds the search where the contract answers no name()", async () => {
     const m = await signed(payer, OTHER_TOKEN, "Other", "1");
     const tx: ChainTx = { hash: T1, block: BASE + 10n, status: 1, logs: useLogs(OTHER_TOKEN), to: OTHER_TOKEN, input: vrsCall(m) as Hex };
     const a = await exactEip3009.status(ref as never, readerOf(chainWith([tx], undefined, true)), query);
-    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: BASE + 10n, undecoded: [T1], foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { block: BASE + 10n }, undecoded: [T1], foreign: [] });
   });
 
   it("holds the search where the transaction's input holds no call that consumed it", async () => {
@@ -424,8 +424,8 @@ describe("x402/exact/eip155/eip3009: the search's pages", () => {
       return r;
     };
     const query = { act: "payment", finality: "finalized", after: 0n } as const;
-    expect(await exactEip3009.status(ref as never, onePage(), query as never)).toMatchObject({ state: "pending", search: 10_001n });
-    expect(await exactEip3009.status(ref as never, onePage(), { ...query, search: 10_001n } as never)).toMatchObject({
+    expect(await exactEip3009.status(ref as never, onePage(), query as never)).toMatchObject({ state: "pending", search: { block: 10_001n } });
+    expect(await exactEip3009.status(ref as never, onePage(), { ...query, search: { block: 10_001n } } as never)).toMatchObject({
       state: "settled",
       transaction: T1,
       position: 20_000n,
@@ -438,6 +438,136 @@ describe("x402/exact/eip155/eip3009: the search's pages", () => {
 
   it("reads a range below the endpoint's lowest block as a history gap", async () => {
     expect((await deep(10_000n, 5_000n)).answer).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  });
+
+  it("keeps the pages read where the endpoint fails a receipt the search met: the search is held at its block", async () => {
+    // The search answered `unreadable` where the receipt of a transaction it met failed, so the pages it had read were
+    // discarded, and an endpoint that fails some calls, as a rate limit does, never let the search move on.
+    const m = await signed(payer, ASSET, "USDC", "2");
+    const tx: ChainTx = { hash: T1, block: 15_000n, status: 1, logs: useLogs(ASSET), to: ASSET, input: vrsCall(m) as Hex };
+    const chain: Chain = {
+      ...chainWith([tx]),
+      heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n },
+      call: async (_to, data, block) => wordOf(data.startsWith("0xe94a0102") && block >= 15_000n ? 1n : 0n),
+    };
+    const failing = readerOf(chain);
+    failing.receipt = async () => {
+      throw new ReaderError("transport", "rate limited");
+    };
+    const query = { act: "payment", finality: "finalized", after: 0n } as const;
+    expect(await exactEip3009.status(ref as never, failing, query as never)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 15_000n }, foreign: [] });
+    expect(await exactEip3009.status(ref as never, readerOf(chain), { ...query, search: { block: 15_000n } } as never)).toMatchObject({
+      state: "settled",
+      transaction: T1,
+      position: 15_000n,
+    });
+  });
+});
+
+describe("x402/exact/eip155/eip3009: a search resumed across calls", () => {
+  // The payer's nonce on the asset taken at block 5,000 by a payment of the payer's to another account; the heads at
+  // 25,000, so the search from block 1 reads three pages. The endpoint keeps recent state only: a call at a block below
+  // 24,000 is refused as history. A rate-limited endpoint serves each call the search's first page alone; the control
+  // serves every page, and the call that resumes must reach the control's answer.
+  const ELSEWHERE = "0x00000000000000000000000000000000000e15e1" as Hex;
+  const used = encodeEventTopics({ abi: EIP3009_ABI, eventName: "AuthorizationUsed", args: { authorizer: payer.address, nonce: H } });
+  const transfer = encodeEventTopics({ abi: EIP3009_ABI, eventName: "Transfer", args: { from: payer.address, to: ELSEWHERE } });
+  const taken: ChainTx = {
+    hash: T1,
+    block: 5_000n,
+    status: 1,
+    to: ASSET,
+    logs: [
+      { address: ASSET, topics: used as Hex[], data: "0x" as Hex },
+      { address: ASSET, topics: transfer as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [VALUE]) as Hex },
+    ],
+  };
+  const chain: Chain = {
+    ...chainWith([taken]),
+    heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n },
+    call: async (_to, data, block) => {
+      if (block < 24_000n) throw new ReaderError("history", "state pruned");
+      return wordOf(data.startsWith("0xe94a0102") && block >= 5_000n ? 1n : 0n);
+    },
+  };
+  /** The endpoint that serves one page of the search a call: a page after the call's first fails, as a rate limit makes it. */
+  const rated = () => {
+    const r = readerOf(chain);
+    const logs = r.logs!;
+    let first: bigint | undefined;
+    r.logs = async (f) => {
+      first ??= f.fromBlock;
+      if (f.fromBlock > first) throw new ReaderError("transport", "rate limited");
+      return logs(f);
+    };
+    return r;
+  };
+  const query = { act: "payment", finality: "finalized", after: 0n } as const;
+
+  it("carries the transaction a kept page met that took the nonce and reads it again by its hash: instrument-consumed", async () => {
+    // The search answered a bare block past the transaction that took the nonce; the call that read the rest whole found
+    // the value consumed and nothing that consumed it, and either answered no position, the next call beginning again,
+    // or looked below the position by reading the nonce at old blocks, which an endpoint that keeps recent state only
+    // refuses: `unreadable`, though a page had met the transaction.
+    const control = await exactEip3009.status(ref as never, readerOf(chain), query as never);
+    expect(control).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: T1, carries: "other-account" });
+    const answers: EvmStatus[] = [];
+    let search: unknown;
+    do {
+      const a = (await exactEip3009.status(ref as never, rated(), (search === undefined ? query : { ...query, search }) as never)) as EvmStatus;
+      answers.push(a);
+      search = a.state === "pending" ? a.search : undefined;
+    } while (search !== undefined && answers.length < 8);
+    expect(answers.map((a) => `${a.state} ${(a as { reason?: string }).reason}`)).toEqual([
+      "pending search-incomplete",
+      "pending search-incomplete",
+      "failed instrument-consumed",
+    ]);
+    expect(answers.slice(0, -1).map((a) => (a as { search?: unknown }).search)).toEqual([
+      { block: 10_001n, found: T1 },
+      { block: 20_001n, found: T1 },
+    ]);
+    expect(answers.at(-1)).toStrictEqual(control);
+  });
+});
+
+describe("x402/exact/eip155/eip3009: a call the endpoint fails, as a rate limit fails one", () => {
+  // The payer's use on another contract at block 15,000, which counts only where the read verifies the payer's signature
+  // in that contract's domain, by calls to it; the heads at 25,000, so the search from block 1 reads two pages first.
+  const chainOf = (failing: boolean): Chain => {
+    const other = namedOther("Other", "1")!;
+    return {
+      ...chainWith([], async (to, data, block) => {
+        if (failing) throw new ReaderError("transport", "rate limited");
+        return other(to, data, block);
+      }),
+      heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n },
+    };
+  };
+  const query = { act: "payment", finality: "finalized", after: 0n } as const;
+
+  it("holds the search at a transaction it met whose classification makes a call the endpoint fails", async () => {
+    // The read answered `unreadable` where the call to the contract's `name()` failed, discarding the pages it had read.
+    const m = await signed(payer, OTHER_TOKEN, "Other", "1");
+    const tx: ChainTx = { hash: T1, block: 15_000n, status: 1, logs: useLogs(OTHER_TOKEN), to: OTHER_TOKEN, input: vrsCall(m) as Hex };
+    const failing = readerOf({ ...chainOf(true), txs: [tx] });
+    const first = await exactEip3009.status(ref as never, failing, query as never);
+    expect(first).toEqual({ state: "pending", reason: "instrument-live", search: { block: 15_000n }, foreign: [] });
+    expect(failing.asked.some((x) => x.startsWith(`call ${OTHER_TOKEN}`))).toBe(true);
+    const next = await exactEip3009.status(ref as never, readerOf({ ...chainOf(false), txs: [tx] }), { ...query, search: { block: 15_000n } } as never);
+    expect(next).toMatchObject({ state: "settled", transaction: T1, position: 15_000n });
+  });
+
+  it("reads the transaction the reference names before the search, so a failure to read it discards no page", async () => {
+    // The read made the search first and the named transaction's lookup after it, so the lookup's failure discarded the
+    // pages read.
+    const failing = readerOf(chainOf(false));
+    failing.receipt = async () => {
+      throw new ReaderError("transport", "rate limited");
+    };
+    const answer = await exactEip3009.status({ ...ref, transaction: T1 } as never, failing, query as never);
+    expect(answer).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(failing.asked.filter((x) => x.startsWith("logs"))).toEqual([]);
   });
 });
 
