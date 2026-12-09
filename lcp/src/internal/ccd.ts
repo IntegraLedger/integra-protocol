@@ -156,7 +156,9 @@ export type CcdPayload =
  * 32 bytes, the memo (a 2-byte big-endian length, at most 256 bytes) and the amount (8 bytes big-endian), and for
  * `tokenUpdate` the token id (a 1-byte length) and the operations (a 4-byte big-endian length, then CBOR)
  * (`concordium-base` `Execution.hs:776-780`, `:829-832`; `Memo.hs:56-59`; `Tokens.hs:53-56`; `Types.hs:1185-1191`).
- * Null where the type is not one the chain writes, or the bytes are not that type's form.
+ * The operations are a CBOR array, of a definite length or an indefinite one, as the chain reads them, of any number
+ * of operations, the chain bounding them by the payload's size alone; each is read as one CBOR data item. Null where
+ * the type is not one the chain writes, or the bytes are not that type's form.
  */
 export function decodePayload(p: Uint8Array): CcdPayload | null {
   if (!(p instanceof Uint8Array) || p.length === 0) return null;
@@ -186,11 +188,13 @@ export function decodePayload(p: Uint8Array): CcdPayload | null {
     }
     const opsLength = view.getUint32(2 + idLength);
     if (p.length !== 2 + idLength + 4 + opsLength) return null;
-    const ops = decodeCbor(p.subarray(2 + idLength + 4));
-    if (ops === null || !Array.isArray(ops)) return null;
+    const ops = cborArrayItems(p.subarray(2 + idLength + 4));
+    if (ops === null) return null;
     const transfers: { receiver: Uint8Array | null; memo: Uint8Array | null }[] = [];
     let others = false;
-    for (const op of ops as readonly Cbor[]) {
+    for (const bytes of ops) {
+      const op = decodeCbor(bytes);
+      if (op === null) return null;
       if (!isMap(op) || op.map.length !== 1 || op.map[0]![0] !== "transfer" || !isMap(op.map[0]![1])) {
         others = true;
         continue;
@@ -200,6 +204,75 @@ export function decodePayload(p: Uint8Array): CcdPayload | null {
     return { kind: "plt", tokenId: id, transfers, others };
   }
   return { kind: "other" };
+}
+
+/**
+ * The bytes of each data item of a CBOR array (RFC 8949 §3.1, major type 4), of a definite length or an indefinite one
+ * ended by a break, with nothing after it; null where `b` holds anything else. The array's items are found without
+ * decoding them, so their number is bounded by the bytes alone, and each item is then decoded on its own.
+ */
+function cborArrayItems(b: Uint8Array): Uint8Array[] | null {
+  if (b.length === 0 || b[0]! >> 5 !== 4) return null;
+  const head = cborArgument(b, 0);
+  if (head === null) return null;
+  const items: Uint8Array[] = [];
+  let at = head.at;
+  for (let n = 0; head.indefinite || n < head.value; n++) {
+    if (head.indefinite && b[at] === 0xff) {
+      at++;
+      break;
+    }
+    const end = cborItemEnd(b, at);
+    if (end < 0) return null;
+    items.push(b.subarray(at, end));
+    at = end;
+  }
+  return at === b.length ? items : null;
+}
+
+/**
+ * The offset after the one CBOR data item of definite lengths at `at`, found without recursion; -1 where the bytes
+ * hold no such item. Each head read takes at least one byte, so the walk ends within the bytes.
+ */
+function cborItemEnd(b: Uint8Array, at: number): number {
+  let pending = 1;
+  while (pending > 0) {
+    if (at >= b.length) return -1;
+    const major = b[at]! >> 5;
+    const head = cborArgument(b, at);
+    if (head === null || head.indefinite) return -1;
+    at = head.at;
+    pending--;
+    const left = b.length - at;
+    if (major === 2 || major === 3) {
+      if (head.value > left) return -1;
+      at += head.value;
+    } else if (major === 4 || major === 5) {
+      const count = major === 4 ? head.value : head.value * 2;
+      if (count > left) return -1;
+      pending += count;
+    } else if (major === 6) {
+      pending++;
+    }
+  }
+  return at;
+}
+
+/**
+ * A CBOR head at `at`: its argument, as a number (a value past 2^53 read inexactly, past any length the bytes hold),
+ * the offset after the head, and whether it opens an item of indefinite length; null where the head is cut short or
+ * its additional information is reserved.
+ */
+function cborArgument(b: Uint8Array, at: number): { value: number; at: number; indefinite: boolean } | null {
+  const info = b[at]! & 0x1f;
+  if (info < 24) return { value: info, at: at + 1, indefinite: false };
+  if (info === 31) return { value: 0, at: at + 1, indefinite: true };
+  if (info > 27) return null;
+  const width = 1 << (info - 24);
+  if (at + 1 + width > b.length) return null;
+  let value = 0;
+  for (let i = 1; i <= width; i++) value = value * 256 + b[at + i]!;
+  return { value, at: at + 1 + width, indefinite: false };
 }
 
 /** A token `transfer` operation's recipient (the tag-40307 map's key 3) and memo, tag 24 around a byte string removed. */

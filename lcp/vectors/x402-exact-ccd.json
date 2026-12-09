@@ -3406,6 +3406,328 @@
      },
      "foreign": []
     }
+   },
+   {
+    "case": "the search meets the payer's token update of sixteen transfer operations, more data items than lcp's CBOR reader takes in one, the last carrying H to the payee: each operation read on its own, a foreign item other-kind, and the search reads on",
+    "query": {
+     "after": "50"
+    },
+    "node": {
+     "final": "100",
+     "slot": "1790000061000",
+     "first": "7",
+     "items": [
+      {
+       "hash": "ff85c0a0cebf9140406876ff9dec7063077191134743157f0f01b54ad211759d",
+       "height": "55",
+       "nonce": "7",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "635",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "0303f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca0000000000000005",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5",
+          "memo": null
+         }
+        ]
+       }
+      },
+      {
+       "hash": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+       "height": "70",
+       "nonce": "8",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "2137",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "1b04455552520000059990a1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a266616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a10119039703582003f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dcaa1687472616e73666572a3646d656d6fd818584f784d6c63703a7368613235363a30786261373831366266386630316366656134313431343064653564616532323233623030333631613339363137376139636234313066663631663230303135616466616d6f756e74c482251a004c4b4069726563697069656e74d99d73a201d99d71a101190397035820bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": null
+         },
+         {
+          "kind": "plt",
+          "tokenId": "EURR",
+          "receiver": "bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696",
+          "amount": "5000000",
+          "decimals": 6,
+          "memo": "d818584f784d6c63703a7368613235363a307862613738313662663866303163666561343134313430646535646165323232336230303336316133393631373761396362343130666636316632303031356164"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "next": "9"
+     },
+     "foreign": [
+      {
+       "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+       "position": "70",
+       "signer": "3ezotrLdEJLzM7cwvpkGtxGcmSFJ8MZMySUvQynXeV3P8s8wcg",
+       "moved": [
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 0,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 1,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 2,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 3,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 4,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 5,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 6,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 7,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 8,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 9,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 10,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 11,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 12,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 13,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "2yVAJDueEMQ5YBAk9yktkxneRHYf1RfffhaaaXKrhyuyJEmUyL",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 14,
+         "decimals": 6
+        },
+        {
+         "asset": "EURR",
+         "amount": "5000000",
+         "to": "4PnJd77jiMZB3HheYkrynfUGzZtpSERjpzy954eDD3krRf1Wpx",
+         "transaction": "3b00731a3b398feed173110e948e0ae669d68bbc9f71b682f37e5423abac2152",
+         "place": 15,
+         "decimals": 6
+        }
+       ],
+       "reason": "other-kind"
+      }
+     ]
+    }
    }
   ],
   "recover": {
