@@ -33,9 +33,10 @@ interface Tx {
   blockhash?: "own" | "other";
   /**
    * Where the node holds it; `undecodable`, its wire one that does not decode; `malformed`, held at `finalized` and
-   * answered out of the reader's form, its slot a number, as a reader that does not convert the RPC's integer gives it.
+   * answered out of the reader's form, its slot a number, as a reader that does not convert the RPC's integer gives it;
+   * `dropped`, listed, and found by neither lookup, as a node that does not hold what its listing names answers.
    */
-  at: "finalized" | "confirmed" | "missing" | "undecodable" | "malformed";
+  at: "finalized" | "confirmed" | "missing" | "undecodable" | "malformed" | "dropped";
   err?: unknown;
   slot: number;
   listed?: "payer" | "feePayer" | "none";
@@ -266,7 +267,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
         throw new Error("rate limited");
       }
       const h = held.get(sig);
-      if (h === undefined || h.at === "missing" || (commitment === "finalized" && h.at === "confirmed")) {
+      if (h === undefined || h.at === "missing" || h.at === "dropped" || (commitment === "finalized" && h.at === "confirmed")) {
         return { notFound: true };
       }
       if (h.at === "malformed") return { ...(h.landed as SvmLanded), slot: Number((h.landed as SvmLanded).slot) } as never;
@@ -351,7 +352,7 @@ describe("svm-read.json: the Solana read's own rules", () => {
 describe("the Solana read: a candidate's lookup answered out of the reader's form ends the pass (read-status rule 19)", () => {
   // Such a lookup was taken as an item the search could not decode: the pass read on past it and its handle carried it,
   // so no later call read it again, and an act whose lookup a node once answered out of form was never settled on.
-  const row = (at: Tx["at"], search?: Row["query"]["search"]): Row => ({
+  const row = (at: Tx["at"], search?: Row["query"]["search"], newer = false): Row => ({
     case: "a candidate whose lookup the node answers out of the reader's form, then in it",
     rules: "the Solana read's search; read-status 19",
     pairing: "x402/exact/solana",
@@ -360,35 +361,95 @@ describe("the Solana read: a candidate's lookup answered out of the reader's for
     txs: [
       { id: "t1", at, slot: 1010 },
       { id: "o0", memo: "none", to: "none", at: "finalized", slot: 900 },
+      ...(newer ? [{ id: "o2", memo: "none" as const, to: "none" as const, at: "finalized" as const, slot: 1050 }] : []),
     ],
     reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, valid: [true, 1000] },
     expect: undefined,
   });
 
-  it("holds the pass at the candidate, and the next call, whose lookup the node answers in its form, settles on it", async () => {
-    const first = (await run(row("malformed"))).answer as { search?: Record<string, string | string[]> };
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: {}, foreign: [] });
-    expect((await run(row("finalized", first.search))).answer).toMatchObject({ state: "settled", transaction: "t1", finality: "finalized" });
+  // read-status rule 19: the candidate is the first signature the pass lists, so the lookup ended the search at the
+  // handle the call began from, and the answer is unreadable by its reason; the read answered pending there.
+  it("is unreadable, unparseable, where the candidate is the first signature the call lists, and the next call, whose lookup the node answers in its form, settles on it", async () => {
+    expect((await run(row("malformed"))).answer).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect((await run(row("finalized"))).answer).toMatchObject({ state: "settled", transaction: "t1", finality: "finalized" });
+  });
+
+  it("holds the pass at the candidate once the pass listed a signature before it, and the next call, whose lookup the node answers in its form, settles on it", async () => {
+    const first = (await run(row("malformed", undefined, true))).answer as { search?: Record<string, string | string[]> };
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { head: "o2", before: "o2" }, foreign: [] });
+    expect((await run(row("finalized", first.search, true))).answer).toMatchObject({ state: "settled", transaction: "t1", finality: "finalized" });
+  });
+
+  // read-status rule 19: a lookup the node always answers out of its form, which the call before met after it moved the
+  // search on, ends the search at the handle the next call begins from: the read answered pending there on every call.
+  it("is unreadable, unparseable, at the handle a call moved the search on to, where the candidate's lookup is out of form on every call", async () => {
+    const first = (await run(row("malformed", undefined, true))).answer as { search?: Record<string, string | string[]> };
+    expect(first).toMatchObject({ state: "pending", search: { head: "o2", before: "o2" } });
+    expect((await run(row("malformed", first.search, true))).answer).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
 
-describe("the Solana read: what the named transaction's lookup read stands (read-status rule 19)", () => {
-  // The transaction the reference names is looked up before the search; the search's first page, which the node fails
-  // as a rate limit does, answered `unreadable`, hiding the act already read.
-  const row = (tx: string): Row => ({
+describe("the Solana read: the named transaction's lookup, made before the search, moves it nowhere (read-status rule 19)", () => {
+  // The transaction the reference names is looked up before the search, and the search's first page the node fails, as
+  // a rate limit does. The read held the search pending at its start where the lookup found a transaction, call after
+  // call, whatever that transaction decided.
+  const row = (tx: string, txs: Tx[] = [{ id: "t1", at: "finalized", slot: 1050 }]): Row => ({
     case: "the named transaction, then the search's first page the node fails",
     rules: "the Solana read's search; read-status 19",
     pairing: "x402/exact/solana",
     ref: { holds: "transaction", tx },
     query: { act: "payment", finality: "finalized", after: 1000 },
-    txs: [{ id: "t1", at: "finalized", slot: 1050 }],
+    txs,
     reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, valid: [true, 1000], failFrom: 1 },
     expect: undefined,
   });
 
   it("answers the act the transaction the caller names is, where the search's first page fails", async () => {
     expect((await run(row("t1"))).answer).toMatchObject({ state: "settled", transaction: "t1", position: "1050", finality: "finalized" });
-    // A named transaction the lookup does not find is nothing read: the failure is unreadable by its reason.
+    // A named transaction the lookup does not find decides nothing: the failure is unreadable by its reason.
     expect((await run(row("p0"))).answer).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+
+  it("is unreadable by the failed page's reason where the named transaction decides nothing, another's signature", async () => {
+    expect((await run(row("t2", [{ id: "t2", signer: "other", at: "finalized", slot: 1050 }]))).answer).toEqual({
+      state: "unreadable",
+      reason: "transport",
+      foreign: [],
+    });
+  });
+});
+
+describe("the Solana read: a node that does not hold what a listing named (read-status rule 19)", () => {
+  // Each read held the search pending at the handle it began from, on every call: no read was rejected, but the node
+  // answered that it does not hold what its own listing, or an earlier one, named, so the reason is history-gap.
+  const rowOf = (opens: string) => (V.rows as Row[]).find((r) => r.case.startsWith(opens))!;
+
+  it("a page below the handle's before that lists nothing, at the handle the call before moved the search on to: unreadable, history-gap", async () => {
+    const row = rowOf("a node that does not hold the signature a page is asked below lists nothing");
+    const first = (await run(row)).answer as { search: Record<string, string> };
+    expect(first).toEqual(row.expect);
+    expect((await run({ ...row, query: { ...row.query, search: first.search } })).answer).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  });
+
+  const dropped = (search?: Row["query"]["search"]): Row => ({
+    case: "a candidate the node lists, and that neither lookup finds",
+    rules: "the Solana read's search; read-status 19",
+    pairing: "x402/exact/solana",
+    ref: { holds: "transaction", tx: "p0" },
+    query: { act: "payment", finality: "finalized", after: 1000, ...(search === undefined ? {} : { search }) },
+    txs: [
+      { id: "t1", at: "dropped", slot: 1010 },
+      { id: "o0", memo: "none", to: "none", at: "finalized", slot: 900 },
+    ],
+    reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, valid: [true, 1000] },
+    expect: undefined,
+  });
+
+  it("a candidate the node lists first and neither lookup finds: unreadable, history-gap", async () => {
+    expect((await run(dropped())).answer).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  });
+
+  it("a transaction in the handle's met that neither lookup finds, with nothing else read past the handle: unreadable, history-gap", async () => {
+    expect((await run(dropped({ head: "t1", met: ["t1"] }))).answer).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 });

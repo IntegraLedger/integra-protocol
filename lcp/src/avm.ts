@@ -138,9 +138,11 @@ export interface AvmRef {
 
 /**
  * The search's position: the round through which it is read whole, and, for a sub-range under way, its top and the
- * `next` token of the last page read. `undecoded` holds the items the search could not decode, by their ids, which
- * `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again without
- * reading it again; absent where the search met none.
+ * `next` token of the last page read. A call moves the search on where the position it answers is read through a later
+ * round, or, through the same one, begins a sub-range or names a later page of the one under way (read-status rule
+ * 19). `undecoded` holds the items the search could not decode, by their ids, which `decide` writes (read-status rule
+ * 19): the search reads on past each, and the next call names it again without reading it again; absent where the
+ * search met none.
  */
 export interface AvmSearch extends CarriesUndecoded {
   through: bigint;

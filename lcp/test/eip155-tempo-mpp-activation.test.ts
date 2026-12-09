@@ -185,6 +185,14 @@ describe("the activation read by the key slot", () => {
       search: { block: HEADS.finalized + 1n },
       foreign: [],
     });
+    // The next call begins at the block after the final head, which has not moved, and the node, which lists the
+    // transaction in its block and does not return its bytes, ends the search there, as on every later call: the read
+    // held the search there, pending, on every call.
+    expect(await subscriptionTempo.status(ref() as never, reader as never, { ...query, search: { block: HEADS.finalized + 1n } } as never)).toEqual({
+      state: "unreadable",
+      reason: "history-gap",
+      foreign: [],
+    });
   });
 
   it("refuses a reader without the state reads, and a reference whose expiry is not a Unix second", async () => {

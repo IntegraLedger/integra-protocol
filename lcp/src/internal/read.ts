@@ -233,6 +233,13 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * holds every absence; one the caller gave holds none, and is named `given`.
    */
   readonly undecoded?: readonly Undecoded[];
+  /**
+   * The reason of a read that ended the search at the position the call began from, where one did: a read the reader
+   * rejected, an answer out of the reader's form, or one over a bound, before the search moved on. The next call would
+   * make the reads this one made, so the answer is `unreadable` by it, unless what was read decides whatever a read not
+   * made would show (read-status rule 19).
+   */
+  readonly ended?: UnreadableReason;
   /** Whether the reader showed that it holds the history the act would be in. */
   readonly history: boolean;
 }
@@ -272,13 +279,30 @@ const PENDING_ORDER: readonly PendingReason[] = ["below-mark", "instrument-live"
  * and, where it is an object, carries as `undecoded` every such item, those the position given carried first, then
  * those met in this call, so that the search reads on past them and the next call names them again; while one the
  * caller did not give stands, no answer states absence. A search position given whose `undecoded` is not a list of
- * strings is `unreadable`, `unparseable`.
+ * strings is `unreadable`, `unparseable`. Where a read ended the search at the position the call began from
+ * (`Facts.ended`), the answer is `unreadable` by that read's reason unless what was read decides it whatever a read not
+ * made would show: `settled`; `pending`, `below-mark`, naming a transaction; or `failed`, `before-position`.
  */
 export function decide<Ref, Position, Mark, Cursor>(
   facts: Facts<Position, Mark, Cursor>,
   query: StatusQuery<Ref, Position, Mark, Cursor>,
   ledger: Ledger<Position, Mark>,
 ): StatusAnswer<Position, Mark, Cursor> {
+  const answer = answerOf(facts, query, ledger);
+  if (facts.ended === undefined || answer.state === "unreadable" || standsUnread(answer)) return answer;
+  return { state: "unreadable", reason: facts.ended, foreign: [] };
+}
+
+/**
+ * Whether an answer stands whatever a read not made would show: an act found, `settled`, or below the mark asked for,
+ * `pending`, `below-mark`, naming it; or a transaction at or before the position given, `failed`, `before-position`,
+ * which is decided before anything else.
+ */
+function standsUnread<Position, Mark, Cursor>(answer: StatusAnswer<Position, Mark, Cursor>): boolean {
+  if (answer.state === "settled") return true;
+  if (answer.state === "failed") return answer.reason === "before-position";
+  return answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
+}
 
 /**
  * The items a search position carries that the search could not decode: none where it carries none or is no object,
@@ -291,6 +315,11 @@ function carriedOf(search: unknown): readonly string[] | null {
   return Array.isArray(u) && u.every((t) => typeof t === "string" && t !== "") ? u : null;
 }
 
+function answerOf<Ref, Position, Mark, Cursor>(
+  facts: Facts<Position, Mark, Cursor>,
+  query: StatusQuery<Ref, Position, Mark, Cursor>,
+  ledger: Ledger<Position, Mark>,
+): StatusAnswer<Position, Mark, Cursor> {
   if (facts.unreadable !== undefined) return { state: "unreadable", reason: facts.unreadable, foreign: [] };
   if (typeof query !== "object" || query === null || (query.act !== "payment" && query.act !== "agreement")) {
     return { state: "unreadable", reason: "unparseable", foreign: [] };

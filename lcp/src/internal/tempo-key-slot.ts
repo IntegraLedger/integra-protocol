@@ -189,10 +189,10 @@ export type SlotConsumer = { readonly transaction: Hex; readonly sender: Hex } |
  * read from the transaction's signed bytes. A transaction whose bytes do not decode is named `undecoded`, with the
  * block, where no transaction of the block is found. Undefined where none is found and every one decodes. A read that
  * fails, of the slot or of the block's transactions, is unreadable by the reason the reader names (`rejected`),
- * `history-gap` where the endpoint does not hold that block's state; and where none is found, a read of one of the
- * block's transactions that the endpoint does not answer, its signed bytes, its body or its receipt, is unreadable,
- * `transport`, and one it answers out of the reader's form `unparseable`, never a transaction that does not decode, so
- * that the next call reads it again (read-status rule 19).
+ * `history-gap` where the endpoint does not hold that block's state; and where none is found, one of the block's
+ * transactions whose signed bytes, body or receipt the endpoint does not return is unreadable, `history-gap`, the node
+ * not holding what its own block's list names, and one it answers out of the reader's form `unparseable`, never a
+ * transaction that does not decode, so that the next call reads it again (read-status rule 19).
  */
 export async function slotConsumer(
   slot: KeySlot,
@@ -229,14 +229,14 @@ function authorizes(to: Hex | null, input: Uint8Array, keyId: Hex): boolean {
  * sender, its key authorization (item 13) and its calls, from its signed bytes; a transaction of another type whose
  * signed bytes hash to its name by the sender, recipient and input the node reads for it. A keychain call counts only
  * where the transaction succeeded. `undecodable` where its bytes do not decode; `unreadable` where the node does not
- * return its bytes (`null` or empty), its body or its receipt, `transport`, or answers one out of the reader's form,
- * `unparseable`.
+ * return its bytes (`null` or empty), its body or its receipt, `history-gap`, the node not holding a transaction its
+ * own block's list names, or answers one out of the reader's form, `unparseable`.
  */
 async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): Promise<boolean | "undecodable" | { readonly unreadable: UnreadableReason }> {
   const raw = await reader.raw(hash);
   const wire = typeof raw === "string" ? bytesOf(raw) : undefined;
   if (raw !== null && wire === undefined) return { unreadable: "unparseable" };
-  if (wire === undefined || wire.length === 0) return { unreadable: "transport" };
+  if (wire === undefined || wire.length === 0) return { unreadable: "history-gap" };
   if (wire[0] === 0x76 || wire[0] === 0x78) {
     const tx = decodeTempoTx(wire);
     const sender = tempoSender(wire);
@@ -252,7 +252,7 @@ async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): P
   }
   if (protocolNonceOf(wire) === undefined || !sameBytes(keccakHex(wire), hash)) return "undecodable";
   const t = await reader.transaction(hash);
-  if (t === null) return { unreadable: "transport" };
+  if (t === null) return { unreadable: "history-gap" };
   const input = isObject(t) ? bytesOf(t.input) : undefined;
   if (input === undefined || typeof t.from !== "string") return { unreadable: "unparseable" };
   return sameBytes(t.from, slot.account) && authorizes(t.to, input, slot.keyId) ? succeeded(hash, reader) : false;
@@ -260,10 +260,10 @@ async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): P
 
 /**
  * Whether the transaction's receipt shows it succeeded: a keychain call's registration is undone where the call reverts.
- * A receipt the node does not return is `unreadable`, `transport`, and one out of the reader's form `unparseable`.
+ * A receipt the node does not return is `unreadable`, `history-gap`, and one out of the reader's form `unparseable`.
  */
 async function succeeded(hash: Hex, reader: TempoSearchReader): Promise<boolean | { readonly unreadable: UnreadableReason }> {
   const r = await reader.receipt(hash);
-  if (r === null) return { unreadable: "transport" };
+  if (r === null) return { unreadable: "history-gap" };
   return isObject(r) && (r.status === 0 || r.status === 1) ? r.status === 1 : { unreadable: "unparseable" };
 }

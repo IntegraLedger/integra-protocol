@@ -357,19 +357,44 @@ describe("x402-exact-algorand.json", () => {
     expect(await exactAvm.recover(input, readerOf({ lookup: V.V4.recover.answer }))).toBe(V.V4.recover.expect);
   });
 
-  it("V4: keeps what the lookup of the claimed id read, where the search's first page fails", async () => {
-    // The claimed id, looked up before the search, landed as another act (under a logic signature), so the search runs;
-    // its first page failing answered `unreadable`, discarding the transaction the lookup read (read-status rule 19).
-    // The id's act itself ends the read at the lookup, with no search to fail.
+  it("V4: a search whose first page fails is unreadable by its reason, whatever the lookup of the claimed id read, unless it read the act", async () => {
+    // The claimed id, looked up before the search, landed as another act (under a logic signature), which decides
+    // nothing until the search is read whole, so the search runs; its first page failing held the search at its start,
+    // `pending`, on every call, the fault never surfacing. The lookup moves the search nowhere (read-status rule 19).
     const row = (V.V4.rows as V4Row[]).find((r) => r.case.startsWith("the claimed id landed under a logic signature, the search read to its end"))!;
     const failing: PageFx[] = [{ asks: { minRound: "67634701" }, answer: "reader-error" }];
-    const answer = withStrings(await avmStatus(V.V4.reference, readerOf({ ...row, pages: failing }), queryOf(row.query) as never));
-    expect(answer).toMatchObject({ state: "pending", reason: "search-incomplete", search: { through: "67634700" } });
-    expect((answer as { foreign: { transaction: string; reason: string }[] }).foreign.map((f) => [f.transaction, f.reason])).toEqual([[V.V4.reference.txid, "other-signer"]]);
-    // A claimed id the lookup does not find, past its last valid round, is nothing read: the failure is unreadable by
-    // its reason.
+    const transport = { state: "unreadable", reason: "transport", foreign: [] };
+    expect(await avmStatus(V.V4.reference, readerOf({ ...row, pages: failing }), queryOf(row.query) as never)).toEqual(transport);
+    // A claimed id the lookup does not find, past its last valid round, is nothing read: the same.
     const none = readerOf({ ...row, lookup: { currentRound: "67634800", found: null }, pages: failing });
-    expect(await avmStatus(V.V4.reference, none, queryOf(row.query) as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(await avmStatus(V.V4.reference, none, queryOf(row.query) as never)).toEqual(transport);
+    // The id's act ends the read at the lookup, with no search to fail: settled.
+    const act = (V.V4.rows as V4Row[]).find((r) => r.case.startsWith("the claimed id confirmed, the payer's key signature"))!;
+    expect(withStrings(await avmStatus(V.V4.reference, readerOf({ ...act, pages: failing }), queryOf(act.query) as never))).toEqual(act.expect);
+  });
+
+  // A fault no call passes, at the page a call resumes from: with the lookup's transaction standing, the call that
+  // began at that page failed it again and answered `pending` at the position it began from, on every call (read-status
+  // rule 19).
+  it("V4: a page no call can read answers unreadable by its reason at the call that begins at it, the call before it moving on", async () => {
+    const row = (V.V4.rows as V4Row[]).find((r) => r.case.startsWith("the claimed id landed under a logic signature, the search read to its end"))!;
+    const filler = ((V.V4.rows as V4Row[]).find((r) => r.case.startsWith("a page with an item the reader cannot parse and the payer's act after it"))!
+      .pages![0]!.answer as Exclude<PageFx["answer"], string>).transactions[0] as Fx;
+    const lookup = row.lookup as Exclude<Lookup, "reader-error">;
+    const reader: AvmReader = {
+      network: V.V4.readerNetwork,
+      transaction: async () => ({ currentRound: BigInt(lookup.currentRound), found: indexed(lookup.found!) }),
+      header: async (round) => round === 67634700n,
+      accountPage: async (_account, q) => {
+        if (q.next !== undefined) throw new Error("transport");
+        return { currentRound: 67634800n, transactions: [indexed(filler)], next: "p1" };
+      },
+    };
+    const query = { act: "payment", finality: "final", after: 67634700n } as const;
+    const first = await avmStatus(V.V4.reference, reader, query);
+    expect(withStrings(first)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { through: "67634700", top: "67634800", next: "p1" } });
+    const search = (first as { search: AvmSearch }).search;
+    expect(await avmStatus(V.V4.reference, reader, { ...query, search })).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 
   // The search was held at the page of an item the reader cannot parse: each call read that page again, and an

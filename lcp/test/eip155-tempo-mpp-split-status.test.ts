@@ -357,7 +357,7 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
   });
 });
 
-describe("mpp/charge/tempo/split-memo status: a read that fails after the search has read keeps what it read (read-status rule 19)", () => {
+describe("mpp/charge/tempo/split-memo status: whatever ends the search keeps what it read, and a read that ends it where the call began is unreadable by its reason (read-status rule 19)", () => {
   it("an act found on an early page answers as found though the receipt of a transaction met after it is refused", async () => {
     const pay = await pulled();
     const ref = await pullRef(pay.credential);
@@ -386,6 +386,31 @@ describe("mpp/charge/tempo/split-memo status: a read that fails after the search
       receipt: async (h: Hex) => (h === txHashOf("copy") ? Promise.reject(new ReaderError("transport", "rate limited")) : inner.receipt(h)),
     };
     expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 25n }, foreign: [] });
+  });
+
+  it("a read that fails while finding the value's consumer, the call having begun at the block after a final head that has not moved, is unreadable by its reason", async () => {
+    // The endpoint keeps no state below block 30, the final head, on every call. The first call moves on and holds the
+    // search at the block after the final head; the next begins there, reads again the blocks above the final mark, and
+    // ends there, as every later call would. The read held the search there, pending, on every call.
+    const pay = await pulled();
+    const ref = await pullRef(pay.credential);
+    const base = ledgerReader(ledger([tx("pay", 20n, pay.raw, [], PAYER, 0)], { latest: 35n, safe: 30n, finalized: 30n }));
+    const reader = { ...base, storageAt: async (a: Hex, slot: Hex, block: bigint) => (block < 30n ? Promise.reject(new ReaderError("history", "state pruned")) : base.storageAt(a, slot, block)) };
+    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 31n }, foreign: [] });
+    expect(await tempoSplitMemo.status(ref, reader, query({ search: { block: 31n } }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  });
+
+  it("a transaction the caller gives that the read cannot decode ends the search, never dropped: pending where the search moved on, unparseable where the call began", async () => {
+    // The caller gives another account's transaction whose receipt holds a `Transfer` from the payer that is not of the
+    // event's form. The read skipped it, naming nothing, and with the value lapsed unconsumed and the search read whole
+    // answered failed, instrument-unused, on every call.
+    const ref = { ...(await pullRef((await pulled()).credential)), transaction: txHashOf("odd") };
+    const other = await pulled(OTHER_KEY);
+    const odd: EvmLog = { address: CURRENCY, topics: [TRANSFER_TOPIC, word(PAYER), word(PAYEE)], data: "0x01" };
+    const heads = { latest: 100n, safe: 100n, finalized: 100n };
+    const reader = ledgerReader({ ...ledger([tx("odd", 12n, other.raw, [odd], OTHER)], heads), timestamp: (b) => BigInt(NOW) + b });
+    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 101n }, foreign: [] });
+    expect(await tempoSplitMemo.status(ref, reader, query({ search: { block: 101n } }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("a search resumed past the transaction that took the value answers from it, on an endpoint that keeps no state below its head", async () => {

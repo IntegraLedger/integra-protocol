@@ -467,7 +467,7 @@ describe("x402/exact/eip155/eip3009: the search's pages", () => {
   });
 });
 
-describe("x402/exact/eip155/eip3009: whatever ends a search once it has read anything keeps what it read", () => {
+describe("x402/exact/eip155/eip3009: whatever ends a search keeps what it read, and a read that ends it where the call began is unreadable by its reason", () => {
   // The payer's use on the asset at block `at`; the heads at 25,000, so the search from block 1 reads three pages. The
   // endpoint answers every page from block 10,001 up out of the reader's form, a list holding something that is no log.
   const ledger = async (at: bigint): Promise<Chain> => {
@@ -509,7 +509,7 @@ describe("x402/exact/eip155/eip3009: whatever ends a search once it has read any
       state: "settled",
       transaction: T1,
     });
-    // A page out of form before any page was read is unparseable.
+    // A page out of form at the block the call began from ends the search there: unparseable.
     expect(await exactEip3009.status(ref as never, outOfForm(chain), { ...query, search: { block: 10_001n } } as never)).toEqual({
       state: "unreadable",
       reason: "unparseable",
@@ -540,6 +540,31 @@ describe("x402/exact/eip155/eip3009: whatever ends a search once it has read any
     expect(await exactEip3009.status({ ...ref, transaction: T1 } as never, r, query as never)).toMatchObject({ state: "settled", transaction: T1 });
     // With nothing read, the failure is unreadable by its reason.
     expect(await exactEip3009.status(ref as never, r, query as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+
+  it("answers unreadable by the page's reason where the search's first page fails and the transaction the caller names decides nothing", async () => {
+    // The payer's reverted call over H on the asset, which consumed nothing, named by the caller: its lookup, made before
+    // the search, moves the search nowhere. The read counted it as read and held the search pending at its first page,
+    // instrument-live, on every call through an endpoint that fails that page.
+    const T2 = `0x${"22".repeat(32)}` as Hex;
+    const m = await signed(payer, ASSET, "USDC", "2");
+    const reverted: ChainTx = { hash: T2, block: 5_000n, status: 0, logs: [], to: ASSET, input: vrsCall(m) as Hex };
+    const r = readerOf({ ...chainWith([reverted]), heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n } });
+    r.logs = async () => {
+      throw new ReaderError("transport", "rate limited");
+    };
+    expect(await exactEip3009.status({ ...ref, transaction: T2 } as never, r, query as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(r.asked).toContain(`transaction ${T2}`);
+  });
+
+  it("answers unreadable by the read's reason where a read the search makes fails at the block the call began from, on every call", async () => {
+    // A receipt the endpoint answers out of its form on every call: the first call moves on, holding the search at that
+    // transaction's block; the next begins there and ends there, as every later call would. The search was held there,
+    // pending, on every call.
+    const r = readerOf(await ledger(15_000n));
+    r.receipt = async () => ({ status: 1, blockNumber: "15000", logs: [] }) as never;
+    expect(await exactEip3009.status(ref as never, r, query as never)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 15_000n }, foreign: [] });
+    expect(await exactEip3009.status(ref as never, r, { ...query, search: { block: 15_000n } } as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
 
@@ -907,6 +932,32 @@ describe("a value read consumed whose transaction the search after the position 
       search: { block: BASE + 41n, below: 0n },
       foreign: [],
     });
+  });
+
+  it("answers unreadable by the read's reason where the page below fails where the call began, neither the block nor below having moved", async () => {
+    // The endpoint serves logs from block 751 up, as a node that prunes its log history does. The first call reads the
+    // search after the position given whole and down to block 751: pending. The next begins at the block after the
+    // final head, which has not moved, with `below` 751, and its first page below fails there, as on every later call.
+    // The read held the search pending there on every call.
+    const chain: Chain = { ...used(1_000n), maxRange: 100n };
+    const pruned = () => {
+      const r = readerOf(chain);
+      const logs = r.logs!;
+      r.logs = async (f) => {
+        if (f.fromBlock < 751n) throw new ReaderError("history", "logs pruned");
+        return logs(f);
+      };
+      return r;
+    };
+    const first = await exactEip3009.status!(ref as never, pruned(), below as never);
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { block: BASE + 41n, span: 75n, below: 751n }, foreign: [] });
+    const next = { ...below, search: (first as { search: unknown }).search };
+    expect(await exactEip3009.status!(ref as never, pruned(), next as never)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    // Where the final head has moved, the call moves the search on, and the answer is pending.
+    const later = readerOf({ ...chain, heads: { finalized: BASE + 45n, safe: BASE + 45n, latest: BASE + 50n } });
+    const laterLogs = later.logs!;
+    later.logs = async (f) => (f.fromBlock < 751n ? Promise.reject(new ReaderError("history", "logs pruned")) : laterLogs(f));
+    expect(await exactEip3009.status!(ref as never, later, next as never)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { block: BASE + 46n, below: 751n } });
   });
 
   it("reads down across calls through an endpoint that serves one page a call, never again what it read", async () => {

@@ -117,8 +117,9 @@ export interface SvmSignature {
 /**
  * Bounded, read-only calls against one network's endpoint. Every failure rejects, for example with `ReaderError` from
  * `@integraledger/lcp/evm`, and no function in this package reads a rejection as finding nothing: a call rejected
- * before the search read anything is `unreadable`, `transport` (`too-large` or `unparseable` for a `ReaderError` of kind
- * `too-large` or `malformed`), and one rejected after holds the search where it is made again (read-status rule 19).
+ * before the search, or one that ends the search at the handle the call began from, is `unreadable`, `transport`
+ * (`too-large` or `unparseable` for a `ReaderError` of kind `too-large` or `malformed`), unless what was read decides;
+ * one that ends it after the search moved on holds the search where it is made again (read-status rule 19).
  */
 export interface SvmReader {
   readonly network: SolanaNetwork;
@@ -187,7 +188,11 @@ export interface SvmRef {
  * which the next pass looks up by signature, since the ranges it resumes no longer list them; `validAt`, the context
  * slot of the first `isBlockhashValid` answer of `true` at `confirmed`, as a decimal string, which bounds the
  * blockhash's own slot from above; and `undecoded`, the items the search could not decode, by their signatures, which
- * `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again.
+ * `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again. Only
+ * `before` moves the search on (read-status rule 19): a pass moves it where the handle it answers resumes below a
+ * signature that pass listed other than the `before` the handle given resumes below (a handle with no `head` resumes
+ * below none, its pass reading from the head), or where it read to its end the range below that `before`, or from a
+ * handle with no `head` the whole listing; `head`, `met`, `validAt` and `undecoded` move it nowhere.
  */
 export interface SvmCursor extends CarriesUndecoded {
   readonly before?: string;
@@ -636,6 +641,11 @@ interface Searched {
   cursor: SvmCursor;
   /** Each candidate whose answer did not decode, by its signature, which the pass read on past. */
   undecoded: Undecoded[];
+  /**
+   * The reason of the read that ended the pass where its handle does not move the search on from the handle the call
+   * began from (`movesOn`), which `decide` answers `unreadable` by unless what was read decides (read-status rule 19).
+   */
+  ended?: UnreadableReason;
 }
 
 /** One entry of a page in the form `SvmSignature` documents. */
@@ -668,12 +678,15 @@ function isEntry(v: unknown): v is SvmSignature {
  * first such candidate, with the transactions met that the answer rests on (`met`), which the next pass looks up by
  * signature before its ranges, so a pass that meets one still advances. A candidate whose transaction, as the node
  * answered it in the reader's form, does not decode (`lookUp`) is named, and the pass reads on past it: it holds no
- * handle, and the answer's handle carries it (read-status rule 19). Once the read has read anything, the transaction in
- * `named`, a lookup of `met` or a page answered in the reader's form, a page the node fails, answers out of the
- * reader's form or with more than the 1,000 entries asked for, or a lookup of `met` the node fails or answers out of the
- * reader's form, keeps what was read: the pass is not read whole, its handle holding that page, or the handle's own ranges with the failed lookup
- * and those after it in `met`, so the next call makes that read again (read-status rule 19). Such a failure before
- * anything was read is unreadable by its reason, an answer out of form or over the bound `unparseable`.
+ * handle, and the answer's handle carries it (read-status rule 19). Whatever ends the pass keeps what was read: a page
+ * the node fails, answers out of the reader's form or with more than the 1,000 entries asked for, or a lookup of `met`
+ * the node fails or answers out of the reader's form, leaves the pass not read whole, its handle holding that page, or
+ * the handle's own ranges with the failed lookup and those after it in `met`, so the next call makes that read again.
+ * Where the handle it answers does not move the search on from the handle given (`movesOn`), `ended` is the reason of
+ * the read that stopped it: the node's rejection, `unparseable` for an answer out of form or over the bound, and
+ * `history-gap` where the node does not hold what a listing named, a signature a page is asked below, a candidate or a
+ * transaction in `met` neither lookup finds (read-status rule 19). A bound, and a listing that stops short of its end,
+ * give none: the pass holds there, `pending`.
  */
 async function search(
   kind: SvmActKind,
@@ -683,7 +696,7 @@ async function search(
   contextSlot: bigint,
   handle: SvmCursor,
   named: readonly Classified[],
-): Promise<Searched | Unread> {
+): Promise<Searched> {
   const carrier = toLcpString(ref.h);
   const seen: Classified[] = [];
   const isSeen = (signature: string) => named.some((s) => s.transaction === signature) || seen.some((s) => s.transaction === signature);
@@ -692,45 +705,43 @@ async function search(
   let newest: string | undefined;
   // Where the next pass resumes, where this one is not read whole: at an item (`at`, the signature listed just before
   // it), or, where the pass stopped at a page (`held`), below the signature the page that would come next is asked
-  // below (`below`), the handle's own ranges where there is none.
-  let at: { prior: string | undefined } | undefined;
+  // below (`below`), the handle's own ranges where there is none; each with the reason of the read that stopped it
+  // there, where a read did: a call the node rejects or answers out of the reader's form, or a node that does not hold
+  // what a listing named, `history-gap`. A bound, or a listing that stops short of its end, gives none.
+  let at: { prior: string | undefined; why?: UnreadableReason } | undefined;
   let held = false;
   let below: string | undefined;
-  const holdBelow = (signature: string | undefined) => {
+  let heldWhy: UnreadableReason | undefined;
+  const holdBelow = (signature: string | undefined, why?: UnreadableReason) => {
     whole = false;
     held = true;
     below = signature;
+    heldWhy = why;
   };
   const position = query.after;
   const undecodable: Undecoded[] = [];
   let whole = true;
-  // Whether the pass has read anything: the transaction the reference names, found by the lookup made before the pass
-  // (`named`), a lookup of `met`, or a page answered in the reader's form. A failure before that is `unreadable` by its
-  // reason; after it, the pass keeps what it read and holds where the failed read is made again (read-status rule 19),
-  // so a first page that fails after the named transaction was found holds the pass at the handle's own ranges.
-  let read = named.length > 0;
   // The transactions an earlier pass met that the answer rests on, looked up again by signature; one neither lookup
-  // finds, or whose answer does not decode, holds the pass and stays in the handle. A lookup the node fails or answers out
-  // of the reader's form after one was read holds the pass at the handle's own ranges, the failed one and those after it
-  // staying in the handle.
+  // finds, or whose answer does not decode, holds the pass and stays in the handle, one neither lookup finds being one
+  // a listing named that the node does not hold (`metWhy`). A lookup the node fails or answers out of the reader's
+  // form holds the pass at the handle's own ranges, the failed one and those after it staying in the handle.
+  let metWhy: UnreadableReason | undefined;
   const kept: string[] = [];
   const carried = handle.met ?? [];
   for (const [i, signature] of carried.entries()) {
     if (isSeen(signature)) continue;
     const found = await lookUp(reader, signature);
     if (isUnread(found)) {
-      if (!read) return found;
       kept.push(...carried.slice(i).filter((m) => !isSeen(m)));
-      holdBelow(undefined);
+      holdBelow(undefined, found.unreadable);
       break;
     }
     if ("missing" in found || "undecodable" in found) {
-      if ("missing" in found) read = true;
+      if ("missing" in found) metWhy ??= "history-gap";
       whole = false;
       kept.push(signature);
       continue;
     }
-    read = true;
     seen.push(await classify(kind, ref, query, signature, found.landed, found.mark, found.o));
   }
   // The first range of a handle reads from the head until it lists the handle's `head`, which shows that the listing
@@ -763,20 +774,18 @@ async function search(
         }),
       );
       // What was read stands: a page the node fails, or one out of the reader's form or longer than the 1,000 it was
-      // asked for, after anything was read holds the pass where it stopped, as the bound does, and the next call asks
-      // that page again.
+      // asked for, holds the pass where it stopped, and the next call asks that page again.
       const malformed = !isUnread(list) && (!Array.isArray(list) || list.length > PAGE || !list.every(isEntry));
       if (isUnread(list) || malformed) {
-        if (!read) return isUnread(list) ? list : { unreadable: "unparseable" };
-        holdBelow(asked);
+        holdBelow(asked, isUnread(list) ? list.unreadable : "unparseable");
         break ranges;
       }
-      read = true;
       // A node that does not hold `asked` fails the page (Agave from 4.0.0) or lists nothing (before it). A page that
       // does not list first the signature this pass listed last below `asked`, or lists nothing below a handle's
-      // `before`, is no end of the search: it holds the pass where a failed page does.
+      // `before`, is no end of the search: the node does not hold a signature a listing named, and it holds the pass
+      // where a failed page does, `history-gap`.
       if (asked !== undefined && (list.length === 0 || (last !== undefined && list[0]!.signature !== last))) {
-        holdBelow(asked);
+        holdBelow(asked, "history-gap");
         break ranges;
       }
       let ended = list.length < PAGE;
@@ -806,15 +815,16 @@ async function search(
         }
         const found = await lookUp(reader, entry.signature);
         if (isUnread(found)) {
-          // A rate limit counts calls, not pages: a lookup the node fails or answers out of the reader's form after the
-          // pages before it were read holds the pass at this candidate, which the next call reads again.
+          // A rate limit counts calls, not pages: a lookup the node fails or answers out of the reader's form holds the
+          // pass at this candidate, which the next call reads again.
           whole = false;
-          at ??= { prior };
+          at ??= { prior, why: found.unreadable };
           break ranges;
         }
+        // A signature the node lists and neither lookup finds: the node does not hold what its listing named.
         if ("missing" in found) {
           whole = false;
-          at ??= { prior };
+          at ??= { prior, why: "history-gap" };
           continue;
         }
         // Named, and the pass reads on past it: the answer's handle carries it (read-status rule 19).
@@ -868,7 +878,31 @@ async function search(
       : held
         ? resumeAt(below)
         : withMet(head === undefined ? {} : { head });
-  return { seen, whole, cursor, undecoded: undecodable };
+  // Where the pass ended without moving the search on from the handle the call began from, the next call would make
+  // the reads this one made and end where it did: the reason of the read that stopped it is the answer's, unless what
+  // was read decides (read-status rule 19). A pass held only by a transaction in `met` read its ranges to their end.
+  if (whole) return { seen, whole, cursor, undecoded: undecodable };
+  const stop: { onward: string | undefined; why: UnreadableReason | undefined } | undefined =
+    at !== undefined ? { onward: at.prior, why: at.why } : held ? { onward: below, why: heldWhy } : undefined;
+  const why = stop !== undefined ? stop.why : metWhy;
+  const moved = movesOn(handle, stop ?? "end");
+  return { seen, whole, cursor, undecoded: undecodable, ...(why === undefined || moved ? {} : { ended: why }) };
+}
+
+/**
+ * Whether a pass moves the search on from `handle`, the handle the call began from (read-status rule 19). The search
+ * reads the buyer's listing down from the head, and its position is where the next pass resumes reading down. A pass
+ * that stopped (`onward`) moves it on where it resumes below a signature it listed, `onward`, other than the `before`
+ * the handle given resumes below, which a handle with no `head` does not, its pass reading from the head; `onward`
+ * undefined resumes where the handle given does. A pass that read its ranges to their end (`end`) moves it on where it
+ * read the range below the handle's `before`, or from a handle with no `head` the whole listing. The handle's `head`,
+ * which bounds only what landed since an earlier pass, and its `met`, `validAt` and `undecoded`, which carry what was
+ * read, move it nowhere.
+ */
+function movesOn(handle: SvmCursor, stop: { onward: string | undefined } | "end"): boolean {
+  if (stop === "end") return handle.head === undefined || handle.before !== undefined;
+  const begun = handle.head === undefined ? undefined : handle.before;
+  return stop.onward !== undefined && stop.onward !== begun;
 }
 
 // ── the single-use value ────────────────────────────────────────────────────────────────────────────────────────
@@ -1056,7 +1090,6 @@ async function observe(
     }
   }
   const found = await search(kind, ref, reader, query, floor, handle, seen);
-  if (isUnread(found)) return found;
   seen.push(...found.seen);
 
   // Consumed where a transaction found carries the same message or advanced the durable nonce (at `finalized`, or at
@@ -1102,6 +1135,10 @@ async function observe(
     // 18), which shows that the node that listed it holds every slot after it.
     history: found.whole,
     ...(found.undecoded.length === 0 ? {} : { undecoded: found.undecoded }),
+    // A read that ended the search at the handle the call began from: `decide` answers `unreadable` by its reason
+    // unless what was read decides; the named transaction's lookup, made before the search, moves it nowhere
+    // (read-status rule 19).
+    ...(found.ended === undefined ? {} : { ended: found.ended }),
   };
 }
 
@@ -1149,10 +1186,14 @@ function atMark(answer: StatusAnswer<bigint, Reached, SvmCursor>): SvmStatus {
 /**
  * The read of a Solana pairing's act, by the profile `read-status`, at the one mark `finalized`. A ref, reader or query
  * of the wrong form (a finality other than `finalized` among them) is `unreadable`, `unparseable`, and a reader for
- * another network `chain-mismatch`, each with nothing read; a call rejected before the search read anything is
- * unreadable by `rejectedAs`, and one answered out of the reader's form `unparseable`; once the search read anything, a
- * page or a lookup that fails or answers out of the reader's form holds the search there, `pending`,
- * `search-incomplete`, an act found answering as found (read-status rule 19). At coverage `full` the calls are:
+ * another network `chain-mismatch`, each with nothing read; a call rejected before the search is unreadable by
+ * `rejectedAs`, and one answered out of the reader's form `unparseable`. A page or a lookup of the search that fails,
+ * answers out of the reader's form, or shows that the node does not hold what a listing named ends the search there:
+ * where the search moved on from the handle the call began from (`SvmCursor`), `pending`, `search-incomplete`, at that
+ * read, an act found answering as found; where it did not, `unreadable` by the read's reason, `history-gap` where the
+ * node does not hold what a listing named, unless what was read decides: an act found, `settled` or `pending`,
+ * `below-mark`, or `failed`, `before-position`. The named transaction's lookup, made before the search, moves it
+ * nowhere (read-status rule 19). At coverage `full` the calls are:
  * `firstAvailableBlock`; `isBlockhashValid` at `confirmed` until one answers `true`; `getSlot` at `finalized` and at
  * the latest head; the value: for a durable nonce the nonce account at `finalized` and at `confirmed`, for a blockhash,
  * once a slot there is 150 past that answer's, `isBlockhashValid` at `finalized`, then at `confirmed`; the named

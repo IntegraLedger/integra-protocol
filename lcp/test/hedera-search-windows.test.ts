@@ -25,7 +25,9 @@ const PAYER = F.transactionId.split("-")[0]!;
  * The mirror as recorded, archival unless `oldest` is given, with the account creations `created` gives and no newest
  * transaction; each account page asked for is counted in `asked`, and answered by `page` where it is given.
  */
-function mirror(o: { oldest?: string; created?: MirrorEntry[] | "refused"; page?: (after: string, until: string) => MirrorPage | undefined } = {}) {
+function mirror(
+  o: { oldest?: string; created?: MirrorEntry[] | "refused"; newest?: "refused"; page?: (after: string, until: string) => MirrorPage | undefined } = {},
+) {
   const asked: string[] = [];
   const reader: HederaReader = {
     network: "hedera:mainnet",
@@ -36,7 +38,10 @@ function mirror(o: { oldest?: string; created?: MirrorEntry[] | "refused"; page?
       if (o.created === "refused") throw new Error("refused");
       return o.created ?? [];
     },
-    newest: async () => [],
+    newest: async () => {
+      if (o.newest === "refused") throw new Error("refused");
+      return [];
+    },
     accountTransactions: async (q) => {
       asked.push(q.after);
       if (q.account !== PAYER) throw new Error("not recorded");
@@ -99,16 +104,23 @@ describe("the search for H over the mirror's empty 60-day windows", () => {
     }
   });
 
+  // read-status rule 19: a `next` the read cannot follow, one that points back, names other accounts or has no bound, is
+  // out of the reader's form and ends the search; where the call began there, the answer is unreadable, unparseable.
+  // The read held the search pending at its start on every call. A window that ends past the witness was answered by a
+  // view behind it, which clears: the search holds where it is.
   it("never moves past the page's witness, nor back, nor on a link for another account", async () => {
     const empty = (next: string): MirrorPage => ({ transactions: [], next });
     const link = (accounts: string, g: string) => `/api/v1/transactions?${accounts}&order=asc&limit=100&timestamp=lte:${F.latest}&timestamp=gt:${g}`;
     const both = `account.id=${PAYER}&account.id=0.0.9999`;
-    for (const next of [link(both, "1896066647.592514104"), link(both, "0.0"), link("account.id=0.0.98&account.id=0.0.9999", "5184000.000000000"), `/api/v1/transactions?${both}`]) {
+    const answers = async (next: string) => {
       const m = mirror({ created: [WITNESS], page: (after) => (after === "0.0" ? empty(next) : undefined) });
-      const a = (await read(m.reader)) as { state: string; search?: { at: string } };
-      expect(a.state).toBe("pending");
-      expect(a.search).toEqual({ at: "0.0" });
+      const a = await read(m.reader);
       expect(m.asked).toEqual(["0.0"]);
+      return a;
+    };
+    expect(await answers(link(both, "1896066647.592514104"))).toEqual({ state: "pending", reason: "search-incomplete", search: { at: "0.0" }, foreign: [] });
+    for (const next of [link(both, "0.0"), link("account.id=0.0.98&account.id=0.0.9999", "5184000.000000000"), `/api/v1/transactions?${both}`]) {
+      expect(await answers(next)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     }
   });
 
@@ -119,17 +131,28 @@ describe("the search for H over the mirror's empty 60-day windows", () => {
     expect(m.asked).toEqual([]);
   });
 
-  // read-status rule 19: what the read of the entries under the id read stands, so a failure before any page of the
-  // search holds the search at its start, from which the next call makes that read again.
-  it("a page the mirror refuses before any page of the search was read holds the search at its start", async () => {
+  // read-status rule 19: the read of the entries under the id, made before the search, moves it nowhere, so a failure
+  // that ends the search at the position the call began from is unreadable by its reason: the next call would make the
+  // same reads and fail where this one did.
+  it("a page the mirror refuses at the position the call began from is unreadable, transport", async () => {
     const m = mirror({ created: [WITNESS] });
-    expect(await read(m.reader, boundOf(2))).toEqual({ state: "pending", reason: "search-incomplete", search: { at: "15552000.000000000" }, foreign: [] });
+    expect(await read(m.reader, boundOf(2))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
     expect(m.asked).toEqual([boundOf(2)]);
   });
 
-  it("a witness read the mirror refuses, which leaves the search no page to ask, holds the search at its start", async () => {
+  it("a witness read the mirror refuses, which leaves the search no page to ask, is unreadable, transport", async () => {
     const m = mirror({ created: "refused" });
-    expect(await read(m.reader, boundOf(2))).toEqual({ state: "pending", reason: "search-incomplete", search: { at: "15552000.000000000" }, foreign: [] });
+    expect(await read(m.reader, boundOf(2))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
     expect(m.asked).toEqual([]);
+  });
+
+  // read-status rule 19: a page that lists no entry moves the search nowhere, so a read of the window's witness that the
+  // mirror refuses after it ends the search at the position the call began from. The read ended the search there with
+  // no reason, pending at that position on every call.
+  it("a read of a window's witness the mirror refuses, after a page that lists no entry, is unreadable, transport", async () => {
+    const link = `/api/v1/transactions?account.id=${PAYER}&account.id=0.0.9999&order=asc&limit=100&timestamp=lte:${F.latest}&timestamp=gt:${boundOf(3)}`;
+    const m = mirror({ created: [WITNESS], newest: "refused", page: (after) => (after === boundOf(2) ? { transactions: [], next: link } : undefined) });
+    expect(await read(m.reader, boundOf(2))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(m.asked).toEqual([boundOf(2)]);
   });
 });

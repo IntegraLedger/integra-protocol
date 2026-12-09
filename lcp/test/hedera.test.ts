@@ -207,25 +207,50 @@ describe("x402-exact-hedera.json", () => {
     });
   }
 
-  it("keeps what the read of the entries under the id read, where the search's first page fails", async () => {
-    // The entry under the id, read before the search, consumed the id as another act (another memo), so the search runs;
-    // its first page refused answered `unreadable`, discarding the entry read (read-status rule 19). The id's act itself
-    // ends the read at that entry, with no search to fail.
+  // read-status rule 19: the read of the entries under the id, made before the search, moves the search nowhere. Where
+  // the search's first page fails, the search ended at the position the call began from: the next call would make the
+  // same reads and fail where this one did, so the answer is unreadable by that read's reason, unless what was read
+  // decides. The read held the search pending at its start where the id's read held an entry, call after call.
+  it("is unreadable where the search's first page fails after the id's read held an entry that decides nothing alone, and settles on the act it holds", async () => {
     const rows = V.V5.rows as { case: string; query: object; mirror: Mirror }[];
     const row = rows.find((r) => r.case.startsWith("the entry under the id carries another memo"))!;
     const refused = { ...row.mirror, pages: ["refused" as const] };
-    expect(await hederaStatus(V.V5.reference, mirrorReader(refused), row.query as never)).toMatchObject({
-      state: "pending",
-      reason: "search-incomplete",
-      search: { at: "1699999999.000000000" },
+    // Another memo under the id consumed it as another act, which the search may find under another id.
+    expect(await hederaStatus(V.V5.reference, mirrorReader(refused), row.query as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    // The act under the id: no search is made, and it settles.
+    const act = { ...(row.mirror.byId as MirrorEntry[])[0]!, memo_base64: V.V1.expectMemoBase64 };
+    expect(await hederaStatus(V.V5.reference, mirrorReader({ ...refused, byId: [act] }), row.query as never)).toMatchObject({
+      state: "settled",
+      transaction: V.V5.reference.transactionId,
     });
-    // No entry under the id is nothing read: the failure is unreadable by its reason.
+    // No entry under the id: the failure is unreadable by its reason.
     const none = rows.find((r) => r.case.startsWith("no entry under the id, its validity passed, every page"))!;
     expect(await hederaStatus(V.V5.reference, mirrorReader({ ...none.mirror, pages: ["refused"] }), none.query as never)).toEqual({
       state: "unreadable",
       reason: "transport",
       foreign: [],
     });
+  });
+
+  // read-status rule 19: a page the mirror refuses at the position the call began from, which an earlier call moved the
+  // search on to, ends the search where the call began; the read answered pending there on every call, a fault that
+  // never clears, where the id's read held an entry.
+  it("is unreadable where a page fails at the position an earlier call moved the search on to", async () => {
+    const rows = V.V5.rows as { case: string; query: { after: string }; mirror: Mirror }[];
+    const row = rows.find((r) => r.case.startsWith("the entry under the id carries another memo"))!;
+    const creation = row.mirror.created![0]!;
+    // The page from the search's start lists the witness's creation; every page after the creation is refused.
+    const reader: HederaReader = {
+      ...mirrorReader(row.mirror),
+      accountTransactions: async ({ after }) => {
+        if (after === row.query.after) return { transactions: [creation], next: null };
+        throw new Error("refused");
+      },
+    };
+    const first = await hederaStatus(V.V5.reference, reader, row.query as never);
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { at: creation.consensus_timestamp }, foreign: [] });
+    const search = (first as { search: HederaCursor }).search;
+    expect(await hederaStatus(V.V5.reference, reader, { ...row.query, search } as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 
   // read-status rule 19: an entry the search cannot decode is named, and the search reads on past it, its position

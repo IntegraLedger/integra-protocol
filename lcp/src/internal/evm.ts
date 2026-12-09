@@ -269,7 +269,8 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
  * writes (read-status rule 19): the search reads on past each, and the next call names each again without reading it
  * again. `found` is absent where no call met such a transaction, and on a read that carries none; `span` where the
  * endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has read nothing below the position
- * given; `undecoded` where the search met no transaction it could not decode.
+ * given; `undecoded` where the search met no transaction it could not decode. Only `block` and `below` move the search:
+ * a position is past another where its `block` is later, or, at the same block, its `below` lower (`movedOn`).
  */
 export interface EvmCursor extends CarriesUndecoded {
   readonly block: bigint;
@@ -300,6 +301,18 @@ export function isEvmCursor(c: unknown): c is EvmCursor {
   const u = c["undecoded"];
   if (u !== undefined && !(Array.isArray(u) && u.every(isTxHash))) return false;
   return c["found"] === undefined || isTxHash(c["found"]);
+}
+
+/**
+ * Whether a call moved the search on (read-status rule 19): whether the position it answers is past the one it began
+ * from, its `block` later, or, at the same block, its `below` lower than the one it began from, or set where that one
+ * read nothing below the position given (`began.below` absent). `span`, `found` and `undecoded` move the search
+ * nowhere. No position answered is past none.
+ */
+export function movedOn(answered: EvmCursor | undefined, began: { readonly block: bigint; readonly below?: bigint }): boolean {
+  if (answered === undefined) return false;
+  if (answered.block !== began.block) return answered.block > began.block;
+  return answered.below !== undefined && (began.below === undefined || answered.below < began.below);
 }
 
 /** A transaction's hash: 32 bytes in hex. */

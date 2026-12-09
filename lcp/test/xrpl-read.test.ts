@@ -94,6 +94,18 @@ describe("x402/exact/xrpl read: the search's pages", () => {
     const copy = (V.read.rows as ReadRow[]).find((r) => r.case.startsWith("a re-signed copy"))!;
     expect(await readRow(copy, failing)).toStrictEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
+
+  // The lookup by the hash presented, made before the search, found the payment's own copy with a tec result, which
+  // decides nothing while the search is not whole; the search's first page failing then held the search at the ledger
+  // it began at, `pending`, on every call, the fault never surfacing. The lookup moves the search nowhere (read-status
+  // rule 19); the act it finds still settles (the test before).
+  it("is unreadable by the page's reason where the lookup read a transaction that decides nothing and the search's first page fails", async () => {
+    const failing = (): XrplReader["accountTx"] => async () => {
+      throw new ReaderError("transport", "rate limited");
+    };
+    const row = (V.read.rows as ReadRow[]).find((r) => r.case.startsWith("a validated tec result"))!;
+    expect(await readRow(row, failing)).toStrictEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
 });
 
 // A search resumed across calls: each call keeps the pages it read and answers the position the next resumes from.
@@ -233,6 +245,50 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
       transaction: act.hash,
     });
   });
+
+  // A fault no call passes, inside the ledger a call resumes from: the call that began there read that ledger's first
+  // page, failed the next, and answered `pending` at the ledger it began at, on every call (read-status rule 19).
+  it("answers unreadable by the page's reason at the call that begins at a page no call can read, the call before it moving on", async () => {
+    const row = rowOf("a re-signed copy");
+    const bad = filler(row, 3, 970);
+    const txs = [filler(row, 1, 960), filler(row, 2, 970), bad];
+    const served = serverOf(row, txs, 1, false);
+    const faulty: XrplReader = {
+      ...served,
+      accountTx: async (a, range, marker) => {
+        const p = await served.accountTx(a, range, marker);
+        if (p.transactions.some((t) => t.hash === bad.hash)) throw new ReaderError("too-large", "a transaction over the reader's bound");
+        return p;
+      },
+    };
+    const answers = await resumed(row, () => faulty);
+    expect(answers).toStrictEqual([
+      { state: "pending", reason: "search-incomplete", search: { ledger: 970 }, foreign: [] },
+      { state: "unreadable", reason: "too-large", foreign: [] },
+    ]);
+  });
+
+  // The transaction that took the sequence number, carried by the position, which a server fails to return, or no
+  // longer finds, on every call: once the pages reach the validated ledger, the call that reads no ledger past the one
+  // it began from answered `pending` there, on every call (read-status rule 19).
+  it("answers unreadable by its read's reason where the carried transaction's read ends a search that moved nowhere", async () => {
+    const row = rowOf("another payment took");
+    const took = landed(row.landed!, { ledgerIndex: 960, delivered: "1000000" });
+    const txs = [took, filler(row, 1, 970), filler(row, 2, 995)];
+    const limited = serverOf(row, txs, 2, true);
+    const withTook = (answer: XrplReader["tx"]): XrplReader => ({ ...limited, tx: async (h, r) => (h === took.hash ? answer(h, r) : limited.tx(h, r)) });
+    const states = (answers: readonly XrplStatus[]) => answers.map((a) => (a.state === "pending" ? [a.state, a.reason, a.search] : [a.state, "reason" in a ? a.reason : undefined]));
+    const moving = [
+      ["pending", "search-incomplete", { ledger: 970, found: took.hash }],
+      ["pending", "search-incomplete", { ledger: 1001, found: took.hash }],
+    ];
+    const failing = withTook(async () => {
+      throw new ReaderError("transport", "rate limited");
+    });
+    expect(states(await resumed(row, () => failing))).toStrictEqual([...moving, ["unreadable", "transport"]]);
+    const forgotten = withTook(async () => ({ notFound: true, searchedAll: false }));
+    expect(states(await resumed(row, () => forgotten))).toStrictEqual([...moving, ["unreadable", "history-gap"]]);
+  });
 });
 
 // A payment presented by its hash alone, issued 4,100 ledgers before the validated ledger, that never landed. rippled
@@ -281,6 +337,31 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
       { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 4 * 1001, lookup: true }, foreign: [] },
       notFound,
     ]);
+  });
+
+  // A server that does not hold the lookup's second range answers it not found without `searched_all` on every call:
+  // the call that began at that range answered `pending` there, on every call (read-status rule 19). Where
+  // `complete_ledgers` holds the range, as for a transaction the server knows that no validated ledger holds yet, the
+  // answer stays `pending`.
+  it("answers history-gap at the call that begins at a range the server does not hold, the call before it moving on", async () => {
+    const gap = { min: FROM + 1001, max: FROM + 2001 };
+    const reads = async (completeLedgers: string): Promise<XrplStatus[]> => {
+      const reader = xrplReader({
+        server: async () => ({ validated: VALIDATED, completeLedgers }),
+        tx: async (_h, range) => ({ notFound: true, searchedAll: range === null || range.min !== gap.min }),
+      });
+      const answers: XrplStatus[] = [];
+      let search: XrplCursor | undefined;
+      do {
+        const a = await xrplChargeStatus(ref, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
+        answers.push(a);
+        search = a.state === "pending" ? a.search : undefined;
+      } while (search !== undefined && answers.length < 3);
+      return answers;
+    };
+    const held = { state: "pending", reason: "search-incomplete", search: { ledger: gap.min, lookup: true }, foreign: [] };
+    expect(await reads(`1-${gap.min - 1},${gap.max + 1}-${VALIDATED}`)).toStrictEqual([held, { state: "unreadable", reason: "history-gap", foreign: [] }]);
+    expect(await reads(`1-${VALIDATED}`)).toStrictEqual([held, held, held]);
   });
 });
 

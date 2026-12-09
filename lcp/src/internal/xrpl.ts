@@ -169,10 +169,11 @@ export type XrplReached = XrplMark | "current";
  * such a transaction, and on a channel's read, which answers once it finds the create. `lookup`, true on the position
  * of the lookup of a payment presented by its hash alone that has not found it: `ledger` is then the first ledger of
  * the range the next call asks `tx` by that hash over, `found` is absent, and the search of `account_tx`, once the
- * lookup finds the payment, begins at the issue ledger. Only that read takes such a position. `undecoded` holds the
- * items the search could not decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the
- * search reads on past each, and the next call names it again without reading it again; absent where the search met
- * none.
+ * lookup finds the payment, begins at the issue ledger. Only that read takes such a position. A call moves the search
+ * on where the position it answers is past the one it began from by its `ledger`, every position of `account_tx` being
+ * past every position of the lookup (read-status rule 19). `undecoded` holds the items the search could not decode, by
+ * their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past each, and the next
+ * call names it again without reading it again; absent where the search met none.
  */
 export interface XrplCursor extends CarriesUndecoded {
   readonly ledger: number;

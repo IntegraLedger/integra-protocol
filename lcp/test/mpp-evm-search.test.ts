@@ -257,6 +257,54 @@ describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt t
     });
   });
 
+  it("answers unreadable by the read's reason where a receipt the search meets fails at the block the call began from, on every call", async () => {
+    // The first call moves on, holding the search at the invalidation's block; the next begins there and ends there, as
+    // every later call would. The search was held there, pending, on every call.
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [invalidationAt(20n)], call: bitmap(20n) };
+    const failing = { ...ledgerReader(spec), receipt: async () => Promise.reject(new ReaderError("transport", "rate limited")) };
+    expect(await mppPermit2Status(permit2Ref as never, failing, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 20n }, foreign: [] });
+    expect(await mppPermit2Status(permit2Ref as never, failing, { ...query, search: { block: 20n } })).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+
+  it("answers unreadable by the page's reason where the first page fails and the transaction the reference names decides nothing", async () => {
+    // The payer's EIP-3009 use of the same word on the currency, an act of another kind that used no Permit2 bit, named
+    // by the reference: its lookup, made before the search, moves the search nowhere. The read counted it as read and
+    // held the search pending at its first page on every call through an endpoint that fails that page.
+    const use: LedgerTx = {
+      hash: `0x${"b2".repeat(32)}`,
+      block: 30n,
+      status: 1,
+      from: PAYEE,
+      to: CURRENCY,
+      input: encodeFunctionData({
+        abi: EIP3009_ABI,
+        functionName: "transferWithAuthorization",
+        args: [PAYER, PAYEE, 1000n, 0n, BigInt(DEADLINE), NONCE, 27, `0x${"11".repeat(32)}`, `0x${"22".repeat(32)}`],
+      }) as Hex,
+      logs: [
+        { address: CURRENCY, topics: encodeEventTopics({ abi: EIP3009_ABI, eventName: "AuthorizationUsed", args: { authorizer: PAYER, nonce: NONCE } }) as Hex[], data: "0x" },
+        {
+          address: CURRENCY,
+          topics: encodeEventTopics({ abi: EIP3009_ABI, eventName: "Transfer", args: { from: PAYER, to: PAYEE } }) as Hex[],
+          data: encodeAbiParameters([{ type: "uint256" }], [1000n]) as Hex,
+        },
+      ],
+    };
+    const fault = { method: "logs", error: new ReaderError("transport", "rate limited") } as const;
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [use], call: bitmap(undefined), fault };
+    const r = ledgerReader(spec);
+    expect(await mppPermit2Status({ ...permit2Ref, transaction: use.hash } as never, r, query)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(r.calls).toContain("receipt");
+    // A lookup that finds what decides the answer still answers it: the invalidation below the position given.
+    const below = invalidationAt(USED_AT);
+    const found: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [below], call: bitmap(USED_AT), fault };
+    expect(await mppPermit2Status({ ...permit2Ref, transaction: below.hash } as never, ledgerReader(found), query)).toMatchObject({
+      state: "failed",
+      reason: "before-position",
+      transaction: below.hash,
+    });
+  });
+
   it("reads the transaction the reference names before the search, so a failure to read it discards no page", async () => {
     // The read made the search first and the named transaction's lookup after it, so the lookup's failure discarded the
     // pages read. The transaction named is one the search does not meet.

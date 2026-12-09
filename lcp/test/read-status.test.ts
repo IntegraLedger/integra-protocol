@@ -277,6 +277,35 @@ describe("decide on items the search could not decode", () => {
   });
 });
 
+describe("decide on a search a read ended at the position the call began from", () => {
+  const ledger = { coverage: "full" as const, final: 1, markOrder: (a: number, b: number) => a - b, positionOrder: (a: number, b: number) => a - b };
+  const tx = { transaction: "t", position: 5, mark: 1, result: "succeeded" as const, consumed: true, carries: true, party: "payer" as const, kind: "same" as const, account: "payee" as const, presented: "yes" as const };
+
+  it("is unreadable by that read's reason: the next call would make the reads this one made", async () => {
+    // The read held the search pending at the position it began from, call after call, a fault that never clears.
+    const { decide } = await import("../src/internal/read.js");
+    const facts = { seen: [], search: { whole: false, at: 3 }, history: true, ended: "transport" as const };
+    expect(decide(facts, { act: "payment", finality: 1, search: 3 }, ledger)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(decide({ ...facts, ended: "unparseable" as const }, { act: "agreement", finality: 1 }, ledger)).toEqual({
+      state: "unreadable",
+      reason: "unparseable",
+      foreign: [],
+    });
+  });
+
+  it("stands where what was read decides: the act found, below the mark, or at or before the position given", async () => {
+    const { decide } = await import("../src/internal/read.js");
+    const ended = { search: { whole: false, at: 3 }, history: true, ended: "transport" as const };
+    expect(decide({ ...ended, seen: [tx] }, { act: "payment", finality: 1 }, ledger)).toMatchObject({ state: "settled", transaction: "t" });
+    expect(decide({ ...ended, seen: [{ ...tx, mark: 0 }] }, { act: "payment", finality: 1 }, ledger)).toMatchObject({
+      state: "pending",
+      reason: "below-mark",
+      transaction: "t",
+    });
+    expect(decide({ ...ended, seen: [tx] }, { act: "payment", finality: 1, after: 5 }, ledger)).toMatchObject({ state: "failed", reason: "before-position" });
+  });
+});
+
 describe("decide on a query it cannot read", () => {
   it("answers unreadable, unparseable, for a query that is not an object naming the act", async () => {
     const { decide } = await import("../src/internal/read.js");

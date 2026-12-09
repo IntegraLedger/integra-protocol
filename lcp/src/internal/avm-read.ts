@@ -49,9 +49,13 @@ const unreadable = (reason: UnreadableReason): AvmStatus => ({ state: "unreadabl
  * is the single-use value: a transaction confirmed under it is the act asked about, or consumed it as another; an id
  * the Indexer holds none of, before `lastValid`, is live. Past `lastValid`, or under an id landed as another act, the
  * search for H decides. Absence is read only where the Indexer is declared archival or answers the header at the
- * position the caller gives, and `history-gap` otherwise. A search read whole proves absence: the Indexer holds every
- * transaction of the payer's in the rounds after a header it answers, and pages them as the profile reads them, as a
- * recorded run on the Algorand TestNet shows (the profile's rule 16, `test/fixtures/avm-search-testnet.json`).
+ * position the caller gives, and `history-gap` otherwise. A page that ends the search keeps what was read: `pending`,
+ * `search-incomplete`, at that page where the search moved on from the position the call began from, and otherwise
+ * `unreadable` by the read's reason unless what was read decides; the lookup of the id, made before the search, moves it
+ * nowhere, and the transaction it finds answers through `decide` (read-status rule 19). A search read whole proves
+ * absence: the Indexer holds every transaction of the payer's in the rounds after a header it answers, and pages them
+ * as the profile reads them, as a recorded run on the Algorand TestNet shows (the profile's rule 16,
+ * `test/fixtures/avm-search-testnet.json`).
  */
 export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Promise<AvmStatus> {
   if (!isRef(ref)) return unreadable("unparseable");
@@ -109,10 +113,10 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   // Where no search runs, a position the caller gave is carried back unchanged, for the next call to take.
   let search: { whole: boolean; at?: AvmSearch } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
   let undecoded: Undecoded[] = [];
+  let ended: UnreadableReason | undefined;
   if (needSearch) {
     const from: AvmSearch = cursor ?? { through: after ?? -1n };
-    const read = await searchFor(ref, reader, carrier, from, look.currentRound, found !== null);
-    if ("unreadable" in read) return unreadable(read.unreadable);
+    const read = await searchFor(ref, reader, carrier, from, look.currentRound);
     for (const t of read.hits) {
       if (t.root.id === ref.txid && found !== null && t.inner === undefined) continue;
       if (t.inner === undefined) seen.push({ ...seenOf(t.root), consumed: t.root.id === ref.txid });
@@ -120,8 +124,16 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
     }
     undecoded = read.undecoded;
     search = { whole: read.whole, at: read.at };
+    ended = read.ended;
   }
-  const facts = { seen, value, search, history: true, ...(undecoded.length === 0 ? {} : { undecoded }) };
+  const facts = {
+    seen,
+    value,
+    search,
+    history: true,
+    ...(undecoded.length === 0 ? {} : { undecoded }),
+    ...(ended === undefined ? {} : { ended }),
+  };
   return decide(facts, query, AVM_LEDGER) as AvmStatus;
 }
 
@@ -202,11 +214,11 @@ type Hit = { root: AvmIndexed; inner?: AvmIndexed; path?: string };
  * The search for H over the payer's transactions, from one past `from.through`, in sub-ranges topped by the Indexer's
  * own round and paged by its token, to the top of a sub-range at or past `reach`, the round of the id's lookup. It reads
  * at most `AVM_SEARCH_PAGES` pages. Whole where it reached `reach`; otherwise its position, held at a page that answered
- * a round below its top, or where the bound ended it. An item the reader cannot parse is named by its id, in the order
- * the search met it, and the search reads on past it (read-status rule 19). A page the Indexer fails or answers out of
- * the reader's form ends the search: once a page before it was read, or the lookup of the id found a transaction
- * (`found`), what was read stands and the position is held at that page, which the next call reads again, nothing of
- * it kept; before, it is unreadable by its reason (read-status rule 19).
+ * a round below its top, a lag, which clears, or where the bound ended it. An item the reader cannot parse is named by
+ * its id, in the order the search met it, and the search reads on past it (read-status rule 19). A page the Indexer
+ * fails or answers out of the reader's form ends the search: what was read stands, and the position is held at that
+ * page, which the next call reads again, nothing of it kept; where that position is not past `from` (`movedOn`), the
+ * next call would make the reads this one made, and `ended` gives the read's reason (read-status rule 19).
  */
 async function searchFor(
   ref: AvmRef,
@@ -214,17 +226,16 @@ async function searchFor(
   carrier: Uint8Array,
   from: AvmSearch,
   reach: bigint,
-  found: boolean,
-): Promise<{ hits: Hit[]; undecoded: Undecoded[]; whole: boolean; at: AvmSearch } | { unreadable: UnreadableReason }> {
+): Promise<{ hits: Hit[]; undecoded: Undecoded[]; whole: boolean; at: AvmSearch; ended?: UnreadableReason }> {
   const hits: Hit[] = [];
   const undecoded: Undecoded[] = [];
   let { through, top, next } = from;
-  // A page that ends the search: once a page before it was read, or the lookup of the id found a transaction, what was
-  // read stands, and the search is held at this page, which the next call reads again; before, the search is unreadable
-  // by the reason.
-  let read = 0;
-  const ended = (why: UnreadableReason) =>
-    read > 0 || found ? { hits, undecoded, whole: false, at: atOf(through, top, next) } : { unreadable: why };
+  // A page that ends the search: what was read stands, and the search is held at this page, which the next call reads
+  // again; where that is the position the call began from, with the read's reason.
+  const ended = (why: UnreadableReason) => {
+    const at = atOf(through, top, next);
+    return { hits, undecoded, whole: false, at, ...(movedOn(at, from) ? {} : { ended: why }) };
+  };
   for (let pages = 0; ; ) {
     if (top === undefined && through >= reach) return { hits, undecoded, whole: true, at: { through } };
     if (pages >= AVM_SEARCH_PAGES) return { hits, undecoded, whole: false, at: atOf(through, top, next) };
@@ -256,7 +267,6 @@ async function searchFor(
     }
     hits.push(...pageHits);
     undecoded.push(...pageUndecoded);
-    read++;
     if (page.transactions.length === 0) {
       through = subTop;
       top = undefined;
@@ -270,6 +280,17 @@ async function searchFor(
 
 function atOf(through: bigint, top: bigint | undefined, next: string | undefined): AvmSearch {
   return { through, ...(top === undefined ? {} : { top }), ...(next === undefined ? {} : { next }) };
+}
+
+/**
+ * Whether a search position is past the one the call began from (read-status rule 19): read through a later round; or,
+ * through the same round, a sub-range under way where none was; or, in the same sub-range, a page past the one it began
+ * at, named by a `next` token the Indexer gave after it. `undecoded` carries what the search met, and moves it nowhere.
+ */
+function movedOn(at: AvmSearch, begun: AvmSearch): boolean {
+  if (at.through !== begun.through) return at.through > begun.through;
+  if (begun.top === undefined) return at.top !== undefined;
+  return at.top === begun.top && at.next !== undefined && at.next !== begun.next;
 }
 
 /** The transaction and each of its inner transactions, at any depth, whose note is exactly H's carrier. */

@@ -139,25 +139,13 @@ describe("the search for H over the testnet buyer's account, whose fee the settl
     expect(m.asked).toEqual([]);
   });
 
-  // read-status rule 19: the read of the entries under the id has read the payment, so a witness read refused after it,
-  // which leaves the search no witness, holds the search at its start; the read proves no absence.
-  it("the payment given as another act: the witness reads refused, the read asks no page and holds at its position, proving no absence", async () => {
+  // read-status rule 19: the read of the entries under the id, made before the search, moves the search nowhere, so the
+  // witness reads refused, which leave the search no witness, end it at its start: the next call would make the same
+  // reads, and the answer is unreadable by their reason; the payment, given as another act, decides nothing.
+  it("the payment given as another act: the witness reads refused, the read asks no page and is unreadable, transport", async () => {
     const m = mirror();
     const a = await read(m.reader, { others: [{ transaction: F.payment }] });
     expect(m.asked).toEqual([]);
-    expect(a).toEqual({
-      state: "pending",
-      reason: "search-incomplete",
-      search: { at: F.after },
-      foreign: [
-        {
-          transaction: F.payment,
-          position: ENTRY.consensus_timestamp,
-          signer: F.buyer,
-          moved: [{ asset: F.token, amount: "1", to: F.payee, transaction: F.payment, place: `${F.token}/${F.payee}` }],
-          reason: "given",
-        },
-      ],
-    });
+    expect(a).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 });

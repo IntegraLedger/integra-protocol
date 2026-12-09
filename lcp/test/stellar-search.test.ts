@@ -76,6 +76,35 @@ describe("x402/exact/stellar/precondition: a failure after the search read a pag
   });
 });
 
+// A fault no call passes, at the position a call resumes from: the call that began there read again the page or the
+// candidate it ended at, failed it again, and answered `pending` at the position it began from, on every call
+// (read-status.md rule 19).
+describe("x402/exact/stellar/precondition: a read that ends the search where the call began is unreadable by its reason", () => {
+  const held = (ledger: number) => ({ state: "pending", reason: "search-incomplete", search: { position: stellarPosition(ledger, 1) } });
+
+  it("a page out of the reader's form after the page that lists the position the call began from", async () => {
+    const first = await read(brokenSecondPage([ELSE], ELSE));
+    expect(first).toMatchObject(held(110));
+    expect(await read(brokenSecondPage([ELSE], ELSE), first["search"])).toStrictEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("a candidate's getTransaction at the position the call began from: its rejection, or NOT_FOUND as history-gap unless the RPC's transactions are behind", async () => {
+    const answering = (late: StellarReader["transaction"]): StellarReader => {
+      const r = readerOf([ELSE, LATE]);
+      return { ...r, transaction: async (h) => (h === hashOf("late") ? late(h) : r.transaction(h)) };
+    };
+    const failing = answering(() => Promise.reject(new ReaderError("transport")));
+    const first = await read(failing);
+    expect(first).toMatchObject(held(112));
+    expect(await read(failing, first["search"])).toStrictEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    const notHeld = answering(async () => ({ status: "NOT_FOUND", oldestLedger: BASE, latestLedger: LATEST }));
+    expect(await read(notHeld, first["search"])).toStrictEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    // An RPC whose transactions are behind the ledger its events index lists the candidate in: a lag, which clears.
+    const behind = answering(async () => ({ status: "NOT_FOUND", oldestLedger: BASE, latestLedger: 111 }));
+    expect(await read(behind, first["search"])).toMatchObject(held(112));
+  });
+});
+
 describe("x402/exact/stellar/precondition: a search read through answers its position at the latest closed ledger", () => {
   it("the next call resumes there, past an RPC's retention above the search's start, and a node behind it holds it", async () => {
     const first = await read(readerOf([], { latest: LATEST - 10 }));

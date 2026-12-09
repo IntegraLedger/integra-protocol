@@ -78,7 +78,7 @@ describe("the Tempo session read of an opening given as another act by its refer
     expect(answers).toEqual([0, 1].map(() => ({ state: "pending", reason: "search-incomplete", search: { block: BLOCK + 6n }, foreign: [] })));
   });
 
-  it("keeps what the search read where a receipt it reads after its pages is out of the reader's form (read-status rule 19)", async () => {
+  it("keeps what the search read where a receipt it reads after its pages is out of the reader's form, and where that read ends the search at the block the call began from, is unreadable by its reason (read-status rule 19)", async () => {
     const copy = "0x" + "c0".repeat(32);
     const spec = {
       network: "eip155:42431",
@@ -95,9 +95,17 @@ describe("the Tempo session read of an opening given as another act by its refer
     });
     // The opening found on the first page answers as found though a transaction met after it is answered out of form.
     expect(await sessionTempo.status(ref as never, outOfForm(copy) as never, query)).toMatchObject({ state: "settled", transaction: keccak256(L1.raw) });
-    // With no act read, the search holds at the block of the transaction whose receipt is out of form.
+    // With no act read, the search holds at the block of the transaction whose receipt is out of form, a call that began
+    // below it having moved on. The next call begins at that block and ends there, as every later call would: the read
+    // held the search there, pending, on every call.
     const alone = ledgerReader({ ...spec, txs: [spec.txs[0]!] });
     const reader = { ...alone, receipt: async (tx: Hex) => (tx === keccak256(L1.raw) ? ({ status: 1, blockNumber: "x", logs: [] } as never) : alone.receipt(tx)) };
-    expect(await sessionTempo.status(ref as never, reader as never, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: BLOCK }, foreign: [] });
+    expect(await sessionTempo.status(ref as never, reader as never, { ...query, after: BLOCK - 2n })).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: BLOCK },
+      foreign: [],
+    });
+    expect(await sessionTempo.status(ref as never, reader as never, { ...query, search: { block: BLOCK } } as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });

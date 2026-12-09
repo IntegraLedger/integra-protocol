@@ -362,7 +362,7 @@
   }
  },
  "V6": {
-  "about": "Oracles: every AuthorizationUsed log is viem 2.57.4's encodeEventTopics of `event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)` as EIP-3009 states it (https://eips.ethereum.org/EIPS/eip-3009, Events), with data \"0x\"; every Transfer log is viem's encodeEventTopics and encodeAbiParameters of viem's erc20Abi Transfer event (viem/_esm/constants/abis.js, erc20Abi); every transaction input is viem's encodeFunctionData of transferWithAuthorization(from, to, value, validAfter, validBefore, nonce, v, r, s) from @x402/evm 2.31.0's eip3009ABI (dist/esm/chunk-5AIYL4HT.mjs:83-99), the ABI the x402 facilitator settles with, alone or inside Multicall3's aggregate3 from viem's multicall3Abi, each signature viem's signTypedData by the published Anvil development key of its authorizer over V1's domain, with validAfter 0 and the ref's validBefore; the transferFrom call is viem's erc20Abi. A log whose topic 0 is 0x01, 0x02 or 0x03 (as a 32-byte word) is one no event of the token's ABI has, standing for another contract's event. The reader answers each row's receipt, the row's transaction where it carries one (null otherwise, which, where the read needs the transaction, is a read that did not complete: unreadable, transport, read-status rule 19), the token's authorizationState(payer, H) as viem's encodeFunctionResult of eip3009ABI's authorizationState: true where the row's authorizationState is true (its receipt holds the payer's use of H on the asset), false otherwise, and no log query. test/vectors.test.ts decodes every such log and input with viem and re-encodes it to the same bytes, and recovers each signature to its authorizer.",
+  "about": "Oracles: every AuthorizationUsed log is viem 2.57.4's encodeEventTopics of `event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)` as EIP-3009 states it (https://eips.ethereum.org/EIPS/eip-3009, Events), with data \"0x\"; every Transfer log is viem's encodeEventTopics and encodeAbiParameters of viem's erc20Abi Transfer event (viem/_esm/constants/abis.js, erc20Abi); every transaction input is viem's encodeFunctionData of transferWithAuthorization(from, to, value, validAfter, validBefore, nonce, v, r, s) from @x402/evm 2.31.0's eip3009ABI (dist/esm/chunk-5AIYL4HT.mjs:83-99), the ABI the x402 facilitator settles with, alone or inside Multicall3's aggregate3 from viem's multicall3Abi, each signature viem's signTypedData by the published Anvil development key of its authorizer over V1's domain, with validAfter 0 and the ref's validBefore; the transferFrom call is viem's erc20Abi. A log whose topic 0 is 0x01, 0x02 or 0x03 (as a 32-byte word) is one no event of the token's ABI has, standing for another contract's event. The reader answers each row's receipt, the row's transaction where it carries one (null otherwise, which, where the read needs the transaction, is the node not holding a transaction its own receipt names: unreadable, history-gap, read-status rule 19), the token's authorizationState(payer, H) as viem's encodeFunctionResult of eip3009ABI's authorizationState: true where the row's authorizationState is true (its receipt holds the payer's use of H on the asset), false otherwise, and no log query. test/vectors.test.ts decodes every such log and input with viem and re-encodes it to the same bytes, and recovers each signature to its authorizer.",
   "reader": {
    "network": "eip155:84532",
    "finalized": "100",
@@ -397,7 +397,7 @@
     },
     "expect": {
      "state": "unreadable",
-     "reason": "transport",
+     "reason": "history-gap",
      "foreign": []
     }
    },
@@ -886,7 +886,7 @@
    ]
   },
   "pairing": {
-   "case": "status of a named transaction holding more than one AuthorizationUsed or transfer of the payer's. EIP-3009's reference implementation and Circle's FiatToken (USDC) emit AuthorizationUsed and then the transfer the authorization executes; ERC-3009 states no order. Where the authorizer has one use and at most one transfer on the token in the transaction, the two pair whatever their order. Otherwise the read decodes the transaction's input, takes the authorizer's one EIP-3009 call with that nonce, and pairs the use with a transfer of the authorizer's on the token, not already paired, of that call's value to that call's recipient; where the reader does not return the transaction, the read of it did not complete, so that, read before anything else, it is unreadable, transport (read-status rule 19); where the input holds no such call or the logs no such transfer, the transaction is an item the read cannot decode, which the answer names and which holds every answer of absence. H2 is SHA-256(\"abd\") and H3 SHA-256(\"abe\") (GNU coreutils sha256sum); O is Anvil account 4, Q Anvil account 2, and the transaction's sender Anvil account 1. Each row's expect is exactEip3009.status's answer.",
+   "case": "status of a named transaction holding more than one AuthorizationUsed or transfer of the payer's. EIP-3009's reference implementation and Circle's FiatToken (USDC) emit AuthorizationUsed and then the transfer the authorization executes; ERC-3009 states no order. Where the authorizer has one use and at most one transfer on the token in the transaction, the two pair whatever their order. Otherwise the read decodes the transaction's input, takes the authorizer's one EIP-3009 call with that nonce, and pairs the use with a transfer of the authorizer's on the token, not already paired, of that call's value to that call's recipient; where the reader does not return the transaction, though it returned the receipt, the node does not hold what its own receipt names, so that, read where the call began, it is unreadable, history-gap (read-status rule 19); where the input holds no such call or the logs no such transfer, the transaction is an item the read cannot decode, which the answer names and which holds every answer of absence. H2 is SHA-256(\"abd\") and H3 SHA-256(\"abe\") (GNU coreutils sha256sum); O is Anvil account 4, Q Anvil account 2, and the transaction's sender Anvil account 1. Each row's expect is exactEip3009.status's answer.",
    "H2": "0xa52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9",
    "H3": "0xd81a65c1de02e17d9cfd88d68a8768fd1e3262f5e2fb859382fe33734b3f3ca8",
    "rows": [
@@ -1111,7 +1111,7 @@
     },
     {
      "name": "batchUnread",
-     "case": "batch's receipt where the reader does not return the transaction: with two uses of the payer's on the token, the read needs the transaction's input to tell which transfer is H's, so the read of it did not complete: unreadable, transport",
+     "case": "batch's receipt where the reader does not return the transaction: with two uses of the payer's on the token, the read needs the transaction's input to tell which transfer is H's, so the read of it, where the call began, finds the node not holding what its own receipt names: unreadable, history-gap",
      "receipt": {
       "status": 1,
       "blockNumber": "100",
@@ -1161,7 +1161,7 @@
      },
      "expect": {
       "state": "unreadable",
-      "reason": "transport",
+      "reason": "history-gap",
       "foreign": []
      }
     },
@@ -1465,7 +1465,7 @@
  },
  "plant": {
   "case": "a successful receipt whose only AuthorizationUsed log with topics[2] = H came from a contract other than the option's asset",
-  "about": "The plant's log is viem 2.57.4's encodeEventTopics of EIP-3009's AuthorizationUsed (https://eips.ethereum.org/EIPS/eip-3009, Events), from 0x000000000000000000000000000000000000dEaD; its reader does not return the transaction, which the read needs to verify the authorization in that contract's own domain, so the read of it did not complete: unreadable, transport, never settled (read-status rule 19).",
+  "about": "The plant's log is viem 2.57.4's encodeEventTopics of EIP-3009's AuthorizationUsed (https://eips.ethereum.org/EIPS/eip-3009, Events), from 0x000000000000000000000000000000000000dEaD; its reader does not return the transaction, which the read needs to verify the authorization in that contract's own domain, so the read of it, where the call began, finds the node not holding what its own receipt names: unreadable, history-gap, never settled (read-status rule 19).",
   "receipt": {
    "status": 1,
    "blockNumber": "100",
@@ -1487,7 +1487,7 @@
   },
   "expect": {
    "state": "unreadable",
-   "reason": "transport",
+   "reason": "history-gap",
    "foreign": []
   }
  },

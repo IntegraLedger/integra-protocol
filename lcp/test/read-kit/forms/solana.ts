@@ -319,14 +319,17 @@ const NAMES_PAYEE: readonly Inapplicable[] = READ_STATUS.cases
 /**
  * At coverage `full`: absence without the history shown. The search reads whole only where its listing lists a signature
  * at or below the position given, a read at the position that shows the history the act would be in (read-status rule
- * 18), and a search not read whole answers `search-incomplete` first, so the read never answers `history-gap`.
+ * 18), and a search not read whole states no absence: it answers `search-incomplete` first, or, where a read ended it
+ * at the handle the call began from, `unreadable` by that read's reason (read-status rule 19). The read never answers
+ * `history-gap` for absence.
  */
 const HISTORY_SHOWN: Inapplicable = {
   case: "absence without the history shown is history-gap",
   stated:
     `${ENTRY}, at coverage full: absence without the history shown, since the search reads whole only where its listing ` +
     "lists a signature at or below the position given, a read at the position that shows the history the act would be " +
-    "in (read-status rule 18), and a search not read whole answers pending, search-incomplete",
+    "in (read-status rule 18), and a search not read whole states no absence, answering pending, search-incomplete, or, " +
+    "where a read ended it at the handle the call began from, unreadable by that read's reason (read-status rule 19)",
 };
 
 /** The declared cases of a pairing at coverage `full`, every Solana read holding the signed message it was presented. */
