@@ -68,7 +68,12 @@ const unreadable = (reason: UnreadableReason): CcdStatus => ({ state: "unreadabl
  * finalized is read at `committed`, below the final mark. The facts the search rests on are not yet shown by a run (the
  * profile's rule 15), so a search read to its end proves no absence: the read reports it not whole, at the number it
  * reached, and answers `pending`, `search-incomplete`, where it would answer `failed` for any reason but
- * `before-position` (`read-status`, rule 25).
+ * `before-position` (`read-status`, rule 25). A read of the search's that the node rejects, that answers out of the
+ * reader's form, or that finds a block the node does not hold ends the search at the number it was reading, from which
+ * the next call reads it again, and what was read stands; at the first number the search located it is `unreadable` by
+ * its reason, unless what was read decides the answer: the act found, `settled` or `pending`, `below-mark`, or a
+ * transaction at or before the position given, `failed`, `before-position`. A failure of a read before the search is
+ * `unreadable` by its reason.
  */
 export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: CcdReader, query: Query): Promise<CcdStatus> {
   if (!isRef(ref)) return unreadable("unparseable");
@@ -240,6 +245,8 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
     const needSearch = !before && !settles(atNumber) && (value.consumed || (lapsed && !value.head.consumed));
     // Where no search runs, a position the caller gave is carried back unchanged, for the next call to take.
     let search: { whole: boolean; at?: CcdSearch } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
+    // The reason a read of the search's ended it, where one did, and whether a number was located before that read.
+    let ended: { reason: UnreadableReason; read: boolean } | undefined;
     if (needSearch) {
       let n = cursor?.next ?? nAfter ?? 1n;
       let located = 0;
@@ -252,10 +259,11 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
         try {
           found = await readAt(n, await locate(n, after !== undefined && nAfter! <= n ? after : -1n, final), "hold");
         } catch (e) {
-          // The numbers read stand: a read the node rejects after a number before it was located holds the search at
-          // this number, as the bound does, so a node that serves fewer reads a call than the search needs, as a rate
-          // limit makes it, still moves it on.
-          if (e instanceof Stop || located === 1) throw e;
+          // Whatever ends a number's reads, a rejection, an answer out of the reader's form or a block the node does
+          // not hold, ends the search at this number, from which the next call reads it again; the numbers read
+          // before it stand, so a node that serves fewer reads a call than the search needs, as a rate limit makes it,
+          // still moves the search on.
+          ended = { reason: rejected(e), read: located > 1 };
           break;
         }
         // A number located with no item of the sender's at it leaves the search incomplete there.
@@ -267,10 +275,26 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
     }
 
     const facts = { seen, value, search, history: true, ...(undecoded.length === 0 ? {} : { undecoded }) };
-    return decide(facts, query, LEDGER) as CcdStatus;
+    const answer = decide(facts, query, LEDGER) as CcdStatus;
+    // A read that ended the search at the first number it located read nothing of the search: the next call would read
+    // exactly what this one read, so the answer is unreadable by that read's reason, unless what was read decides it.
+    if (ended !== undefined && !ended.read && !isFound(answer)) return unreadable(ended.reason);
+    return answer;
   } catch (e) {
     return unreadable(rejected(e));
   }
+}
+
+/**
+ * An answer that what was read decides whatever a read not made would show: `settled`; `pending`, `below-mark`, naming
+ * a transaction; or `failed`, `before-position`, which is decided before anything else.
+ */
+function isFound(a: CcdStatus): boolean {
+  return (
+    a.state === "settled" ||
+    (a.state === "pending" && a.reason === "below-mark" && a.transaction !== undefined) ||
+    (a.state === "failed" && a.reason === "before-position")
+  );
 }
 
 /**

@@ -102,6 +102,8 @@ type Node = {
   hint?: Exclude<FixtureItem, null | "reader-error" | { state: "received" }> & { hash: string };
   /** The call of a block's items, counted from 1, from which the node rejects each, as a rate limit does. */
   failFrom?: string;
+  /** The heights whose block's items the node answers out of the reader's form: an item with no header. */
+  outOfForm?: string[];
 };
 /**
  * The reader of D5's constructed node, as its `about` states it: its numbers are the sender's, `sender`, and any other
@@ -126,6 +128,7 @@ function nodeReader(n: Node, network: string = V.D5.reader.network, sender: stri
     },
     items: async (h) => {
       if (n.failFrom !== undefined && ++itemsAsked >= Number(n.failFrom)) throw new ReaderError("transport", "rate limited");
+      if (n.outOfForm?.includes(h.toString())) return [{ hash: "00".repeat(32) }] as never;
       return n.items
         .filter((i) => BigInt(i.height) === h && i.hidden !== true)
         .map((i) =>
