@@ -81,10 +81,13 @@ describe("a node behind the slot lcp's search asks it to have reached", () => {
     expect(listings(node)).toBe(3);
   });
 
-  it("a node behind on every try stays unreadable within the deadline, never an answer about the payment", async () => {
+  // A node behind on every try never lets the search move past where the call began, so the answer is what was read
+  // before the search: the lookup of the opening the reference names, which finds it, an act found, settled (read-status
+  // rule 19), and never an answer the search's refused pages would have to give.
+  it("a node behind on every try never moves the search, and the opening its lookup read settles, within the deadline", async () => {
     node = await behind(Number.MAX_SAFE_INTEGER);
     const t0 = performance.now();
-    expect(await read(node.url, 10_000)).toMatchObject({ state: "unreadable", reason: "transport" });
+    expect(await read(node.url, 10_000)).toMatchObject({ state: "settled", transaction: MEMO.transaction, presented: "yes" });
     expect(performance.now() - t0).toBeLessThan(10_000);
     expect(listings(node)).toBeGreaterThan(1);
     expect(listings(node)).toBeLessThanOrEqual(5);
@@ -93,13 +96,13 @@ describe("a node behind the slot lcp's search asks it to have reached", () => {
   it("a node behind ends the asking at the read's deadline", async () => {
     node = await behind(Number.MAX_SAFE_INTEGER);
     const t0 = performance.now();
-    expect(await read(node.url, 600)).toMatchObject({ state: "unreadable" });
+    expect(await read(node.url, 600)).toMatchObject({ state: "settled", transaction: MEMO.transaction });
     expect(performance.now() - t0).toBeLessThan(1_500);
   });
 
   it("any other error the node answers is not asked again", async () => {
     node = await behind(1, { code: -32602, message: "Invalid params" });
-    expect(await read(node.url)).toMatchObject({ state: "unreadable", reason: "transport" });
+    expect(await read(node.url)).toMatchObject({ state: "settled", transaction: MEMO.transaction });
     expect(listings(node)).toBe(1);
   });
 });

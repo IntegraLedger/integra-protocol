@@ -143,14 +143,16 @@ describe("a stale node at the by-hash ask: the transaction counts only on the po
     expect(tooWide()).toEqual([]);
   });
 
-  it("a node that dropped the history answers `txnNotFound` with no range: pending, never failed", async () => {
+  it("a node that dropped the history answers `txnNotFound` with no range: unreadable, history-gap, never failed", async () => {
+    // Its complete_ledgers holds none of the range the lookup asks, which it does not search whole: at the position the
+    // call began from, a fault no call can pass, the history the payment would be in not shown (read-status rule 19).
     const reader = await server((m, p, r) => {
       if (m === "server_info" && r !== undefined) return { ...r, info: { ...(r["info"] as object), complete_ledgers: `${VALIDATED - 100}-${VALIDATED}` } };
       if (m === "tx" && p["transaction"] === INVOICE.hash) return recorded("tx", { transaction: NEVER, binary: true });
       return r;
     });
     const s = await xrplChargeStatus(ref(INVOICE.fromLedger) as never, reader, { act: "payment", finality: "validated" });
-    expect(s.state).toBe("pending");
+    expect(s).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 });
 
