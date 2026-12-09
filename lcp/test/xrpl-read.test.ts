@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
-import { XRPL_MAX_PAGES, type XrplCursor, type XrplLanded, type XrplReader, type XrplStatus } from "../src/xrpl.js";
+import { XRPL_MAX_PAGES, xrplChargeStatus, type XrplCursor, type XrplLanded, type XrplReader, type XrplStatus } from "../src/xrpl.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 import { rowsOf } from "./rows.js";
 
@@ -81,6 +81,19 @@ describe("x402/exact/xrpl read: the search's pages", () => {
     };
     expect(await readRow(row, onePage)).toStrictEqual(row.expect);
   });
+
+  it("answers the act the transaction the caller presents is, where the search's first page fails", async () => {
+    // The presented transaction, looked up by its hash before the search, is read; the search's first page failing then
+    // answered `unreadable`, hiding the act already read.
+    const failing = (): XrplReader["accountTx"] => async () => {
+      throw new ReaderError("transport", "rate limited");
+    };
+    const row = (V.read.rows as ReadRow[]).find((r) => r.case.startsWith("a ticket:"))!;
+    expect(await readRow(row, failing)).toStrictEqual(row.expect);
+    // A presented transaction the lookup does not find is nothing read: the failure is unreadable by its reason.
+    const copy = (V.read.rows as ReadRow[]).find((r) => r.case.startsWith("a re-signed copy"))!;
+    expect(await readRow(copy, failing)).toStrictEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
 });
 
 // A search resumed across calls: each call keeps the pages it read and answers the position the next resumes from.
@@ -96,14 +109,16 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     );
   /**
    * A server holding `txs` of the payer's account, as of the row: `account_tx` serves `per` transactions a page, every
-   * page after a call's first failing where `onePage`, and `tx` answers each of them by its hash.
+   * page after a call's first failing where `onePage`, or answered with rippled's `tooBusy` error in place of a page,
+   * out of the reader's form, where `onePage` is `out-of-form`; and `tx` answers each of them by its hash.
    */
-  const serverOf = (row: ReadRow, txs: readonly XrplLanded[], per: number, onePage: boolean): XrplReader =>
+  const serverOf = (row: ReadRow, txs: readonly XrplLanded[], per: number, onePage: boolean | "out-of-form"): XrplReader =>
     xrplReader({
       tx: async (h) => txs.find((t) => t.hash === h) ?? { notFound: true, searchedAll: true },
       accountTx: async (a, range, marker) => {
         const listed = a === PAYER ? txs.filter((t) => t.ledgerIndex! >= range.min && t.ledgerIndex! <= range.max) : [];
         const k = marker === undefined ? 0 : Number(marker);
+        if (onePage === "out-of-form" && k > 0) return { error: "tooBusy", status: "error" } as never;
         if (onePage && k > 0) throw new ReaderError("transport", "rate limited");
         const more = listed.length > (k + 1) * per;
         return { transactions: listed.slice(k * per, (k + 1) * per), min: range.min, max: range.max, ...(more ? { marker: String(k + 1) } : {}) };
@@ -170,6 +185,72 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     const [control] = await resumed(row, () => serverOf(row, txs, 2, false));
     expect(control).toMatchObject({ state: "settled", transaction: txs[2]!.hash, position: 995 });
     expectResumed(await resumed(row, () => serverOf(row, txs, 2, true)), { ledger: 970 }, control);
+  });
+
+  // A page out of the reader's form after a page was read ends the search as a page the server fails does
+  // (read-status rule 19): the search answered unreadable, unparseable, and discarded the pages it had read.
+  it("answers the act a page read where a later page is out of the reader's form", async () => {
+    const row = rowOf("a re-signed copy");
+    const txs = [landed(row.landed!, { ledgerIndex: 960, delivered: "1000000" }), filler(row, 1, 970), filler(row, 2, 995)];
+    const [control] = await resumed(row, () => serverOf(row, txs, 2, false));
+    expect(control).toMatchObject({ state: "settled", transaction: txs[0]!.hash, position: 960 });
+    expect(await resumed(row, () => serverOf(row, txs, 2, "out-of-form"))).toStrictEqual([control]);
+  });
+
+  it("holds the search at a page out of the reader's form after a page was read, so the call that resumes reads it again", async () => {
+    const row = rowOf("a re-signed copy");
+    const txs = [filler(row, 1, 960), filler(row, 2, 970), landed(row.landed!, { ledgerIndex: 995, delivered: "1000000" })];
+    const [control] = await resumed(row, () => serverOf(row, txs, 2, false));
+    expectResumed(await resumed(row, () => serverOf(row, txs, 2, "out-of-form")), { ledger: 970 }, control);
+  });
+});
+
+// A payment presented by its hash alone, issued 4,100 ledgers before the validated ledger, that never landed. rippled
+// refuses `tx` over more than 1,000 ledgers past the first (excessiveLgrRange, rippled 3.4.1 `Tx.cpp`), and asked with
+// no range it states no `searched_all`. The read answered pending, search-incomplete, on every call: it asked by the
+// hash alone, so no answer showed the range searched, and absence was never shown.
+describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued more than 1,000 ledgers ago", () => {
+  const FROM = 900;
+  const VALIDATED = FROM + 4100;
+  const ref = {
+    network: "xrpl:1" as const,
+    transaction: "AB".repeat(32),
+    h: "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as const,
+    payee: "rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY",
+    fromLedger: FROM,
+  };
+  /** A server holding ledgers 1 to the validated one, which serves `served` `tx` calls a read and fails the rest. */
+  const serverOf = (served: number): XrplReader => {
+    let calls = 0;
+    return xrplReader({
+      server: async () => ({ validated: VALIDATED, completeLedgers: `1-${VALIDATED}` }),
+      tx: async (_h, range) => {
+        if (range === null) return { notFound: true, searchedAll: false };
+        if (range.max - range.min > 1000) throw new ReaderError("transport", "excessiveLgrRange");
+        if (++calls > served) throw new ReaderError("transport", "rate limited");
+        return { notFound: true, searchedAll: true };
+      },
+    });
+  };
+  const read = async (served: number): Promise<XrplStatus[]> => {
+    const answers: XrplStatus[] = [];
+    let search: XrplCursor | undefined;
+    do {
+      const a = await xrplChargeStatus(ref, serverOf(served), { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
+      answers.push(a);
+      search = a.state === "pending" ? a.search : undefined;
+    } while (search !== undefined && answers.length < 8);
+    return answers;
+  };
+
+  it("shows it absent in ranges rippled serves, in one call or across calls through a server that serves two a read", async () => {
+    const notFound = { state: "pending", reason: "not-found", foreign: [] };
+    expect(await read(Infinity)).toStrictEqual([notFound]);
+    expect(await read(2)).toStrictEqual([
+      { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 2 * 1001, lookup: true }, foreign: [] },
+      { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 4 * 1001, lookup: true }, foreign: [] },
+      notFound,
+    ]);
   });
 });
 

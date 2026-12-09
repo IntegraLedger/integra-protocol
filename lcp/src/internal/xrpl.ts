@@ -166,11 +166,15 @@ export type XrplReached = XrplMark | "current";
  * search of `account_tx` resumes from; and `found`, the hash of the transaction an earlier call met that took the
  * instrument, which the next call reads again by its hash (`tx`), since the range it resumes from no longer lists it,
  * so that a search resumed across calls answers as one read whole in one call. `found` is absent where no call met
- * such a transaction, and on a channel's read, which answers once it finds the create.
+ * such a transaction, and on a channel's read, which answers once it finds the create. `lookup`, true on the position
+ * of the lookup of a payment presented by its hash alone that has not found it: `ledger` is then the first ledger of
+ * the range the next call asks `tx` by that hash over, `found` is absent, and the search of `account_tx`, once the
+ * lookup finds the payment, begins at the issue ledger. Only that read takes such a position.
  */
 export interface XrplCursor {
   readonly ledger: number;
   readonly found?: string;
+  readonly lookup?: true;
 }
 
 /**
