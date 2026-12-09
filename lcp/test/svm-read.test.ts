@@ -252,7 +252,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       }
       const h = held.get(sig);
       if (h === undefined || h.at === "missing" || (commitment === "finalized" && h.at === "confirmed")) {
-        return { notFound: true, slot: BigInt(commitment === "finalized" ? r.finalized : r.confirmed) };
+        return { notFound: true };
       }
       return h.landed === "undecodable" ? ({ wire: Uint8Array.of(0xff), err: null, loaded: { writable: [], readonly: [] }, inner: [] } as SvmLanded) : h.landed;
     },

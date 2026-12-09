@@ -429,7 +429,7 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
     transaction: async (sig, commitment) => {
       const l = landed.get(sig);
       if (l === undefined || (commitment === "finalized" && !l.final)) {
-        return { notFound: true, slot: commitment === "finalized" ? finalSlot : headSlot };
+        return { notFound: true };
       }
       return l.landed;
     },

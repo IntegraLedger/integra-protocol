@@ -119,9 +119,8 @@ function readerFor(looked: string[]): SvmReader {
     network: F.network,
     async transaction(signature, commitment) {
       looked.push(signature);
-      const slot = answer<number>("getSlot", [{ commitment }]);
       const r = answer<RpcTransaction | null>("getTransaction", [signature, { encoding: "base64", maxSupportedTransactionVersion: 1, commitment }]);
-      return r === null ? { notFound: true, slot: BigInt(slot) } : landedOf(r);
+      return r === null ? { notFound: true } : landedOf(r);
     },
     async signatures(address, { minContextSlot, ...page }) {
       const r = answer<Entry[]>("getSignaturesForAddress", [

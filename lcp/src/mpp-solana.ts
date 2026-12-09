@@ -5,7 +5,7 @@
  * `methodDetails.feePayer` is `true`, the second any other.
  */
 import { fromLcpString, hashEquals, toLcpString, type AtrHash, type Json } from "./core.js";
-import { normalHash, notFoundPoint } from "./fields.js";
+import { normalHash } from "./fields.js";
 import {
   MEMO_V3,
   MEMO_V4,
@@ -28,6 +28,7 @@ import {
   type SvmTx,
 } from "./internal/svm.js";
 import {
+  isNotFound,
   mppSvmReference,
   svmStatus,
   type SvmQuery,
@@ -281,7 +282,7 @@ async function readLanded(
   } catch {
     return "unreadable";
   }
-  if (notFoundPoint(landed, "slot") !== undefined) return "not-found";
+  if (isNotFound(landed)) return "not-found";
   const wire = isObject(landed) ? landed["wire"] : undefined;
   if (!isObject(landed) || !(wire instanceof Uint8Array)) return "unreadable";
   return { wire, failed: landed["err"] !== null && landed["err"] !== undefined };

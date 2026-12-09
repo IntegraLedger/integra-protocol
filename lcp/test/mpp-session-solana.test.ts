@@ -90,7 +90,7 @@ describe("mpp-session-solana.json", () => {
       transaction: async (s: string) =>
         s === signature
           ? { slot: 120n, err: null, wire: Uint8Array.from(Buffer.from(wire, "base64")), loaded: { writable: [], readonly: [] }, inner: [] }
-          : { notFound: true, slot: 200n },
+          : { notFound: true },
       signatures: async () => [],
       slot: async () => 200n,
       blockhashValid: async () => ({ valid: false, slot: 200n }),

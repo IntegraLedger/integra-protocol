@@ -403,7 +403,7 @@ describe("problem", () => {
   const xrplLanded = (validated: boolean, result: string) => async () => landed(XR.V3.blob, { validated, result });
 
   const arms: [string, () => Promise<unknown>, string, { status: number; type: string }][] = [
-    ["mpp/charge/solana: no transaction at confirmed", () => chargeSolana.fetchPresented(solanaPush, solana(async () => ({ notFound: true as const, slot: null }))), "svm/not-found", internal],
+    ["mpp/charge/solana: no transaction at confirmed", () => chargeSolana.fetchPresented(solanaPush, solana(async () => ({ notFound: true as const }))), "svm/not-found", internal],
     ["mpp/charge/solana: the read fails", () => chargeSolana.fetchPresented(solanaPush, solana(failing)), "svm/unreadable", internal],
     [
       "mpp/charge/solana: the landed transaction carries an error",
@@ -416,7 +416,7 @@ describe("problem", () => {
       () =>
         chargeSolana.fetchPresented(
           solanaPush,
-          solana(async (_, at) => (at === "finalized" ? { notFound: true as const, slot: null } : solanaLanded(agreed(SO, "svm/err").err))),
+          solana(async (_, at) => (at === "finalized" ? { notFound: true as const } : solanaLanded(agreed(SO, "svm/err").err))),
         ),
       "svm/not-final",
       internal,

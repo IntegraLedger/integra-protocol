@@ -243,7 +243,7 @@ describe("mpp-charge-solana.json", () => {
     };
     const reader: SvmReader = {
       network: V.push.network,
-      transaction: async (sig) => (sig === V.push.txid ? landed : { notFound: true as const, slot: null }),
+      transaction: async (sig) => (sig === V.push.txid ? landed : { notFound: true as const }),
       signatures: async () => [],
       blockhashValid: async () => ({ valid: true, slot: 0n }),
       slot: async () => 0n,
@@ -261,11 +261,11 @@ describe("mpp-charge-solana.json", () => {
     expect(ref.transaction).toBe(V.push.expectReferenceTransaction);
     const failing: SvmReader = { ...reader, transaction: async () => { throw new ReaderError("transport"); } };
     expect(await chargeSolana.fetchPresented(cr, failing)).toEqual(refused("svm/unreadable"));
-    // SvmReader.transaction answers a landed transaction, or notFound with the node's slot; a bare null is neither.
+    // SvmReader.transaction answers a landed transaction, or notFound; a bare null is neither.
     const answering = (a: unknown): SvmReader => ({ ...reader, transaction: async () => a as never });
     const named = { network: V.push.network, tx: V.push.txid, option: placed };
-    expect(await chargeSolana.fetchPresented(cr, answering({ notFound: true, slot: 1150n }))).toEqual(refused("svm/not-found"));
-    expect(await chargeSolana.recover(named, answering({ notFound: true, slot: null }))).toEqual(refused("svm/not-found"));
+    expect(await chargeSolana.fetchPresented(cr, answering({ notFound: true }))).toEqual(refused("svm/not-found"));
+    expect(await chargeSolana.recover(named, answering({ notFound: true }))).toEqual(refused("svm/not-found"));
     expect(await chargeSolana.fetchPresented(cr, answering(null))).toEqual(refused("svm/unreadable"));
     expect(await chargeSolana.recover(named, answering(null))).toEqual(refused("svm/unreadable"));
     // A wire one byte short of the landed one does not decode: a transaction the chain executed is a well-formed one
@@ -276,7 +276,7 @@ describe("mpp-charge-solana.json", () => {
     // recover reads the carrier at `finalized`: a transaction found at `confirmed` alone is a read to repeat.
     const confirmedOnly: SvmReader = {
       ...reader,
-      transaction: async (sig, commitment) => (sig === V.push.txid && commitment === "confirmed" ? landed : { notFound: true as const, slot: null }),
+      transaction: async (sig, commitment) => (sig === V.push.txid && commitment === "confirmed" ? landed : { notFound: true as const }),
     };
     expect(await chargeSolana.recover(named, confirmedOnly)).toEqual(refused("svm/not-final"));
   });
@@ -293,7 +293,7 @@ describe("mpp-charge-solana.json", () => {
     };
     const reader = {
       network: V.push.network,
-      transaction: async (sig: string) => (sig === V.push.txid ? landed : { notFound: true as const, slot: null }),
+      transaction: async (sig: string) => (sig === V.push.txid ? landed : { notFound: true as const }),
     } as unknown as SvmReader;
     const sent = credential(placed, { type: "signature", signature: V.push.txid });
     const fetched = await chargeSolana.fetchPresented(sent, reader);
@@ -316,7 +316,7 @@ describe("mpp-charge-solana.json", () => {
     };
     const reader: SvmReader = {
       network: V.push.network,
-      transaction: async (sig) => (sig === V.push.txid ? landed : { notFound: true as const, slot: null }),
+      transaction: async (sig) => (sig === V.push.txid ? landed : { notFound: true as const }),
       signatures: async () => [],
       blockhashValid: async () => ({ valid: true, slot: 0n }),
       slot: async () => 0n,
@@ -744,7 +744,7 @@ describe("mpp-charge-solana.json agreedRefusals: every row runs", () => {
       await chargeSolana.fetchPresented(push, readerOf(async () => {
         throw new ReaderError("transport");
       })),
-      await chargeSolana.fetchPresented(push, readerOf(async (_, at) => (at === "confirmed" ? { notFound: true, slot: null } : landed))),
+      await chargeSolana.fetchPresented(push, readerOf(async (_, at) => (at === "confirmed" ? { notFound: true } : landed))),
     ],
     // Solana's commitment levels: a block at `confirmed` has a supermajority's votes but is not finalized, and a block
     // that is not finalized can be replaced. The reader holds the transaction, with the error row's err, at confirmed
@@ -752,7 +752,7 @@ describe("mpp-charge-solana.json agreedRefusals: every row runs", () => {
     // confirmed.
     "fetchPresented or recover when the transaction carries an error at confirmed and is not found at finalized": async () => {
       const err = (V.agreedRefusals.rows as (AgreedRow & { err?: Json })[]).find((r) => r.err !== undefined)!.err;
-      const reader = readerOf(async (_, at) => (at === "finalized" ? { notFound: true, slot: null } : { ...landed, err }));
+      const reader = readerOf(async (_, at) => (at === "finalized" ? { notFound: true } : { ...landed, err }));
       return [
         await chargeSolana.fetchPresented(push, reader),
         await chargeSolana.recover({ network: V.push.network, tx: V.push.txid, option: placed }, reader),

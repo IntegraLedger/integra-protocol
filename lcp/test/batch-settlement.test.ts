@@ -544,7 +544,7 @@ const FINAL = { act: "payment", finality: "finalized" } as const;
 function svmReaderFor(at: "finalized" | null, l: SvmLanded, txid: string): SvmReader {
   return {
     network: V.ES5.network,
-    transaction: async (sig) => (sig === txid && at !== null ? l : { notFound: true as const, slot: null }),
+    transaction: async (sig) => (sig === txid && at !== null ? l : { notFound: true as const }),
     signatures: async () => [],
     blockhashValid: async () => ({ valid: true, slot: 0n }),
     slot: async () => 0n,
@@ -854,7 +854,7 @@ describe("x402-batch-settlement.json: SVM", () => {
     expect(await batchSvm.recover(ref, atFinalized)).toEqual(refused("svm/err"));
     const atConfirmed: SvmReader = {
       ...atFinalized,
-      transaction: async (sig, commitment) => (commitment === "finalized" ? { notFound: true, slot: null } : atFinalized.transaction(sig, commitment)),
+      transaction: async (sig, commitment) => (commitment === "finalized" ? { notFound: true } : atFinalized.transaction(sig, commitment)),
     };
     expect(await batchSvm.recover(ref, atConfirmed)).toEqual(refused("svm/not-final"));
   });

@@ -65,9 +65,8 @@ function landedOf(r: RpcTransaction): SvmLanded {
 const reader: SvmReader = {
   network: F.network,
   async transaction(signature, commitment) {
-    const slot = answer<number>("getSlot", [{ commitment }]);
     const r = answer<RpcTransaction | null>("getTransaction", [signature, { encoding: "base64", maxSupportedTransactionVersion: 1, commitment }]);
-    return r === null ? { notFound: true, slot: BigInt(slot) } : landedOf(r);
+    return r === null ? { notFound: true } : landedOf(r);
   },
   async signatures(address, { minContextSlot, ...page }) {
     const r = answer<{ signature: string; slot: number; memo: string | null }[]>("getSignaturesForAddress", [

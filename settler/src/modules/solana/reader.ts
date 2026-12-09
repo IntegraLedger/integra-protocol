@@ -128,12 +128,11 @@ export function svmReader(network: SolanaNetwork, url: string, deadline: number)
     network,
     slot,
     async transaction(signature, commitment) {
-      const at = await slot(commitment);
       const result = await call("getTransaction", [
         signature,
         { encoding: "base64", commitment, maxSupportedTransactionVersion: 1 },
       ]);
-      return result === null ? { notFound: true, slot: at } : landedOf(result);
+      return result === null ? { notFound: true } : landedOf(result);
     },
     async signatures(address, page) {
       // lcp gives `minContextSlot` as a bigint, which JSON cannot carry: the node takes it as a JSON number, within the

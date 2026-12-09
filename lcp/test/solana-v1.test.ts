@@ -91,8 +91,8 @@ function readerFor(network: string, at: "finalized" | "confirmed" | "reader-erro
     network: network as SvmReader["network"],
     transaction: async (sig, commitment) => {
       if (at === "reader-error") throw new ReaderError("transport");
-      if (sig !== txid) return { notFound: true, slot: null };
-      if (at === "confirmed" && commitment === "finalized") return { notFound: true, slot: null };
+      if (sig !== txid) return { notFound: true };
+      if (at === "confirmed" && commitment === "finalized") return { notFound: true };
       return l;
     },
     signatures: async () => [],
@@ -127,7 +127,7 @@ function readBackReader(network: string, at: "finalized" | "confirmed", l: SvmLa
   return {
     network: network as SvmReader["network"],
     transaction: async (sig, commitment) =>
-      sig !== txid || (at === "confirmed" && commitment === "finalized") ? { notFound: true, slot: commitment === "finalized" ? 1100n : 1120n } : held,
+      sig !== txid || (at === "confirmed" && commitment === "finalized") ? { notFound: true } : held,
     signatures: async (address, page) =>
       address === owners.payer && page.before === undefined ? [{ signature: txid, slot: 1050n, memo: `[${new TextEncoder().encode(memo).length}] ${memo}` }] : [],
     blockhashValid: async () => ({ valid: true, slot: 1000n }),

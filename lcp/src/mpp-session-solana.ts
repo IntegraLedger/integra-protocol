@@ -8,7 +8,6 @@
  * no H, and the agreement comes first.
  */
 import { hashEquals, toLcpString, type AtrHash, type Json } from "./core.js";
-import { notFoundPoint } from "./fields.js";
 import {
   compileV0,
   decodeSvmTx,
@@ -22,6 +21,7 @@ import {
   type SvmTx,
 } from "./internal/svm.js";
 import {
+  isNotFound,
   mppSvmReference,
   svmChannelStatus,
   svmOpeningStatus,
@@ -460,7 +460,7 @@ async function stockFetchPresented(
   } catch {
     return refusal("svm/unreadable");
   }
-  if (notFoundPoint(landed, "slot") !== undefined) return refusal("svm/not-found");
+  if (isNotFound(landed)) return refusal("svm/not-found");
   if (!isObject(landed)) return refusal("svm/unreadable");
   const wire = landed["wire"];
   if (!(wire instanceof Uint8Array)) return refusal("svm/unreadable");

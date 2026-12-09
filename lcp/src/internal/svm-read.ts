@@ -7,7 +7,7 @@
  */
 import { fromLcpString, toLcpString, type AtrHash } from "../core.js";
 import type { Hex } from "../evm.js";
-import { isObject, notFoundPoint } from "../fields.js";
+import { isObject } from "../fields.js";
 import { echoesOption, type MppChallenge } from "../mpp-challenge.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import { mppPayee, x402Payee } from "./payee.js";
@@ -121,10 +121,10 @@ export interface SvmReader {
   readonly network: SolanaNetwork;
   /**
    * `getTransaction` at that commitment, with encoding `base64` and `maxSupportedTransactionVersion: 1`, or `notFound`
-   * with the node's slot there (`getSlot`, read from the same node before the lookup), or null when the reader cannot
-   * read it. A reader must ask with 1: a node asked with 0 answers a version-1 transaction with an error (-32015).
+   * where the node answers null. A reader must ask with 1: a node asked with 0 answers a version-1 transaction with an
+   * error (-32015). No read takes a lookup that finds nothing as absence, so the answer names no slot.
    */
-  transaction(signature: string, commitment: SvmCommitment): Promise<SvmLanded | { notFound: true; slot: bigint | null }>;
+  transaction(signature: string, commitment: SvmCommitment): Promise<SvmLanded | { notFound: true }>;
   /**
    * `getSignaturesForAddress` at that commitment, newest first, `before` and `until` as the RPC takes them (each
    * exclusive), and `minContextSlot`, "the minimum slot that the request can be evaluated at", so a node that has not
@@ -588,6 +588,11 @@ async function classify(
   };
 }
 
+/** Whether an answer of `SvmReader.transaction` is its not-found answer, `{ notFound: true }`. */
+export function isNotFound(v: unknown): boolean {
+  return isObject(v) && v["notFound"] === true;
+}
+
 /**
  * One transaction looked up at `finalized`, then at the latest head (`confirmed`): landed, at the mark or found only
  * above the final head (`head`); `missing` where neither lookup finds it; `undecodable` where the wire or its loaded
@@ -600,7 +605,7 @@ async function lookUp(
   for (const commitment of ["finalized", "confirmed"] as const) {
     const answer = await call(() => reader.transaction(signature, commitment));
     if (isUnread(answer)) return answer;
-    if (notFoundPoint(answer, "slot") !== undefined) continue;
+    if (isNotFound(answer)) continue;
     if (!isLanded(answer)) return { undecodable: true };
     const o = decodeLanded(answer);
     return o === null ? { undecodable: true } : { landed: answer, mark: commitment === "finalized" ? "finalized" : "head", o };
@@ -1253,7 +1258,7 @@ export async function landedTransaction(
   for (const mark of ["finalized", "confirmed"] as const) {
     const read: unknown = await call(() => reader.transaction(ref.transaction, mark));
     if (isUnread(read)) return refusal("svm/unreadable");
-    if (notFoundPoint(read, "slot") !== undefined) continue;
+    if (isNotFound(read)) continue;
     const answer = read as Record<string, unknown>;
     if (!isObject(read) || !(answer["wire"] instanceof Uint8Array) || !("err" in answer)) return refusal("svm/unreadable");
     if (mark === "confirmed") return refusal("svm/not-final");

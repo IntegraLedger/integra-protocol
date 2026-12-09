@@ -65,8 +65,8 @@ function readerFor(
     network: V.V4.network,
     transaction: async (sig, commitment) => {
       if (at === "reader-error") throw new ReaderError("transport");
-      if (sig !== txid || at === null) return { notFound: true, slot: null };
-      if (at === "confirmed" && commitment === "finalized") return { notFound: true, slot: null };
+      if (sig !== txid || at === null) return { notFound: true };
+      if (at === "confirmed" && commitment === "finalized") return { notFound: true };
       return l;
     },
     signatures: async () => [],
