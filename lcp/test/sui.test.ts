@@ -439,6 +439,41 @@ describe("V4 · status and recover", () => {
     };
     expect(plain(await exactSui.status(ref, r, Q))).toEqual(settledAt(unbounded.tx.digest, "9"));
   });
+  // Sui's own maxima (MystenLabs/sui mainnet-v1.85.3): execution fails a transaction whose estimated effects are over
+  // max_serialized_tx_effects_size_bytes, 512 KiB, the estimate counting 128 bytes for each object written or modified
+  // and at least 96 for each accumulator written, from each of which a balance change is read, so a transaction holds at
+  // most 524,288 / 96 = 5,461 (crates/sui-protocol-config/src/lib.rs, crates/sui-types/src/effects/mod.rs,
+  // crates/sui-types/src/balance_change.rs). The Move VM writes an object's type within a budget of 128 nodes
+  // (external-crates/move/crates/move-vm-runtime/src/shared/constants.rs, MAX_TYPE_INSTANTIATION_NODES), deeper than the
+  // 16 Sui holds a transaction's own type arguments to, and longer than 4096 characters with identifiers of 100.
+  const maxima = async (cases: [string, Change[], unknown][]) => {
+    const row = V.V4.status[0];
+    for (const [what, extra, want] of rowsOf(cases, "Sui's maxima", { exact: 2 })) {
+      const r = reader(V.V4.ref.network, { ...row.answer, balanceChanges: [...row.answer.balanceChanges, ...extra] }, row.epoch);
+      expect([what, plain(await exactSui.status(refOf(V.V4.ref), r, Q))]).toEqual([what, want]);
+    }
+  };
+  it("status: the digest's transaction with Sui's most balance changes, 5,461, is read; one with 5,462 is unparseable", async () => {
+    const filler = (n: number): Change[] =>
+      Array.from({ length: n }, (_, i) => ({ owner: `0x${(i + 1).toString(16).padStart(64, "0")}`, coinType: "0x2::sui::SUI", amount: "-1" }));
+    await maxima([
+      ["5,461 balance changes", filler(5461 - 2), V.V4.status[0].expect],
+      ["5,462 balance changes", filler(5462 - 2), UNPARSEABLE],
+    ]);
+  });
+  it("status: a coin type of 128 nodes, nested 128 deep and longer than 4096 characters, is read; one of 129 nodes is unparseable", async () => {
+    const nested = (nodes: number, name: string) => {
+      let t = "0x2::sui::SUI";
+      for (let i = 1; i < nodes; i++) t = `0x${"ab".repeat(32)}::${name}::${name}<${t}>`;
+      return t;
+    };
+    const deep = nested(128, "w".repeat(100));
+    expect([deep.length > 4096, deep.length <= 128 * 329]).toEqual([true, true]);
+    await maxima([
+      ["a coin type of 128 nodes", [{ owner: V.fixed.sender, coinType: deep, amount: "-5" }], V.V4.status[0].expect],
+      ["a coin type of 129 nodes", [{ owner: V.fixed.sender, coinType: nested(129, "w"), amount: "-5" }], UNPARSEABLE],
+    ]);
+  });
   it("status: an untilEpoch that is neither a decimal string below 2^64 nor null is unreadable unparseable", async () => {
     for (const untilEpoch of [undefined, "", "-1", "18446744073709551616", 1234]) {
       const r = reader(V.V4.ref.network, null, "1235", "0");

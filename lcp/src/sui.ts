@@ -237,20 +237,39 @@ export interface SuiUnsigned {
 }
 
 const ID = "x402/exact/sui" as const;
-/** `max_tx_size_bytes`: 128 KiB. */
+/**
+ * Sui's `max_tx_size_bytes`, 128 KiB: the most a signed transaction, its data and its signatures, serialises to, which
+ * `SenderSignedData::validity_check` holds every transaction to (MystenLabs/sui mainnet-v1.85.3,
+ * `crates/sui-protocol-config/src/lib.rs`, `crates/sui-types/src/transaction.rs`), so the data of every transaction Sui
+ * executes fits.
+ */
 const MAX_TX_BYTES = 128 * 1024;
 const NETWORKS: readonly string[] = ["sui:mainnet", "sui:testnet", "sui:devnet"];
 /**
- * The most balance changes the read takes of one executed transaction: lcp's own bound on the work one reader's answer
- * asks of it. Sui sets no count a GraphQL answer is held to; a transaction with more is out of the reader's form.
+ * The most balance changes the read takes of one executed transaction, Sui's own maximum. Each balance change is an
+ * address's net change in one coin type, read from a coin the address holds among the objects the transaction modified
+ * or wrote, or from an accumulator it wrote (`crates/sui-types/src/balance_change.rs`); execution fails a transaction
+ * whose effects, as Sui estimates them, are over `max_serialized_tx_effects_size_bytes`, 512 KiB, and the estimate
+ * counts 128 bytes for each object written or modified and at least 96 for each accumulator written
+ * (`crates/sui-types/src/effects/mod.rs`, `estimate_effects_size_upperbound_v2`, which counts accumulator writes from
+ * protocol version 141). So a transaction holds at most 524,288 / 96 = 5,461 (MystenLabs/sui mainnet-v1.85.3,
+ * `crates/sui-protocol-config/src/lib.rs`). One with more is out of the reader's form.
  */
-export const MAX_SUI_BALANCE_CHANGES = 4096;
+export const MAX_SUI_BALANCE_CHANGES = 5461;
 /**
- * The longest coin type, in characters, the read takes from a balance change: lcp's own bound on a reader's answer. Sui
- * bounds a type by its nesting (16) and its identifiers, not by its text; a coin type with type parameters, such as a
- * pool's share `…::reserve::CToken<P, T>`, is a coin type all the same.
+ * The most nodes of a coin type the read takes from a balance change: the Move VM writes an object's type as a type tag
+ * within a budget of `MAX_TYPE_INSTANTIATION_NODES`, 128 nodes, the limit of every type it instantiates (MystenLabs/sui
+ * mainnet-v1.85.3, `external-crates/move/crates/move-vm-runtime/src/shared/constants.rs`, `TypeLimits::VM_DEFAULT`).
  */
-export const MAX_SUI_COIN_TYPE_LENGTH = 4096;
+const MAX_COIN_TYPE_NODES = 128;
+/**
+ * The longest coin type, in characters, the read takes from a balance change, Sui's own maximum: at most 128 nodes
+ * (`MAX_COIN_TYPE_NODES`), each written in at most 329 characters, an address of `0x` and 64 hex digits, two identifiers
+ * of at most 128 characters (`max_move_identifier_len`, from protocol version 9) after `::` each, and the `<`, `, ` or
+ * `>` that set it among its type parameters: 128 × 329 = 42,112. A coin type with type parameters, such as a pool's share
+ * `…::reserve::CToken<P, T>`, is a coin type all the same.
+ */
+export const MAX_SUI_COIN_TYPE_LENGTH = 42_112;
 const PAY_TO = /^0x[0-9a-f]{64}$/;
 const IDENT = "[A-Za-z_][A-Za-z0-9_]*";
 const COIN_TYPE = new RegExp(`^0x[0-9a-fA-F]{1,64}::${IDENT}::${IDENT}$`);
@@ -264,8 +283,6 @@ const PRIMITIVE_TYPES: ReadonlySet<string> = new Set(["address", "bool", "signer
 /** A vector type and a struct type as @mysten/sui writes them, and reads them back to serialise them. */
 const VECTOR_TYPE = /^vector<(.+)>$/;
 const STRUCT_TYPE = /^([^:]+)::([^:]+)::([^<]+)(<(.+)>)?/;
-const MOVE_ADDRESS = /^0x[0-9a-fA-F]{1,64}$/;
-const MOVE_IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
  * Decodes a base64 `TransactionData` V1 with a programmable kind. A programmable transaction with a type (a call's
@@ -617,16 +634,23 @@ function seenOf(keys: Keys, digest: string, tx: SuiExecuted, consumed: boolean):
  * balance sent back to it, is the sender's own and is not recorded.
  */
 function movedOf(changes: readonly SuiBalanceChange[], transfers: readonly SuiTransfer[], digest: string, sender: string): Moved[] {
-  const moved: Moved[] = changes
-    .filter((c) => c.amount > 0n)
-    .map((c) => ({ asset: c.coinType, amount: c.amount.toString(), to: c.owner, transaction: digest, place: `${c.owner}:${c.coinType}` }));
+  // Each coin type is written in its normal form once, so that the work is linear in the answer's text.
+  const types = changes.map((c) => normalType(c.coinType));
+  const moved: Moved[] = [];
+  const movedTypes: string[] = [];
+  changes.forEach((c, i) => {
+    if (c.amount <= 0n) return;
+    moved.push({ asset: c.coinType, amount: c.amount.toString(), to: c.owner, transaction: digest, place: `${c.owner}:${c.coinType}` });
+    movedTypes.push(types[i]!);
+  });
   for (const t of transfers) {
     if (t.recipient === sender) continue;
     const type = t.coinType === undefined ? undefined : normalType(t.coinType);
-    if (moved.some((m) => m.to === t.recipient && (type === undefined || normalType(m.asset) === type))) continue;
-    const net = type === undefined ? undefined : changes.find((c) => c.owner === t.recipient && normalType(c.coinType) === type);
+    if (moved.some((m, i) => m.to === t.recipient && (type === undefined || movedTypes[i] === type))) continue;
+    const net = type === undefined ? undefined : changes.find((c, i) => c.owner === t.recipient && types[i] === type);
     const amount = net === undefined ? "0" : net.amount.toString();
     moved.push({ asset: t.coinType ?? "", amount, to: t.recipient, transaction: digest, place: t.command });
+    movedTypes.push(normalType(t.coinType ?? ""));
   }
   return moved;
 }
@@ -636,34 +660,50 @@ function normalType(t: string): string {
   return t.replace(/0x[0-9a-fA-F]{1,64}/g, (a) => `0x${a.slice(2).toLowerCase().padStart(64, "0")}`);
 }
 
+/** The tokens of a coin type, each matched where the reading stands. */
+const COIN_ADDRESS = /0x[0-9a-fA-F]{1,64}::/y;
+const COIN_IDENT = /[A-Za-z_][A-Za-z0-9_]*/y;
+const COIN_PRIMITIVE = /(?:address|bool|u8|u16|u32|u64|u128|u256)(?![A-Za-z0-9_])/y;
+const SPACES = /\s*/y;
+
 /**
  * True for a coin type a balance change may carry: a struct type `address::module::name`, with type parameters where
- * the struct has them, each a type, nested below Sui's type depth limit, at most `MAX_SUI_COIN_TYPE_LENGTH` characters.
+ * the struct has them, each a primitive other than `signer`, `vector<T>` or a struct type, set apart by commas and any
+ * spaces around each, at most `MAX_COIN_TYPE_NODES` nodes and `MAX_SUI_COIN_TYPE_LENGTH` characters. The text is read
+ * once, left to right.
  */
 function isCoinType(s: unknown): s is string {
   if (typeof s !== "string" || s.length > MAX_SUI_COIN_TYPE_LENGTH) return false;
-  const todo: [string, number, boolean][] = [[s, 1, true]];
-  for (let next = todo.pop(); next !== undefined; next = todo.pop()) {
-    const [t, depth, struct] = next;
-    if (depth >= TYPE_DEPTH_LIMIT) return false;
-    if (!struct && PRIMITIVE_TYPES.has(t) && t !== "signer") continue;
-    const vector = struct ? null : VECTOR_TYPE.exec(t);
-    if (vector !== null) {
-      todo.push([vector[1]!, depth + 1, false]);
-      continue;
+  let at = 0;
+  let nodes = 0;
+  const take = (token: RegExp): boolean => {
+    token.lastIndex = at;
+    if (!token.test(s)) return false;
+    at = token.lastIndex;
+    return true;
+  };
+  const type = (struct: boolean): boolean => {
+    if (++nodes > MAX_COIN_TYPE_NODES) return false;
+    if (!struct && take(COIN_PRIMITIVE)) return true;
+    if (!struct && s.startsWith("vector<", at)) {
+      at += 7;
+      return type(false) && s[at++] === ">";
     }
-    const open = t.indexOf("<");
-    if (open >= 0 && !t.endsWith(">")) return false;
-    const parts = (open < 0 ? t : t.slice(0, open)).split("::");
-    if (parts.length !== 3 || !MOVE_ADDRESS.test(parts[0]!) || !MOVE_IDENT.test(parts[1]!) || !MOVE_IDENT.test(parts[2]!)) return false;
-    if (open >= 0) {
-      for (const p of typeParameters(t.slice(open + 1, -1))) {
-        if (p === "") return false;
-        todo.push([p, depth + 1, false]);
-      }
+    if (!take(COIN_ADDRESS) || !take(COIN_IDENT) || !s.startsWith("::", at)) return false;
+    at += 2;
+    if (!take(COIN_IDENT)) return false;
+    if (s[at] !== "<") return true;
+    at++;
+    for (;;) {
+      take(SPACES);
+      if (!type(false)) return false;
+      take(SPACES);
+      const c = s[at++];
+      if (c === ">") return true;
+      if (c !== ",") return false;
     }
-  }
-  return true;
+  };
+  return type(true) && at === s.length;
 }
 
 /** What the search read, with `stop` where it stopped before it read anything. */
