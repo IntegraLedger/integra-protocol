@@ -525,12 +525,13 @@ whole, and the next call resumes it.
 
 ### SVM\_SEARCH\_SHOWN
 
-> `const` **SVM\_SEARCH\_SHOWN**: `false` = `false`
+> `const` **SVM\_SEARCH\_SHOWN**: `true` = `true`
 
-Whether a run has shown the fact the search's completeness rests on: that every transaction the buyer signs is listed
-under its account's signatures (`getSignaturesForAddress`), which no run has shown yet. Until a run shows it,
-a search read whole proves no absence (read-status rule 25): the read answers no `failed` but `before-position`, and
-where it would answer `failed` it answers `pending`, `search-incomplete`. A later release sets it from that run.
+Whether a run has shown the fact the search's completeness rests on: that `getSignaturesForAddress` lists under an
+account each transaction the account signs, whichever account pays the fee, writable or read-only, in a legacy,
+version-0 or version-1 message, succeeded or failed, and that each entry's `memo` renders the transaction's top-level
+Memo instructions, v3 and v4, as `[length] text`. A run has shown it, on solana-core 4.5.0-rc.1 on Solana devnet
+(`test/fixtures/svm-search-devnet.json`), so a search read whole proves absence (read-status rule 25).
 
 ***
 

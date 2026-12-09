@@ -219,12 +219,13 @@ export type ChannelStatus = SvmStatus;
  */
 export const SVM_MAX_CANDIDATES = 50;
 /**
- * Whether a run has shown the fact the search's completeness rests on: that every transaction the buyer signs is listed
- * under its account's signatures (`getSignaturesForAddress`), which no run has shown yet. Until a run shows it,
- * a search read whole proves no absence (read-status rule 25): the read answers no `failed` but `before-position`, and
- * where it would answer `failed` it answers `pending`, `search-incomplete`. A later release sets it from that run.
+ * Whether a run has shown the fact the search's completeness rests on: that `getSignaturesForAddress` lists under an
+ * account each transaction the account signs, whichever account pays the fee, writable or read-only, in a legacy,
+ * version-0 or version-1 message, succeeded or failed, and that each entry's `memo` renders the transaction's top-level
+ * Memo instructions, v3 and v4, as `[length] text`. A run has shown it, on solana-core 4.5.0-rc.1 on Solana devnet
+ * (`test/fixtures/svm-search-devnet.json`), so a search read whole proves absence (read-status rule 25).
  */
-export const SVM_SEARCH_SHOWN = false;
+export const SVM_SEARCH_SHOWN = true;
 /** The pages of one pass, each of 1,000 signatures. */
 const MAX_PAGES = 10;
 const PAGE = 1000;
@@ -999,9 +1000,8 @@ function atMark(answer: StatusAnswer<bigint, Reached, SvmCursor>): SvmStatus {
  * `full` the calls are: `firstAvailableBlock`; `isBlockhashValid` at `confirmed` until one answers `true`; `getSlot` at
  * `finalized` and at the latest head; the search's pages and its candidates' lookups; the named transaction's lookup;
  * once a slot there is 150 past that answer's, `isBlockhashValid` at `finalized`, then at `confirmed`; and, for a
- * durable nonce, the nonce account. Until a run shows the fact the search's completeness rests on (`SVM_SEARCH_SHOWN`),
- * a `failed` but `before-position` is answered `pending`, `search-incomplete`. At coverage `none` (`observeNamed`) the
- * calls are `firstAvailableBlock` and the named transaction's lookup, and the read makes no search.
+ * durable nonce, the nonce account. At coverage `none` (`observeNamed`) the calls are `firstAvailableBlock` and the
+ * named transaction's lookup, and the read makes no search.
  */
 export async function svmRead(
   kind: SvmActKind,
@@ -1016,12 +1016,7 @@ export async function svmRead(
   if (reader.network !== ref.network) return unreadable("chain-mismatch");
   const facts = coverage === "full" ? await observe(kind, ref, reader, query) : await observeNamed(kind, ref, reader, query);
   if (isUnread(facts)) return unreadable(facts.unreadable);
-  const answer = atMark(decide(facts, query as StatusQuery<SvmRef, bigint, Reached, SvmCursor>, ledgerAt(coverage)));
-  if (coverage === "full" && !SVM_SEARCH_SHOWN && answer.state === "failed" && answer.reason !== "before-position") {
-    const at = facts.search.at;
-    return { state: "pending", reason: "search-incomplete", ...(at === undefined ? {} : { search: at }), foreign: answer.foreign };
-  }
-  return answer;
+  return atMark(decide(facts, query as StatusQuery<SvmRef, bigint, Reached, SvmCursor>, ledgerAt(coverage)));
 }
 
 /** The read of a transfer pairing (`x402/exact/solana`, the three MPP charges, `mpp/subscription/solana`). */

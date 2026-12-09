@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/upto/solana pairing (the x402-upto-solana entry point of @integraledger/lcp). Expected values use x402-exact-solana.json's fixed inputs (receiverAuthorizer from seed 03x32; nonce 7; openSlot 341000000; amount 10000; withdrawDelay 3600), computed with solders 0.26.0, PyNaCl 1.6.2 and @noble/curves 2.4.0. The fixtures (EU5's landed wire, the no-channel transaction, the plants' wires) were built with solders 0.26.0 on Python 3.11; the same script reproduces EU1, EU3 and EU5's txid. The no-channel message's digest, d4e6becc...1c47, is recorded here in full. EU5 is a landed opening and a transaction with no channel instruction, read by recover and bound; transactionV1's statusRows read the stock version-1 opening back, and the read's own cases are in svm-read.json; each reference names the option's payee. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
+ "about": "Vectors for the x402/upto/solana pairing (the x402-upto-solana entry point of @integraledger/lcp). Expected values use x402-exact-solana.json's fixed inputs (receiverAuthorizer from seed 03x32; nonce 7; openSlot 341000000; amount 10000; withdrawDelay 3600), computed with solders 0.26.0, PyNaCl 1.6.2 and @noble/curves 2.4.0. The fixtures (EU5's landed wire, the no-channel transaction, the plants' wires) were built with solders 0.26.0 on Python 3.11; the same script reproduces EU1, EU3 and EU5's txid. EU5.noChannel's expect is status's answer on the act payment, at finalized, for the reference svmReference builds from the no-channel wire, with H from its memo, the payee EU4's payTo and its own digest, through a reader holding it at finalized at slot 1,010 and listing it under the payer with its memo rendered, the finalized slot 1,100, the confirmed 1,120, the blockhash valid at slot 1,000 and the first available block 0, with after 1,000; no test reads it: a transaction of another kind consumed the value, instrument-consumed. The no-channel message's digest, d4e6becc...1c47, is recorded here in full. EU5 is a landed opening and a transaction with no channel instruction, read by recover and bound; transactionV1's statusRows read the stock version-1 opening back, and the read's own cases are in svm-read.json; each reference names the option's payee. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "L": "lcp:sha256:0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -203,8 +203,14 @@
    "landedWireBase64": "ApdCzdWrOy/W+1VybpEY68cXZkN+5IcfGO9ore6UXm/vvG4oBgB7QMejWmqXPmqokuHuiq56n0kPzmL7qUvTBQTPW1kHKSkU4CIhivYFbg9e/zdrpIYej8/2guOdFmXp8TwTd5M7ub7ophcxF/tq6ozm7q+W2tbJ50Ptw5ecyHMIgAIBAgSBOXcOqH0XX1ajVGbDTH7My42KkbTuN6Jd9g9bj8mzlIqI4910CfGV/VLbLTy6XXLKZwm/HZQSG/N0iAG0D29cAwZGb+UhFzL/7K26csOb57yM5bvF9xJrLEObOkAAAAAFSlNamSkhBk0k6HFg2jh8fDW13bySu4HkH6hAQQVEjcldvbubObW/csV2sS8SIzwf73L/gYSI9zg00vGC2JbrAwIABQJADQMAAgAJAwEAAAAAAAAAAwEBTWxjcDpzaGEyNTY6MHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFkAA==",
    "digest": "0xd4e6becc2ad3543f47353380bde577aecb1cddecc77ed9580d0be2113c2a1c47",
    "expect": {
-    "state": "pending",
-    "reason": "search-incomplete",
+    "state": "failed",
+    "reason": "instrument-consumed",
+    "transaction": "42QNwfGXMaJpwED5qc7Cxr4WymDaEV73uhSXVwhaKUTwRBkbBg7hgZCwqEdJ5iEuHyehQLCYpshB97cMeZQVQUEF",
+    "position": "1010",
+    "finality": "finalized",
+    "moved": [],
+    "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+    "carries": "other-kind",
     "foreign": []
    }
   }
@@ -277,7 +283,7 @@
   }
  ],
  "transactionV1": {
-  "case": "A version-1 transaction as the stock client writes it: @x402/svm 2.31.0 (npm, the devDependency this package pins), run offline: the payer's key from Ed25519 seed 01x32 (@solana/kit 8.4.0 createKeyPairSignerFromPrivateKeyBytes), the clock at now, the option's extra.recentBlockhash as the lifetime and transactionVersions [0, 1] as a stock facilitator advertises them (scheme_exact_svm.md §1.5 at x402-foundation/x402 88b66dd4), so the client builds version 1, the highest version both sides admit; the client makes no RPC read, the option naming its token program and its recentSlot, the salt's 8 random bytes 07 and seven zeros, so the payload's nonce is 7 and its channelId EU1's channel. bound gives H from the one memo, extra.memo; reference gives the message's digest, the fee payer and the blockhash. landedWireBase64 is the stock wire with the fee payer's Ed25519 signature (seed 02x32, @noble/curves 2.4.0) of the message in signature slot 0; txid is that signature in base58. The message is every byte before the signatures (SIMD-0385, Transaction V1 Specification, at solana-foundation/solana-improvement-documents ae7b00f3), and messageSha256 is SHA-256 over it (node:crypto). status of the landed wire's reference, its transaction the txid, read back through a constructed reader (the buyer's account listing the txid with its memo as getSignaturesForAddress renders it; getTransaction holding it at finalized, or at confirmed alone, with the token balances getTransaction gives for each token account its TransferChecked names, the source the payer's and the destination the payee's; the finalized slot 1,100, the confirmed one 1,120; the blockhash valid at slot 1,000), answers each row's expect at the one mark, finalized (read-status rules 13, 17, 23 to 25): settled, with what moved and presented yes; pending, below-mark, naming it with no finality, where only confirmed holds it; and, with an error, pending, search-incomplete, since the search's gate holds the payer's own failed transaction while the search proves no absence. recover gives H. changed holds the stock wire with one member changed, each refused by bound with its code; landedChanged is the landed wire with the memo changed as changed's first row, read under the same txid, which status answers pending, instrument-live, since its message digest is not the reference's, so it consumed nothing and is no act carrying H, and the blockhash's validity has not passed",
+  "case": "A version-1 transaction as the stock client writes it: @x402/svm 2.31.0 (npm, the devDependency this package pins), run offline: the payer's key from Ed25519 seed 01x32 (@solana/kit 8.4.0 createKeyPairSignerFromPrivateKeyBytes), the clock at now, the option's extra.recentBlockhash as the lifetime and transactionVersions [0, 1] as a stock facilitator advertises them (scheme_exact_svm.md §1.5 at x402-foundation/x402 88b66dd4), so the client builds version 1, the highest version both sides admit; the client makes no RPC read, the option naming its token program and its recentSlot, the salt's 8 random bytes 07 and seven zeros, so the payload's nonce is 7 and its channelId EU1's channel. bound gives H from the one memo, extra.memo; reference gives the message's digest, the fee payer and the blockhash. landedWireBase64 is the stock wire with the fee payer's Ed25519 signature (seed 02x32, @noble/curves 2.4.0) of the message in signature slot 0; txid is that signature in base58. The message is every byte before the signatures (SIMD-0385, Transaction V1 Specification, at solana-foundation/solana-improvement-documents ae7b00f3), and messageSha256 is SHA-256 over it (node:crypto). status of the landed wire's reference, its transaction the txid, read back through a constructed reader (the buyer's account listing the txid with its memo as getSignaturesForAddress renders it; getTransaction holding it at finalized, or at confirmed alone, with the token balances getTransaction gives for each token account its TransferChecked names, the source the payer's and the destination the payee's; the finalized slot 1,100, the confirmed one 1,120; the blockhash valid at slot 1,000), answers each row's expect at the one mark, finalized (read-status rules 13, 17, 23 to 25): settled, with what moved and presented yes; pending, below-mark, naming it with no finality, where only confirmed holds it; and, with an error, failed, transaction-failed, naming the payer's own failed transaction with nothing moved, the search read whole. recover gives H. changed holds the stock wire with one member changed, each refused by bound with its code; landedChanged is the landed wire with the memo changed as changed's first row, read under the same txid, which status answers pending, instrument-live, since its message digest is not the reference's, so it consumed nothing and is no act carrying H, and the blockhash's validity has not passed",
   "now": 1790000000,
   "expectAsked": [],
   "presented": {
@@ -392,7 +398,7 @@
     }
    },
    {
-    "case": "the landed wire at finalized with an error, the payer's own failed transaction: the search's gate holds it, pending, search-incomplete",
+    "case": "the landed wire at finalized with an error, the payer's own failed transaction: failed, transaction-failed, nothing moved",
     "at": "finalized",
     "err": {
      "InstructionError": [
@@ -407,11 +413,12 @@
      "finality": "finalized"
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": {
-      "validAt": "1000"
-     },
+     "state": "failed",
+     "reason": "transaction-failed",
+     "transaction": "4fKgq1suJkQtuVSLXNzEqHoShn5iTPiq1nUPyUuiechbYn7oVbzDx7mevPnKZvaCdFAXP4yzD5K5KT3EWvec8duA",
+     "finality": "finalized",
+     "moved": [],
+     "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
      "foreign": []
     }
    }

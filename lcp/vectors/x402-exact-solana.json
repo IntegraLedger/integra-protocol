@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/solana pairing: the svm and x402/exact/solana entry points of @integraledger/lcp. Expected values: H is SHA-256(\"abc\") from FIPS 180-2; keys from Ed25519 seeds 01x32 and 02x32; x402's example payTo and blockhash; devnet USDC, computed with solders 0.26.0 on Python 3.12.3. The transaction fixtures (V3's variants, V4's landed wire, the plant) were built with solders 0.26.0 on Python 3.11 from the same seeds; the same script reproduces the V2 wire and V4 txid. V3's row 4 is V2's wire with a bit set past the last byte in its last base64 character before the padding. Byte strings are hex unless named base64. carrierSpelling and durableNonce were built with solders 0.26.0 on Python 3.12.3 from the same seeds and inputs (the nonce account from seed 04x32, its authority the payer); durableNonce's messages were sent to the LiteSVM bundled with solders 0.26.0, whose outcomes and nonce account bytes the section records. The read's own cases, the search for H by the buyer's account, its handle, the blockhash's bound, the party facts and presented, are in svm-read.json; transactionV1's statusRows read the stock version-1 payment back; each reference names the option's payee. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
+ "about": "Vectors for the x402/exact/solana pairing: the svm and x402/exact/solana entry points of @integraledger/lcp. Expected values: H is SHA-256(\"abc\") from FIPS 180-2; keys from Ed25519 seeds 01x32 and 02x32; x402's example payTo and blockhash; devnet USDC, computed with solders 0.26.0 on Python 3.12.3. The transaction fixtures (V3's variants, V4's landed wire, the plant) were built with solders 0.26.0 on Python 3.11 from the same seeds; the same script reproduces the V2 wire and V4 txid. plant.ownDigest and plant.v1Digest expect status's answer on the act payment, at finalized, for the reference svmReference builds from the plant's wire, with H from its memo, the payee V2's payTo and that digest, through a reader holding it at finalized at slot 1,010 and listing it under the payer with its memo rendered, the finalized slot 1,100, the confirmed 1,120, the blockhash valid at slot 1,000 and the first available block 0, with after 1,000; no test reads them: under its own digest the plant consumed the value and names no account, instrument-consumed; under the other the message presented is unconsumed, instrument-live, and the plant a foreign item, other-account. V3's row 4 is V2's wire with a bit set past the last byte in its last base64 character before the padding. Byte strings are hex unless named base64. carrierSpelling and durableNonce were built with solders 0.26.0 on Python 3.12.3 from the same seeds and inputs (the nonce account from seed 04x32, its authority the payer); durableNonce's messages were sent to the LiteSVM bundled with solders 0.26.0, whose outcomes and nonce account bytes the section records. The read's own cases, the search for H by the buyer's account, its handle, the blockhash's bound, the party facts and presented, are in svm-read.json; transactionV1's statusRows read the stock version-1 payment back; each reference names the option's payee. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "L": "lcp:sha256:0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -240,8 +240,14 @@
   "ownDigest": {
    "digest": "0xce7789809f357d49a63a4934b253d62020b8232566b7d3b32a76c62192a75fe1",
    "expect": {
-    "state": "pending",
-    "reason": "search-incomplete",
+    "state": "failed",
+    "reason": "instrument-consumed",
+    "transaction": "5hjywESsZ2CrHvk5stWs1UzTnxmtFPXpGY6YY5TDZwukwBP6noK2vwGV7dsXFXQiio4vsJ7iUwqaGt36iNZzD9yG",
+    "position": "1010",
+    "finality": "finalized",
+    "moved": [],
+    "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+    "carries": "other-account",
     "foreign": []
    }
   },
@@ -249,13 +255,24 @@
    "digest": "0xc9c23863e31d6bd0574bfda4bf5a4e4eb476f58e0821024f62180ccaa1a73aba",
    "expect": {
     "state": "pending",
-    "reason": "search-incomplete",
-    "foreign": []
+    "reason": "instrument-live",
+    "search": {
+     "validAt": "1000"
+    },
+    "foreign": [
+     {
+      "transaction": "5hjywESsZ2CrHvk5stWs1UzTnxmtFPXpGY6YY5TDZwukwBP6noK2vwGV7dsXFXQiio4vsJ7iUwqaGt36iNZzD9yG",
+      "position": "1010",
+      "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+      "moved": [],
+      "reason": "other-account"
+     }
+    ]
    }
   }
  },
  "transactionV1": {
-  "case": "A version-1 transaction as the stock client writes it: @x402/svm 2.31.0 (npm, the devDependency this package pins), run offline: the payer's key from Ed25519 seed 01x32 (@solana/kit 8.4.0 createKeyPairSignerFromPrivateKeyBytes), the clock at now, the option's extra.recentBlockhash as the lifetime and transactionVersions [0, 1] as a stock facilitator advertises them (scheme_exact_svm.md §1.5 at x402-foundation/x402 88b66dd4), so the client builds version 1, the highest version both sides admit; the client's one RPC read, getAccountInfo of the asset, answered with an initialized SPL Token mint of 6 decimals owned by the Token program, and no other read made, the seller memo extra.memo being L. bound gives H from the one memo, extra.memo; reference gives the message's digest, the fee payer and the blockhash. landedWireBase64 is the stock wire with the fee payer's Ed25519 signature (seed 02x32, @noble/curves 2.4.0) of the message in signature slot 0; txid is that signature in base58. The message is every byte before the signatures (SIMD-0385, Transaction V1 Specification, at solana-foundation/solana-improvement-documents ae7b00f3), and messageSha256 is SHA-256 over it (node:crypto). status of the landed wire's reference, its transaction the txid, read back through a constructed reader (the buyer's account listing the txid with its memo as getSignaturesForAddress renders it; getTransaction holding it at finalized, or at confirmed alone, with the token balances getTransaction gives for each token account its TransferChecked names, the source the payer's and the destination the payee's; the finalized slot 1,100, the confirmed one 1,120; the blockhash valid at slot 1,000), answers each row's expect at the one mark, finalized (read-status rules 13, 17, 23 to 25): settled, with what moved and presented yes; pending, below-mark, naming it with no finality, where only confirmed holds it; and, with an error, pending, search-incomplete, since the search's gate holds the payer's own failed transaction while the search proves no absence. recover gives H. changed holds the stock wire with one member changed, each refused by bound with its code; landedChanged is the landed wire with the memo changed as changed's first row, read under the same txid, which status answers pending, instrument-live, since its message digest is not the reference's, so it consumed nothing and is no act carrying H, and the blockhash's validity has not passed The changed rows after the third hold the stock wire with one member changed for each rule of SIMD-0385 the decoder applies (Transaction V1 Specification and Transaction Constraints, at solana-foundation/solana-improvement-documents ae7b00f3): a sanitization failure is svm/tx-malformed, a wire over 4,096 bytes svm/tx-too-large, and a wire within every rule, at a limit or over the 1,232 bytes of a legacy or v0 transaction, gives H. Where a row names kit, @solana/kit 8.4.0 gives the same verdict: isTransactionWithinSizeLimit of its decoded transaction (@solana/transactions transaction-size.ts, V1_TRANSACTION_SIZE_LIMIT 4096 in transaction-size-limits.ts), its message decoder refusing a single priority-fee bit (@solana/transaction-messages v1-transaction-config.ts, transactionConfigMaskHasPriorityFee, read by codecs/v1/config.ts), or setTransactionMessageHeapSize of the row's value (resource-limit-validation.ts, assertIsValidHeapSize); its compiler holds the same 64-address, 12-signer and 64-instruction limits (compile/v1/message.ts:54-71). SIMD-0385 assigns mask bits 0 to 4 and states no rule for a set bit it assigns no field, and @solana/kit's decoder reads no bytes for one; this package refuses such a bit (the row setting bit 5), since the 4 bytes it stands for have no meaning it can read.",
+  "case": "A version-1 transaction as the stock client writes it: @x402/svm 2.31.0 (npm, the devDependency this package pins), run offline: the payer's key from Ed25519 seed 01x32 (@solana/kit 8.4.0 createKeyPairSignerFromPrivateKeyBytes), the clock at now, the option's extra.recentBlockhash as the lifetime and transactionVersions [0, 1] as a stock facilitator advertises them (scheme_exact_svm.md §1.5 at x402-foundation/x402 88b66dd4), so the client builds version 1, the highest version both sides admit; the client's one RPC read, getAccountInfo of the asset, answered with an initialized SPL Token mint of 6 decimals owned by the Token program, and no other read made, the seller memo extra.memo being L. bound gives H from the one memo, extra.memo; reference gives the message's digest, the fee payer and the blockhash. landedWireBase64 is the stock wire with the fee payer's Ed25519 signature (seed 02x32, @noble/curves 2.4.0) of the message in signature slot 0; txid is that signature in base58. The message is every byte before the signatures (SIMD-0385, Transaction V1 Specification, at solana-foundation/solana-improvement-documents ae7b00f3), and messageSha256 is SHA-256 over it (node:crypto). status of the landed wire's reference, its transaction the txid, read back through a constructed reader (the buyer's account listing the txid with its memo as getSignaturesForAddress renders it; getTransaction holding it at finalized, or at confirmed alone, with the token balances getTransaction gives for each token account its TransferChecked names, the source the payer's and the destination the payee's; the finalized slot 1,100, the confirmed one 1,120; the blockhash valid at slot 1,000), answers each row's expect at the one mark, finalized (read-status rules 13, 17, 23 to 25): settled, with what moved and presented yes; pending, below-mark, naming it with no finality, where only confirmed holds it; and, with an error, failed, transaction-failed, naming the payer's own failed transaction with nothing moved, the search read whole. recover gives H. changed holds the stock wire with one member changed, each refused by bound with its code; landedChanged is the landed wire with the memo changed as changed's first row, read under the same txid, which status answers pending, instrument-live, since its message digest is not the reference's, so it consumed nothing and is no act carrying H, and the blockhash's validity has not passed The changed rows after the third hold the stock wire with one member changed for each rule of SIMD-0385 the decoder applies (Transaction V1 Specification and Transaction Constraints, at solana-foundation/solana-improvement-documents ae7b00f3): a sanitization failure is svm/tx-malformed, a wire over 4,096 bytes svm/tx-too-large, and a wire within every rule, at a limit or over the 1,232 bytes of a legacy or v0 transaction, gives H. Where a row names kit, @solana/kit 8.4.0 gives the same verdict: isTransactionWithinSizeLimit of its decoded transaction (@solana/transactions transaction-size.ts, V1_TRANSACTION_SIZE_LIMIT 4096 in transaction-size-limits.ts), its message decoder refusing a single priority-fee bit (@solana/transaction-messages v1-transaction-config.ts, transactionConfigMaskHasPriorityFee, read by codecs/v1/config.ts), or setTransactionMessageHeapSize of the row's value (resource-limit-validation.ts, assertIsValidHeapSize); its compiler holds the same 64-address, 12-signer and 64-instruction limits (compile/v1/message.ts:54-71). SIMD-0385 assigns mask bits 0 to 4 and states no rule for a set bit it assigns no field, and @solana/kit's decoder reads no bytes for one; this package refuses such a bit (the row setting bit 5), since the 4 bytes it stands for have no meaning it can read.",
   "now": 1790000000,
   "expectAsked": [
    "getAccountInfo"
@@ -354,7 +371,7 @@
     }
    },
    {
-    "case": "the landed wire at finalized with an error, the payer's own failed transaction: the search's gate holds it, pending, search-incomplete",
+    "case": "the landed wire at finalized with an error, the payer's own failed transaction: failed, transaction-failed, nothing moved",
     "at": "finalized",
     "err": {
      "InstructionError": [
@@ -369,11 +386,12 @@
      "finality": "finalized"
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": {
-      "validAt": "1000"
-     },
+     "state": "failed",
+     "reason": "transaction-failed",
+     "transaction": "DpjyYi7c6w3zzh6caNLqk3C1wdrgefRApYPLia8QDFPe5a9CnaVqBySDjuZasZrbjhKHniBCsGCkAqgsvA7dKon",
+     "finality": "finalized",
+     "moved": [],
+     "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
      "foreign": []
     }
    }

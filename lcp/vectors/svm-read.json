@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, the blockhash's bound from the first isBlockhashValid answer of true, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; isBlockhashValid with its context slot; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), a transaction alone, or a durable nonce; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and isBlockhashValid's answer and context slot at confirmed until one answers true, and in lapse its answers once that bound is held, at finalized and at confirmed; asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. Each expect is status's answer in those names, slots as decimal strings. While the search proves no absence (SVM_SEARCH_SHOWN false: no run has yet shown that the buyer's signatures list every transaction the buyer signs), a failed answer but before-position is pending, search-incomplete.",
+ "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, the blockhash's bound from the first isBlockhashValid answer of true, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; isBlockhashValid with its context slot; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), a transaction alone, or a durable nonce; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and isBlockhashValid's answer and context slot at confirmed until one answers true, and in lapse its answers once that bound is held, at finalized and at confirmed; asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. Each expect is status's answer in those names, slots as decimal strings. A search read whole proves absence (SVM_SEARCH_SHOWN true: getSignaturesForAddress lists every transaction the buyer signs, each with its top-level Memo instructions rendered, as test/fixtures/svm-search-devnet.json records it on Solana devnet).",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
@@ -630,8 +630,8 @@
    }
   },
   {
-   "case": "a blockhash answered valid at context slot 1,000, then invalid at finalized at a finalized slot 150 past it, has lapsed: instrument-unused, which the search's gate holds while the search proves no absence, pending, search-incomplete, the bound kept in the handle",
-   "rules": "the Solana read's lapse, and its search until a run shows it whole; read-status 24, 25",
+   "case": "a blockhash answered valid at context slot 1,000, then invalid at finalized at a finalized slot 150 past it, has lapsed: instrument-unused, the search read whole",
+   "rules": "the Solana read's lapse, and its search read whole; read-status 24, 25",
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
@@ -658,11 +658,9 @@
     }
    },
    "expect": {
-    "state": "pending",
-    "reason": "search-incomplete",
-    "search": {
-     "validAt": "1000"
-    },
+    "state": "failed",
+    "reason": "instrument-unused",
+    "finality": "finalized",
     "foreign": []
    }
   },
@@ -704,7 +702,7 @@
    }
   },
   {
-   "case": "the bound the handle keeps is read from it, with no isBlockhashValid call at confirmed, and past it the blockhash answered invalid at finalized has lapsed: instrument-unused, which the search's gate holds",
+   "case": "the bound the handle keeps is read from it, with no isBlockhashValid call at confirmed, and past it the blockhash answered invalid at finalized has lapsed: instrument-unused",
    "rules": "the Solana read's lapse",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -740,11 +738,9 @@
     ]
    },
    "expect": {
-    "state": "pending",
-    "reason": "search-incomplete",
-    "search": {
-     "validAt": "1000"
-    },
+    "state": "failed",
+    "reason": "instrument-unused",
+    "finality": "finalized",
     "foreign": []
    }
   },

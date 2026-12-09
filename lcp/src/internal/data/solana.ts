@@ -6,9 +6,8 @@ const NOTE = "a Solana node whose `getFirstAvailableBlock` is at or below the is
 const SEARCH =
   "Memo-carrying signatures of the buyer's own account, which every transaction the buyer signs loads, never of the fee " +
   "payer: 10 pages of 1,000 and 50 candidates a pass, from the issue slot to the latest head, `confirmed`, which is no " +
-  "mark; one mark, `finalized`, where a transaction met only above it is `pending`, `below-mark`. Until a run shows " +
-  "every transaction the buyer signs listed there, a search read whole proves no absence: no `failed` but " +
-  "`before-position`, and `pending`, `search-incomplete` in its place.";
+  "mark; one mark, `finalized`, where a transaction met only above it is `pending`, `below-mark`. Every transaction " +
+  "the buyer signs is listed there, its top-level Memo instructions rendered, so a search read whole proves absence.";
 
 const HISTORY = "the node holds history from the issue slot (`getFirstAvailableBlock` at or below it); otherwise `unreadable`, `history-gap`";
 

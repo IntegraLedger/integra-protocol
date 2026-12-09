@@ -34,7 +34,7 @@ import type { Act } from "../../../src/internal/read.js";
 import type { SvmLanded, SvmReader, SvmRef, SvmSignature, SvmStatus } from "../../../src/internal/svm-read.js";
 import { decodeSvmTx, svmDigest } from "../../../src/internal/svm.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { answering, READ_STATUS } from "../harness.js";
+import { READ_STATUS } from "../harness.js";
 
 type Seen = ReadCase["facts"]["seen"][number];
 
@@ -258,20 +258,20 @@ const BELOW: Inapplicable = {
 };
 
 /**
- * While the search proves no absence, until a run shows that the buyer's signatures list every transaction the buyer
- * signs: every case at coverage `full` whose answer on the act is `instrument-unused`, `instrument-consumed` or
- * `transaction-failed`, its search resting on the fact not yet shown.
+ * On every pairing that searches for H: a failed result that consumed the value, of a transaction of the payer's that
+ * carries no H, named in the answer. A blockhash message is consumed only by its own landing, which carries H; the
+ * search takes its candidates by their memo, so it never meets a transaction that carries no H and advanced a durable
+ * nonce, and the value read consumed with no act found answers `pending`, `search-incomplete` (read-status rule 23).
  */
-const GATE: readonly Inapplicable[] = (["instrument-unused", "instrument-consumed", "transaction-failed"] as const)
-  .flatMap((reason) =>
-    answering(
-      reason,
-      `${ENTRY}: while the search proves no absence, until a run shows that the buyer's signatures list every ` +
-        "transaction the buyer signs, the cases its gate holds; the read answers them " +
-        "pending, search-incomplete (vectors/svm-read.json)",
-    ),
-  )
-  .filter((d) => READ_STATUS.cases.find((c) => c.case === d.case)?.coverage === "full");
+const NO_H_CONSUMER: Inapplicable = {
+  case: "a failed result that consumed the value, of a transaction of the payer's that carries no H: instrument-consumed, never transaction-failed",
+  stated:
+    `${ENTRY}, on every pairing that searches for H: a failed result that consumed the value, of a transaction of the ` +
+    "payer's that carries no H, since a blockhash message is consumed only by its own landing, which carries H, and the " +
+    "search takes its candidates by their memo and so never meets a transaction that carries no H, one that advanced a " +
+    "durable nonce among them, the value then read consumed with no act found, which the read answers pending, " +
+    "search-incomplete (read-status rule 23)",
+};
 
 /** Where the read holds the signed message: its search and lookups read on to `confirmed`, and its lapse. */
 const HELD_MESSAGE: readonly Inapplicable[] = [
@@ -312,10 +312,10 @@ const NAMES_PAYEE: readonly Inapplicable[] = READ_STATUS.cases
   }));
 
 /** The declared cases of a pairing at coverage `full`, every Solana read holding the signed message it was presented. */
-const FULL: readonly Inapplicable[] = [BELOW, ...GATE, ...HELD_MESSAGE];
+const FULL: readonly Inapplicable[] = [BELOW, NO_H_CONSUMER, ...HELD_MESSAGE];
 /** The same, on the channel openings that carry H. */
 const OPENING: readonly Inapplicable[] = [...FULL, ONE_TRANSFER, ...NAMES_PAYEE];
-/** At coverage `none` the read makes no search, so no case is held by the search's gate; its act is an opening. */
+/** At coverage `none` the read makes no search; its act is an opening. */
 const NONE: readonly Inapplicable[] = [BELOW, ...HELD_MESSAGE, ...NAMES_PAYEE];
 
 function declared(list: readonly Inapplicable[], c: ReadCase, act: Act): Inapplicable | undefined {
