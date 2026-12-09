@@ -1856,6 +1856,31 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     expect(await exactTvm.status(REF, noList, Q)).toMatchObject({ state: "settled", transaction: "w5", presented: "yes" });
   });
 
+  it("reads a listed request as large as a message TON carries, past the bounds on a payment presented", async () => {
+    // The read took at most 8 KiB and 512 cells of a listed transaction's body, so a request W5 runs, whose message
+    // TON bounds at 8,192 cells below its root, was an item the search could not decode, holding it there for good.
+    let chain = beginCell().storeUint(0, 8).endCell();
+    for (let i = 1; i < 600; i++) chain = beginCell().storeUint(i, 32).storeBuffer(Buffer.alloc(16, i & 255)).storeRef(chain).endCell();
+    const request = beginCell()
+      .storeUint(0x73696e74, 32)
+      .storeUint(V.fixed.walletId, 32)
+      .storeUint(REF.validUntil, 32)
+      .storeUint(REF.seqno, 32)
+      .storeBit(1)
+      .storeRef(chain)
+      .storeBit(0)
+      .storeBuffer(Buffer.alloc(64))
+      .endCell();
+    const body = Uint8Array.from(request.toBoc({ idx: false, crc32: true }));
+    expect(body.length).toBeGreaterThan(8192);
+    const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs: [{ hash: "w5b", form: "run", seqno: REF.seqno, mc: 90n }] });
+    const large: TvmReader = {
+      ...reader,
+      transactions: async (account, from, limit) => (await reader.transactions(account, from, limit)).map((t) => (t.hash === "w5b" ? { ...t, inBody: body } : t)),
+    };
+    expect(await exactTvm.status(REF, large, Q)).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
+  });
+
   it("refuses a ref or a query it cannot read, with nothing read", async () => {
     for (const requestBodyHash of [undefined, REF.requestBodyHash.slice(2), "0x34", `0X${REF.requestBodyHash.slice(2)}`]) {
       const { reader, calls } = counting(ledgerReader({ head: VU, indexed: null, wallet: W5, txs: [] }));

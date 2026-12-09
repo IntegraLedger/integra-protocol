@@ -294,13 +294,15 @@ export interface TvmUnsigned {
 
 const ID = "x402/exact/tvm" as const;
 /**
- * The largest bag of cells the pairing reads, in bytes: lcp's own resource bound, far above the settlement message
- * of one W5 request with a deploying state init (a few hundred bytes).
+ * The largest bag of cells the pairing reads from a payment, an option, a signed request or the transaction `recover`
+ * reads, in bytes: lcp's own resource bound, far above the settlement message of one W5 request with a deploying state
+ * init (a few hundred bytes). `status` reads the message bodies it takes from the index to TON's own bound on a
+ * message instead, so that every message TON carries is read.
  */
 export const MAX_TVM_BOC_BYTES = 8192;
-/** The most distinct cells a bag of cells the pairing reads may hold: lcp's own resource bound, as above. */
+/** The most distinct cells a bag of cells `MAX_TVM_BOC_BYTES` names may hold: lcp's own resource bound, as above. */
 export const MAX_TVM_CELLS = 512;
-/** The deepest a bag of cells the pairing reads may be: lcp's own resource bound, as above. */
+/** The deepest a bag of cells `MAX_TVM_BOC_BYTES` names may be: lcp's own resource bound, as above. */
 export const MAX_TVM_DEPTH = 32;
 /**
  * The most nanotons `build` attaches above the option's forward TON amount: x402's TON facilitator (`@x402/tvm`)
@@ -337,6 +339,22 @@ const CELL_MAX_DEPTH = 1024;
 const STATE_INIT_MAX_READS = 1024;
 /** The Merkle proofs and updates a sent message may nest: ton-blockchain/ton `Transaction::max_allowed_merkle_depth`. */
 const MAX_MERKLE_DEPTH = 2;
+/**
+ * The most cells of a message body the status read takes from the index, so that every message TON carries is read:
+ * TON counts at most ConfigParam 43's `max_msg_cells`, 8,192, under a message's root, the body's root cell not counted
+ * (ton-blockchain/ton v2026.11, `crypto/block/transaction.cpp`: `Transaction::try_action_send_msg` for a message an
+ * account sends, "the root cell itself is not counted", and `Transaction::unpack_input_msg` for an inbound external
+ * message), so a body holds at most 8,193. 8,192 is `SizeLimitsConfig::max_msg_cells`'s default
+ * (`crypto/block/mc-config.h`, `1 << 13`) and mainnet's ConfigParam 43 in the configuration `MAINNET` cites.
+ */
+const MESSAGE_MAX_CELLS = 8192 + 1;
+/**
+ * The most bytes the status read takes of a message body's bag of cells: one of `MESSAGE_MAX_CELLS` cells in any layout
+ * `layoutOf` reads, with no byte past its cells but its CRC32C: a header of at most 30 bytes with its root, an index of
+ * at most 8 bytes a cell, each cell at most 282 bytes (2 descriptor bytes, four stored hashes and depths of 34 bytes,
+ * 128 data bytes and four references of 4 bytes), and the CRC32C.
+ */
+const MESSAGE_MAX_BOC_BYTES = 30 + MESSAGE_MAX_CELLS * (8 + 282) + 4;
 /** The network configuration TON's message rules rest on, for one network. */
 interface TonConfiguration {
   /**
@@ -1216,8 +1234,9 @@ const TEXT_COMMENT = 0;
  * call reads it again (`pending`, `search-incomplete`, or the act found); at that position it is `unreadable` by that
  * reason, unless what was read answers `settled`, or `pending` `below-mark` naming a transaction. The lookups that
  * follow the request found by its body hash are made before the search, and their failures are `unreadable` by their
- * reason. A frozen account, its code removed, runs no request until a message restores the state its hash fixes, its
- * number among it, so it reads as `uninit` and `nonexist` do: the number not passed.
+ * reason. A message body the read takes is read to TON's own bound on a message. A frozen account, its code removed,
+ * runs no request until a message restores the state its hash fixes, its number among it, so it reads as `uninit`
+ * and `nonexist` do: the number not passed.
  * Where the reference is read by its request (`byRequest`), the read is made by that request, not by the first act
  * under H: a listed run of the payer that meets every test of the act asked about, did not run at the signed number and
  * is not the request is a second act of the payer under H, which the answer does not settle on and does not name
@@ -1840,14 +1859,16 @@ interface Lite {
 
 /**
  * The root of a bag of cells as `layoutOf` reads its bytes, each cell's bits and references read as `cellsOf` reads
- * them, within the pairing's bounds; null where it is not one.
+ * them, within the bounds of a message TON carries (`MESSAGE_MAX_CELLS`, `MESSAGE_MAX_BOC_BYTES`, and TON's cell depth
+ * of at most 1,024); null where it is not one.
  */
 function liteOf(bytes: Uint8Array): Lite | null {
-  if (bytes.length > MAX_BOC_BYTES) return null;
+  if (bytes.length > MESSAGE_MAX_BOC_BYTES) return null;
   const bag = layoutOf(bytes);
-  if (bag === null || bag.cells > MAX_CELLS) return null;
+  if (bag === null || bag.cells > MESSAGE_MAX_CELLS) return null;
   const { cells, rootIdx, refSize, spans, data } = bag;
   const built = new Array<Lite>(cells);
+  const depths = new Uint16Array(cells);
   for (let i = cells - 1; i >= 0; i--) {
     const [start, end] = spans[i]!;
     const s = data.subarray(start, end);
@@ -1866,7 +1887,9 @@ function liteOf(bytes: Uint8Array): Lite | null {
       for (let j = 0; j < refSize; j++) r = r * 256 + s[refsAt + k * refSize + j]!;
       if (r <= i || r >= cells) return null;
       refs.push(built[r]!);
+      if (depths[r]! + 1 > depths[i]!) depths[i] = depths[r]! + 1;
     }
+    if (depths[i]! > CELL_MAX_DEPTH) return null;
     let bits = n * 8;
     if ((d2 & 1) === 1) {
       const last = s[refsAt - 1]!;
