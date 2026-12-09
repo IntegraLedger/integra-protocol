@@ -24,8 +24,11 @@ export const HEDERA = /* @__PURE__ */ freeze({
         "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Before every `failed` " +
         "but `before-position`, the search for H over the debited account's transactions after the position " +
         "(`GET /api/v1/transactions?account.id=`), 100 a page, at most 8 pages a read, to the mirror's latest consensus " +
-        "timestamp, each `memo_base64` compared with H's string; never read whole until a run shows the three facts it " +
-        "rests on, so it proves no absence and every such `failed` is `pending`, `search-incomplete`.",
+        "timestamp, each `memo_base64` compared with H's string. Of the three facts it rests on, a run on the Hedera " +
+        "testnet public mirror shows two (`test/fixtures/hedera-search-testnet.json`): `account.id` selects a transaction " +
+        "in which the payer appears only in `token_transfers`, and a mirror holding a block holds every transaction in " +
+        "it. Until the third is shown, that the mirror answers every page of one search from one view, the search is " +
+        "never read whole, so it proves no absence and every such `failed` is `pending`, `search-incomplete`.",
       history:
         "the mirror holds records back to the valid start, and for the search back to the position, by the first timestamp " +
         "of its oldest block or the endpoint's archival declaration; otherwise `unreadable`, `history-gap`",
@@ -75,8 +78,11 @@ export const HEDERA = /* @__PURE__ */ freeze({
         "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Before every `failed` " +
         "but `before-position`, the search for H over the debited account's transactions after the position " +
         "(`GET /api/v1/transactions?account.id=`), 100 a page, at most 8 pages a read, to the mirror's latest consensus " +
-        "timestamp, each `memo_base64` compared with H's string; never read whole until a run shows the three facts it " +
-        "rests on, so it proves no absence and every such `failed` is `pending`, `search-incomplete`.",
+        "timestamp, each `memo_base64` compared with H's string. Of the three facts it rests on, a run on the Hedera " +
+        "testnet public mirror shows two (`test/fixtures/hedera-search-testnet.json`): `account.id` selects a transaction " +
+        "in which the payer appears only in `token_transfers`, and a mirror holding a block holds every transaction in " +
+        "it. Until the third is shown, that the mirror answers every page of one search from one view, the search is " +
+        "never read whole, so it proves no absence and every such `failed` is `pending`, `search-incomplete`.",
       history:
         "the mirror holds records back to the valid start, and for the search back to the position, by the first timestamp " +
         "of its oldest block or the endpoint's archival declaration; otherwise `unreadable`, `history-gap`",

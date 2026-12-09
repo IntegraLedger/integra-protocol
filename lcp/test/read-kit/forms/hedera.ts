@@ -396,7 +396,7 @@ const ZERO =
 const BEFORE_FAILED = "the search is made only before a failed (x402-exact-hedera.md, rules 13 and 17)";
 const PLACED = "every entry carries its consensus timestamp (x402-exact-hedera.md, rules 11 and 17)";
 const GATE =
-  "while the search proves no absence, three facts it rests on not yet shown by a run, the cases at coverage full that answer instrument-unused, instrument-consumed or transaction-failed answer search-incomplete, which the pairing's vectors hold (x402-exact-hedera.md, rules 13 and 17)";
+  "while the search proves no absence, one of the three facts it rests on, that the mirror answers every page of one search from one view, not shown (a run shows the other two, test/fixtures/hedera-search-testnet.json), the cases at coverage full that answer instrument-unused, instrument-consumed or transaction-failed answer search-incomplete, which the pairing's vectors hold (x402-exact-hedera.md, rules 13 and 17)";
 const SESSION =
   "the session's read takes the opening by the hash its credential names, reads no nonce state, makes no search and states no lapse (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const SESSION_SEARCH =

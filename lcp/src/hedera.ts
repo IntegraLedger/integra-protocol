@@ -618,10 +618,13 @@ type Search = { seen: HederaSeen[]; undecoded: Undecoded<string>[]; at?: string 
  * no entry whose `next` link names a later lower bound within the range, the end of the window the mirror read, moves
  * the search to that bound, and the search reads on from there. Its position is the consensus timestamp of the last
  * entry read, or that bound where an empty page came after it, where the last page names no next page, a page is left
- * at the read's bound, or the reader refused a page. It is never read whole: three facts it rests on are not yet shown
- * by a run (the profile `x402/exact/hedera`, rule 13), so it proves no absence and every `failed` but `before-position`
- * waits. An entry it cannot decode is named by its transaction id, the position held one nanosecond before its
- * consensus timestamp, and the search reads on.
+ * at the read's bound, or the reader refused a page. It is never read whole. Of the three facts it rests on (the
+ * profile `x402/exact/hedera`, rule 13), a run on the Hedera testnet public mirror shows two
+ * (`test/fixtures/hedera-search-testnet.json`): that `account.id` selects a transaction in which the payer appears only
+ * in `token_transfers`, and that a mirror holding a block holds every transaction in it. None shows the third, that
+ * the mirror answers every page of one search from one view, so the search proves no absence and every `failed` but
+ * `before-position` waits. An entry it cannot decode is named by its transaction id, the position held one nanosecond
+ * before its consensus timestamp, and the search reads on.
  */
 async function searchForH(
   ref: HederaRef,
@@ -773,8 +776,10 @@ function presentedOf(e: MirrorEntry, ref: HederaRef): "yes" | "no" | "unshown" {
  * timestamp read first. Before a
  * `failed`, the search for H over the payer's transactions, from the position the caller gives, or the search position
  * an earlier answer returned, to that timestamp; an act it finds is the act, and with none found the answer is
- * `pending`, `search-incomplete`, at the search's position, the search proving no absence until a run shows its three
- * facts. A `settled` answer states `presented`.
+ * `pending`, `search-incomplete`, at the search's position. Of the three facts the search rests on, a run on the Hedera
+ * testnet public mirror shows two (`test/fixtures/hedera-search-testnet.json`); until the third is shown, that the
+ * mirror answers every page of one search from one view, the search proves no absence. A `settled` answer states
+ * `presented`.
  */
 export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: HederaQuery<HederaRef>): Promise<HederaStatus> {
   const ledger = hederaLedger(HEDERA[EXACT].coverage);

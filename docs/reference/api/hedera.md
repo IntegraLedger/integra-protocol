@@ -507,8 +507,10 @@ valid start (else `history-gap`), and lapsed once the valid start plus the valid
 timestamp read first. Before a
 `failed`, the search for H over the payer's transactions, from the position the caller gives, or the search position
 an earlier answer returned, to that timestamp; an act it finds is the act, and with none found the answer is
-`pending`, `search-incomplete`, at the search's position, the search proving no absence until a run shows its three
-facts. A `settled` answer states `presented`.
+`pending`, `search-incomplete`, at the search's position. Of the three facts the search rests on, a run on the Hedera
+testnet public mirror shows two (`test/fixtures/hedera-search-testnet.json`); until the third is shown, that the
+mirror answers every page of one search from one view, the search proves no absence. A `settled` answer states
+`presented`.
 
 #### Parameters
 
