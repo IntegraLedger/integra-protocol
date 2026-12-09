@@ -7,8 +7,8 @@
 // A row names its transactions by id and its keys by role; the answer is put back in those names, slots as decimal
 // strings. A row's `asks` holds what the read must and must not call. A row's reader may stand for a load-balanced
 // endpoint whose nodes differ (`behind`), for a node that does not hold the signature a page is asked below
-// (`emptyFrom`), for a node whose history begins at a slot (`floor`), or for a rate limit (`failFrom`,
-// `lookupFailFrom`).
+// (`emptyFrom`), for a node whose history begins at a slot (`floor`), for a rate limit (`failFrom`, `lookupFailFrom`),
+// or for a reader whose page is out of its form (`malformedFrom`).
 import { readFileSync } from "node:fs";
 import { base58 } from "@scure/base";
 import { describe, expect, it } from "vitest";
@@ -69,6 +69,11 @@ interface Row {
      * node that does not hold that signature answers below Agave 4.0.0 (`get_confirmed_signatures_for_address2`).
      */
     emptyFrom?: number;
+    /**
+     * The page of `getSignaturesForAddress`, counted from 1, from which the answer is out of the reader's form: each
+     * entry's slot a number, as a reader that does not convert the RPC's integer gives it.
+     */
+    malformedFrom?: number;
     /** The `getTransaction` call, counted from 1, from which the node fails the call, as a rate limit does. */
     lookupFailFrom?: number;
     /**
@@ -272,7 +277,9 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       if (r.behind !== undefined && (page.minContextSlot ?? 0n) <= BigInt(r.behind)) list = list.filter((e) => e.slot <= BigInt(r.behind!));
       if (r.floor !== undefined) list = list.filter((e) => e.slot >= BigInt(r.floor!));
       if (page.before !== undefined) list = list.slice(list.findIndex((e) => e.signature === page.before) + 1);
-      return list.slice(0, page.limit);
+      list = list.slice(0, page.limit);
+      if (r.malformedFrom !== undefined && n >= r.malformedFrom) return list.map((e) => ({ ...e, slot: Number(e.slot) })) as never;
+      return list;
     },
     slot: async (commitment) => BigInt(commitment === "finalized" ? r.finalized : r.confirmed),
     blockhashValid: async (_blockhash, commitment) => {
@@ -324,7 +331,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
-  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 30 })) {
+  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 33 })) {
     it(`${row.case} (${row.rules})`, async () => {
       const { answer, asked } = await run(row);
       expect(answer).toEqual(row.expect);
@@ -334,4 +341,25 @@ describe("svm-read.json: the Solana read's own rules", () => {
       }
     });
   }
+});
+
+describe("the Solana read: what the named transaction's lookup read stands (read-status rule 19)", () => {
+  // The transaction the reference names is looked up before the search; the search's first page, which the node fails
+  // as a rate limit does, answered `unreadable`, hiding the act already read.
+  const row = (tx: string): Row => ({
+    case: "the named transaction, then the search's first page the node fails",
+    rules: "the Solana read's search; read-status 19",
+    pairing: "x402/exact/solana",
+    ref: { holds: "transaction", tx },
+    query: { act: "payment", finality: "finalized", after: 1000 },
+    txs: [{ id: "t1", at: "finalized", slot: 1050 }],
+    reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, valid: [true, 1000], failFrom: 1 },
+    expect: undefined,
+  });
+
+  it("answers the act the transaction the caller names is, where the search's first page fails", async () => {
+    expect((await run(row("t1"))).answer).toMatchObject({ state: "settled", transaction: "t1", position: "1050", finality: "finalized" });
+    // A named transaction the lookup does not find is nothing read: the failure is unreadable by its reason.
+    expect((await run(row("p0"))).answer).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
 });

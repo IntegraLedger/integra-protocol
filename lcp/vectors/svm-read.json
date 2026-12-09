@@ -981,6 +981,154 @@
    }
   },
   {
+   "case": "a page out of the reader's form after two were read: the pages read stand, as for a page the node fails, the handle holding the head and the signature the page was asked below, never unparseable",
+   "rules": "the Solana read's search; read-status 19",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "transaction",
+    "tx": "p0"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000
+   },
+   "txs": [],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120,
+    "valid": [
+     true,
+     1000
+    ],
+    "filler": 10000,
+    "malformedFrom": 3
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "search-incomplete",
+    "search": {
+     "head": "f0",
+     "before": "f1997"
+    },
+    "foreign": []
+   }
+  },
+  {
+   "case": "the payer's act on the first page, then a page out of the reader's form: the act read stands, settled, never unparseable",
+   "rules": "the Solana read's search; read-status 19",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "transaction",
+    "tx": "p0"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "at": "finalized",
+     "slot": 1050
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120,
+    "valid": [
+     true,
+     1000
+    ],
+    "filler": 999,
+    "malformedFrom": 2
+   },
+   "expect": {
+    "state": "settled",
+    "transaction": "t1",
+    "position": "1050",
+    "finality": "finalized",
+    "moved": [
+     {
+      "asset": "mint",
+      "amount": "5",
+      "to": "payee",
+      "transaction": "t1",
+      "place": 0
+     }
+    ],
+    "signer": "payer",
+    "presented": "no",
+    "foreign": []
+   }
+  },
+  {
+   "case": "an act an earlier pass met, kept in the handle (met), looked up, then a lookup of the next one the node fails, as a rate limit does: the act read stands, settled, never transport",
+   "rules": "the Solana read's search; read-status 19",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "transaction",
+    "tx": "p0"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000,
+    "search": {
+     "met": [
+      "t1",
+      "t2"
+     ]
+    }
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "at": "finalized",
+     "slot": 1050,
+     "listed": "none"
+    },
+    {
+     "id": "t2",
+     "signer": "other",
+     "at": "finalized",
+     "slot": 1060,
+     "listed": "none"
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120,
+    "valid": [
+     true,
+     1000
+    ],
+    "lookupFailFrom": 4
+   },
+   "expect": {
+    "state": "settled",
+    "transaction": "t1",
+    "position": "1050",
+    "finality": "finalized",
+    "moved": [
+     {
+      "asset": "mint",
+      "amount": "5",
+      "to": "payee",
+      "transaction": "t1",
+      "place": 0
+     }
+    ],
+    "signer": "payer",
+    "presented": "no",
+    "foreign": []
+   }
+  },
+  {
    "case": "a node that does not hold the signature a page is asked below lists nothing, as Agave below 4.0.0 answers: no end of the search, which holds at that page, pending, search-incomplete, though the blockhash has lapsed, never failed while the payment presented landed below",
    "rules": "the Solana read's search; read-status 19, 24, 25",
    "pairing": "x402/exact/solana",
@@ -1988,7 +2136,7 @@
    }
   },
   {
-   "case": "an endpoint whose first available block is above the position given does not show the history, though its listing, answered by a node whose history reaches further, ends below the position: unreadable, history-gap",
+   "case": "an endpoint whose first available block is above the position given, its listing, answered by a node whose history reaches further, ending below the position: the listing shows the history the act would be in, and the search read whole answers not-found, never history-gap",
    "rules": "the Solana read's history; read-status 18",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -2019,8 +2167,8 @@
     ]
    },
    "expect": {
-    "state": "unreadable",
-    "reason": "history-gap",
+    "state": "pending",
+    "reason": "not-found",
     "foreign": []
    }
   },

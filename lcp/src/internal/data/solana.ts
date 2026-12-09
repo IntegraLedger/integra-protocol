@@ -15,7 +15,13 @@ const SEARCH =
   "transaction is after the issue slot is never proven absent. Every transaction the buyer signs is listed there, its " +
   "top-level Memo instructions rendered, so a search read whole proves absence.";
 
-const HISTORY = "the node holds history from the issue slot (`getFirstAvailableBlock` at or below it); otherwise `unreadable`, `history-gap`";
+const HISTORY =
+  "shown by the search read whole, whose listing lists a signature at or below the issue slot, so that the node that " +
+  "listed it holds every slot after it; a search not read whole is `pending`, `search-incomplete`, and the read never " +
+  "answers `history-gap`";
+
+/** At coverage `none`, with no search, the node's first available block shows the history. */
+const HISTORY_NAMED = "the node holds history from the issue slot (`getFirstAvailableBlock` at or below it); otherwise `unreadable`, `history-gap`";
 
 const LIFE = {
   value: 150,
@@ -231,7 +237,7 @@ export const SOLANA = /* @__PURE__ */ freeze({
       endpoint: ["json-rpc"],
       note: NOTE,
       search: "the opening named by its signature; no search for H, which no stock open carries",
-      history: HISTORY,
+      history: HISTORY_NAMED,
       contracts: ["the payment-channels program (devnet only)"],
       chains: { "the payment-channels program (devnet only)": ["solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"] },
       lapse:

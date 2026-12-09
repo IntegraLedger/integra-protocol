@@ -29,8 +29,9 @@
 //   every listing holds one, a transaction with no memo at slot 999, and a case that gives no position is read from the
 //   position 0 (slot 1000), below each of its transactions, which reads alike: no transaction of the case is at or
 //   before it, and the search reads every one, as it reads the account's whole history where no position is given;
-// - a reader that does not show its history answers a first available block above the position (above 0 where none is
-//   given); the unreadable cases are a rejected call, an answer out of its documented form, a `too-large` rejection and a
+// - at coverage `none`, a reader that does not show its history answers a first available block above the position
+//   (above 0 where none is given), and at coverage `full` the case cannot arise, the search read whole showing the
+//   history; the unreadable cases are a rejected call, an answer out of its documented form, a `too-large` rejection and a
 //   reader for another network.
 import { base58 } from "@scure/base";
 import { BINDINGS, type AtrHash, type PairingId } from "../../../src/index.js";
@@ -316,8 +317,21 @@ const NAMES_PAYEE: readonly Inapplicable[] = READ_STATUS.cases
     stated: `${ENTRY}, on the channel openings: an act of the pairing's kind that names no account, since every open names its payee, its third account`,
   }));
 
+/**
+ * At coverage `full`: absence without the history shown. The search reads whole only where its listing lists a signature
+ * at or below the position given, a read at the position that shows the history the act would be in (read-status rule
+ * 18), and a search not read whole answers `search-incomplete` first, so the read never answers `history-gap`.
+ */
+const HISTORY_SHOWN: Inapplicable = {
+  case: "absence without the history shown is history-gap",
+  stated:
+    `${ENTRY}, at coverage full: absence without the history shown, since the search reads whole only where its listing ` +
+    "lists a signature at or below the position given, a read at the position that shows the history the act would be " +
+    "in (read-status rule 18), and a search not read whole answers pending, search-incomplete",
+};
+
 /** The declared cases of a pairing at coverage `full`, every Solana read holding the signed message it was presented. */
-const FULL: readonly Inapplicable[] = [BELOW, NO_H_CONSUMER, ...HELD_MESSAGE];
+const FULL: readonly Inapplicable[] = [BELOW, NO_H_CONSUMER, HISTORY_SHOWN, ...HELD_MESSAGE];
 /** The same, on the channel openings that carry H. */
 const OPENING: readonly Inapplicable[] = [...FULL, ONE_TRANSFER, ...NAMES_PAYEE];
 /** At coverage `none` the read makes no search; its act is an opening. */

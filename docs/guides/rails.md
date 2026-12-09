@@ -400,9 +400,11 @@ node that does not hold the signature a page is asked below answers an error fro
 it, and neither ends the search. A listing ends only where it lists a signature at or below the position given, which
 shows that the node holds every slot after the position, since a node with no long-term storage lists nothing below its
 first available block; one that stops short of it is not read whole, so an account whose first transaction is after
-the position is never proven absent, and a read given no position proves no absence. A pass not read whole, a page or a
-candidate's lookup the node fails after a page was read among them, answers `pending`, `search-incomplete`, with the
-handle (`search`) the next call takes. A search read
+the position is never proven absent, and a read given no position proves no absence. A search read whole is so the read
+at the position that shows the history, and the read never answers `history-gap`. A pass not read whole answers
+`pending`, `search-incomplete`, with the handle (`search`) the next call takes: so does one that a page or a lookup the
+node fails, or a page out of your reader's form, ends once the pass has read anything, keeping what it read; before
+that, the failure is `unreadable` by its reason. A search read
 whole proves absence: the buyer's signatures list every transaction the buyer signs, whoever pays the fee, succeeded
 or failed, each with its top-level Memo instructions rendered, as a recorded devnet run shows, so the read answers
 `instrument-unused`, `instrument-consumed` and `transaction-failed` where the ledger gives them. A durable nonce that a
