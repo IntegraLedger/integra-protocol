@@ -55,6 +55,14 @@ type FixtureNode = {
   pages: FixtureCall[][]; fail?: boolean;
   /** The page of the block's transactions, counted from 1, from which every `blockCalls` rejects. */
   failFrom?: number;
+  /**
+   * The page of the block's transactions, counted from 1, from which every `blockCalls` answers otherwise: `null`, as a
+   * node that does not serve the block; `malformed`, out of the reader's documented form; or `repeat`, the page whose
+   * `next` is the start it was asked for.
+   */
+  oddFrom?: { page: number; answer: "null" | "malformed" | "repeat" };
+  /** The heights at which every read of the item rejects, as a rate limit makes it. */
+  failProbes?: string[];
 };
 type Query = { act: "payment" | "agreement"; finality: "finalized"; after?: string; search?: Record<string, string | number>; others?: unknown[] };
 
@@ -102,6 +110,7 @@ function nodeReader(n: FixtureNode, ref: { asset: string; from: string; nonce: s
     },
     async nonceUsed(asset, from, nonce, height) {
       await fail();
+      if (n.failProbes?.includes(`${height}`) === true) throw new ReaderError("transport", "rate limited");
       if (height < lowest || height > head) return null;
       const item = asset === ref.asset.toLowerCase() && from === ref.from.toLowerCase() && Buffer.from(nonce).toString("hex") === ref.nonce.slice(2);
       return item && n.setFrom !== null && height >= BigInt(n.setFrom);
@@ -112,7 +121,10 @@ function nodeReader(n: FixtureNode, ref: { asset: string; from: string; nonce: s
       if (n.setFrom === null || height !== BigInt(n.setFrom)) return { calls: [], next: null };
       if (n.failFrom !== undefined && start + 1 >= n.failFrom) throw new ReaderError("transport", "rate limited");
       const page = n.pages[start] ?? [];
-      return { calls: page.map(callOf), next: start + 1 < n.pages.length ? start + 1 : null };
+      const odd = n.oddFrom !== undefined && start + 1 >= n.oddFrom.page ? n.oddFrom.answer : undefined;
+      if (odd === "null") return null;
+      if (odd === "malformed") return { calls: "not a list", next: null } as never;
+      return { calls: page.map(callOf), next: odd === "repeat" ? start : start + 1 < n.pages.length ? start + 1 : null };
     },
   };
 }
@@ -124,7 +136,7 @@ const queryOf = (q: Query) => ({
     ? {}
     : {
         search: Object.fromEntries(
-          Object.entries(q.search).map(([k, v]) => [k, k === "unset" || k === "block" ? BigInt(v as string) : v]),
+          Object.entries(q.search).map(([k, v]) => [k, k === "unset" || k === "set" || k === "block" ? BigInt(v as string) : v]),
         ),
       }),
 });
@@ -292,17 +304,27 @@ describe("x402/exact/casper", () => {
     }
   });
 
-  // lcp's bound on the calls of one page: a page that gives more is beyond the read's bound, too-large.
-  it(`C4: a page of more than CASPER_MAX_PAGE_CALLS (${CASPER_MAX_PAGE_CALLS}) calls is too-large`, async () => {
+  // lcp's bound on the calls of one page a call: the reader's page is its own choice, so a page that gives more is read
+  // in steps of the bound, each call resuming at the first call the one before left unread (profile rule 15).
+  it(`C4: a page of more than CASPER_MAX_PAGE_CALLS (${CASPER_MAX_PAGE_CALLS}) calls after a page was read is read on by the next call, from the call where the read stopped`, async () => {
     const row = V.C4.rows[0];
-    const filler = { ...row.node.pages[0][0], transaction: "99".repeat(32), args: { ...row.node.pages[0][0].args, nonce: "11".repeat(32) } };
-    const at = (n: number) => ({ ...row.node, pages: [[...Array(n).fill(filler), row.node.pages[0][0]]] });
-    expect(plain(await exactCasper.status(V.C4.ref, nodeReader(at(CASPER_MAX_PAGE_CALLS - 1), V.C4.ref), queryOf(row.query) as never))).toEqual(row.expectStatus);
-    expect(await exactCasper.status(V.C4.ref, nodeReader(at(CASPER_MAX_PAGE_CALLS), V.C4.ref), queryOf(row.query) as never)).toEqual({
-      state: "unreadable",
-      reason: "too-large",
+    const act = row.node.pages[0][0];
+    const filler = { ...act, transaction: "99".repeat(32), args: { ...act.args, nonce: "11".repeat(32) } };
+    const node = { ...row.node, pages: [[filler], [...Array(CASPER_MAX_PAGE_CALLS).fill(filler), act]] };
+    const first = counting(nodeReader(node, V.C4.ref));
+    const held = { unset: 4241n, block: 4242n, next: 1, skip: CASPER_MAX_PAGE_CALLS };
+    expect(await exactCasper.status(V.C4.ref, first.reader, queryOf(row.query) as never)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: held,
       foreign: [],
     });
+    expect(first.calls.filter((c) => c === "blockCalls")).toHaveLength(2);
+    const resumed = await exactCasper.status(V.C4.ref, nodeReader(node, V.C4.ref), { ...queryOf(row.query), search: held } as never);
+    expect(plain(resumed)).toEqual(row.expectStatus);
+    // A page of the bound's calls, the act its last, is read whole in one call.
+    const most = { ...row.node, pages: [[...Array(CASPER_MAX_PAGE_CALLS - 1).fill(filler), act]] };
+    expect(plain(await exactCasper.status(V.C4.ref, nodeReader(most, V.C4.ref), queryOf(row.query) as never))).toEqual(row.expectStatus);
   });
 
   describe("C4: recover", () => {

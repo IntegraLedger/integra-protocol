@@ -103,7 +103,7 @@ export interface CasperHead {
 
 /**
  * Bounded, read-only calls against one network's node or its sidecar. Every failure rejects, for example with
- * `ReaderError` from `@integraledger/lcp/evm`; any rejection reads as unreadable.
+ * `ReaderError` from `@integraledger/lcp/evm`; `casperStatus` states how it reads a rejection.
  */
 export interface CasperReader {
   readonly network: CasperNetwork;
@@ -143,14 +143,20 @@ export interface CasperRef {
 }
 
 /**
- * The search's position: a height at which the item was read unset, above which the block that set it lies; or that
- * block, the start of the next page of its transactions to read, and the transaction that set the item where an
- * earlier page held it.
+ * The search's position: while it looks for the block that set the item, a height at which the item was read unset,
+ * above which that block lies, and a height at which it was read set, at or below which it lies, at least one of the
+ * two (without `unset` the next call starts from the lowest height the node serves); or that block, the start of the
+ * next page of its transactions to read, the calls of that page already read, and the transaction that set the item
+ * where an earlier page held it.
  */
 export interface CasperCursor {
   readonly unset?: bigint;
+  /** A height, above `unset` where it is given, at which the item was read set; never given with `block`. */
+  readonly set?: bigint;
   readonly block?: bigint;
   readonly next?: number;
+  /** The calls of the page that starts at `next` already read, which the next call passes over; given only with `block`. */
+  readonly skip?: number;
   readonly found?: string;
 }
 
@@ -191,7 +197,8 @@ export const CASPER_MAX_PUBLIC_KEY_HEX = 68;
 export const CASPER_MAX_SIGNATURE_HEX = 132;
 /**
  * The most reads of the nonce's item one `status` call makes to find the block that set it: a bisection of 64-bit
- * block heights ends within 64. A search cut short returns its position, from which the next call resumes.
+ * block heights ends within 64. A search cut short returns its position, the heights it read the item unset and set
+ * at, from which the next call resumes.
  */
 export const CASPER_MAX_PROBES = 64;
 /**
@@ -200,8 +207,9 @@ export const CASPER_MAX_PROBES = 64;
  */
 export const CASPER_MAX_PAGES = 8;
 /**
- * The most calls lcp reads on one page of a block's transactions, the reader's page being its own choice. A page that
- * gives more is beyond the read's bound, `unreadable`, `too-large`.
+ * The most calls lcp reads of one page of a block's transactions in one `status` call, the reader's page being its own
+ * choice. Where a page gives more, the search returns its position at the first call left unread, and the next call
+ * reads the same page again and resumes at that call.
  */
 export const CASPER_MAX_PAGE_CALLS = 1024;
 const MAX_NAME = CASPER_MAX_NAME_LENGTH;
@@ -330,11 +338,16 @@ async function keysOf(ref: unknown, act: Act): Promise<Keys | undefined> {
 
 function isCursor(c: unknown): c is CasperCursor {
   if (!isObject(c)) return false;
-  const { unset, block, next, found } = c;
+  const { unset, set, block, next, skip, found } = c;
   if (unset !== undefined && (typeof unset !== "bigint" || unset < 0n)) return false;
-  if (block === undefined) return next === undefined && found === undefined && unset !== undefined;
-  if (typeof block !== "bigint" || block < 0n) return false;
+  if (block === undefined) {
+    if (next !== undefined || skip !== undefined || found !== undefined) return false;
+    if (set === undefined) return unset !== undefined;
+    return typeof set === "bigint" && set >= 0n && (unset === undefined || set > (unset as bigint));
+  }
+  if (set !== undefined || typeof block !== "bigint" || block < 0n) return false;
   if (!Number.isSafeInteger(next) || (next as number) < 0) return false;
+  if (skip !== undefined && (!Number.isSafeInteger(skip) || (skip as number) < 0)) return false;
   return found === undefined || (typeof found === "string" && PACKAGE.test(found));
 }
 
@@ -351,21 +364,33 @@ function rejected(e: unknown): UnreadableReason {
 }
 
 /**
+ * What the read observed; and where a read inside the search ended it at the very position the call started from, so
+ * that the next call would read again everything this one read, the reason of that read.
+ */
+interface CasperRead {
+  readonly facts: Facts<bigint, typeof FINAL, CasperCursor>;
+  readonly stopped?: UnreadableReason;
+}
+
+/**
  * The read of the nonce (profile rules 13 to 18): the item at the newest executed block; unset, the facts of a value
  * unconsumed, lapsed where that block's own timestamp is at or past `validBefore`, with the height read as the search's
- * position where it lapsed or the caller gave a position; set, the block that set it, found by bisecting heights above the position given (below it
- * where the item is already set there, from the lowest height the node serves), and its transactions read in order, a
- * page at a time, a call there that carries either of H's values and that the read cannot decode holding the search at
- * its page, and a page the node fails after a page before it was read holding it at that page. The newest executed
- * block is final, so the value's read there is both the final mark's and the latest head's. The read of the item is no
- * search for H, each token package keeping its own nonces, so the search is never whole and no `failed` but
- * `before-position` follows from it.
+ * position where it lapsed or the caller gave a position; set, the search: the block that set it, found by bisecting
+ * the heights between one the item was read unset at (the position given, or the lowest height the node serves) and
+ * one it was read set at (the newest, or the position given where the item is already set there), and that block's
+ * transactions read in order, a page at a time and at most `CASPER_MAX_PAGE_CALLS` calls of a page a call, a call there
+ * that carries either of H's values and that the read cannot decode holding the search at that call. A read inside the
+ * search that ends it, a rejection, an answer out of the reader's form or the node's answer that it does not serve the
+ * block or the state, keeps what was read, holding the search at the read, where the search's position moved before
+ * it; where it had not, the read reports the reason. The newest executed block is final, so the value's read there is
+ * both the final mark's and the latest head's. The read of the item is no search for H, each token package keeping its
+ * own nonces, so the search is never whole and no `failed` but `before-position` follows from it.
  */
 async function readCasper(
   k: Keys,
   reader: CasperReader,
   query: StatusQuery<CasperRefRead, bigint, typeof FINAL, CasperCursor>,
-): Promise<Facts<bigint, typeof FINAL, CasperCursor>> {
+): Promise<CasperRead> {
   const nonce = hexBytes(k.nonce.slice(2));
   const usedAt = async (height: bigint): Promise<boolean> => {
     const u = await reader.nonceUsed(k.asset, k.from, nonce, height);
@@ -379,51 +404,66 @@ async function readCasper(
   if (!(await usedAt(head.height))) {
     const value = { consumed: false, lapsed, mark: FINAL, head: { consumed: false } } as const;
     const held = lapsed || query.search !== undefined;
-    return { seen: [], value, search: { whole: false, ...(held ? { at: { unset: head.height } } : {}) }, history: true };
+    return { facts: { seen: [], value, search: { whole: false, ...(held ? { at: { unset: head.height } } : {}) }, history: true } };
   }
   const value = { consumed: true, lapsed, mark: FINAL, head: { consumed: true } } as const;
   const cursor = query.search;
   let block: bigint;
   let start = 0;
+  let skip = 0;
   let found: string | undefined;
   if (cursor?.block !== undefined) {
     block = cursor.block;
     start = cursor.next ?? 0;
+    skip = cursor.skip ?? 0;
     found = cursor.found;
   } else {
+    // The block that set the item lies above `lo`, a height read unset, and at or below `hi`, one read set.
     let lo: bigint | undefined = cursor?.unset;
-    let hi = head.height;
-    if (query.after !== undefined) {
-      if (await usedAt(query.after)) {
-        hi = query.after;
-        lo = undefined;
-      } else if (lo === undefined || lo < query.after) lo = query.after;
-    }
-    if (lo === undefined) {
-      const lowest = await reader.lowest();
-      if (typeof lowest !== "bigint") throw new Stop("unparseable");
-      if (await usedAt(lowest)) throw new Stop("history-gap");
-      lo = lowest;
-    }
-    let low: bigint = lo;
-    for (let probes = 0; hi - low > 1n; probes++) {
-      if (probes === CASPER_MAX_PROBES) {
-        return { seen: [], value, search: { whole: false, at: { unset: low } }, history: true };
+    let hi: bigint = cursor?.set ?? head.height;
+    const bisecting = (): CasperRead => ({
+      facts: { seen: [], value, search: { whole: false, at: { ...(lo === undefined ? {} : { unset: lo }), set: hi } }, history: true },
+    });
+    try {
+      const after = query.after;
+      if (after !== undefined && (lo === undefined || after > lo) && after < hi) {
+        if (await usedAt(after)) hi = after;
+        else lo = after;
       }
-      const mid: bigint = low + (hi - low) / 2n;
-      if (await usedAt(mid)) hi = mid;
-      else low = mid;
+      if (lo === undefined) {
+        const lowest = await reader.lowest();
+        if (typeof lowest !== "bigint") throw new Stop("unparseable");
+        if (await usedAt(lowest)) throw new Stop("history-gap");
+        lo = lowest;
+      }
+      for (let probes = 0; hi - lo > 1n; probes++) {
+        if (probes === CASPER_MAX_PROBES) return bisecting();
+        const mid: bigint = lo + (hi - lo) / 2n;
+        if (await usedAt(mid)) hi = mid;
+        else lo = mid;
+      }
+    } catch (e) {
+      // The heights read stand: a probe that ends the search after an earlier one moved it holds the search at the
+      // heights read, from which the next call reads that probe again; before, it is unreadable by its reason.
+      if (lo !== cursor?.unset || hi !== (cursor?.set ?? head.height)) return bisecting();
+      throw e;
     }
     block = hi;
   }
   const seen: Seen<bigint, typeof FINAL>[] = [];
   const undecoded: Undecoded<CasperCursor>[] = [];
-  const position = (next: number): CasperCursor => ({ unset: block - 1n, block, next, ...(found === undefined ? {} : { found }) });
-  const take = (tx: string, c: unknown, next: number): void => {
+  const position = (next: number, read: number): CasperCursor => ({
+    unset: block - 1n,
+    block,
+    next,
+    ...(read === 0 ? {} : { skip: read }),
+    ...(found === undefined ? {} : { found }),
+  });
+  const take = (tx: string, c: unknown, at: CasperCursor): void => {
     const s = isCall(c) ? seenOf(k, query, tx, c, block) : "undecoded";
     if (s === undefined) return;
     if (s === "undecoded") {
-      undecoded.push({ transaction: tx.toLowerCase(), at: position(next) });
+      undecoded.push({ transaction: tx.toLowerCase(), at });
       return;
     }
     seen.push(s);
@@ -433,38 +473,45 @@ async function readCasper(
     const c = await reader.transaction(found);
     // The position names a transaction the node read before and no longer knows: it does not hold that history.
     if (c === null) throw new Stop("history-gap");
-    take(found, c, start);
+    take(found, c, position(start, skip));
   }
+  // The page `at` and the calls of it read: the search's position, which moves with each call read and each page.
   let at = start;
+  let read = skip;
+  const held = (): CasperRead => ({ facts: { seen, value, search: { whole: false, at: position(at, read) }, undecoded, history: true } });
+  // A read that ends the search keeps what was read, held at that read; at the position the call started from, nothing
+  // was read that the next call would not read again, and the read reports its reason.
+  const ended = (reason: UnreadableReason): CasperRead => (at === start && read === skip ? { ...held(), stopped: reason } : held());
   for (let pages = 0; ; pages++) {
-    if (pages === CASPER_MAX_PAGES) {
-      return { seen, value, search: { whole: false, at: position(at) }, undecoded, history: true };
-    }
-    let page: CasperBlockPage | null;
+    if (pages === CASPER_MAX_PAGES) return held();
+    let page: unknown;
     try {
       page = await reader.blockCalls(block, at);
     } catch (e) {
-      // The pages read stand: a page the node fails after one was read holds the search at that page, as the bound
-      // does, so a node that serves fewer pages a call still moves the search on.
-      if (pages > 0) return { seen, value, search: { whole: false, at: position(at) }, undecoded, history: true };
-      throw e;
+      return ended(rejected(e));
     }
-    if (page === null) throw new Stop("history-gap");
-    if (!isObject(page) || !Array.isArray(page.calls) || !(page.next === null || Number.isSafeInteger(page.next))) {
-      throw new Stop("unparseable");
+    if (page === null) return ended("history-gap");
+    if (!isObject(page) || !Array.isArray(page["calls"]) || !(page["next"] === null || Number.isSafeInteger(page["next"]))) {
+      return ended("unparseable");
     }
-    if (page.calls.length > CASPER_MAX_PAGE_CALLS) throw new Stop("too-large");
-    for (const c of page.calls as readonly unknown[]) {
+    const calls = page["calls"] as readonly unknown[];
+    const next = page["next"] as number | null;
+    // At most `CASPER_MAX_PAGE_CALLS` calls of the page a call: the next call reads the page again from the first left.
+    const end = Math.min(calls.length, read + CASPER_MAX_PAGE_CALLS);
+    for (; read < end; read++) {
+      const c = calls[read];
       const tx = isObject(c) ? c["transaction"] : undefined;
-      if (typeof tx !== "string" || !PACKAGE.test(tx)) throw new Stop("unparseable");
+      if (typeof tx !== "string" || !PACKAGE.test(tx)) return ended("unparseable");
       if (tx.toLowerCase() === found) continue;
-      take(tx, c, at);
+      take(tx, c, position(at, read));
     }
-    if (page.next === null) break;
-    if (page.next <= at) throw new Stop("unparseable");
-    at = page.next;
+    if (read < calls.length) return held();
+    if (next === null) break;
+    if (next <= at) return ended("unparseable");
+    at = next;
+    read = 0;
   }
-  return { seen, value, search: { whole: false }, undecoded, history: true };
+  return { facts: { seen, value, search: { whole: false }, undecoded, history: true } };
 }
 
 /**
@@ -552,9 +599,15 @@ function presentedOf(c: CasperCall, p: CasperAuthorization): "yes" | "no" | "uns
  * The read of the act the query asks about, as the profile `read-status` answers it through the profile
  * `x402/exact/casper`'s rules 12 to 22: the nonce's item, the block that set it and its transactions. A query, a
  * reference or a search position that is not one, a reference without the authorization as presented among them, is
- * `unreadable`, `unparseable`, with nothing read, and a reader for another network `chain-mismatch`; a read the node
- * does not serve is `history-gap`. On `settled` the answer states `presented`, the executed call compared with the
- * authorization as presented.
+ * `unreadable`, `unparseable`, with nothing read, and a reader for another network `chain-mismatch`. A read that fails
+ * before the search is `unreadable` by its reason: a rejection by its `ReaderError` kind, `too-large` or `unparseable`
+ * (`malformed`), and any other `transport`; an answer out of the reader's form `unparseable`; and the node's answer that
+ * it does not serve a block's state, or a transaction a search position names, `history-gap`. A read inside the search
+ * (a probe of the item, a page of the block's transactions, or a call of a page) that fails the same way, or a block
+ * the node does not serve, ends the search: after the search's position moved in the call, `pending`,
+ * `search-incomplete`, held at that read, from which the next call reads it again, an act read before it answering as
+ * found; before, `unreadable` by its reason, unless what the call read settles the act. On `settled` the answer states
+ * `presented`, the executed call compared with the authorization as presented.
  */
 export async function casperStatus(
   ref: CasperRefRead,
@@ -570,13 +623,17 @@ export async function casperStatus(
   // A transaction is compared in its lowercase spelling, as the read names it.
   const others = query.others?.map((o) => ("transaction" in o && typeof o.transaction === "string" ? { transaction: o.transaction.toLowerCase() } : o));
   const q = { ...query, ...(others === undefined ? {} : { others }) };
-  let read: Facts<bigint, typeof FINAL, CasperCursor>;
+  let read: CasperRead;
   try {
     read = await readCasper(k, reader, q);
   } catch (e) {
     return { state: "unreadable", reason: rejected(e), foreign: [] };
   }
-  return decide(read, q, LEDGER);
+  const answer = decide(read.facts, q, LEDGER);
+  // A search ended at the position the call started from answers by its reason, unless what was read found the act.
+  if (read.stopped === undefined || answer.state === "settled") return answer;
+  if (answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined) return answer;
+  return { state: "unreadable", reason: read.stopped, foreign: [] };
 }
 
 /**
