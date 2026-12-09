@@ -53,6 +53,13 @@ export const MAX_JSON_DEPTH = 64;
 export const MAX_CHALLENGE_DEPTH = 16;
 
 /**
+ * The largest `request` or `opaque` of an MPP challenge lcp reads or writes, in bytes of its UTF-8 JSON: 8 KiB. A
+ * base64url `request` or `opaque` that decodes to more is not read, and no placement writes one longer; an `opaque` a
+ * credential echoes as the object of its members is held to it as RFC 8785 text. The MPP draft sets no size.
+ */
+export const MAX_CHALLENGE_MEMBER_BYTES = 8192;
+
+/**
  * The largest ATR `assemble` writes, in bytes: 1 MiB. A smaller `limits.maxBytes` lowers it for one call; no larger
  * one raises it.
  */

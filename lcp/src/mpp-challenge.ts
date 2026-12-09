@@ -21,7 +21,7 @@ import {
 import { bytesOf, hexOf, keccak, keccakHex, sameBytes, type Hex } from "./evm-abi.js";
 import { isAddress, normalHash } from "./fields.js";
 import { agreementFault, agreementUrlFault } from "./internal/agreement.js";
-import { decodeObject, decodeStringMap, MAX_DECODED, opaqueMembers } from "./internal/base64url-json.js";
+import { decodeObject, decodeStringMap, opaqueMembers } from "./internal/base64url-json.js";
 import type { Act } from "./internal/read.js";
 import { broadcasterOf, type Broadcaster } from "./internal/broadcaster.js";
 import { REFUSAL_CODES } from "./internal/codes.js";
@@ -46,6 +46,7 @@ import { base64UrlBytes, fromBase64Url, toBase64Url } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, readToRepeat, refusal, type Refusal } from "./refusal.js";
 import {
   MAX_CHALLENGE_DEPTH,
+  MAX_CHALLENGE_MEMBER_BYTES,
   MAX_CHALLENGES,
   MAX_CREDENTIAL_BYTES,
   MAX_HEADER_BYTES,
@@ -813,7 +814,7 @@ export function placeSplit(
   const text = canonicalJson({ ...request, methodDetails: { ...md, splits: [...own, split] } });
   if (typeof text !== "string") return refusal("mpp/request-malformed");
   const bytes = new TextEncoder().encode(text);
-  if (bytes.length > MAX_DECODED) return refusal("mpp/request-malformed");
+  if (bytes.length > MAX_CHALLENGE_MEMBER_BYTES) return refusal("mpp/request-malformed");
   const out = { ...placed[i]!, request: toBase64Url(bytes) };
   const checked = checkChallenge(out, true, true);
   if (isRefusal(checked)) return checked;
@@ -1122,7 +1123,7 @@ export function place(
   const text = canonicalJson({ ...sellerMap(present), ...lcp });
   if (typeof text !== "string") return refusal("mpp/opaque-malformed");
   const bytes = new TextEncoder().encode(text);
-  if (bytes.length > MAX_DECODED) return refusal("mpp/opaque-malformed");
+  if (bytes.length > MAX_CHALLENGE_MEMBER_BYTES) return refusal("mpp/opaque-malformed");
   const id = subscription ? toBase64Url(toRawBytes(hash)) : `${toBase64Url(toRawBytes(hash))}.${position}`;
   if (doc.some((c, j) => j !== i && c.id === id)) return refusal("mpp/position-taken");
   const out = doc.map((c) => ({ ...c }));
@@ -1157,7 +1158,7 @@ export function placeCarrier(
   const text = canonicalJson(withMember(request, path, value));
   if (typeof text !== "string") return refusal("mpp/request-malformed");
   const bytes = new TextEncoder().encode(text);
-  if (bytes.length > MAX_DECODED) return refusal("mpp/request-malformed");
+  if (bytes.length > MAX_CHALLENGE_MEMBER_BYTES) return refusal("mpp/request-malformed");
   placed[i] = { ...placed[i]!, request: toBase64Url(bytes) };
   return placed;
 }

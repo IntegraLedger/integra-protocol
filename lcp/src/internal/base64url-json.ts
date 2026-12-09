@@ -5,15 +5,15 @@
  */
 import { isObject } from "../fields.js";
 import { base64UrlBytes } from "../rail-bytes.js";
-import { MAX_CHALLENGE_DEPTH } from "./bounds.js";
+import { MAX_CHALLENGE_DEPTH, MAX_CHALLENGE_MEMBER_BYTES } from "./bounds.js";
 import { canonicalJson, parseJson, type Json } from "./core.js";
 
-/** The largest decoded `request` or `opaque` lcp reads, in bytes. */
-export const MAX_DECODED = 8192;
-
-/** The decoded JSON object of a base64url-nopad value: at most 8 KiB, UTF-8, depth 16, serialisable. */
+/**
+ * The decoded JSON object of a base64url-nopad value: at most 8 KiB (`MAX_CHALLENGE_MEMBER_BYTES`), UTF-8, depth 16,
+ * serialisable.
+ */
 export function decodeObject(s: string): { [k: string]: Json } | undefined {
-  const bytes = base64UrlBytes(s, MAX_DECODED);
+  const bytes = base64UrlBytes(s, MAX_CHALLENGE_MEMBER_BYTES);
   if (typeof bytes === "string") return undefined;
   let text: string;
   try {
@@ -31,13 +31,14 @@ export function decodeObject(s: string): { [k: string]: Json } | undefined {
  * The members of a challenge's `opaque`: the flat string-to-string map its base64url decodes to, or, where a credential
  * echoes `opaque` as that map itself, as `mppx` releases before 0.6.4 write it (0.6.3's `Credential.serialize` spreads
  * the challenge with `opaque` decoded; 0.6.5's `Credential.deserialize` reads both), the object's own members, each a
- * string, at most 8 KiB as RFC 8785 text, as a decoded one is. Undefined for any other value.
+ * string, at most 8 KiB as RFC 8785 text (`MAX_CHALLENGE_MEMBER_BYTES`), as a decoded one is. Undefined for any other
+ * value.
  */
 export function opaqueMembers(v: unknown): { [k: string]: string } | undefined {
   if (typeof v === "string") return decodeStringMap(v);
   if (!isObject(v) || !Object.values(v).every((x) => typeof x === "string")) return undefined;
   const text = canonicalJson(v);
-  if (typeof text !== "string" || new TextEncoder().encode(text).length > MAX_DECODED) return undefined;
+  if (typeof text !== "string" || new TextEncoder().encode(text).length > MAX_CHALLENGE_MEMBER_BYTES) return undefined;
   return { ...(v as { [k: string]: string }) };
 }
 

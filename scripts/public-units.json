@@ -123,8 +123,8 @@
     {
       "unit": "The resource bounds",
       "exports": {
-        ".": ["MAX_ATR_BYTES", "MAX_CHALLENGES", "MAX_CHALLENGE_DEPTH", "MAX_CREDENTIAL_BYTES", "MAX_HEADER_BYTES", "MAX_JSON_DEPTH", "MAX_LINK_LENGTH", "MAX_OPTIONS", "MAX_REQUEST_BYTES", "MAX_SIGNATURE_BYTES", "MAX_SLOT_NAME_LENGTH"],
-        "./bounds": ["MAX_ATR_BYTES", "MAX_CHALLENGES", "MAX_CHALLENGE_DEPTH", "MAX_CREDENTIAL_BYTES", "MAX_HEADER_BYTES", "MAX_JSON_DEPTH", "MAX_LINK_LENGTH", "MAX_OPTIONS", "MAX_REQUEST_BYTES", "MAX_SIGNATURE_BYTES", "MAX_SLOT_NAME_LENGTH"],
+        ".": ["MAX_ATR_BYTES", "MAX_CHALLENGES", "MAX_CHALLENGE_DEPTH", "MAX_CHALLENGE_MEMBER_BYTES", "MAX_CREDENTIAL_BYTES", "MAX_HEADER_BYTES", "MAX_JSON_DEPTH", "MAX_LINK_LENGTH", "MAX_OPTIONS", "MAX_REQUEST_BYTES", "MAX_SIGNATURE_BYTES", "MAX_SLOT_NAME_LENGTH"],
+        "./bounds": ["MAX_ATR_BYTES", "MAX_CHALLENGES", "MAX_CHALLENGE_DEPTH", "MAX_CHALLENGE_MEMBER_BYTES", "MAX_CREDENTIAL_BYTES", "MAX_HEADER_BYTES", "MAX_JSON_DEPTH", "MAX_LINK_LENGTH", "MAX_OPTIONS", "MAX_REQUEST_BYTES", "MAX_SIGNATURE_BYTES", "MAX_SLOT_NAME_LENGTH"],
         "./card": ["MAX_CHARGE_REFERENCE", "MAX_CHECKOUT_ID", "MAX_CHECKOUT_JWT", "MAX_TAP_COMPONENTS", "MAX_TAP_FIELD", "MAX_TAP_PATH", "MAX_TAP_MEMBERS", "MAX_VI_DISCLOSURES", "MAX_VI_LAYER"]
       },
       "use": "Any server sizes its own limits from the largest input the package's decoders accept, the largest ATR and the longest slot name assemble accepts, a card agent's signed headers and Verifiable Intent layers among them.",
@@ -269,7 +269,7 @@
     {
       "unit": "MPP challenges and credentials",
       "exports": {
-        "./mpp": ["MppChallenge", "MppEchoedChallenge", "MppCredential", "MppMethod", "MppChoice", "MppUnsigned", "LEGAL_CONTEXT_METADATA_KEY", "LandedCredential", "CARRIER", "parseChallenges", "problem", "read", "network", "pairingsOf", "pairingsOfPlaced", "place", "issuedDigest", "tie", "challengeBound", "MppIntent", "encodeChallenge", "encodeCredential", "decodeCredential", "encodeReceipt", "decodeReceipt", "MppReceipt"]
+        "./mpp": ["MppChallenge", "MppEchoedChallenge", "opaqueMembers", "MppCredential", "MppMethod", "MppChoice", "MppUnsigned", "LEGAL_CONTEXT_METADATA_KEY", "LandedCredential", "CARRIER", "parseChallenges", "problem", "read", "network", "pairingsOf", "pairingsOfPlaced", "place", "issuedDigest", "tie", "challengeBound", "MppIntent", "encodeChallenge", "encodeCredential", "decodeCredential", "encodeReceipt", "decodeReceipt", "MppReceipt"]
       },
       "use": "Any MPP server and client reads challenges as the stock clients read them, places H in a challenge and checks that a challenge is bound to it, names the request member a pairing writes H into, answers a refusal in MPP's problem types, writes a challenge, and writes and reads a credential and a receipt, in MPP's HTTP fields as the stock clients do.",
       "fixedBy": "The MPP specification; mpp-charge.md; mpp-challenge.json."
