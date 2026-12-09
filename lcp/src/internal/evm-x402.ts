@@ -514,8 +514,11 @@ function isBlock(b: unknown): b is { number: bigint; timestamp: bigint } {
 
 /**
  * The logs of `filters` from `from` to `to`, in pages of at most `SEARCH_PAGE_BLOCKS` blocks, halved where the endpoint
- * refuses a page's range; at most `MAX_SEARCH_PAGES` pages, after which the search answers where it stopped. A range
- * refused at one block is `transport`, never absence.
+ * refuses a page's range; at most `MAX_SEARCH_PAGES` pages, after which the search answers where it stopped. Each page
+ * is kept as it is read: a page the endpoint fails, a range it refuses at one block among them, ends the search at that
+ * page's first block once a page before it was read, so an endpoint that serves fewer pages still moves the search on.
+ * A failure before any page was read is unreadable by its reason, a range refused at one block `transport`, never
+ * absence.
  */
 export async function search(
   reader: EvmReader,
@@ -538,12 +541,14 @@ export async function search(
         page.push(...got);
       }
     } catch (e) {
-      if (e instanceof ReaderError && e.kind === "too-large") {
-        if (end === pos) return { unreadable: "transport" };
+      const tooLarge = e instanceof ReaderError && e.kind === "too-large";
+      if (tooLarge && end > pos) {
         span = (end - pos + 1n) / 2n;
         continue;
       }
-      return { unreadable: rejected(e) };
+      // The pages read stand: the next call resumes at the page that failed.
+      if (pages > 0) return { entries, whole: false, at: pos };
+      return { unreadable: tooLarge ? "transport" : rejected(e) };
     }
     if (!page.every(isEntry)) return { unreadable: "unparseable" };
     entries.push(...page);

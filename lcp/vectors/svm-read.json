@@ -824,6 +824,41 @@
    }
   },
   {
+   "case": "a page the node fails after two were read: the pages read stand, the handle holding the head and the range below the last signature read",
+   "rules": "the Solana read's search; read-status 19",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "transaction",
+    "tx": "p0"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000
+   },
+   "txs": [],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120,
+    "valid": [
+     true,
+     1000
+    ],
+    "filler": 10000,
+    "failFrom": 3
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "search-incomplete",
+    "search": {
+     "head": "f0",
+     "before": "f1999"
+    },
+    "foreign": []
+   }
+  },
+  {
    "case": "more candidates carrying H than one pass reads (50): not read whole, the handle resuming below the last candidate read",
    "rules": "the Solana read's search; read-status 19",
    "pairing": "x402/exact/solana",

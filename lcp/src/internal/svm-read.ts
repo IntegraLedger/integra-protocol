@@ -626,9 +626,10 @@ interface Searched {
  * account's first signature where none is given), in two ranges where the handle holds them: the head down to its
  * `head`, then its `before` down. A signature is a candidate where its memo rendering holds H's LCP string, case
  * ignored; each is looked up and classified. At most 10 pages and `SVM_MAX_CANDIDATES` candidates; a pass that meets
- * either bound, a candidate neither lookup finds, or one whose answer does not decode, is not read whole, and its
- * handle holds the range left, at the first such candidate, with the transactions met that the answer rests on (`met`),
- * which the next pass looks up by signature before its ranges, so a pass that meets one still advances.
+ * either bound, a page the node fails after a page before it was read, a candidate neither lookup finds, or one whose
+ * answer does not decode, is not read whole, and its handle holds the range left, at the first such candidate, with the
+ * transactions met that the answer rests on (`met`), which the next pass looks up by signature before its ranges, so a
+ * pass that meets one still advances.
  */
 async function search(
   kind: SvmActKind,
@@ -682,7 +683,14 @@ async function search(
           minContextSlot: confirmedSlot,
         }),
       );
-      if (isUnread(list)) return list;
+      if (isUnread(list)) {
+        // The pages read stand: a page the node fails after one was read holds the pass where it stopped, as the
+        // bound does.
+        if (pages === 1) return list;
+        whole = false;
+        stop = before;
+        break ranges;
+      }
       if (!Array.isArray(list) || list.length > PAGE) return { unreadable: "unparseable" };
       let ended = list.length < PAGE;
       for (const entry of list) {

@@ -374,21 +374,22 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * none the read holds no value.
  *
  * The search for H reads, from the caller's search position, else the position it must come after, else block 0, to the
- * latest head, in pages of at most 10,000 blocks halved for a range the endpoint refuses (a range refused at one block
- * answering `transport`), at most 8 pages a call (`search`): every contract's `TransferWithMemo` logs with the payer as sender and H
- * as memo, and the receive-policy guard's `TransferBlocked` logs, each receipt decoded (`heldTransferOf`) and kept where
- * its originator is the payer and its memo H, one that does not decode holding the search at its block. Each transaction
- * found, the act's own where the caller gives it or the credential names it, and, where the value reads consumed and no
- * transaction read takes it, the one found in the first block it reads consumed at (`consumerOf`, a read there that
- * fails being unreadable by its reason, `history-gap` where the reader names none), is read whole: an
- * item whose receipt or signed bytes the reader does not hold, or that does not decode, is named among the undecoded
- * items. Each is classed against the reference: its sender against the payer and the payee; whether it carries H (a
- * succeeded one by a `TransferWithMemo` from the payer with memo H or a guard receipt naming the payer and H, a failed
- * one by a call whose memo is H); the transfers it made from the payer, each by its `Transfer` log with its token,
- * recipient, amount and the log's place, a held transfer recorded as moved to the guard; the account it names (a failed
- * one's by the recipients of the transfers it signed, since it moved nothing); whether it took the act's value; whether
- * it is the payment presented; whether it is an act the caller gave by its reference. A transaction of another type than
- * Tempo's is of another kind. The answer is `decide`'s.
+ * latest head, in pages of at most 10,000 blocks halved for a range the endpoint refuses, each kept as it is read (a
+ * page the endpoint fails after a page before it was read holding the search at its first block, and a range refused at
+ * one block before any page answering `transport`), at most 8 pages a call (`search`): every contract's
+ * `TransferWithMemo` logs with the payer as sender and H as memo, and the receive-policy guard's `TransferBlocked`
+ * logs, each receipt decoded (`heldTransferOf`) and kept where its originator is the payer and its memo H, one that
+ * does not decode holding the search at its block. Each transaction found, the act's own where the caller gives it or
+ * the credential names it, and, where the value reads consumed and no transaction read takes it, the one found in the
+ * first block it reads consumed at (`consumerOf`, a read there that fails being unreadable by its reason, `history-gap`
+ * where the reader names none), is read whole: an item whose receipt or signed bytes the reader does not hold, or that
+ * does not decode, is named among the undecoded items. Each is classed against the reference: its sender against the
+ * payer and the payee; whether it carries H (a succeeded one by a `TransferWithMemo` from the payer with memo H or a
+ * guard receipt naming the payer and H, a failed one by a call whose memo is H); the transfers it made from the payer,
+ * each by its `Transfer` log with its token, recipient, amount and the log's place, a held transfer recorded as moved
+ * to the guard; the account it names (a failed one's by the recipients of the transfers it signed, since it moved
+ * nothing); whether it took the act's value; whether it is the payment presented; whether it is an act the caller gave
+ * by its reference. A transaction of another type than Tempo's is of another kind. The answer is `decide`'s.
  */
 async function splitStatus(
   ref: TempoSplitRef & TempoSplitLanded,

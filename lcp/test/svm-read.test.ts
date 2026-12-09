@@ -54,6 +54,8 @@ interface Row {
     lapse?: { finalized?: [boolean, number]; confirmed?: [boolean, number] };
     nonceMoved?: boolean;
     filler?: number;
+    /** The page of `getSignaturesForAddress`, counted from 1, from which the node fails the call. */
+    failFrom?: number;
   };
   asks?: { never?: string[]; signaturesOf?: string[] };
   expect: unknown;
@@ -234,6 +236,9 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
     signatures: async (address, page) => {
       const who = address === KEYS.payer ? "payer" : address === KEYS.feePayer ? "feePayer" : address;
       asked.push(`getSignaturesForAddress ${who}`);
+      if (r.failFrom !== undefined && asked.filter((a) => a.startsWith("getSignaturesForAddress")).length >= r.failFrom) {
+        throw new Error("rate limited");
+      }
       let list = who === "payer" ? listings.payer : who === "feePayer" ? listings.feePayer : [];
       if (page.until !== undefined) list = list.slice(0, Math.max(0, list.findIndex((e) => e.signature === page.until)));
       if (page.before !== undefined) list = list.slice(list.findIndex((e) => e.signature === page.before) + 1);
@@ -287,7 +292,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
-  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 25 })) {
+  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 26 })) {
     it(`${row.case} (${row.rules})`, async () => {
       const { answer, asked } = await run(row);
       expect(answer).toEqual(row.expect);

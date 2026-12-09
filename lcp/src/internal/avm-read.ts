@@ -205,7 +205,8 @@ type Hit = { root: AvmIndexed; inner?: AvmIndexed; path?: string };
  * The search for H over the payer's transactions, from one past `from.through`, in sub-ranges topped by the Indexer's
  * own round and paged by its token, to the top of a sub-range at or past `reach`, the round of the id's lookup. It reads
  * at most `AVM_SEARCH_PAGES` pages. Whole where it reached `reach`; otherwise its position, held at a page that answered
- * a round below its top or held an item the reader cannot parse, or where the bound ended it.
+ * a round below its top, held an item the reader cannot parse, or failed after a page before it was read, or where the
+ * bound ended it.
  */
 async function searchFor(
   ref: AvmRef,
@@ -227,6 +228,8 @@ async function searchFor(
         top === undefined ? { minRound: through + 1n } : { minRound: through + 1n, maxRound: top, ...(next === undefined ? {} : { next }) },
       );
     } catch (e) {
+      // The pages read stand: a page the Indexer fails after one was read holds the search at that page.
+      if (pages > 0) return { hits, undecoded, whole: false, at: atOf(through, top, next) };
       return { unreadable: rejected(e) };
     }
     pages++;

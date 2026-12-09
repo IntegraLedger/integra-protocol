@@ -406,6 +406,32 @@ describe("x402/exact/eip155/eip3009: the search's pages", () => {
     expect(asked.slice(0, 3)).toEqual(["logs * 1-10000", "logs * 1-5000", "logs * 1-2500"]);
   });
 
+  it("keeps each page as it is read: an endpoint that serves one page a call still moves the search on", async () => {
+    // The search answered `unreadable` where a later page failed, so a caller resuming read the same pages again, and an
+    // endpoint that serves fewer pages than the search needs never reached the act.
+    const m = await signed(payer, ASSET, "USDC", "2");
+    const tx: ChainTx = { hash: T1, block: 20_000n, status: 1, logs: useLogs(ASSET), to: ASSET, input: vrsCall(m) as Hex };
+    const chain: Chain = { ...chainWith([tx]), heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n } };
+    const onePage = () => {
+      const r = readerOf(chain);
+      const logs = r.logs!;
+      let first: bigint | undefined;
+      r.logs = async (f) => {
+        first ??= f.fromBlock;
+        if (f.fromBlock !== first) throw new ReaderError("transport", "rate limited");
+        return logs(f);
+      };
+      return r;
+    };
+    const query = { act: "payment", finality: "finalized", after: 0n } as const;
+    expect(await exactEip3009.status(ref as never, onePage(), query as never)).toMatchObject({ state: "pending", search: 10_001n });
+    expect(await exactEip3009.status(ref as never, onePage(), { ...query, search: 10_001n } as never)).toMatchObject({
+      state: "settled",
+      transaction: T1,
+      position: 20_000n,
+    });
+  });
+
   it("reads a range refused at one block as unreadable transport, never as absence", async () => {
     expect((await deep(0n)).answer).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });

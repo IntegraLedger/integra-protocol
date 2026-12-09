@@ -3803,6 +3803,68 @@
     }
    },
    {
+    "case": "a page refused after a page before it was read: the pages read stand, and the search is held at the refused page, which the next call reads again",
+    "query": {
+     "after": "67634700"
+    },
+    "header": {
+     "67634700": true
+    },
+    "lookup": {
+     "currentRound": "67634797",
+     "found": null
+    },
+    "pages": [
+     {
+      "asks": {
+       "minRound": "67634701"
+      },
+      "answer": {
+       "currentRound": "67634800",
+       "transactions": [
+        {
+         "id": "X7QV2JEUBEZ3NXIEBSMWRJ4BPEYTBEJOLZGIPH5DAHNCQQ632LUA",
+         "round": "67634750",
+         "type": "axfer",
+         "sender": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
+         "authAddr": null,
+         "signature": "sig",
+         "note": "b3RoZXI=",
+         "transfer": {
+          "assetId": "10458941",
+          "receiver": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
+          "amount": "10000",
+          "closeTo": null,
+          "closeAmount": "0",
+          "assetSender": null
+         },
+         "inner": []
+        }
+       ],
+       "next": "p1"
+      }
+     },
+     {
+      "asks": {
+       "minRound": "67634701",
+       "maxRound": "67634800",
+       "next": "p1"
+      },
+      "answer": "reader-error"
+     }
+    ],
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": {
+      "through": "67634700",
+      "top": "67634800",
+      "next": "p1"
+     }
+    }
+   },
+   {
     "case": "the lookup fails: transport",
     "lookup": "reader-error",
     "expect": {
