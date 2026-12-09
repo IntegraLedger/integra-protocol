@@ -76,6 +76,8 @@ export interface TxSpec {
   /** Each output: to whom (or raw address bytes), its coin, and an inline datum. */
   outputs: { to: Who | Uint8Array; coin: bigint; token?: [string, bigint]; datum?: C | "undecodable"; datumBytes?: Uint8Array }[];
   h?: AtrHash;
+  /** The auxiliary data's bytes, in place of the CIP-20 message `auxiliaryData` writes for `h`. */
+  aux?: Uint8Array;
   ttl?: bigint;
   valid?: boolean;
 }
@@ -98,7 +100,7 @@ export function txOf(spec: TxSpec): { id: `0x${string}`; bytes: Uint8Array } {
   );
   body.set(2, 170000);
   if (spec.ttl !== undefined) body.set(3, spec.ttl);
-  const aux = auxiliaryData(spec.h ?? (`0x${"ee".repeat(32)}` as AtrHash)) as Uint8Array;
+  const aux = spec.aux ?? (auxiliaryData(spec.h ?? (`0x${"ee".repeat(32)}` as AtrHash)) as Uint8Array);
   body.set(7, blake2b(aux, { dkLen: 32 }));
   if (spec.collateral !== undefined) body.set(13, spec.collateral.map((i) => [Uint8Array.from(Buffer.from(i.split("#")[0]!, "hex")), BigInt(i.split("#")[1]!)]));
   const bodyBytes = cbor(body);

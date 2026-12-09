@@ -184,7 +184,7 @@ describe("V4 · refusals", () => {
   it("a transaction over 64 KiB", async () => {
     expect(await decodeCardanoTx(Buffer.alloc(64 * 1024 + 1).toString("base64"))).toEqual(refused("cardano/tx-too-large"));
   });
-  it("nesting deeper than 64", async () => {
+  it("nesting deeper than 64 is read, and one item nested so is no transaction", async () => {
     const deep = Buffer.concat([Buffer.alloc(70, 0x81), Buffer.from([0x00])]).toString("base64");
     expect(await decodeCardanoTx(deep)).toEqual(refused("cardano/tx-malformed"));
   });
@@ -527,6 +527,16 @@ describe("status over a constructed ledger", () => {
       }
       expect(await status(reader)).toEqual({ state: "pending", reason: "search-incomplete", search: "1060", foreign: [] });
     });
+  });
+  it("a transaction whose metadata nests deeper than 64 levels, as the ledger admits, is read: the act carrying it settles, and recover reads its H", async () => {
+    // The reader refused any item nested deeper than 64 levels, so such a transaction was an item the search could not
+    // decode, and the act was never found. The metadata: label 674's message, and label 1 a list nested 70 deep.
+    const message = auxiliaryData(H) as Uint8Array;
+    const aux = Uint8Array.from([...message.subarray(0, 5), 0xa2, ...message.subarray(6), 0x01, ...new Array(70).fill(0x81), 0x00]);
+    const D = pay({ inputs: [inputN(4)], aux });
+    const w = world({ txs: new Map([[D.id, at(D, 1060n)]]), listed: [{ txId: D.id, blockHeight: 1060n }] });
+    expect(await read(w, refFor(P.id, H, "default", 1000n * 20n))).toMatchObject({ state: "settled", transaction: D.id, presented: "no" });
+    expect(await exactCardano.recover({ network: "cardano:preprod", tx: D.id, option: O }, readerOf(w))).toBe(H);
   });
   it("an item the search could not decode never carries the search position past a range it did not read", async () => {
     const bad = `0x${"9b".repeat(32)}` as const;

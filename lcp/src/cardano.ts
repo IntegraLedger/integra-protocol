@@ -64,8 +64,9 @@ export const LCP_MARKER = "lcp:sha256:0x";
 
 /**
  * lcp's bound on a presented or read transaction: 64 KiB. The ledger's own `maxTxSize` is 16,384 bytes on mainnet
- * and the public testnets; lcp reads up to four times that, so that a parameter change does not refuse a payment the
- * ledger takes, and refuses beyond it so that a stranger's bytes cost a bounded decode.
+ * and the public testnets, and governance can raise it to at most 32,768 bytes (the Cardano constitution's guardrail
+ * MTS-01); lcp reads twice that, so that no transaction the ledger takes is refused, and refuses beyond it so that a
+ * stranger's bytes cost a bounded decode.
  */
 export const CARDANO_MAX_TX_BYTES = 64 * 1024;
 
@@ -191,6 +192,12 @@ export interface CardanoUnsigned {
 const ID = "x402/exact/cardano" as const;
 const LOCK_ID = "x402/exact/cardano/lock" as const;
 const MAX_TX_BYTES = CARDANO_MAX_TX_BYTES;
+/**
+ * The depth to which the CBOR reader builds items: 64. The ledger bounds a transaction's nesting by its size alone
+ * (metadata, native scripts and Plutus data nest freely), so an item deeper than this is read, checked as well-formed,
+ * and kept as its bytes, which the read never needs: a body, its inputs and outputs, and the message carrying H nest
+ * a few levels. The reader's work stays bounded by the bytes, at most `CARDANO_MAX_TX_BYTES`.
+ */
 const MAX_DEPTH = 64;
 const NETWORKS: Readonly<Record<string, CardanoNetwork>> = {
   "cardano:mainnet": "cardano:mainnet",
@@ -242,7 +249,7 @@ export async function decodeCardanoTx(base64: string): Promise<CardanoTx | Refus
  * The inputs a transaction's body spends (body key 0), each as `<transaction id hex>#<index>`, in the body's order: the
  * inputs whose addresses `CardanoReader.inputAddresses` answers. `tx` is the transaction's CBOR bytes as included
  * (`CardanoOnChain.cbor`), `[body, witness set, validity, auxiliary data]`, read with definite and indefinite lengths
- * and at most 64 levels of nesting. Bytes over `CARDANO_MAX_TX_BYTES` are `cardano/tx-too-large`; bytes that are not one
+ * at any depth of nesting. Bytes over `CARDANO_MAX_TX_BYTES` are `cardano/tx-too-large`; bytes that are not one
  * such array whose body is a map of unique unsigned keys holding, at key 0, a set of `[32-byte id, index]` inputs, an
  * array or one under tag 258, are `cardano/tx-malformed`.
  */
@@ -1273,6 +1280,8 @@ function keyOf(k: Item): string {
       return `s${k.value}`;
     case "float":
       return "f";
+    case "deep":
+      return `d${hexOf(k.value)}`;
   }
 }
 
@@ -1311,12 +1320,14 @@ type Item = { start: number; end: number } & (
   | { kind: "tag"; tag: bigint; item: Item }
   | { kind: "simple"; value: number }
   | { kind: "float" }
+  | { kind: "deep"; value: Uint8Array }
 );
 
 /**
  * A bounded CBOR reader (RFC 8949) that keeps each item's byte span. Definite and indefinite lengths and tags are
- * read; nesting is at most 64 deep. Text keeps a leading byte-order mark. Anything malformed throws, and the caller
- * turns that into a refusal.
+ * read at any depth; an item deeper than `MAX_DEPTH` is read without recursion, every rule checked, and kept as its
+ * bytes (`deep`). Text keeps a leading byte-order mark. Anything malformed throws, and the caller turns that into a
+ * refusal.
  */
 class CborReader {
   at = 0;
@@ -1324,7 +1335,11 @@ class CborReader {
   constructor(private readonly b: Uint8Array) {}
 
   item(depth: number): Item {
-    if (depth > MAX_DEPTH) throw new RangeError("too deep");
+    if (depth > MAX_DEPTH) {
+      const start = this.at;
+      this.skip();
+      return { kind: "deep", value: this.b.subarray(start, this.at), start, end: this.at };
+    }
     const start = this.at;
     const head = this.byte();
     const major = head >> 5;
@@ -1388,6 +1403,52 @@ class CborReader {
       return { kind: "map", entries, start, end: this.at };
     }
     throw new RangeError("indefinite");
+  }
+
+  /**
+   * Reads one item, however deep, without building it, by a count of the items each open container has left, and
+   * checks it as `item` does: a chunk of an indefinite string of its own major type, text in UTF-8, an indefinite map
+   * of whole pairs, no reserved argument, and no simple value below 32 in two bytes.
+   */
+  private skip(): void {
+    // Each open container: the items it has left, or for one of indefinite length the items read and whether it is a map.
+    const open: ({ left: bigint } | { read: number; map: boolean })[] = [{ left: 1n }];
+    while (open.length > 0) {
+      const top = open[open.length - 1]!;
+      if ("left" in top) {
+        if (top.left === 0n) {
+          open.pop();
+          continue;
+        }
+        top.left--;
+      } else {
+        if (this.isBreak()) {
+          if (top.map && top.read % 2 !== 0) throw new RangeError("odd map");
+          open.pop();
+          continue;
+        }
+        top.read++;
+      }
+      const head = this.byte();
+      const major = head >> 5;
+      const info = head & 0x1f;
+      if (info === 31) {
+        if (major === 2 || major === 3) {
+          this.indefinite(major, this.at - 1, 0);
+          continue;
+        }
+        if (major !== 4 && major !== 5) throw new RangeError("indefinite");
+        open.push({ read: 0, map: major === 5 });
+        continue;
+      }
+      const arg = this.argument(info);
+      if (major === 2) this.take(arg);
+      else if (major === 3) this.text.decode(this.take(arg));
+      else if (major === 4) open.push({ left: arg });
+      else if (major === 5) open.push({ left: arg * 2n });
+      else if (major === 6) open.push({ left: 1n });
+      else if (major === 7 && info === 24 && arg < 32n) throw new RangeError("simple value");
+    }
   }
 
   /** Consumes a break byte when one is next. */
