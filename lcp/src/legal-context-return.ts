@@ -11,7 +11,7 @@
 import { fromLcpString, hashEquals, toLcpString, type AtrHash } from "./core.js";
 import { isObject, normalHash } from "./fields.js";
 import { opaqueMembers } from "./internal/base64url-json.js";
-import { MAX_JSON_DEPTH } from "./internal/bounds.js";
+import { MAX_ATR_BYTES, MAX_JSON_DEPTH } from "./internal/bounds.js";
 import { jsonObjectKeys, jsonWithinDepth } from "./internal/core.js";
 import { fromBase64, toBase64 } from "./rail-bytes.js";
 import { isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -37,7 +37,6 @@ export interface LegalContextReturn {
 const LCP_TOKEN = /^lcp:sha256:0x[0-9a-f]{64}$/;
 const SERVED = /^(x402|mpp|ack|acp|ap2|card|ucp)\/([0-9]|[12][0-9]|3[01])$/;
 const MAX_SERVED = 32;
-const MAX_ATR_BYTES = 1_048_576;
 
 /** The member of each ATR binding slot that holds its charge options, by the slot's name. */
 const CHARGE_OPTIONS: Readonly<Record<string, string>> = Object.freeze({
