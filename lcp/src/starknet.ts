@@ -768,7 +768,8 @@ interface StarknetRead {
  * back past the newest block. Consumed, and its transaction not yet found: the
  * asset's `Transfer` events from the position given, or from the search position, to the block at which the nonce was
  * read consumed, a page at a time, each `Transfer` from the payer naming a candidate whose receipt and trace are read;
- * an event of neither layout, or a candidate the read cannot decode, held as an item the search could not decode. The
+ * an event of neither layout, or a candidate the read cannot decode, held as an item the search could not decode. Each
+ * page is kept as it is read: a page the node fails after a page before it was read holds the search at that page. The
  * transaction that consumed the nonce, once found, makes the search whole, the nonce admitting no other.
  */
 async function readStarknet(
@@ -850,7 +851,15 @@ async function readStarknet(
   for (let pages = 0; ; pages++) {
     const here: StarknetCursor = { from, to, ...(continuation === undefined ? {} : { continuation }) };
     if (pages === STARKNET_MAX_EVENT_PAGES) return read({ whole: false, at: here });
-    const page = await reader.events({ address: feltOf(k.asset), keys: [[EVENT_TRANSFER]], from, to, ...(continuation === undefined ? {} : { continuation }) });
+    let page: StarknetEventPage | null;
+    try {
+      page = await reader.events({ address: feltOf(k.asset), keys: [[EVENT_TRANSFER]], from, to, ...(continuation === undefined ? {} : { continuation }) });
+    } catch (e) {
+      // The pages read stand: a page the node fails after one was read holds the search at that page, as the bound
+      // does, so a node that serves fewer pages a call still moves the search on.
+      if (pages > 0) return read({ whole: false, at: here });
+      throw e;
+    }
     if (page === null) throw new Stop("history-gap");
     if (!isPage(page)) throw new Stop("unparseable");
     if (page.events.length > STARKNET_MAX_EVENTS) throw new Stop("too-large");

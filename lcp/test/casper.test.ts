@@ -53,6 +53,8 @@ type FixtureCall = {
 type FixtureNode = {
   network: string; head: { height: string; timestamp: string }; lowest: string; setFrom: string | null;
   pages: FixtureCall[][]; fail?: boolean;
+  /** The page of the block's transactions, counted from 1, from which every `blockCalls` rejects. */
+  failFrom?: number;
 };
 type Query = { act: "payment" | "agreement"; finality: "finalized"; after?: string; search?: Record<string, string | number>; others?: unknown[] };
 
@@ -108,6 +110,7 @@ function nodeReader(n: FixtureNode, ref: { asset: string; from: string; nonce: s
       await fail();
       if (height < lowest || height > head) return null;
       if (n.setFrom === null || height !== BigInt(n.setFrom)) return { calls: [], next: null };
+      if (n.failFrom !== undefined && start + 1 >= n.failFrom) throw new ReaderError("transport", "rate limited");
       const page = n.pages[start] ?? [];
       return { calls: page.map(callOf), next: start + 1 < n.pages.length ? start + 1 : null };
     },

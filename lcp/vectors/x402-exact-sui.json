@@ -686,6 +686,38 @@
     }
    },
    {
+    "case": "lapsed; the endpoint fails the second page after the first was read: the page read stands, search-incomplete at the checkpoint before the last one read",
+    "answer": null,
+    "epoch": "1235",
+    "firstCheckpoint": "0",
+    "searchRange": {
+     "first": "0",
+     "last": "9",
+     "epoch": "1235"
+    },
+    "pages": [
+     {
+      "transactions": [
+       {
+        "tx": "RN",
+        "status": "SUCCESS",
+        "checkpoint": "7"
+       }
+      ],
+      "hasNextPage": true,
+      "endCursor": "c"
+     },
+     "reader-error"
+    ],
+    "expectSearches": 2,
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": "6",
+     "foreign": []
+    }
+   },
+   {
     "case": "lapsed; resumed from the search position 6, the search finds R2 at checkpoint 8",
     "answer": null,
     "epoch": "1235",

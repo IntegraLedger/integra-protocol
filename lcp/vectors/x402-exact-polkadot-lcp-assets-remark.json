@@ -526,6 +526,25 @@
     }
    },
    {
+    "case": "the endpoint failing every block from 98 after blocks 96 and 97 were read, the signer's extrinsic at block 100: the blocks read stand, search-incomplete at block 98, which the next call reads again",
+    "after": "95",
+    "finalized": "100",
+    "head": "101",
+    "nonceFinal": "1",
+    "nonceHead": "1",
+    "valid": "invalid",
+    "failFrom": "98",
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": {
+      "next": "98",
+      "hits": []
+     }
+    }
+   },
+   {
     "case": "a block of the range at or below finalized that the endpoint does not hold: history-gap",
     "after": "80",
     "finalized": "100",

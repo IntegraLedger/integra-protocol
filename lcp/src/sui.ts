@@ -402,13 +402,13 @@ export const MAX_SUI_SEARCH_PAGES = 8;
  * position given and the epoch at the search's head is not past its bound, or it has none; past it, it lapsed. Where
  * the read would answer `failed` for any reason but `before-position`, it reads the search for H: the sender's
  * transactions after the position given, or after the search's position an earlier answer returned, to the last
- * checkpoint the endpoint states it holds for the sender filter, at most `MAX_SUI_SEARCH_PAGES` pages a call, each transaction
- * read as `bound` reads one, those that carry H classified as the digest's is. A transaction it passes that does not
- * hash to its digest or does not decode is named among the items the search could not decode, held at the checkpoint
- * before it. A rejected read is
- * unreadable `transport`; an answer out of the reader's form `unparseable`; transaction bytes over the bound
- * `too-large`; a reader for another network `chain-mismatch`; a ref, a reader or a query that is not one is
- * `unparseable`, with nothing read.
+ * checkpoint the endpoint states it holds for the sender filter, at most `MAX_SUI_SEARCH_PAGES` pages a call, each kept
+ * as it is read, each transaction read as `bound` reads one, those that carry H classified as the digest's is. A
+ * transaction it passes that does not hash to its digest or does not decode is named among the items the search could
+ * not decode, held at the checkpoint before it. A page the endpoint fails after a page before it was read holds the
+ * search where it stopped, as the bound does. Any other rejected read is unreadable `transport`; an answer out of the
+ * reader's form `unparseable`; transaction bytes over the bound `too-large`; a reader for another network
+ * `chain-mismatch`; a ref, a reader or a query that is not one is `unparseable`, with nothing read.
  */
 export async function suiStatus(
   ref: SuiRef & { h: AtrHash },
@@ -598,7 +598,9 @@ function isCoinType(s: unknown): s is string {
 /**
  * The search for H in the sender's transactions after `start`, to the last checkpoint the endpoint states it holds for
  * the sender filter. A range that is not stated, or begins after `start`, is `history-gap`; no `start` leaves the
- * search not read, with no position.
+ * search not read, with no position. Each page is kept as it is read: a page the endpoint fails after a page before it
+ * was read holds the search where it stopped, as the bound does; one that fails before any page was read is
+ * `transport`.
  */
 async function searchFor(
   reader: SuiReader,
@@ -622,6 +624,9 @@ async function searchFor(
     try {
       page = await reader.search(keys.sender, start, head + 1n, cursor);
     } catch {
+      // The pages read stand: a page the endpoint fails after one was read holds the search at the checkpoint before
+      // the last one read, so an endpoint that serves fewer pages a call still moves the search on.
+      if (pages > 0) break;
       return { unreadable: "transport" };
     }
     const checked = pageOf(page, start, head);

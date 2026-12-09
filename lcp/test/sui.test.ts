@@ -56,7 +56,8 @@ function payment(transaction: string, accepted = O) {
 
 type Change = { owner: string; coinType: string; amount: string };
 type Answer = { tx: string; status: "SUCCESS" | "FAILURE"; checkpoint: string | null; balanceChanges?: Change[]; digest?: string } | null;
-type Page = { transactions: NonNullable<Answer>[]; hasNextPage: boolean; endCursor: string | null };
+/** A page of the search, or `"reader-error"`, a page the endpoint fails. */
+type Page = { transactions: NonNullable<Answer>[]; hasNextPage: boolean; endCursor: string | null } | "reader-error";
 
 /** An executed transaction as the reader gives it, its balance changes none where the row gives none. */
 function executed(a: NonNullable<Answer>) {
@@ -70,8 +71,8 @@ function executed(a: NonNullable<Answer>) {
 
 /**
  * A scripted reader. `firstCheckpoint` is the endpoint's available range's first checkpoint; null states none.
- * `searchRange` is the range it states for the sender filter, and `pages` the search's pages in order; `searches`
- * records the `afterCheckpoint` of each page asked.
+ * `searchRange` is the range it states for the sender filter, and `pages` the search's pages in order, a page past
+ * them or `"reader-error"` rejecting; `searches` records the `afterCheckpoint` of each page asked.
  */
 function reader(
   network: string,
@@ -100,7 +101,7 @@ function reader(
       const page = search.pages?.[r.searches.length];
       r.searches.push(after);
       r.asked.push({ sender, before });
-      if (page === undefined) throw new ReaderError("timeout");
+      if (page === undefined || page === "reader-error") throw new ReaderError("timeout");
       return {
         transactions: page.transactions.map((t) => ({ ...executed(t), digest: t.digest ?? V.search[t.tx]?.digest ?? V.V2.tx.digest })),
         hasNextPage: page.hasNextPage,

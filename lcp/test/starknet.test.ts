@@ -71,6 +71,8 @@ type FixtureNode = {
   events: Emitted[];
   transactions: Record<string, Tx>;
   fail?: boolean;
+  /** The page of a range's events, counted from 1, from which every `events` call rejects. */
+  failFrom?: number;
   nonceError?: { code: number; message: string };
 };
 type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; after?: string; search?: Record<string, string | number>; others?: unknown[] };
@@ -118,6 +120,7 @@ function nodeReader(n: FixtureNode, network: string = n.network): StarknetReader
           BigInt(e.blockNumber) <= q.to,
       );
       const start = q.continuation === undefined ? 0 : Number(q.continuation);
+      if (n.failFrom !== undefined && start / n.pageSize + 1 >= n.failFrom) throw new ReaderError("transport", "rate limited");
       const events = all.slice(start, start + n.pageSize).map((e) => ({ ...e, blockNumber: e.blockNumber === null ? null : BigInt(e.blockNumber) }));
       return { events, continuation: start + n.pageSize < all.length ? String(start + n.pageSize) : null };
     },

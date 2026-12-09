@@ -356,9 +356,10 @@ function rejected(e: unknown): UnreadableReason {
  * position where it lapsed or the caller gave a position; set, the block that set it, found by bisecting heights above the position given (below it
  * where the item is already set there, from the lowest height the node serves), and its transactions read in order, a
  * page at a time, a call there that carries either of H's values and that the read cannot decode holding the search at
- * its page. The newest executed block is final, so the value's read there is both the final mark's and the latest
- * head's. The read of the item is no search for H, each token package keeping its own nonces, so the search is never
- * whole and no `failed` but `before-position` follows from it.
+ * its page, and a page the node fails after a page before it was read holding it at that page. The newest executed
+ * block is final, so the value's read there is both the final mark's and the latest head's. The read of the item is no
+ * search for H, each token package keeping its own nonces, so the search is never whole and no `failed` but
+ * `before-position` follows from it.
  */
 async function readCasper(
   k: Keys,
@@ -439,7 +440,15 @@ async function readCasper(
     if (pages === CASPER_MAX_PAGES) {
       return { seen, value, search: { whole: false, at: position(at) }, undecoded, history: true };
     }
-    const page = await reader.blockCalls(block, at);
+    let page: CasperBlockPage | null;
+    try {
+      page = await reader.blockCalls(block, at);
+    } catch (e) {
+      // The pages read stand: a page the node fails after one was read holds the search at that page, as the bound
+      // does, so a node that serves fewer pages a call still moves the search on.
+      if (pages > 0) return { seen, value, search: { whole: false, at: position(at) }, undecoded, history: true };
+      throw e;
+    }
     if (page === null) throw new Stop("history-gap");
     if (!isObject(page) || !Array.isArray(page.calls) || !(page.next === null || Number.isSafeInteger(page.next))) {
       throw new Stop("unparseable");
