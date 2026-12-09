@@ -238,6 +238,7 @@ function rowNode(row: {
   headTop?: string;
   linkBreak?: string;
   rejectFrom?: string;
+  lookups?: string;
 }, txs: Record<string, string> = {}) {
   const top = (level: string) => BigInt(level === "head" && row.headTop !== undefined ? row.headTop : (row.solidHead?.number ?? "0"));
   const nowAt = (level: string, timestamp: string | undefined) => {
@@ -262,6 +263,8 @@ function rowNode(row: {
   });
   /** The lookup a level's next getnowblock comes before: each lookup reads its level's latest block first. */
   const lookups = { solid: 0, head: 0 };
+  /** The lookups of the transactions the search finds that the node serves, as lcp's own fixture serves them. */
+  let served = row.lookups === undefined ? Infinity : Number(row.lookups);
   return (path: string, body: unknown): unknown => {
     const level = path.startsWith("/walletsolidity") ? "solid" : "head";
     const call = path.slice(path.lastIndexOf("/") + 1);
@@ -280,6 +283,7 @@ function rowNode(row: {
         if (lookup === null || lookup === undefined || "notFound" in lookup) return {};
         return infoOf(lookup as never);
       }
+      if (served-- <= 0) return "not json";
       const r = receipts.get(id);
       if (r === "reader-error") return "not json";
       // A lookup out of its documented shape, as lcp's own fixture answers it: a block number that is not one.
@@ -362,8 +366,8 @@ describe("lcp's read of the payment, through the module's reader over the node",
         solidHead: row.solid,
         headTop: row.head,
       };
-      const search = row.search as { number: string; blockId: string } | undefined;
-      const read = await readRow(asRow, V.V5.transactions, search && { number: BigInt(search.number), blockId: search.blockId });
+      const search = row.search as { number: string; blockId: string; skip?: number } | undefined;
+      const read = await readRow(asRow, V.V5.transactions, search && { ...search, number: BigInt(search.number) });
       expect([row.case, plain(read.answer)]).toEqual([row.case, row.expect]);
       await node!.close();
     }

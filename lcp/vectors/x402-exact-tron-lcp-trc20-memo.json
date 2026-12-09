@@ -1037,14 +1037,15 @@
   ]
  },
  "V5": {
-  "case": "the search for H over constructed blocks, the presented transaction absent and past its lapse unless the row gives its lookup; where a row gives rejectFrom, the node rejects every block read whose first block is at or past it, a range or a block read alone, where it gives headFails, its read of the full node's latest block, and where it gives headUnshaped, it answers that read out of its documented shape, a number that is not one; a receipt it gives as \"reader-error\" is a lookup of that transaction it rejects, and one it gives as \"out-of-form\" a lookup it answers out of its documented shape, a block number that is not one; where it gives unshaped, it answers every block read whose first block is at or past it out of its documented shape, a range with no list of blocks and a block read alone with no number",
+  "case": "the search for H over constructed blocks, the presented transaction absent and past its lapse unless the row gives its lookup; where a row gives rejectFrom, the node rejects every block read whose first block is at or past it, a range or a block read alone, where it gives headFails, its read of the full node's latest block, and where it gives headUnshaped, it answers that read out of its documented shape, a number that is not one; where it gives lookups, it serves that many lookups of the transactions the search finds in one call, and rejects every one after them, as a rate limit makes it; a receipt it gives as \"reader-error\" is a lookup of that transaction it rejects, and one it gives as \"out-of-form\" a lookup it answers out of its documented shape, a block number that is not one; where it gives unshaped, it answers every block read whose first block is at or past it out of its documented shape, a range with no list of blocks and a block read alone with no number",
   "transactions": {
    "resigned": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561645aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541f39fd6e51aad88f6f4ce6ab8827279cfffb92266121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f",
    "other-account": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561645aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541f39fd6e51aad88f6f4ce6ab8827279cfffb92266121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb0000000000000000000000001111111111111111111111111111111111111111000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f",
    "payee-owned": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561645aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541209693bc6afc0c5328ba36faf03c514ef312287c121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000271070c2e1f0b18d34900180c2d72f",
    "undecodable": "0000",
    "resigned-upper": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078424137383136424638463031434645413431343134304445354441453232323342303033363141333936313737413943423431304646363146323030313541445aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541f39fd6e51aad88f6f4ce6ab8827279cfffb92266121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f",
-   "not-hex": "zz"
+   "not-hex": "zz",
+   "stranger": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561645aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a15412222222222222222222222222222222222222222121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb0000000000000000000000001111111111111111111111111111111111111111000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f"
   },
   "status": [
    {
@@ -1591,6 +1592,290 @@
     "expect": {
      "state": "unreadable",
      "reason": "transport",
+     "foreign": []
+    }
+   },
+   {
+    "case": "a block, 86542793, holding three transactions carrying H, a stranger's first, as anyone can fill a block with more than a node serves lookups in one call, the node serving one lookup a call as a rate limit makes it: the first is read, a foreign item, and the search held inside the block before the second, search-incomplete at block 86542792 with one transaction of block 86542793 read",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "blocks": {
+     "86542793": [
+      "stranger",
+      "other-account",
+      "resigned"
+     ]
+    },
+    "receipts": {
+     "stranger": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0000000000000000000000002222222222222222222222222222222222222222",
+         "0000000000000000000000001111111111111111111111111111111111111111"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     },
+     "other-account": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0000000000000000000000001111111111111111111111111111111111111111"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     },
+     "resigned": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     }
+    },
+    "lookups": "1",
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542792",
+      "blockId": "0x00000000052889c8abababababababababababababababababababababababab",
+      "skip": 1
+     },
+     "foreign": [
+      {
+       "transaction": "0xe231b459a27c9a4357904459aa973546c2c803f7d53b64e42d745a45fe736435",
+       "position": "86542793",
+       "signer": "TD5gsCwxykWsLN9aPrq2TAfNjByuZKYp4E",
+       "authority": "Permission_id 0",
+       "moved": [
+        {
+         "asset": "0x41a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+         "amount": "10000",
+         "to": "0x411111111111111111111111111111111111111111",
+         "transaction": "0xe231b459a27c9a4357904459aa973546c2c803f7d53b64e42d745a45fe736435",
+         "place": 0
+        }
+       ],
+       "reason": "other-signer"
+      }
+     ]
+    }
+   },
+   {
+    "case": "the next call from the position the row above returned, the node still serving one lookup a call: the transaction read before passed over, the second read, and the search held before the third, search-incomplete with two transactions of block 86542793 read",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "search": {
+     "number": "86542792",
+     "blockId": "0x00000000052889c8abababababababababababababababababababababababab",
+     "skip": 1
+    },
+    "blocks": {
+     "86542793": [
+      "stranger",
+      "other-account",
+      "resigned"
+     ]
+    },
+    "receipts": {
+     "stranger": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0000000000000000000000002222222222222222222222222222222222222222",
+         "0000000000000000000000001111111111111111111111111111111111111111"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     },
+     "other-account": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0000000000000000000000001111111111111111111111111111111111111111"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     },
+     "resigned": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     }
+    },
+    "lookups": "1",
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542792",
+      "blockId": "0x00000000052889c8abababababababababababababababababababababababab",
+      "skip": 2
+     },
+     "foreign": [
+      {
+       "transaction": "0x34bfe9a22fd6879336629420e051c02d2c189112ece62ab9fc6444e051163c1f",
+       "position": "86542793",
+       "signer": "TYBNgWfhGuNzdLtjKtxXTfskAhTbMcqbaG",
+       "authority": "Permission_id 0",
+       "moved": [
+        {
+         "asset": "0x41a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+         "amount": "10000",
+         "to": "0x411111111111111111111111111111111111111111",
+         "transaction": "0x34bfe9a22fd6879336629420e051c02d2c189112ece62ab9fc6444e051163c1f",
+         "place": 0
+        }
+       ],
+       "reason": "other-account"
+      }
+     ]
+    }
+   },
+   {
+    "case": "the next call from that position, the node still serving one lookup a call: the third read, the payer's act over H to payTo, settled on it",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "search": {
+     "number": "86542792",
+     "blockId": "0x00000000052889c8abababababababababababababababababababababababab",
+     "skip": 2
+    },
+    "blocks": {
+     "86542793": [
+      "stranger",
+      "other-account",
+      "resigned"
+     ]
+    },
+    "receipts": {
+     "stranger": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0000000000000000000000002222222222222222222222222222222222222222",
+         "0000000000000000000000001111111111111111111111111111111111111111"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     },
+     "other-account": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0000000000000000000000001111111111111111111111111111111111111111"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     },
+     "resigned": {
+      "level": "solid",
+      "blockNumber": "86542793",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     }
+    },
+    "lookups": "1",
+    "expect": {
+     "state": "settled",
+     "transaction": "0x5b7d02aa19f7fceafe427faeac196d3500a96b2cb953c8780719ac43814c0167",
+     "position": "86542793",
+     "finality": "solidified",
+     "moved": [
+      {
+       "asset": "0x41a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+       "amount": "10000",
+       "to": "0x41209693bc6afc0c5328ba36faf03c514ef312287c",
+       "transaction": "0x5b7d02aa19f7fceafe427faeac196d3500a96b2cb953c8780719ac43814c0167",
+       "place": 0
+      }
+     ],
+     "signer": "TYBNgWfhGuNzdLtjKtxXTfskAhTbMcqbaG",
+     "authority": "Permission_id 0",
+     "presented": "no",
      "foreign": []
     }
    },

@@ -285,8 +285,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
       case: string; after: string; solid: { number: string; timestamp: string }; head: string;
       blocks?: Record<string, string[]>; receipts?: Record<string, Receipt | "reader-error" | "out-of-form">; lookup?: Receipt;
       linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; rejectFrom?: string; headFails?: boolean;
-      headUnshaped?: boolean; unshaped?: string;
-      search?: { number: string; blockId: `0x${string}` }; expect: unknown;
+      headUnshaped?: boolean; unshaped?: string; lookups?: string;
+      search?: { number: string; blockId: `0x${string}`; skip?: number }; expect: unknown;
     };
     const txs: Record<string, string> = V.V5.transactions;
     const idOf = (h: string) => `0x${createHash("sha256").update(bytes(h)).digest("hex")}`;
@@ -309,6 +309,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
       };
       /** Whether the node answers a block read whose first block is `first` out of its documented shape. */
       const unshaped = (first: bigint) => row.unshaped !== undefined && first >= BigInt(row.unshaped);
+      /** The lookups of the transactions the search finds that the node serves in the call, as a rate limit does. */
+      let served = row.lookups === undefined ? Infinity : Number(row.lookups);
       const reader: TronReader = {
         network: REF.network,
         info: async (txid, level) => {
@@ -316,6 +318,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
             const l = row.lookup;
             return l !== undefined && (level === "head" || l.level === "solid") ? infoOf(l) : { notFound: true, timestamp: BigInt(row.solid.timestamp) };
           }
+          if (served-- <= 0) throw new ReaderError("transport", "rate limited");
           const r = receipts.get(txid);
           if (r === "reader-error") throw new ReaderError("transport", "rate limited");
           if (r === "out-of-form") return { blockNumber: "not a number", result: "SUCCESS", logs: [] } as never;
@@ -345,7 +348,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
           return { head: nodeHead(level), block: n === missing || n > top[level] ? null : block(n) };
         },
       };
-      const search = row.search === undefined ? {} : { search: { number: BigInt(row.search.number), blockId: row.search.blockId } };
+      const search = row.search === undefined ? {} : { search: { ...row.search, number: BigInt(row.search.number) } };
       const got = await exactTronMemo.status(REF, reader, { ...Q, after: BigInt(row.after), ...search });
       // Soft, so that a run reports every row that fails, each by its case.
       expect.soft([row.case, plain(got)]).toEqual([row.case, row.expect]);
