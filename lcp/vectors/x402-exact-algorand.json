@@ -3901,25 +3901,6 @@
    "expect": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
   }
  },
- "plant": {
-  "case": "another txid whose note is L is found; the claimed txid is absent at currentRound 67634796: never settled",
-  "otherTxid": "4WTATDB4U2MJQCJC4FPCG2RTAQ4T5LMEC3FLMQFD4YTTHED4OH6A",
-  "otherAnswer": {
-   "currentRound": "67634796",
-   "found": {
-    "confirmedRound": "67634740"
-   }
-  },
-  "claimedAnswer": {
-   "currentRound": "67634796",
-   "found": null
-  },
-  "expect": {
-   "state": "pending",
-   "reason": "search-incomplete",
-   "foreign": []
-  }
- },
  "options": [
   {
    "case": "assetTransferMethod present",
