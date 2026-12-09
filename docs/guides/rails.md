@@ -186,9 +186,9 @@ it met: transactions that carry H and are not the act asked about, each with its
 reason is answered. The profile's rules choose the answer from what the rail's read observes, which the paragraphs
 below describe rail by rail. Three of them shape every rail's answers. `failed`, for any reason but `before-position`,
 comes only from a read at the rail's final mark; below it, the same facts answer `pending`, `below-mark`. Where the
-payer's own signed act carries H, `failed` also needs the search for H read whole. At this release a read on Solana,
-Sui, Stellar, Algorand, Cardano, Casper, Concordium, Tron, TON or `x402/exact/hedera` answers no
-`failed` but `before-position`, since its search rests on a fact a run has not yet shown: where the paragraphs below say
+payer's own signed act carries H, `failed` also needs the search for H read whole. At this release a read on Sui,
+Stellar, Cardano, Casper, Concordium, Tron, TON, `x402/exact/hedera` or `mpp/charge/lcp/hedera` answers no `failed` but
+`before-position`, since its search rests on a fact a run has not yet shown: where the paragraphs below say
 a read finds the single-use value lapsed (`instrument-unused`), consumed by another act (`instrument-consumed`) or
 consumed by a failed transaction (`transaction-failed`), `status` answers `pending`, `search-incomplete`, and the search
 position it returns is where the next call resumes. And an absence is `not-found` only where the reader shows it holds
@@ -392,10 +392,11 @@ loads, never the fee payer's, from the position given to the latest head (`confi
 blockhash message it takes the first `isBlockhashValid` answer of `true` at `confirmed`, whose context slot bounds the
 blockhash's own slot from above and which the handle keeps; it reads the blockhash lapsed only where `isBlockhashValid`
 answers `false` at `finalized` at a slot at least 150 past that bound, since a slot count alone decides nothing: a
-skipped slot adds no block. Until a run shows that the buyer's signatures list every transaction the buyer signs
-(`SVM_SEARCH_SHOWN`), a search read whole proves no absence: the read answers no `failed` but `before-position`, and
-`pending`, `search-incomplete` where it would answer `instrument-unused`, `instrument-consumed` or
-`transaction-failed`. The profiles `x402-exact-solana` and `read-status` state the read whole.
+skipped slot adds no block. A search read whole proves absence (`SVM_SEARCH_SHOWN`): the buyer's signatures list every
+transaction the buyer signs, whoever pays the fee, succeeded or failed, each with its top-level Memo instructions
+rendered, as a recorded devnet run shows, so the read answers `instrument-unused`, `instrument-consumed` and
+`transaction-failed` where the ledger gives them. The profiles `x402-exact-solana` and `read-status` state the read
+whole.
 
 Lightning has no settlement read: the invoice and its preimage, which the parties hold, show that the invoice was paid.
 They do not show who paid it, and no public ledger shows the payment. Its pairings give `reference` and no `status`.

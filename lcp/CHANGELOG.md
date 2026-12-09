@@ -6,6 +6,67 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 [Upgrading](../docs/upgrading.md) states each change a caller of 0.6.x makes for 0.7.0, what 0.6's patch releases
 added, and each change a caller of 0.5.x makes for 0.6.0.
 
+## [Unreleased]
+
+### Added
+
+- `@integraledger/lcp/legal-context-return`, `@integraledger/lcp/bounds` and `@integraledger/lcp/registry`: entry points
+  that import no pairing. They give the return after an agreement (`servesOf`, `toLegalContextHeader`,
+  `fromLegalContextHeader`, `LEGAL_CONTEXT_META`, `LegalContextReturn`, …), the resource bounds (`MAX_JSON_DEPTH`, …)
+  and, as types alone, the registry's and the read's types (`Binding`, `Presented`, `Act`, …), each the name the root
+  exports, which it still does. `BINDINGS` stays on the root.
+- `MppEchoedChallenge` (`@integraledger/lcp/mpp`): a challenge as a credential may echo it, `MppChallenge` with `opaque`
+  the base64url string or the object of its members. `issuedDigest` takes it, as it read both forms already; a caller
+  holding an echoed challenge no longer casts it.
+
+### Changed
+
+- Every Solana read that searches for H (the `status` of `x402/exact/solana`, `mpp/charge/solana`,
+  `mpp/charge/solana/unsponsored`, `mpp/charge/usdc/solana`, `mpp/subscription/solana`, `x402/upto/solana`,
+  `x402/batch-settlement/solana` and `mpp/session/solana/memo`, and `svmStatus` and `svmChannelStatus` of
+  `@integraledger/lcp/svm`) answers `failed` where a search read whole proves absence, and `SVM_SEARCH_SHOWN` is `true`.
+  `getSignaturesForAddress` lists every transaction the buyer signs, whoever pays the fee, writable or read-only, in a
+  legacy, version-0 or version-1 message, succeeded or failed, its top-level Memo v3 and v4 instructions rendered, as
+  solana-core 4.5.0-rc.1 lists them on Solana devnet (`test/fixtures/svm-search-devnet.json`). A lapsed blockhash is
+  `instrument-unused`, a durable nonce another transaction advanced `instrument-consumed`, and the payer's own
+  transaction landed with an error `transaction-failed`, where each answered `pending`, `search-incomplete`. The
+  profiles state it, and the read kit runs the cases they declared while the search proved no absence.
+- `x402/exact/algorand`'s `status` (`avmStatus`, `@integraledger/lcp/avm`) answers `failed` where a search read whole
+  proves absence: the Indexer holds every transaction of the payer's in the rounds after a header it answers and pages
+  them as the profile reads them, as Indexer 3.11.1-ndly2 and algod 5.1.1 answer on the Algorand TestNet
+  (`test/fixtures/avm-search-testnet.json`). A lapse is `instrument-unused`, and an id landed as another act
+  `instrument-consumed`, where each answered `pending`, `search-incomplete` (profile rule 16; the read kit runs them).
+- `x402/exact/hedera` and `mpp/charge/lcp/hedera` still answer no `failed` but `before-position`. Of the three facts
+  their search for H rests on, two are shown by a run on the Hedera testnet public mirror
+  (`test/fixtures/hedera-search-testnet.json`): `account.id` selects a transfer in which the buyer appears only in
+  `token_transfers`, and a mirror holding a block holds every transaction in it. The third, that a mirror balanced over
+  several replicas answers every page of one search from one view, no answer of the mirror shows. The profiles
+  `x402-exact-hedera` (rule 13) and `mpp-method-lcp` state it.
+- `mpp/charge/tempo/split-memo` and its push form: the search names its contracts, `currency`'s `TransferWithMemo` of
+  the payer with memo H and the receive-policy guard's `TransferBlocked` with `currency` as its token, so an endpoint
+  that refuses an `eth_getLogs` filter naming no address serves it; `bound` takes only a transaction whose
+  `transferWithMemo` to `currency` carries H, so the search on `currency` is the whole search. A transaction that
+  carries H only in another token's transfer is an act of another kind (`other-kind`), where it was the payment; what
+  moved is still read from every log of the receipt. The MPP EVM charges, the EVM session's opening and the x402 EVM
+  reads keep a filter that names no address, since their profiles count an act on another token as the pairing's own.
+
+### Fixed
+
+- The EVM and Tempo reads' log search, the Solana search's signature pages and the Algorand search's Indexer pages keep
+  each page as it is read. A page that failed after others were read answered `unreadable`, and a position was kept only
+  where the search reached its page bound, so a caller resuming read the same pages again and a node that serves fewer
+  pages a call than the search needs, as a rate limit makes it, never reached the act. Such a page now ends the search
+  there, `pending`, `search-incomplete`, its position where the next call resumes; a failure before any page was read is
+  `unreadable` by its reason, as before. The profiles state it.
+
+### Documentation
+
+- The rails and MPP guides and the binding page said the payer of `mpp/charge/xrpl`, `mpp/session/xrpl` and
+  `x402/exact/xrpl` signs with a single key. Each read takes a single-signed or multisigned blob, as the sessions guide
+  and the profiles state; the guides now say so.
+- The buyer gate page's declines table lists every code `@integraledger/terms` 0.6.0 declines with, each with its rule
+  in the buyer-gate profile.
+
 ## [0.7.0] - 2026-12-05
 
 ### Added
