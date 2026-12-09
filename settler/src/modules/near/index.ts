@@ -8,6 +8,7 @@
 import { isRefusal, type Refusal } from "@integraledger/lcp";
 import {
   exactNear,
+  type NearCursor,
   type NearKeyChange,
   type NearKeyChanges,
   type NearMark,
@@ -174,9 +175,6 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
       if (!isObject(r) || typeof r["nonce"] !== "number") throw new NodeError("malformed", true, "an access key");
       return { nonce: BigInt(r["nonce"]), blockHeight: height(r["block_height"]) };
     },
-    async accessKeyChanges(account, publicKey, from, to) {
-      return range(from, to, { changes_type: "single_access_key_changes", keys: [{ account_id: account, public_key: publicKey }] });
-    },
     async accountKeyChanges(account, from, to) {
       return range(from, to, { changes_type: "all_access_key_changes", account_ids: [account] });
     },
@@ -210,7 +208,7 @@ export function nearModule(c: NearConfig): Module {
       async read(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-        const search = at.search as bigint | undefined;
+        const search = at.search as NearCursor | undefined;
         const after = at.from as bigint | undefined;
         return outcomeOf(
           await exactNear.status(at.transaction === undefined ? ref : { ...ref, transaction: at.transaction }, nearReader(c.network, c.rpc, at.deadline), {

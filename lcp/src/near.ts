@@ -58,7 +58,6 @@ import {
   type Seen,
   type StatusAnswer,
   type StatusQuery,
-  type Undecoded,
   type UnreadableReason,
 } from "./internal/read.js";
 import { bigintOrder, isQuery, ledgerOf } from "./internal/read-ledger.js";
@@ -114,8 +113,8 @@ export interface NearOutcome {
 }
 
 /**
- * One change of an access key, as the RPC's `changes` answers it for `single_access_key_changes` and
- * `all_access_key_changes` (https://docs.near.org/api-reference/post-changes, read 2026-11-16): the height of the
+ * One change of an access key, as the RPC's `changes` answers it for `all_access_key_changes`
+ * (https://docs.near.org/api-reference/post-changes, read 2026-11-16): the height of the
  * block it is in; the key, written as the RPC writes one; the key's nonce after it, or null where it deleted the key
  * (`access_key_deletion`); and, where the reader can name them, the transaction that carried it and that
  * transaction's signer. The change's `cause` names a transaction (`transaction_processing`) or a receipt
@@ -132,7 +131,8 @@ export interface NearKeyChange {
 /**
  * A range read of access-key changes: every change in the blocks from `from` to `through`, the last height the reader
  * read, at most the range's end, a height with no block holding none; or `history: "missing"` where the node holds no
- * block at the range's start (the RPC's `GARBAGE_COLLECTED_BLOCK` or `UNKNOWN_BLOCK` for a height it should hold).
+ * block at the range's start (the RPC's `GARBAGE_COLLECTED_BLOCK` or `UNKNOWN_BLOCK` for a height it should hold). The
+ * read takes a block's changes in an order of its own, whatever order the reader gives them in.
  */
 export type NearKeyChanges =
   | { readonly changes: readonly NearKeyChange[]; readonly through: bigint }
@@ -160,8 +160,6 @@ export interface NearReader {
    * `block_height` of the block whose state the answer reads, which the RPC gives in both answers.
    */
   accessKeyNonce(account: string, publicKey: string, finality: NearMark): Promise<{ nonce: bigint | null; blockHeight: bigint }>;
-  /** `changes` `single_access_key_changes` for the account's one key, block by block from `from` to `to`. */
-  accessKeyChanges(account: string, publicKey: string, from: bigint, to: bigint): Promise<NearKeyChanges>;
   /** `changes` `all_access_key_changes` for every key of the account, block by block from `from` to `to`. */
   accountKeyChanges(account: string, from: bigint, to: bigint): Promise<NearKeyChanges>;
 }
@@ -194,18 +192,36 @@ export type NearMark = "optimistic" | "final";
 const MARKS: readonly NearMark[] = ["optimistic", "final"];
 
 /**
- * What `status` takes beside the reference and the reader, as the profile `read-status` states it: positions and the
- * search position are block heights.
+ * The search's position, which a `pending` answer returns and the next call takes as `query.search`. `height` is the
+ * block height through which the search read every change of the payer's account's keys, never above the final
+ * height, and the next call reads on from the block after it. `read`, where the search stopped inside that next block,
+ * is the number of its changes it read, in the order the read takes a block's changes (by key, then by nonce, then by
+ * transaction), which the next call passes over, so that a block holding more changes than a node serves reads in one
+ * call is read across calls. `consumed` is the change that carried the key's nonce to or past the signed one, its
+ * height at or below the final height and the transaction that carried it, which the next call reads again by its
+ * hash, since the range it resumes from no longer lists it, so that a search resumed across calls answers as one read
+ * whole in one call; absent where no call read it.
  */
-export type NearQuery = StatusQuery<NearRef, bigint, NearMark, bigint>;
-
-export type Answer = StatusAnswer<bigint, NearMark, bigint>;
+export interface NearCursor {
+  readonly height: bigint;
+  readonly read?: number;
+  readonly consumed?: { readonly height: bigint; readonly transaction: { readonly hash: string; readonly signer: string } };
+}
 
 /**
- * The answer of `status`, as the profile `read-status` gives it, positions being block heights. A `settled` answer
- * states `presented`: `yes` where the delegate action it settled on is, member by member, the one the reference was
- * built from, `no` where a member differs, `unshown` where the read could not read the delegate. Each transfer it names
- * in `moved` is named by the transaction and, as `place`, the id of the receipt the token contract executed for it.
+ * What `status` takes beside the reference and the reader, as the profile `read-status` states it: positions are block
+ * heights, and the search position a `NearCursor`.
+ */
+export type NearQuery = StatusQuery<NearRef, bigint, NearMark, NearCursor>;
+
+export type Answer = StatusAnswer<bigint, NearMark, NearCursor>;
+
+/**
+ * The answer of `status`, as the profile `read-status` gives it, positions being block heights and the search position
+ * a `NearCursor`. A `settled` answer states `presented`: `yes` where the delegate action it settled on is, member by
+ * member, the one the reference was built from, `no` where a member differs, `unshown` where the read could not read
+ * the delegate. Each transfer it names in `moved` is named by the transaction and, as `place`, the id of the receipt
+ * the token contract executed for it.
  */
 export type NearStatus = Answer;
 
@@ -476,13 +492,17 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
 
 /**
  * Answers `status` as the profile `read-status` gives it, from what the read observed. The read holds the single-use
- * value, the payer's access key's nonce, read at `final` and at the latest head; and, from the block after the
- * position the caller gives (the first block where it gives none):
- * - the access-key search: where the nonce is read at or past the signed one, the changes of that key up to the block it
- *   was read so at, for the change that carried the nonce to or past the signed one, and the transaction that carried it;
- * - the search for H: the changes of every access key of the payer's account up to the latest head the reader serves,
- *   each read through the transaction that carried it, from the search position an earlier answer returned where the
- *   caller gives one;
+ * value, the payer's access key's nonce, read at `final` and at the latest head; and reads:
+ * - the search for H: the changes of every access key of the payer's account, each read through the transaction that
+ *   carried it, from the search position an earlier answer returned where the caller gives one at or past the position
+ *   it gives, and otherwise from the block after the position the caller gives (the first block where it gives none),
+ *   up to the latest head the reader serves, a block's changes taken by key, then by nonce, then by transaction,
+ *   whatever order the reader gives them in;
+ * - among them, the access-key search's find: where the nonce is read at or past the signed one, the first change of
+ *   the reference's key that carried it to or past the signed one, at or below the block it was read so at, and the
+ *   transaction that carried it. Where an earlier answer's position carries that change, its transaction is read again
+ *   by its hash, before the search, since the range resumed from no longer lists it; one the node no longer gives stays
+ *   carried;
  * - the transaction the reference names as a hint, which proves nothing and stops no search.
  * A transaction read is a delegate of the payer's that carries H where one of its function calls is an `ft_transfer`
  * or `ft_transfer_call` whose memo is H's LCP string, read as the token contract reads the arguments; it is this
@@ -496,27 +516,32 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * by the transaction and, as `place`, the id of the token contract's receipt. A transaction it is given as another act
  * under the same H is matched by its hash, or, given by its reference, by the delegate's sender, key and nonce; its
  * arguments are read up to the protocol's own bound on a function call's, 4,194,304 bytes. A change whose transaction
- * the reader cannot name stops the search at the block before it; a transaction the node does not know, or whose
- * arguments are not base64, is named as one the search could not decode, held at the block before it, and the search
- * reads on (one the caller gave is named `given`). A read of the search's that rejects, that answers out of the
- * reader's form, or whose range the node holds no history for ends the search at the block before the change it read
- * for, or where the search began for its range, from which the next call reads it again, and what was read stands;
- * where that position is where the search began, the answer is `unreadable` by the read's reason, unless what was read
- * decides it: the act found, `settled` or `pending`, `below-mark`, or a transaction at or before the position given,
- * `failed`, `before-position`. The value is read at the final mark and at the latest head: consumed where the nonce is
- * at or past the signed one; lapsed where it is below the signed one at a block past `max_block_height`; a key that is
- * absent at either read leaves the value unread, and holds the search short of whole whatever it reads, since the value
- * may have been taken before the key went: such a read answers `pending`, `search-incomplete`, never `not-found`. No
- * run has yet shown the search across the account's keys whole, so the search is never read whole, and every `failed`
- * but `before-position` answers `pending`, `search-incomplete`.
+ * the reader cannot name holds the search at that change; a transaction the node does not know, or whose arguments are
+ * not base64, is named as one the search could not decode, held at its change, and the search reads on (one the caller
+ * gave is named `given`); a find above the final mark other than the access-key search's holds the search at its
+ * change. A read of the search's that rejects, that answers out of the reader's form, or whose range the node holds no
+ * history for ends the search at the change it read for, or where the search began for its range, from which the next
+ * call reads it again, and what was read stands; where that position is where the search began, the answer is
+ * `unreadable` by the read's reason, unless what was read decides it: the act found, `settled` or `pending`,
+ * `below-mark`, or a transaction at or before the position given, `failed`, `before-position`. Every `pending` answer
+ * gives a search position (`NearCursor`): the place the search read to, the latest head where it read to it, never past
+ * a change that held it and never above the final height, inside a block by the count of its changes read, and
+ * carrying the access-key search's find where it read it at or below the final height. The value is read at the final
+ * mark and at the latest head: consumed where the nonce is at or past the signed one; lapsed where it is below the
+ * signed one at a block past `max_block_height`; a key that is absent at either read leaves the value unread, since the
+ * value may have been taken before the key went: such a read answers `pending`, `search-incomplete`, never
+ * `not-found`. No run has yet shown the search across the account's keys whole, so the search is never read whole, and
+ * every `failed` but `before-position` answers `pending`, `search-incomplete`.
  * A `settled` answer states `presented`: `yes` where the delegate is, member by member, the one the reference holds,
- * `no` otherwise. A read before the search that rejects is unreadable by its reason; an answer outside the reader's
- * documented form, a change outside the range asked among them, `unparseable`; a range the node holds no history for,
- * `history-gap`; and so is a read of the search's that ends it where it began, as above. A reader for another network
- * than the reference's, `chain-mismatch`; a reference, reader or query that is not one, `unparseable`, with nothing read.
+ * `no` otherwise. A read before the search that rejects is unreadable by its reason, `transport`, or a `ReaderError`'s
+ * `too-large` or `unparseable`; one that answers outside the reader's documented form, `unparseable`; and so is a read
+ * of the search's that ends it where it began, as above, a change outside the range asked among its answers out of
+ * form, and a range the node holds no history for `history-gap`. A reader for another network than the reference's,
+ * `chain-mismatch`; a reference, reader or query that is not one, a search position that is not a `NearCursor` among
+ * them, `unparseable`, with nothing read.
  */
 export async function nearStatus(ref: NearRef, reader: NearReader, query: NearQuery): Promise<NearStatus> {
-  if (!isQuery(query, MARKS, isHeight) || (query.search !== undefined && !isHeight(query.search))) return NOT_READ;
+  if (!isQuery(query, MARKS, isHeight) || (query.search !== undefined && !isCursor(query.search))) return NOT_READ;
   const r = refOf(ref);
   if (r === null || !isObject(reader) || typeof reader.network !== "string") return NOT_READ;
   if (reader.network !== r.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
@@ -625,7 +650,10 @@ async function keyAt(reader: NearReader, r: Read, finality: NearMark): Promise<{
   return { nonce, blockHeight: k["blockHeight"] };
 }
 
-/** The changes a range read found, by height, and how far it read; a change outside the range is out of form. */
+/**
+ * The changes a range read found, in the order the read takes them (`changeOrder`), and how far it read; a change
+ * outside the range is out of form.
+ */
 function changesOf(c: unknown, from: bigint, to: bigint): { changes: NearKeyChange[]; through: bigint } {
   if (isObject(c) && c["history"] === "missing") throw new HistoryMissing();
   if (!isObject(c) || !Array.isArray(c["changes"]) || !isHeight(c["through"])) malformed();
@@ -641,7 +669,48 @@ function changesOf(c: unknown, from: bigint, to: bigint): { changes: NearKeyChan
     }
     return x as unknown as NearKeyChange;
   });
-  return { changes: changes.sort((a, b) => bigintOrder(a.height, b.height)), through };
+  return { changes: changes.sort(changeOrder), through };
+}
+
+/**
+ * The order the read takes changes in: by height, and within a block by key, then by nonce, a deletion first, then by
+ * the transaction's hash and signer, so that a count of a block's changes names the same changes on every read of it,
+ * whatever order a reader gives them in.
+ */
+function changeOrder(a: NearKeyChange, b: NearKeyChange): number {
+  return (
+    bigintOrder(a.height, b.height) ||
+    textOrder(a.publicKey, b.publicKey) ||
+    (a.nonce === null ? (b.nonce === null ? 0 : -1) : b.nonce === null ? 1 : bigintOrder(a.nonce, b.nonce)) ||
+    textOrder(a.transaction?.hash ?? "", b.transaction?.hash ?? "") ||
+    textOrder(a.transaction?.signer ?? "", b.transaction?.signer ?? "")
+  );
+}
+
+function textOrder(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/** A place in the search: before the change at index `read`, in `changeOrder`, of the block after `height`. */
+interface Place {
+  readonly height: bigint;
+  readonly read: number;
+}
+
+function placeOrder(a: Place, b: Place): number {
+  return bigintOrder(a.height, b.height) || a.read - b.read;
+}
+
+/** A search position of the form `NearCursor` states. */
+function isCursor(c: unknown): c is NearCursor {
+  if (!isObject(c) || !isHeight(c["height"])) return false;
+  const n = c["read"];
+  if (n !== undefined && !(typeof n === "number" && Number.isSafeInteger(n) && n > 0)) return false;
+  const k = c["consumed"];
+  if (k === undefined) return true;
+  if (!isObject(k) || !isHeight(k["height"])) return false;
+  const t = k["transaction"];
+  return isObject(t) && typeof t["hash"] === "string" && t["hash"] !== "" && isNearAccountId(t["signer"]);
 }
 
 /** What the read observed, and for each transaction read whether its delegate is the one presented. */
@@ -649,7 +718,7 @@ async function readNear(
   r: Read,
   reader: NearReader,
   query: NearQuery,
-): Promise<{ facts: Facts<bigint, NearMark, bigint>; unread?: UnreadableReason }> {
+): Promise<{ facts: Facts<bigint, NearMark, NearCursor>; unread?: UnreadableReason }> {
   const final = await reader.finalHeight();
   if (!isHeight(final)) malformed();
   const atFinal = await keyAt(reader, r, "final");
@@ -663,52 +732,32 @@ async function readNear(
   });
 
   const seen = new Map<string, Seen<bigint, NearMark>>();
-  const undecoded: Undecoded<bigint>[] = [];
+  const undecoded: { transaction: string; at: Place }[] = [];
   const read = new Set<string>();
-  let whole = true;
-  let stopped: bigint | undefined;
-  const stopAt = (at: bigint): void => {
-    whole = false;
-    stopped = stopped === undefined || at < stopped ? at : stopped;
-  };
 
-  // The access-key search: the change that carried the nonce to or past the signed one.
+  // The value is read consumed where the key's nonce is at or past the signed one at the final mark or at the latest
+  // head; the change that carried it, the access-key search's find, is then at or below the block it was read so at.
   const consumedAt =
     atFinal.nonce !== null && atFinal.nonce >= r.signed
       ? atFinal.blockHeight
       : atLatest.nonce !== null && atLatest.nonce >= r.signed
         ? atLatest.blockHeight
         : undefined;
-  let consuming: NearKeyChange | undefined;
-  if (consumedAt !== undefined && from <= consumedAt) {
-    const kc = changesOf(await reader.accessKeyChanges(r.payer, r.key, from, consumedAt), from, consumedAt);
-    consuming = kc.changes.find((c) => c.publicKey === r.key && c.nonce !== null && c.nonce >= r.signed);
-    if (consuming === undefined && kc.through < consumedAt) whole = false;
-  }
-  const consumingTx = consuming?.transaction?.hash;
+  // The search starts at the position resumed, or before the block after the position given.
+  const given = query.search;
+  const start: Place = given !== undefined && given.height >= from - 1n ? { height: given.height, read: given.read ?? 0 } : { height: from - 1n, read: 0 };
+  // The change that consumed the value: whether it is known, carried or met, and its transaction; what the position
+  // carries; and that transaction as read.
+  let consumerKnown = false;
+  let consumingTx: string | undefined;
+  let carry = given?.consumed;
+  let consumerSeen: Seen<bigint, NearMark> | undefined;
 
-  const visit = async (change: NearKeyChange, fromSearch: boolean): Promise<void> => {
-    const tx = change.transaction;
-    if (tx === undefined) {
-      stopAt(change.height - 1n);
-      return;
-    }
-    if (read.has(tx.hash)) return;
-    read.add(tx.hash);
+  const readTx = async (tx: { hash: string; signer: string }, height: bigint): Promise<Seen<bigint, NearMark> | undefined | "undecodable"> => {
     const o: unknown = await reader.txStatus(tx.hash, tx.signer);
     // An answer out of the reader's form is read as a rejection of the read is.
     if (o !== null && !isOutcome(o)) malformed();
-    const s = o === null ? "undecodable" : await classify(o, tx.hash, change.height);
-    if (s === "undecodable") {
-      // A transaction the node does not know, or whose arguments are not base64, is named, and the search reads on:
-      // the answer holds it at the block before it (rule 19).
-      undecoded.push({ transaction: tx.hash, at: change.height - 1n });
-      return;
-    }
-    if (s === undefined) return;
-    seen.set(tx.hash, s);
-    // A find above the final mark that the access-key search would not find again keeps the search position below it.
-    if (fromSearch && tx.hash !== consumingTx && s.mark !== "final") stopped = minHeight(stopped, change.height - 1n);
+    return o === null ? "undecodable" : classify(o, tx.hash, height);
   };
 
   const classify = async (
@@ -802,33 +851,86 @@ async function readNear(
     return { ...seen, presented: isPresented ? "yes" : "no" };
   };
 
-  if (consuming !== undefined) await visit(consuming, false);
+  // The change that consumed the value, which an earlier call read and the position carries, read again by its
+  // transaction: a read before the search, whose failure is unreadable by its reason. One the node no longer gives
+  // stays carried.
+  if (carry !== undefined && consumedAt !== undefined) {
+    consumerKnown = true;
+    consumingTx = carry.transaction.hash;
+    read.add(consumingTx);
+    const s = await readTx(carry.transaction, carry.height);
+    if (s !== undefined && s !== "undecodable") consumerSeen = s;
+  }
 
-  // The search for H: every access key of the payer's account, to the latest head. Whatever ends a read of it, a
-  // rejection, an answer out of the reader's form or a range the node holds no history for, ends the search at the
-  // block before the change that read was for, from which the next call reads it again; what was read stands.
-  const resume = query.search === undefined ? from : query.search + 1n;
-  const searchFrom = resume > from ? resume : from;
-  let ended: { reason: UnreadableReason; at: bigint } | undefined;
-  if (searchFrom <= latest) {
+  // The lowest place a change held the search at, where one did.
+  let held: Place | undefined;
+  const hold = (p: Place): void => {
+    if (held === undefined || placeOrder(p, held) < 0) held = p;
+  };
+  const visit = async (change: NearKeyChange, here: Place): Promise<void> => {
+    const tx = change.transaction;
+    if (tx === undefined) {
+      hold(here);
+      return;
+    }
+    if (read.has(tx.hash)) return;
+    read.add(tx.hash);
+    const s = await readTx(tx, change.height);
+    if (s === "undecodable") {
+      // A transaction the node does not know, or whose arguments are not base64, is named, and the search reads on:
+      // the answer holds it at that change (rule 19).
+      undecoded.push({ transaction: tx.hash, at: here });
+      return;
+    }
+    if (s === undefined) return;
+    if (tx.hash === consumingTx) {
+      // The position carries the change that consumed the value where its block is final, and the next call reads it
+      // again by its transaction; above the final height the position stays below it.
+      consumerSeen = s;
+      if (change.height <= final) carry = { height: change.height, transaction: tx };
+      return;
+    }
+    seen.set(tx.hash, s);
+    // A find above the final mark keeps the search position below it, so that the next call reads it again.
+    if (s.mark !== "final") hold(here);
+  };
+
+  // The search for H: every change of every access key of the payer's account, to the latest head, from the place it
+  // starts at; among them the access-key search's, the first change of the reference's key that carried its nonce to or
+  // past the signed one where the value reads consumed. Whatever ends a read of it, a rejection, an answer out of the
+  // reader's form or a range the node holds no history for, ends the search at the change that read was for, from which
+  // the next call reads it again; what was read stands.
+  let ended: { reason: UnreadableReason; at: Place } | undefined;
+  let reached = start;
+  if (start.height < latest) {
+    const searchFrom = start.height + 1n;
     let ac: { changes: NearKeyChange[]; through: bigint } | undefined;
     try {
       ac = changesOf(await reader.accountKeyChanges(r.payer, searchFrom, latest), searchFrom, latest);
     } catch (e) {
-      ended = { reason: rejected(e), at: searchFrom - 1n };
+      ended = { reason: rejected(e), at: start };
     }
-    if (ac !== undefined && ac.through < latest) stopAt(ac.through);
+    if (ac !== undefined && ac.through >= searchFrom) reached = { height: ac.through, read: 0 };
+    let block: bigint | undefined;
+    let index = 0;
     for (const change of ac?.changes ?? []) {
+      index = change.height === block ? index + 1 : 0;
+      block = change.height;
+      const here: Place = { height: change.height - 1n, read: index };
+      // A change an earlier call read, in the block it stopped inside.
+      if (placeOrder(here, start) < 0) continue;
       if (change.nonce === null) continue;
-      if (change.transaction !== undefined && change.transaction.hash === consumingTx) continue;
+      if (!consumerKnown && consumedAt !== undefined && change.publicKey === r.key && change.nonce >= r.signed && change.height <= consumedAt) {
+        consumerKnown = true;
+        consumingTx = change.transaction?.hash;
+      }
       try {
-        await visit(change, true);
+        await visit(change, here);
       } catch (e) {
-        ended = { reason: rejected(e), at: change.height - 1n };
+        ended = { reason: rejected(e), at: here };
         break;
       }
     }
-    if (ended !== undefined) stopAt(ended.at);
   }
 
   // The hint: read where the search did not read it; it proves nothing and stops nothing.
@@ -845,11 +947,8 @@ async function readNear(
     }
   }
 
-  // A key absent at either read leaves the value unread, and no read shows it untaken once the key is gone: the
-  // search is not whole, whatever it read.
-  if (atFinal.nonce === null || atLatest.nonce === null) whole = false;
-  // The value at the final mark and at the latest head.
-  let value: Facts<bigint, NearMark, bigint>["value"];
+  // The value at the final mark and at the latest head. A key absent at either read leaves the value unread.
+  let value: Facts<bigint, NearMark, NearCursor>["value"];
   if (atFinal.nonce !== null && atLatest.nonce !== null) {
     const head = { consumed: atLatest.nonce >= r.signed };
     if (atFinal.nonce >= r.signed) value = { consumed: true, lapsed: false, mark: "final", head };
@@ -858,24 +957,33 @@ async function readNear(
     else if (atLatest.blockHeight > r.maxBlockHeight) value = { consumed: false, lapsed: true, mark: "optimistic", head };
     else value = { consumed: false, lapsed: false, mark: "final", head };
   }
-  // No run has yet shown the search across the account's keys whole (the profile), so it is never read whole: every
-  // `failed` but `before-position` answers `pending`, `search-incomplete`. It is held where it stopped below the latest
-  // head, and gives no position where it read to it.
-  const at = whole || stopped === undefined ? undefined : stopped < final ? stopped : final;
+  // The position: where a read ended the search, or as far as the range read reached, the latest head where it read
+  // to it; never past a change that held the search; and never above the final height, so that the next call reads
+  // again every block that may still change. No run has yet shown the search across the account's keys whole (the
+  // profile), so it is never read whole: every `failed` but `before-position` answers `pending`, `search-incomplete`,
+  // and every position carries the change that consumed the value, where one was read at or below the final height.
+  const capped = (p: Place): Place => (p.height < final ? p : { height: final, read: 0 });
+  const furthest = ended?.at ?? reached;
+  const at = capped(held !== undefined && placeOrder(held, furthest) < 0 ? held : furthest);
+  const cursorOf = (p: Place): NearCursor => ({
+    height: p.height,
+    ...(p.read === 0 ? {} : { read: p.read }),
+    ...(carry === undefined ? {} : { consumed: carry }),
+  });
   // The items the search could not decode, the earliest first, none past the position the search is held at, so that
-  // the next call reads again every block this one did not read (rule 8: a change whose transaction the reader cannot
-  // name stops the search at the block before it).
+  // the next call reads again every change this one did not read.
   const holding = undecoded
-    .map((u) => (at !== undefined && u.at !== undefined && u.at > at ? { ...u, at } : u))
-    .sort((a, b) => bigintOrder(a.at ?? -1n, b.at ?? -1n));
+    .map((u) => (placeOrder(u.at, at) > 0 ? { ...u, at } : u))
+    .sort((a, b) => placeOrder(a.at, b.at))
+    .map((u) => ({ transaction: u.transaction, at: cursorOf(u.at) }));
   // A read that ended the search where it began read nothing of the search: the next call would read exactly what
   // this one read, so the answer is unreadable by that read's reason, unless what was read decides it.
-  const unread = ended !== undefined && (ended.at < final ? ended.at : final) <= searchFrom - 1n ? ended.reason : undefined;
+  const unread = ended !== undefined && placeOrder(capped(ended.at), start) <= 0 ? ended.reason : undefined;
   return {
     facts: {
-      seen: [...seen.values()],
+      seen: [...(consumerSeen === undefined ? [] : [consumerSeen]), ...seen.values()],
       ...(value === undefined ? {} : { value }),
-      search: { whole: false, ...(at === undefined ? {} : { at }) },
+      search: { whole: false, at: cursorOf(at) },
       ...(holding.length === 0 ? {} : { undecoded: holding }),
       history: true,
     },
@@ -886,11 +994,6 @@ async function readNear(
 /** The mark of a transaction: `final` where its status is `FINAL` and it is placed at or below the final height. */
 function markOf(isFinal: boolean, position: bigint | undefined, final: bigint): NearMark {
   return isFinal && (position === undefined || position <= final) ? "final" : "optimistic";
-}
-
-/** The lower of two heights, either absent. */
-function minHeight(a: bigint | undefined, b: bigint): bigint {
-  return a === undefined || b < a ? b : a;
 }
 
 /** The amount the arguments name, as the token reads it: its decimal, an optional `+` and leading zeros dropped. */

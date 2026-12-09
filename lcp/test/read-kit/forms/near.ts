@@ -1,8 +1,8 @@
 // The form of `x402/exact/near`: each case of read-status.json made on a constructed NEAR ledger, read through
 // `exactNear.status`, and the answer put back in the case's terms. The ledger is a constructed fixture, marked so: a
 // reader whose answers take the shapes of NEAR's RPC (`EXPERIMENTAL_tx_status`, `block`, `query` `view_access_key`,
-// `changes` `single_access_key_changes` and `all_access_key_changes`; https://docs.near.org/api-reference/, read
-// 2026-11-16), not a recorded answer of a real endpoint. The vector file's `read` rows use the same reader.
+// `changes` `all_access_key_changes`; https://docs.near.org/api-reference/, read 2026-11-16), not a recorded answer of a
+// real endpoint. The vector file's `read` rows use the same reader.
 import { readFileSync } from "node:fs";
 import { ReaderError } from "../../../src/evm.js";
 import {
@@ -90,8 +90,6 @@ export function ledgerReader(l: LedgerJson, payer: string, key: string): NearRea
           : { nonce: null, blockHeight: finality === "final" ? l.final : l.latest };
       return { nonce: k.nonce === null ? null : BigInt(k.nonce), blockHeight: BigInt(k.blockHeight) };
     },
-    accessKeyChanges: async (account, publicKey, from, to) =>
-      range((c) => c.account === account && c.publicKey === publicKey, from, to, to),
     accountKeyChanges: async (account, from, to) => {
       if (l.searchFails === "transport") throw new Error("rate limited");
       if (l.searchFails === "unparseable") return { through: to } as unknown as NearKeyChanges;
@@ -288,7 +286,15 @@ export function onNear(c: ReadCase, act: Act): {
     if (named !== undefined) out["transaction"] = named;
     if ("position" in a && a.position !== undefined) out["position"] = Number(a.position - BASE);
     if ("finality" in a && a.finality !== undefined) out["finality"] = markOf(named, a.finality);
-    if ("search" in a && a.search !== undefined) out["search"] = Number(a.search - BASE);
+    // The search position is a `NearCursor`; the case states its height alone, the change it carries being the read's
+    // own way back to the access-key search's find. A case whose search reads to its end gives none, while NEAR's,
+    // never read whole until a run shows it (the profile, rule 9), answers the final height, from which the next call
+    // reads on: that position is the case's none. A position inside a block is no case's, and is kept as it is.
+    if ("search" in a && a.search !== undefined) {
+      const toEnd = (f.search.whole || f.search.at === undefined) && a.search.height === BASE + BigInt(final) && a.search.read === undefined;
+      if (toEnd) delete out["search"];
+      else out["search"] = a.search.read === undefined ? Number(a.search.height - BASE) : a.search;
+    }
     if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map((t) => names.get(t) ?? t);
     if ("moved" in a && a.moved !== undefined) {
       out["moved"] = a.moved.map((m) => ({ asset: tokens.get(m.asset) ?? "A", amount: m.amount, to: m.to === REF.payee ? "payee" : (receivers.get(m.to) ?? m.to) }));

@@ -395,8 +395,9 @@ describe("NEAR account ids as near-account-id 3.0.0 reads them", () => {
     }
   });
 
-  // The settled row's transaction is the one the access-key lookup finds, a read before the search, so an answer out of
-  // the reader's form there is unreadable unparseable, as a rejection of that read is unreadable by its reason.
+  // The settled row's transaction is read for the first change the search reads, the position given being the block
+  // before it, so an answer out of the reader's form there ends the search where it began: unreadable unparseable, as a
+  // rejection of that read is unreadable by its reason.
   it("the reader's answer: a delegate sender or receiver, or a receipt's executor, that is not an account id is an answer out of the reader's form", { timeout: SWEEP_MS }, async () => {
     const recoverRef = { network: REF.network, tx: "T1", option: O };
     const d = T1.delegate!;
@@ -408,7 +409,7 @@ describe("NEAR account ids as near-account-id 3.0.0 reads them", () => {
     for (const [where, edit] of edits) {
       const r = await differences(where, async (s) => {
         const reader = readerFor(withT1(edit(s)));
-        const status = written(await exactNear.status(REF, reader, Q));
+        const status = written(await exactNear.status(REF, reader, { ...Q, after: 200000009n }));
         const recovered = await exactNear.recover(recoverRef, reader);
         if (status === UNPARSEABLE && isRefusal(recovered, "near/unreadable")) return "refused";
         return status !== UNPARSEABLE && recovered === H ? "ok" : `${status} ${JSON.stringify(recovered)}`;

@@ -18,6 +18,7 @@ import {
   MAX_SIGNED_DELEGATE_BASE64,
   nearCarrier,
   nearRequest,
+  type NearCursor,
   type NearQuery,
   type NearReader,
   type NearRef,
@@ -51,7 +52,7 @@ const payment = (signedDelegateAction: string) => ({
 type ReadRow = {
   case: string;
   ledger: LedgerJson;
-  query: { finality: "optimistic" | "final"; after?: string; search?: string; others?: { ref: NearRef }[] };
+  query: { finality: "optimistic" | "final"; after?: string; search?: CursorJson; others?: { ref: NearRef }[] };
   transaction?: string;
   expect: { payment: unknown; agreement: unknown };
 };
@@ -59,11 +60,18 @@ const REF: NearRef = V.V2.expectReference;
 const Q = { act: "payment", finality: "final" } as const;
 const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 const readerOf = (l: LedgerJson): NearReader => ledgerReader(l, REF.payer, REF.publicKey);
+/** A `NearCursor` as the vector file writes it, its heights as decimal strings. */
+type CursorJson = { height: string; read?: number; consumed?: { height: string; transaction: { hash: string; signer: string } } };
+const cursorOf = (c: CursorJson): NearCursor => ({
+  height: BigInt(c.height),
+  ...(c.read === undefined ? {} : { read: c.read }),
+  ...(c.consumed === undefined ? {} : { consumed: { height: BigInt(c.consumed.height), transaction: c.consumed.transaction } }),
+});
 const queryOf = (q: ReadRow["query"], act: "payment" | "agreement"): NearQuery => ({
   act,
   finality: q.finality,
   ...(q.after === undefined ? {} : { after: BigInt(q.after) }),
-  ...(q.search === undefined ? {} : { search: BigInt(q.search) }),
+  ...(q.search === undefined ? {} : { search: cursorOf(q.search) }),
   ...(q.others === undefined ? {} : { others: q.others }),
 });
 /** An answer with its block heights written as decimal strings, as the vector file writes them. */
@@ -357,7 +365,7 @@ describe("x402-exact-near.json", () => {
   });
 
   it("read: each row through status, on both acts, and recover", async () => {
-    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 27 })) {
+    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 30 })) {
       const ref = row.transaction === undefined ? REF : { ...REF, transaction: row.transaction };
       for (const act of ["payment", "agreement"] as const) {
         const got = written(await exactNear.status(ref, readerOf(row.ledger), queryOf(row.query, act)));
@@ -425,9 +433,58 @@ describe("x402-exact-near.json", () => {
     expect(written(await exactNear.status(REF, readerOf(ledger), { ...Q, after: 200000000n }))).toMatchObject({
       state: "pending",
       reason: "search-incomplete",
-      search: "200000009",
+      search: { height: "200000009" },
       undecoded: ["B1"],
     });
+  });
+
+  // A node that serves one transaction-status read a call, as a rate limit makes it. Each call moves the search on from
+  // where the previous one stopped, inside a block too, and once the search has read to the latest head the next call
+  // reads on from the final height, reading no change again: each change's transaction is read once. Before, a search
+  // resumed at a block whose changes took more reads than the node served answered unreadable on every call, and one
+  // that read to the latest head gave no position, the next call starting again at the position given.
+  it("a node serving one transaction-status read a call: the search moves on, inside a block too, and never reads a change again", async () => {
+    const KEY2 = "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR";
+    const change = (height: string, nonce: string, hash: string) => ({ account: REF.payer, height, publicKey: KEY2, nonce, transaction: { hash, signer: "relayer.testnet" } });
+    const plain = (hash: string, height: string) => ({ status: "FINAL", delegate: null, receipts: [{ id: `${hash}-own`, executor: REF.payer, outcome: "success", height }] });
+    // The key's nonce below the signed one at a final block past max_block_height: what the search decides.
+    const ledgerOf = (heights: string[]): LedgerJson => ({
+      final: "200000070",
+      latest: "200000075",
+      key: { final: { nonce: "100", blockHeight: "200000070" }, optimistic: { nonce: "100", blockHeight: "200000075" } },
+      changes: heights.map((h, i) => change(h, `${7 + i}`, `N${i + 1}`)),
+      txs: Object.fromEntries(heights.map((h, i) => [`N${i + 1}`, plain(`N${i + 1}`, h)])),
+    });
+    for (const [blocks, positions] of [
+      [["200000020", "200000020", "200000020"], [{ height: "200000019", read: 1 }, { height: "200000019", read: 2 }]],
+      [["200000010", "200000020", "200000030"], [{ height: "200000019" }, { height: "200000029" }]],
+    ] as const) {
+      const base = readerOf(ledgerOf([...blocks]));
+      const asked: string[] = [];
+      let served = 0;
+      const limited: NearReader = {
+        ...base,
+        txStatus: async (hash, signer) => {
+          if (served++ >= 1) throw new Error("rate limited");
+          asked.push(hash);
+          return base.txStatus(hash, signer);
+        },
+      };
+      const answered: unknown[] = [];
+      let search: NearCursor | undefined;
+      for (let call = 0; call < 5; call++) {
+        served = 0;
+        const a = await exactNear.status(REF, limited, { ...Q, after: 200000000n, ...(search === undefined ? {} : { search }) });
+        answered.push(written(a));
+        // The next call takes the position a pending answer gives, none where it gives none; after an unreadable answer
+        // it gives the position it gave.
+        if (a.state === "pending") search = a.search;
+      }
+      const pending = (search: unknown) => ({ state: "pending", reason: "search-incomplete", search, foreign: [] });
+      const head = { height: "200000070" };
+      expect.soft([blocks, asked]).toEqual([blocks, ["N1", "N2", "N3"]]);
+      expect.soft([blocks, answered]).toEqual([blocks, [...positions, head, head, head].map(pending)]);
+    }
   });
 
   // The two size bounds are lcp's own, exported once: a signed delegate action longer is near/sda-too-large before it
@@ -487,7 +544,7 @@ describe("x402-exact-near.json", () => {
     expect(await exactNear.status(REF, other, Q)).toEqual({ state: "unreadable", reason: "chain-mismatch", foreign: [] });
     for (const query of [
       undefined, {}, { act: "payment" }, { act: "sale", finality: "final" }, { ...Q, finality: "safe" }, { ...Q, after: 1 },
-      { ...Q, search: 1 }, { ...Q, search: -1n }, { ...Q, others: [7] },
+      { ...Q, search: 1 }, { ...Q, search: -1n }, { ...Q, search: 200000009n }, { ...Q, others: [7] },
     ]) {
       const { reader, calls } = counting(readerOf(SETTLED.ledger));
       expect(await exactNear.status(REF, reader, query as never), JSON.stringify(query, (_k, v) => (typeof v === "bigint" ? `${v}n` : v))).toEqual(UNPARSEABLE);
@@ -495,18 +552,25 @@ describe("x402-exact-near.json", () => {
     }
   });
 
-  // A read before the search that rejects is unreadable by its reason, and an answer out of the reader's form, a change
-  // outside the range asked among them, unparseable: here the change of the key that carried the nonce, which the read
-  // looks up before the search.
+  // A read before the search that rejects is unreadable by its reason, and an answer out of the reader's form
+  // unparseable: here the key's nonce, and the transaction of the change that consumed the value, which the position an
+  // earlier answer returned carries and the read reads again before the search. A change outside the range asked, in
+  // the search's first read, is an answer out of form where the search began: unparseable.
   it("status: a rejected read is transport or by its ReaderError kind; an answer out of form is unparseable", async () => {
     const base = readerOf(SETTLED.ledger);
-    const rejecting = (e: unknown): NearReader => ({ ...base, accessKeyChanges: async () => Promise.reject(e) });
-    expect(await exactNear.status(REF, rejecting(new Error("reset")), Q)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
-    expect(await exactNear.status(REF, rejecting(new ReaderError("too-large")), Q)).toEqual({ state: "unreadable", reason: "too-large", foreign: [] });
-    expect(await exactNear.status(REF, rejecting(new ReaderError("malformed")), Q)).toEqual(UNPARSEABLE);
+    const carried = { ...Q, search: { height: 200000050n, consumed: { height: 200000010n, transaction: { hash: "T1", signer: "relayer.testnet" } } } };
+    for (const [reader, query] of [
+      [(e: unknown): NearReader => ({ ...base, accessKeyNonce: async () => Promise.reject(e) }), Q],
+      [(e: unknown): NearReader => ({ ...base, txStatus: async () => Promise.reject(e) }), carried],
+    ] as const) {
+      expect(await exactNear.status(REF, reader(new Error("reset")), query)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+      expect(await exactNear.status(REF, reader(new ReaderError("too-large")), query)).toEqual({ state: "unreadable", reason: "too-large", foreign: [] });
+      expect(await exactNear.status(REF, reader(new ReaderError("malformed")), query)).toEqual(UNPARSEABLE);
+    }
+    expect(await exactNear.status(REF, { ...base, txStatus: async () => ({ status: "FINAL" }) as never }, carried)).toEqual(UNPARSEABLE);
     const outside: NearReader = {
       ...base,
-      accessKeyChanges: async (_a, publicKey, _f, to) => ({ changes: [{ height: to + 1n, publicKey, nonce: 101n }], through: to }),
+      accountKeyChanges: async (_a, _f, to) => ({ changes: [{ height: to + 1n, publicKey: REF.publicKey, nonce: 101n }], through: to }),
     };
     expect(await exactNear.status(REF, outside, Q)).toEqual(UNPARSEABLE);
     const noHeight: NearReader = { ...base, accessKeyNonce: async () => ({ nonce: 101n }) as never };
