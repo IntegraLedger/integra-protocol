@@ -1232,7 +1232,8 @@ const TEXT_COMMENT = 0;
  * that follows a listed run, that is rejected or answers out of the reader's form ends the search there, keeping what
  * was read: past the position the call started from, the answer holds the search at that read, from which the next
  * call reads it again (`pending`, `search-incomplete`, or the act found); at that position it is `unreadable` by that
- * reason, unless what was read answers `settled`, or `pending` `below-mark` naming a transaction. The lookups that
+ * reason, unless what was read answers `settled`, `pending` `below-mark` naming a transaction, or `failed`
+ * `before-position`, each decided by a transaction found, which no read left unread changes. The lookups that
  * follow the request found by its body hash are made before the search, and their failures are `unreadable` by their
  * reason. A message body the read takes is read to TON's own bound on a message. A frozen account, its code removed,
  * runs no request until a message restores the state its hash fixes, its number among it, so it reads as `uninit`
@@ -1252,8 +1253,14 @@ export async function tvmStatus(
   const { facts, stop } = await readTvm(ref, reader, query);
   const answer = decide(facts, query, LEDGER);
   // A search that ended where the call started read nothing the next call would not read again: unreadable by the
-  // reason of the read that ended it, unless what was read answers the act found.
-  if (stop === undefined || answer.state === "settled" || (answer.state === "pending" && answer.reason === "below-mark" && "transaction" in answer)) {
+  // reason of the read that ended it, unless what was read answers by a transaction found, which no read left unread
+  // changes: the act settled or below its mark, or a transaction at or before the position given (rule 16).
+  if (
+    stop === undefined ||
+    answer.state === "settled" ||
+    (answer.state === "pending" && answer.reason === "below-mark" && "transaction" in answer) ||
+    (answer.state === "failed" && answer.reason === "before-position")
+  ) {
     return answer;
   }
   return { state: "unreadable", reason: stop, foreign: [] };
