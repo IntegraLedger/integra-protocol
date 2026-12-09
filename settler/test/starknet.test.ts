@@ -76,6 +76,12 @@ type FixtureNode = {
   failFrom?: number;
   /** The transactions whose every receipt and trace read fails, as a rate limit makes it. */
   failReceipts?: string[];
+  /**
+   * The page of a range's events, counted from 1, from which every `starknet_getEvents` call answers otherwise: `null`,
+   * the node's BLOCK_NOT_FOUND; `malformed`, an answer out of the method's form; or `repeat`, the page with the
+   * continuation token it was asked for.
+   */
+  oddFrom?: { page: number; answer: "null" | "malformed" | "repeat" };
   nonceError?: { code: number; message: string };
 };
 
@@ -261,6 +267,9 @@ function answer(method: string, params: Record<string, unknown>): unknown {
       );
       const start = f.continuation_token === undefined ? 0 : Number(f.continuation_token);
       if (n.failFrom !== undefined && start / n.pageSize + 1 >= n.failFrom) throw new Fault(-32005, "rate limited");
+      const odd = n.oddFrom !== undefined && start / n.pageSize + 1 >= n.oddFrom.page ? n.oddFrom.answer : undefined;
+      if (odd === "null") throw new Fault(24, "Block not found");
+      if (odd === "malformed") return { events: "not a list" };
       const page = all.slice(start, start + n.pageSize).map((e) => ({
         from_address: e.fromAddress,
         keys: e.keys,
@@ -268,6 +277,7 @@ function answer(method: string, params: Record<string, unknown>): unknown {
         transaction_hash: e.transaction,
         ...(e.blockNumber === null ? {} : { block_number: Number(e.blockNumber) }),
       }));
+      if (odd === "repeat") return { events: page, ...(f.continuation_token === undefined ? {} : { continuation_token: f.continuation_token }) };
       return { events: page, ...(start + n.pageSize < all.length ? { continuation_token: String(start + n.pageSize) } : {}) };
     }
   }

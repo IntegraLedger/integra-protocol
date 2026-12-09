@@ -86,7 +86,11 @@ export const STARKNET_MAX_TYPED_DATA_BYTES = 16_384;
  * deeper trace is no execution of those versions, and is beyond the read's bound.
  */
 export const STARKNET_MAX_TRACE_DEPTH = 50;
-/** The most events lcp reads in one page of `starknet_getEvents`. More are beyond the read's bound. */
+/**
+ * The most events of one page of `starknet_getEvents` lcp reads in one `status` call, the page's size being the
+ * reader's choice: where a page gives more, the search returns its position at the first event left unread, and the
+ * next call reads the same page again and resumes at that event.
+ */
 export const STARKNET_MAX_EVENTS = 1024;
 /**
  * The most pages of `starknet_getEvents` one `status` call reads. A range's size is the chain's; a search cut short
@@ -183,7 +187,7 @@ export interface StarknetHead {
 
 /**
  * Bounded, read-only calls against one network's JSON-RPC node. Every failure rejects, for example with `ReaderError`
- * from `@integraledger/lcp/evm`; any rejection reads as unreadable.
+ * from `@integraledger/lcp/evm`; `starknetStatus` states how it reads a rejection.
  */
 export interface StarknetReader {
   readonly network: StarknetNetwork;
@@ -759,24 +763,30 @@ async function classify(
   return { seen };
 }
 
-/** What the read observed. */
+/**
+ * What the read observed; and where a read inside the search ended it at the very position the call started from, so
+ * that the next call would read again everything this one read, the reason of that read.
+ */
 interface StarknetRead {
   readonly facts: Facts<bigint, StarknetMark, StarknetCursor>;
+  readonly stopped?: UnreadableReason;
 }
 
 /**
  * The read (profile rules 13 to 18): the named transaction first, and each other act the caller gave by its
  * transaction, which holds no search, one the read cannot decode being named `given`; then the nonce, as state, at the
  * newest `ACCEPTED_ON_L1` block and at the newest block, an account the node answers `CONTRACT_NOT_FOUND` or
- * `ENTRYPOINT_NOT_FOUND` for running no outside execution at that block, so its nonce valid there. Valid at both, those two reads are the search for H, read whole
- * (rule 26 of the profile `read-status`), lapsed where the final block's own timestamp is at or past `Execute Before`,
- * and, where only the newest block's is, lapsed as read below the final mark; a search position the caller gave comes
- * back past the newest block. Consumed, and its transaction not yet found: the
+ * `ENTRYPOINT_NOT_FOUND` for running no outside execution at that block, so its nonce valid there. Valid at both, those
+ * two reads are the search for H, read whole (rule 26 of the profile `read-status`), lapsed where the final block's own
+ * timestamp is at or past `Execute Before`, and, where only the newest block's is, lapsed as read below the final mark;
+ * a search position the caller gave comes back past the newest block. Consumed, and its transaction not yet found: the
  * asset's `Transfer` events from the position given, or from the search position, to the block at which the nonce was
- * read consumed, a page at a time, each `Transfer` from the payer naming a candidate whose receipt and trace are read;
- * an event of neither layout, or a candidate the read cannot decode, held as an item the search could not decode. Each
- * page is kept as it is read: a page the node fails after a page before it was read holds the search at that page, and
- * a candidate whose receipt or trace the node fails holds it at the candidate's event. The transaction that consumed
+ * read consumed, a page at a time and at most `STARKNET_MAX_EVENTS` events of a page a call, each `Transfer` from the
+ * payer naming a candidate whose receipt and trace are read; an event of neither layout, or a candidate the read cannot
+ * decode, held as an item the search could not decode. A read inside the search that ends it (a page the node fails,
+ * answers out of the reader's form or does not hold, an event out of its form, a page whose continuation is the one
+ * asked, or a candidate's receipt or trace the node fails) keeps what was read, holding the search at that read, where
+ * the search's position moved before it; where it had not, the read reports the reason. The transaction that consumed
  * the nonce, once found, makes the search whole, the nonce admitting no other.
  */
 async function readStarknet(
@@ -848,37 +858,51 @@ async function readStarknet(
   const cursor = query.search;
   const from = cursor?.from ?? query.after ?? 0n;
   const to = cursor?.to ?? (validFinal ? latest.number : final.number);
-  let continuation = cursor?.continuation;
-  let skip = cursor?.skip ?? 0;
+  const start = { continuation: cursor?.continuation, skip: cursor?.skip ?? 0 };
+  // The page to read, by its continuation, and the events of it read: the search's position, which moves with each
+  // event read and each page.
+  let continuation = start.continuation;
+  let skip = start.skip;
   let candidates = 0;
+  /** The position at the page and the events of it read; an event's own names it even at the page's first event. */
+  const position = (event?: number): StarknetCursor => ({
+    from,
+    to,
+    ...(continuation === undefined ? {} : { continuation }),
+    ...(event !== undefined ? { skip: event } : skip === 0 ? {} : { skip }),
+  });
   const hold = (tx: bigint, at: StarknetCursor): void => {
     held.add(tx);
     undecoded.push({ transaction: feltOf(tx), at });
   };
+  // A read that ends the search keeps what was read, held at that read; at the position the call started from, nothing
+  // was read that the next call would not read again, and the read reports its reason.
+  const ended = (reason: UnreadableReason, at: StarknetCursor): StarknetRead => {
+    const r = read({ whole: false, at });
+    return continuation === start.continuation && skip === start.skip ? { ...r, stopped: reason } : r;
+  };
   for (let pages = 0; ; pages++) {
-    const here: StarknetCursor = { from, to, ...(continuation === undefined ? {} : { continuation }) };
-    if (pages === STARKNET_MAX_EVENT_PAGES) return read({ whole: false, at: here });
-    let page: StarknetEventPage | null;
+    if (pages === STARKNET_MAX_EVENT_PAGES) return read({ whole: false, at: position() });
+    let page: unknown;
     try {
       page = await reader.events({ address: feltOf(k.asset), keys: [[EVENT_TRANSFER]], from, to, ...(continuation === undefined ? {} : { continuation }) });
     } catch (e) {
-      // The pages read stand: a page the node fails after one was read holds the search at that page, as the bound
-      // does, so a node that serves fewer pages a call still moves the search on.
-      if (pages > 0) return read({ whole: false, at: here });
-      throw e;
+      return ended(rejected(e), position());
     }
-    if (page === null) throw new Stop("history-gap");
-    if (!isPage(page)) throw new Stop("unparseable");
-    if (page.events.length > STARKNET_MAX_EVENTS) throw new Stop("too-large");
+    if (page === null) return ended("history-gap", position());
+    if (!isPage(page)) return ended("unparseable", position());
+    const events = page.events;
+    // At most `STARKNET_MAX_EVENTS` events of the page a call: the next call reads the page again from the first left.
+    const end = Math.min(events.length, skip + STARKNET_MAX_EVENTS);
     // The consumer, once found, makes the search whole: no candidate after it is read, so no bound cuts it short.
-    for (let i = skip; i < page.events.length && !found; i++) {
-      const e = page.events[i]!;
-      if (!isEmitted(e)) throw new Stop("unparseable");
+    for (; skip < end && !found; skip++) {
+      const e = events[skip]!;
+      if (!isEmitted(e)) return ended("unparseable", position(skip));
       const t = transferOf(e);
       if (t === undefined || feltValue(e.fromAddress) !== k.asset || (t !== "neither" && t.from !== k.from)) continue;
       const tx = feltValue(e.transaction)!;
       if (visited.has(tx) || held.has(tx)) continue;
-      const at: StarknetCursor = { ...here, skip: i };
+      const at = position(skip);
       if (t === "neither") {
         hold(tx, at);
         continue;
@@ -889,23 +913,24 @@ async function readStarknet(
       let c: Awaited<ReturnType<typeof classify>>;
       try {
         c = await classify(k, query, reader, tx);
-      } catch {
-        // The pages read stand: a candidate whose receipt or trace the node fails holds the search at its event, which
-        // the next call reads again, as the bound does, so a node that serves fewer calls a read than the search needs,
-        // as a rate limit makes it, still moves the search on.
-        return read({ whole: false, at });
+      } catch (err) {
+        // A candidate whose receipt or trace the node fails ends the search at its event, which the next call reads
+        // again, so a node that serves fewer calls a read than the search needs, as a rate limit makes it, still moves
+        // the search on.
+        return ended(rejected(err), at);
       }
       if (typeof c === "string") hold(tx, at);
       else take(c);
     }
-    skip = 0;
     if (found) {
       undecoded.length = 0;
       return read({ whole: true });
     }
+    if (skip < events.length) return read({ whole: false, at: position() });
     if (page.continuation === null) return read({ whole: true });
-    if (page.continuation === continuation) throw new Stop("unparseable");
+    if (page.continuation === continuation) return ended("unparseable", position());
     continuation = page.continuation;
+    skip = 0;
   }
 }
 
@@ -931,8 +956,15 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * `x402/exact/starknet`'s rules 12 to 22: the named transaction, the nonce as state, and the event search. A query, a
  * reference or a search position that is not one is `unreadable`, `unparseable`, with nothing read, a reader for
  * another network `chain-mismatch`, and a query that gives more than `STARKNET_MAX_CANDIDATES` other acts by their
- * transaction `too-large`. Felts compare as numbers, and transactions are named in their shortest lowercase spelling.
- * On `settled` the answer states `presented`.
+ * transaction `too-large`. A read before the event search that fails is `unreadable` by its reason: a rejection by its
+ * `ReaderError` kind, `too-large` or `unparseable` (`malformed`), and any other `transport`; an answer out of the
+ * reader's form `unparseable`; a block whose state the node does not serve, or a named transaction it gives no trace
+ * for, `history-gap`; and a named transaction whose trace is nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels
+ * `too-large`. A read inside the event search that fails the same way, or a range the node does not hold, ends the
+ * search: after the search's position moved in the call, `pending`, `search-incomplete`, held at that read, from which
+ * the next call reads it again; before, `unreadable` by its reason, unless what the call read settles the act, finds
+ * it below the mark asked for, or answers `failed`, `before-position`. Felts compare as numbers, and transactions are
+ * named in their shortest lowercase spelling. On `settled` the answer states `presented`.
  */
 export async function starknetStatus(
   ref: StarknetRefRead,
@@ -957,7 +989,14 @@ export async function starknetStatus(
   } catch (e) {
     return { state: "unreadable", reason: rejected(e), foreign: [] };
   }
-  return decide(read.facts, q, LEDGER);
+  const answer = decide(read.facts, q, LEDGER);
+  // A search ended at the position the call started from answers by its reason, unless what was read decides the
+  // answer whatever is left unread: the act found, settled or below the mark asked for, or a transaction at or before
+  // the position given, which `before-position` decides before anything else.
+  if (read.stopped === undefined || answer.state === "settled") return answer;
+  if (answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined) return answer;
+  if (answer.state === "failed" && answer.reason === "before-position") return answer;
+  return { state: "unreadable", reason: read.stopped, foreign: [] };
 }
 
 /**

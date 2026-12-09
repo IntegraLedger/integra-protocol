@@ -18,6 +18,7 @@ import {
   SELECTOR_EXECUTE_FROM_OUTSIDE_V2,
   SELECTOR_TRANSFER,
   STARKNET_MAX_CANDIDATES,
+  STARKNET_MAX_EVENTS,
   STARKNET_MAX_TRACE_DEPTH,
   exactStarknet,
   snNonce,
@@ -76,6 +77,12 @@ type FixtureNode = {
   failFrom?: number;
   /** The transactions whose every receipt and trace read rejects. */
   failReceipts?: string[];
+  /**
+   * The page of a range's events, counted from 1, from which every `events` call answers otherwise: `null`, as a node
+   * that does not hold the range; `malformed`, out of the reader's documented form; or `repeat`, the page with the
+   * continuation it was asked for.
+   */
+  oddFrom?: { page: number; answer: "null" | "malformed" | "repeat" };
   nonceError?: { code: number; message: string };
 };
 type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; after?: string; search?: Record<string, string | number>; others?: unknown[] };
@@ -129,7 +136,11 @@ function nodeReader(n: FixtureNode, network: string = n.network): StarknetReader
       );
       const start = q.continuation === undefined ? 0 : Number(q.continuation);
       if (n.failFrom !== undefined && start / n.pageSize + 1 >= n.failFrom) throw new ReaderError("transport", "rate limited");
+      const odd = n.oddFrom !== undefined && start / n.pageSize + 1 >= n.oddFrom.page ? n.oddFrom.answer : undefined;
+      if (odd === "null") return null;
+      if (odd === "malformed") return { events: "not a list", continuation: null } as never;
       const events = all.slice(start, start + n.pageSize).map((e) => ({ ...e, blockNumber: e.blockNumber === null ? null : BigInt(e.blockNumber) }));
+      if (odd === "repeat") return { events, continuation: q.continuation ?? null };
       return { events, continuation: start + n.pageSize < all.length ? String(start + n.pageSize) : null };
     },
   };
@@ -379,6 +390,25 @@ describe("x402-exact-starknet.json", () => {
         expect(await exactStarknet.status(REF, reader, q as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
         expect(calls).toEqual([]);
       }
+    });
+
+    // lcp's bound on the events of one page a call: the reader's page is its own choice, so a page that gives more is
+    // read in steps of the bound, each call resuming at the first event the one before left unread (profile rule 15).
+    it(`a page of more than STARKNET_MAX_EVENTS (${STARKNET_MAX_EVENTS}) events is read on by the next call, from the event where the read stopped`, async () => {
+      const row = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the nonce consumed at 900 by the payer's execution paying payTo"));
+      const stranger = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the act on the third page"));
+      const filler = stranger.node.events[0];
+      const node = { ...row.node, pageSize: STARKNET_MAX_EVENTS + 2, events: [...Array(STARKNET_MAX_EVENTS + 2).fill(filler), ...row.node.events] };
+      const held = { from: 800n, to: 1000n, skip: STARKNET_MAX_EVENTS };
+      expect(await exactStarknet.status(REF, nodeReader(node), queryOf(row.query) as never)).toEqual({
+        state: "pending",
+        reason: "search-incomplete",
+        search: held,
+        foreign: [],
+      });
+      const resumed = counting(nodeReader(node));
+      expect(plain(await exactStarknet.status(REF, resumed.reader, { ...queryOf(row.query), search: held } as never))).toEqual(row.expect);
+      expect(resumed.calls.filter((c) => c === "events")).toHaveLength(2);
     });
 
     // The read of the nonce at both blocks is the search for H (profile rule 14): a valid nonce reads no event and no
