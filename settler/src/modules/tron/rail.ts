@@ -12,6 +12,7 @@ import { ReaderError } from "@integraledger/lcp/evm";
 import {
   decodeTronTx,
   exactTronMemo,
+  TRON_BOUNDS,
   tronAddress,
   tronCarrier,
   type TronBlock,
@@ -35,7 +36,7 @@ import {
   type SettleAnswer,
   type VerifyAnswer,
 } from "../../answers.js";
-import { isSpent, NodeError, postJson, sleep, type Spent } from "../../http.js";
+import { isSpent, NODE_MAX_BYTES, NodeError, postJson, sleep, type Spent } from "../../http.js";
 import { settleReason, unexpectedSettle, unexpectedVerify } from "../../unexpected.js";
 import { base58check } from "./base58check.js";
 
@@ -435,9 +436,13 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
       reported(c, path(level, "getnowblock"), postJson(`${api(level)}/getnowblock`, {}, left()).then(nowOf));
     /** The latest block's number at `level`, read from the node that answers the call after it, or null. */
     const headOf = (level: TronLevel) => now(level).then((b) => b.number, () => null);
-    /** A block read whose answer is over the byte bound rejects as lcp's reader errors do, with `too-large`. */
-    const read = (level: TronLevel, call: string, body: unknown) =>
-      reported(c, path(level, call), postJson(`${api(level)}/${call}`, body, left())).catch((e: unknown) => {
+    /**
+     * A block read whose answer is over `maxBytes` rejects as lcp's reader errors do, with `too-large`. An answer of one
+     * block is bounded by `TRON_BOUNDS.blockAnswerBytes`, the largest a block the network takes can answer, so that no
+     * valid block is over it; one of more blocks by the node call bound, lcp reading such a range again in halves.
+     */
+    const read = (level: TronLevel, call: string, body: unknown, maxBytes: number) =>
+      reported(c, path(level, call), postJson(`${api(level)}/${call}`, body, left(), maxBytes)).catch((e: unknown) => {
         throw e instanceof NodeError && e.code === "too-large" ? new ReaderError("too-large", e.message) : e;
       });
     return {
@@ -469,7 +474,8 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
       now,
       async blocks(start, end, level) {
         const head = await headOf(level);
-        const o = await read(level, "getblockbylimitnext", { startNum: Number(start), endNum: Number(end) });
+        const maxBytes = end - start === 1n ? TRON_BOUNDS.blockAnswerBytes : NODE_MAX_BYTES;
+        const o = await read(level, "getblockbylimitnext", { startNum: Number(start), endNum: Number(end) }, maxBytes);
         if (!isObject(o)) throw new NodeError("malformed", true, "getblockbylimitnext");
         const blocks = o["block"] ?? [];
         if (!Array.isArray(blocks)) throw new NodeError("malformed", true, "getblockbylimitnext block");
@@ -477,7 +483,7 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
       },
       async block(num, level) {
         const head = await headOf(level);
-        const o = await read(level, "getblockbynum", { num: Number(num) });
+        const o = await read(level, "getblockbynum", { num: Number(num) }, TRON_BOUNDS.blockAnswerBytes);
         if (!isObject(o)) throw new NodeError("malformed", true, "getblockbynum");
         return { head, block: Object.keys(o).length === 0 ? null : blockOf(o) };
       },

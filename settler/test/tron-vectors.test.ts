@@ -14,7 +14,7 @@ import { decodeTronTx, encodeTronRaw } from "@integraledger/lcp/tron";
 import type { Network, PaymentPayload, PaymentRequirements } from "@x402/core/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OperatorEntry } from "../src/answers.js";
-import { X402_REQUEST_MAX_BYTES } from "../src/http.js";
+import { NODE_MAX_BYTES, X402_REQUEST_MAX_BYTES } from "../src/http.js";
 import { serveProfileFacilitator } from "../src/index.js";
 import type { Module, X402Payment } from "../src/module.js";
 import { createTron, tronModules } from "../src/modules/tron/index.js";
@@ -367,6 +367,29 @@ describe("lcp's read of the payment, through the module's reader over the node",
       expect([row.case, plain(read.answer)]).toEqual([row.case, row.expect]);
       await node!.close();
     }
+  });
+
+  it("reads a block whose answer is over the node call bound and within TRON_BOUNDS.blockAnswerBytes, which no valid block exceeds", async () => {
+    // One transaction of 2,200,000 bytes, field 1 of zeros, which no H is read from: the answer of its block is about
+    // 4.4 MB, over NODE_MAX_BYTES, which bounds the answer of a range of blocks. The module's reader reads one block
+    // within TRON_BOUNDS.blockAnswerBytes, so the search reads it and goes on, as V5's first row's answers.
+    const size = 2_200_000;
+    const length: number[] = [];
+    for (let v = size; ; v >>>= 7) {
+      if (v <= 0x7f) {
+        length.push(v);
+        break;
+      }
+      length.push((v & 0x7f) | 0x80);
+    }
+    const bulk = `0a${Buffer.from(length).toString("hex")}${"00".repeat(size)}`;
+    expect(bulk.length).toBeGreaterThan(NODE_MAX_BYTES);
+    const first = V.V5.status[0] as Row & { solid: { number: string; timestamp: string }; head: string };
+    const absent = { notFound: true, timestamp: first.solid.timestamp };
+    const row = { ...first, solid: absent, head: absent, solidHead: first.solid, headTop: first.head, blocks: { "86542791": ["bulk"] } };
+    const read = await readRow(row, { ...V.V5.transactions, bulk });
+    expect(plain(read.answer)).toEqual(first.expect);
+    await node!.close();
   });
 
   it("answers the plant and the owner rows on V4's transaction as the vector states", async () => {

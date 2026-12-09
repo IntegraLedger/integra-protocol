@@ -106,7 +106,9 @@ export interface TronBlock {
  * Bounded, read-only calls against one network's FullNode: its `/walletsolidity` API for solidified data and its
  * `/wallet` API at the head. Every failure rejects, for example with `ReaderError` from `@integraledger/lcp/evm`, and
  * reads as unreadable `transport`; a rejection whose `kind` is `too-large`, as `ReaderError` carries it, is an answer over
- * the reader's byte bound.
+ * the reader's byte bound. A reader's bound on an answer that holds one block, `block`'s and `blocks`' asked for one
+ * block, admits `TRON_BOUNDS.blockAnswerBytes`, the largest a block the network takes can answer, so that a valid block
+ * is never over it; an answer of more blocks over a smaller bound is read again in halves.
  */
 export interface TronReader {
   readonly network: TronNetwork;
@@ -210,7 +212,25 @@ const ID = "x402/exact/tron/lcp-trc20-memo" as const;
  * profile's, which keeps a signed `expiration` within the node's 24-hour cap. `rangeBlocks`: the node's own bound on a
  * range of `getblockbylimitnext` (java-tron at `4e8389f1`, `GetBlockByLimitNextServlet.java:18`). `searchBlocks`: lcp's
  * resource bound, the blocks one call of `tronStatus` reads of its search, two full ranges, so that each call's reads
- * are bounded; the next call takes the search's position.
+ * are bounded; the next call takes the search's position. `blockAnswerBytes`: the bytes of the largest answer of one
+ * block the network can give, which a reader's bound on an answer of one block admits (`TronReader`), since no HTTP
+ * call of java-tron lists a block's transactions in parts, so that a block is read whole or not at all; derived from
+ * java-tron at `GreatVoyage-v4.8.2.4` (`4e8389f1`). A block takes at most 2,001,000 bytes, the most a node takes from
+ * a peer: `BLOCK_SIZE`, 2,000,000, and 1,000 (`common/src/main/java/org/tron/core/config/Parameter.java:76`,
+ * `framework/src/main/java/org/tron/core/net/messagehandler/BlockMsgHandler.java:54`, `:65`). Its answer
+ * (`framework/src/main/java/org/tron/core/services/http/Util.java:137-149`, `:252-303`) writes each field set, by
+ * `JsonFormat` (`framework/src/main/java/org/tron/core/services/http/JsonFormat.java:152-190`, `:322-445`; unknown
+ * fields are not written), as its name and its value: over every message a block reaches in
+ * `protocol/src/main/protos/core/Tron.proto` and the contracts of `protocol/src/main/protos/core/contract/`, at most 19
+ * characters for each byte the field takes, the most being `"consume_user_resource_percent":"127",` for two bytes, an
+ * int64 written as a string; each byte of `raw_data` again as two hex digits in `raw_data_hex`; and, for each
+ * transaction, at most 300 characters more (`txID`, the name of `raw_data_hex`, `contract_address`, and its one contract
+ * written with its `type` even where that is the default; `framework/src/main/java/org/tron/core/db/Manager.java:1518`).
+ * A transaction takes at least 67 bytes, a signature of at least 65 bytes with its tag and length
+ * (`chainbase/src/main/java/org/tron/core/capsule/TransactionCapsule.java:244`, `:654`), or a shielded spend in its
+ * place (`actuator/src/main/java/org/tron/core/actuator/ShieldedTransferActuator.java:370-373`), so those take under 4.5
+ * characters a byte. Under 25.5 characters for each byte of a block, with the answer's own members (`blockID`, the
+ * `block` of `getblockbylimitnext`): 26 for each of 2,001,000 bytes.
  */
 export const TRON_BOUNDS = Object.freeze({
   transactionHex: 8192,
@@ -221,6 +241,7 @@ export const TRON_BOUNDS = Object.freeze({
   maxTimeoutSeconds: 86_340,
   rangeBlocks: 100,
   searchBlocks: 200,
+  blockAnswerBytes: 52_026_000,
 } as const);
 const MAX_TX_HEX = TRON_BOUNDS.transactionHex;
 const MAX_SIGNATURES = TRON_BOUNDS.signatures;
