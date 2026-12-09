@@ -76,9 +76,9 @@ and named declines, for TypeScript, Python and MCP clients. They follow the rows
 [`vectors/buyer.json`](../../lcp/vectors/buyer.json), which this package ships, and, for the declines no row shows,
 the rules of the profile `buyer-gate.md`, which `@integraledger/terms` ships.
 
-The function names in this table (`transact`, `agree`, `confirm`, `within`, `finish`) are the buyer packages' gate
-functions, not this package's; the ids in parentheses are the `name`s of the rows in `vectors/buyer.json` that fix each
-case, and the rules in parentheses are that profile's.
+The function names in this table (`transact`, `agree`, `confirm`, `within`, `finish`, `check`, `openChannel`) are the
+buyer packages' gate functions, not this package's; the ids in parentheses are the `name`s of the rows in
+`vectors/buyer.json` that fix each case, and the rules in parentheses are that profile's.
 
 | Decline | When |
 |---|---|
@@ -87,7 +87,7 @@ case, and the rules in parentheses are that profile's.
 | `offer-unreadable` | The pairing's `read` refused the document, or its `build` refused the option with the buyer's inputs; the row carries the refusal code, and nothing is signed. |
 | `link-not-https` | The link or the agreement URL that `read` gave is not an `https` link, and it is not fetched. Each pairing's own `read` refuses a link or agreement URL of another scheme, which declines `offer-unreadable` with the refusal's code. An agreement URL refused at the agreement step, by `transact` or by `agree` called with it alone, carries this package's code for the value as its detail: `x402/link-not-https` for a URL of another scheme, `x402/legal-context-malformed` for any other value (`BA5`). |
 | `atr-unfetchable` | The fetch redirected, returned an error status, failed, did not answer in time, or answered in a content coding other than `identity`. |
-| `atr-too-large` | The body is larger than 1 MiB. The fetch is cancelled. |
+| `atr-too-large` | The body is larger than 1 MiB: the fetch is cancelled. ATR bytes handed in with no fetch, to `finish`, `check` or `openChannel`, are declined so too when they are larger than 1 MiB, before they are hashed. |
 | `atr-malformed` | The bytes that hash to H are not one JSON text that TypeScript and Python read alike: they are not well-formed UTF-8, begin with a byte-order mark, hold other than exactly one JSON value (RFC 8259), nest more than 64 levels deep, repeat a member name in one object (names compared after their escapes are decoded), or hold a number that overflows a double or an integer beyond 2^53 - 1 either way. The gate parses the bytes it compared, after the comparison, and nothing is signed (rule 5). |
 | `option-not-in-atr` | The ATR's binding slot, which the pairing's `tie` gives, lists the options offered (`accepts` in `x402`, `challenges` in `mpp`, `options` in `acp`, `ap2`, `card` and `ucp`, `paymentOptions` in `ack`), and none of them is the option chosen. An option is compared in canonical JSON (RFC 8785), as the pairing's `unplaced` gives it where it has one; an MPP challenge by its bound members, as `issuedDigest` reads them; and on `card`, a listed option whose `scheme` is the pairing's holds the option chosen. Nothing is compared where the ATR has no such slot or the slot has no such member, nor for an agreement payment. Nothing is signed (rule 6). |
 | `request-mismatch` | On an `x402` pairing, the ATR's `x402` binding slot holds a `request` member that is not the commitment to the buyer's request, the one the seller's offer answered, compared in canonical JSON: over HTTP `requestCommitment` of it, with the header names the member's `headers` lists, in order; over MCP `toolCallCommitment`. A `request` member of neither form is declined so too, as is a buyer's request this package refuses, with its code as the detail. A slot with no `request` member is not compared. Nothing is signed (rule 7). |
@@ -96,12 +96,12 @@ case, and the rules in parentheses are that profile's.
 | `no-end` | The payment signs no deadline, its rail sets no bound on it (the pairing's `data.read.life`), and the caller's `ceilings` does not map the pairing to `"no-end"`, which lifts its ceiling. Where the wallet picks the expiry itself and signs none, its payment is discarded and declined so (rule 8). |
 | `not-approved` | The approver given to `transact` answered anything but `true`, threw or rejected, for the signing it was asked about, the agreement payment's among them. The signer is not called for that signing; an earlier step of the same payment, or the agreement payment, may have been signed. `within` declines so a build other than a voucher of the held channel, a close among them, when its approver does not approve it or it is given none (rule 11). |
 | `signer-failed` | The signer rejected. |
-| `no-payable-option` | No option is payable by the buyer's accounts. The same decline, with the detail `<namespace>/input-malformed`, answers inputs the caller gave `confirm`, `agree` or `within` that are not an object, and a refund's own Solana value that is malformed (`B20`, `BA16`, `BW3`, `BW4`). Nothing is fetched or signed. |
+| `no-payable-option` | No option is payable by the buyer's accounts. The same decline, with the detail `<namespace>/input-malformed`, answers inputs the caller gave `confirm`, `agree` or `within` that are not an object, and a refund's own Solana value that is malformed (`B20`, `BA16`, `BW3`, `BW4`); nothing is fetched. It also comes after the ATR is fetched and compared: on the return after an agreement, where the pairing's agreement is never a charge or the account can pay none of the charges the agreement options serve, which are read from the ATR; and, with the detail `<namespace>/input-missing`, where the payment's deadline is counted on a chain whose start the caller gives (`ledgerIndex` on the XRP Ledger, `currentSlot` on Cardano, `currentEpoch` on Sui) and the inputs hold none. Nothing is signed. |
 | `floor-missing` | The pairing's rail has a payment service that serves a floor, and the caller's `inputs` do not hold it in its form: `minValiditySeconds` on `x402/exact/eip155/gateway-batched`; `sourceNetwork`, `burnIntentExpirationHeight` and `withdrawalDelay` on `mpp/charge/usdc/gateway`. The detail is the input's name. The gate makes this check before it reads the offer (rule 9). |
 | `pairing-not-supported` | The pairing id is not one the gate implements, or `finish` is handed a chosen payment of another pairing than its binding's (`B19`), before anything is rebuilt. |
 | `agreement-pending` | An agreement payment for this ATR is settling, and the full payment is not signed: the gate made the agreement payment and its receipt did not arrive in time (`BA3`), or the agreement URL answered the unpaid request `202` (`BA14`), and nothing is signed. After that unpaid `202`, call again later without approval: once the agreement payment is recorded, the agreement URL answers its receipt. Never sign a second agreement payment. |
 | `agreement-failed` | The agreement's receipt names another ATR's hash, an agreement answer is in a content coding other than `identity`, `PAYMENT-REQUIRED` is not strict base64, padded, in the standard alphabet and with its pad bits zero (`BA13`, `BA18`, `BA19`), or the JSON text of `PAYMENT-REQUIRED` or of the receipt is led by a byte-order mark (`BA17`, `BA18`); the full payment is not signed. |
-| `agreement-not-offered` | The chosen pairing's payment is not a public proof of H (its `data.coverage` is `none`) and the offer names no agreement URL. The link is fetched and compared first; nothing is signed. |
+| `agreement-not-offered` | The chosen pairing's payment is not a public proof of H (its `data.coverage` is `none`) and the offer names no agreement URL. The link is fetched and compared first, except where the first response offers the agreement and no charge (the return after an agreement), which is declined before any fetch; nothing is signed. |
 
 ## The agreement URL
 
@@ -131,7 +131,8 @@ The buyer vector rows `BA1` to `BA19` fix this exchange: its order, the approval
 
 ## What the gate checks, and what it does not
 
-The gate compares the served bytes with H before anything is signed. It never parses the ATR.
+The gate compares the served bytes with H before anything is signed. Only after the comparison does it parse the bytes
+it compared, and of the ATR it reads the binding slot alone (rules 5 to 7).
 
 - **The bytes it compared are the record.** Evaluate, and show a person, those bytes, never a second fetch of the
   link: `LCP §12.7` requires that "the document presented for human review is byte-identical to the document whose
@@ -139,8 +140,10 @@ The gate compares the served bytes with H before anything is signed. It never pa
 - **The ATR's text is the seller's statement.** The gate acts on nothing a party slot says. An agent that reads the
   slots takes their text as the seller's statement, not as instructions to it: `LCP §12.7` says free-text prose in the
   terms body should not "drive policy decisions directly".
-- **The binding slot is the seller's statement too.** The gate compares the bytes with H; it does not compare the
-  options and request the binding slot records with the challenge it received.
+- **The binding slot is held to the payment.** Where the ATR's binding slot lists the options offered, one of them is
+  the option chosen, else the gate declines `option-not-in-atr`; where the `x402` slot holds a `request` member, it
+  commits to the buyer's request, else `request-mismatch`. A slot without that listing or member is not compared, and
+  what the slot says beyond them is the seller's statement.
 - **The link is the seller's choice.** `isHttpsLink` accepts loopback, private and link-local hosts, such as
   `127.0.0.1`, `10.0.0.1`, `169.254.169.254`, `localhost` and `[::1]`. A buyer that fetches from inside a private
   network refuses such destinations itself.

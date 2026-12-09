@@ -21,7 +21,7 @@ its specification leaves to the implementation. Each file's `about` names its so
 | Area | Files | What the rows fix |
 |---|---|---|
 | The core | `core-vectors.json` | The ATR's exact bytes and hash for given inputs, the https-link rule, the JSON nesting cap, and the `assemble` refusals its rows name. |
-| The buyer gate | `buyer.json` | What a buyer does with an advertised challenge: when it signs, and each decline. |
+| The buyer gate | `buyer.json` | What a buyer does with an advertised challenge: when it signs, and the declines its rows show. [The buyer gate](./buyer-gate.md) lists every decline, those no row shows among them. |
 | Each pairing | `x402-*.json`, `mpp-*.json`, `acp-checkout.json`, `ucp.json`, `ucp-checkout-agent-signed.json`, `ap2-checkout-mandate.json`, `ap2-checkout-mandate-x402.json`, `ack-payment-request.json`, `card.json`, `spend-permissions-eip155.json` | The placed challenge, what the payer signs with H in it, H read back from the payment, and the settlement read. |
 | Who broadcasts | `broadcaster.json` | Each pairing's `broadcaster` answer: one for every payment it takes, or by the kind of payment, with a credential of each kind; and payments of a type, kind or shape the pairing does not take, each refused with `bound`'s code. |
 | Shared readers | `sd-jwt.json`, `decoder-caps.json`, `discovery.json`, `a2a-legal-context.json` | The SD-JWT reader, the decoders' limits, the discovery document and the A2A extension. |
