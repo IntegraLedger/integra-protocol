@@ -299,11 +299,6 @@ const APTOS_LEDGER: Ledger<bigint, "committed"> = {
 const FA_DEPOSIT = `${FRAMEWORK}::fungible_asset::Deposit`;
 const OBJECT_CORE = `${FRAMEWORK}::object::ObjectCore`;
 const FUNGIBLE_STORE = `${FRAMEWORK}::fungible_asset::FungibleStore`;
-/**
- * The most events, and the most write-set changes, the read takes of one committed transaction: lcp's own bound on the
- * work one reader's answer asks of it. Aptos sets no count a REST answer is held to; an answer over it is `unparseable`.
- */
-export const MAX_APTOS_READ_ITEMS = 4096;
 
 /**
  * The read of the payment as the profile `x402/exact/aptos` states it, answered by the profile `read-status` at
@@ -450,15 +445,26 @@ function seenOf(
  * `ObjectCore` change at the store, is the account it reached, and the store's `FungibleStore` change names its asset;
  * each named by the transaction and the index of its event among the transaction's `events`. Undefined where the
  * answer does not hold its events and changes, a deposit's owner is not shown, or an item is out of form: an answer
- * without its events is never read as one that deposited nothing.
+ * without its events is never read as one that deposited nothing. The read takes the events and the changes whatever
+ * their number: Aptos bounds a transaction's events by their bytes, 10 MiB of data at a byte at least each, and not their
+ * count, and counts some of its writes apart from its 8,192 write ops (aptos-core aptos-node-v1.50.1,
+ * `aptos-move/aptos-gas-schedule/src/gas_schedule/transaction.rs`, `aptos-move/aptos-vm-types/src/storage/change_set_configs.rs`).
+ * Each is read once, so the work is linear in the answer the reader holds.
  */
 function depositsOf(t: AptosCommitted, transaction: Hex): Moved[] | undefined {
   const { events, changes } = t;
-  if (!Array.isArray(events) || !Array.isArray(changes) || events.length > MAX_APTOS_READ_ITEMS || changes.length > MAX_APTOS_READ_ITEMS) return undefined;
-  const at = (store: Hex, type: string): unknown => {
-    const c = changes.find((x) => isObject(x) && x.type === "write_resource" && longAddress(x.address) === store && isObject(x.data) && moveName(x.data["type"]) === type);
-    return c === undefined ? undefined : (c.data as Record<string, unknown>)["data"];
-  };
+  if (!Array.isArray(events) || !Array.isArray(changes)) return undefined;
+  // The data of each store resource the transaction wrote, by its address and type, the first change for each.
+  const written = new Map<string, unknown>();
+  for (const x of changes) {
+    if (!isObject(x) || x.type !== "write_resource" || !isObject(x.data)) continue;
+    const address = longAddress(x.address);
+    const type = moveName(x.data["type"]);
+    if (address === null || (type !== OBJECT_CORE && type !== FUNGIBLE_STORE)) continue;
+    const key = `${address} ${type}`;
+    if (!written.has(key)) written.set(key, x.data["data"]);
+  }
+  const at = (store: Hex, type: string): unknown => written.get(`${store} ${type}`);
   const out: Moved[] = [];
   for (let i = 0; i < events.length; i++) {
     const e = events[i];

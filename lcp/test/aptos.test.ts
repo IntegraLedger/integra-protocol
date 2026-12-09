@@ -326,6 +326,32 @@ describe("V4 · status", () => {
     const bare = { ...reader(row), bySequence: async () => null as never };
     expect(await exactAptos.status(refOf(row.ref), bare, queryOf(row.query))).toEqual(unreadable("unparseable"));
   });
+  // Aptos bounds a transaction's events by their bytes (max_bytes_all_events_per_transaction, 10 MiB of event data, a
+  // byte at least each) and not their count, and its write ops to max_write_ops_per_transaction, 8,192, beside the
+  // position, order and collateral writes it counts apart (aptos-core aptos-node-v1.50.1,
+  // aptos-move/aptos-gas-schedule/src/gas_schedule/transaction.rs, aptos-move/aptos-vm-types/src/storage/change_set_configs.rs).
+  // The vector's real answer with as many changes as Aptos's write ops, or more events than 4096, is the act all the same.
+  const many = (extra: { events?: unknown[]; changes?: unknown[] }) => {
+    const row = V.V4.status[0];
+    const t = row.byHash as AptosCommitted;
+    return { row, answer: { ...t, events: [...t.events, ...(extra.events ?? [])], changes: [...t.changes, ...(extra.changes ?? [])] } };
+  };
+  it("the real answer with 8,192 write-set changes is settled, read as the vector's", async () => {
+    const changes = Array.from({ length: 8192 - 2 }, (_, i) => ({
+      type: "write_resource",
+      address: `0x${(i + 1).toString(16).padStart(64, "0")}`,
+      data: { type: "0x1::account::Account", data: { sequence_number: "1" } },
+    }));
+    const { row, answer } = many({ changes });
+    expect(answer.changes).toHaveLength(8192);
+    expect(plain(await exactAptos.status(refOf(row.ref), reader({ ...row, byHash: answer }), queryOf(row.query)))).toEqual(row.expect);
+  });
+  it("the real answer with 10,000 events is settled, read as the vector's", async () => {
+    const events = Array.from({ length: 10_000 - 2 }, () => ({ type: "0x1::transaction_fee::FeeStatement", data: { total_charge_gas_units: "1" } }));
+    const { row, answer } = many({ events });
+    expect(answer.events).toHaveLength(10_000);
+    expect(plain(await exactAptos.status(refOf(row.ref), reader({ ...row, byHash: answer }), queryOf(row.query)))).toEqual(row.expect);
+  });
   it("a reader for another network, or a ledger for another chain, is unreadable chain-mismatch", async () => {
     const row = V.V4.status[0];
     expect(await exactAptos.status(refOf(row.ref), reader(row, "aptos:2"), paymentAct)).toEqual(unreadable("chain-mismatch"));
