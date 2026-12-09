@@ -8,7 +8,7 @@
  * which the body alone fixes; lcp's read goes through the reader the configuration gives over the seller's indexer.
  */
 import { isRefusal, type Refusal } from "@integraledger/lcp";
-import { exactCardano, exactCardanoLock, type CardanoNetwork, type CardanoReader, type CardanoRef } from "@integraledger/lcp/cardano";
+import { exactCardano, exactCardanoLock, type CardanoCursor, type CardanoNetwork, type CardanoReader, type CardanoRef } from "@integraledger/lcp/cardano";
 import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import type { FacilitatorCardanoSigner } from "@x402/cardano";
 import { ExactCardanoScheme, type CardanoSettlementStore } from "@x402/cardano/exact/facilitator";
@@ -106,7 +106,7 @@ export function cardanoModule(c: CardanoConfig, state: ModuleState): Module {
       async read(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-        const search = at.search as bigint | undefined;
+        const search = at.search as CardanoCursor | undefined;
         const after = at.from as bigint | undefined;
         return outcomeOf(
           await codecOf(p).status(ref, c.reader, {

@@ -245,9 +245,9 @@ describe("status over a constructed ledger", () => {
   });
   it("an absent body past its TTL with the input unspent: search-incomplete, never instrument-unused, until a run shows a listing whole", async () => {
     const past = refFor(P.id, H, "default", 1090n * 20n);
-    // Read to the tip, the search gives no position; stopped below it, it is held there.
+    // Read to the tip, the search gives no position; stopped below it, it is held at the block after the one it read to.
     expect(await read(world(), past)).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
-    expect(await read(world({ through: 1095n }), past)).toEqual({ state: "pending", reason: "search-incomplete", search: "1095", foreign: [] });
+    expect(await read(world({ through: 1095n }), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1096" }, foreign: [] });
     // Past the tip's slot and not the final block's: below the final mark.
     expect(await read(world(), refFor(P.id, H, "default", 1095n * 20n))).toMatchObject({ state: "pending", reason: "below-mark" });
   });
@@ -287,9 +287,9 @@ describe("status over a constructed ledger", () => {
     // The search reads on past the item: an act found after it settles; with none, the answer holds at the item.
     expect(await read(w, past)).toMatchObject({ state: "settled", transaction: A.id });
     const alone = world({ txs: new Map([[bad, w.txs.get(bad)!]]), listed: [w.listed[0]!] });
-    expect(await read(alone, past)).toMatchObject({ state: "pending", reason: "search-incomplete", search: "1059", undecoded: [bad] });
-    expect(await read(w, past, q("payment", { search: 1060n }))).toMatchObject({ state: "settled", transaction: A.id });
-    expect(await read(w, past, q("payment", { search: 1070n }))).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
+    expect(await read(alone, past)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { from: "1060" }, undecoded: [bad] });
+    expect(await read(w, past, q("payment", { search: { from: 1061n } }))).toMatchObject({ state: "settled", transaction: A.id });
+    expect(await read(w, past, q("payment", { search: { from: 1071n } }))).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
   });
   it("history-gap where the endpoint holds no block at the position given", async () => {
     expect(await read(world({ held: 1001n }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
@@ -370,7 +370,7 @@ describe("status over a constructed ledger", () => {
         listed: [{ txId: N1!.id, blockHeight: 1060n }, { txId: N2!.id, blockHeight: 1061n }, { txId: third.id, blockHeight: 1062n }],
       });
     expect(await read(ledger(A), past)).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
-    expect(await read(ledger(N3!), past)).toEqual({ state: "pending", reason: "search-incomplete", search: "1099", foreign: [] });
+    expect(await read(ledger(N3!), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1100" }, foreign: [] });
   });
   it("keeps each page as it is read: an endpoint that serves one page a call still moves the search on", async () => {
     // The search answered `unreadable` where a later page failed, so a caller resuming read the same pages again, and
@@ -387,15 +387,16 @@ describe("status over a constructed ledger", () => {
     const onePage = async (query: object) => {
       const reader = readerOf(w);
       const pages = reader.credentialTransactions.bind(reader);
+      let asked = 0;
       reader.credentialTransactions = async (cred, from, to, offset) => {
-        if (offset > 0) throw new ReaderError("transport", "rate limited");
+        if (++asked > 1) throw new ReaderError("transport", "rate limited");
         return pages(cred, from, to, offset);
       };
       return plain(await exactCardano.status(past, reader, query as never));
     };
-    // Held below the last block listed, 1061, which may hold more on the page that failed.
-    expect(await onePage(q())).toEqual({ state: "pending", reason: "search-incomplete", search: "1060", foreign: [] });
-    expect(await onePage(q("payment", { search: 1060n }))).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
+    // Held just after the last transaction listed, the first of block 1061, which may hold more on the page that failed.
+    expect(await onePage(q())).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1061", skip: 1 }, foreign: [] });
+    expect(await onePage(q("payment", { search: { from: 1061n, skip: 1 } }))).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
   });
   it("keeps the pages read where a listed transaction's read fails: the next call reads it again", async () => {
     // The search answered `unreadable` where the endpoint failed the read of a transaction a page listed, discarding
@@ -415,9 +416,9 @@ describe("status over a constructed ledger", () => {
       if (id === A.id) throw new ReaderError("transport", "rate limited");
       return transaction(id, withCbor);
     };
-    // Held below the height of the transaction whose read failed, 1062.
-    expect(plain(await exactCardano.status(past, failing, q() as never))).toEqual({ state: "pending", reason: "search-incomplete", search: "1061", foreign: [] });
-    expect(plain(await exactCardano.status(past, readerOf(w), q("payment", { search: 1061n }) as never))).toMatchObject({
+    // Held at the transaction whose read failed, the first of block 1062.
+    expect(plain(await exactCardano.status(past, failing, q() as never))).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1062" }, foreign: [] });
+    expect(plain(await exactCardano.status(past, readerOf(w), q("payment", { search: { from: 1062n } }) as never))).toMatchObject({
       state: "settled",
       transaction: A.id,
       presented: "no",
@@ -454,11 +455,11 @@ describe("status over a constructed ledger", () => {
     });
     it("a page or a listed transaction answered out of the reader's form after pages were read holds the search, as a rejection does", async () => {
       // The search answered unreadable, unparseable, so a caller resuming read the same pages again.
-      expect(await status(outOfForm(ledger(N1, N2, N3), 2))).toEqual({ state: "pending", reason: "search-incomplete", search: "1060", foreign: [] });
+      expect(await status(outOfForm(ledger(N1, N2, N3), 2))).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1061", skip: 1 }, foreign: [] });
       const reader = readerOf(ledger(N1, N2, N3));
       const transaction = reader.transaction.bind(reader);
       reader.transaction = async (id, withCbor) => (id === N3!.id ? ({ blockHeight: 1062n } as never) : transaction(id, withCbor));
-      expect(await status(reader)).toEqual({ state: "pending", reason: "search-incomplete", search: "1061", foreign: [] });
+      expect(await status(reader)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1062" }, foreign: [] });
     });
     it("a read that ends the search in the first block it reads is unreadable by its reason, unless what was read decides", async () => {
       // The search was held at the position it started from, which the next call reads again: a fault no call passes
@@ -474,7 +475,7 @@ describe("status over a constructed ledger", () => {
         };
         return reader;
       };
-      const from = q("payment", { search: 1059n });
+      const from = q("payment", { search: { from: 1060n } });
       expect(await status(failing("transport"), from)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
       expect(await status(failing("too-large"), from)).toEqual({ state: "unreadable", reason: "too-large", foreign: [] });
       expect(await status(failing("absent"), from)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
@@ -503,20 +504,9 @@ describe("status over a constructed ledger", () => {
         transaction: P.id,
       });
     });
-    it("one call reads the first block's transactions whole, however many there are, so that the search moves on", async () => {
-      // lcp's bound of 1,000 transactions a call stopped the search inside the block, below it: every call from there
-      // read the same 1,000 again and never reached the act after them.
-      const crowd = Array.from({ length: 1003 }, (_, n) => pay({ inputs: [inputN(100 + n)], h: other }));
-      const w = world({
-        txs: new Map([...crowd, A].map((t) => [t.id, at(t, 1060n)] as const)),
-        listed: [...crowd, A].map((t) => ({ txId: t.id, blockHeight: 1060n })),
-      });
-      expect(await status(readerOf(w))).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
-    });
-    it("the value's read at the final block comes before the search, so a node that serves fewer calls fails no read after the search moved on", async () => {
-      // That read came after the search: a rate limit the search's pages used up failed it, and the read answered
-      // unreadable with the pages read discarded.
-      const reader = readerOf(ledger(N1, N2, N3));
+    /** The reader over a ledger whose endpoint answers 10 calls a status call and rejects every call after, as a rate limit does. */
+    const limited = (w: World) => {
+      const reader = readerOf(w);
       let calls = 0;
       for (const name of ["securityParam", "tip", "slotAt", "output", "transaction", "inputAddresses", "credentialTransactions"] as const) {
         const f = (reader[name] as (...a: unknown[]) => Promise<unknown>).bind(reader);
@@ -525,7 +515,50 @@ describe("status over a constructed ledger", () => {
           return f(...a);
         };
       }
-      expect(await status(reader)).toEqual({ state: "pending", reason: "search-incomplete", search: "1060", foreign: [] });
+      return reader;
+    };
+    it("the bound stops the search inside a block, and the next call reads on from the first transaction it did not read", async () => {
+      // The search's position, a height, could not stand inside a block, so the bound read the first block a call read
+      // whole, however many transactions it held.
+      const crowd = Array.from({ length: 1003 }, (_, n) => pay({ inputs: [inputN(100 + n)], h: other }));
+      const w = world({
+        txs: new Map([...crowd, A].map((t) => [t.id, at(t, 1060n)] as const)),
+        listed: [...crowd, A].map((t) => ({ txId: t.id, blockHeight: 1060n })),
+      });
+      expect(await status(readerOf(w))).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1060", skip: 1000 }, foreign: [] });
+      expect(await status(readerOf(w), q("payment", { search: { from: 1060n, skip: 1000 } }))).toMatchObject({
+        state: "settled",
+        transaction: A.id,
+        presented: "no",
+      });
+    });
+    it("a block holding more of the credential's transactions than a node serves a call is read across calls", async () => {
+      // The search's position was a height, which cannot stand inside a block: where a rate limit failed a read inside
+      // the first block a call read, the search was held where it started, and every call answered unreadable there.
+      const crowd = [5, 6, 7, 8].map((n) => pay({ inputs: [inputN(n)], h: other }));
+      const w = world({
+        txs: new Map([...crowd, A].map((t) => [t.id, at(t, 1060n)] as const)),
+        listed: [...crowd, A].map((t) => ({ txId: t.id, blockHeight: 1060n })),
+      });
+      // Each call: seven reads of the value and the reference's own transaction, then the search's pages of two.
+      const answers: unknown[] = [];
+      let query: object = q();
+      for (let call = 0; call < 4; call++) {
+        const a = await exactCardano.status(past, limited(w), query as never);
+        answers.push(plain(a));
+        if (a.state !== "pending" || a.search === undefined) break;
+        query = q("payment", { search: a.search });
+      }
+      expect(answers).toEqual([
+        { state: "pending", reason: "search-incomplete", search: { from: "1060", skip: 2 }, foreign: [] },
+        { state: "pending", reason: "search-incomplete", search: { from: "1060", skip: 4 }, foreign: [] },
+        expect.objectContaining({ state: "settled", transaction: A.id, presented: "no" }),
+      ]);
+    });
+    it("the value's read at the final block comes before the search, so a node that serves fewer calls fails no read after the search moved on", async () => {
+      // That read came after the search: a rate limit the search's pages used up failed it, and the read answered
+      // unreadable with the pages read discarded.
+      expect(await status(limited(ledger(N1, N2, N3)))).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1061", skip: 1 }, foreign: [] });
     });
   });
   it("a transaction whose metadata nests deeper than 64 levels, as the ledger admits, is read: the act carrying it settles, and recover reads its H", async () => {
@@ -547,7 +580,7 @@ describe("status over a constructed ledger", () => {
       output: { address: bech(addressOf("payer")), spentBy: bad },
       through: 1050n,
     });
-    expect(await read(w, past)).toMatchObject({ state: "pending", reason: "search-incomplete", search: "1050", undecoded: [bad] });
+    expect(await read(w, past)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { from: "1051" }, undecoded: [bad] });
   });
 });
 

@@ -30,7 +30,7 @@
 // of which rests on that search. Through the read each of those answers `pending`, `search-incomplete`
 // (test/cardano.test.ts holds it).
 import type { AtrHash } from "../../../src/core.js";
-import { exactCardano, exactCardanoLock, type CardanoRef } from "../../../src/cardano.js";
+import { exactCardano, exactCardanoLock, type CardanoCursor, type CardanoRef } from "../../../src/cardano.js";
 import type { Act, Seen } from "../../../src/internal/read.js";
 import {
   REF_INPUT,
@@ -191,7 +191,10 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
       if (typeof a["transaction"] === "string") out["transaction"] = back.get(a["transaction"] as `0x${string}`) ?? a["transaction"];
       if (typeof a["position"] === "bigint") out["position"] = Number(a["position"] - BASE);
       if (typeof a["finality"] === "bigint") out["finality"] = markOf(a["finality"]);
-      if (typeof a["search"] === "bigint") out["search"] = a["search"] === tip - 1n ? 42 : Number(a["search"] - BASE);
+      // The search's position is the next block to read: the case's position is the block before it, where the
+      // search stands at a block's start.
+      const search = a["search"] as CardanoCursor | undefined;
+      if (search !== undefined && search.skip === undefined) out["search"] = search.from === tip ? 42 : Number(search.from - 1n - BASE);
       if (Array.isArray(a["moved"])) {
         // A token travels with the lovelace of its output, which the case's one transfer does not name.
         const all = a["moved"] as { asset: string; amount: string; to: string; transaction?: string; place?: number }[];
