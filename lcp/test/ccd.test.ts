@@ -102,6 +102,8 @@ type Node = {
   hint?: Exclude<FixtureItem, null | "reader-error" | { state: "received" }> & { hash: string };
   /** The call of a block's items, counted from 1, from which the node rejects each, as a rate limit does. */
   failFrom?: string;
+  /** The call of the sender's next number, counted from 1, from which the node rejects each, as a rate limit does. */
+  probesFrom?: string;
   /** The heights whose block's items the node answers out of the reader's form: an item with no header. */
   outOfForm?: string[];
 };
@@ -114,6 +116,7 @@ function nodeReader(n: Node, network: string = V.D5.reader.network, sender: stri
   const missing = new Set(n.missing ?? []);
   const held = (h: bigint) => h >= 0n && h <= final && !missing.has(h.toString());
   let itemsAsked = 0;
+  let numbersAsked = 0;
   return {
     network: network as CcdReader["network"],
     lastFinal: async () => final,
@@ -121,6 +124,7 @@ function nodeReader(n: Node, network: string = V.D5.reader.network, sender: stri
     nextNonce: async (account, at) => {
       asked.push(account);
       if (account !== sender) return n.others === undefined ? null : BigInt(n.others);
+      if (n.probesFrom !== undefined && ++numbersAsked >= Number(n.probesFrom)) throw new ReaderError("transport", "rate limited");
       if (at !== "best" && !held(at)) return null;
       if (at !== "best" && n.created !== undefined && at < BigInt(n.created)) return null;
       const used = n.items.filter((i) => at === "best" || BigInt(i.height) <= at).map((i) => BigInt(i.nonce));
@@ -152,13 +156,19 @@ function nodeReader(n: Node, network: string = V.D5.reader.network, sender: stri
     },
   };
 }
+/** A search position in the vector file's spelling, its numbers and heights decimal strings. */
+const searchOf = (c: { next: string; from?: string; to?: string }) => ({
+  next: BigInt(c.next),
+  ...(c.from === undefined ? {} : { from: BigInt(c.from) }),
+  ...(c.to === undefined ? {} : { to: BigInt(c.to) }),
+});
 /** A query in the vector file's spelling, its positions decimal strings, as status takes it. */
 function queryOf(q: Record<string, unknown> = {}): never {
   return {
     act: q["act"] ?? "payment",
     finality: "finalized",
     ...(q["after"] === undefined ? {} : { after: BigInt(q["after"] as string) }),
-    ...(q["search"] === undefined ? {} : { search: { next: BigInt((q["search"] as { next: string }).next) } }),
+    ...(q["search"] === undefined ? {} : { search: searchOf(q["search"] as { next: string; from?: string; to?: string }) }),
     ...(q["others"] === undefined ? {} : { others: q["others"] }),
   } as never;
 }

@@ -140,9 +140,16 @@ export interface CcdRef {
   transaction?: string;
 }
 
-/** The search's position: the next of the sender's sequence numbers to locate. */
+/**
+ * The search's position: `next`, the next of the sender's sequence numbers to locate; and, where a call stopped inside
+ * the bisection that locates it, `from` and `to`, the finalized heights the bisection had narrowed that number's block
+ * to, both included, from which the next call bisects on, so that a node that serves fewer reads a call than one
+ * number's bisection needs still moves the search on.
+ */
 export interface CcdSearch {
   next: bigint;
+  from?: bigint;
+  to?: bigint;
 }
 
 /** The marks of a block item in a block, ascending: `committed`, below the one mark, and `finalized`. */
