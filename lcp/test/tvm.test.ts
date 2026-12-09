@@ -1651,8 +1651,8 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
   });
 
   // A wallet with more transactions since the issue position than one read lists: the read returns where it stopped,
-  // the next read lists what landed above it and reads on from there, so the search reaches every transaction.
-  it("resumes the list from the search position returned, reading what landed above it first", async () => {
+  // the next read reads on from there, then lists what landed above it, so the search reaches every transaction.
+  it("resumes the list from the search position returned, reading on from it before what landed above it", async () => {
     const many = (extra: LedgerTx[]): LedgerTx[] => [
       ...extra,
       ...Array.from({ length: 300 }, (_, i): LedgerTx => ({ hash: `in${i}`, form: "incoming", mc: BigInt(400 - i), lt: String(5000 - i) })),
@@ -1665,7 +1665,7 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs: many(landed) });
     const { reader: counted, calls } = counting(reader);
     expect(await exactTvm.status(REF, counted, { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
-    // One page above the old top, then one from its next: none of the 256 read before is read again.
+    // One page from the old next, then one above the old top: none of the 256 read before is read again.
     expect(calls.filter((c) => c === "transactions").length).toBe(2);
   });
 
@@ -1693,6 +1693,80 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     expect(first).toEqual({ ...SEARCH, search: { top: { hash: "in0", lt: "5000" }, next: { hash: "w5b", lt: "4000" } } });
     const search = (first as { search: TvmSearch }).search;
     expect(await exactTvm.status(REF, onePage(), { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
+  });
+
+  // The read listed what landed above the given `top` first, and where that held, by a page the index failed or by the
+  // list's bound, gave back the position it was given: an index that serves fewer pages a call than the transactions
+  // above `top` fill, or more of them than one call lists, never moved the search on.
+  it("moves the search on where the transactions above its top fill more pages than the index serves a call", async () => {
+    const txs: LedgerTx[] = [
+      ...[0, 1, 2, 3].map((i): LedgerTx => ({ hash: `n${i}`, form: "incoming", mc: BigInt(500 - i), lt: String(6000 - i) })),
+      { hash: "w5b", form: "run", seqno: REF.seqno, mc: 450n, lt: "5900" },
+      { hash: "old0", form: "incoming", mc: 400n, lt: "5000" },
+    ];
+    const onePage = (): TvmReader => {
+      const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+      let served = false;
+      return {
+        ...reader,
+        transactions: async (account, from) => {
+          if (served) throw new ReaderError("transport", "rate limited");
+          served = true;
+          return reader.transactions(account, from, 2);
+        },
+      };
+    };
+    const old0 = { hash: "old0", lt: "5000" };
+    let search: TvmSearch = { top: old0, next: old0 };
+    const positions: TvmSearch[] = [];
+    for (let call = 0; call < 4; call++) {
+      const got = await exactTvm.status(REF, onePage(), { ...Q, search });
+      if (got.state !== "pending") break;
+      search = (got as { search: TvmSearch }).search;
+      positions.push(search);
+    }
+    const top = { hash: "n0", lt: "6000" };
+    expect(positions).toEqual([
+      { top, next: top, until: old0 },
+      { top, next: { hash: "n2", lt: "5998" }, until: old0 },
+      { top, next: { hash: "w5b", lt: "5900" }, until: old0 },
+    ]);
+    expect(await exactTvm.status(REF, onePage(), { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
+  });
+
+  it("moves the search on where more transactions landed above its top than one read lists", async () => {
+    const txs: LedgerTx[] = [
+      ...Array.from({ length: 300 }, (_, i): LedgerTx => ({ hash: `new${i}`, form: "incoming", mc: BigInt(800 - i), lt: String(6000 - i) })),
+      { hash: "w5b", form: "run", seqno: REF.seqno, mc: 450n, lt: "5600" },
+      { hash: "old0", form: "incoming", mc: 400n, lt: "5000" },
+    ];
+    const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+    const old0 = { hash: "old0", lt: "5000" };
+    // The given position's part read whole, old0 alone, then MAX_TVM_LISTED less one above it.
+    const first = await exactTvm.status(REF, reader, { ...Q, search: { top: old0, next: old0 } });
+    const held = { top: { hash: "new0", lt: "6000" }, next: { hash: `new${MAX_TVM_LISTED - 1}`, lt: String(6000 - (MAX_TVM_LISTED - 1)) }, until: old0 };
+    expect(first).toEqual({ ...SEARCH, search: held });
+    expect(await exactTvm.status(REF, reader, { ...Q, search: held })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
+  });
+
+  it("keeps the pages read where a lookup that follows a listed run fails: the next call reads that run again", async () => {
+    // The read answered `unreadable` where the index failed a lookup that follows a run the list named, discarding the
+    // pages read, so an index whose rate limit fails that lookup never moved the search on.
+    const txs: LedgerTx[] = [
+      { hash: "in0", form: "incoming", mc: 400n, lt: "5000" },
+      { hash: "w5b", form: "run", seqno: REF.seqno, mc: 90n, lt: "4000" },
+    ];
+    const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+    const failing: TvmReader = {
+      ...reader,
+      byInMessage: async () => {
+        throw new ReaderError("transport", "rate limited");
+      },
+    };
+    const first = await exactTvm.status(REF, failing, Q);
+    expect(first).toEqual({ ...SEARCH, search: { top: { hash: "in0", lt: "5000" }, next: { hash: "w5b", lt: "4000" } } });
+    const search = (first as { search: TvmSearch }).search;
+    expect(await exactTvm.status(REF, reader, { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
   });
 
   it("refuses a ref or a query it cannot read, with nothing read", async () => {

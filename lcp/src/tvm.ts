@@ -233,13 +233,15 @@ export interface TonLink {
 
 /**
  * The search position of the expiry read, from which the next read resumes: `top`, the newest transaction of the
- * wallet the search had listed, and `next`, the transaction it reads next, at or below which nothing is read yet. The
- * next read lists the wallet's transactions above `top`, which landed since, then reads on from `next`; the ones
- * between were read.
+ * wallet the search had listed; `next`, the transaction it reads next, at or below which nothing is read yet; and
+ * `until`, where given, the transaction at which the part from `next` ends, that transaction and every one below it
+ * having been read. The next read reads on from `next` to `until`, or to the list's end where it is absent, then lists
+ * the wallet's transactions above `top`, which landed since; the ones from `top` down to `next` were read.
  */
 export interface TvmSearch {
   readonly top: TonLink;
   readonly next: TonLink;
+  readonly until?: TonLink;
 }
 
 /**
@@ -1192,7 +1194,8 @@ const TEXT_COMMENT = 0;
  * (rule 6) names, with `presented` on `settled`. The read takes, from one TON Center v3 index: the latest head's time;
  * the index's statement of the masterchain blocks it holds; the W5 wallet's transactions with the request's body; the
  * wallet's state; and, for a W5 wallet, its transactions from the latest back, each by its predecessor, to the first at
- * or before the position given (the expiry read, which is the search for H). Every run of the wallet whose Jetton
+ * or before the position given, or, with a search position, on from its `next` and then those above its `top` (the
+ * expiry read, which is the search for H). Every run of the wallet whose Jetton
  * `transfer` carries H is followed to the payer's Jetton wallet and from its `internal_transfer` to the Jetton wallet
  * that took it, and tested by the two party tests: the W5 wallet is not the option's payee, on either act; and, on the
  * act `payment`, the delivering account is the payee's Jetton wallet of the payer's Jetton wallet's master, read by
@@ -1206,14 +1209,15 @@ const TEXT_COMMENT = 0;
  * The read decodes the cells it reads itself, without @ton/core, and compares raw addresses itself, so every answer is
  * the same with it and without it. A ref, a reader or a query that is not one, or a ref whose hashes are not `0x` and
  * 64 hex digits, is unreadable `unparseable`, with nothing read; a reader for another network than the ref's is
- * `chain-mismatch`; a rejected read is `transport`, or `too-large` or `unparseable` for a `ReaderError` of that kind;
- * an answer out of the reader's form is `unparseable`. A frozen account, its code removed, runs no request until a
- * message restores the state its hash fixes, its number among it, so it reads as `uninit` and `nonexist` do: the number
- * not passed. Where the reference is read by its request (`byRequest`), the read is made by that request, not by the
- * first act under H: a listed run of the payer that meets every test of the act asked about, did not run at the signed
- * number and is not the request is a second act of the payer under H, which the answer does not settle on and does not
- * name (`read-status` rule 15), so the read settles only on a run at the signed number; a run for which a foreign
- * reason holds, the payee's among them, is named as a foreign item.
+ * `chain-mismatch`; a rejected read is `transport`, or `too-large` or `unparseable` for a `ReaderError` of that kind,
+ * except a page of the list, or a lookup that follows a run, rejected after a page of the list was read, which
+ * holds the search where it stopped; an answer out of the reader's form is `unparseable`. A frozen account, its code
+ * removed, runs no request until a message restores the state its hash fixes, its number among it, so it reads as
+ * `uninit` and `nonexist` do: the number not passed. Where the reference is read by its request (`byRequest`), the
+ * read is made by that request, not by the first act under H: a listed run of the payer that meets every test of the
+ * act asked about, did not run at the signed number and is not the request is a second act of the payer under H, which
+ * the answer does not settle on and does not name (`read-status` rule 15), so the read settles only on a run at the
+ * signed number; a run for which a foreign reason holds, the payee's among them, is named as a foreign item.
  */
 export async function tvmStatus(
   ref: TvmRef & TvmByRequest,
@@ -1228,7 +1232,7 @@ const LT = /^(?:0|[1-9][0-9]{0,19})$/;
 const isSearchLink = (v: unknown): v is TonLink =>
   isObject(v) && typeof v["hash"] === "string" && v["hash"] !== "" && typeof v["lt"] === "string" && LT.test(v["lt"]);
 function isSearch(v: unknown): v is TvmSearch {
-  return isObject(v) && isSearchLink(v["top"]) && isSearchLink(v["next"]);
+  return isObject(v) && isSearchLink(v["top"]) && isSearchLink(v["next"]) && (v["until"] === undefined || isSearchLink(v["until"]));
 }
 const linkOf = (t: { hash: string; lt?: string }): TonLink => ({ hash: t.hash, lt: t.lt ?? "" });
 const sameLink = (a: { hash: string; lt?: string }, b: TonLink): boolean => a.hash === b.hash && a.lt === b.lt;
@@ -1319,13 +1323,20 @@ async function factsOf(
   const own = (await call(() => reader.byInBody(request), isTxList)).filter((t) => sameAccount(t.account, ref.wallet));
   const state = await call(() => reader.walletState(ref.wallet), isWalletState);
   const w5 = isW5(state, ref);
-  const listing: Listing = w5 ? await walk(reader, ref, state, query.after, query.search) : { listed: [], end: true, newer: 0 };
+  const listing: Listing = w5 ? await walk(reader, ref, state, query.after, query.search) : { fromNext: [], fromLast: [], end: true, read: false };
+  /** The transactions listed, newest first: those read from the wallet's last, above the given `top`, then the rest. */
+  const listed = [...listing.fromLast, ...listing.fromNext];
+  /** The transactions listed in the order the list read them: on from the given `next`, then from the wallet's last. */
+  const inRead = [...listing.fromNext, ...listing.fromLast];
 
   const seen: TvmSeen[] = [];
   let held = !listing.end;
-  /** Where the list resumes: the place in it of the first transaction read again, in the walk's order. */
-  const placeOf = new Map(listing.listed.map((t, i) => [t.hash, i]));
-  let resumeAt = listing.end ? Infinity : listing.listed.length;
+  /** The place of each listed transaction among `listed`, newest first. */
+  const placeOf = new Map(listed.map((t, i) => [t.hash, i]));
+  /** The place in `inRead` of the transaction at place `i` of `listed`. */
+  const readPlace = (i: number): number => (i < listing.fromLast.length ? listing.fromNext.length + i : i - listing.fromLast.length);
+  /** Where the list resumes: the place in `inRead` of the first transaction read again, or its length where it held. */
+  let resumeAt = listing.end ? Infinity : inRead.length;
   const holdAt = (i: number): void => {
     if (i < resumeAt) resumeAt = i;
   };
@@ -1333,7 +1344,7 @@ async function factsOf(
   const hold = (t: TonTx): void => {
     held = true;
     const i = placeOf.get(t.hash);
-    if (i !== undefined) holdAt(i);
+    if (i !== undefined) holdAt(readPlace(i));
   };
   const undecodedAt: { transaction: string; place?: number }[] = [];
   /** An item the search met and could not decode: named, never a failure of the read. */
@@ -1369,7 +1380,7 @@ async function factsOf(
    * `internal_transfer` to its taker. The run succeeded where every one was delivered; it names the payee's account
    * where one of them reached the payee's Jetton wallet of its master.
    */
-  const follow = async (
+  const followed = async (
     t: TonTx,
     msgs: readonly TonOutMsg[],
     of: { consumed: boolean; party: TvmSeen["party"]; given: boolean; signer: string; presented: Presented },
@@ -1419,11 +1430,25 @@ async function factsOf(
       moved,
     });
   };
+  /**
+   * `followed`, kept as the list was read: a lookup the index fails while it follows a run, once a page of the list was
+   * read, holds the search at that run, which the next call reads again, as a message not yet taken does, so an index
+   * that serves fewer calls a read than the search needs, as a rate limit makes it, still moves it on. Before any page
+   * was read it is unreadable by its rejection.
+   */
+  const follow = async (t: TonTx, msgs: readonly TonOutMsg[], of: Parameters<typeof followed>[2]): Promise<void> => {
+    try {
+      await followed(t, msgs, of);
+    } catch (e) {
+      if (!(e instanceof Unread && e.rejected && listing.read)) throw e;
+      hold(t);
+    }
+  };
 
   const ownHashes = new Set(own.map((t) => t.hash));
   // Oldest first, so that of two acts that meet every test the earlier is the one answered.
   const order = (t: TonTx): bigint => (t.mcSeqno === undefined || t.mcSeqno === null ? 1n << 64n : t.mcSeqno);
-  const candidates = [...own, ...listing.listed.filter((t) => !ownHashes.has(t.hash))].sort((a, b) =>
+  const candidates = [...own, ...listed.filter((t) => !ownHashes.has(t.hash))].sort((a, b) =>
     order(a) < order(b) ? -1 : order(a) > order(b) ? 1 : 0,
   );
   let ran = false;
@@ -1526,10 +1551,10 @@ async function factsOf(
   if (w5) {
     // At the latest head: a run at the number, the active wallet's number above it, or the account removed or deployed.
     const above = state.status === "active" && state.seqno !== null && state.seqno > ref.seqno;
-    const moved = listing.listed.some((t) => t.before!.status !== t.after!.status);
+    const moved = listed.some((t) => t.before!.status !== t.after!.status);
     // At the final mark: a run at the number at or below the stated block, or the number moved by a wallet whose last
     // transaction is at or below it.
-    const last = listing.listed[0]?.mcSeqno ?? undefined;
+    const last = listed[0]?.mcSeqno ?? undefined;
     const settledBelow = stated !== null && (last === undefined || last <= stated.last);
     const final = stated !== null && (!lapsed || stated.utime > ref.validUntil + EXPIRY_MARGIN);
     // An active wallet whose state the index gives without its number is not read at the latest head, and holds the
@@ -1550,20 +1575,27 @@ async function factsOf(
   }
   const after = query.after;
   const history = stated !== null && (after !== undefined ? stated.first <= after : stated.first <= 1n);
-  // The search position: the given one where a transaction listed above it holds the list, else the place of the first
-  // transaction read again; none where the list was read to its end.
+  // The search position at the i-th transaction the list read, from which the next read reads it again; none where the
+  // list was read to its end. In the part read on from the given `next`, the given `top` and `until` stand, the part
+  // above `top` not yet read; in the part read from the wallet's last transaction, that one is the new `top`, and the
+  // given `top` the new `until`, every transaction from it down having been read. Either way the search moves on from
+  // what this read read, whichever part held it.
   const cursorAt = (i: number): TvmSearch | undefined => {
     if (i === Infinity) return undefined;
-    if (listing.heldAbove === true || i < listing.newer) return query.search;
-    const next = i < listing.listed.length ? linkOf(listing.listed[i]!) : listing.next;
-    return next === undefined || state.last === null ? undefined : { top: linkOf(state.last), next };
+    const next = i < inRead.length ? linkOf(inRead[i]!) : listing.next;
+    if (next === undefined) return undefined;
+    const given = query.search;
+    if (given !== undefined && (i < listing.fromNext.length || (i === inRead.length && listing.heldIn === "next"))) {
+      return { top: given.top, next, ...(given.until === undefined ? {} : { until: given.until }) };
+    }
+    return state.last === null ? undefined : { top: linkOf(state.last), next, ...(given === undefined ? {} : { until: given.top }) };
   };
   const at = cursorAt(resumeAt);
-  // In the order the list is read; an item the lookup found, which has no place in it, first.
+  // Newest first; an item the lookup found, which has no place in the list, first.
   const undecoded = [...undecodedAt]
     .sort((a, b) => (a.place ?? -1) - (b.place ?? -1))
     .map((u) => {
-      const c = u.place === undefined ? undefined : cursorAt(Math.min(u.place, resumeAt));
+      const c = u.place === undefined ? undefined : cursorAt(Math.min(readPlace(u.place), resumeAt));
       return c === undefined ? { transaction: u.transaction } : { transaction: u.transaction, at: c };
     });
   return {
@@ -1606,25 +1638,30 @@ function isW5(state: TonWalletState, ref: TvmRef): boolean {
 }
 
 /**
- * The wallet's list as the expiry read reads it: `listed`, newest first, the first `newer` of them those above the given
- * search position's `top`; `end`, whether it reached the first at or before the position given, or the wallet's first;
- * and, where it did not, `next`, the transaction it reads next.
+ * The wallet's list as the expiry read reads it, in two parts, each newest first: `fromNext`, the transactions read on
+ * from the given search position's `next`; and `fromLast`, those read from the wallet's last transaction, down to the
+ * given position's `top`, or, with no search position, to the list's end. `end`, whether the list read both to their
+ * ends; where it did not, `next`, the transaction it reads next, and `heldIn`, the part it holds in. `read`, whether
+ * the index served a page of it.
  */
 interface Listing {
-  readonly listed: TonTx[];
+  readonly fromNext: readonly TonTx[];
+  readonly fromLast: readonly TonTx[];
   readonly end: boolean;
-  readonly newer: number;
+  readonly read: boolean;
   readonly next?: TonLink;
-  /** Whether it held among those above the given search position's `top`, before reading on from its `next`. */
-  readonly heldAbove?: boolean;
+  readonly heldIn?: "next" | "last";
 }
 
 /**
- * The wallet's transactions from its last back, each by its predecessor, to the first at or before `after`, or to its
- * first, at most `MAX_TVM_LISTED`. With a search position, those above its `top` are read, then the list reads on from
- * its `next`, the transactions between having been read. A link that does not hold, a transaction lacking a member the
- * read takes, the bound reached, or a page the index fails after a page before it was read holds the list at the
- * transaction it reads next. A first page the index fails is unreadable by its rejection.
+ * The wallet's transactions, each read by its predecessor, at most `MAX_TVM_LISTED`. With a search position, the list
+ * reads on from its `next` to its `until`, or, where it gives none, to the first at or before `after`, or to the
+ * wallet's first; then, that part read to its end, from the wallet's last transaction down to the position's `top`.
+ * With none, it reads from the wallet's last transaction to the first at or before `after`, or to its first. A link
+ * that does not hold, a transaction lacking a member the read takes, the bound reached, or a page the index fails
+ * after a page before it was read holds the list at the transaction it reads next. A first page the index fails is
+ * unreadable by its rejection. Reading the part below `top` first leaves one part unread at most, so whichever part
+ * holds the list, the position it gives moves the search on.
  */
 async function walk(
   reader: TvmReader,
@@ -1633,50 +1670,48 @@ async function walk(
   after: bigint | undefined,
   search: TvmSearch | undefined,
 ): Promise<Listing> {
-  const listed: TonTx[] = [];
-  let newer = 0;
+  const fromNext: TonTx[] = [];
+  const fromLast: TonTx[] = [];
   let pages = 0;
-  let above = search !== undefined;
-  let from = state.last;
-  const held = (): Listing => ({
-    listed,
-    end: false,
-    newer: above ? listed.length : newer,
-    ...(above ? { heldAbove: true } : {}),
-    ...(from === null ? {} : { next: from }),
-  });
-  while (from !== null) {
-    if (above && sameLink(from, search!.top)) {
-      newer = listed.length;
-      above = false;
-      from = search!.next;
-      continue;
+  /**
+   * Reads one part into `into`, from `start` down to `floor`, which with every transaction below it was read, or, with
+   * no floor, to the list's end: true where it got there, else the transaction it reads next.
+   */
+  const part = async (start: TonLink | null, floor: TonLink | undefined, into: TonTx[]): Promise<true | TonLink> => {
+    let from = start;
+    while (from !== null && !(floor !== undefined && sameLink(from, floor))) {
+      if (fromNext.length + fromLast.length >= MAX_TVM_LISTED) return from;
+      const at = from;
+      let page: readonly TonTx[];
+      try {
+        page = await call(() => reader.transactions(ref.wallet, at, MAX_TVM_LISTED - fromNext.length - fromLast.length), isTxList);
+      } catch (e) {
+        // The pages read stand: a page the index fails after one was read holds the list at it, as the bound does, so
+        // an index that serves fewer pages a call than the list needs still moves the search on.
+        if (pages > 0 && e instanceof Unread && e.rejected) return at;
+        throw e;
+      }
+      pages++;
+      if (page.length === 0) return at;
+      for (const t of page) {
+        if (t.hash !== from.hash || t.lt !== from.lt || !sameAccount(t.account, ref.wallet)) return from;
+        if (t.mcSeqno === undefined || t.prev === undefined || t.before === undefined || t.after === undefined) return from;
+        into.push(t);
+        if (after !== undefined && t.mcSeqno !== null && t.mcSeqno <= after) return true;
+        if (t.prev === null || (floor !== undefined && sameLink(t.prev, floor))) return true;
+        from = t.prev;
+        if (fromNext.length + fromLast.length >= MAX_TVM_LISTED) return from;
+      }
     }
-    if (listed.length >= MAX_TVM_LISTED) return held();
-    const at = from;
-    let page: readonly TonTx[];
-    try {
-      page = await call(() => reader.transactions(ref.wallet, at, MAX_TVM_LISTED - listed.length), isTxList);
-    } catch (e) {
-      // The pages read stand: a page the index fails after one was read holds the list at it, as the bound does, so an
-      // index that serves fewer pages a call than the list needs still moves the search on.
-      if (pages > 0 && e instanceof Unread && e.rejected) return held();
-      throw e;
-    }
-    pages++;
-    if (page.length === 0) return held();
-    for (const t of page) {
-      if (from === null || t.hash !== from.hash || t.lt !== from.lt || !sameAccount(t.account, ref.wallet)) return held();
-      if (above && sameLink(t, search!.top)) break;
-      if (t.mcSeqno === undefined || t.prev === undefined || t.before === undefined || t.after === undefined) return held();
-      listed.push(t);
-      if (after !== undefined && t.mcSeqno !== null && t.mcSeqno <= after) return { listed, end: true, newer: above ? listed.length : newer };
-      from = t.prev;
-      if (from === null) return { listed, end: true, newer: above ? listed.length : newer };
-      if (listed.length >= MAX_TVM_LISTED) return held();
-    }
+    return true;
+  };
+  if (search !== undefined) {
+    const below = await part(search.next, search.until, fromNext);
+    if (below !== true) return { fromNext, fromLast, end: false, read: pages > 0, next: below, heldIn: "next" };
   }
-  return { listed, end: true, newer: above ? listed.length : newer };
+  const above = await part(state.last, search?.top, fromLast);
+  const read = pages > 0;
+  return above === true ? { fromNext, fromLast, end: true, read } : { fromNext, fromLast, end: false, read, next: above, heldIn: "last" };
 }
 
 /** Whether the account's data hash changed in the transaction; undefined where the index gave no state for it. */
