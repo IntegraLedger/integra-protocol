@@ -357,7 +357,7 @@ describe("x402-exact-near.json", () => {
   });
 
   it("read: each row through status, on both acts, and recover", async () => {
-    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 26 })) {
+    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 27 })) {
       const ref = row.transaction === undefined ? REF : { ...REF, transaction: row.transaction };
       for (const act of ["payment", "agreement"] as const) {
         const got = written(await exactNear.status(ref, readerOf(row.ledger), queryOf(row.query, act)));

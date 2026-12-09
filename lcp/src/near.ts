@@ -248,11 +248,21 @@ const ID = "x402/exact/near" as const;
  */
 export const MAX_SIGNED_DELEGATE_BASE64 = 8192;
 /**
- * The longest `ft_transfer` arguments lcp reads, in bytes: lcp's own resource bound. NEP-141 sets no size for a memo;
- * the bound holds the arguments lcp's client writes, a NEAR account id, a 128-bit amount and an LCP string, many times
- * over, and bounds the JSON every read of the arguments parses.
+ * The longest `ft_transfer` arguments lcp reads in a payment presented to it, in bytes: lcp's own resource bound.
+ * NEP-141 sets no size for a memo; the bound holds the arguments lcp's client writes, a NEAR account id, a 128-bit
+ * amount and an LCP string, many times over, and bounds the JSON `bound`, `reference`, `nearCarrier`, `nearRequest` and
+ * `recover` parse. `status` reads the arguments of a transaction on the chain up to the protocol's own bound instead.
  */
 export const MAX_FT_TRANSFER_ARGS_BYTES = 4096;
+/**
+ * The longest arguments a function call on NEAR carries, in bytes: the protocol's `max_arguments_length`, which the
+ * runtime checks on every function call, a delegate action's included (nearcore 2.15.1,
+ * `core/parameters/res/runtime_configs/parameters.yaml` L333, `runtime/runtime/src/action_validation.rs` L357). The
+ * search reads every transaction's arguments up to it, so a valid one always fits.
+ */
+const NEAR_MAX_ARGUMENTS_LENGTH = 4_194_304;
+/** The base64 text of the longest arguments a function call carries. */
+const NEAR_MAX_ARGUMENTS_BASE64 = Math.ceil(NEAR_MAX_ARGUMENTS_LENGTH / 3) * 4;
 const U128_LIMIT = 1n << 128n;
 const U64_LIMIT = 1n << 64n;
 
@@ -407,11 +417,12 @@ export async function nearRequest(delegateAction: Uint8Array): Promise<{
 
 /**
  * `ft_transfer`'s arguments as a JSON object, read only as the token contract reads them: strict UTF-8 JSON text of at
- * most 4096 bytes whose value is an object that `tokenReads` takes. Anything else is `near/args-malformed`. Every read
- * of the arguments' content goes through here: `nearCarrier`, and so `bound` and `reference`, and `recover`.
+ * most `max` bytes, `MAX_FT_TRANSFER_ARGS_BYTES` unless the read names another, whose value is an object that
+ * `tokenReads` takes. Anything else is `near/args-malformed`. Every read of the arguments' content goes through here:
+ * `nearCarrier`, and so `bound` and `reference`, `recover`, and `status`, which names the protocol's bound.
  */
-function argsObject(args: Uint8Array): Record<string, unknown> | Refusal {
-  if (args.length > MAX_FT_TRANSFER_ARGS_BYTES) return refusal("near/args-malformed");
+function argsObject(args: Uint8Array, max: number = MAX_FT_TRANSFER_ARGS_BYTES): Record<string, unknown> | Refusal {
+  if (args.length > max) return refusal("near/args-malformed");
   let text: string;
   try {
     text = strictUtf8.decode(args);
@@ -483,20 +494,21 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * `final_execution_status` is `FINAL` and its change is at or below the final height, `optimistic` otherwise. What it
  * moved is the transfer the token contract ran: the token, the amount the arguments name and the `receiver_id`, named
  * by the transaction and, as `place`, the id of the token contract's receipt. A transaction it is given as another act
- * under the same H is matched by its hash, or, given by its reference, by the delegate's sender, key and nonce. A
- * change whose transaction the reader cannot name stops the search at the block before it; a transaction the node does
- * not know, or whose arguments are not base64, is named as one the search could not decode, held at the block before
- * it, and the search reads on (one the caller gave is named `given`). A read of the search's that rejects, that answers
- * out of the reader's form, or whose range the node holds no history for ends the search at the block before the change
- * it read for, or where the search began for its range, from which the next call reads it again, and what was read
- * stands; where that position is where the search began, the answer is `unreadable` by the read's reason, unless what
- * was read decides it: the act found, `settled` or `pending`, `below-mark`, or a transaction at or before the position
- * given, `failed`, `before-position`. The value is read at the final mark and at the latest head: consumed where the
- * nonce is at or past the signed one; lapsed where it is below the signed one at a block past `max_block_height`; a key
- * that is absent at either read leaves the value unread, and holds the search short of whole whatever it reads, since
- * the value may have been taken before the key went: such a read answers `pending`, `search-incomplete`, never
- * `not-found`. No run has yet shown the search across the account's keys whole, so the search is never read whole, and
- * every `failed` but `before-position` answers `pending`, `search-incomplete`.
+ * under the same H is matched by its hash, or, given by its reference, by the delegate's sender, key and nonce; its
+ * arguments are read up to the protocol's own bound on a function call's, 4,194,304 bytes. A change whose transaction
+ * the reader cannot name stops the search at the block before it; a transaction the node does not know, or whose
+ * arguments are not base64, is named as one the search could not decode, held at the block before it, and the search
+ * reads on (one the caller gave is named `given`). A read of the search's that rejects, that answers out of the
+ * reader's form, or whose range the node holds no history for ends the search at the block before the change it read
+ * for, or where the search began for its range, from which the next call reads it again, and what was read stands;
+ * where that position is where the search began, the answer is `unreadable` by the read's reason, unless what was read
+ * decides it: the act found, `settled` or `pending`, `below-mark`, or a transaction at or before the position given,
+ * `failed`, `before-position`. The value is read at the final mark and at the latest head: consumed where the nonce is
+ * at or past the signed one; lapsed where it is below the signed one at a block past `max_block_height`; a key that is
+ * absent at either read leaves the value unread, and holds the search short of whole whatever it reads, since the value
+ * may have been taken before the key went: such a read answers `pending`, `search-incomplete`, never `not-found`. No
+ * run has yet shown the search across the account's keys whole, so the search is never read whole, and every `failed`
+ * but `before-position` answers `pending`, `search-incomplete`.
  * A `settled` answer states `presented`: `yes` where the delegate is, member by member, the one the reference holds,
  * `no` otherwise. A read before the search that rejects is unreadable by its reason; an answer outside the reader's
  * documented form, a change outside the range asked among them, `unparseable`; a range the node holds no history for,
@@ -729,7 +741,7 @@ async function readNear(
       }
       const bytes = fromBase64(a.argsBase64);
       if (bytes === null) return "undecodable";
-      const args = argsObject(bytes);
+      const args = argsObject(bytes, NEAR_MAX_ARGUMENTS_LENGTH);
       calls.push({ call: a, args: isRefusal(args) ? null : args, bytes });
     }
     let carrying: (typeof calls)[number] = null;
@@ -931,7 +943,10 @@ export async function nearRecover(
 
 const RECEIPT_OUTCOMES: ReadonlySet<unknown> = new Set(["success", "failure", "pending"]);
 
-/** True for an outcome in the reader's documented form. */
+/**
+ * True for an outcome in the reader's documented form, each function call's arguments no longer than the protocol lets
+ * a function call carry.
+ */
 function isOutcome(o: unknown): o is NearOutcome {
   if (!isObject(o) || typeof o["status"] !== "string" || !Array.isArray(o["receipts"])) return false;
   const d = o["delegate"];
@@ -945,6 +960,7 @@ function isOutcome(o: unknown): o is NearOutcome {
         (isObject(a) &&
           typeof a["methodName"] === "string" &&
           typeof a["argsBase64"] === "string" &&
+          a["argsBase64"].length <= NEAR_MAX_ARGUMENTS_BASE64 &&
           isHeight(a["gas"]) &&
           typeof a["deposit"] === "bigint" &&
           a["deposit"] >= 0n &&
