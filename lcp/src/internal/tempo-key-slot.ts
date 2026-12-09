@@ -19,11 +19,11 @@ import { addressWord, bytesOf, concat, hexOf, keccakHex, sameBytes, uintOf, type
 import { isRefusal } from "../refusal.js";
 import { ACCOUNT_KEYCHAIN, decodeTempoTx } from "../tempo.js";
 import { ReaderError, rejected, type EvmReader } from "./evm.js";
-import { addressTopic, firstConsumed, search } from "./evm-x402.js";
+import { addressTopic, search } from "./evm-x402.js";
 import type { UnreadableReason } from "./read.js";
 import { readKeyAuthorization } from "./key-authorization.js";
 import { carriedKeyAuthorization, tempoSender } from "./tempo-envelope.js";
-import { protocolNonceOf, type TempoSearchReader } from "./tempo-nonce.js";
+import { firstConsumedDown, protocolNonceOf, type TempoSearchReader } from "./tempo-nonce.js";
 
 /** `getKey(address,address)`. */
 export const GET_KEY_SELECTOR = "0xbc298553" as const;
@@ -132,16 +132,11 @@ export async function readSlot(slot: KeySlot, reader: Pick<EvmReader, "call">, f
 }
 
 /**
- * The first block at or below `hi` at which `consumed` holds, read so at `hi` (`firstConsumed`): read at `lo`, the
- * position given, then found by halving `(lo, hi]` where it does not hold there, or `[0, lo]` where it does (one read a
- * halving). A read that fails is unreadable by the reason the reader names (`rejected`), `history-gap` where the
- * endpoint does not hold that block's state.
+ * The first block at or below `hi` at which `consumed` holds, read so at `hi`, found by reading down from `hi`
+ * (`firstConsumedDown`), never at a position a caller gave. A read that fails is unreadable by the reason the reader
+ * names (`rejected`), `history-gap` where the endpoint does not hold that block's state.
  */
-function firstBlock(
-  consumed: (block: bigint) => Promise<boolean>,
-  lo: bigint,
-  hi: bigint,
-): Promise<bigint | undefined | { readonly unreadable: UnreadableReason }> {
+function firstBlock(consumed: (block: bigint) => Promise<boolean>, hi: bigint): Promise<bigint | { readonly unreadable: UnreadableReason }> {
   const at = async (block: bigint): Promise<boolean | { readonly unreadable: UnreadableReason }> => {
     if (block === hi) return true;
     try {
@@ -150,26 +145,31 @@ function firstBlock(
       return { unreadable: rejected(e) };
     }
   };
-  return firstConsumed(at, hi, lo);
+  return firstConsumedDown(at, hi);
+}
+
+/**
+ * The log filter of the account's burn of the slot's witness: the keychain's `KeyAuthorizationWitnessBurned` naming
+ * the account and the witness, which a burn emits, so that a search meets the burn with no read of state.
+ */
+export function burnFilter(slot: KeySlot): { address: Hex; topics: readonly (Hex | null)[] } {
+  return { address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, addressTopic(slot.account), slot.witness] };
 }
 
 /**
  * The transaction that burned the slot's witness, its mark read burned at `hi`: the first block at which the mark reads
- * burned, located as `slotConsumer` locates the slot's, and in it the keychain's `KeyAuthorizationWitnessBurned` log
+ * burned, found by reading down from `hi` (`firstBlock`), and in it the keychain's `KeyAuthorizationWitnessBurned` log
  * naming the account and the witness; none where that block holds no such log. A read that fails answers its reason,
  * `history-gap` where the endpoint does not hold a block's state.
  */
 export async function burnConsumer(
   slot: KeySlot,
   reader: TempoSearchReader,
-  lo: bigint,
   hi: bigint,
 ): Promise<{ readonly transaction?: Hex } | { readonly unreadable: UnreadableReason }> {
-  const b = await firstBlock((block) => witnessBurnedAt(slot, reader, block), lo, hi);
+  const b = await firstBlock((block) => witnessBurnedAt(slot, reader, block), hi);
   if (typeof b === "object") return b;
-  if (b === undefined) return {};
-  const filter = { address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, addressTopic(slot.account), slot.witness] };
-  const found = await search(reader, [filter], b, b);
+  const found = await search(reader, [burnFilter(slot)], b, b);
   if ("unreadable" in found) return found;
   const t = found.entries[0]?.transactionHash;
   return t === undefined ? {} : { transaction: t.toLowerCase() as Hex };
@@ -180,8 +180,7 @@ export type SlotConsumer = { readonly transaction: Hex; readonly sender: Hex } |
 
 /**
  * The transaction that consumed the slot, read consumed at `hi`: the first block at which the slot reads consumed,
- * located by `firstBlock` (one read of the slot a halving), the range `(lo, hi]` where it reads unconsumed at `lo`, the
- * position given, and `[0, lo]` where it reads consumed there; then, in that block's transactions in their order, the
+ * found by reading down from `hi` (`firstBlock`), whatever position the caller gave; then, in that block's transactions in their order, the
  * first of the account's whose key authorization names the key id, or whose own call to the keychain authorizes it,
  * read from the transaction's signed bytes. A transaction whose bytes the node does not return, or that do not decode,
  * is named `undecoded` where no transaction of the block is found. Undefined where none is found and every one decodes.
@@ -191,12 +190,10 @@ export type SlotConsumer = { readonly transaction: Hex; readonly sender: Hex } |
 export async function slotConsumer(
   slot: KeySlot,
   reader: TempoSearchReader,
-  lo: bigint,
   hi: bigint,
 ): Promise<SlotConsumer | undefined | { readonly unreadable: UnreadableReason }> {
-  const b = await firstBlock((block) => slotConsumedAt(slot, reader, block), lo, hi);
+  const b = await firstBlock((block) => slotConsumedAt(slot, reader, block), hi);
   if (typeof b === "object") return b;
-  if (b === undefined) return undefined;
   const undecoded: Hex[] = [];
   try {
     for (const hash of await reader.blockTransactions(b)) {

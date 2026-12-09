@@ -416,10 +416,12 @@ describe("mpp-charge-evm-permit2.json", () => {
       calls: [[PERMIT2, data, 100n], [PERMIT2, data, 100n], [PERMIT2, data, 99n]],
     });
     // The bit unset at the receipt's block: no act, and the value unconsumed with its deadline ahead.
-    expect((await status(spend, 0n, 0n)).status).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    // The search read to the latest head answers the block after the final head, from which the next call reads on.
+    const reached = { search: { block: "101" } };
+    expect((await status(spend, 0n, 0n)).status).toEqual({ state: "pending", reason: "instrument-live", ...reached, foreign: [] });
     // The bit set before the receipt's block, or a transaction that carries no nonce: no act, the value consumed.
-    expect((await status(spend, bit, bit)).status).toEqual(pendingSearch);
-    expect((await status(plainTransfer, bit, 0n)).status).toEqual(pendingSearch);
+    expect((await status(spend, bit, bit)).status).toEqual({ ...pendingSearch, ...reached });
+    expect((await status(plainTransfer, bit, 0n)).status).toEqual({ ...pendingSearch, ...reached });
     // The agreement act on the same read is the same act: the pairing's data offers its payment as an agreement.
     expect(evmPermit2.data.agreement).toBeDefined();
     expect((await status(spend, bit, 0n, { act: "agreement", finality: "finalized" })).status).toMatchObject(settled);

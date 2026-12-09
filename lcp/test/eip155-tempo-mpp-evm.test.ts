@@ -83,7 +83,8 @@ describe("mpp/charge/evm/authorization's status, a use on another contract", () 
     );
 
   it("counts for nothing where its signature does not verify in the domain that contract publishes", async () => {
-    expect(await read(forged)).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    // The search read to the latest head answers the block after the final head, from which the next call reads on.
+    expect(await read(forged)).toEqual({ state: "pending", reason: "instrument-live", search: { block: 21n }, foreign: [] });
   });
 
   it("holds the search at it where the transaction carries no call the read can decode", async () => {

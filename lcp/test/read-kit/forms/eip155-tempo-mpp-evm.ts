@@ -344,6 +344,8 @@ function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): Dec
   return {
     form: {
       subject: entry.id,
+      // The read gives, on a pending answer of a search read to the latest head, the block after the final head.
+      reached: true,
       arrange: (c, act) => {
         const declared = statedFor(inapplicable, c, act);
         if (declared !== undefined) return { inapplicable: declared };
@@ -550,6 +552,8 @@ function permit2Form(): DeclaredForm {
   return {
     form: {
       subject: evmPermit2.id,
+      // The read gives, on a pending answer of a search read to the latest head, the block after the final head.
+      reached: true,
       arrange: (c, act) => {
         const declared = statedFor(inapplicable, c, act);
         if (declared !== undefined) return { inapplicable: declared };
@@ -735,6 +739,8 @@ function sessionForm(): DeclaredForm {
   return {
     form: {
       subject: sessionEvm.id,
+      // The read gives, on a pending answer of a search read to the latest head, the block after the final head.
+      reached: true,
       arrange: (c, act) => {
         const declared = statedFor(inapplicable, c, act);
         if (declared !== undefined) return { inapplicable: declared };

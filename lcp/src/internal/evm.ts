@@ -258,14 +258,20 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
 
 /**
  * The search's position, which a `pending` answer returns and the next call takes: `block`, the block the search
- * resumes from; and `found`, the hash of the transaction an earlier call met that consumed the single-use value, which
+ * resumes from; `found`, the hash of the transaction an earlier call met that consumed the single-use value, which
  * the next call reads again by its hash, since the range it resumes from no longer lists it, so that a search resumed
- * across calls answers as one read whole in one call. `found` is absent where no call met such a transaction, and on
- * a read that carries none.
+ * across calls answers as one read whole in one call; `span`, the blocks of the last page the endpoint answered, from
+ * which the next call's first page asks twice as many, at most `SEARCH_PAGE_BLOCKS`; and `below`, where the read looks
+ * below the position the caller gave for the transaction that consumed the value, the lowest block it has read down to,
+ * every block from it to that position read, the next page ending one block below it. `found` is absent where no call
+ * met such a transaction, and on a read that carries none; `span` where the endpoint answered every page at
+ * `SEARCH_PAGE_BLOCKS`; `below` where the read has read nothing below the position given.
  */
 export interface EvmCursor {
   readonly block: bigint;
   readonly found?: Hex;
+  readonly span?: bigint;
+  readonly below?: bigint;
 }
 
 /**
@@ -278,9 +284,14 @@ export type EvmBreadthStatus = StatusAnswer<bigint, EvmMark, EvmCursor>;
 /** What an EVM `status` takes beside the reference and the reader. */
 export type EvmQuery<Ref> = StatusQuery<Ref, bigint, EvmMark, EvmCursor>;
 
-/** A search position of the form `EvmCursor` states: a block, and, where it names one, a transaction's hash. */
+/**
+ * A search position of the form `EvmCursor` states: a block; where it names one, a transaction's hash; where it gives
+ * them, a span of at least one block and a block below the position given.
+ */
 export function isEvmCursor(c: unknown): c is EvmCursor {
   if (!isObject(c) || typeof c["block"] !== "bigint" || c["block"] < 0n) return false;
+  if (c["span"] !== undefined && (typeof c["span"] !== "bigint" || c["span"] < 1n)) return false;
+  if (c["below"] !== undefined && (typeof c["below"] !== "bigint" || c["below"] < 0n)) return false;
   return c["found"] === undefined || (typeof c["found"] === "string" && /^0x[0-9a-fA-F]{64}$/.test(c["found"]));
 }
 

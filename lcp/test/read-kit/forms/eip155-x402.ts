@@ -1095,10 +1095,15 @@ export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED,
   ["search-incomplete is answered before not-found", BOTH],
 ]);
 
+/**
+ * A declared form. Each read that searches gives, on a pending answer of a search read to the latest head, the block
+ * after the final head (`reached`); a read with no search, ERC-7710's lookup, gives none (`searches` false).
+ */
 function formOf(
   subject: DeclaredForm["form"]["subject"],
   declared: readonly Inapplicable[],
   arrange: (c: ReadCase, act: Act) => { run: () => Promise<CaseAnswer> } | { inapplicable: string },
+  searches = true,
 ): DeclaredForm {
   return {
     form: {
@@ -1107,6 +1112,7 @@ function formOf(
         const d = declared.find((x) => x.case === c.case && (x.acts === undefined || x.acts.includes(act)));
         return d !== undefined ? { inapplicable: d.stated } : arrange(c, act);
       },
+      ...(searches ? { reached: true as const } : {}),
     },
     inapplicable: declared,
   };
@@ -1245,7 +1251,7 @@ export const AP2_X402_DECLARED: readonly Inapplicable[] = once(
 
 export const forms: readonly DeclaredForm[] = [
   formOf("x402/exact/eip155/eip3009", EIP3009_DECLARED, (c, act) => arrangeEip3009(c, act)),
-  formOf("x402/exact/eip155/erc7710", ERC7710_DECLARED, arrangeErc7710),
+  formOf("x402/exact/eip155/erc7710", ERC7710_DECLARED, arrangeErc7710, false),
   formOf("x402/exact/eip155/erc7710-salt", ERC7710_SALT_DECLARED, arrangeErc7710Salt),
   formOf("x402/exact/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("exact")),
   formOf("x402/upto/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("upto")),

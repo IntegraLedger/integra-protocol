@@ -5,7 +5,8 @@ const AUTHORIZATION_SEARCH =
   "`[AuthorizationUsed, payer, nonce]` on every contract, a hit on another contract counted only where the payer's " +
   "signature verifies in that contract's own domain, one the read cannot decode or verify holding the search at it; a " +
   "cancellation by `[AuthorizationCanceled, null, nonce]` on the asset. From the position the caller gives to the latest " +
-  "head, in pages of at most 10,000 blocks halved where the endpoint refuses one, the position reached returned.";
+  "head, in pages of at most 10,000 blocks halved where the endpoint refuses one or times out on it, the position reached " +
+  "returned.";
 
 const NAMED_TRANSACTION =
   "No search: the transaction the seller names, read after the position recorded when the agreement settled, and never " +
@@ -18,12 +19,14 @@ const TEMPO_SPLIT_SEARCH =
   "as its token topic, each receipt kept where its token is `currency`, its originator the payer and its memo H, one " +
   "that does not decode holding the search; each filter names its contract, and the search on `currency` is the whole " +
   "search for H, the split that carries H being a `transferWithMemo` call to `currency`, H in another token's transfer " +
-  "an act of another kind; from the position the caller gives to the latest head, in pages of at most " +
-  "10,000 blocks, halved for a range the endpoint refuses; each hit tested against the act asked about: on pull the " +
-  "landed transaction's sender-signed fields hashed as `expiringNonceHash` hashes them equal the presented " +
-  "transaction's, on push the transaction is the one the credential names. A value read consumed whose transaction the " +
-  "search did not find is found in the first block it reads consumed at, by halving the blocks, and that block's " +
-  "transactions.";
+  "an act of another kind; on a 2D nonce lane also the nonce precompile's `[NonceIncremented, payer, nonce key]`, the " +
+  "use that took the value; from the position the caller gives to the latest head, in pages of at most 10,000 blocks, " +
+  "halved where the endpoint refuses one or times out on it, the position reached returned, read whole to the latest " +
+  "head the block after the final head, carrying the transaction that took the value where it lies below it; each hit " +
+  "tested against the act asked about: on pull the landed transaction's sender-signed fields hashed as " +
+  "`expiringNonceHash` hashes them equal the presented transaction's, on push the transaction is the one the credential " +
+  "names. A value read consumed whose transaction the search, read whole to the latest head, did not find is found in " +
+  "the first block it reads consumed at, read down from the head, and that block's transactions.";
 
 const TEMPO_SPLIT_LAPSE =
   "the transaction's signed `validBefore`; one that signs none has no bound. The single-use value is the Tempo " +
@@ -351,9 +354,10 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       search:
         "The account keychain's `KeyAuthorizationWitness` whose witness topic is H and whose account topic is the payer's " +
         "account, the one that signed the key authorization, from the position given to the latest head; the search " +
-        "leaves the account topic open, so that a witness log under another account is met and named a foreign item. " +
-        "A key slot read consumed whose transaction the search did not find is found in the first block it reads " +
-        "consumed at, by halving the blocks, as the payer's transaction there whose key authorization names the key or " +
+        "leaves the account topic open, so that a witness log under another account is met and named a foreign item; and " +
+        "the keychain's `KeyAuthorizationWitnessBurned` naming the payer's account and H, a burn of H. " +
+        "A key slot read consumed whose transaction the search, read to the latest head, did not find is found in the " +
+        "first block it reads consumed at, read down from the head, as the payer's transaction there whose key authorization names the key or " +
         "whose own keychain call authorizes it, its receipt deciding: a reverted activation is `transaction-failed`.",
       contracts: ["the account keychain"],
       chains: { "the account keychain": TEMPO },

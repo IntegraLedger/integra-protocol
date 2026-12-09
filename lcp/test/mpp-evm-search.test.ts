@@ -1,8 +1,8 @@
 // The paging and the look-back below the position that the MPP Permit2 charge's read and the EVM session opening's read
-// share with the EIP-3009 read (evm-x402.ts `search` and `firstConsumed`), run on a constructed ledger
+// share with the EIP-3009 read (evm-x402.ts `search` and `searchDown`), run on a constructed ledger
 // (eip155-tempo-mpp-ledger.ts): a page of the search the endpoint answers with a malformed reply, the state below the
-// position given that the endpoint does not hold, and a transaction in the block the value was first used at that
-// carries the nonce but did not use it. The EIP-3009 call and its events are encoded by viem 2.57.4, an outside encoder,
+// position given that the endpoint does not hold, and a transaction the logs below the position name that carries the
+// nonce but did not use it. The EIP-3009 call and its events are encoded by viem 2.57.4, an outside encoder,
 // over the functions and events FiatTokenV2_2 publishes (circlefin/stablecoin-evm, contracts/v2/EIP3009.sol); Permit2's
 // `UnorderedNonceInvalidation(address indexed owner, uint256 word, uint256 mask)` and `nonceBitmap(address, uint256)` as
 // Uniswap/permit2 publishes them (src/SignatureTransfer.sol, src/interfaces/ISignatureTransfer.sol).
@@ -81,13 +81,21 @@ describe.each(READS)("$id: the shared paging and look-back", (r) => {
     expect(await r.status(spec, query)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
-  it("answers history-gap where the endpoint does not hold the state below the position given that the nonce's first use needs", async () => {
+  it("looks below the position given in the logs, never in state an endpoint that keeps recent state only refuses", async () => {
+    // The read found the block of the nonce's first use by reading its bit at blocks halved below the position given,
+    // which only an archive node serves: such an endpoint answered history-gap. With no log below the position naming
+    // the use, the answer holds, carrying how far down the read has read.
     const held = bitmap(USED_AT);
     const call: LedgerSpec["call"] = (to, data, block) => {
-      if (block < AFTER) throw new ReaderError("history", "state pruned");
+      if (block < HEADS.finalized) throw new ReaderError("history", "state pruned");
       return held(to, data, block);
     };
-    expect(await r.status({ network: NETWORK, heads: HEADS, txs: [], call }, query)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(await r.status({ network: NETWORK, heads: HEADS, txs: [], call }, query)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: HEADS.finalized + 1n, below: 0n },
+      foreign: [],
+    });
   });
 });
 
@@ -131,7 +139,14 @@ describe("mpp/charge/evm/permit2: the look-back below the position", () => {
   };
 
   it("keeps only the act that used the value: another act in that block is not read into the answer", async () => {
-    const answer: MppEvmStatus = await READS[0].status({ network: NETWORK, heads: HEADS, txs: [invalidation, use], call: bitmap(USED_AT) }, query);
+    // The endpoint keeps recent state only: the bit is read at the heads alone, and the invalidation is found in the
+    // payer's logs read downward from the position given.
+    const held = bitmap(USED_AT);
+    const call: LedgerSpec["call"] = (to, data, block) => {
+      if (block < HEADS.finalized) throw new ReaderError("history", "state pruned");
+      return held(to, data, block);
+    };
+    const answer: MppEvmStatus = await READS[0].status({ network: NETWORK, heads: HEADS, txs: [invalidation, use], call }, query);
     expect(answer).toEqual({
       state: "failed",
       reason: "before-position",
@@ -208,6 +223,21 @@ describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt t
       { block: 20_011n, found: hash },
     ]);
     expect(answers.at(-1)).toStrictEqual(control);
+  });
+
+  it("holds the search at a page out of the reader's form after a page was read, keeping the transaction that page met", async () => {
+    // The search answered `unreadable`, `unparseable`, discarding the page that had met the invalidation of the bit.
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n }, txs: [invalidationAt(5_000n)], call: bitmap(5_000n) };
+    const r = ledgerReader(spec);
+    const outOfForm = { ...r, logs: async (f: Parameters<typeof r.logs>[0]) => (f.fromBlock > 10_010n ? ([{ unexpected: true }] as never) : r.logs(f)) };
+    const hash = invalidationAt(5_000n).hash;
+    const held = await mppPermit2Status(permit2Ref as never, outOfForm, query);
+    expect(held).toMatchObject({ state: "pending", reason: "search-incomplete", search: { block: 10_011n, found: hash } });
+    expect(await mppPermit2Status(permit2Ref as never, ledgerReader(spec), { ...query, search: { block: 10_011n, found: hash } })).toMatchObject({
+      state: "failed",
+      reason: "instrument-consumed",
+      transaction: hash,
+    });
   });
 
   it("keeps the pages read where the endpoint fails a receipt the search met: the search is held at its block", async () => {

@@ -11,13 +11,13 @@ const NO_SEARCH_FOR_H =
 
 /**
  * How a read that holds its single-use value finds, below the position recorded at issue, the transaction that consumed
- * it, by `logs`, the indexed logs that name it in one block.
+ * it, by `logs`, the indexed logs that name it, read downward from that position.
  */
 const belowPosition = (logs: string): string =>
-  " Where the value reads consumed and the search has found no transaction that consumed it, the value is read at the " +
-  "position recorded at issue; consumed there, the first block at which it reads consumed is found by halving the range " +
-  "from the network's first block, and " + logs + " in that block name the transaction: `failed`, `before-position`, " +
-  "naming it, or, where none is found, `pending`, `search-incomplete`.";
+  " Where the value reads consumed and the search, read to the latest head, has found no transaction that consumed it, " +
+  logs + " are read downward from the position recorded at issue, in pages, resumed across calls, with no state read " +
+  "below the latest head, and name the transaction: `failed`, `before-position`, naming it, or, until it is found, " +
+  "`pending`, `search-incomplete`.";
 
 const ESCROW_LAPSE =
   "`preApprovalExpiry`: the value unconsumed at a final block past it; no `failed` is answered while no search for H is defined";
@@ -101,8 +101,9 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "before any `failed`. A cancellation is Permit2's `UnorderedNonceInvalidation` with the payer as owner." +
         belowPosition("every contract's `Transfer` from the payer, counted so, and Permit2's `UnorderedNonceInvalidation` of the payer"),
       history:
-        "an archive JSON-RPC endpoint where the node no longer holds the Permit2 bitmap state the read needs; without it " +
-        "the read is `unreadable`, `history-gap`",
+        "an archive JSON-RPC endpoint where the node no longer holds the Permit2 bitmap state the read needs at a hit's " +
+        "block; without it the search holds at that hit, and a read that read nothing before it is `unreadable`, " +
+        "`history-gap`",
       contracts: ["Permit2", "x402's exact Permit2 proxy"],
       lapse:
         "`deadline`: bit `H & 0xff` of `nonceBitmap(from, H >> 8)` unset at a `finalized` block whose timestamp is past " +
@@ -142,7 +143,10 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "counted only where its transaction's input carries H in the proxy call whose owner is the payer and the bit is set " +
         "at its block and unset before; a cancellation by `UnorderedNonceInvalidation`." +
         belowPosition("every contract's `Transfer` from the payer, counted so, and Permit2's `UnorderedNonceInvalidation` of the payer"),
-      history: "an archive JSON-RPC endpoint where the node no longer holds the Permit2 bitmap state the read needs; else `history-gap`",
+      history:
+        "an archive JSON-RPC endpoint where the node no longer holds the Permit2 bitmap state the read needs at a hit's " +
+        "block; without it the search holds at that hit, and a read that read nothing before it is `unreadable`, " +
+        "`history-gap`",
       contracts: ["Permit2", "x402's `upto` Permit2 proxy"],
       lapse: "`deadline`: the Permit2 bit unset at a `finalized` block whose timestamp is past `deadline`, and at the latest block",
     },
@@ -386,10 +390,10 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "The manager's `[SpendPermissionApproved, hash]` and `[SpendPermissionRevoked, hash]` logs, `hash` the " +
         "permission's, from the block after the position the caller gives to the latest head, in pages; the act the " +
         "approval, the permission decoding whole with `salt` H, signed by its `account`." +
-        " Where the value reads consumed and the search has found no transaction that consumed it, the value is read at " +
-        "the position the caller gives; consumed there, the first block at which it reads consumed is found by halving " +
-        "the range from the network's first block, and the same two logs in that block name the transaction: `failed`, " +
-        "`before-position`, naming it, or, where none is found, `pending`, `search-incomplete`.",
+        " Where the value reads consumed and the search, read to the latest head, has found no transaction that consumed " +
+        "it, the same two logs are read downward from the position the caller gives, in pages, resumed across calls, with " +
+        "no state read below the latest head, and name the transaction: `failed`, `before-position`, naming it, or, until " +
+        "it is found, `pending`, `search-incomplete`.",
       history: "the log search from the position the caller gives to the latest head",
       contracts: ["the SpendPermissionManager"],
       lapse:

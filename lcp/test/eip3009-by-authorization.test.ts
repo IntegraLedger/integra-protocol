@@ -120,7 +120,13 @@ describe("x402/exact/eip155/eip3009 read by its authorization: two payments of t
 
   it("is pending instrument-live, never settled on the other token's use, where the payment presented was never sent", async () => {
     const chain = chainWith([await first()]);
-    expect(await exactEip3009.status(byAuthorization as never, readerOf(chain), query)).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    // The search read to the latest head answers the block after the final head, from which the next call reads on.
+    expect(await exactEip3009.status(byAuthorization as never, readerOf(chain), query)).toEqual({
+      state: "pending",
+      reason: "instrument-live",
+      search: { block: chain.heads.finalized + 1n },
+      foreign: [],
+    });
   });
 
   it("settles on the payment's own use once it lands late, read again from the same position", async () => {
@@ -152,12 +158,23 @@ describe("x402/exact/eip155/eip3009 read by its authorization: two payments of t
   it("is pending instrument-live where the node's latest head is one below the payment's own block", async () => {
     const heads = { finalized: BASE + 19n, safe: BASE + 19n, latest: BASE + 19n };
     const chain = chainWith([await first(), await second(BASE + 20n)], BASE + 20n, heads);
-    expect(await exactEip3009.status(byAuthorization as never, readerOf(chain), query)).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    expect(await exactEip3009.status(byAuthorization as never, readerOf(chain), query)).toEqual({
+      state: "pending",
+      reason: "instrument-live",
+      search: { block: BASE + 20n },
+      foreign: [],
+    });
   });
 
   it("names another token's use of H that the caller gave, as given", async () => {
-    const a = await exactEip3009.status(byAuthorization as never, readerOf(chainWith([await first()])), { ...query, others: [{ transaction: FIRST }] } as never);
-    expect(a).toEqual({ state: "pending", reason: "instrument-live", foreign: [expect.objectContaining({ transaction: FIRST, reason: "given", position: BASE + 10n })] });
+    const chain = chainWith([await first()]);
+    const a = await exactEip3009.status(byAuthorization as never, readerOf(chain), { ...query, others: [{ transaction: FIRST }] } as never);
+    expect(a).toEqual({
+      state: "pending",
+      reason: "instrument-live",
+      search: { block: chain.heads.finalized + 1n },
+      foreign: [expect.objectContaining({ transaction: FIRST, reason: "given", position: BASE + 10n })],
+    });
   });
 
   it("refuses a byAuthorization that is not a boolean: unreadable unparseable, with nothing read", async () => {

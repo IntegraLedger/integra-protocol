@@ -189,13 +189,19 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     expect(await r.status(r.ref(PAYER), chain, query)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
-  it("answers history-gap where the endpoint does not hold the state below the position given that the nonce's first use needs", async () => {
-    const call: Chain["call"] = async () => {
-      throw new ReaderError("history");
+  it("finds a use below the position given in the logs, where the endpoint does not hold the state below the head", async () => {
+    // The read found the block of the nonce's first use by reading its state at blocks halved below the position given,
+    // which only an archive node serves: an endpoint that keeps recent state only answered history-gap.
+    const use: ChainTx = { hash: T1, block: BASE - 5n, status: 1, logs: useLogs(ASSET, PAYER), from: PAYER, to: ASSET };
+    const chain = chainWith([use], undefined, false, BASE - 5n);
+    const recent: Chain = {
+      ...chain,
+      call: async (to, data, block) => {
+        if (block < BASE + 40n) throw new ReaderError("history");
+        return chain.call!(to, data, block);
+      },
     };
-    const chain = chainWith([], undefined, false, BASE - 5n);
-    const gap: Chain = { ...chain, call: async (to, data, block) => (block < BASE ? call(to, data, block) : chain.call!(to, data, block)) };
-    expect(await r.status(r.ref(PAYER), gap, query)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(await r.status(r.ref(PAYER), recent, query)).toMatchObject({ state: "failed", reason: "before-position", transaction: T1, position: BASE - 5n });
   });
 
   it("takes the act in a transaction that another act's reference names as that act, whatever its members", async () => {

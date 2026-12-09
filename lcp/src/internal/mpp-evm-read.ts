@@ -5,7 +5,7 @@
  * The Permit2 charge reads the single-use value at the final mark and at the latest head, and searches for the payer's
  * acts carrying the nonce or the challenge's witness word, from the position the caller gives to the latest head, in
  * the pages, with the position carrying the transaction that consumed the value and with the look-back below the
- * position given, that the EIP-3009 read makes (`evm-x402.ts` `search` and `firstConsumed`); each transaction met is
+ * position given, that the EIP-3009 read makes (`evm-x402.ts` `search` and `searchDown`); each transaction met is
  * classified from what landed against the reference's payer and the option's payee. The session's opening is read
  * alike, by its funding, its search being no search for H. The `transaction` and `hash` charges, at coverage `none`,
  * read the transaction the credential names. `decide` composes every answer.
@@ -45,7 +45,7 @@ import {
 import type { EvmLogEntry, EvmSearchReader } from "./evm-search.js";
 import { decide, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./read.js";
 import { EIP3009_PRESENTED, eip3009CallsIn, eip3009Spec } from "./evm-eip3009.js";
-import { firstConsumed, search, statusOf, type Filter } from "./evm-x402.js";
+import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, statusOf, type Filter } from "./evm-x402.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)"), EIP-3009's cancellation of a nonce. */
 export const AUTHORIZATION_CANCELED_TOPIC = keccakHex("AuthorizationCanceled(address,bytes32)");
@@ -221,8 +221,8 @@ interface ChargeSpec<R extends ChargeRefBase> {
   readonly deadline: (ref: R) => { readonly at: bigint; readonly inclusive: boolean };
   readonly filters: (ref: R) => readonly Filter[];
   /**
-   * The logs that find the transaction that consumed the value, read in the one block it was first read consumed at
-   * when that block is at or below the position given (`firstConsumed`); absent where no indexed log finds it.
+   * The logs that find the transaction that consumed the value, read downward from the position given (`searchDown`)
+   * where the search read to the latest head found none above it; absent where no indexed log finds it.
    */
   readonly consumers?: (ref: R) => readonly Filter[];
   readonly classify: (ref: R, view: TxView, reader: MppEvmReader) => Promise<Classified>;
@@ -317,27 +317,22 @@ async function chargeFacts<R extends ChargeRefBase>(
   const name = (h: Hex): Hex => (byTx.get(lower(h)) as Hex | undefined) ?? h;
   const seen: SeenEvm[] = [];
   const undecoded: { transaction: Hex; at: bigint }[] = [];
-  // A call the endpoint failed, a rate limit among them, is `failed` by its reason; an answer out of its form is
-  // `unparseable`.
-  const failure = (why: UnreadableReason): { failed: UnreadableReason } | { unreadable: UnreadableReason } =>
-    why === "unparseable" ? { unreadable: why } : { failed: why };
-  // One transaction read and classified: `missing` where the endpoint holds no receipt for it, and `failed` where it
-  // failed a call the read made of it, its receipt, its body or a call its classification makes. Below the position
-  // given (`below`), only the acts that consumed the value are kept, and an item the read cannot decode there is no item
-  // of the search.
-  const read = async (
-    key: string,
-    hash: Hex,
-    below = false,
-  ): Promise<{ missing: true } | { failed: UnreadableReason } | { unreadable: UnreadableReason } | undefined> => {
+  // Once the read has read anything, whatever ends its search keeps what was read (read-status rule 19): a call the
+  // endpoint fails, a rate limit among them, an answer out of the reader's form, or a classification that cannot be
+  // completed holds the search at the read that ended it. Before anything was read, each is unreadable by its reason.
+  // One transaction read and classified: `missing` where the endpoint holds no receipt for it, and `failed` where a read
+  // of it did not complete: its receipt, its body or a call its classification makes failed or answered out of its
+  // form. Below the position given (`below`), only the acts that consumed the value are kept, and an item the read
+  // cannot decode there is no item of the search.
+  const read = async (key: string, hash: Hex, below = false): Promise<{ missing: true } | { failed: UnreadableReason } | undefined> => {
     let receipt: EvmReceipt | null;
     try {
       receipt = await reader.receipt(hash);
     } catch (e) {
-      return failure(whyRejected(e));
+      return { failed: whyRejected(e) };
     }
     if (receipt === null) return { missing: true };
-    if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return { unreadable: "unparseable" };
+    if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
     let body: EvmTransaction | null | { unreadable: UnreadableReason } | undefined;
     const view: TxView = {
       hash,
@@ -354,7 +349,7 @@ async function chargeFacts<R extends ChargeRefBase>(
       },
     };
     const c = await spec.classify(ref, view, reader);
-    if ("unreadable" in c) return failure(c.unreadable);
+    if ("unreadable" in c) return { failed: c.unreadable };
     if ("undecodable" in c) {
       if (!below) undecoded.push({ transaction: name(hash), at: receipt.blockNumber });
       return undefined;
@@ -374,19 +369,25 @@ async function chargeFacts<R extends ChargeRefBase>(
   };
 
   // The transaction the reference names, read before the search: it is no item of the search, so a failure to read it
-  // is `unreadable` by its reason and discards no page.
+  // is `unreadable` by its reason, with nothing read.
   const named = ref.transaction === undefined ? undefined : lower(ref.transaction);
   let namedMissing = false;
   if (ref.transaction !== undefined) {
     const r = await read(named!, ref.transaction);
     if (r !== undefined && "missing" in r) namedMissing = true;
-    else if (r !== undefined) return { unreadable: "failed" in r ? r.failed : r.unreadable };
+    else if (r !== undefined) return { unreadable: r.failed };
   }
 
-  // The search, from the position an earlier answer returned, else just after the position the caller gives.
+  // The search, from the position an earlier answer returned, else just after the position the caller gives. A first
+  // page that fails keeps what the named transaction's lookup read, held at that page; with nothing read, the read is
+  // unreadable by the page's reason.
   const start = query.search?.block ?? (query.after !== undefined ? query.after + 1n : 0n);
-  const s = await search(reader, spec.filters(ref), start, heads.latest.number);
-  if ("unreadable" in s) return s;
+  let span = query.search?.span;
+  const searched = await search(reader, spec.filters(ref), start, heads.latest.number, span === undefined ? {} : { span });
+  if ("unreadable" in searched && seen.length === 0) return searched;
+  const s = "unreadable" in searched ? { entries: [], whole: false, at: start, pages: 0, span: undefined } : searched;
+  span = s.span ?? span;
+  const readAny = (): boolean => s.pages > 0 || seen.length > 0;
 
   // Every transaction the search met, but the one the reference names, read already, and the one the position given
   // carries, which a page of an earlier call met and the range this call resumes from no longer lists. A read whose
@@ -407,8 +408,8 @@ async function chargeFacts<R extends ChargeRefBase>(
   let unread: bigint | undefined;
   let carriedUnread = false;
   // A transaction the search met whose receipt the endpoint does not hold, as where the logs and the receipt are answered
-  // by backends at different heads, or of which it failed a call after the pages that met it were read, as a rate limit
-  // fails a call: it is unread, and so is the search. The pages read stand. A carried one so unread stays carried.
+  // by backends at different heads, or a read of which did not complete after the pages that met it were read: it is
+  // unread, and so is the search. The pages read stand. A carried one so unread stays carried.
   const hold = (key: string): void => {
     const met = metAt.get(key);
     if (met === undefined) carriedUnread = true;
@@ -418,25 +419,55 @@ async function chargeFacts<R extends ChargeRefBase>(
   for (const [key, hash] of hashes) {
     const r = await read(key, hash);
     if (r === undefined) continue;
-    if ("unreadable" in r) return r;
+    // Only the carried transaction can be read before anything else, where the range this call resumes from is empty.
+    if ("failed" in r && !readAny()) return { unreadable: r.failed };
     hold(key);
   }
-  // Below the position given: where the value reads consumed and no act read took it, the value read at that position
-  // shows whether it was consumed at or before it; where it was, the first block at which it reads consumed holds the
-  // transaction that consumed it, named by the pairing's indexed logs in that block, each read failing as its reason.
-  if (spec.consumers !== undefined && query.after !== undefined && (atFinal || atLatest) && !seen.some((a) => a.consumed)) {
-    const first = await firstConsumed((block) => spec.value(ref, reader, block), query.after);
-    if (typeof first === "object") return first;
-    if (first !== undefined) {
-      const found = await search(reader, spec.consumers(ref), first, first);
-      if ("unreadable" in found) return found;
-      for (const e of found.entries) {
+  // Below the position given. Where the value reads consumed, the logs were read from the search's start to the latest
+  // head with every transaction they met read, and no act read took the value, the transaction that consumed it lies at
+  // or before the position given. The pairing's indexed logs that name it are read downward from that position
+  // (`searchDown`), from below the lowest block an earlier call read (`EvmCursor.below`), until an act that took the
+  // value is found: logs, which a node that keeps recent state only serves, never the value's state at old blocks. A
+  // read there that does not complete holds the search below at the blocks read.
+  let below = query.search?.below;
+  if (
+    spec.consumers !== undefined &&
+    query.after !== undefined &&
+    (atFinal || atLatest) &&
+    s.whole &&
+    unread === undefined &&
+    !carriedUnread &&
+    !seen.some((a) => a.consumed) &&
+    (below === undefined || below > 0n)
+  ) {
+    const consumers = spec.consumers(ref);
+    let budget = MAX_SEARCH_PAGES - s.pages;
+    while (budget > 0 && (below === undefined || below > 0n) && !seen.some((a) => a.consumed)) {
+      const down = await searchDown(reader, consumers, below === undefined ? query.after : below - 1n, {
+        pages: budget,
+        ...(span === undefined ? {} : { span }),
+      });
+      if ("unreadable" in down) {
+        if (!readAny()) return down;
+        break;
+      }
+      budget -= down.pages;
+      span = down.span;
+      // The lowest block of a transaction met below whose read did not complete: the blocks from it up stay unread.
+      let held: bigint | undefined;
+      for (const e of down.entries) {
         const key = lower(e.transactionHash);
         if (key === named || hashes.has(key)) continue;
         hashes.set(key, e.transactionHash);
         const r = await read(key, e.transactionHash, true);
-        if (r !== undefined && !("missing" in r)) return { unreadable: "failed" in r ? r.failed : r.unreadable };
+        if (r !== undefined && "failed" in r) held = held === undefined || e.blockNumber > held ? e.blockNumber : held;
       }
+      if (held !== undefined) {
+        below = held + 1n;
+        break;
+      }
+      if (down.low !== undefined) below = down.low;
+      if (down.ended !== undefined || down.pages === 0) break;
     }
   }
   // The act at the lowest position first, so that `decide` settles on the first that landed.
@@ -445,22 +476,28 @@ async function chargeFacts<R extends ChargeRefBase>(
   // The position the search answers is never past a transaction it met and could not read, and is that transaction's
   // block where the search read its range to the end: the next call, resuming from the position, meets it again. (One
   // it read and named, above the final mark, does not hold the position: the answer names it, and the caller gives it
-  // back.) A search read to its end with the carried transaction unread resumes after the block it read to.
+  // back.) A search read to the latest head, with nothing it met unread, answers the block after the final head, so
+  // that the next call reads on from there and reads again whatever lies above the final mark, which can still change;
+  // never before the block it started from.
   let at = unread !== undefined && (s.at === undefined || unread < s.at) ? unread : s.at;
-  if (carriedUnread && at === undefined) {
-    const next = heads.latest.number + 1n;
-    at = next > start ? next : start;
-  }
+  if (at === undefined) at = heads.final.number + 1n > start ? heads.final.number + 1n : start;
   // Nor is the position an item it could not decode holds the search at.
   if (unread !== undefined) for (const u of undecoded) if (u.at > unread) u.at = unread;
-  // Each position the read answers carries the transaction that consumed the value, met by this call or an earlier one.
-  const found = !carries ? undefined : carriedUnread ? carried : (seen.find((a) => a.consumed)?.transaction as Hex | undefined);
-  const cursor = (block: bigint): EvmCursor => (found === undefined ? { block } : { block, found });
+  // Each position the read answers carries the transaction that consumed the value where it lies below the position,
+  // met by this call or an earlier one, since the next call's pages do not meet it again; the span the endpoint last
+  // answered; and how far below the position given the read has read.
+  const consumer = !carries ? undefined : carriedUnread ? { transaction: carried!, position: -1n } : seen.find((a) => a.consumed);
+  const cursor = (block: bigint): EvmCursor => ({
+    block,
+    ...(consumer !== undefined && consumer.position! < block ? { found: consumer.transaction as Hex } : {}),
+    ...(span !== undefined && span < BigInt(SEARCH_PAGE_BLOCKS) ? { span } : {}),
+    ...(below === undefined ? {} : { below }),
+  });
   return {
     facts: {
       seen,
       value,
-      search: { whole: s.whole && unread === undefined && !carriedUnread && carries, ...(at === undefined ? {} : { at: cursor(at) }) },
+      search: { whole: s.whole && unread === undefined && !carriedUnread && carries, at: cursor(at) },
       ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction, at: cursor(u.at) })) }),
       history: true,
     },
@@ -511,8 +548,8 @@ function isEip3009Ref(r: unknown): r is MppEip3009Ref {
  * nonce the challenge's digest the reference holds: the value, `authorizationState(payer, nonce)` on the challenge's
  * `currency`, at the `finalized` block and at the latest block, lapsed where a head's time is at or past `validBefore`;
  * the search `[AuthorizationUsed, payer, nonce]` on every contract and `[AuthorizationCanceled, null, nonce]` on
- * `currency`; where the value reads used at the position given and no transaction read took it, `currency`'s use or
- * cancellation of the payer's nonce in the first block it reads used at; `presented` on `settled`, from the token's two
+ * `currency`; where the value reads used and no transaction the search read to the latest head took it, `currency`'s use
+ * or cancellation of the payer's nonce, read downward from the position given; `presented` on `settled`, from the token's two
  * paired logs.
  */
 export const mppEip3009Status = statusOf(
@@ -1115,8 +1152,9 @@ const OPENING_SPEC: ChargeSpec<MppSessionOpeningRef> = {
  * `AuthorizationUsed` of the payer and the nonce, whose nonce is over the token; or every contract's `Transfer` from the
  * payer to the escrow, by a filter that names no address, since the payer's Permit2 bit is one across its tokens and the
  * read compares no asset; each transaction met classified as `openingClassify` states, an opening counted only where
- * the receipt shows the escrow ran it; where the value reads used at the position given and no transaction read took
- * it, the search's logs read in the first block it reads used at (`firstConsumed`), the acts there that used it kept. The nonce of an `authorization` is a digest over the recipient and the token
+ * the receipt shows the escrow ran it; where the value reads used and no transaction the search read to the latest head
+ * took it, the search's logs read downward from the position given (`searchDown`), the acts there that used it kept. The
+ * nonce of an `authorization` is a digest over the recipient and the token
  * as well as H, and a `permit2`'s any unused value, so neither search is a search for H: it is never read whole, and the
  * answer is never `failed` but `before-position`. `presented` on `settled`, from what `openingClassify` reads.
  */

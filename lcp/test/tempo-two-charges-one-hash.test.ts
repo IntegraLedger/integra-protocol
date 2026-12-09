@@ -109,7 +109,7 @@ describe("mpp/charge/tempo/split-memo: two charges of the payer under one H, rea
   it("is pending instrument-live, never settled on the first, where the second was signed and never sent; settled on it once it lands", async () => {
     const { first, second, ref } = await twoCharges();
     const unsent = ledger([tx("first", 10n, first.raw)]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(unsent), query())).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(unsent), query())).toEqual({ state: "pending", reason: "instrument-live", search: { block: 31n }, foreign: [] });
     const late = ledger([tx("first", 10n, first.raw), tx("second", 25n, second.raw)]);
     expect(await tempoSplitMemo.status(ref, ledgerReader(late), query())).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
   });

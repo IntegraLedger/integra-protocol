@@ -12,7 +12,6 @@ import { rlpDecode, rlpUint } from "../rlp.js";
 import { decodeTempoTx, expiringNonceHash } from "../tempo.js";
 import { ReaderError, rejected } from "./evm.js";
 import type { EvmSearchReader } from "./evm-search.js";
-import { firstConsumed } from "./evm-x402.js";
 import type { UnreadableReason } from "./read.js";
 import { decodeEnvelope, tempoSender } from "./tempo-envelope.js";
 
@@ -22,6 +21,14 @@ export const NONCE_PRECOMPILE = "0x4e4f4e4345000000000000000000000000000000" as 
 export const EXPIRING_NONCE_KEY = (1n << 256n) - 1n;
 /** `getNonce(address,uint256)`. */
 export const GET_NONCE_SELECTOR = "0x89535803" as const;
+/**
+ * keccak256("NonceIncremented(address,uint256,uint64)"): the nonce precompile's log of a 2D nonce lane's use, the
+ * account and the key indexed and the lane's nonce after the use in its data. The chain takes a 2D lane's nonce through
+ * `increment_nonce`, which emits it (tempoxyz/tempo@c8b89f9b `crates/precompiles/src/nonce/mod.rs`,
+ * `crates/contracts/src/precompiles/nonce.rs`); it refuses key 0, the protocol nonce, which logs nothing, and the
+ * expiring nonce is marked seen with no log (`check_and_mark_expiring_nonce`).
+ */
+export const NONCE_INCREMENTED_TOPIC = keccakHex("NonceIncremented(address,uint256,uint64)");
 /** `TransferBlocked(address,address,uint64,uint256,uint8,bytes)`, which the receive-policy guard emits for a held transfer. */
 export const TRANSFER_BLOCKED_TOPIC = "0x361d86e46fd139dc3eac4148f16b53597f0f8ddd9aba772aae0034bda5531b1c" as const;
 
@@ -170,19 +177,54 @@ export async function readValue(v: TempoValue, reader: TempoSearchReader, final:
 }
 
 /**
+ * The first block at or below `hi` at which `consumed` holds, `consumed` being read so at `hi`, and holding at every
+ * block above one at which it holds: read at the blocks 1, 2, 4, … below `hi`, down to block 0, until one at which it
+ * does not hold, then by halving the range between that block and the lowest read at which it holds. It reads only the
+ * state of the blocks from about the one it finds to `hi`, never the state at a position a caller gave, so an endpoint
+ * that keeps recent state only finds a recent block. A read that fails answers its reason.
+ */
+export async function firstConsumedDown(
+  consumed: (block: bigint) => Promise<boolean | { readonly unreadable: UnreadableReason }>,
+  hi: bigint,
+): Promise<bigint | { readonly unreadable: UnreadableReason }> {
+  // Holds at `b`; does not hold at `a`, or `a` lies below block 0.
+  let b = hi;
+  let a = -1n;
+  for (let d = 1n; b > 0n; d *= 2n) {
+    const m = hi - d < 0n ? 0n : hi - d;
+    const r = await consumed(m);
+    if (typeof r !== "boolean") return r;
+    if (!r) {
+      a = m;
+      break;
+    }
+    b = m;
+  }
+  while (b - a > 1n) {
+    const m = a + (b - a) / 2n;
+    const r = await consumed(m);
+    if (typeof r !== "boolean") return r;
+    if (r) b = m;
+    else a = m;
+  }
+  return b;
+}
+
+/**
  * The transaction that consumed `v`, read consumed at `hi` (`read-status` rule 23): the first block at or below `hi` at
- * which the value reads consumed (`firstConsumed`), read at `lo`, the position given, and then by halving `(lo, hi]`
- * where it reads unconsumed there, or `[0, lo]` where it reads consumed there, so that the answer, `before-position`,
- * names that transaction; then in that block's transactions the one whose signed bytes take the value (`sameValue`),
- * or, on the protocol nonce, a transaction of another type that takes it (`takesProtocolNonce`). Undefined where no
- * transaction of the block found takes the value. A read that fails is unreadable: a read of the value, below the
- * latest head, by the reason the reader names (`rejected`), and `history-gap` where it names none, since the endpoint
- * then does not hold that block's state; a read of the block's transactions by the reason the reader names.
+ * which the value reads consumed, found by reading down from `hi` (`firstConsumedDown`), whatever position the caller
+ * gave, so that the answer can be `before-position` and an endpoint that keeps recent state only finds a recent use;
+ * then in that block's transactions the one whose signed bytes take the value (`sameValue`), or, on the protocol nonce,
+ * a transaction of another type that takes it (`takesProtocolNonce`). Undefined where no transaction of the block found
+ * takes the value. A read that fails is unreadable: a read of the value by the reason the reader names (`rejected`), and
+ * `history-gap` where it names none, since the endpoint then does not hold that block's state; a read of the block's
+ * transactions by the reason the reader names. A read keeps it for a value no transaction it met took: the protocol
+ * nonce, which logs nothing, a use of a 2D lane whose log the search did not meet, and an expiring nonce taken by a
+ * transaction the search did not meet.
  */
 export async function consumerOf(
   v: TempoValue,
   reader: TempoSearchReader,
-  lo: bigint,
   hi: bigint,
 ): Promise<Hex | undefined | { readonly unreadable: UnreadableReason }> {
   const at = async (block: bigint): Promise<boolean | { readonly unreadable: UnreadableReason }> => {
@@ -193,9 +235,8 @@ export async function consumerOf(
       return { unreadable: e instanceof ReaderError ? rejected(e) : "history-gap" };
     }
   };
-  const b = await firstConsumed(at, hi, lo);
+  const b = await firstConsumedDown(at, hi);
   if (typeof b === "object") return b;
-  if (b === undefined) return undefined;
   try {
     for (const hash of await reader.blockTransactions(b)) {
       const raw = await reader.raw(hash);
@@ -208,6 +249,29 @@ export async function consumerOf(
     return { unreadable: rejected(e) };
   }
   return undefined;
+}
+
+/**
+ * The log filter of a 2D nonce lane's uses (`NONCE_INCREMENTED_TOPIC`), by the value's sender and key; undefined for the
+ * protocol nonce and the expiring nonce, whose use logs nothing.
+ */
+export function laneFilter(v: TempoValue): { address: Hex; topics: readonly (Hex | null)[] } | undefined {
+  if (v.key === 0n || v.key === EXPIRING_NONCE_KEY) return undefined;
+  return { address: NONCE_PRECOMPILE, topics: [NONCE_INCREMENTED_TOPIC, hexOf(addressWord(v.sender)), hexOf(uintWord(v.key))] };
+}
+
+/** Whether a log of `laneFilter(v)` is the use that took `v`: the lane's nonce after it is `v`'s plus one. */
+export function takesLane(v: TempoValue, log: { readonly topics: readonly unknown[]; readonly data: unknown }): boolean {
+  const f = laneFilter(v);
+  const d = bytesOf(log.data);
+  return (
+    f !== undefined &&
+    log.topics.length === 3 &&
+    f.topics.every((t, i) => typeof log.topics[i] === "string" && sameBytes(t!, log.topics[i] as string)) &&
+    d !== undefined &&
+    d.length === 32 &&
+    uintOf(d) === v.nonce + 1n
+  );
 }
 
 /**

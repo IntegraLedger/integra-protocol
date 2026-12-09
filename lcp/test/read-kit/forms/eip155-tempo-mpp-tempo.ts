@@ -344,6 +344,8 @@ function splitForm(subject: "mpp/charge/tempo/split-memo" | "mpp/charge/tempo/sp
   return {
     form: {
       subject,
+      // A search read to the latest head gives the block after the final head, from which the next call reads on.
+      reached: true,
       arrange: (c, act) => {
         const declared = inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (declared !== undefined) return { inapplicable: declared.stated };
@@ -433,12 +435,11 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
       if (f.unreadable === "transport") throw new ReaderError("transport");
       return base.logs(filter);
     },
-    async receipt(tx: Hex) {
-      if (f.unreadable === "too-large" && tx === named) throw new ReaderError("too-large");
-      if (f.unreadable === "unparseable" && tx === named) return { status: 1, blockNumber: "x", logs: [] } as never;
-      return base.receipt(tx);
-    },
+    // A read that established nothing fails before the search reads anything: the final head, read first, is refused
+    // as past the reader's bound or answered out of its form (read-status rule 19).
     async block(at: "latest" | "safe" | "finalized" | bigint) {
+      if (f.unreadable === "too-large" && at === "finalized") throw new ReaderError("too-large", "answer past the reader's bound");
+      if (f.unreadable === "unparseable" && at === "finalized") return { number: "x" } as never;
       if (typeof at === "bigint") old(at);
       return base.block(at);
     },
@@ -512,6 +513,8 @@ const SESSION_TEMPO: Inapplicable[] = [
 const sessionTempoForm: DeclaredForm = {
   form: {
     subject: "mpp/session/tempo",
+    // A search read to the latest head gives the block after the final head, from which the next call reads on.
+    reached: true,
     arrange: (c, act) => {
       const declared = SESSION_TEMPO.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
       if (declared !== undefined) return { inapplicable: declared.stated };
@@ -644,12 +647,11 @@ async function activationLedger(c: ReadCase, act: Act) {
       if (f.unreadable === "transport") throw new ReaderError("transport");
       return base.logs(filter);
     },
-    async receipt(tx: Hex) {
-      if (f.unreadable === "too-large" && tx === named) throw new ReaderError("too-large");
-      if (f.unreadable === "unparseable" && tx === named) return { status: 1, blockNumber: "x", logs: [] } as never;
-      return base.receipt(tx);
-    },
+    // A read that established nothing fails before the search reads anything: the final head, read first, is refused
+    // as past the reader's bound or answered out of its form (read-status rule 19).
     async block(at: "latest" | "safe" | "finalized" | bigint) {
+      if (f.unreadable === "too-large" && at === "finalized") throw new ReaderError("too-large", "answer past the reader's bound");
+      if (f.unreadable === "unparseable" && at === "finalized") return { number: "x" } as never;
       if (typeof at === "bigint") old(at);
       return base.block(at);
     },
@@ -713,6 +715,8 @@ const SUBSCRIPTION: Inapplicable[] = [
 const subscriptionForm: DeclaredForm = {
   form: {
     subject: "mpp/subscription/tempo",
+    // A search read to the latest head gives the block after the final head, from which the next call reads on.
+    reached: true,
     arrange: (c, act) => {
       const declared = SUBSCRIPTION.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
       if (declared !== undefined) return { inapplicable: declared.stated };

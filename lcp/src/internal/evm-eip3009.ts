@@ -4,7 +4,7 @@
  * final mark and at the latest head and lapsed at `validBefore`; the search for the payer's `AuthorizationUsed` over the
  * value on every contract and the token's `AuthorizationCanceled` over it; each use paired with its `Transfer`; a use on
  * another contract counted only where the payer's signature verifies in that contract's domain; and, below the position
- * given, the token's own use or cancellation of the payer's nonce in the first block the value reads used at.
+ * given, the token's own use or cancellation of the payer's nonce, read downward from that position.
  */
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { addressWord, bytes32Word, bytesOf, concat, hexOf, keccak, keccakHex, uintOf, uintWord, wordAt, type Hex } from "../evm-abi.js";

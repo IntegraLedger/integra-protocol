@@ -464,6 +464,136 @@ describe("x402/exact/eip155/eip3009: the search's pages", () => {
   });
 });
 
+describe("x402/exact/eip155/eip3009: whatever ends a search once it has read anything keeps what it read", () => {
+  // The payer's use on the asset at block `at`; the heads at 25,000, so the search from block 1 reads three pages. The
+  // endpoint answers every page from block 10,001 up out of the reader's form, a list holding something that is no log.
+  const ledger = async (at: bigint): Promise<Chain> => {
+    const m = await signed(payer, ASSET, "USDC", "2");
+    const tx: ChainTx = { hash: T1, block: at, status: 1, logs: useLogs(ASSET), to: ASSET, input: vrsCall(m) as Hex };
+    return {
+      ...chainWith([tx]),
+      heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n },
+      call: async (_to, data, block) => wordOf(data.startsWith("0xe94a0102") && block >= at ? 1n : 0n),
+    };
+  };
+  const outOfForm = (chain: Chain) => {
+    const r = readerOf(chain);
+    const logs = r.logs!;
+    r.logs = async (f) => (f.fromBlock > 10_000n ? ([{ unexpected: true }] as never) : logs(f));
+    return r;
+  };
+  const query = { act: "payment", finality: "finalized", after: 0n } as const;
+
+  it("answers the act a page found, where a later page is out of the reader's form", async () => {
+    // The search answered `unreadable`, `unparseable`, hiding the act its first page had found.
+    expect(await exactEip3009.status(ref as never, outOfForm(await ledger(5_000n)), query as never)).toMatchObject({
+      state: "settled",
+      transaction: T1,
+      position: 5_000n,
+    });
+  });
+
+  it("holds the search at a page out of the reader's form after a page was read, from which the next call reads it again", async () => {
+    // The search answered `unreadable`, `unparseable`, discarding the page it had read.
+    const chain = await ledger(20_000n);
+    expect(await exactEip3009.status(ref as never, outOfForm(chain), query as never)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: 10_001n },
+      foreign: [],
+    });
+    expect(await exactEip3009.status(ref as never, readerOf(chain), { ...query, search: { block: 10_001n } } as never)).toMatchObject({
+      state: "settled",
+      transaction: T1,
+    });
+    // A page out of form before any page was read is unparseable.
+    expect(await exactEip3009.status(ref as never, outOfForm(chain), { ...query, search: { block: 10_001n } } as never)).toEqual({
+      state: "unreadable",
+      reason: "unparseable",
+      foreign: [],
+    });
+  });
+
+  it("holds the search at a transaction whose receipt the endpoint answers out of its form after the pages that met it", async () => {
+    // The read answered `unreadable`, `unparseable`, discarding the pages read, where a rejected receipt held the search.
+    const chain = await ledger(15_000n);
+    const r = readerOf(chain);
+    r.receipt = async () => ({ status: 1, blockNumber: "15000", logs: [] }) as never;
+    expect(await exactEip3009.status(ref as never, r, query as never)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: 15_000n },
+      foreign: [],
+    });
+  });
+
+  it("answers the act the transaction the caller names is, where the search's first page fails", async () => {
+    // The named transaction, read before the search, is read; the search's first page failing then answered `unreadable`.
+    const chain = await ledger(20_000n);
+    const r = readerOf(chain);
+    r.logs = async () => {
+      throw new ReaderError("transport", "rate limited");
+    };
+    expect(await exactEip3009.status({ ...ref, transaction: T1 } as never, r, query as never)).toMatchObject({ state: "settled", transaction: T1 });
+    // With nothing read, the failure is unreadable by its reason.
+    expect(await exactEip3009.status(ref as never, r, query as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+});
+
+describe("x402/exact/eip155/eip3009: a search adapts to what the endpoint serves", () => {
+  // The payer's use on the asset at block 20,000; the heads at 25,000; the search from block 1.
+  const ledger = async (extra: Partial<Chain>): Promise<Chain> => {
+    const m = await signed(payer, ASSET, "USDC", "2");
+    const tx: ChainTx = { hash: T1, block: 20_000n, status: 1, logs: useLogs(ASSET), to: ASSET, input: vrsCall(m) as Hex };
+    return { ...chainWith([tx]), heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n }, ...extra };
+  };
+  const query = { act: "payment", finality: "finalized", after: 0n } as const;
+
+  it("halves a page the endpoint times out on, as it halves one it refuses", async () => {
+    // A timeout was `transport`: a node too slow to answer 10,000 blocks in the reader's time never moved the search on.
+    const r = readerOf(await ledger({}));
+    const logs = r.logs!;
+    r.logs = async (f) => {
+      if (f.toBlock - f.fromBlock + 1n > 2_500n) throw new ReaderError("timeout");
+      return logs(f);
+    };
+    expect(await exactEip3009.status(ref as never, r, query as never)).toMatchObject({ state: "settled", transaction: T1, position: 20_000n });
+    // The pages the endpoint answered, each of the use of the value and of the agreement's: 2,500 blocks.
+    expect(r.asked.filter((x) => x.startsWith("logs * ")).slice(0, 4)).toEqual(["logs * 1-2500", "logs * 1-2500", "logs * 2501-5000", "logs * 2501-5000"]);
+  });
+
+  it("carries the span the endpoint answered, and the next call's first page asks twice it, not 10,000 blocks", async () => {
+    // Each call began again at 10,000 blocks and halved down to the span the endpoint takes, refused at each halving.
+    const chain = await ledger({ maxRange: 1_000n });
+    const first = readerOf(chain);
+    const a = await exactEip3009.status(ref as never, first, query as never);
+    expect(a).toMatchObject({ state: "pending", search: { block: 5_001n, span: 625n } });
+    const next = readerOf(chain);
+    await exactEip3009.status(ref as never, next, { ...query, search: (a as { search: unknown }).search } as never);
+    // The page of the payer's use of the value and of the agreement's, and the asset's cancellation: one refused at
+    // 1,250 blocks, then 625.
+    expect(next.asked.filter((x) => x.startsWith("logs")).slice(0, 5)).toEqual([
+      "logs * 5001-6250",
+      "logs * 5001-5625",
+      "logs * 5001-5625",
+      `logs ${ASSET} 5001-5625`,
+      "logs * 5626-6250",
+    ]);
+  });
+
+  it("answers, where it read to the latest head, the block after the final head, and the next call reads on from there", async () => {
+    // A search read whole gave no position, so the next call read again from the position given, its cost growing with
+    // the sale's age, and an endpoint that serves fewer blocks a call than the chain makes never reached the head again.
+    const chain: Chain = { ...(await ledger({})), txs: [] };
+    const a = await exactEip3009.status(ref as never, readerOf(chain), query as never);
+    expect(a).toEqual({ state: "pending", reason: "instrument-live", search: { block: 25_001n }, foreign: [] });
+    const later: Chain = { ...chain, heads: { finalized: 25_100n, safe: 25_100n, latest: 25_200n } };
+    const next = readerOf(later);
+    await exactEip3009.status(ref as never, next, { ...query, search: { block: 25_001n } } as never);
+    expect(next.asked.filter((x) => x.startsWith("logs * "))).toEqual(["logs * 25001-25200", "logs * 25001-25200"]);
+  });
+});
+
 describe("x402/exact/eip155/eip3009: a search resumed across calls", () => {
   // The payer's nonce on the asset taken at block 5,000 by a payment of the payer's to another account; the heads at
   // 25,000, so the search from block 1 reads three pages. The endpoint keeps recent state only: a call at a block below
@@ -611,8 +741,9 @@ describe("x402/exact/eip155/permit2: a proxy call wrapped in another contract's 
       readerOf(chainWith([{ hash: T1, block: BASE + 10n, status: 1, logs: [paid, toElse], from: PAYEE, to: WRAPPER, input: both }], bit)),
       query as never,
     );
-    // The bit is H's own carrier and reads consumed; the transaction that consumed it is not shown.
-    expect(a).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
+    // The bit is H's own carrier and reads consumed; the transaction that consumed it is not shown, above the position
+    // given or below it, where the read has read the payer's logs down to block 0.
+    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { block: BASE + 41n, below: 0n }, foreign: [] });
     // A copy of the one call is that call.
     expect(
       await exactPermit2.status!(
@@ -649,7 +780,8 @@ describe("the x402 eip155 reads refuse a reference they cannot read, with nothin
 });
 
 describe("a value read consumed whose transaction the search after the position given did not meet", () => {
-  // The payer's nonce consumed on the asset by a use at block 500, below the position given, 900.
+  // The payer's nonce consumed on the asset by a use at block 500, below the position given, 900; the heads at 1,040 to
+  // 1,050. The endpoint serves every block's logs; `lowest` is the lowest block whose state it holds.
   const USED_AT = 500n;
   const below = { act: "payment", finality: "finalized", after: 900n } as const;
   const used = (lowest = 0n, txs: ChainTx[] = [{ hash: T1, block: USED_AT, status: 1, logs: useLogs(ASSET), from: payer.address.toLowerCase() as Hex, to: ASSET }]): Chain => ({
@@ -660,24 +792,56 @@ describe("a value read consumed whose transaction the search after the position 
       return wordOf(block >= USED_AT ? 1n : 0n);
     },
   });
+  const failed = { state: "failed", reason: "before-position", transaction: T1, finality: "finalized", position: USED_AT, signer: payer.address.toLowerCase(), foreign: [] };
 
-  it("names the use in the first block the nonce reads consumed at, found by halving below the position: before-position", async () => {
+  it("names the use found in the asset's logs read downward from the position: before-position, with no state read below the head", async () => {
     const reader = readerOf(used());
-    expect(await exactEip3009.status!(ref as never, reader, below as never)).toMatchObject({
-      state: "failed",
-      reason: "before-position",
-      transaction: T1,
-      finality: "finalized",
-      position: USED_AT,
-      signer: payer.address.toLowerCase(),
-      foreign: [],
-    });
-    // The asset's own logs of the payer's nonce, in that one block.
-    expect(reader.asked.filter((x) => x.startsWith("logs ") && x.endsWith(` ${USED_AT}-${USED_AT}`))).toEqual([`logs ${ASSET} ${USED_AT}-${USED_AT}`, `logs ${ASSET} ${USED_AT}-${USED_AT}`]);
+    expect(await exactEip3009.status!(ref as never, reader, below as never)).toMatchObject(failed);
+    // The asset's own logs of the payer's nonce, its use and its cancellation, from the position given down.
+    expect(reader.asked.filter((x) => x.startsWith(`logs ${ASSET}`) && x.endsWith("-900"))).toEqual([`logs ${ASSET} 0-900`, `logs ${ASSET} 0-900`]);
+    expect(reader.asked.filter((x) => x.startsWith("call ") && !x.endsWith(" 1040") && !x.endsWith(" 1050"))).toEqual([]);
   });
 
-  it("answers search-incomplete where that block holds no log naming the use, and history-gap where a halving's block is not held", async () => {
-    expect(await exactEip3009.status!(ref as never, readerOf(used(0n, [])), below as never)).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
-    expect(await exactEip3009.status!(ref as never, readerOf(used(700n)), below as never)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  it("finds the use where the endpoint keeps recent state only", async () => {
+    // The read found the block the nonce was first used at by reading its state at blocks halved below the position
+    // given, which only an archive node serves: an endpoint holding state from block 700 up answered history-gap.
+    expect(await exactEip3009.status!(ref as never, readerOf(used(1_000n)), below as never)).toMatchObject(failed);
+  });
+
+  it("answers search-incomplete where no log below the position names the use, the position carrying how far down it read", async () => {
+    expect(await exactEip3009.status!(ref as never, readerOf(used(0n, [])), below as never)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: BASE + 41n, below: 0n },
+      foreign: [],
+    });
+  });
+
+  it("reads down across calls through an endpoint that serves one page a call, never again what it read", async () => {
+    // The endpoint takes 100 blocks a query, so the pages halve to 75 and the span is carried; it answers two queries
+    // below the position a call, one page of the use's and the cancellation's logs: each call reads the search after the
+    // position given whole, then one page below the last one read.
+    const chain: Chain = { ...used(1_000n), maxRange: 100n };
+    const onePage = () => {
+      const r = readerOf(chain);
+      const logs = r.logs!;
+      let pages = 0;
+      r.logs = async (f) => {
+        if (f.toBlock - f.fromBlock + 1n <= 100n && f.toBlock <= 900n && ++pages > 2) throw new ReaderError("transport", "rate limited");
+        return logs(f);
+      };
+      return r;
+    };
+    const answers: unknown[] = [];
+    let search: unknown;
+    for (let i = 0; i < 8; i++) {
+      const a = await exactEip3009.status!(ref as never, onePage(), (search === undefined ? below : { ...below, search }) as never);
+      answers.push(a);
+      if (a.state !== "pending") break;
+      search = a.search;
+    }
+    expect(answers.at(-1)).toMatchObject(failed);
+    expect(answers.slice(0, -1).map((a) => (a as { search: { below: bigint } }).search.below)).toEqual([826n, 751n, 676n, 601n, 526n]);
+    expect(answers.slice(0, -1).map((a) => (a as { search: { span: bigint } }).search.span)).toEqual([75n, 75n, 75n, 75n, 75n]);
   });
 });

@@ -320,7 +320,13 @@ describe("spend-permissions-eip155.json: the read of the approval by the permiss
   });
 
   it("an unapproved permission is instrument-live, for as long as the caller asks", async () => {
-    expect(await pairing.status(V.expectReference, readerWith([]), query)).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    // The search read to the latest head answers the block after the final head, from which the next call reads on.
+    expect(await pairing.status(V.expectReference, readerWith([]), query)).toEqual({
+      state: "pending",
+      reason: "instrument-live",
+      search: { block: 1501n },
+      foreign: [],
+    });
   });
 
   it("a revocation before any approval is instrument-consumed, its signer read from the call that revoked it", async () => {

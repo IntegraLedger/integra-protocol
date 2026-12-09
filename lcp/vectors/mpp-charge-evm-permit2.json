@@ -50,10 +50,13 @@
   ],
   "expectPrimaryIdentity": "0xf7f1f06096f7cdde64f22bf2c057326a7db4e396226f9412084cfcbc7b553c19",
   "splitOnlyReceipt": {
-   "note": "MV6b's batch permitWitnessTransferFrom (viem's encoding of Permit2's SignatureTransfer.sol call) landed at block 100, finalized 100, the payer's bit set from that block, its receipt holding the split's Transfer from USDC and no primary Transfer to the recipient: a batch's transfers all execute in its one call, so a receipt without the primary's shows no act, and the value read consumed with no act found holds the read at search-incomplete",
+   "note": "MV6b's batch permitWitnessTransferFrom (viem's encoding of Permit2's SignatureTransfer.sol call) landed at block 100, finalized 100, the payer's bit set from that block, its receipt holding the split's Transfer from USDC and no primary Transfer to the recipient: a batch's transfers all execute in its one call, so a receipt without the primary's shows no act, and the value read consumed with no act found holds the read at search-incomplete, the search read to the latest head answering the block after the final head, from which the next call reads on",
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "search": {
+     "block": "101"
+    },
     "foreign": []
    }
   }
@@ -98,7 +101,7 @@
   }
  },
  "issueOtherChallenge": {
-  "case": "MV6's credential is the chosen challenge's, C_E placed at position 0. The sale's issue holds two more challenges: C_E placed at position 1, whose `PaymentWitness{challengeHash, externalId}` fixes another id and so another witness word and nonce, and C_E with its `credentialTypes` `[\"authorization\"]`, placed at position 2, which admits `authorization` alone and so is not of this pairing. The payer's permit under the position-1 challenge, built over lcp's typed data and signed by viem 2.57.4 with Anvil account 0, is spent by permitWitnessTransferFrom encoded by viem, its own nonce's bit set at block 100 and unset before (Uniswap Permit2 SignatureTransfer _useUnorderedNonce). With the issue, the reference names both challenges' witness words (expectWitness is the position-1 one, viem's hashStruct) and the search meets the permit as an act of the payer carrying H: it settles, presented no, the permit differing from the one presented, its one transfer to the recipient being what moved, while the reference's own value, the bit at the chosen challenge's hash, stays unset. Without the issue the search counts the chosen challenge's word alone and meets nothing: the value is unconsumed at the final mark and at the latest head, before the permit's deadline, so the answer is pending, instrument-live (read-status rule 22).",
+  "case": "MV6's credential is the chosen challenge's, C_E placed at position 0. The sale's issue holds two more challenges: C_E placed at position 1, whose `PaymentWitness{challengeHash, externalId}` fixes another id and so another witness word and nonce, and C_E with its `credentialTypes` `[\"authorization\"]`, placed at position 2, which admits `authorization` alone and so is not of this pairing. The payer's permit under the position-1 challenge, built over lcp's typed data and signed by viem 2.57.4 with Anvil account 0, is spent by permitWitnessTransferFrom encoded by viem, its own nonce's bit set at block 100 and unset before (Uniswap Permit2 SignatureTransfer _useUnorderedNonce). With the issue, the reference names both challenges' witness words (expectWitness is the position-1 one, viem's hashStruct) and the search meets the permit as an act of the payer carrying H: it settles, presented no, the permit differing from the one presented, its one transfer to the recipient being what moved, while the reference's own value, the bit at the chosen challenge's hash, stays unset. Without the issue the search counts the chosen challenge's word alone and meets nothing: the value is unconsumed at the final mark and at the latest head, before the permit's deadline, so the answer is pending, instrument-live (read-status rule 22), the search read to the latest head answering the block after the final head, from which the next call reads on (rule 19).",
   "position": 1,
   "authorizationOnlyPosition": 2,
   "transaction": "0x2525252525252525252525252525252525252525252525252525252525252525",
@@ -125,6 +128,9 @@
   "expectWithoutIssue": {
    "state": "pending",
    "reason": "instrument-live",
+   "search": {
+    "block": "101"
+   },
    "foreign": []
   }
  },

@@ -50,7 +50,7 @@ describe("the Tempo session read of an opening given as another act by its refer
     expect(answer.foreign.map((f) => [f.transaction.toLowerCase(), f.reason])).toEqual([[keccak256(L1.raw), "given"]]);
   });
 
-  it("answers the reason of a read that fails while finding the opening's value's consumer below the position given", async () => {
+  it("holds the search where a read fails while finding the opening's value's consumer below the position given, the search having read its pages (read-status rule 19)", async () => {
     const v = tempoValueOf(raw)!;
     const withValue = {
       ...(ref as object),
@@ -75,6 +75,29 @@ describe("the Tempo session read of an opening given as another act by its refer
       };
       answers.push(await sessionTempo.status(withValue as never, reader as never, { ...query, after }));
     }
-    expect(answers).toEqual(["history-gap", "transport"].map((reason) => ({ state: "unreadable", reason, foreign: [] })));
+    expect(answers).toEqual([0, 1].map(() => ({ state: "pending", reason: "search-incomplete", search: { block: BLOCK + 6n }, foreign: [] })));
+  });
+
+  it("keeps what the search read where a receipt it reads after its pages is out of the reader's form (read-status rule 19)", async () => {
+    const copy = "0x" + "c0".repeat(32);
+    const spec = {
+      network: "eip155:42431",
+      heads: { latest: BLOCK + 10n, safe: BLOCK + 5n, finalized: BLOCK + 5n },
+      txs: [
+        { hash: keccak256(L1.raw), block: BLOCK, status: 1 as const, from: L1.sender, to: opened.address, input: "0x" as Hex, logs: L1.receipt.logs, raw: L1.raw },
+        { hash: copy as Hex, block: BLOCK + 3n, status: 1 as const, from: opened.address, to: opened.address, input: "0x" as Hex, logs: [opened] },
+      ],
+    };
+    const base = ledgerReader(spec);
+    const outOfForm = (bad: string) => ({
+      ...base,
+      receipt: async (tx: Hex) => (tx.toLowerCase() === bad ? ({ status: 1, blockNumber: "x", logs: [] } as never) : base.receipt(tx)),
+    });
+    // The opening found on the first page answers as found though a transaction met after it is answered out of form.
+    expect(await sessionTempo.status(ref as never, outOfForm(copy) as never, query)).toMatchObject({ state: "settled", transaction: keccak256(L1.raw) });
+    // With no act read, the search holds at the block of the transaction whose receipt is out of form.
+    const alone = ledgerReader({ ...spec, txs: [spec.txs[0]!] });
+    const reader = { ...alone, receipt: async (tx: Hex) => (tx === keccak256(L1.raw) ? ({ status: 1, blockNumber: "x", logs: [] } as never) : alone.receipt(tx)) };
+    expect(await sessionTempo.status(ref as never, reader as never, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: BLOCK }, foreign: [] });
   });
 });
