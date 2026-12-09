@@ -87,7 +87,7 @@ describe("the search position of an EVM read behind backends at different heads"
     expect(await evmAuthorization.status(ref, ledgerReader(none), query)).toMatchObject({ state: "pending", search: 8n });
   });
 
-  it("control: counts no page the endpoint refused as searched, as before", async () => {
+  it("control: counts no page the endpoint refused as searched, and keeps the pages it read", async () => {
     // A backend behind refuses every page that ends past its head, block 3, at every width.
     const base = ledgerReader({ ...spec, logRange: 10_000n });
     const asked: [bigint, bigint][] = [];
@@ -100,8 +100,9 @@ describe("the search position of an EVM read behind backends at different heads"
       },
     };
     const answer = await evmAuthorization.status(ref, lagging, query);
-    // The page of block 4 alone is refused: nothing past block 3 was searched, and no position past it is answered.
+    // The page of block 4 alone is refused: nothing past block 3 was searched, so the search is held at block 4, where
+    // the next call resumes, and the pages through block 3 stand.
     expect(asked.at(-1)).toEqual([4n, 4n]);
-    expect(answer).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(answer).toMatchObject({ state: "pending", search: 4n });
   });
 });
