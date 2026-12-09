@@ -245,8 +245,9 @@ describe("status over a constructed ledger", () => {
   });
   it("an absent body past its TTL with the input unspent: search-incomplete, never instrument-unused, until a run shows a listing whole", async () => {
     const past = refFor(P.id, H, "default", 1090n * 20n);
-    // Read to the tip, the search gives no position; stopped below it, it is held at the block after the one it read to.
-    expect(await read(world(), past)).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
+    // Read to the tip, the search gives the first block above the final mark (the tip 1100 less the security parameter
+    // 10, plus one); stopped below it, it is held at the block after the one it read to.
+    expect(await read(world(), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] });
     expect(await read(world({ through: 1095n }), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1096" }, foreign: [] });
     // Past the tip's slot and not the final block's: below the final mark.
     expect(await read(world(), refFor(P.id, H, "default", 1095n * 20n))).toMatchObject({ state: "pending", reason: "below-mark" });
@@ -261,7 +262,7 @@ describe("status over a constructed ledger", () => {
     const F = pay({ valid: false, collateral: [inputN(9)] });
     const w = world({ txs: new Map([[F.id, at(F, 1050n, false)]]) });
     expect(await read(w, refFor(F.id, H, "default", TTL))).toMatchObject({ state: "pending", reason: "instrument-live" });
-    expect(await read(w, refFor(F.id, H, "default", 1000n * 20n))).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
+    expect(await read(w, refFor(F.id, H, "default", 1000n * 20n))).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] });
   });
   it("the presented body included with valid_contract false, its input taken as collateral, below the final mark: below-mark, naming it, having moved nothing", async () => {
     const F = pay({ valid: false, collateral: [REF_INPUT] });
@@ -285,12 +286,12 @@ describe("status over a constructed ledger", () => {
       listed: [{ txId: bad, blockHeight: 1060n }, { txId: A.id, blockHeight: 1070n }],
     });
     // The search reads on past the item: an act found after it settles; with none, the answer names the item, the
-    // search read to the tip giving no position.
+    // search read to the tip giving the first block above the final mark, its position carrying the item.
     expect(await read(w, past)).toMatchObject({ state: "settled", transaction: A.id });
     const alone = world({ txs: new Map([[bad, w.txs.get(bad)!]]), listed: [w.listed[0]!] });
-    expect(await read(alone, past)).toEqual({ state: "pending", reason: "search-incomplete", undecoded: [bad], foreign: [] });
+    expect(await read(alone, past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1091", undecoded: [bad] }, undecoded: [bad], foreign: [] });
     expect(await read(w, past, q("payment", { search: { from: 1061n } }))).toMatchObject({ state: "settled", transaction: A.id });
-    expect(await read(w, past, q("payment", { search: { from: 1071n } }))).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
+    expect(await read(w, past, q("payment", { search: { from: 1071n } }))).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] });
   });
   // A listed transaction whose answer was over lcp's bound, or was another transaction's body, was named as an item the
   // search could not decode, and the search read on past it: carried, it was never read again, so an act an endpoint
@@ -598,6 +599,59 @@ describe("status over a constructed ledger", () => {
         { state: "pending", reason: "search-incomplete", search: { from: "1060", skip: 4 }, foreign: [] },
         expect.objectContaining({ state: "settled", transaction: A.id, presented: "no" }),
       ]);
+    });
+    /** The reader over a ledger whose endpoint serves one page of the listing a call and rejects every page after, as a rate limit does; `froms` records the block each call's listing is asked from. */
+    const onePage = (w: World, froms: bigint[] = []) => {
+      const reader = readerOf(w);
+      const pages = reader.credentialTransactions.bind(reader);
+      let asked = 0;
+      reader.credentialTransactions = async (cred, from, to, offset) => {
+        if (++asked > 1) throw new ReaderError("transport", "rate limited");
+        froms.push(from);
+        return pages(cred, from, to, offset);
+      };
+      return reader;
+    };
+    it("a search read to the tip gives the first block above the final mark, from which the next call reads on: it never starts again", async () => {
+      // A search read to the tip gave no position, so the call after it began again at the position given: through a
+      // node that serves fewer pages a call than the range needs, the search moved on for some calls and then started
+      // again, for ever.
+      const w = ledger(N1, N2, N3);
+      const froms: bigint[] = [];
+      const answers: unknown[] = [];
+      let query: object = q();
+      for (let call = 0; call < 3; call++) {
+        const a = await exactCardano.status(past, onePage(w, froms), query as never);
+        answers.push(plain(a));
+        query = a.state === "pending" && a.search !== undefined ? q("payment", { search: a.search }) : q();
+      }
+      // The tip 1100 and the security parameter 10: the final mark's highest block is 1090, and the next call reads
+      // again every block above it.
+      expect(froms).toEqual([1001n, 1061n, 1091n]);
+      expect(answers).toEqual([
+        { state: "pending", reason: "search-incomplete", search: { from: "1061", skip: 1 }, foreign: [] },
+        { state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] },
+        { state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] },
+      ]);
+    });
+    it("an act the search finds above the final mark holds the search at its block, so that the next call reads it again", async () => {
+      // A read that ended the search past such an act gave a position past it, and the next call, not reading it
+      // again, answered as though it had never been found.
+      const listing = (tip: bigint) =>
+        world({
+          tip,
+          through: tip,
+          txs: new Map([[A.id, at(A, 1095n)], [N1.id, at(N1, 1096n)], [N2.id, at(N2, 1097n)]]),
+          listed: [{ txId: A.id, blockHeight: 1095n }, { txId: N1.id, blockHeight: 1096n }, { txId: N2.id, blockHeight: 1097n }],
+        });
+      const below = { state: "pending", reason: "below-mark", transaction: A.id, search: { from: "1095" } };
+      expect(await status(onePage(listing(1100n)))).toMatchObject(below);
+      // The next call begins at the act's block, reads it again, and the same rate limit ends the search where it began:
+      // the act found below the mark is the answer.
+      const again = q("payment", { search: { from: 1095n } });
+      expect(await status(onePage(listing(1100n)), again)).toMatchObject(below);
+      // Once the act is final, it settles.
+      expect(await status(onePage(listing(1105n)), again)).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
     });
     it("the value's read at the final block comes before the search, so a node that serves fewer calls fails no read after the search moved on", async () => {
       // That read came after the search: a rate limit the search's pages used up failed it, and the read answered

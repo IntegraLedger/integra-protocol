@@ -10,6 +10,9 @@
 // payer's own (an act that names no account), and carrying H or another hash. An act of another kind holds a Masumi
 // escrow datum where the pairing is the address method, and none where it is the lock. A search not read whole is an
 // endpoint that names, before its page, a height below the tip, whose height maps back to the case's position. A
+// search read whole is a listing read to the tip, from which the read gives the first block above the final mark, a
+// position no case states: the forms declare `reached`, and a case whose read makes no search, its input's output
+// absent and no body the reference names showing the payer's credential, is `searched` false. A
 // value the case reads as passed is a TTL at or before the slot of the block 10 below the tip, or past the tip's own
 // slot for one read below the final mark. A case that reads no value is an input the endpoint documents as absent,
 // where nothing else the case holds needs the search, which runs only over the payer's credential; elsewhere the input
@@ -49,7 +52,7 @@ import {
   type World,
 } from "../../cardano-world.js";
 import { expect } from "vitest";
-import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
+import type { Arranged, CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, READ_STATUS, answering } from "../harness.js";
 
 const H = `0x${"ab".repeat(32)}` as AtrHash;
@@ -61,7 +64,7 @@ const CONF: Record<CaseMark, bigint> = { included: 0n, safe: 5n, final: K };
 const markOf = (conf: bigint): CaseMark => (conf >= K ? "final" : conf >= 5n ? "safe" : "included");
 
 /** The case made on a Cardano ledger for the act, read through the pairing's `status`. */
-export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
+export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): Arranged {
   const status = method === "default" ? exactCardano.status : exactCardanoLock.status;
   // The option's payee: on the `script` lock its `payTo`, a script's address, paid by a deposit carrying the inline
   // datum the option's `extra.datum` names (x402's Cardano scheme, the script method), a contract's own.
@@ -193,7 +196,8 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
       if (typeof a["position"] === "bigint") out["position"] = Number(a["position"] - BASE);
       if (typeof a["finality"] === "bigint") out["finality"] = markOf(a["finality"]);
       // The search's position is the next block to read: the case's position is the block before it, where the
-      // search stands at a block's start.
+      // search stands at a block's start. Read to the tip, it is the first block above the final mark, which no case
+      // states (`reached`).
       const search = a["search"] as CardanoCursor | undefined;
       if (search !== undefined && search.skip === undefined) out["search"] = search.from === tip ? 42 : Number(search.from - 1n - BASE);
       if (Array.isArray(a["moved"])) {
@@ -213,6 +217,9 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
       out["foreign"] = a.foreign.map((x) => ({ ...x, transaction: back.get(x.transaction as `0x${string}`) ?? x.transaction }));
       return out as unknown as CaseAnswer;
     },
+    // The read searches the payer's credential, which the input's output shows, or, where the endpoint documents it
+    // absent, the body the reference names: with neither, it makes no search.
+    ...(valueRead || ownId !== undefined ? {} : { searched: false as const }),
   };
 }
 
@@ -259,12 +266,18 @@ export function runsOnScript(c: ReadCase): boolean {
 /** The cases and acts the lock form ran on the `script` lock, each answer held to the case's. */
 export const SCRIPT_RAN = new Set<string>();
 
-/** An answer held to the case's as the read kit holds it: the members it states, its foreign items, and which it names. */
-function holdTo(answer: CaseAnswer, want: CaseAnswer, where: string): void {
+/**
+ * An answer held to the case's as the read kit holds it: the members it states, its foreign items, which it names, and a
+ * search position on every `pending` answer of a search read whole where the read makes its search (`reached`).
+ */
+function holdTo(answer: CaseAnswer, c: ReadCase, act: Act, arranged: Arranged, where: string): void {
+  const want = c.expect[act];
   const foreign = (a: CaseAnswer) => a.foreign.map((x) => `${x.transaction}:${x.reason}`).sort();
   expect(answer, where).toMatchObject(want);
   expect(foreign(answer), where).toEqual(foreign(want));
-  for (const key of ["transaction", "carries", "search", "undecoded"] as const) expect(key in answer, `${where}: ${key} in the answer`).toBe(key in want);
+  for (const key of ["transaction", "carries", "undecoded"] as const) expect(key in answer, `${where}: ${key} in the answer`).toBe(key in want);
+  const reached = arranged.searched !== false && want.state === "pending" && c.facts.search.whole;
+  expect("search" in answer, `${where}: search in the answer`).toBe("search" in want || reached);
 }
 
 /** The lock pairing's form: each case on the Masumi lock, and, where its acts are each of their kind, on the `script` lock. */
@@ -276,15 +289,18 @@ const lockForm = (c: ReadCase, act: Act) => {
   return {
     run: async (): Promise<CaseAnswer> => {
       if (script !== undefined) {
-        holdTo(await script.run(), c.expect[act], `${c.case} (act ${act}) on the script lock`);
+        holdTo(await script.run(), c, act, script, `${c.case} (act ${act}) on the script lock`);
         SCRIPT_RAN.add(`${c.case} (act ${act})`);
       }
       return masumi.run();
     },
+    ...(masumi.searched === false ? { searched: false as const } : {}),
   };
 };
 
+// A search read to the tip gives the first block above the final mark (the profile's rule 19): both reads give a
+// position on every `pending` answer of a search read whole.
 export const forms: readonly DeclaredForm[] = [
-  { form: { subject: "x402/exact/cardano", arrange: formOn("default") }, inapplicable: DECLARED },
-  { form: { subject: "x402/exact/cardano/lock", arrange: lockForm }, inapplicable: DECLARED },
+  { form: { subject: "x402/exact/cardano", arrange: formOn("default"), reached: true }, inapplicable: DECLARED },
+  { form: { subject: "x402/exact/cardano/lock", arrange: lockForm, reached: true }, inapplicable: DECLARED },
 ];
