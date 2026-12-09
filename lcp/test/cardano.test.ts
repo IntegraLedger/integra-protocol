@@ -427,9 +427,10 @@ describe("status over a constructed ledger", () => {
   // rejects it or answers out of the reader's form; where it ends the search at the position it started from, nothing
   // was read, and the answer is unreadable by its reason unless what was read decides.
   describe("a read that ends the search", () => {
+    type Built = { id: `0x${string}`; bytes: Uint8Array };
     const past = refFor(P.id, H, "default", 1000n * 20n);
     const other = `0x${"cd".repeat(32)}` as AtrHash;
-    const [N1, N2, N3] = [1, 2, 3].map((n) => pay({ inputs: [inputN(n)], h: other }));
+    const [N1, N2, N3] = [1, 2, 3].map((n) => pay({ inputs: [inputN(n)], h: other })) as [Built, Built, Built];
     const A = pay({ inputs: [inputN(4)] });
     /** Pages of two, the listed transactions at consecutive heights from 1060. */
     const ledger = (...txs: { id: `0x${string}`; bytes: Uint8Array }[]) =>
@@ -467,7 +468,7 @@ describe("status over a constructed ledger", () => {
         const reader = readerOf(w);
         const transaction = reader.transaction.bind(reader);
         reader.transaction = async (id, withCbor) => {
-          if (id !== N1!.id) return transaction(id, withCbor);
+          if (id !== N1.id) return transaction(id, withCbor);
           if (kind === "absent") return { notFound: true as const, slot: w.tip * 20n };
           throw new ReaderError(kind);
         };
@@ -479,7 +480,7 @@ describe("status over a constructed ledger", () => {
       expect(await status(failing("absent"), from)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
       // The first page rejected, the reference's own act read before the search: the act answers as found.
       const own = spentBy(P);
-      const reader = readerOf({ ...own, listed: [{ txId: N1!.id, blockHeight: 1060n }] });
+      const reader = readerOf({ ...own, listed: [{ txId: N1.id, blockHeight: 1060n }] });
       reader.credentialTransactions = async () => {
         throw new ReaderError("transport", "rate limited");
       };
@@ -487,6 +488,19 @@ describe("status over a constructed ledger", () => {
         state: "settled",
         transaction: P.id,
         presented: "yes",
+      });
+    });
+    it("a read that ends the search where it started answers before-position where the act is at or before the position given", async () => {
+      // The answer was unreadable: a transaction at or before the position given decides before anything else, and no
+      // read left unread changes it.
+      const reader = readerOf({ ...spentBy(P, 1000n), listed: [{ txId: N1.id, blockHeight: 1060n }] });
+      reader.credentialTransactions = async () => {
+        throw new ReaderError("transport", "rate limited");
+      };
+      expect(plain(await exactCardano.status(refFor(P.id, H, "default", TTL), reader, q() as never))).toMatchObject({
+        state: "failed",
+        reason: "before-position",
+        transaction: P.id,
       });
     });
     it("one call reads the first block's transactions whole, however many there are, so that the search moves on", async () => {

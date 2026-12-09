@@ -342,13 +342,13 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * it answers it does not hold, hold the search at the height before that transaction's block, or for a page before the
  * block of the last transaction listed, from which the next call reads it again. Where that height is the position the
  * search started from, nothing was read, and the answer is `unreadable`, by the rejection's kind, `unparseable` for an
- * answer out of form, `history-gap` for a transaction not held, unless what the read found settles or is below the
- * mark asked for. A listed transaction that does not decode is named, and the answer holds the search there, no item
- * past the position the search is held at; a search read to the tip gives no position. The reads before the search
- * (the security parameter, the tip, the block at the position given, the input's output, the transaction the reference
- * names, the one that spent the input, and the block the security parameter below the tip) are `unreadable` by their
- * reason where they fail: a rejection by its kind, an answer out of the reader's form `unparseable`, no block at the
- * position given `history-gap`.
+ * answer out of form, `history-gap` for a transaction not held, unless what the read found settles, is below the mark
+ * asked for, or is at or before the position given (`failed`, `before-position`). A listed transaction that does not
+ * decode is named, and the answer holds the search there, no item past the position the search is held at; a search
+ * read to the tip gives no position. The reads before the search (the security parameter, the tip, the block at the
+ * position given, the input's output, the transaction the reference names, the one that spent the input, and the
+ * block the security parameter below the tip) are `unreadable` by their reason where they fail: a rejection by its
+ * kind, an answer out of the reader's form `unparseable`, no block at the position given `history-gap`.
  */
 export async function cardanoStatus(ref: CardanoRef, reader: CardanoReader, query: CardanoQuery): Promise<CardanoStatus> {
   const unparseable = { state: "unreadable", reason: "unparseable", foreign: [] } as const;
@@ -664,10 +664,18 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
   };
   const answer = decide(facts, normalised, ledger);
   if (unread === undefined) return answer;
-  // Ended where it started: only an act found, or a transaction found below the final mark, answers as found.
-  const found = answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
-  if (answer.state === "settled" || found) return answer;
-  return { state: "unreadable", reason: unread, foreign: [] };
+  return endedAtStart(answer) ? answer : { state: "unreadable", reason: unread, foreign: [] };
+}
+
+/**
+ * Whether the answer of a search a read ended at the position it started from, where nothing was read, is still the
+ * answer (read-status): an act found settles, a transaction found below the final mark is `below-mark`, and one at or
+ * before the position given is `before-position`, which no read left unread changes. Any other is `unreadable`.
+ */
+function endedAtStart(answer: CardanoStatus): boolean {
+  if (answer.state === "settled") return true;
+  if (answer.state === "pending") return answer.reason === "below-mark" && answer.transaction !== undefined;
+  return answer.state === "failed" && answer.reason === "before-position";
 }
 
 function order(a: bigint, b: bigint): number {
