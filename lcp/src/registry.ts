@@ -78,6 +78,7 @@ export type {
 } from "./internal/registry.js";
 export type {
   Act,
+  CarriesUndecoded,
   FailedReason,
   ForeignItem,
   ForeignReason,

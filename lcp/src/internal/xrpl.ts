@@ -9,7 +9,7 @@ import { isObject } from "../fields.js";
 import type { MppChallenge } from "../mpp-challenge.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import type { PaymentRequired, PaymentRequirements } from "../x402.js";
-import type { Ledger, RecoverInput, StatusAnswer, StatusQuery, UnreadableReason } from "./read.js";
+import type { CarriesUndecoded, Ledger, RecoverInput, StatusAnswer, StatusQuery, UnreadableReason } from "./read.js";
 
 /** CAIP-2: `xrpl:` and the chain's NetworkID, 0 to 4294967295. */
 export type XrplNetwork = `xrpl:${number}`;
@@ -169,9 +169,12 @@ export type XrplReached = XrplMark | "current";
  * such a transaction, and on a channel's read, which answers once it finds the create. `lookup`, true on the position
  * of the lookup of a payment presented by its hash alone that has not found it: `ledger` is then the first ledger of
  * the range the next call asks `tx` by that hash over, `found` is absent, and the search of `account_tx`, once the
- * lookup finds the payment, begins at the issue ledger. Only that read takes such a position.
+ * lookup finds the payment, begins at the issue ledger. Only that read takes such a position. `undecoded` holds the
+ * items the search could not decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the
+ * search reads on past each, and the next call names it again without reading it again; absent where the search met
+ * none.
  */
-export interface XrplCursor {
+export interface XrplCursor extends CarriesUndecoded {
   readonly ledger: number;
   readonly found?: string;
   readonly lookup?: true;

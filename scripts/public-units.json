@@ -70,8 +70,8 @@
     {
       "unit": "The read of a landed payment or agreement",
       "exports": {
-        ".": ["Act", "StatusQuery", "OtherAct", "StatusAnswer", "PendingReason", "FailedReason", "UnreadableReason", "ForeignItem", "ForeignReason", "Moved", "RecoverInput", "Named"],
-        "./registry": ["Act", "StatusQuery", "OtherAct", "StatusAnswer", "PendingReason", "FailedReason", "UnreadableReason", "ForeignItem", "ForeignReason", "Moved", "RecoverInput", "Named"]
+        ".": ["Act", "CarriesUndecoded", "StatusQuery", "OtherAct", "StatusAnswer", "PendingReason", "FailedReason", "UnreadableReason", "ForeignItem", "ForeignReason", "Moved", "RecoverInput", "Named"],
+        "./registry": ["Act", "CarriesUndecoded", "StatusQuery", "OtherAct", "StatusAnswer", "PendingReason", "FailedReason", "UnreadableReason", "ForeignItem", "ForeignReason", "Moved", "RecoverInput", "Named"]
       },
       "use": "What every pairing's status takes and answers, and what its recover takes: any seller, buyer or auditor holding an ATR reads a payment or an agreement back through its own reader, learns whether the act asked about landed, can still land, or can no longer land, and why a transaction that carries H is not that act; and reads H back from a transaction id with the option the ATR's binding slot holds.",
       "fixedBy": "read-status.md; read-status.json."
@@ -302,7 +302,7 @@
     {
       "unit": "The lcp MPP method",
       "exports": {
-        "./mpp": ["chargeLcpHedera", "LcpHederaChoice", "LcpHederaLanded", "LcpHederaRef", "LcpHederaUnsigned", "LcpRail", "LcpValidation", "HederaQuery"]
+        "./mpp": ["chargeLcpHedera", "LcpHederaChoice", "LcpHederaLanded", "LcpHederaRef", "LcpHederaUnsigned", "LcpRail", "LcpValidation", "HederaQuery", "HederaCursor"]
       },
       "use": "A seller's own MPP server on Hedera issues an lcp challenge and validates the payment that answers it, any client written to the profile builds the transfer whose signed memo carries H, the seller's own node submits the buyer's bytes unchanged, and anyone reads the payment back from the Mirror Node.",
       "fixedBy": "mpp-method-lcp.md; MPP's charge intent and Hedera charge drafts; Hedera's transaction format and Mirror Node API."
@@ -408,7 +408,7 @@
     {
       "unit": "Hedera transactions",
       "exports": {
-        "./hedera": ["decodeHederaTx", "HederaBody", "HederaUnsigned", "exactHedera", "exactHederaExecutor", "ExecutorRef", "HederaNetwork", "HederaTxId", "txIdMirror", "txIdText", "hederaIdDigest", "HederaReader", "MirrorEntry", "MirrorRow", "MirrorPage", "HederaRef", "HederaPresented", "HederaRow", "HederaTransfer", "HederaStatus", "hederaStatus", "executorStatus", "ExecutorPayload", "ExecutorPaymentPayload", "HederaQuery", "X402Payment", "X402Read"]
+        "./hedera": ["decodeHederaTx", "HederaBody", "HederaUnsigned", "exactHedera", "exactHederaExecutor", "ExecutorRef", "HederaNetwork", "HederaTxId", "txIdMirror", "txIdText", "hederaIdDigest", "HederaReader", "MirrorEntry", "MirrorRow", "MirrorPage", "HederaRef", "HederaPresented", "HederaRow", "HederaTransfer", "HederaStatus", "hederaStatus", "executorStatus", "ExecutorPayload", "ExecutorPaymentPayload", "HederaQuery", "HederaCursor", "X402Payment", "X402Read"]
       },
       "use": "Any settler or resource server validates a Hedera transfer whose signed memo carries H, and anyone reads it back from the Mirror Node.",
       "fixedBy": "Hedera's transaction format and Mirror Node API; x402-exact-hedera.md."

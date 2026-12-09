@@ -416,7 +416,7 @@ describe("x402-exact-near.json", () => {
   });
 
   // Rule 8: a change whose transaction the reader cannot name stops the search at the block before it, from which the
-  // next read resumes; an undecodable item met later never carries the position past it.
+  // next read resumes; an undecodable item met later never carries the position past it, and the position carries it.
   it("an item the search could not decode never carries the search position past a change it could not read", async () => {
     const KEY2 = "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR";
     // The key's nonce below the signed one at a final block past max_block_height: what the search decides.
@@ -428,14 +428,43 @@ describe("x402-exact-near.json", () => {
         { account: REF.payer, height: "200000010", publicKey: KEY2, nonce: "7" },
         { account: REF.payer, height: "200000020", publicKey: KEY2, nonce: "8", transaction: { hash: "B1", signer: "relayer.testnet" } },
       ],
-      txs: {},
+      // B1's arguments are not base64: an item the search could not decode by what it holds.
+      txs: { B1: { ...ROWS[0]!.ledger.txs["T1"]!, delegate: { ...ROWS[0]!.ledger.txs["T1"]!.delegate!, actions: [{ ...ROWS[0]!.ledger.txs["T1"]!.delegate!.actions[0]!, argsBase64: "not base64!" }] } } },
     };
-    expect(written(await exactNear.status(REF, readerOf(ledger), { ...Q, after: 200000000n }))).toMatchObject({
+    expect(written(await exactNear.status(REF, readerOf(ledger), { ...Q, after: 200000000n }))).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: { height: "200000009" },
+      search: { height: "200000009", undecoded: ["B1"] },
       undecoded: ["B1"],
+      foreign: [],
     });
+  });
+
+  // The search answered the position it began from, held there by a change whose transaction the reader cannot name,
+  // and a later read the node rejected ended it: it moved nowhere, yet the read answered pending, where the next call
+  // makes the same reads and ends where this one did, for ever. It is unreadable by that read's reason (rule 19).
+  it("a change the reader cannot name where the call began, then a read the node rejects: unreadable, the search having moved nowhere", async () => {
+    const row = ROWS.find((r) => r.case.startsWith("a delegate carrying H signed with another key of the payer's account, found by the search for H, then a later change"))!;
+    const unnamed = { account: REF.payer, height: "200000001", publicKey: row.ledger.changes[0]!.publicKey, nonce: "6" };
+    const ledger: LedgerJson = { ...row.ledger, changes: [unnamed, ...row.ledger.changes.slice(1)], txs: {} };
+    expect(await exactNear.status(REF, readerOf(ledger), queryOf(row.query, "payment"))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+
+  // A transaction the node does not know was named as an item the search could not decode, and the search read on past
+  // it: carried, it was never read again, so an act whose transaction a lagging node did not yet know was lost for
+  // good. It now ends the search at its change, `history-gap`, as a rejected read does, and the next call reads it.
+  it("a transaction the node does not know on one call and knows on the next: the search ends at its change, then settles on it", async () => {
+    const row = ROWS.find((r) => r.case.startsWith("a delegate carrying H signed with another key of the payer's account, found by the search for H: settled"))!;
+    const { T3: _, ...lagging } = row.ledger.txs;
+    const first = await exactNear.status(REF, readerOf({ ...row.ledger, txs: lagging }), queryOf(row.query, "payment"));
+    // The key's nonce is below the signed one, its window open: instrument-live, at the change the search reached.
+    expect(written(first)).toEqual({ state: "pending", reason: "instrument-live", search: { height: "200000019" }, foreign: [] });
+    if (first.state !== "pending" || first.search === undefined) throw new Error("no search position");
+    const next = await exactNear.status(REF, readerOf(row.ledger), { ...queryOf(row.query, "payment"), search: first.search });
+    expect(written(next)).toEqual(row.expect.payment);
+    // Where nothing was read before it, the call is unreadable by that reason, and the next call reads it again.
+    const resumed = { ...queryOf(row.query, "payment"), search: first.search };
+    expect(await exactNear.status(REF, readerOf({ ...row.ledger, txs: lagging }), resumed)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
   // A node that serves one transaction-status read a call, as a rate limit makes it. Each call moves the search on from

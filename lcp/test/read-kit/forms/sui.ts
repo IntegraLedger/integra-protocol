@@ -149,11 +149,12 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const lapsed = f.value?.lapsed ?? consumedRow === undefined;
   const epoch = BigInt(lapsed ? UNTIL + 1 : UNTIL);
   const node = (b: Built) => ({ ...executed(b), digest: b.digest });
-  // An item the search cannot decode: bytes that do not hash to the digest the endpoint names for it.
+  // An item the search cannot decode: bytes that do not hash to the digest the endpoint names for it, at the checkpoint
+  // where the case's ledger holds it.
   const undecodable = (f.undecoded ?? []).map((u, i) => {
     const digest = TransactionDataBuilder.getDigestFromBytes(Uint8Array.of(i));
     names.set(digest, u.transaction);
-    return { ...executed({ ...filler, seen: { ...f.seen[0]!, result: "succeeded", position: (u.at ?? 0) + 1 } as Seen }), balanceChanges: [], digest };
+    return { ...executed({ ...filler, seen: { ...f.seen[0]!, result: "succeeded", position: u.at ?? 0 } as Seen }), balanceChanges: [], digest };
   });
   const listed = [...found.map(node), ...undecodable].sort((a, b) => Number(a.checkpoint! - b.checkpoint!));
   const fill = { ...executed({ ...filler, seen: { ...f.seen[0]!, result: "succeeded", position: 43 } as Seen }), balanceChanges: [], digest: filler.digest };
@@ -196,21 +197,30 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const others = c.query.others?.map((o) => ("transaction" in o ? { transaction: digestOf(o.transaction) } : o));
   const search = c.query.search === undefined ? {} : { search: { checkpoint: BigInt(c.query.search) } };
   const query = { act, finality: c.query.finality as never, after, ...search, ...(others === undefined ? {} : { others: others as never }) };
-  return caseTerms(await exactSui.status(ref, reader, query), names, cursorAt);
+  const carried = (f.undecoded ?? []).map((u) => u.transaction);
+  return caseTerms(await exactSui.status(ref, reader, query), names, cursorAt, carried);
 }
 
 /**
  * The answer in the case's terms: transaction names, integer positions, the case's assets and accounts, and the search's
- * position its checkpoint, or the checkpoint its cursor stands for.
+ * position its checkpoint, or the checkpoint its cursor stands for, where it carries the items the case's search could
+ * not decode (`carried`), in the order the search met them; a position that does not is given as it is.
  */
-function caseTerms(a: Awaited<ReturnType<typeof exactSui.status>>, names: Map<string, string>, cursorAt: Map<string, number>): CaseAnswer {
+function caseTerms(
+  a: Awaited<ReturnType<typeof exactSui.status>>,
+  names: Map<string, string>,
+  cursorAt: Map<string, number>,
+  carried: readonly string[],
+): CaseAnswer {
   const name = (d: string) => names.get(d) ?? d;
   const moved = (m: readonly Moved[]) =>
     m.map((x) => ({ ...x, asset: back(ASSET, x.asset), to: back(ACCOUNT, x.to), ...(x.transaction === undefined ? {} : { transaction: name(x.transaction) }) }));
   const out: Record<string, unknown> = { ...a, foreign: a.foreign.map((x) => ({ ...x, transaction: name(x.transaction), ...(x.position === undefined ? {} : { position: Number(x.position) }) })) };
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = name(a.transaction);
   if ("position" in a && a.position !== undefined) out["position"] = Number(a.position);
-  if ("search" in a && a.search !== undefined) out["search"] = a.search.cursor === undefined ? Number(a.search.checkpoint) : cursorAt.get(a.search.cursor);
+  if ("search" in a && a.search !== undefined && JSON.stringify((a.search.undecoded ?? []).map(name)) === JSON.stringify(carried)) {
+    out["search"] = a.search.cursor === undefined ? Number(a.search.checkpoint) : cursorAt.get(a.search.cursor);
+  }
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(name);
   return out as unknown as CaseAnswer;
@@ -222,9 +232,14 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/sui",
+      // While the search proves no absence (the profile, rule 15), a search read to its end answers at its head; the read
+      // searches only before a `failed` (rule 13), so where the case's answer is `instrument-live` it makes none.
+      reached: true,
       arrange: (c, act) => {
         const stated = inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
-        return stated !== undefined ? { inapplicable: stated.stated } : { run: () => run(c, act) };
+        if (stated !== undefined) return { inapplicable: stated.stated };
+        const want = c.expect[act];
+        return { run: () => run(c, act), ...(want.state === "pending" && want.reason === "instrument-live" ? { searched: false as const } : {}) };
       },
     },
     inapplicable,

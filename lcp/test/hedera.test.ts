@@ -12,7 +12,9 @@ import {
   hederaStatus,
   txIdMirror,
   txIdText,
+  type HederaCursor,
   type HederaReader,
+  type HederaStatus,
   type HederaUnsigned,
   type MirrorEntry,
 } from "../src/hedera.js";
@@ -215,7 +217,7 @@ describe("x402-exact-hedera.json", () => {
     expect(await hederaStatus(V.V5.reference, mirrorReader(refused), row.query as never)).toMatchObject({
       state: "pending",
       reason: "search-incomplete",
-      search: "1699999999.000000000",
+      search: { at: "1699999999.000000000" },
     });
     // No entry under the id is nothing read: the failure is unreadable by its reason.
     const none = rows.find((r) => r.case.startsWith("no entry under the id, its validity passed, every page"))!;
@@ -224,6 +226,58 @@ describe("x402-exact-hedera.json", () => {
       reason: "transport",
       foreign: [],
     });
+  });
+
+  // read-status rule 19: an entry the search cannot decode is named, and the search reads on past it, its position
+  // carrying the entry. The search was held one nanosecond before the entry, so each call read the entry's page again,
+  // and a mirror that serves one page a call, as a rate limit makes it, never let the search past it.
+  it("reads on past an entry it cannot decode, through a mirror that serves one page a call, each position carrying the entry", async () => {
+    type Page = { transactions: MirrorEntry[]; next: string | null };
+    const rows = V.V5.rows as { case: string; query: object; mirror: Mirror }[];
+    const row = (opens: string) => rows.find((r) => r.case.startsWith(opens))!;
+    const first = (opens: string) => (row(opens).mirror.pages![0] as Page).transactions[0]!;
+    const undecodable = first("the search passes an entry whose memo_base64 is not canonical base64");
+    const act = first("the validity passed and the search finds a later body under another id that carries H");
+    // The witnesses: the creation at 1700000150 and the transaction at the head, 1700000200.
+    const witnesses = row("no entry under the id, its validity passed, the search read to the witness's creation").mirror;
+    const [creation, head] = [witnesses.created![0]!, witnesses.newest![0]!];
+    const key = (t: string) => BigInt(t.replace(".", ""));
+    /** One call's mirror: a page lists the first entry in its range, and every page after it is refused. */
+    const mirror = (listed: readonly MirrorEntry[]): HederaReader => {
+      let served = false;
+      return {
+        ...mirrorReader({ ...witnesses, byId: null }),
+        accountTransactions: async ({ after, until }) => {
+          if (served) throw new Error("rate limited");
+          served = true;
+          const left = listed.filter((e) => key(e.consensus_timestamp) > key(after) && key(e.consensus_timestamp) <= key(until));
+          return { transactions: left.slice(0, 1), next: left.length > 1 ? "/api/v1/transactions?limit=100" : null };
+        },
+      };
+    };
+    /** Four calls of one search, each taking the search position the call before returned, until one is not pending. */
+    const calls = async (listed: readonly MirrorEntry[]): Promise<HederaStatus[]> => {
+      const answers: HederaStatus[] = [];
+      let search: HederaCursor | undefined;
+      for (let i = 0; i < 4 && answers.at(-1)?.state !== "settled"; i++) {
+        const query = { ...row("the search passes an entry whose memo_base64").query, ...(search === undefined ? {} : { search }) };
+        const answer = await hederaStatus(V.V5.reference, mirror(listed), query as never);
+        answers.push(answer);
+        search = answer.state === "pending" ? answer.search : undefined;
+      }
+      return answers;
+    };
+    const named = [undecodable.transaction_id!];
+    const carrying = (at: string) => ({ state: "pending", reason: "search-incomplete", search: { at, undecoded: named }, undecoded: named, foreign: [] });
+    // The act a page past the entry: the next call reads on from the entry and settles on it.
+    const settling = await calls([undecodable, act, creation, head]);
+    expect(settling).toHaveLength(2);
+    expect(settling[0]).toEqual(carrying(undecodable.consensus_timestamp));
+    expect(settling[1]).toMatchObject({ state: "settled", transaction: act.transaction_id });
+    // No act: past the entry the search reads to the creation and on to the head, and while the entry stands no answer
+    // states absence, though the validity passed and the search was read whole.
+    const holding = await calls([undecodable, creation, head]);
+    expect(holding).toEqual([undecodable, creation, head, head].map((e) => carrying(e.consensus_timestamp)));
   });
 
   // recover's answer for each reader answer. A Hedera transaction that reaches consensus with a status other than
@@ -276,6 +330,21 @@ describe("x402-exact-hedera.json", () => {
     }
     for (const query of [null, "payment", { finality: "consensus" }]) {
       expect(await hederaStatus(V.V5.reference, mirrorReader(V.V5.rows[0].mirror), query as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    }
+    // A search position is a `HederaCursor` (x402-exact-hedera.md, rule 13): one carrying the entries the search could
+    // not decode is read, here from the head, and one out of that form is unparseable, with nothing read.
+    const lapsed = V.V5.rows.find((r: { case: string }) => r.case.startsWith("the search passes an entry whose memo_base64"));
+    const resumed = { ...lapsed.query, search: { at: lapsed.mirror.latest, undecoded: ["0.0.5555-1700000049-000000000"] } };
+    expect(await hederaStatus(V.V5.reference, mirrorReader(lapsed.mirror), resumed as never)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: resumed.search,
+      undecoded: resumed.search.undecoded,
+      foreign: [],
+    });
+    for (const search of [lapsed.mirror.latest, { at: "1700000200x" }, { at: lapsed.mirror.latest, undecoded: [""] }, { at: lapsed.mirror.latest, undecoded: "u" }]) {
+      const reader = { ...mirrorReader(lapsed.mirror), latest: () => Promise.reject(new Error("read")) };
+      expect(await hederaStatus(V.V5.reference, reader, { ...lapsed.query, search } as never), JSON.stringify(search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     }
   });
 

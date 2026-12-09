@@ -384,21 +384,23 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * it is read, at most 8 pages a call (`search`): `currency`'s `TransferWithMemo` logs with the payer as sender and H as
  * memo, and the receive-policy guard's `TransferBlocked` logs whose token topic is `currency`, each receipt decoded
  * (`heldTransferOf`) and kept where its token is `currency`, its originator the payer and its memo H, one that does not
- * decode holding the search at its block; and, on a 2D nonce lane, the nonce precompile's `NonceIncremented` of the
- * payer's lane, the use whose lane nonce after it is the value's plus one (`takesLane`) being the transaction that took
- * the value. Each filter names its contract, so an endpoint that refuses a filter naming none serves the search; and
+ * decode being an item the search could not decode, which it names and reads on past (read-status rule 19); and, on a
+ * 2D nonce lane, the nonce precompile's `NonceIncremented` of the payer's lane, the use whose lane nonce after it is the
+ * value's plus one (`takesLane`) being the transaction that took the value. Each filter names its contract, so an endpoint that refuses a filter naming none serves the search; and
  * the search on `currency` is the whole search for H, the pairing's carrier being a `transferWithMemo` call to
  * `currency` (`signedSplit`), which logs at `currency` or, held, in the guard's receipt naming it. Each transaction
  * found, the act's own where the caller gives it or the credential names it, the one the search position carries
  * (`found`), and, where the search read whole to the latest head met none that took the value though it reads consumed,
- * the one found in the first block it reads consumed at, read down from that block (`consumerOf`), is read whole: an item
- * whose receipt the reader does not hold, or whose signed bytes or sender do not decode, is named among the undecoded
- * items. Once the search has read anything, a read that fails or answers out of the reader's form keeps what was read
- * (read-status rule 19): it holds the search at the block the search met that transaction in, or, for one it did not
- * meet and for the read of the consumer, at the position the search reached; a failure before anything was read is
+ * the one found in the first block it reads consumed at, read down from that block (`consumerOf`), is read whole: one
+ * the search met whose signed bytes or receipt logs do not decode is named among the undecoded items. Once the search
+ * has read anything, a read that fails, answers out of the reader's form, or answers that the endpoint does not hold
+ * what it asks (the receipt of a transaction the search met, or the transaction whose sender it reads) keeps what was
+ * read (read-status rule 19): it holds the search at the block the search met that transaction in, or, for one it did
+ * not meet and for the read of the consumer, at the position the search reached; a failure before anything was read is
  * unreadable by its reason. The position answered is the block the search stopped at, or, read whole to the latest
  * head, the block after the final head, so that the next call reads again every block above the final mark; it carries
- * the span the endpoint last answered, and the transaction that took the value where it lies below that block. Each is classed against the reference: its sender against the
+ * the span the endpoint last answered, the transaction that took the value where it lies below that block, and, as
+ * `decide` writes them, the items the search could not decode. Each is classed against the reference: its sender against the
  * payer and the payee; whether it carries H, and in which token (a succeeded one by a `TransferWithMemo` from the payer
  * with memo H, by the token that logged it, or a guard receipt naming the payer and H, by the token it names; a failed
  * one by a `transferWithMemo` call whose memo is H, by the contract it calls); the transfers it made from the payer,
@@ -501,7 +503,9 @@ async function splitFacts(
   const heldTopics = [TRANSFER_BLOCKED_TOPIC, hexOf(addressWord(currency))] as const;
   const lane = v === undefined ? undefined : laneFilter(v);
   const hits: { transaction: Hex; block: bigint }[] = [];
-  const undecoded: { transaction: Hex; at: bigint }[] = [];
+  // The items the search met and could not decode, each with the block it met them in, by which they are named in the
+  // order the search meets them: the search reads on past each, and none holds its position (read-status rule 19).
+  const undecoded: { transaction: Hex; block: bigint }[] = [];
   const hit = (tx: Hex, block: bigint): void => {
     if (!hits.some((x) => sameBytes(x.transaction, tx))) hits.push({ transaction: tx, block });
   };
@@ -525,7 +529,7 @@ async function splitFacts(
     }
     const r = heldTransferOf(l.data);
     if (r === undefined) {
-      if (!undecoded.some((u) => sameBytes(u.transaction, tx))) undecoded.push({ transaction: tx, at: l.blockNumber });
+      if (!undecoded.some((u) => sameBytes(u.transaction, tx))) undecoded.push({ transaction: tx, block: l.blockNumber });
     } else if (sameBytes(r.token, currency) && sameBytes(r.originator, ref.payer) && sameBytes(r.memo, h)) hit(tx, l.blockNumber);
   }
   hits.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
@@ -550,9 +554,13 @@ async function splitFacts(
   const readOne = async (item: { transaction: Hex; at: bigint | undefined }): Promise<void> => {
     if (seen.some((s) => sameBytes(s.transaction, item.transaction))) return;
     const r = await readWhole(ref, v, reader, query, item.transaction, final.number);
-    if (r === "missing" || r === "undecodable") {
+    // One the search met whose receipt the endpoint does not hold, as where its logs and its receipts are answered by
+    // backends at different heads, is unread: the search ends at its block, and the next call reads it again (read-status
+    // rule 19). One it did not meet, so missing, has not landed.
+    if (r === "missing" && item.at !== undefined) hold("transport", item.at);
+    else if (r === "missing" || r === "undecodable") {
       readAny = true;
-      if (item.at !== undefined && !undecoded.some((u) => sameBytes(u.transaction, item.transaction))) undecoded.push({ transaction: item.transaction, at: item.at });
+      if (item.at !== undefined && !undecoded.some((u) => sameBytes(u.transaction, item.transaction))) undecoded.push({ transaction: item.transaction, block: item.at });
     } else if ("failed" in r) hold(r.failed, item.at);
     else {
       readAny = true;
@@ -578,8 +586,7 @@ async function splitFacts(
   if (fault !== undefined && !readAny) return nothing(fault);
   const whole = found.whole && held === undefined;
   const at = held !== undefined ? (held < reach ? held : reach) : reach;
-  for (const u of undecoded) if (u.at > at) u.at = at;
-  undecoded.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
   // The position carries the transaction that took the value where it lies below it, so the next call reads it again.
   const consumer = carriedUnread ? carried : (seen.find((s) => s.consumed && s.position! < at)?.transaction as Hex | undefined);
   const cursor = (block: bigint): EvmCursor => ({
@@ -591,7 +598,7 @@ async function splitFacts(
     seen: seen.filter((s) => !otherAct(s, own, query)),
     ...(read === undefined ? {} : { value: read.value }),
     search: { whole, at: cursor(at) },
-    ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction, at: cursor(u.at) })) }),
+    ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
     history,
   };
 }
@@ -629,8 +636,9 @@ function recipientOf(input: Uint8Array): Hex | undefined {
 
 /**
  * One transaction read whole and classed against the reference: `missing` where the endpoint holds no receipt for it,
- * `undecodable` where what it holds does not decode, and `failed` where the endpoint failed a read of it or answered out
- * of the reader's form.
+ * `undecodable` where what it holds does not decode, and `failed` where the endpoint failed a read of it, answered out
+ * of the reader's form, or, having returned its receipt, does not return the transaction. Signed bytes the endpoint
+ * does not hold, `null` or empty, leave the transaction read by its receipt and its sender, what it signed unshown.
  */
 async function readWhole(
   ref: TempoSplitRef,
@@ -659,9 +667,10 @@ async function classed(
   if (receipt === null) return "missing";
   if (!isObject(receipt) || !isBlock(receipt.blockNumber) || !Array.isArray(receipt.logs)) return { failed: "unparseable" };
   const raw = await reader.raw(transaction);
-  const wire = raw === null ? undefined : bytesOf(raw);
-  if (raw !== null && wire === undefined) return { failed: "unparseable" };
-  if (wire !== undefined && wire.length === 0) return "undecodable";
+  const bytes = raw === null ? undefined : bytesOf(raw);
+  if (raw !== null && bytes === undefined) return { failed: "unparseable" };
+  // No signed bytes, `null` or empty, is the endpoint holding none, never bytes that do not decode.
+  const wire = bytes === undefined || bytes.length === 0 ? undefined : bytes;
   const moved = movedFrom(receipt.logs, ref.payer, transaction);
   if (moved === undefined) return "undecodable";
   const succeeded = receipt.status === 1;
@@ -693,8 +702,11 @@ async function classed(
   } else {
     // Another type than Tempo's, an act of another kind, or one whose bytes the node does not hold: its sender as the
     // node reads it.
+    // A transaction the node does not return, though it returned the receipt, is a read that did not complete, and one
+    // without a sender out of the reader's form: never one the read cannot decode (read-status rule 19).
     const t = await reader.transaction(transaction);
-    if (t === null || !isAddress(t.from)) return "undecodable";
+    if (t === null) return { failed: "transport" };
+    if (!isObject(t) || !isAddress(t.from)) return { failed: "unparseable" };
     sender = t.from.toLowerCase() as Hex;
   }
   const party = sameBytes(sender, ref.payee) ? "payee" : sameBytes(sender, ref.payer) ? "payer" : "other";

@@ -1,10 +1,10 @@
 // The search of x402/exact/stellar/precondition across pages and calls, on the constructed Stellar RPC of
-// stellar-rpc.ts: what a failure after the search has read a page keeps (read-status.md rule 19), and the position a
+// stellar-rpc.ts: what a failure after the search has read a page keeps (read-status.md rule 19), the position a
 // search read through answers, from which the next call resumes near the head (the profile
-// x402-exact-stellar-precondition.md, rule 15).
+// x402-exact-stellar-precondition.md, rule 15), and an item the search could not decode, which it reads on past.
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
-import { stellarPosition, type StellarReader } from "../src/stellar.js";
+import { stellarPosition, type StellarEventRow, type StellarReader } from "../src/stellar.js";
 import { lastPositionOf } from "../src/internal/stellar-position.js";
 import { exactStellarPrecondition } from "../src/x402-exact-stellar.js";
 import { BASE, LATEST, PAYEE, REF, eventOf, hashOf, readerOf, type Tx } from "./stellar-rpc.js";
@@ -62,6 +62,18 @@ describe("x402/exact/stellar/precondition: a failure after the search read a pag
       search: { position: stellarPosition(112, 1) },
     });
   });
+
+  // A transaction the events index listed that `getTransaction` answered NOT_FOUND was an item the search could not
+  // decode: carried past and never read again, so the act an RPC's transactions served one call later never settled.
+  it("a candidate whose getTransaction answers NOT_FOUND: the search ends at it, and the next call settles on the act", async () => {
+    const lagging: StellarReader = {
+      ...readerOf([ACT]),
+      transaction: async () => ({ status: "NOT_FOUND", oldestLedger: BASE, latestLedger: LATEST }),
+    };
+    const first = await read(lagging);
+    expect(first).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { position: stellarPosition(110, 1) }, foreign: [] });
+    expect(await read(readerOf([ACT]), first["search"])).toMatchObject({ state: "settled", transaction: hashOf("act") });
+  });
 });
 
 describe("x402/exact/stellar/precondition: a search read through answers its position at the latest closed ledger", () => {
@@ -81,5 +93,51 @@ describe("x402/exact/stellar/precondition: a search read through answers its pos
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { position: lastPositionOf(LATEST - 10), found: hashOf("taker") } });
     const resumed = await read(readerOf([TAKER]), first["search"]);
     expect(resumed).toMatchObject({ state: "pending", reason: "search-incomplete", search: { position: lastPositionOf(LATEST), found: hashOf("taker") } });
+  });
+});
+
+// The search was held at an item it could not decode: each call read the item's page again, and an RPC that serves one
+// page a call, as a rate limit makes it, failed the page after it again, so the search never moved past the item and
+// never read the act beyond it. Read on past the item, a call whose position carries it read the nonce as one read
+// through and answered instrument-live, though the item may be the transaction that consumed it.
+describe("x402/exact/stellar/precondition: an item the search could not decode, through an RPC that serves one page a call", () => {
+  /** An event of the buyer's that does not decode: its topics are no `ScVal`s. */
+  const U: StellarEventRow = { ...eventOf({ name: "undecodable", signer: "buyer", consumed: false, ledger: 110 }), topic: ["AAAA", "AAAA"] };
+  const F: Tx = { name: "filler", signer: "buyer", consumed: false, ledger: 111, elsewhere: true };
+  const G: Tx = { name: "another filler", signer: "buyer", consumed: false, ledger: 112, elsewhere: true };
+  const LATER: Tx = { ...ACT, ledger: 112 };
+  /** The RPC of `txs` and `U`: two events a page, each call's first page served and every later one failing. */
+  const limited = (txs: readonly Tx[]): StellarReader => {
+    const r = readerOf(txs);
+    const all = [U, ...txs.map(eventOf)].sort((a, b) => a.id.localeCompare(b.id));
+    let served = false;
+    return {
+      ...r,
+      events: async (q) => {
+        if (served) throw new ReaderError("transport", "rate limited");
+        served = true;
+        const listed = all.filter((e) => e.ledger >= q.fromLedger && e.ledger <= q.toLedger);
+        const page = listed.slice(0, 2);
+        return { events: page, ...(listed.length > 2 ? { cursor: page[1]!.id } : {}), oldestLedger: BASE, latestLedger: LATEST };
+      },
+    };
+  };
+  const past = { position: stellarPosition(111, 1), undecoded: [hashOf("undecodable")] };
+
+  it("settles the act a page past the item on the next call, the position between them carrying the item", async () => {
+    const first = await read(limited([F, LATER]));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: past, undecoded: [hashOf("undecodable")] });
+    expect(await read(limited([F, LATER]), first["search"])).toMatchObject({ state: "settled", transaction: hashOf("act") });
+  });
+
+  it("with no act, the call that reads through past the item reads the nonce neither consumed nor unconsumed", async () => {
+    const first = await read(limited([F, G]));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: past });
+    expect(await read(limited([F, G]), first["search"])).toMatchObject({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { position: lastPositionOf(LATEST), undecoded: [hashOf("undecodable")] },
+      undecoded: [hashOf("undecodable")],
+    });
   });
 });

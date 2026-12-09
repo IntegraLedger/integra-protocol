@@ -278,25 +278,25 @@ async function classify(
 
 /**
  * What a search read: whether it read its range whole, where the next read resumes where it did not, whether it
- * covered `from`, and the items it could not decode.
+ * covered `from`, and the items it could not decode, in the order it met them.
  */
 interface Searched {
   readonly whole: boolean;
   readonly at?: number;
   readonly covered: boolean;
-  readonly undecoded: Undecoded<number>[];
+  readonly undecoded: Undecoded[];
 }
 
 /**
  * `account_tx` of `account` from `from` to `to`, page by page, at most `XRPL_MAX_PAGES`, each transaction handed to
- * `take`, which answers false for one it cannot decode: that one is named by its hash, at its ledger. Whole where no
- * marker is left and the pages reached `to`; not whole, the search resumes from the ledger after the last a page
- * covered, or, where pages are left, the ledger of the last transaction read. A page the server fails, or answers out
- * of its form (not a page, or a transaction in it with no hash of 64 hex digits), after a page before it was read ends
- * the search there too, the pages read standing, so that the next call reads that page again (read-status rule 19).
- * `covered`: the pages began at or before `from`. A first page the server fails is unreadable by its rejection, and one
- * out of its form `unparseable`, unless the read had read something before the search (`read`), the presented
- * transaction found by its hash: what that lookup read stands, and the search is held at `from`.
+ * `take`, which answers false for one it cannot decode: that one is named by its hash, and the search reads on past it
+ * (read-status rule 19). Whole where no marker is left and the pages reached `to`; not whole, the search resumes from
+ * the ledger after the last a page covered, or, where pages are left, the ledger of the last transaction read. A page
+ * the server fails, or answers out of its form (`isPage`), after a page before it was read ends the search there too,
+ * the pages read standing, so that the next call reads that page again (read-status rule 19). `covered`: the pages
+ * began at or before `from`. A first page the server fails is unreadable by its rejection, and one out of its form
+ * `unparseable`, unless the read had read something before the search (`read`), the presented transaction found by its
+ * hash: what that lookup read stands, and the search is held at `from`.
  */
 async function searchAccount(
   reader: XrplReader,
@@ -306,7 +306,7 @@ async function searchAccount(
   take: (landed: XrplLanded) => Promise<boolean>,
   read = false,
 ): Promise<Searched> {
-  const undecoded: Undecoded<number>[] = [];
+  const undecoded: Undecoded[] = [];
   if (to < from) return { whole: true, covered: true, undecoded };
   let marker: unknown;
   let last = from;
@@ -330,7 +330,7 @@ async function searchAccount(
     for (const l of page.transactions) {
       const at = isIndex(l.ledgerIndex) ? l.ledgerIndex : undefined;
       if (at !== undefined && at > last) last = at;
-      if (!(await take(l))) undecoded.push({ transaction: l.hash.toUpperCase(), ...(at === undefined ? {} : { at }) });
+      if (!(await take(l))) undecoded.push({ transaction: l.hash.toUpperCase() });
     }
     marker = page.marker;
     if (marker === undefined) {
@@ -342,10 +342,24 @@ async function searchAccount(
   }
 }
 
-/** A page of `account_tx` of its form: the ledgers it covered, and each transaction named by a hash of 64 hex digits. */
+/**
+ * A page of `account_tx` of its form: the ledgers it covered, and each transaction named by a hash of 64 hex digits,
+ * with its blob and its result as strings, `validated` a boolean, and its ledger index, where given, an index. A
+ * transaction out of that form is no item the search could not decode by what it holds: the page is out of the
+ * reader's form, and ends the search so that the next call reads it again (read-status rule 19).
+ */
 function isPage(page: unknown): page is XrplPage {
   if (!isObject(page) || !Array.isArray(page.transactions) || !isIndex(page.min) || !isIndex(page.max)) return false;
-  return (page.transactions as unknown[]).every((t) => isObject(t) && typeof t["hash"] === "string" && HASH256.test(t["hash"]));
+  return (page.transactions as unknown[]).every(
+    (t) =>
+      isObject(t) &&
+      typeof t["hash"] === "string" &&
+      HASH256.test(t["hash"]) &&
+      typeof t["blob"] === "string" &&
+      typeof t["result"] === "string" &&
+      typeof t["validated"] === "boolean" &&
+      (t["ledgerIndex"] === undefined || isIndex(t["ledgerIndex"])),
+  );
 }
 
 /** The single-use value read at one ledger: consumed or not, and the ledger it was read at; undefined: no account. */
@@ -416,22 +430,30 @@ function unreadableAnswer(reason: UnreadableReason): XrplStatus {
   return { state: "unreadable", reason, foreign: [] };
 }
 
-/** The query with each other act given by its transaction spelled as the read names transactions, in upper case. */
+/**
+ * The query with each other act given by its transaction, and each item its search position carries that the search
+ * could not decode, spelled as the read names transactions, in upper case.
+ */
 function normalised<Ref>(query: XrplQuery<Ref>): XrplQuery<Ref> {
-  if (!Array.isArray(query.others)) return query;
+  const carried = query.search?.undecoded;
+  const search = carried === undefined ? query.search : { ...query.search!, undecoded: carried.map((t) => t.toUpperCase()) };
+  if (!Array.isArray(query.others)) return search === undefined ? query : { ...query, search };
   const others = query.others.map((o) =>
     isObject(o) && "transaction" in o && typeof o.transaction === "string" ? { transaction: o.transaction.toUpperCase() } : o,
   );
-  return { ...query, others };
+  return { ...query, ...(search === undefined ? {} : { search }), others };
 }
 
 /**
- * A search position of the form `XrplCursor` states: a ledger index, and either, where it names one, a transaction's
- * hash, or the mark of the lookup of a payment presented by its hash alone.
+ * A search position of the form `XrplCursor` states: a ledger index; either, where it names one, a transaction's hash,
+ * or the mark of the lookup of a payment presented by its hash alone; and, where it carries them, the items the search
+ * could not decode, each a transaction's hash.
  */
 function isCursor(c: unknown): c is XrplCursor {
   if (!isObject(c)) return false;
   const v = c as Partial<XrplCursor>;
+  const u: unknown = v.undecoded;
+  if (u !== undefined && !(Array.isArray(u) && u.every((t) => typeof t === "string" && HASH256.test(t)))) return false;
   if (v.lookup !== undefined) return v.lookup === true && v.found === undefined && isIndex(v.ledger);
   return isIndex(v.ledger) && (v.found === undefined || (typeof v.found === "string" && HASH256.test(v.found)));
 }
@@ -499,37 +521,37 @@ const FULL = xrplLedger("full");
 const NONE = xrplLedger("none");
 
 /**
- * The read of a payment or an opening at coverage `full` whose H rides in `form`, as the profile `read-status`
- * answers it. It reads `server_info`; the presented transaction by its hash, a way to look, which, where the payment
- * was presented by its hash alone, names the instrument once found and is otherwise the read: a lookup from the issue
+ * The read of a payment or an opening at coverage `full` whose H rides in `form`, as the profile `read-status` answers
+ * it. It reads `server_info`; the presented transaction by its hash, a way to look, which, where the payment was
+ * presented by its hash alone, names the instrument once found and is otherwise the read: a lookup from the issue
  * ledger, or the ledger of a lookup's search position (`XrplCursor.lookup`), to the validated ledger, asked in ranges
  * rippled serves, at most `XRPL_MAX_PAGES` a call, and read whole where every range is answered not found with each of
- * its ledgers searched; the instrument at the validated ledger and the current one (`account_info`, or the
- * ticket's `ledger_entry`); and the payer's `account_tx` from the issue ledger, or the ledger of the search position
- * the query gives, to the latest validated ledger (`XrplServer.validated`), each page kept as it is read, and the
- * transaction that position names as `found` by its hash (`tx`), unless a page of this read met it. Every position
- * it answers names the transaction that took the instrument, where a page of this read or of an earlier one met it,
- * so that a search resumed across calls answers as one read whole in one call; a `found` transaction the server
- * fails, does not find or answers out of its form leaves the search not whole, and the position carries it on, from
- * the ledger after the validated ledger where the pages read to it. A search position that is not an `XrplCursor` is
- * `unparseable`. Every transaction it meets that carries H in any of the
- * family's forms, took the instrument, or is the presented one, is classified for `decide`: its signer against the payee (an
- * `Account` or `Delegate` that is the payee's) and the payer, its kind by the pairing's type and form, the account its
- * `Destination` names, what it delivered (`meta.delivered_amount`, or a create's `Amount`), and an other act the
- * caller gives, by its transaction or its reference's instrument. The history holds where `complete_ledgers` holds the
- * issue ledger to the validated ledger and the search began at its start; without it a value read consumed or lapsed
- * is no evidence. A transaction whose blob or answer is not of its form holds the search at its ledger, unless the
- * read names it, which is `unparseable` where it is read first, and holds the lookup at its range where a range before
- * it was read. A read the server fails or answers out of its form after the search or the lookup read anything ends it
- * there, what it read kept (read-status rule 19); before, it is unreadable by its reason. A `settled` answer states
- * `presented`: the act's signed body against the presented blob's, or, for a payment presented by its hash, whether
- * the act is that transaction. An account the
- * validated ledger does not show, deleted or never funded, gives no read of the value: the search decides, and with no
- * act found the answer is `pending`, `search-incomplete`, never `not-found`. A transaction found in a ledger not yet
- * validated was read at `current`, no mark: an act there is `pending`, `below-mark`. A search read whole proves
- * absence: `account_tx` lists every transaction of the payer's account, a delegated payment (`Delegate`) and an inner
- * `Batch` transaction among them, each taking the account's sequence number or ticket, as rippled 3.4.1 lists them on
- * the XRPL Testnet (`test/fixtures/xrpl-delegated-batch-testnet.json`).
+ * its ledgers searched; the instrument at the validated ledger and the current one (`account_info`, or the ticket's
+ * `ledger_entry`); and the payer's `account_tx` from the issue ledger, or the ledger of the search position the query
+ * gives, to the latest validated ledger (`XrplServer.validated`), each page kept as it is read, and the transaction
+ * that position names as `found` by its hash (`tx`), unless a page of this read met it. Every position it answers names
+ * the transaction that took the instrument, where a page of this read or of an earlier one met it, so that a search
+ * resumed across calls answers as one read whole in one call; a `found` transaction the server fails, does not find or
+ * answers out of its form leaves the search not whole, and the position carries it on, from the ledger after the
+ * validated ledger where the pages read to it. A search position that is not an `XrplCursor` is `unparseable`. Every
+ * transaction it meets that carries H in any of the family's forms, took the instrument, or is the presented one, is
+ * classified for `decide`: its signer against the payee (an `Account` or `Delegate` that is the payee's) and the payer,
+ * its kind by the pairing's type and form, the account its `Destination` names, what it delivered
+ * (`meta.delivered_amount`, or a create's `Amount`), and an other act the caller gives, by its transaction or its
+ * reference's instrument. The history holds where `complete_ledgers` holds the issue ledger to the validated ledger and
+ * the search began at its start; without it a value read consumed or lapsed is no evidence. A transaction whose blob
+ * does not decode, or whose result is no ledger's, is named among the items the search could not decode, and the search
+ * reads on past it, each position it answers carrying it (read-status rule 19), unless the read names it: that one is
+ * `unparseable` where it is read first, and holds the lookup at its range where a range before it was read. A read the
+ * server fails or answers out of its form after the search or the lookup read anything ends it there, what it read kept
+ * (read-status rule 19); before, it is unreadable by its reason. A `settled` answer states `presented`: the act's
+ * signed body against the presented blob's, or, for a payment presented by its hash, whether the act is that
+ * transaction. An account the validated ledger does not show, deleted or never funded, gives no read of the value: the
+ * search decides, and with no act found the answer is `pending`, `search-incomplete`, never `not-found`. A transaction
+ * found in a ledger not yet validated was read at `current`, no mark: an act there is `pending`, `below-mark`. A search
+ * read whole proves absence: `account_tx` lists every transaction of the payer's account, a delegated payment
+ * (`Delegate`) and an inner `Batch` transaction among them, each taking the account's sequence number or ticket, as
+ * rippled 3.4.1 lists them on the XRPL Testnet (`test/fixtures/xrpl-delegated-batch-testnet.json`).
  */
 export function xrplPaymentStatus(form: XrplForm) {
   return async (ref: XrplRef, reader: XrplReader, query: XrplQuery<XrplRef>): Promise<XrplStatus> => {
@@ -573,7 +595,7 @@ export function xrplPaymentStatus(form: XrplForm) {
       let value: Facts<number, XrplReached>["value"];
       let search: Facts<number, XrplReached, XrplCursor>["search"];
       let accountShown = true;
-      let undecoded: Undecoded<XrplCursor>[] = [];
+      let undecoded: Undecoded[] = [];
       if (signed === undefined) {
         // A payment presented by its hash alone that the lookup did not find: the lookup is the search.
         const l = looked as Extract<Looked, { notFound: true }>;
@@ -627,9 +649,7 @@ export function xrplPaymentStatus(form: XrplForm) {
         // ledger it began at.
         const resume = s.at ?? (whole ? undefined : Math.max(from, server.validated + 1));
         search = resume === undefined ? { whole } : { whole, at: cursor(resume) };
-        undecoded = s.undecoded.map((u) =>
-          u.at === undefined ? { transaction: u.transaction } : { transaction: u.transaction, at: cursor(u.at) },
-        );
+        undecoded = s.undecoded;
       }
       if (!history && value !== undefined && (value.consumed || value.lapsed)) value = undefined;
       const facts: Facts<number, XrplReached, XrplCursor> = {
@@ -705,8 +725,8 @@ function isChannelRef(ref: unknown): ref is XrplChannelRef {
  * `pending`, `not-found`, where the history holds, and `unreadable`, `history-gap` where it does not. `presented` is
  * `yes` where the create's `Account` is the payer the payment names, the create being the one whose metadata made the
  * channel's entry, so on every `settled` answer. The read answers once it finds the create, at coverage `none`, so its
- * search position names only a ledger; a `found` in the position given is not read. A search position that is not an
- * `XrplCursor` is `unparseable`.
+ * search position names no transaction found; a `found` in the position given is not read. A search position that is
+ * not an `XrplCursor` is `unparseable`.
  */
 export async function xrplChannelStatus(
   ref: XrplChannelRef,
@@ -781,9 +801,7 @@ export async function xrplChannelStatus(
     if (!s.covered) history = false;
     // The read answers once it finds the create, so its position carries no transaction found.
     const search = s.at === undefined ? { whole: s.whole } : { whole: s.whole, at: { ledger: s.at } };
-    const undecoded = s.undecoded.map((u) =>
-      u.at === undefined ? { transaction: u.transaction } : { transaction: u.transaction, at: { ledger: u.at } },
-    );
+    const undecoded = s.undecoded;
     const after = query.after;
     // A channel the validated ledger shows whose create the search, read whole, does not hold: on a server that does not
     // hold the range, the read proves nothing and goes to an endpoint that does; on one that holds it, the channel was

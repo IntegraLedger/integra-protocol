@@ -312,8 +312,9 @@ describe("what a node answers, with a pad bit set", () => {
   });
 
   // A transaction the NEAR read meets in its search whose function-call arguments are not base64 is one it cannot read:
-  // the search is held at the block before it (read-status rule 19), and recover answers near/unreadable.
-  it("NEAR function-call arguments: status holds its search before the transaction and recover is near/unreadable", async () => {
+  // the answer names it and the search reads on past it, its position carrying it (read-status rule 19), and recover
+  // answers near/unreadable.
+  it("NEAR function-call arguments: status names the transaction and reads on past it, and recover is near/unreadable", async () => {
     const V = load("x402-exact-near.json");
     const settled = V.read.rows[0] as { ledger: LedgerJson; expect: { payment: unknown } };
     const ref = V.V2.expectReference;
@@ -325,7 +326,7 @@ describe("what a node answers, with a pad bit set", () => {
       return ledgerReader(ledger, ref.payer, ref.publicKey);
     };
     const q = { act: "payment", finality: "final" } as const;
-    const held = { state: "pending", reason: "search-incomplete", search: { height: 200000009n }, undecoded: ["T1"], foreign: [] };
+    const held = { state: "pending", reason: "search-incomplete", search: { height: 200000050n, undecoded: ["T1"] }, undecoded: ["T1"], foreign: [] };
     expect(settled.ledger.txs["T1"]!.delegate!.actions[0]!.argsBase64.endsWith("=")).toBe(true);
     expect((await exactNear.status(ref, withArgs((s) => s), q)).state).toBe("settled");
     expect(await exactNear.status(ref, withArgs(() => NOT_BASE64), q)).toEqual(held);

@@ -795,24 +795,27 @@ function partyOf(signer: string | undefined, payer: string, payee: string): "pay
  * its `0x76` form whatever envelope carried it (`tempoSender`: a secp256k1 signature's signer, recovered, or what a
  * P256, WebAuthn, keychain or configurable account signature carries or names, not verified offline), the open calls it
  * makes to `escrow` under `selector`, and what its sender signed (`expiringNonceHash`). A transaction of another type
- * is no Tempo transaction, its sender read from `eth_getTransactionByHash`; one the node holds no bytes for is read so
- * too, its type and what it signed not shown (`tempo` unknown); a `0x76` or `0x78` transaction that does not decode is
- * an item the read cannot decode.
+ * is no Tempo transaction, its sender read from `eth_getTransactionByHash`; one the node holds no bytes for (`null` or
+ * empty) is read so too, its type and what it signed not shown (`tempo` unknown); a `0x76` or `0x78` transaction that
+ * does not decode is an item the read cannot decode. A transaction the node does not return from
+ * `eth_getTransactionByHash` is a read that did not complete, `transport`.
  */
 async function tempoTxOf(
   hash: Hex,
   reader: EvmSearchReader,
   escrow: Hex,
   selector: Hex,
-): Promise<{ tempo: boolean | "unknown"; sender?: Hex; opens: Uint8Array[]; signed?: Hex; value?: TempoValue; wire?: Uint8Array } | "undecodable" | { unreadable: UnreadableReason }> {
+): Promise<{ tempo: boolean | "unknown"; sender: Hex; opens: Uint8Array[]; signed?: Hex; value?: TempoValue; wire?: Uint8Array } | "undecodable" | { unreadable: UnreadableReason }> {
   let raw: unknown;
   try {
     raw = await reader.raw(hash);
   } catch (e) {
     return { unreadable: rejected(e) };
   }
-  const bytes = typeof raw === "string" ? bytesOf(raw) : undefined;
-  if (raw !== null && bytes === undefined) return { unreadable: "unparseable" };
+  const read = typeof raw === "string" ? bytesOf(raw) : undefined;
+  if (raw !== null && read === undefined) return { unreadable: "unparseable" };
+  // No signed bytes, `null` or empty, is the endpoint holding none, never bytes of another type.
+  const bytes = read === undefined || read.length === 0 ? undefined : read;
   if (bytes !== undefined && (bytes[0] === 0x76 || bytes[0] === 0x78)) {
     const tx = decodeTempoTx(bytes);
     const sender = tempoSender(bytes);
@@ -834,11 +837,14 @@ async function tempoTxOf(
   } catch (e) {
     return { unreadable: rejected(e) };
   }
-  if (t !== null && !isTransactionRead(t)) return { unreadable: "unparseable" };
+  // A transaction the node does not return, though it returned the receipt, is a read that did not complete, never one
+  // with no sender (read-status rule 19).
+  if (t === null) return { unreadable: "transport" };
+  if (!isTransactionRead(t)) return { unreadable: "unparseable" };
   return {
-    tempo: raw === null ? "unknown" : false,
+    tempo: bytes === undefined ? "unknown" : false,
     opens: [],
-    ...(t === null ? {} : { sender: t.from.toLowerCase() as Hex }),
+    sender: t.from.toLowerCase() as Hex,
     ...(bytes === undefined ? {} : { wire: bytes }),
   };
 }
@@ -973,7 +979,9 @@ async function tempoOpeningFacts(
   }
   if (ref.transaction !== undefined && !hashes.has(ref.transaction.toLowerCase())) hashes.set(ref.transaction.toLowerCase(), { hash: ref.transaction });
   const seen: Seen<bigint, EvmMark>[] = [];
-  const undecoded: { transaction: Hex; at: bigint }[] = [];
+  // The items the search could not decode, each with its block, by which they are named in the order the search meets
+  // them: the search reads on past each, and none holds its position (read-status rule 19).
+  const undecoded: { transaction: Hex; block: bigint }[] = [];
   const givenSigned = (query.others ?? []).flatMap((o) => ("ref" in o && isObject(o.ref) && typeof o.ref["signed"] === "string" ? [o.ref["signed"]] : []));
   // Once the search has read anything, a read that fails keeps what was read (read-status rule 19): the search is held
   // at the block it met the transaction in, or, for one it did not meet, at the position it reached.
@@ -993,7 +1001,10 @@ async function tempoOpeningFacts(
     } catch (e) {
       return hold(rejected(e), at);
     }
+    // One the search met whose receipt the endpoint does not hold is unread, and ends the search at its block (read-status
+    // rule 19); one it did not meet, so missing, has not landed.
     if (receipt === null) {
+      if (at !== undefined) return hold("transport", at);
       readAny = true;
       return;
     }
@@ -1002,7 +1013,7 @@ async function tempoOpeningFacts(
     if (typeof tx === "object" && "unreadable" in tx) return hold(tx.unreadable, at);
     readAny = true;
     if (tx === "undecodable") {
-      undecoded.push({ transaction: hash, at: receipt.blockNumber });
+      undecoded.push({ transaction: hash, block: receipt.blockNumber });
       return;
     }
     const party = partyOf(tx.sender, ref.payer!, ref.payee);
@@ -1024,7 +1035,7 @@ async function tempoOpeningFacts(
     const common = {
       party,
       consumed: took,
-      ...(tx.sender === undefined ? {} : { signer: tx.sender }),
+      signer: tx.sender,
       presented,
       ...(given ? { given } : {}),
     };
@@ -1090,9 +1101,8 @@ async function tempoOpeningFacts(
   // A failure before anything was read is unreadable by its reason.
   if (failure !== undefined && !readAny) return { unreadable: failure };
   const at = held !== undefined && held < reach ? held : reach;
-  for (const u of undecoded) if (u.at > at) u.at = at;
   seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
-  undecoded.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
   // The position carries the transaction that took the value where it lies below it, so the next call reads it again.
   const consumer = carriedUnread ? carried : (seen.find((x) => x.consumed && x.position! < at)?.transaction as Hex | undefined);
   const cursor = (block: bigint): EvmCursor => ({
@@ -1107,7 +1117,7 @@ async function tempoOpeningFacts(
       // No search for H: the opening's search is never read whole. Its position is where it stopped, or, read to the
       // head, the block after the final head, from which the next call reads on.
       search: { whole: false, at: cursor(at) },
-      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction, at: cursor(u.at) })) }),
+      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
       history,
     },
   };
@@ -1134,9 +1144,10 @@ async function tempoOpeningFacts(
  * consumed whose transaction the search, read to the latest head, did not meet is found in the first block at which it
  * reads consumed, read down from the head, as the payer's transaction there whose key authorization names the key id or
  * whose own call to the keychain authorizes it (`slotConsumer`); a transaction of that block the read cannot decode,
- * where none is found, holds the search. The transaction so found is read as the search's are, its receipt deciding: a
- * reverted activation carrying H is the act asked about but for its result, any other the consumer of the value; the
- * position carries it where it lies below the position's block (`found`), the next call reading it again by its hash.
+ * where none is found, is an item the search could not decode (read-status rule 19). The transaction so found is read
+ * as the search's are, its receipt deciding: a reverted activation carrying H is the act asked about but for its
+ * result, any other the consumer of the value; the position carries it where it lies below the position's block
+ * (`found`), the next call reading it again by its hash.
  * Once the search has read anything, a read that fails or answers out of the reader's form keeps what was read
  * (read-status rule 19), held at the block the search met that transaction in, or, for one it did not meet and for a
  * read of the slot, the mark or a block's transactions below the heads, at the position the search reached.
@@ -1155,7 +1166,9 @@ async function tempoOpeningFacts(
  * held transfer recorded as moved to the guard, nothing where there is none. `presented` is `yes` where the key
  * authorization the transaction carries is the one presented, byte for byte (the reference's `signed`, keccak-256 over
  * its bytes), and `no` where it is another; a reference without `signed` is unparseable. A transaction whose signed
- * bytes the node does not hold, or that do not decode, is an item the search could not decode, held at its block.
+ * bytes do not decode is an item the search could not decode, which it names and reads on past; one whose signed bytes,
+ * or, where the search met it, whose receipt, the node does not return ends the search at it, as a read that fails does
+ * (read-status rule 19).
  *
  * The history is shown where the reader serves the block the search starts at; a read of the slot at the heads, made
  * before the search, that fails without it is `history-gap`. The position is where the search stopped, or, read whole
@@ -1254,7 +1267,9 @@ async function activationFacts(
   if (ref.transaction !== undefined && !hashes.has(ref.transaction.toLowerCase())) hashes.set(ref.transaction.toLowerCase(), { hash: ref.transaction });
   const givenSigned = (query.others ?? []).flatMap((o) => ("ref" in o && isObject(o.ref) && typeof o.ref["signed"] === "string" ? [o.ref["signed"]] : []));
   const seen: Seen<bigint, EvmMark>[] = [];
-  const undecoded: { transaction: Hex; at: bigint }[] = [];
+  // The items the search could not decode, each with its block, by which they are named in the order the search meets
+  // them: the search reads on past each, and none holds its position (read-status rule 19).
+  const undecoded: { transaction: Hex; block: bigint }[] = [];
   // Once the search has read anything, a read that fails keeps what was read (read-status rule 19): the search is held
   // at the block it met the transaction in, or, for one it did not meet, at the position it reached.
   let readAny = s.pages > 0;
@@ -1276,7 +1291,10 @@ async function activationFacts(
     } catch (e) {
       return hold(rejected(e), at);
     }
+    // One the search met whose receipt the endpoint does not hold is unread, and ends the search at its block (read-status
+    // rule 19); one it did not meet, so missing, has not landed.
     if (receipt === null) {
+      if (at !== undefined) return hold("transport", at);
       readAny = true;
       return;
     }
@@ -1287,16 +1305,21 @@ async function activationFacts(
     );
     const account = witness === undefined ? sender : addressIn(witness.topics[1]);
     if (account === undefined) return;
-    const wire = typeof raw === "string" ? bytesOf(raw) : undefined;
-    const carried = wire === undefined ? undefined : carriedKeyAuthorization(wire);
+    // Signed bytes the endpoint does not return, `null` or empty, are a read that did not complete, and an answer that
+    // is no bytes one out of the reader's form: each ends the search at the transaction, which the next call reads again,
+    // never makes it one the read cannot decode (read-status rule 19).
+    const bytes = typeof raw === "string" ? bytesOf(raw) : undefined;
+    if (raw !== null && bytes === undefined) return hold("unparseable", at);
+    if (bytes === undefined || bytes.length === 0) return hold("transport", at);
+    const carried = carriedKeyAuthorization(bytes);
     const landed = typeof carried === "string" ? readKeyAuthorization(carried) : undefined;
-    if (wire === undefined || isRefusal(carried) || isRefusal(landed)) {
-      undecoded.push({ transaction: hash, at: receipt.blockNumber });
+    if (isRefusal(carried) || isRefusal(landed)) {
+      undecoded.push({ transaction: hash, block: receipt.blockNumber });
       return;
     }
     const moved = movedFrom(receipt.logs, account, hash);
     if (moved === undefined) {
-      undecoded.push({ transaction: hash, at: receipt.blockNumber });
+      undecoded.push({ transaction: hash, block: receipt.blockNumber });
       return;
     }
     const recipient = landed === undefined ? undefined : landedRecipient(landed);
@@ -1331,8 +1354,10 @@ async function activationFacts(
       hold(rejected(e), at);
       return undefined;
     }
+    // One the search met whose receipt the endpoint does not hold is unread, as in `readOne`.
     if (receipt === null) {
-      readAny = true;
+      if (at !== undefined) hold("transport", at);
+      else readAny = true;
       return undefined;
     }
     if (!isReceipt(receipt) || !receipt.logs.every(isLog)) {
@@ -1344,7 +1369,7 @@ async function activationFacts(
     if (!burned && at === undefined) return "no-burn";
     const moved = movedFrom(receipt.logs, ref.payer!, hash);
     if (receipt.status !== 1 || !burned || moved === undefined) {
-      undecoded.push({ transaction: hash, at: receipt.blockNumber });
+      undecoded.push({ transaction: hash, block: receipt.blockNumber });
       return undefined;
     }
     seen.push({
@@ -1387,8 +1412,8 @@ async function activationFacts(
       if (met !== -1) seen[met] = { ...seen[met]!, consumed: true };
       else await readOne(c.transaction, undefined, c.sender);
     } else if (c !== undefined) {
-      // Held at the position the search started from, so that the next call reads every item again.
-      for (const u of c.undecoded) undecoded.push({ transaction: u, at: start });
+      // The block's transactions the read could not decode, where none is found: each named, and carried by the position.
+      for (const u of c.undecoded) undecoded.push({ transaction: u, block: c.block });
     }
   }
   if (read.burnedAt !== undefined && finds()) {
@@ -1405,9 +1430,8 @@ async function activationFacts(
   if (failure !== undefined && !readAny) return { unreadable: failure };
   const whole = s.whole && held === undefined;
   const at = held !== undefined && held < reach ? held : reach;
-  for (const u of undecoded) if (u.at > at) u.at = at;
   seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
-  undecoded.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
   // The position carries the transaction that consumed the value where it lies below it, so the next call reads it again.
   const consumer = carriedUnread ? carried : (seen.find((x) => x.consumed && x.position! < at)?.transaction as Hex | undefined);
   const cursor = (block: bigint): EvmCursor => ({
@@ -1420,7 +1444,7 @@ async function activationFacts(
       seen,
       value: read.value,
       search: { whole, at: cursor(at) },
-      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction, at: cursor(u.at) })) }),
+      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
       history,
     },
   };

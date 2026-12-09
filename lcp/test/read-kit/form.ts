@@ -9,8 +9,20 @@ export type CaseMark = "included" | "safe" | "final";
 /** A transaction of a case: it states `presented` only in the cases about the comparison. */
 export type CaseSeen = Omit<Seen<number, CaseMark>, "presented"> & { readonly presented?: Presented };
 
-/** What a case's read observed, its transactions as the case states them. */
-export type CaseFacts = Omit<Facts<number, CaseMark, number>, "seen"> & { readonly seen: readonly CaseSeen[] };
+/**
+ * An item a case's search could not decode: its transaction, and where the case's ledger holds it, where it gives one,
+ * so that a pairing's form places it there; it holds no search position.
+ */
+export interface CaseUndecoded {
+  readonly transaction: string;
+  readonly at?: number;
+}
+
+/** What a case's read observed, its transactions and the items it could not decode as the case states them. */
+export type CaseFacts = Omit<Facts<number, CaseMark, number>, "seen" | "undecoded"> & {
+  readonly seen: readonly CaseSeen[];
+  readonly undecoded?: readonly CaseUndecoded[];
+};
 
 /** One case of read-status.json. */
 export interface ReadCase {
@@ -25,9 +37,14 @@ export interface ReadCase {
 /** An answer in the cases' terms: their transaction names, integer positions and marks. */
 export type CaseAnswer = StatusAnswer<number, CaseMark, number>;
 
-/** A case made on a pairing's ledger for one act: the call of its `status`, with the answer put back in the cases' terms. */
+/**
+ * A case made on a pairing's ledger for one act: the call of its `status`, with the answer put back in the cases' terms;
+ * and `searched`, false where the pairing's read makes no search in this case, as a read that searches only before a
+ * `failed` makes none where the value reads live, so that its answer carries no position its search reached.
+ */
 export interface Arranged {
   readonly run: () => Promise<CaseAnswer>;
+  readonly searched?: false;
 }
 
 /** A pairing's share of the read kit. */
@@ -39,7 +56,7 @@ export interface ReadKitForm {
   /**
    * True where the pairing's read gives, on a `pending` answer of a search read whole, the position it reached, from
    * which the next call reads on (read-status rule 19): such an answer then carries a search position wherever the
-   * case's search is read whole.
+   * case's search is read whole and the read makes its search (`Arranged.searched`).
    */
   readonly reached?: true;
 }

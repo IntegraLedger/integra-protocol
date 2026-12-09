@@ -225,14 +225,53 @@ describe("decide on items the search could not decode", () => {
 
   it("names an item met twice once", async () => {
     const { decide } = await import("../src/internal/read.js");
-    const facts = { seen: [], search: { whole: true }, undecoded: [{ transaction: "u1", at: 5 }, { transaction: "u1", at: 5 }], history: true };
-    expect(decide(facts, { act: "payment", finality: 1 }, ledger)).toMatchObject({ reason: "search-incomplete", search: 5, undecoded: ["u1"] });
+    const facts = { seen: [], search: { whole: true }, undecoded: [{ transaction: "u1" }, { transaction: "u1" }], history: true };
+    expect(decide(facts, { act: "payment", finality: 1 }, ledger)).toEqual({ state: "pending", reason: "search-incomplete", undecoded: ["u1"], foreign: [] });
+  });
+
+  // A search position that is an object, as each pairing's is: where the search resumes, and what it carries.
+  type At = { readonly block: number; readonly undecoded?: readonly string[] };
+  const lapsed = { consumed: false, lapsed: true, mark: 1, head: { consumed: false } };
+
+  it("reads on past an item it could not decode: the position is the one the read gives, and carries the item", async () => {
+    // The position was held at the item, so a node serving one page a call never moved the search past it.
+    const { decide } = await import("../src/internal/read.js");
+    const facts = { seen: [], value: lapsed, search: { whole: false, at: { block: 42 } as At }, undecoded: [{ transaction: "u1" }], history: true };
+    expect(decide(facts, { act: "payment", finality: 1 }, ledger)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: 42, undecoded: ["u1"] },
+      undecoded: ["u1"],
+      foreign: [],
+    });
+  });
+
+  it("holds every absence on a later call while an item the position carries stands, and names it again", async () => {
+    // The next call, which the position moved past the item, read the rest whole and answered failed.
+    const { decide } = await import("../src/internal/read.js");
+    const facts = { seen: [], value: lapsed, search: { whole: true, at: { block: 90 } as At }, undecoded: [{ transaction: "u2" }], history: true };
+    const query = { act: "payment" as const, finality: 1, search: { block: 42, undecoded: ["u1"] } as At };
+    expect(decide(facts, query, ledger)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: 90, undecoded: ["u1", "u2"] },
+      undecoded: ["u1", "u2"],
+      foreign: [],
+    });
+    // An act found past the item answers as found.
+    const act = { transaction: "t", position: 70, mark: 1, result: "succeeded" as const, consumed: true, carries: true, party: "payer" as const, kind: "same" as const, account: "payee" as const, presented: "yes" as const };
+    expect(decide({ ...facts, seen: [act] }, query, ledger)).toMatchObject({ state: "settled", transaction: "t" });
+    // One the caller gives by its transaction holds no answer back, and is named given; the position still carries it.
+    const given = decide({ ...facts, undecoded: [] }, { ...query, others: [{ transaction: "u1" }] }, ledger);
+    expect(given).toEqual({ state: "failed", reason: "instrument-unused", finality: 1, foreign: [{ transaction: "u1", reason: "given" }] });
+    // A carried list that is not of strings is a position out of form.
+    expect(decide(facts, { ...query, search: { block: 42, undecoded: [7] } as never }, ledger)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("names a given item the read also decoded once, from what it read", async () => {
     const { decide } = await import("../src/internal/read.js");
     const g = { transaction: "g", position: 3, mark: 1, result: "succeeded" as const, consumed: false, carries: true, party: "payer" as const, kind: "same" as const, account: "payee" as const, presented: "yes" as const };
-    const facts = { seen: [g], search: { whole: true }, undecoded: [{ transaction: "g", at: 3 }], history: true };
+    const facts = { seen: [g], search: { whole: true }, undecoded: [{ transaction: "g" }], history: true };
     const answer = decide(facts, { act: "payment", finality: 1, others: [{ transaction: "g" }] }, ledger);
     expect(answer.foreign).toEqual([{ transaction: "g", position: 3, reason: "given" }]);
   });

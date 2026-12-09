@@ -6,7 +6,7 @@
 // reasons; none is taken from the module's own output. The source account's key is a throwaway key made here.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { PASSPHRASE } from "@integraledger/lcp/stellar";
+import { MAX_ORDER, PASSPHRASE, stellarPosition } from "@integraledger/lcp/stellar";
 import { exactStellarPrecondition } from "@integraledger/lcp/x402-exact-stellar";
 import { Keypair, StrKey, Transaction, TransactionBuilder, xdr } from "@stellar/stellar-sdk/base";
 import type { ScValWire, TransactionEnvelopeWire } from "@stellar/stellar-sdk/xdr";
@@ -529,5 +529,31 @@ describe("the Stellar module through the settler's HTTP surface", () => {
     chain.simulation = { error: "HostError: Error(Auth, ExistingValue)" };
     expect(await settle(p2)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: first.transaction, network: NETWORK });
     expect(sent).toHaveLength(1);
+  });
+
+  // The module handed lcp's read the position an earlier live answer returned only where it was a string, and lcp's
+  // Stellar position is a `StellarCursor`, an object: every read began again at the ledger the entry was signed for, so
+  // a search past lcp's bounds never moved on, and an item an earlier read could not decode, which the position carries
+  // and the search reads on past, was dropped (read-status.md rule 19).
+  it("reads from the position an earlier live answer returned, the item it carries named again", async () => {
+    const item = createHash("sha256").update("an item lcp's read could not decode").digest("hex");
+    const module = stellarModule({ network: NETWORK, rpc: node.url, source: signer }, bareCore());
+    const search = { position: stellarPosition(989, 1), undecoded: [item] };
+    const read = await module.record.read({ payload: PAYMENT, requirements: OPTION }, { deadline: performance.now() + 5_000, search });
+    expect(read).toEqual({
+      outcome: "live",
+      answer: {
+        state: "pending",
+        reason: "search-incomplete",
+        search: { position: stellarPosition(chain.latest, MAX_ORDER), undecoded: [item] },
+        undecoded: [item],
+        foreign: [],
+      },
+    });
+    const starts = node.calls.flatMap((c) => {
+      const b = c.body as { method: string; params?: { startLedger?: number } };
+      return b.method === "getEvents" && b.params?.startLedger !== undefined ? [b.params.startLedger] : [];
+    });
+    expect(starts).toEqual([989]);
   });
 });

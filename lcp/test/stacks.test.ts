@@ -1032,6 +1032,34 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
     expect(held.length).toBeGreaterThan(1);
   });
 
+  // A transaction a nonce's lookup named whose answer the API gave out of the reader's form was named as an item the
+  // search could not decode, and the search read on past it: carried, it was never read again, so an act an endpoint
+  // answered so once, then read past, was lost for good. Its read now ends the search at its nonce, and the next call
+  // reads it again (read-status rule 19).
+  it("the act's transaction answered out of form on one call and whole on the next: the search ends at its nonce, then settles on it", async () => {
+    const act = `0x${"a2".repeat(32)}`;
+    const origin = V.M4b.L.sender.address as string;
+    const row: Partial<Row> = {
+      txs: [
+        { like: "filler", txid: `0x${"f0".repeat(32)}`, nonce: "0", blockHeight: "9021830" },
+        { like: "filler", txid: `0x${"f1".repeat(32)}`, nonce: "1", blockHeight: "9021831" },
+        { like: "L", txid: act, sender: { address: origin, nonce: "2" }, blockHeight: "9021840", raw: null },
+        { like: "filler", txid: `0x${"f3".repeat(32)}`, nonce: "3", blockHeight: "9021841" },
+      ],
+    };
+    // The first call's node answers the act's transaction out of form, and rejects the lookup of the nonce after it.
+    const first = rowReader({ ...row, answers: { [act]: "success" } });
+    const byNonce = first.byNonce.bind(first);
+    first.byNonce = async (p, n) => {
+      if (n === 3n) throw new ReaderError("transport", "rate limited");
+      return byNonce(p, n);
+    };
+    const a = await stacksStatus(ref, first, Q);
+    expect(withBigints(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { nonce: "2" }, foreign: [] });
+    if (a.state !== "pending" || a.search === undefined) throw new Error("no search position");
+    expect(withBigints(await stacksStatus(ref, rowReader(row), { ...Q, search: a.search }))).toMatchObject({ state: "settled", transaction: act, finality: "bitcoin" });
+  });
+
   it("recover with an option that names no contract is stacks/wrong-reader, with nothing read", async () => {
     const row = (V.M4b.rows as Row[])[0]!;
     const noContract = { ...challenge(), request: b64u(JSON.stringify({ ...F.request, methodDetails: { type: "stacks" } })) };

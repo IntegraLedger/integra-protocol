@@ -37,7 +37,7 @@ import {
 } from "./x402.js";
 import { CCD } from "./internal/data/ccd.js";
 import { x402Payee } from "./internal/payee.js";
-import type { RecoverInput, StatusAnswer, StatusQuery } from "./internal/read.js";
+import type { CarriesUndecoded, RecoverInput, StatusAnswer, StatusQuery } from "./internal/read.js";
 import type { Entry } from "./internal/registry.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
@@ -141,12 +141,13 @@ export interface CcdRef {
 }
 
 /**
- * The search's position: `next`, the next of the sender's sequence numbers to locate; and, where a call stopped inside
- * the bisection that locates it, `from` and `to`, the finalized heights the bisection had narrowed that number's block
- * to, both included, from which the next call bisects on, so that a node that serves fewer reads a call than one
- * number's bisection needs still moves the search on.
+ * The search's position: `next`, the next of the sender's sequence numbers to locate; where a call stopped inside the
+ * bisection that locates it, `from` and `to`, the finalized heights the bisection had narrowed that number's block to,
+ * both included, from which the next call bisects on, so that a node that serves fewer reads a call than one number's
+ * bisection needs still moves the search on; and `undecoded`, the hashes of the items the search could not decode,
+ * which `decide` writes (the profile `read-status`, rule 19), so that each later call names them again.
  */
-export interface CcdSearch {
+export interface CcdSearch extends CarriesUndecoded {
   next: bigint;
   from?: bigint;
   to?: bigint;

@@ -10,6 +10,7 @@ import type { Act, Moved } from "../../../src/internal/read.js";
 import {
   encodeProfileCall,
   extrinsicHash,
+  POLKADOT_BOUNDS,
   polkadotStatus,
   ss58Decode,
   type PolkadotExtrinsic,
@@ -135,8 +136,12 @@ type Made = {
   hint?: string;
   after: bigint;
   lower: CaseMark;
-  /** The case's search position for each block that holds an item the search cannot decode. */
-  held: Map<bigint, number>;
+  /**
+   * The block the search reaches, which the case's search position stands for: the one after the last block it reads,
+   * from the one after `after` to the head, at most `POLKADOT_BOUNDS.searchBlocks` blocks, never above the finalized
+   * height's next.
+   */
+  reached: bigint;
 };
 
 /** The case on a Polkadot ledger, or why it cannot arise there. */
@@ -196,14 +201,13 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
   if (f.unreadable === "too-large") {
     blocks.set(after + 1n, [{ raw: signed(PAYER, NONCE, new Uint8Array(4200)), record: { hash: "0x00", success: true, events: [] } }]);
   }
-  const held = new Map<bigint, number>();
   (f.undecoded ?? []).forEach((u, i) => {
-    // A v5 general extrinsic (version byte 0x45), which the unit does not decode and which could be the signer's.
+    // A v5 general extrinsic (version byte 0x45), which the unit does not decode and which could be the signer's, in the
+    // block where the case's ledger holds it.
     const raw = Uint8Array.from([...compact(3), 0x45, 0x00, 0x00]);
     const n = undecodedAt[i]!;
     const list = blocks.get(n) ?? [];
     names.set(`${blockHash(n)}-${list.length}`, u.transaction);
-    if (u.at !== undefined) held.set(n, u.at);
     list.push({ raw, record: { hash: extrinsicHash(raw), success: true, events: [] } });
     blocks.set(n, list);
   });
@@ -222,7 +226,9 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
     ...(f.history ? {} : { missing: after + 1n }),
     ...(f.unreadable === "transport" || f.unreadable === "unparseable" || f.unreadable === "chain-mismatch" ? { fault: f.unreadable } : {}),
   };
-  return { ledger, presented: presented ?? NOT_LANDED, names, ...(hint === undefined ? {} : { hint }), after, lower, held };
+  const bounded = after + 1n + BigInt(POLKADOT_BOUNDS.searchBlocks);
+  const reached = [head + 1n, bounded, finalized + 1n].reduce((a, b) => (a < b ? a : b));
+  return { ledger, presented: presented ?? NOT_LANDED, names, ...(hint === undefined ? {} : { hint }), after, lower, reached };
 }
 
 function back(a: PolkadotStatus, m: Made, c: ReadCase): CaseAnswer {
@@ -243,10 +249,17 @@ function back(a: PolkadotStatus, m: Made, c: ReadCase): CaseAnswer {
   if (a.position !== undefined) out["position"] = Number(a.position);
   if (a.finality !== undefined) out["finality"] = mark(a.finality);
   if (a.moved !== undefined) out["moved"] = movedBack(a.moved);
-  if ("search" in a && a.search !== undefined) out["search"] = m.held.get(a.search.next) ?? 42;
+  // The case's search position, 42, stands for the block the search reached, carrying the items the case's search could
+  // not decode in the order it met them; any other position is given as it is.
+  const carried = JSON.stringify((c.facts.undecoded ?? []).map((u) => u.transaction));
+  if ("search" in a && a.search !== undefined) {
+    const carries = JSON.stringify((a.search.undecoded ?? []).map(name)) === carried;
+    out["search"] = !carries ? a.search : a.search.next === m.reached ? 42 : Number(a.search.next);
+  }
   // A search read whole keeps a position only to carry the head the chain's validation proved, which the next call
-  // takes back; the case's terms hold no such head, and a case whose search was read whole gives no position.
-  if (c.facts.search.whole && c.facts.search.at === undefined && (c.facts.undecoded ?? []).length === 0) delete out["search"];
+  // takes back, and the items it could not decode; the case's terms hold no such head, and a case whose search was read
+  // whole gives no position, where the read's is the one the search reached.
+  if (c.facts.search.whole && c.facts.search.at === undefined && out["search"] === 42) delete out["search"];
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(name);
   return out as CaseAnswer;
 }

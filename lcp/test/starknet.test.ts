@@ -85,7 +85,7 @@ type FixtureNode = {
   oddFrom?: { page: number; answer: "null" | "malformed" | "repeat" };
   nonceError?: { code: number; message: string };
 };
-type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; after?: string; search?: Record<string, string | number>; others?: unknown[] };
+type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; after?: string; search?: Record<string, string | number | string[]>; others?: unknown[] };
 
 const receiptOf = (r: Rec): StarknetReceipt => ({ ...r, blockNumber: r.blockNumber === null ? null : BigInt(r.blockNumber) }) as StarknetReceipt;
 

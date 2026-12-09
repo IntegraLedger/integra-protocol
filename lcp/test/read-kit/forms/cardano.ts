@@ -25,8 +25,8 @@
 // each answer held to the case's.
 //
 // The cases the reads cannot meet, which the form skips, each with its reason as the profile's read-kit statement gives
-// it: the two zero-transfer cases, the undecodable item that gives no position, and, while no run has shown a listing
-// whole, every case whose answer on the act is `instrument-unused`, `instrument-consumed` or `transaction-failed`, each
+// it: the two zero-transfer cases, and, while no run has shown a listing whole, every case whose answer on the act is
+// `instrument-unused`, `instrument-consumed` or `transaction-failed`, each
 // of which rests on that search. Through the read each of those answers `pending`, `search-incomplete`
 // (test/cardano.test.ts holds it).
 import type { AtrHash } from "../../../src/core.js";
@@ -135,10 +135,11 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
     if (!valueRead) ownId = tx.id;
     else if (!isSpender && s.position !== undefined) listed.push({ txId: tx.id, blockHeight: ledger.height });
   });
-  // An item the search cannot decode: listed bytes that are no transaction, one block above the position it holds at.
+  // An item the search cannot decode: listed bytes that are no transaction body, at its position, or, where the case
+  // gives none, in the block after the position given. The search reads on past it.
   undecoded.forEach((u, n) => {
     const id = `0x${(n + 1).toString(16).padStart(2, "0").repeat(32)}` as `0x${string}`;
-    const height = BASE + BigInt(u.at ?? 0) + 1n;
+    const height = BASE + BigInt(u.at ?? (c.query.after ?? 0) + 1);
     ids.set(u.transaction, id);
     own.set(id, { bytes: Uint8Array.from([0x80]), height, valid: true, holders: [] });
     listed.push({ txId: id, blockHeight: height });
@@ -220,9 +221,6 @@ export const ZERO =
   "On both pairings, *a payment act carrying H that transferred zero* and *an act carrying H that transferred zero*: " +
   "every output carries at least the ledger's smallest, (160 + the output's serialized bytes) x coinsPerUtxoByte " +
   "(x402's Cardano scheme, Minimum UTXO Value)";
-export const NOPOS =
-  "*an item the search could not decode that gives no position*: the credential listing names each transaction it " +
-  "lists with its block's height";
 export const UNSHOWN =
   "while no run has shown that a credential listing holds every transaction of the credential (Koios's " +
   "`credential_txs`, Blockfrost's address listing), the cases answering `instrument-unused`, `instrument-consumed` or " +
@@ -233,11 +231,8 @@ export const DECLARED: readonly Inapplicable[] = (() => {
   const zero = READ_STATUS.cases
     .filter((c) => c.case.startsWith("a payment act carrying H that transferred zero") || c.case.startsWith("an act carrying H that transferred zero"))
     .map((c): Inapplicable => ({ case: c.case, stated: ZERO }));
-  const nopos = READ_STATUS.cases
-    .filter((c) => c.case.startsWith("an item the search could not decode that gives no position"))
-    .map((c): Inapplicable => ({ case: c.case, stated: NOPOS }));
   const gate = ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNSHOWN));
-  const out: Inapplicable[] = [...zero, ...nopos];
+  const out: Inapplicable[] = [...zero];
   for (const g of gate) {
     const taken = out.filter((d) => d.case === g.case).flatMap((d) => d.acts ?? ACTS);
     const acts = (g.acts ?? ACTS).filter((a) => !taken.includes(a));

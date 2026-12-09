@@ -9,7 +9,7 @@ import { isObject, normalHash } from "../fields.js";
 import type { AvmAssetTransfer, AvmIndexed, AvmPage, AvmReader, AvmRef, AvmSearch, AvmStatus } from "../avm.js";
 import { ALGORAND } from "./data/algorand.js";
 import { isAlgorandAddress } from "./avm.js";
-import { decide, type Facts, type Ledger, type Moved, type StatusQuery, type UnreadableReason } from "./read.js";
+import { decide, type Facts, type Ledger, type Moved, type StatusQuery, type Undecoded, type UnreadableReason } from "./read.js";
 
 /**
  * lcp's own resource bound on one read: the search for H reads at most 32 pages of the payer's transactions in one
@@ -108,7 +108,7 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
 
   // Where no search runs, a position the caller gave is carried back unchanged, for the next call to take.
   let search: { whole: boolean; at?: AvmSearch } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
-  let undecoded: { transaction: string; at: AvmSearch }[] = [];
+  let undecoded: Undecoded[] = [];
   if (needSearch) {
     const from: AvmSearch = cursor ?? { through: after ?? -1n };
     const read = await searchFor(ref, reader, carrier, from, look.currentRound, found !== null);
@@ -202,10 +202,11 @@ type Hit = { root: AvmIndexed; inner?: AvmIndexed; path?: string };
  * The search for H over the payer's transactions, from one past `from.through`, in sub-ranges topped by the Indexer's
  * own round and paged by its token, to the top of a sub-range at or past `reach`, the round of the id's lookup. It reads
  * at most `AVM_SEARCH_PAGES` pages. Whole where it reached `reach`; otherwise its position, held at a page that answered
- * a round below its top, held an item the reader cannot parse, or where the bound ended it. A page the Indexer fails or
- * answers out of the reader's form ends the search: once a page before it was read, or the lookup of the id found a
- * transaction (`found`), what was read stands and the position is held at that page, which the next call reads again,
- * nothing of it kept; before, it is unreadable by its reason (read-status rule 19).
+ * a round below its top, or where the bound ended it. An item the reader cannot parse is named by its id, in the order
+ * the search met it, and the search reads on past it (read-status rule 19). A page the Indexer fails or answers out of
+ * the reader's form ends the search: once a page before it was read, or the lookup of the id found a transaction
+ * (`found`), what was read stands and the position is held at that page, which the next call reads again, nothing of
+ * it kept; before, it is unreadable by its reason (read-status rule 19).
  */
 async function searchFor(
   ref: AvmRef,
@@ -214,9 +215,9 @@ async function searchFor(
   from: AvmSearch,
   reach: bigint,
   found: boolean,
-): Promise<{ hits: Hit[]; undecoded: { transaction: string; at: AvmSearch }[]; whole: boolean; at: AvmSearch } | { unreadable: UnreadableReason }> {
+): Promise<{ hits: Hit[]; undecoded: Undecoded[]; whole: boolean; at: AvmSearch } | { unreadable: UnreadableReason }> {
   const hits: Hit[] = [];
-  const undecoded: { transaction: string; at: AvmSearch }[] = [];
+  const undecoded: Undecoded[] = [];
   let { through, top, next } = from;
   // A page that ends the search: once a page before it was read, or the lookup of the id found a transaction, what was
   // read stands, and the search is held at this page, which the next call reads again; before, the search is unreadable
@@ -241,15 +242,17 @@ async function searchFor(
     if (page.next !== undefined && typeof page.next !== "string") return ended("unparseable");
     const subTop = top ?? page.currentRound;
     if (page.currentRound < subTop) return { hits, undecoded, whole: false, at: atOf(through, top, next) };
-    // An item the reader cannot parse is named by its id, with the position of its page, from which the next call reads
-    // that page again; the rest of the range is read, and an act found in it decides. An item with no id puts the page
-    // out of the reader's form, and nothing of the page is kept.
+    // An item the reader cannot parse, which it gives as `{ unparseable: true, id }`, is one the search cannot decode
+    // by what it holds: named by its id, and the search reads on past it, the position carrying it (read-status rule
+    // 19), and an act found in the rest of the range decides. Any other item out of the reader's form, one with no id
+    // or an empty one among them, puts the page out of that form, and nothing of the page is kept.
     const pageHits: Hit[] = [];
-    const pageUndecoded: { transaction: string; at: AvmSearch }[] = [];
+    const pageUndecoded: Undecoded[] = [];
     for (const t of page.transactions) {
       if (isIndexed(t)) collect(t, t, carrier, pageHits);
-      else if (isObject(t) && typeof t["id"] === "string") pageUndecoded.push({ transaction: t["id"], at: atOf(through, top, next) });
-      else return ended("unparseable");
+      else if (isObject(t) && t["unparseable"] === true && typeof t["id"] === "string" && t["id"] !== "") {
+        pageUndecoded.push({ transaction: t["id"] });
+      } else return ended("unparseable");
     }
     hits.push(...pageHits);
     undecoded.push(...pageUndecoded);
@@ -324,13 +327,19 @@ function isRef(ref: unknown): ref is AvmRef {
   );
 }
 
+/**
+ * A search position of the form `AvmSearch` states: the round it is read through, a sub-range's top and `next` token
+ * where given, and, where it carries them, the items the search could not decode, each a non-empty id.
+ */
 function isCursor(c: unknown): c is AvmSearch {
+  const u = isObject(c) ? c["undecoded"] : undefined;
   return (
     isObject(c) &&
     typeof c["through"] === "bigint" &&
     c["through"] >= -1n &&
     (c["top"] === undefined || typeof c["top"] === "bigint") &&
-    (c["next"] === undefined || typeof c["next"] === "string")
+    (c["next"] === undefined || typeof c["next"] === "string") &&
+    (u === undefined || (Array.isArray(u) && u.every((t) => typeof t === "string" && t !== "")))
   );
 }
 

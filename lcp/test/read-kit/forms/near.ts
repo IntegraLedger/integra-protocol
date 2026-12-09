@@ -249,12 +249,26 @@ export function onNear(c: ReadCase, act: Act): {
     };
   });
 
-  // An item the search cannot decode: a change of another key of the payer's at the block after the position it holds
-  // at, carried by a transaction the reader does not know.
+  // An item the search cannot decode: a change of another key of the payer's at its position, or, where the case gives
+  // none, at the first block after the position given, carried by a delegate whose arguments are not base64. The
+  // search reads on past it.
   (f.undecoded ?? []).forEach((u, i) => {
     const hash = `U${i + 1}near`;
     names.set(hash, u.transaction);
-    changes.push({ account: PAYER, height: at((u.at ?? 0) + 1), publicKey: KEY2, nonce: "7", transaction: { hash, signer: RELAYER } });
+    const height = at(u.at ?? (after ?? 0) + 1);
+    changes.push({ account: PAYER, height, publicKey: KEY2, nonce: "7", transaction: { hash, signer: RELAYER } });
+    txs[hash] = {
+      status: "FINAL",
+      delegate: {
+        senderId: PAYER,
+        publicKey: KEY2,
+        nonce: "7",
+        maxBlockHeight: REF.maxBlockHeight,
+        receiverId: REF.asset,
+        actions: [{ methodName: "ft_transfer", argsBase64: "not base64!", gas: GAS, deposit: "1" }],
+      },
+      receipts: [{ id: `RU${i + 1}a`, executor: PAYER, outcome: "success", height }],
+    };
   });
 
   const ledger: LedgerJson = {
@@ -323,9 +337,7 @@ export const ONE =
 export const HEAD =
   "*a read that did not read the value at the latest head*: the read reads the access key's nonce and its changes to " +
   "the latest head";
-export const NOPOS =
-  "*an act the read cannot place against the position given* (its three cases) and *an item the search could not decode " +
-  "that gives no position*: the search reads changes by block";
+export const NOPOS = "*an act the read cannot place against the position given* (its three cases): the search reads changes by block";
 export const UNSHOWN =
   "while no run has shown the search over the account's access keys whole, the cases answering `instrument-unused`, " +
   "`instrument-consumed` or `transaction-failed`, each of which rests on that search";
@@ -339,7 +351,7 @@ export const DECLARED: readonly Inapplicable[] = (() => {
     ...byWords(ZERO, "a payment act carrying H that transferred zero", "an act carrying H that transferred zero"),
     ...byWords(ONE, "each transfer of what moved is named by its transaction and its place in it"),
     ...byWords(HEAD, "a read that did not read the value at the latest head"),
-    ...byWords(NOPOS, "an act the read cannot place against the position given", "an item the search could not decode that gives no position"),
+    ...byWords(NOPOS, "an act the read cannot place against the position given"),
     ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNSHOWN)),
   ];
   const out: Inapplicable[] = [];

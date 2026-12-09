@@ -445,6 +445,39 @@
     }
    },
    {
+    "case": "the timepoint a settler named holds the act, then the read of the instrument's extrinsic an earlier call's search found in block 0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc, which rejects: a lookup before the search, so the act read stands, settled, never hidden by a failure after it (read-status rule 19)",
+    "after": "95",
+    "hint": true,
+    "finalized": "100",
+    "head": "101",
+    "nonceFinal": "1",
+    "nonceHead": "1",
+    "valid": "invalid",
+    "failBlock": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "search": {
+     "next": "101",
+     "instrument": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc-2"
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
+     "position": "100",
+     "finality": "finalized",
+     "foreign": [],
+     "moved": [
+      {
+       "asset": "assets:1337",
+       "amount": "10000",
+       "to": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+       "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
+       "place": 0
+      }
+     ],
+     "presented": "yes",
+     "signer": "0xf0a9102f0c58b6b1616671d59b86bfe96ab7211ce9f3eec1a3f6b43e24cc957e"
+    }
+   },
+   {
     "case": "the nonce at finalized past the signed one and the extrinsic not in the range read: search-incomplete",
     "after": "100",
     "finalized": "105",

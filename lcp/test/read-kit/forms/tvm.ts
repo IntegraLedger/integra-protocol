@@ -95,8 +95,10 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   txs.sort((a, b) => Number((b.mc ?? 1000n) - (a.mc ?? 1000n)));
   // A search held at a position: the list ends at a transaction the index gives without its states.
   if (heldAt !== undefined) txs.push({ hash: "hold", form: "incoming", mc: BigInt(heldAt), unlinked: true });
-  /** The case's number of the transaction a search position reads next. */
-  const numbers = new Map<string, number>([...(heldAt === undefined ? [] : [["hold", heldAt] as const]), ...undecoded.flatMap((u) => (u.at === undefined ? [] : [[u.transaction, u.at] as const]))]);
+  /** The case's number of the transaction a search position reads next; an item the search could not decode is none. */
+  const numbers = new Map<string, number>(heldAt === undefined ? [] : [["hold", heldAt]]);
+  /** The items the case's search could not decode, which a search position carries, in the order the read meets them. */
+  const carried = JSON.stringify(undecoded.map((u) => u.transaction));
   const lapsed = v?.lapsed ?? false;
   const final = v === undefined || v.mark === "final";
   const head = lapsed ? VU + 100 : VU - 100;
@@ -144,7 +146,10 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
       const out: Record<string, unknown> = { ...rest };
       if (typeof a["finality"] === "string") out["finality"] = back(a["finality"], a["transaction"] as string | undefined);
       if (typeof a["position"] === "bigint") out["position"] = Number(a["position"]);
-      if (isObject(a["search"])) out["search"] = numbers.get((a["search"] as { next: { hash: string } }).next.hash) ?? a["search"];
+      if (isObject(a["search"])) {
+        const at = a["search"] as { next: { hash: string }; undecoded?: readonly string[] };
+        out["search"] = (JSON.stringify(at.undecoded ?? []) === carried ? numbers.get(at.next.hash) : undefined) ?? a["search"];
+      }
       if (Array.isArray(a["undecoded"])) out["undecoded"] = a["undecoded"];
       if (Array.isArray(a["moved"])) out["moved"] = movedBack(a["moved"] as never);
       out["foreign"] = a.foreign.map((x) => ({

@@ -58,8 +58,9 @@ const REF = {
   payee: "0.0.1001",
   presented: { nodes: [ENTRY.node], maxFee: ENTRY.max_fee, transfer: { hbar: [], tokens: [] } },
 };
+/** The read, resumed where `search` is given from the search position whose `at` it is. */
 const read = (reader: HederaReader, search?: string) =>
-  exactHedera.status(REF as never, reader, { act: "payment", finality: "consensus", ...(search === undefined ? {} : { search }) } as never);
+  exactHedera.status(REF as never, reader, { act: "payment", finality: "consensus", ...(search === undefined ? {} : { search: { at: search } }) } as never);
 
 /** The lower bound of a recorded request (`gt:`), and of the page its `next` link names. */
 const gt = (link: string) => new URLSearchParams(link.split("?")[1]).getAll("timestamp").find((t) => t.startsWith("gt:"))!.slice(3);
@@ -93,7 +94,7 @@ describe("the search for H over the mirror's empty 60-day windows", () => {
   it("with no witness the mirror answers, the read asks no page and holds at its position, from the start or from a window's lower bound", async () => {
     for (const search of [undefined, boundOf(7)]) {
       const m = mirror();
-      expect(await read(m.reader, search)).toMatchObject({ state: "pending", reason: "search-incomplete", search: search ?? "0.0" });
+      expect(await read(m.reader, search)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { at: search ?? "0.0" } });
       expect(m.asked).toEqual([]);
     }
   });
@@ -104,16 +105,16 @@ describe("the search for H over the mirror's empty 60-day windows", () => {
     const both = `account.id=${PAYER}&account.id=0.0.9999`;
     for (const next of [link(both, "1896066647.592514104"), link(both, "0.0"), link("account.id=0.0.98&account.id=0.0.9999", "5184000.000000000"), `/api/v1/transactions?${both}`]) {
       const m = mirror({ created: [WITNESS], page: (after) => (after === "0.0" ? empty(next) : undefined) });
-      const a = (await read(m.reader)) as { state: string; search?: string };
+      const a = (await read(m.reader)) as { state: string; search?: { at: string } };
       expect(a.state).toBe("pending");
-      expect(a.search).toBe("0.0");
+      expect(a.search).toEqual({ at: "0.0" });
       expect(m.asked).toEqual(["0.0"]);
     }
   });
 
   it("a mirror that dropped the records the search starts at answers a history gap, and reads no page", async () => {
     const m = mirror({ oldest: "1735153305.000000000", created: [WITNESS] });
-    const a = (await read(m.reader)) as { state: string; reason?: string; search?: string };
+    const a = (await read(m.reader)) as { state: string; reason?: string };
     expect(a).toMatchObject({ state: "unreadable", reason: "history-gap" });
     expect(m.asked).toEqual([]);
   });
@@ -122,13 +123,13 @@ describe("the search for H over the mirror's empty 60-day windows", () => {
   // search holds the search at its start, from which the next call makes that read again.
   it("a page the mirror refuses before any page of the search was read holds the search at its start", async () => {
     const m = mirror({ created: [WITNESS] });
-    expect(await read(m.reader, boundOf(2))).toEqual({ state: "pending", reason: "search-incomplete", search: "15552000.000000000", foreign: [] });
+    expect(await read(m.reader, boundOf(2))).toEqual({ state: "pending", reason: "search-incomplete", search: { at: "15552000.000000000" }, foreign: [] });
     expect(m.asked).toEqual([boundOf(2)]);
   });
 
   it("a witness read the mirror refuses, which leaves the search no page to ask, holds the search at its start", async () => {
     const m = mirror({ created: "refused" });
-    expect(await read(m.reader, boundOf(2))).toEqual({ state: "pending", reason: "search-incomplete", search: "15552000.000000000", foreign: [] });
+    expect(await read(m.reader, boundOf(2))).toEqual({ state: "pending", reason: "search-incomplete", search: { at: "15552000.000000000" }, foreign: [] });
     expect(m.asked).toEqual([]);
   });
 });

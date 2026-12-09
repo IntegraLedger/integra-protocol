@@ -200,18 +200,18 @@ const SETUPS: Record<string, Setup | ((act: Act) => Setup)> = {
     consumed: "latest",
     lapsed: true,
   },
-  "a search that met an item it cannot decode and found nothing else that decides: search-incomplete, held at that item, which it names": {
+  "a search that met an item it cannot decode and found nothing else that decides: search-incomplete, read on past the item, which it names": {
     consumed: 20,
     txs: [neither("u1", 15)],
   },
-  "the answer names every item the search could not decode in its range, held at the first": { consumed: 20, txs: [neither("u1", 15), neither("u2", 16)] },
-  "the search's range left to read and an item it could not decode before its end: held at the item": { consumed: 20, overflow: true, txs: [neither("u1", 15)] },
+  "the answer names every item the search could not decode in its range, reading on past each": { consumed: 20, txs: [neither("u1", 15), neither("u2", 16)] },
+  "the search's range left to read and an item it could not decode before its end: at the position the search reached, past the item": { consumed: 20, overflow: true, txs: [neither("u1", 15)] },
   // The read reads the transaction the caller gave, whose trace is not well formed (profile rule 13: it arises).
   "an item the caller gave by its transaction holds no search though the read cannot decode it, and is named given": {
     lapsed: true,
     txs: [neither("u1", 15)],
   },
-  "an item the caller gave that the read cannot decode, beside one it did not give: held at the one not given, which alone it names": {
+  "an item the caller gave that the read cannot decode, beside one it did not give: search-incomplete, naming the one not given alone": {
     consumed: 20,
     txs: [neither("u1", 15), neither("u2", 16)],
     why: "a valid nonce reports no item; the nearest reads it consumed, the search meeting both",
@@ -332,21 +332,16 @@ function nodeOf(s: Setup, nonce: bigint, other: bigint, start: bigint): { reader
   };
 }
 
-/** The search positions the setup can leave the read at, each with the case's own name for it. */
+/**
+ * The search positions the setup can leave the read at, each with the case's own name for it: the one the search
+ * reaches at the read's bound of eight pages, carrying every item the case's search could not decode, in the order it
+ * met them. An item the search could not decode holds no position.
+ */
 function cursorsOf(s: Setup, c: ReadCase, start: bigint): [StarknetCursor, unknown][] {
-  const named: [StarknetCursor, unknown][] = [];
   const to = s.consumed === "latest" ? LATEST : FINAL;
-  if (s.overflow === true) named.push([{ from: start, to, continuation: "8" }, c.facts.search.at]);
-  const items = [...(s.txs ?? [])].sort((a, b) => a.pos - b.pos).filter((x) => x.neither === true || ((x.signer ?? "payer") === "payer" && x.preconfirmed !== true && x.reverted !== true));
-  let index = 0;
-  for (const x of items) {
-    if (x.neither === true) {
-      const at: StarknetCursor = s.overflow === true ? { from: start, to, ...(index === 0 ? {} : { continuation: String(index) }), skip: 0 } : { from: start, to, skip: index };
-      named.push([at, c.facts.undecoded?.find((u) => u.transaction === x.tx)?.at]);
-      index += 1;
-    } else index += (x.transfers ?? []).filter((t) => (t.token ?? "A") === "A").length;
-  }
-  return named;
+  const items = (c.facts.undecoded ?? []).map((u) => TX[u.transaction] ?? u.transaction);
+  const carried = items.length === 0 ? {} : { undecoded: items };
+  return s.overflow === true ? [[{ from: start, to, continuation: "8", ...carried }, c.facts.search.at]] : [];
 }
 
 const json = (v: unknown): string => JSON.stringify(v, (_, x) => (typeof x === "bigint" ? `${x}` : x));

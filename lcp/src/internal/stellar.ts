@@ -28,13 +28,13 @@ import { fromBase64, toBase64 } from "../rail-bytes.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import {
   decide,
+  type CarriesUndecoded,
   type Facts,
   type Moved,
   type RecoverInput,
   type Seen,
   type StatusAnswer,
   type StatusQuery,
-  type Undecoded,
   type UnreadableReason,
 } from "./read.js";
 import { bigintOrder, isQuery, ledgerOf } from "./read-ledger.js";
@@ -202,9 +202,12 @@ export type StellarMark = "finalized";
  * (`stellar-position.ts`) the search resumes from; and `found`, the hash of the transaction an earlier call met that
  * consumed the entry's nonce (64 lowercase hex digits), which the next call reads again by its hash where its search
  * reads through, since the range it resumes from no longer lists it, so that a search resumed across calls reads the
- * nonce as one read through in one call. `found` is absent where no call met such a transaction.
+ * nonce as one read through in one call. `found` is absent where no call met such a transaction. `undecoded` holds the
+ * items the search could not decode, by their hashes (64 lowercase hex digits), which `decide` writes (read-status rule
+ * 19): the search reads on past each, and the next call names it again without reading it again, and reads the nonce
+ * neither consumed nor unconsumed while it stands; absent where the search met none.
  */
-export interface StellarCursor {
+export interface StellarCursor extends CarriesUndecoded {
   readonly position: string;
   readonly found?: string;
 }
@@ -222,9 +225,14 @@ export type StellarQuery = Omit<StatusQuery<StellarRef, string, StellarMark, Ste
  */
 export type StellarStatus = StatusAnswer<string, StellarMark, StellarCursor>;
 
-/** A search position of the form `StellarCursor` states: a position P, and, where it names one, a transaction's hash. */
+/**
+ * A search position of the form `StellarCursor` states: a position P; where it names one, a transaction's hash; and,
+ * where it carries them, the items the search could not decode, each a transaction's hash.
+ */
 function isStellarCursor(c: unknown): c is StellarCursor {
   if (!isObject(c) || isRefusal(parseStellarPosition(c["position"]))) return false;
+  const u = c["undecoded"];
+  if (u !== undefined && !(Array.isArray(u) && u.every((t) => typeof t === "string" && TX_HASH.test(t)))) return false;
   return c["found"] === undefined || (typeof c["found"] === "string" && TX_HASH.test(c["found"]));
 }
 
@@ -948,13 +956,14 @@ export interface StellarCandidate {
 }
 
 /**
- * What a search found: the candidates read whole; the items it could not decode, each with the position held at it;
- * whether it read through to the latest closed ledger at the read within its bounds; the position the next call resumes
- * at, which a search read through gives as the last position of that ledger; and that ledger.
+ * What a search found: the candidates read whole; the items it could not decode, in the order it met them, each with
+ * the position P its event places it at, which the search reads on past; whether it read through to the latest closed
+ * ledger at the read within its bounds; the position the next call resumes at, which a search read through gives as the
+ * last position of that ledger; and that ledger.
  */
 export interface StellarSearch {
   readonly candidates: readonly StellarCandidate[];
-  readonly undecoded: readonly { readonly transaction: string; readonly at?: string }[];
+  readonly undecoded: readonly { readonly transaction: string; readonly position: string }[];
   readonly through: boolean;
   readonly at?: string;
   readonly latest: number;
@@ -965,6 +974,9 @@ const EVENT_ID = /^([0-9]{19})-[0-9]{10}$/;
 
 /** An answer out of the reader's documented form. */
 class Malformed extends Error {}
+
+/** A `getTransaction` answer that the RPC does not hold the transaction (`NOT_FOUND`). */
+class NotHeld extends Error {}
 
 /** A rejected read: an answer out of form `unparseable`, a `ReaderError` by its kind, anything else `transport`. */
 function rejected(e: unknown): UnreadableReason {
@@ -995,20 +1007,21 @@ function isEventsPage(r: unknown): r is Awaited<ReturnType<StellarReader["events
  * (or, given `search`, the position an earlier search returned, from which it resumes) through the latest closed ledger
  * at the read, and each candidate transaction read whole by `getTransaction`. An event's transaction is placed by its
  * id's position, the operation's TOID with its low 12 bits cleared, which must be the position `getTransaction` gives
- * it (its ledger and application order); an event that does not decode, or whose transaction is not found, does not
- * decode or sits at another position, is an item the search could not decode, held at that position. At most
- * `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a search that reaches either, or whose events index answers below
- * the latest closed ledger read first, is not read through, and gives the position the next call resumes at: just past
- * what the RPC's cursor shows it scanned, and no further. A search read through gives the last position of the latest
- * closed ledger it read, from which the next call resumes, reading that ledger again and every one after it; a reader
- * whose latest closed ledger is below the ledger the search resumes from reads nothing, and the search holds at the
- * position it was given. Once a page was read, whatever ends the search keeps what it read and holds it, not read
- * through, at the read that ended it: a page the reader fails, answers out of its form, or answers from an oldest
- * ledger above the one the search starts from, at the position the pages before it reached; a candidate's
- * `getTransaction` the reader fails, at that candidate's position. Before any page was read, a network whose passphrase
- * is not the reference's is `chain-mismatch`; an RPC whose oldest ledger is above the ledger the search starts from,
- * `history-gap`; an answer out of the reader's form, `unparseable`; a rejected read by its reason. The search needs
- * @stellar/stellar-sdk to write its filter and decode events: without it, it is `unparseable`.
+ * it (its ledger and application order); an event that does not decode, or whose transaction the RPC places at another
+ * position, is an item the search could not decode, named with that position, and the search reads on past it
+ * (read-status rule 19). At most `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a search that reaches either, or
+ * whose events index answers below the latest closed ledger read first, is not read through, and gives the position the
+ * next call resumes at: just past what the RPC's cursor shows it scanned, and no further. A search read through gives
+ * the last position of the latest closed ledger it read, from which the next call resumes, reading that ledger again
+ * and every one after it; a reader whose latest closed ledger is below the ledger the search resumes from reads
+ * nothing, and the search holds at the position it was given. Once a page was read, whatever ends the search keeps what
+ * it read and holds it, not read through, at the read that ended it: a page the reader fails, answers out of its form,
+ * or answers from an oldest ledger above the one the search starts from, at the position the pages before it reached; a
+ * candidate's `getTransaction` the reader fails, answers `NOT_FOUND` or answers out of its form, at that candidate's
+ * position. Before any page was read, a network whose passphrase is not the reference's is `chain-mismatch`; an RPC
+ * whose oldest ledger is above the ledger the search starts from, `history-gap`; an answer out of the reader's form,
+ * `unparseable`; a rejected read by its reason. The search needs @stellar/stellar-sdk to write its filter and decode
+ * events: without it, it is `unparseable`.
  */
 export async function stellarLocate(
   q: { readonly network: StellarNetwork; readonly buyer: string; readonly fromLedger: number; readonly search?: string },
@@ -1031,7 +1044,7 @@ export async function stellarLocate(
     // nothing past it to read: the search holds where it starts.
     if (start > latest) return { candidates: [], undecoded: [], through: false, ...(q.search === undefined ? {} : { at: q.search }), latest };
     const byTx = new Map<string, { position: string; read: Omit<StellarCandidate, "events">; events: StellarCandidate["events"][number][] }>();
-    const undecoded: { transaction: string; at?: string }[] = [];
+    const undecoded: { transaction: string; position: string }[] = [];
     const held = new Set<string>();
     let cursor: string | undefined;
     let through = false;
@@ -1075,7 +1088,7 @@ export async function stellarLocate(
         if (isRefusal(ev)) {
           if (ev.code === "stellar/peer-missing") throw new Malformed();
           held.add(hash);
-          undecoded.push({ transaction: hash, at: position });
+          undecoded.push({ transaction: hash, position });
           continue;
         }
         let tx = byTx.get(hash);
@@ -1088,13 +1101,14 @@ export async function stellarLocate(
           try {
             read = await readCandidate(reader, hash, position);
           } catch {
-            // A candidate the reader failed to return after the page that lists it was read: the search holds at it.
+            // A candidate the reader failed to return, did not find, or answered out of its form, after the page that
+            // lists it was read: the search ends at it, and the next call reads it again (read-status rule 19).
             at = position;
             break pages;
           }
           if (read === null) {
             held.add(hash);
-            undecoded.push({ transaction: hash, at: position });
+            undecoded.push({ transaction: hash, position });
             continue;
           }
           tx = { position, read, events: [] };
@@ -1139,9 +1153,11 @@ function cursorPosition(cursor: string, latest: number): string | undefined {
 }
 
 /**
- * A candidate read whole by `getTransaction`, at the position its ledger and application order give: null where it is
- * not found, is out of the documented form, or sits at another position than `position`, its event's, where given. A
- * rejected read rejects.
+ * A candidate read whole by `getTransaction`, at the position its ledger and application order give: null where the
+ * RPC places it at another position than `position`, its event's, where given, which is what the transaction holds as
+ * the RPC answered it. A read that does not complete rejects, so that it ends the search and the next call reads it
+ * again (read-status rule 19): one the reader rejects, an answer that the RPC does not hold the transaction
+ * (`NotHeld`), and one out of the documented form (`Malformed`).
  */
 async function readCandidate(
   reader: StellarReader,
@@ -1149,10 +1165,12 @@ async function readCandidate(
   position?: string,
 ): Promise<Omit<StellarCandidate, "events"> | null> {
   const t = await reader.transaction(hash);
-  if (!isObject(t) || (t.status !== "SUCCESS" && t.status !== "FAILED")) return null;
-  if (typeof t.envelopeXdr !== "string" || !isLedgerSequence(t.ledger) || !Number.isInteger(t.applicationOrder)) return null;
+  if (isObject(t) && t.status === "NOT_FOUND") throw new NotHeld();
+  if (!isObject(t) || (t.status !== "SUCCESS" && t.status !== "FAILED")) throw new Malformed();
+  if (typeof t.envelopeXdr !== "string" || !isLedgerSequence(t.ledger) || !Number.isInteger(t.applicationOrder)) throw new Malformed();
   const p = stellarPosition(t.ledger, t.applicationOrder!);
-  if (isRefusal(p) || (position !== undefined && p !== position)) return null;
+  if (isRefusal(p)) throw new Malformed();
+  if (position !== undefined && p !== position) return null;
   return { transaction: hash, position: p, result: t.status === "SUCCESS" ? "succeeded" : "failed", envelopeXdr: t.envelopeXdr };
 }
 
@@ -1203,14 +1221,16 @@ function hex0x(b: Uint8Array): string {
  * the search could not decode, since the read cannot tell whether the host used that entry. The nonce is read only by
  * the search read through, which shows it consumed where a candidate consumed it, and its validity passed where the
  * latest closed ledger is above the entry's expiration ledger; a search not read through, or that met an item it could
- * not decode, reads it neither consumed nor unconsumed. A search read through answers its position at the last
- * position of the latest closed ledger it read, from which the next call resumes. Each position the read answers is a
- * `StellarCursor` that carries the transaction that consumed the nonce, met by this call or an earlier one; where the
- * search reads through and its pages do not meet that transaction, it is read again by `getTransaction`, and one the
- * reader fails to return, does not find or answers out of its form leaves the search not read through and stays
- * carried. A search position that is not a `StellarCursor` is `unparseable`. The search proves no absence until a run
- * shows that the event search with no contract named holds every act of the buyer, so the read never reports it read
- * whole, and every answer that would be `failed` but `before-position` is `pending`, `search-incomplete`. `presented` is `yes` where the landed
+ * not decode, in this call or in one before it whose item the position given carries, reads it neither consumed nor
+ * unconsumed. A search read through answers its position at the last position of the latest closed ledger it read,
+ * from which the next call resumes. Each position the read answers is a `StellarCursor` that carries the transaction
+ * that consumed the nonce, met by this call or an earlier one, and every item the search could not decode, which it
+ * reads on past (read-status rule 19); where the search reads through and its pages do not meet that transaction, it
+ * is read again by `getTransaction`, and one the reader fails to return, does not find or answers out of its form
+ * leaves the search not read through and stays carried. A search position that is not a `StellarCursor` is
+ * `unparseable`. The search proves no absence until a run shows that the event search with no contract named holds
+ * every act of the buyer, so the read never reports it read whole, and every answer that would be `failed` but
+ * `before-position` is `pending`, `search-incomplete`. `presented` is `yes` where the landed
  * entry's digest and payload are the reference's, `no` otherwise. Each transfer is named by its transaction and its
  * event's id. Where the reference names the transaction the caller submitted (`transaction`), the read is made by that
  * transaction, not by the first act under H: an act of the payer that meets every test of the act asked about, did
@@ -1252,21 +1272,24 @@ export async function stellarStatus(
   }
   const givenRefs = (query.others ?? []).flatMap((o) => ("ref" in o && isObject(o.ref) ? [(o.ref as StellarRef).authDigest] : []));
   const seen: Seen<string, StellarMark>[] = [];
-  const undecoded: { transaction: string; at?: string }[] = [...found.undecoded];
+  const undecoded: { transaction: string; position: string }[] = [...found.undecoded];
   for (const c of candidates) {
     const s = classify(c, r, givenRefs);
-    if (s === "undecodable") undecoded.push({ transaction: c.transaction, at: c.position });
+    if (s === "undecodable") undecoded.push({ transaction: c.transaction, position: c.position });
     else if (s !== undefined && !otherAct(s, r.transaction, query)) seen.push(s);
   }
-  // In the order of their positions, so that the search holds at the earliest.
-  undecoded.sort((a, b) => (a.at === undefined || b.at === undefined ? 0 : bigintOrder(BigInt(a.at), BigInt(b.at))));
-  const readThrough = through && undecoded.length === 0;
+  // In the order the search met them, that of their positions; the search reads on past each (read-status rule 19).
+  undecoded.sort((a, b) => bigintOrder(BigInt(a.position), BigInt(b.position)));
+  // An item an earlier call could not decode, which the position given carries and this call did not read again, stands
+  // as one met in this call does: it may have consumed the nonce, so the nonce is read neither consumed nor unconsumed.
+  const standing = (query.search?.undecoded ?? []).some((t) => !candidates.some((c) => c.transaction === t));
+  const readThrough = through && undecoded.length === 0 && !standing;
   const consumed = seen.some((s) => s.consumed && s.result === "succeeded");
   const consumer = seen.find((s) => s.consumed && s.result === "succeeded")?.transaction ?? carried;
   const cursor = (position: string): StellarCursor => (consumer === undefined ? { position } : { position, found: consumer });
   const facts: Facts<string, StellarMark, StellarCursor> = {
     seen,
-    undecoded: undecoded.map((u): Undecoded<StellarCursor> => ({ transaction: u.transaction, ...(u.at === undefined ? {} : { at: cursor(u.at) }) })),
+    undecoded: undecoded.map((u) => ({ transaction: u.transaction })),
     ...(readThrough ? { value: { consumed, lapsed: found.latest > r.expiration, mark: "finalized", head: { consumed } } } : {}),
     search: { whole: false, ...(found.at === undefined ? {} : { at: cursor(found.at) }) },
     history: true,

@@ -465,13 +465,16 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
       /**
        * lcp's read, its search starting at the earliest ledger the buyer's entry can land in: the ledger it was signed
        * for, its expiration less the option's timeout in ledgers (the profile, rule 5), less x402's tolerance. Where the
-       * record holds the transaction the module submitted, the read is made by it, not by the first act under H.
+       * record holds the transaction the module submitted, the read is made by it, not by the first act under H. The
+       * search resumes from the position an earlier live answer returned, a `StellarCursor`, which lcp's read holds to
+       * its form, so that the search moves on across reads and the items it could not decode stay named.
        */
       async read(p, at) {
         const i = await inspect(p.payload, p.requirements);
         if (isNo(i)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const fromLedger = Math.max(0, i.ref.expiration - Math.ceil(i.maxTimeoutSeconds / LEDGER_SECONDS) - EXPIRATION_TOLERANCE);
-        const query = { act: "agreement" as const, finality: "finalized" as const, ...(typeof at.search === "string" ? { search: at.search } : {}) };
+        const search = at.search as Parameters<typeof exactStellarPrecondition.status>[2]["search"];
+        const query = { act: "agreement" as const, finality: "finalized" as const, ...(search === undefined ? {} : { search }) };
         const named = at.transaction === undefined ? {} : { transaction: at.transaction.toLowerCase() };
         return outcomeOf(await exactStellarPrecondition.status({ ...i.ref, fromLedger, ...named }, node.reader(at.deadline), query));
       },

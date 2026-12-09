@@ -164,7 +164,7 @@
  },
  "V5": {
   "case": "status for V2's reference, through a mirror whose answers each row gives, and recover from the transaction id",
-  "about": "Each row's mirror answers but the last are constructed, in the shape of the Mirror Node REST interface's OpenAPI description 0.163.1 (Transaction, TransactionsResponse, Block) and of a recorded testnet answer of GET /api/v1/transactions/{id}, for 0.0.3229-1791145265-469000038 (2026-10-04), in which the whole charged fee is credited to 0.0.802 and no row names its node: latest is the end of its newest block, oldest the start of its oldest block, byId the transactions of GET /api/v1/transactions/{id} (null for its 404), created, where a row gives it, the account creations of GET /api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT at or before a timestamp, newest, where a row gives it, the transactions of GET /api/v1/transactions?timestamp=lte:{t}&order=desc&limit=1, the read taking the newest of them at or before its timestamp, and pages the answers of the account search in order ('refused' for a page the mirror refuses); a row without created or newest answers it with no transaction. A row's created holds one creation, of 0.0.9999 at 1700000150.000000000, which credits the account it creates: the search's first witness (rule 13), which proves absence up to itself. A row whose search is read whole gives as newest the transaction at its latest timestamp, a transfer from 0.0.8000 to 0.0.8001, the search's witness of the head, which the row's last page lists, so that the search is read whole to the head. Each expected answer was written by hand from read-status.md and x402-exact-hedera.md, rules 11 to 14; where the search is not read whole, an answer that waits on it is pending, search-incomplete, at the search's position. Each transfer of what moved is named by the transaction id and its place, the asset and the credited account (rule 14). The last row's are recorded, not constructed: byId is the transactions of the Hedera testnet Mirror Node's answer (REST API 0.166.2) of GET https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11505931-1794955079-000000000, read 2026-11-17T22:41:37Z, unchanged, and latest is timestamp.to of its GET https://testnet.mirrornode.hedera.com/api/v1/blocks?order=desc&limit=1, read 2026-11-17T22:42:10Z; its reference is the one this pairing's reference returns for the payment presented under that id.",
+  "about": "Each row's mirror answers but the last are constructed, in the shape of the Mirror Node REST interface's OpenAPI description 0.163.1 (Transaction, TransactionsResponse, Block) and of a recorded testnet answer of GET /api/v1/transactions/{id}, for 0.0.3229-1791145265-469000038 (2026-10-04), in which the whole charged fee is credited to 0.0.802 and no row names its node: latest is the end of its newest block, oldest the start of its oldest block, byId the transactions of GET /api/v1/transactions/{id} (null for its 404), created, where a row gives it, the account creations of GET /api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT at or before a timestamp, newest, where a row gives it, the transactions of GET /api/v1/transactions?timestamp=lte:{t}&order=desc&limit=1, the read taking the newest of them at or before its timestamp, and pages the answers of the account search in order ('refused' for a page the mirror refuses); a row without created or newest answers it with no transaction. A row's created holds one creation, of 0.0.9999 at 1700000150.000000000, which credits the account it creates: the search's first witness (rule 13), which proves absence up to itself. A row whose search is read whole gives as newest the transaction at its latest timestamp, a transfer from 0.0.8000 to 0.0.8001, the search's witness of the head, which the row's last page lists, so that the search is read whole to the head. Each expected answer was written by hand from read-status.md and x402-exact-hedera.md, rules 11 to 14; where the search is not read whole, an answer that waits on it is pending, search-incomplete, at the search's position, its member at the point up to which the search proved absence and its member undecoded the entries it could not decode, which it reads on past (rule 13; read-status rule 19). Each transfer of what moved is named by the transaction id and its place, the asset and the credited account (rule 14). The last row's are recorded, not constructed: byId is the transactions of the Hedera testnet Mirror Node's answer (REST API 0.166.2) of GET https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11505931-1794955079-000000000, read 2026-11-17T22:41:37Z, unchanged, and latest is timestamp.to of its GET https://testnet.mirrornode.hedera.com/api/v1/blocks?order=desc&limit=1, read 2026-11-17T22:42:10Z; its reference is the one this pairing's reference returns for the payment presented under that id.",
   "reference": {
    "network": "hedera:testnet",
    "transactionId": "0.0.1235-1700000000-000000000",
@@ -1288,7 +1288,9 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
-     "search": "1700000150.000000000",
+     "search": {
+      "at": "1700000150.000000000"
+     },
      "foreign": []
     }
    },
@@ -2450,7 +2452,9 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
-     "search": "1700000050.000000000",
+     "search": {
+      "at": "1700000050.000000000"
+     },
      "foreign": []
     }
    },
@@ -3023,7 +3027,7 @@
     }
    },
    {
-    "case": "the search passes an entry whose memo_base64 is not canonical base64: search-incomplete, the entry named, the position held before it",
+    "case": "the search passes an entry whose memo_base64 is not canonical base64: search-incomplete, the entry named, the search reading on past it, its position carrying the entry",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -3114,7 +3118,12 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
-     "search": "1700000049.999999999",
+     "search": {
+      "at": "1700000050.000000000",
+      "undecoded": [
+       "0.0.5555-1700000049-000000000"
+      ]
+     },
      "undecoded": [
       "0.0.5555-1700000049-000000000"
      ],

@@ -175,13 +175,14 @@ describe("the activation read by the key slot", () => {
     expect(await subscriptionTempo.status(ref({ accessKey: lapsed }) as never, reader as never, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: HEADS.finalized + 1n }, foreign: [] });
   });
 
-  it("holds the search at a transaction of the consuming block whose signed bytes the node does not return", async () => {
+  it("ends the search where the node does not return the signed bytes of a transaction of the consuming block, which the next call reads again", async () => {
+    // The read named a transaction whose bytes the node did not return as one it could not decode, though the node
+    // may return them on the next call: a read that did not complete is no item of what the ledger holds.
     const reader = ledger({ txs: [{ hash: TX, block: BLOCK, status: 0, from: account, to: null, input: "0x", logs: LIVE.receipt.logs }], keys: [{ account, keyId: key.keyId, from: BLOCK }] });
     expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: { block: query.after },
-      undecoded: [TX.toLowerCase()],
+      search: { block: HEADS.finalized + 1n },
       foreign: [],
     });
   });
@@ -289,7 +290,7 @@ describe("the recorded reverted activation (test/fixtures/tempo-access-key.json,
   const at = BigInt(r.blockNumber);
   const heads = { latest: BigInt(F.finalized), safe: BigInt(F.finalized), finalized: BigInt(F.finalized) };
 
-  it("its receipt holds the witness log; the slot places it, and without its signed bytes the read holds the search there", async () => {
+  it("its receipt holds the witness log; the slot places it, and without its signed bytes the read ends the search, never naming it undecoded", async () => {
     expect(r.status).toBe(0);
     expect(r.logs[0]!.topics).toEqual([KEY_AUTHORIZATION_WITNESS_TOPIC, `0x${"00".repeat(12)}${F.account.slice(2)}`, F.revertedActivation.witness]);
     const reader = tempoLedgerReader({
@@ -313,8 +314,7 @@ describe("the recorded reverted activation (test/fixtures/tempo-access-key.json,
     expect(await subscriptionTempo.status(recorded as never, reader as never, q)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: { block: q.after },
-      undecoded: [r.transactionHash.toLowerCase()],
+      search: { block: heads.finalized + 1n },
       foreign: [],
     });
   });

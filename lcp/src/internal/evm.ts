@@ -28,6 +28,7 @@ import type { PaymentRequirements } from "../x402.js";
 import { EIP155_X402 } from "./data/eip155-x402.js";
 import {
   decide,
+  type CarriesUndecoded,
   type Facts,
   type Ledger,
   type RecoverInput,
@@ -263,11 +264,14 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
  * across calls answers as one read whole in one call; `span`, the blocks of the last page the endpoint answered, from
  * which the next call's first page asks twice as many, at most `SEARCH_PAGE_BLOCKS`; and `below`, where the read looks
  * below the position the caller gave for the transaction that consumed the value, the lowest block it has read down to,
- * every block from it to that position read, the next page ending one block below it. `found` is absent where no call
- * met such a transaction, and on a read that carries none; `span` where the endpoint answered every page at
- * `SEARCH_PAGE_BLOCKS`; `below` where the read has read nothing below the position given.
+ * every block from it to that position read, the next page ending one block below it; and `undecoded`, the hashes of
+ * the transactions the search met in the calls before and could not decode, in the order it met them, which `decide`
+ * writes (read-status rule 19): the search reads on past each, and the next call names each again without reading it
+ * again. `found` is absent where no call met such a transaction, and on a read that carries none; `span` where the
+ * endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has read nothing below the position
+ * given; `undecoded` where the search met no transaction it could not decode.
  */
-export interface EvmCursor {
+export interface EvmCursor extends CarriesUndecoded {
   readonly block: bigint;
   readonly found?: Hex;
   readonly span?: bigint;
@@ -286,13 +290,21 @@ export type EvmQuery<Ref> = StatusQuery<Ref, bigint, EvmMark, EvmCursor>;
 
 /**
  * A search position of the form `EvmCursor` states: a block; where it names one, a transaction's hash; where it gives
- * them, a span of at least one block and a block below the position given.
+ * them, a span of at least one block, a block below the position given, and a list of transactions' hashes the search
+ * could not decode.
  */
 export function isEvmCursor(c: unknown): c is EvmCursor {
   if (!isObject(c) || typeof c["block"] !== "bigint" || c["block"] < 0n) return false;
   if (c["span"] !== undefined && (typeof c["span"] !== "bigint" || c["span"] < 1n)) return false;
   if (c["below"] !== undefined && (typeof c["below"] !== "bigint" || c["below"] < 0n)) return false;
-  return c["found"] === undefined || (typeof c["found"] === "string" && /^0x[0-9a-fA-F]{64}$/.test(c["found"]));
+  const u = c["undecoded"];
+  if (u !== undefined && !(Array.isArray(u) && u.every(isTxHash))) return false;
+  return c["found"] === undefined || isTxHash(c["found"]);
+}
+
+/** A transaction's hash: 32 bytes in hex. */
+function isTxHash(h: unknown): boolean {
+  return typeof h === "string" && /^0x[0-9a-fA-F]{64}$/.test(h);
 }
 
 /** The reasons an EVM read gives for a transaction it did not read as the act. */

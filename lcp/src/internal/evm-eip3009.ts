@@ -217,8 +217,9 @@ async function erc1271Accepts(from: Hex, digest: Uint8Array, signature: Uint8Arr
  * recovers to `from` in either, or `from` accepts it by ERC-1271 over either digest. `no` only where it is shown not to
  * be the payer's: the contract's domain is known (stated by `eip712Domain()`, or `DOMAIN_SEPARATOR()` answering the
  * four-member one), the signature is 65 bytes with a low `s` and recovers to another account there, and `from`
- * accepts it by no ERC-1271 answer. `held` otherwise: the read cannot verify it, and the hit holds the search. A
- * `ReaderError` is unreadable by its kind. Each state is read after the use's block.
+ * accepts it by no ERC-1271 answer. `held` otherwise: the read cannot verify it, and the hit is an item the search
+ * could not decode, which it names and reads on past (read-status rule 19). A `ReaderError` is unreadable by its kind.
+ * Each state is read after the use's block.
  */
 async function verifies(
   call: Eip3009Call,
@@ -294,7 +295,8 @@ export function isSigned(s: unknown, names: readonly string[] = []): s is Signed
  * consumed one. A use on another contract than the asset counts only where the one call that consumed it, decoded from
  * the transaction's input, carries the payer's signature in that contract's own EIP-712 domain, by ecrecover or by the
  * payer's ERC-1271 check (`verifies`); one shown not to be the payer's counts for nothing, and one the read cannot
- * decode or verify holds the search.
+ * decode or verify makes the transaction an item the search could not decode, which it names and reads on past, and
+ * which holds every answer of absence (read-status rule 19).
  */
 export async function eip3009Acts(
   ref: { asset: Hex; payee: string; network: string },
@@ -308,7 +310,6 @@ export async function eip3009Acts(
   const acts: Acts = [];
   if (receipt.status === 0) {
     const tx = await view.tx();
-    if (tx === null) return { seen: [] };
     if ("unreadable" in tx) return tx;
     const input = bytesOf(tx.input);
     if (input === undefined) return { unreadable: "unparseable" };
@@ -347,7 +348,6 @@ export async function eip3009Acts(
     let call: Eip3009Call | undefined;
     if (!onAsset || mine.length !== 1 || from.length > 1) {
       const tx = await view.tx();
-      if (tx === null) return { undecodable: true };
       if ("unreadable" in tx) return tx;
       const input = bytesOf(tx.input);
       if (input === undefined) return { unreadable: "unparseable" };

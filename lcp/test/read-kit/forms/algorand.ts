@@ -2,7 +2,7 @@
 // the pairing's own read. The claimed transaction id lands where the case's value is consumed; otherwise it is absent,
 // lapsed where the case needs the search for H, and every other transaction the case names is a page of the payer's
 // transactions. Positions are rounds above a base; the search's positions are the cursors the fixtures give, each
-// mapped to the case's number.
+// mapped to the case's number whatever items it carries that the search could not decode.
 import { sha512_256 } from "@noble/hashes/sha2.js";
 import { base32 } from "@scure/base";
 import { encodeAddress } from "algosdk";
@@ -150,10 +150,11 @@ function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
   const current = lands || !lapsed ? BASE + 60n : LAST_VALID + 1n;
 
   // The search's pages, from one past the position given, in one sub-range topped at the lookup's round: the
-  // transactions the case names, then each item it could not decode on a page of its own, then, where the case's
-  // search is not whole, a page that answers a round below the top.
+  // transactions the case names, then each item it could not decode on a page of its own, which the search reads on
+  // past, then, where the case's search is not whole, a page that answers a round below the top.
   const cursors = new Map<string, number>();
-  const key = (cursor: AvmSearch) => JSON.stringify(cursor, (_, v) => (typeof v === "bigint" ? v.toString() : v));
+  const key = (cursor: AvmSearch) =>
+    JSON.stringify({ ...cursor, undecoded: undefined }, (_, v) => (typeof v === "bigint" ? v.toString() : v));
   const after = c.query.after === undefined ? undefined : round(c.query.after);
   const through = after ?? -1n;
   const pages: AvmPage[] = [];
@@ -163,7 +164,6 @@ function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
   pages.push({ currentRound: current, transactions: first, ...(tail > 0 || first.length > 0 ? { next: "p1" } : {}) });
   let k = 1;
   for (const u of f.undecoded ?? []) {
-    cursors.set(key({ through, top: current, next: `p${k}` }), u.at as number);
     pages.push({ currentRound: current, transactions: [{ unparseable: true, id: id(u.transaction) }], next: `p${k + 1}` });
     k++;
   }
@@ -173,12 +173,15 @@ function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
   } else if (pages[pages.length - 1]!.next !== undefined) {
     pages.push({ currentRound: current, transactions: [] });
   }
-  // Where the value is live, the read runs no search: the case's search position is the one an earlier answer gave.
-  const held = (f.undecoded ?? [])[0]?.at ?? f.search.at;
+  // Where the value is live, the read runs no search: the case's search position is the one an earlier answer gave,
+  // where the case's search reached (the lookup's round where it was read whole), carrying each item it could not
+  // decode.
+  const carried = (f.undecoded ?? []).map((u) => id(u.transaction));
   let given: AvmSearch | undefined;
-  if (!lands && !lapsed && held !== undefined) {
-    given = { through: round(held as number) };
-    cursors.set(key(given), held as number);
+  if (!lands && !lapsed && (f.search.at !== undefined || carried.length > 0)) {
+    const reached = f.search.at ?? Number(current - BASE);
+    given = { through: round(reached), ...(carried.length === 0 ? {} : { undecoded: carried }) };
+    cursors.set(key(given), reached);
   }
 
   const reader: AvmReader = {
@@ -235,6 +238,8 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/algorand",
+      // A search read whole answers the round it reached (the profile's rule 15).
+      reached: true,
       arrange: (c, act) => {
         const stated = declared(c, act);
         return stated !== undefined ? { inapplicable: stated.stated } : arrange(c, act);

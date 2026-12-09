@@ -69,6 +69,8 @@ type Row = {
   unshapedFrom?: string;
   /** A height at which the endpoint holds no block. */
   gapAt?: string;
+  /** A block hash whose read of the block's raw extrinsics rejects. */
+  failBlock?: string;
   raws?: string[];
   signer?: string;
   nonce?: string;
@@ -92,9 +94,10 @@ const hashOf = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(64, "0
 /**
  * A reader of the file's fixtures: V4's raw extrinsics at block 100 (or the row's `raws`), the block of the row's
  * `strangers`, and one bare item at every other height from 90 to 120, a read by height at or past the row's
- * `failFrom` rejecting, one at or past its `unshapedFrom` answered with no list, and none at its `gapAt`; V4's record
- * at index 2 of block 100, as the row changes it, and each stranger's, which dispatched with `Remarked` for R, every
- * read of a record rejecting where the row gives `failRecords`, and those after the row's `records`; the row's
+ * `failFrom` rejecting, one at or past its `unshapedFrom` answered with no list, none at its `gapAt`, and a read of the
+ * block its `failBlock` names by its hash rejecting; V4's record at index 2 of block 100, as the row changes it, and
+ * each stranger's, which dispatched with `Remarked` for R, every read of a record rejecting where the row gives
+ * `failRecords`, and those after the row's `records`; the row's
  * heights, nonces and validation. Sidecar answers a block by its hash or its height.
  */
 function readerOf(row: Row): PolkadotReader {
@@ -138,6 +141,7 @@ function readerOf(row: Row): PolkadotReader {
       if (row.failFrom !== undefined && typeof block === "bigint" && block >= BigInt(row.failFrom)) throw new Error("rate limited");
       if (row.unshapedFrom !== undefined && typeof block === "bigint" && block >= BigInt(row.unshapedFrom)) return {} as never;
       if (row.gapAt !== undefined && block === BigInt(row.gapAt)) return null;
+      if (row.failBlock !== undefined && block === row.failBlock) throw new Error("rate limited");
       if (block === V.V4.block || block === height) return row.raws ?? V.V4.raw;
       if (atStrangers(block)) return ["0x0c040000", ...Array.from({ length: strangers!.count }, (_, i) => strangerAt(i))];
       // A bare v4 item: its length, the version byte 0x04 and a two-byte call; the search passes it.

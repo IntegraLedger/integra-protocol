@@ -43,15 +43,16 @@ const unreadable = { state: "unreadable", reason: "unparseable", foreign: [] };
 type Keys = Omit<SessionRef, "payee">;
 
 /**
- * A reader holding one successful receipt with the payer's transfer and `logs`; it counts its calls. Its blocks, logs
- * and a zero word for every call serve the EVM session's opening read, a search (mpp-session-evm-open.test.ts).
+ * A reader holding one successful receipt with the payer's transfer and `logs`, and its transaction, a call from the
+ * payer with no input; it counts its calls. Its blocks, logs and a zero word for every call serve the EVM session's
+ * opening read, a search (mpp-session-evm-open.test.ts).
  */
 function reader(calls: string[], logs: EvmLog[] = []): EvmReader {
   return {
     network: NET,
     receipt: async () => (calls.push("receipt"), { status: 1, blockNumber: 100n, logs: [paid, ...logs] }),
     blockNumber: async () => (calls.push("blockNumber"), 100n),
-    transaction: async () => (calls.push("transaction"), null),
+    transaction: async () => (calls.push("transaction"), { from: PAYER as Hex, to: TOKEN as Hex, input: "0x" as Hex }),
     call: async () => (calls.push("call"), ("0x" + "00".repeat(32)) as Hex),
     ...{
       block: async () => (calls.push("block"), { number: 100n, timestamp: 1_790_000_000n }),

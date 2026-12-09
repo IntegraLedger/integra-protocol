@@ -122,7 +122,10 @@ export type StatusAnswer<Position, Mark, Cursor = Position> =
       readonly state: "pending";
       readonly reason: PendingReason;
       readonly search?: Cursor;
-      /** On `search-incomplete`, each item the search could not decode, by its transaction, the one it is held at first. */
+      /**
+       * On `search-incomplete`, each item the search could not decode that stands, by its transaction: those the search
+       * position given carried first, then those met in this call.
+       */
       readonly undecoded?: readonly string[];
       readonly foreign: readonly ForeignItem<Position>[];
     })
@@ -181,10 +184,20 @@ export interface Seen<Position, Mark> {
   readonly authority?: string;
 }
 
-/** An item a search met and could not decode: its transaction, and the search position held at it. */
-export interface Undecoded<Cursor> {
+/** An item a search met and could not decode, by its transaction. */
+export interface Undecoded {
   readonly transaction: string;
-  readonly at?: Cursor;
+}
+
+/**
+ * What a search position carries beside where the search resumes (read-status rule 19): `undecoded`, every item the
+ * search could not decode in the calls before, by its transaction, in the order the search met it; absent where there
+ * is none. The search reads on past such an item, and the next call names it again without reading it again, and holds
+ * every absence while it stands. `decide` writes it on each search position that is an object, so that a pairing whose
+ * read can meet an item it cannot decode gives its search position as an object.
+ */
+export interface CarriesUndecoded {
+  readonly undecoded?: readonly string[];
 }
 
 /** What a pairing's read observed, from which `decide` composes the answer. */
@@ -206,20 +219,20 @@ export interface Facts<Position, Mark, Cursor = Position> {
   };
   /**
    * The search, or the lookup at coverage `none`: `whole` where its range was read to its end and the endpoint answered
-   * in the form it documents; `at`, the position to resume from where it was not. On a pairing whose single-use value
-   * is H's own carrier (read-status rule 26), the read of the value at the final mark and at the latest head is the
-   * search, read whole by those two reads, and such a read reports no item it could not decode, the value admitting no
-   * act but one that consumed it.
+   * in the form it documents; `at`, the position to resume from: where the range was not read to its end, the position
+   * of the read that ended it or of the first item left unread, and where it was, the position it reached, where the
+   * pairing's read gives one. An item the search could not decode never holds `at`: the search reads on past it. On a
+   * pairing whose single-use value is H's own carrier (read-status rule 26), the read of the value at the final mark and
+   * at the latest head is the search, read whole by those two reads, and such a read reports no item it could not
+   * decode, the value admitting no act but one that consumed it.
    */
   readonly search: { readonly whole: boolean; readonly at?: Cursor };
   /**
-   * The items the search met and could not decode, however it found them, in the order of their `at`, the earliest
-   * first. Each one the caller did not give by its transaction holds the search; one the caller gave holds none, and is
-   * named `given`. `at` is the search position held at the item, at or before `search.at` where the search has one, so
-   * that the next call reads every item again; where an item that holds the search gives none, the answer gives no
-   * search position, and the next call reads the range again from its start.
+   * The items the search met in this call and could not decode, however it found them, in the order it met them. With
+   * those the search position given carries (`CarriesUndecoded`), each one the caller did not give by its transaction
+   * holds every absence; one the caller gave holds none, and is named `given`.
    */
-  readonly undecoded?: readonly Undecoded<Cursor>[];
+  readonly undecoded?: readonly Undecoded[];
   /** Whether the reader showed that it holds the history the act would be in. */
   readonly history: boolean;
 }
@@ -249,34 +262,58 @@ const PENDING_ORDER: readonly PendingReason[] = ["below-mark", "instrument-live"
  * `search-incomplete`, and so is a value unread beside a failed result of the payer's that the read does not show
  * consumed it; `instrument-live` only where the value reads unconsumed at the final mark and at the latest head;
  * `not-found` only where the reader showed its history, and `history-gap` otherwise; and the `pending` reasons in
- * their order, `search-incomplete` held at the first item it could not decode and naming each. A `settled` answer
- * states `presented` as the read compared the act with what was presented; it never changes which state is answered.
- * Every transaction that carries H, succeeded, is not the act and is not named as the consumer of the value is a
- * foreign item where a reason holds, named with the first; and an item the caller gave by its transaction that the read
- * could not decode is named `given`.
+ * their order, `search-incomplete` naming each item the search could not decode. A `settled` answer states
+ * `presented` as the read compared the act with what was presented; it never changes which state is answered. Every
+ * transaction that carries H, succeeded, is not the act and is not named as the consumer of the value is a foreign item
+ * where a reason holds, named with the first; and an item the caller gave by its transaction that the read could not
+ * decode is named `given`.
+ *
+ * An item the search could not decode never holds its position: the answer's search position is the one the read gives,
+ * and, where it is an object, carries as `undecoded` every such item, those the position given carried first, then
+ * those met in this call, so that the search reads on past them and the next call names them again; while one the
+ * caller did not give stands, no answer states absence. A search position given whose `undecoded` is not a list of
+ * strings is `unreadable`, `unparseable`.
  */
 export function decide<Ref, Position, Mark, Cursor>(
   facts: Facts<Position, Mark, Cursor>,
   query: StatusQuery<Ref, Position, Mark, Cursor>,
   ledger: Ledger<Position, Mark>,
 ): StatusAnswer<Position, Mark, Cursor> {
+
+/**
+ * The items a search position carries that the search could not decode: none where it carries none or is no object,
+ * and null where its `undecoded` is not a list of strings.
+ */
+function carriedOf(search: unknown): readonly string[] | null {
+  if (typeof search !== "object" || search === null || !("undecoded" in search)) return [];
+  const u = (search as CarriesUndecoded).undecoded;
+  if (u === undefined) return [];
+  return Array.isArray(u) && u.every((t) => typeof t === "string" && t !== "") ? u : null;
+}
+
   if (facts.unreadable !== undefined) return { state: "unreadable", reason: facts.unreadable, foreign: [] };
   if (typeof query !== "object" || query === null || (query.act !== "payment" && query.act !== "agreement")) {
     return { state: "unreadable", reason: "unparseable", foreign: [] };
   }
+  const carried = carriedOf(query.search);
+  if (carried === null) return { state: "unreadable", reason: "unparseable", foreign: [] };
   const isFinal = (m: Mark): boolean => ledger.markOrder(m, ledger.final) >= 0;
   const givenTx = new Set(
     (query.others ?? []).flatMap((o) => ("transaction" in o && typeof o.transaction === "string" ? [o.transaction] : [])),
   );
   const isGiven = (s: Seen<Position, Mark>): boolean => s.given === true || givenTx.has(s.transaction);
-  // An item the search could not decode holds it, unless the caller gave it by its transaction; one met twice, by two
-  // keys, is one item; and one given that the read also decoded is named once, from what it read.
-  const undecoded = (facts.undecoded ?? []).filter((u, i, all) => all.findIndex((v) => v.transaction === u.transaction) === i);
-  const holding = undecoded.filter((u) => !givenTx.has(u.transaction));
-  const givenUndecoded = undecoded.filter((u) => givenTx.has(u.transaction) && !facts.seen.some((s) => s.transaction === u.transaction));
+  // The items the search could not decode: those the position given carries, then those met in this call; one met
+  // twice, by two keys, or carried and met again, is one item, and one the read decoded in this call is none. Each holds
+  // every absence, unless the caller gave it by its transaction; and one given is named `given`.
+  const undecoded = [...carried, ...(facts.undecoded ?? []).map((u) => u.transaction)].filter(
+    (t, i, all) => all.indexOf(t) === i && !facts.seen.some((s) => s.transaction === t),
+  );
+  const holding = undecoded.filter((t) => !givenTx.has(t));
+  const givenUndecoded = undecoded.filter((t) => givenTx.has(t));
   const whole = facts.search.whole && holding.length === 0;
-  // Held at the first item that holds the search; at none where such an item gives no position, so nothing is skipped.
-  const searchAt = holding.length === 0 ? facts.search.at : holding.some((u) => u.at === undefined) ? undefined : holding[0]!.at;
+  // The position the read gives, carrying every item the search could not decode, so that the search reads on past
+  // them and none is lost: a position that is no object carries none.
+  const searchAt = carrying(facts.search.at, undecoded);
   const bindsAct = (s: Seen<Position, Mark>): boolean => ledger.coverage === "none" || s.carries;
   const isAct = (s: Seen<Position, Mark>): boolean =>
     s.result === "succeeded" &&
@@ -318,7 +355,7 @@ export function decide<Ref, Position, Mark, Cursor>(
       const reason = reasonOf(s);
       return reason === undefined ? [] : [itemOf(s, reason)];
     }),
-    ...givenUndecoded.map((u): ForeignItem<Position> => ({ transaction: u.transaction, reason: "given" })),
+    ...givenUndecoded.map((t): ForeignItem<Position> => ({ transaction: t, reason: "given" })),
   ];
 
   // Before the position: decided before any other reason.
@@ -406,10 +443,20 @@ export function decide<Ref, Position, Mark, Cursor>(
       reason,
       ...(by === undefined ? {} : namedOf(by)),
       ...(searchAt === undefined ? {} : { search: searchAt }),
-      ...(reason === "search-incomplete" && holding.length > 0 ? { undecoded: holding.map((u) => u.transaction) } : {}),
+      ...(reason === "search-incomplete" && holding.length > 0 ? { undecoded: holding } : {}),
       foreign: foreignOf(by),
     };
   }
+}
+
+/**
+ * The search position `at` carrying `undecoded`, every item the search could not decode, as `CarriesUndecoded` states
+ * it; without the member where there is none. A position that is no object carries none.
+ */
+function carrying<Cursor>(at: Cursor | undefined, undecoded: readonly string[]): Cursor | undefined {
+  if (typeof at !== "object" || at === null) return at;
+  const { undecoded: _carried, ...rest } = at as Cursor & CarriesUndecoded;
+  return (undecoded.length === 0 ? rest : { ...rest, undecoded }) as Cursor;
 }
 
 function namedOf<Position, Mark>(s: Seen<Position, Mark>): Named<Position, Mark> & { transaction: string; finality: Mark } {

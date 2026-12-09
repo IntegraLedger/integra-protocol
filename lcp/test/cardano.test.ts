@@ -276,7 +276,7 @@ describe("status over a constructed ledger", () => {
       expect(await read(w, past)).toMatchObject(want);
     }
   });
-  it("a listed transaction that does not decode is named and holds the search at it; the search resumes from the position given", async () => {
+  it("a listed transaction that does not decode is named and the search reads on past it; the search resumes from the position given", async () => {
     const bad = `0x${"9a".repeat(32)}` as const;
     const A = pay({ inputs: [inputN(1)] });
     const past = refFor(P.id, H, "default", 1000n * 20n);
@@ -284,12 +284,29 @@ describe("status over a constructed ledger", () => {
       txs: new Map([[bad, { bytes: Uint8Array.from([0x80]), height: 1060n, valid: true, holders: [] }], [A.id, at(A, 1070n)]]),
       listed: [{ txId: bad, blockHeight: 1060n }, { txId: A.id, blockHeight: 1070n }],
     });
-    // The search reads on past the item: an act found after it settles; with none, the answer holds at the item.
+    // The search reads on past the item: an act found after it settles; with none, the answer names the item, the
+    // search read to the tip giving no position.
     expect(await read(w, past)).toMatchObject({ state: "settled", transaction: A.id });
     const alone = world({ txs: new Map([[bad, w.txs.get(bad)!]]), listed: [w.listed[0]!] });
-    expect(await read(alone, past)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { from: "1060" }, undecoded: [bad] });
+    expect(await read(alone, past)).toEqual({ state: "pending", reason: "search-incomplete", undecoded: [bad], foreign: [] });
     expect(await read(w, past, q("payment", { search: { from: 1061n } }))).toMatchObject({ state: "settled", transaction: A.id });
     expect(await read(w, past, q("payment", { search: { from: 1071n } }))).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
+  });
+  // A listed transaction whose answer was over lcp's bound, or was another transaction's body, was named as an item the
+  // search could not decode, and the search read on past it: carried, it was never read again, so an act an endpoint
+  // answered so once was lost for good. Such an answer now ends the search at it, and the next call reads it again.
+  it("a listed transaction answered over the bound or as another body ends the search at it; the next call, answered whole, settles on it", async () => {
+    const A = pay({ inputs: [inputN(1)] });
+    const B = pay({ inputs: [inputN(2)] });
+    const past = refFor(P.id, H, "default", 1000n * 20n);
+    // The endpoint named 1070 before its page: a search read past A gives the block after it.
+    const answered = (bytes: Uint8Array) => world({ txs: new Map([[A.id, { ...at(A, 1060n), bytes }]]), listed: [{ txId: A.id, blockHeight: 1060n }], through: 1070n });
+    for (const [bytes, reason] of [[B.bytes, "unparseable"], [new Uint8Array(64 * 1024 + 1), "too-large"]] as const) {
+      expect([reason, await read(answered(bytes), past)]).toEqual([reason, { state: "pending", reason: "search-incomplete", search: { from: "1060" }, foreign: [] }]);
+      expect(await read(answered(A.bytes), past, q("payment", { search: { from: 1060n } }))).toMatchObject({ state: "settled", transaction: A.id });
+      // Where it is the position the call began from, the call is unreadable by that answer's reason.
+      expect(await read(answered(bytes), past, q("payment", { search: { from: 1060n } }))).toEqual({ state: "unreadable", reason, foreign: [] });
+    }
   });
   it("history-gap where the endpoint holds no block at the position given", async () => {
     expect(await read(world({ held: 1001n }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
@@ -580,7 +597,7 @@ describe("status over a constructed ledger", () => {
       output: { address: bech(addressOf("payer")), spentBy: bad },
       through: 1050n,
     });
-    expect(await read(w, past)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { from: "1051" }, undecoded: [bad] });
+    expect(await read(w, past)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { from: "1051", undecoded: [bad] }, undecoded: [bad] });
   });
 });
 
@@ -993,7 +1010,7 @@ describe("the read kit's lock form runs the script lock's read", () => {
         if (outcome === "ran" && runsOnScript(c)) ran.push(`${c.case} (act ${act})`);
       }
     }
-    rowsOf(ran, "the lock's cases on the script lock", { exact: 47 });
+    rowsOf(ran, "the lock's cases on the script lock", { exact: 48 });
     expect([...SCRIPT_RAN].sort()).toEqual(ran.sort());
   });
 });

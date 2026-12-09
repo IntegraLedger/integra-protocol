@@ -2,9 +2,12 @@
 // full-node answers (marked so: no recorded endpoint answers these cases), read through the pairing's own `tronStatus`,
 // and the answer put back in the cases' terms. A case's position is the block number; the mark `final` is the
 // solidified level and a lower mark the head; the transaction whose id is the single-use value is the presented one,
-// the reference's, and every other act is a transaction carrying H in a block the search reads. Blocks are named by
-// their number, the 8 bytes java-tron's `blockID` begins with, and the bytes `ab` after it, each block's `parentHash`
-// the one before it. Transactions are `raw_data` written with lcp's own protobuf writer, `encodeTronRaw`, or by hand for
+// the reference's, and every other act is a transaction carrying H in a block the search reads; an item the search
+// cannot decode is a transaction that is no protobuf message, in the block at its position, or, where the case gives
+// none, in the block after the position given. Blocks are named by their number, the 8 bytes java-tron's `blockID`
+// begins with, and the bytes `ab` after it, each block's `parentHash` the one before it. The search reads to the head,
+// and its position, the solidified head, is the case's search position (42 where the case's search was read whole);
+// any other block is its number. Transactions are `raw_data` written with lcp's own protobuf writer, `encodeTronRaw`, or by hand for
 // a contract of another kind (`TransferContract`, `Tron.proto`'s type 1).
 import { sha256 } from "@noble/hashes/sha2.js";
 import { createBase58check } from "@scure/base";
@@ -118,7 +121,7 @@ interface Made {
   after: bigint;
   names: Map<string, string>;
   lower: CaseMark;
-  held: Map<string, number>;
+  solid: bigint;
 }
 
 /** The case on a Tron ledger, or why the read cannot meet it. */
@@ -128,7 +131,6 @@ function make(c: ReadCase): Made {
   const lower: CaseMark = marks.includes("safe") ? "safe" : "included";
   const after = BigInt(c.query.after ?? 1);
   const names = new Map<string, string>();
-  const held = new Map<string, number>();
   const blocks = new Map<bigint, string[]>();
   const infos = new Map<string, { at: bigint; info: TronInfo; final: boolean }>();
   const put = (n: bigint, raw: Uint8Array): void => void blocks.set(n, [...(blocks.get(n) ?? []), hex(raw)]);
@@ -167,9 +169,8 @@ function make(c: ReadCase): Made {
   (f.undecoded ?? []).forEach((u, i) => {
     // A transaction whose bytes are no protobuf message: a field number 0.
     const raw = Uint8Array.from([0x00, i]);
-    const at = BigInt(u.at ?? 40 + i);
+    const at = u.at === undefined ? after + 1n + BigInt(i) : BigInt(u.at);
     names.set(idOf(raw), u.transaction);
-    if (u.at !== undefined) held.set(blockId(at - 1n), u.at);
     put(at, raw);
   });
   const finals = [...infos.values()].filter((v) => v.final).map((v) => v.at);
@@ -219,7 +220,7 @@ function make(c: ReadCase): Made {
     asset: `0x${hex(TOKENS["A"]!)}`,
     expiration: EXPIRATION.toString(),
   };
-  return { ref, reader, after, names, lower, held };
+  return { ref, reader, after, names, lower, solid };
 }
 
 function back(a: TronStatus, m: Made, c: ReadCase): CaseAnswer {
@@ -241,7 +242,10 @@ function back(a: TronStatus, m: Made, c: ReadCase): CaseAnswer {
   if (a.position !== undefined) out["position"] = Number(a.position);
   if (a.finality !== undefined) out["finality"] = mark(a.finality);
   if (a.moved !== undefined) out["moved"] = movedBack(a.moved);
-  if ("search" in a && a.search !== undefined) out["search"] = m.held.get(a.search.blockId) ?? c.facts.search.at ?? 42;
+  if ("search" in a && a.search !== undefined) {
+    const reached = a.search.number === m.solid && a.search.skip === undefined;
+    out["search"] = reached ? (c.facts.search.at ?? 42) : Number(a.search.number);
+  }
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(name);
   return out as CaseAnswer;
 }
@@ -279,9 +283,7 @@ const LATE =
   "*the settled act's answer names every foreign item*, *instrument-live is answered before search-incomplete* and " +
   "*instrument-live is answered before an item the search could not decode*, since the search is made only before a " +
   "`failed`";
-const PLACED =
-  "*an act the read cannot place against the position given* (its three cases) and *an item the search could not decode " +
-  "that gives no position*, since the search reads blocks by number";
+const PLACED = "*an act the read cannot place against the position given* (its three cases), since the search reads blocks by number";
 
 /** The cases this read cannot meet, each by its reason or the opening words of its text, as the profile's rule 8 states them. */
 const DECLARED: readonly Inapplicable[] = [
@@ -296,7 +298,6 @@ const DECLARED: readonly Inapplicable[] = [
   ...opening("instrument-live is answered before search-incomplete", ENTRY + LATE + PROFILE),
   ...opening("instrument-live is answered before an item the search could not decode", ENTRY + LATE + PROFILE),
   ...opening("an act the read cannot place against the position given", ENTRY + PLACED + PROFILE),
-  ...opening("an item the search could not decode that gives no position", ENTRY + PLACED + PROFILE),
   ...opening(
     "the validity passed with the value unconsumed, read below the final mark",
     ENTRY +
@@ -316,9 +317,13 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/tron/lcp-trc20-memo",
+      // A search read to its end answers at the solidified head; the read searches only before a `failed` (the profile,
+      // rule 8), so where the case's answer is `instrument-live`, or an act found below the mark, it makes none.
+      reached: true,
       arrange: (c: ReadCase, act: Act) => {
         const declared = DECLARED.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (declared !== undefined) return { inapplicable: declared.stated };
+        const want = c.expect[act];
         const m = make(c);
         return {
           run: async () => {
@@ -332,6 +337,7 @@ export const forms: readonly DeclaredForm[] = [
             });
             return back(answer, m, c);
           },
+          ...(want.state === "pending" && (want.reason === "instrument-live" || want.reason === "below-mark") ? { searched: false as const } : {}),
         };
       },
     },

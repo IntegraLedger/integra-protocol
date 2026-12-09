@@ -159,7 +159,7 @@ async function smartAccount(data: Hex): Promise<Hex> {
 describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
   // Each ledger below reads the authorization lapsed, so that a use the read wrongly took for nothing would answer
   // `failed`, `instrument-unused`, for a payment that landed on another token.
-  it("counts a use on another contract by the domain it states by EIP-5267 or by the payer's ERC-1271 check, and holds the search where it cannot verify the signature", async () => {
+  it("counts a use on another contract by the domain it states by EIP-5267 or by the payer's ERC-1271 check, and names it, reading on past it, where it cannot verify the signature", async () => {
     const otherDomain = { name: "Other", version: "1", chainId: CHAIN_ID, verifyingContract: OTHER_TOKEN };
     const salted = await signedIn(payer, PAYER, { ...otherDomain, salt: SALT });
     const tx = (input: Hex, from: Hex = PAYER): ChainTx => ({ hash: T1, block: BASE + 10n, status: 1, logs: useLogs(OTHER_TOKEN, from), to: OTHER_TOKEN, input });
@@ -178,7 +178,7 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     expect(await r.status(r.ref(PAYER), chainWith([tx(vrsCall(inAsset))], named("USDC", "2")), query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: { block: BASE + 10n },
+      search: { block: BASE + 41n, undecoded: [T1] },
       undecoded: [T1],
       foreign: [],
     });

@@ -123,16 +123,16 @@ const SETUPS: Record<string, Setup> = {
   "a read that established nothing: unparseable": { setFrom: 10, fault: "unparseable" },
   "a read that established nothing: too-large": { setFrom: 10, fault: "too-large" },
   "a read that established nothing: chain-mismatch": { setFrom: 10, fault: "chain-mismatch" },
-  "a search that met an item it cannot decode and found nothing else that decides: search-incomplete, held at that item, which it names": {
+  "a search that met an item it cannot decode and found nothing else that decides: search-incomplete, read on past the item, which it names": {
     setFrom: 10, calls: [undecoded("u1")],
   },
-  "the answer names every item the search could not decode in its range, held at the first": {
+  "the answer names every item the search could not decode in its range, reading on past each": {
     setFrom: 10, calls: [undecoded("u1")], more: [undecoded("u2")],
   },
-  "the search's range left to read and an item it could not decode before its end: held at the item": {
+  "the search's range left to read and an item it could not decode before its end: at the position the search reached, past the item": {
     setFrom: 10, calls: [undecoded("u1")], overflow: true,
   },
-  "an item the caller gave that the read cannot decode, beside one it did not give: held at the one not given, which alone it names": {
+  "an item the caller gave that the read cannot decode, beside one it did not give: search-incomplete, naming the one not given alone": {
     setFrom: 10, calls: [undecoded("u1")], more: [undecoded("u2")], lapsed: true,
   },
   "an act the search found is settled, whatever items it could not decode": { setFrom: 10, calls: [undecoded("u1"), own("t1", "payee")] },
@@ -217,7 +217,11 @@ function nodeOf(s: Setup, nonce: AtrHash, other: AtrHash): CasperReader {
   };
 }
 
-/** The search positions the setup can leave the read at, each with the case's own name for it. */
+/**
+ * The search positions the setup can leave the read at, each with the case's own name for it: the height read unset, or
+ * the one the search reaches at the read's bound of eight pages, carrying every item the case's search could not
+ * decode, in the order it met them. An item the search could not decode holds no position.
+ */
 function cursorsOf(s: Setup, c: ReadCase): [CasperCursor, unknown][] {
   const named: [CasperCursor, unknown][] = [];
   if (s.setFrom === null) {
@@ -226,12 +230,15 @@ function cursorsOf(s: Setup, c: ReadCase): [CasperCursor, unknown][] {
   }
   const block = height(s.setFrom);
   const found = [...(s.calls ?? []), ...(s.more ?? [])].find((x) => x.from === "payer" && x.value === "own" && x.error !== true && x.undecoded !== true);
-  const at = (next: number): CasperCursor => ({ unset: block - 1n, block, next, ...(found === undefined ? {} : { found: TX[found.tx]! }) });
+  const items = (c.facts.undecoded ?? []).map((u) => TX[u.transaction] ?? u.transaction);
+  const at = (next: number): CasperCursor => ({
+    unset: block - 1n,
+    block,
+    next,
+    ...(found === undefined ? {} : { found: TX[found.tx]! }),
+    ...(items.length === 0 ? {} : { undecoded: items }),
+  });
   if (s.overflow === true) named.push([at(8), c.facts.search.at]);
-  const pages = [s.calls ?? [], s.more ?? []];
-  pages.forEach((page, next) =>
-    page.filter((x) => x.undecoded === true).forEach((x) => named.push([at(next), c.facts.undecoded?.find((u) => u.transaction === x.tx)?.at])),
-  );
   return named;
 }
 

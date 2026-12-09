@@ -32,6 +32,7 @@ import {
 import { HEDERA } from "./internal/data/hedera.js";
 import {
   decide,
+  type CarriesUndecoded,
   type Facts,
   type Ledger,
   type Moved,
@@ -248,11 +249,23 @@ export interface HederaRef {
 }
 
 /**
- * The answer of `hederaStatus` and `executorStatus`: positions are the Mirror Node's `consensus_timestamp`
- * (`seconds.nanos`), and the one mark is `consensus`, the record the Mirror Node serves, which is final. A `settled`
- * answer of `hederaStatus` states `presented` (the profile `x402/exact/hedera`, rule 12).
+ * The search position of the search for H (the profile `x402/exact/hedera`, rule 13), which a `pending` answer of
+ * `hederaStatus` returns and the next call takes: `at`, the consensus timestamp (`seconds.nanos`) up to which the search
+ * proved absence, from which the next call reads on; and `undecoded`, the entries the search could not decode, each by
+ * its transaction id, or by its consensus timestamp where its id is not in the mirror's form, which `decide` writes
+ * (read-status rule 19): the search reads on past each, and the next call names it again.
  */
-export type HederaStatus = StatusAnswer<string, "consensus", string>;
+export interface HederaCursor extends CarriesUndecoded {
+  readonly at: string;
+}
+
+/**
+ * The answer of `hederaStatus` and `executorStatus`: positions are the Mirror Node's `consensus_timestamp`
+ * (`seconds.nanos`), the search position a `HederaCursor`, and the one mark is `consensus`, the record the Mirror Node
+ * serves, which is final. A `settled` answer of `hederaStatus` states `presented` (the profile `x402/exact/hedera`, rule
+ * 12). `executorStatus` makes no search, and its answer gives no search position.
+ */
+export type HederaStatus = StatusAnswer<string, "consensus", HederaCursor>;
 
 /** The body the payer signs, and how its signature completes the wire transaction. */
 export interface HederaUnsigned {
@@ -506,9 +519,19 @@ function hederaLedger(coverage: "full" | "none"): Ledger<string, "consensus"> {
   };
 }
 
-export type HederaQuery<Ref> = StatusQuery<Ref, string, "consensus", string>;
-type HederaFacts = Facts<string, "consensus", string>;
+export type HederaQuery<Ref> = StatusQuery<Ref, string, "consensus", HederaCursor>;
+type HederaFacts = Facts<string, "consensus", HederaCursor>;
 type HederaSeen = HederaFacts["seen"][number];
+
+/**
+ * Whether a search position given is a `HederaCursor`: an object whose `at` is a consensus timestamp and whose
+ * `undecoded`, where it has one, is a list of non-empty strings.
+ */
+function isHederaCursor(c: unknown): c is HederaCursor {
+  if (!isObject(c) || consensusKey(c["at"]) < 0n) return false;
+  const u = c["undecoded"];
+  return u === undefined || (Array.isArray(u) && u.every((t) => typeof t === "string" && t !== ""));
+}
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
@@ -622,11 +645,11 @@ function isHederaRef(ref: unknown): ref is HederaRef {
 }
 
 /**
- * The search for H over the payer's transactions: the acts it found, the entries it could not decode, each with the
- * position held at it, its position, the point up to which it proves absence, and whether that point is the head the
- * read took (`searchForH`).
+ * The search for H over the payer's transactions: the acts it found, the entries it could not decode, by their
+ * transaction ids, its position, the point up to which it proves absence, and whether that point is the head the read
+ * took (`searchForH`).
  */
-type Search = { seen: HederaSeen[]; undecoded: Undecoded<string>[]; at?: string; whole: boolean };
+type Search = { seen: HederaSeen[]; undecoded: Undecoded[]; at?: string; whole: boolean };
 
 /**
  * A witness (the profile `x402/exact/hedera`, rule 13): a transaction at `at`, and an account it names. A page asked up
@@ -745,12 +768,12 @@ function isWitness(w: Witnessed): w is Witness {
  * transaction of the payer's. A page that lists no entry and names a next page with a later lower bound, the end of the
  * window the mirror cut the page at, is asked again up to a witness within that window, the newest account creation in
  * it that credits its account, else its newest transaction, and the search goes on from that witness once a page lists
- * it. An entry it cannot decode is named by its transaction id, the position held one nanosecond before its consensus
- * timestamp, and the search reads on. A page the mirror refuses or answers out of its form (no list, a `next` that is
- * no link, more than 100 entries, or an entry with no consensus timestamp in the range asked) ends the search at the
- * last entry read, and so does a witness read that fails where the search has no other witness to read to; it is
- * unreadable by its reason where it ends the search before a page or an entry of it, or an entry under the presented id
- * (`idHeld`), was read (read-status rule 19).
+ * it. An entry it cannot decode is named by its transaction id, and the search reads on past it: it holds no position,
+ * and the answer's search position carries it (read-status rule 19). A page the mirror refuses or answers out of its
+ * form (no list, a `next` that is no link, more than 100 entries, or an entry with no consensus timestamp in the range
+ * asked) ends the search at the last entry read, and so does a witness read that fails where the search has no other
+ * witness to read to; it is unreadable by its reason where it ends the search before a page or an entry of it, or an
+ * entry under the presented id (`idHeld`), was read (read-status rule 19).
  */
 async function searchForH(
   ref: HederaRef,
@@ -761,7 +784,7 @@ async function searchForH(
   classify: (e: MirrorEntry) => Promise<HederaSeen | null | undefined>,
 ): Promise<Search | { unreadable: UnreadableReason }> {
   const seen: HederaSeen[] = [];
-  const undecoded: Undecoded<string>[] = [];
+  const undecoded: Undecoded[] = [];
   let cursor = from;
   // A position at or after the head is one an earlier read proved absence up to: nothing is left to read.
   if (consensusKey(cursor) >= consensusKey(head)) return { seen, undecoded, at: cursor, whole: true };
@@ -825,7 +848,8 @@ async function searchForH(
       }
       const id = isObject(e) && typeof e["transaction_id"] === "string" && MIRROR_ID.test(e["transaction_id"]) ? e["transaction_id"] : undefined;
       const s = isEntry(e) ? await classify(e) : null;
-      if (s === null) undecoded.push({ transaction: id ?? (t as string), at: previous(t as string) });
+      // An entry it cannot decode is named, and the search reads on past it (read-status rule 19).
+      if (s === null) undecoded.push({ transaction: id ?? (t as string) });
       else if (s !== undefined) seen.push(s);
       cursor = t as string;
       read = true;
@@ -889,12 +913,6 @@ function namesAccount(e: unknown, account: string): boolean {
     const rows = e[m];
     return Array.isArray(rows) && rows.some((r) => isObject(r) && r["account"] === account);
   });
-}
-
-/** The consensus timestamp one nanosecond before `t`, so that a search resumed after it reads `t` again. */
-function previous(t: string): string {
-  const k = consensusKey(t) - 1n;
-  return `${k / 1_000_000_000n}.${String(k % 1_000_000_000n).padStart(9, "0")}`;
 }
 
 /** Whether the mirror holds records back to `t`: the start of its oldest block at or before `t`, or archival. */
@@ -981,24 +999,31 @@ function presentedOf(e: MirrorEntry, ref: HederaRef): "yes" | "no" | "unshown" {
  * payer's own transfer and, for the act `payment`, it credits the option's payee; a failed result under the id is the
  * act's own failed result. With no such entry the id is unconsumed, live while the mirror holds records back to the
  * valid start (else `history-gap`), and lapsed once the valid start plus the valid duration is strictly before the
- * timestamp read first. Before a `failed`, the search for H over the payer's transactions, from the position the
- * caller gives, or the search position an earlier answer returned, to that timestamp, the head; an act it finds is the
- * act. Each page names beside the payer's account a witness's, and the search proves absence up to the last entry a
- * page lists: it is read to the newest account creation at or before the head that credits the account it creates,
- * and then to the transaction at the head, and is read whole where a page lists that transaction. Where it is read
- * whole and finds no act, and the entry under the id lies at or before its position, the answer is `failed`; otherwise
- * `pending`, `search-incomplete`, at the search's position, the point up to which it proved absence, from which the
- * next call resumes. A page the mirror refuses or answers out of its form ends the search there, and so does a witness
- * read that fails where the search has no other witness to read to: before the search read a page or an entry of one,
- * the answer is `unreadable` by its reason; after, what it read stands, an act found settles, and the answer is
- * otherwise `pending`, `search-incomplete`, at the last entry read. A `settled` answer states `presented`.
+ * timestamp read first. Before a `failed`, the search for H over the payer's transactions, from the position the caller
+ * gives, or the search position an earlier answer returned, to that timestamp, the head; an act it finds is the act.
+ * Each page names beside the payer's account a witness's, and the search proves absence up to the last entry a page
+ * lists: it is read to the newest account creation at or before the head that credits the account it creates, and then
+ * to the transaction at the head, and is read whole where a page lists that transaction. Where it is read whole and
+ * finds no act, and the entry under the id lies at or before its position, the answer is `failed`; otherwise `pending`,
+ * `search-incomplete`, at the search's position, the point up to which it proved absence, from which the next call
+ * resumes, which a search read whole gives too. An entry the search cannot decode is named by its transaction id, or by
+ * its consensus timestamp where its id is not in the mirror's form, and the search reads on past it; the search
+ * position carries it, and while one stands, met in this call or carried by the position given, the answer is never
+ * `failed` but `before-position` (read-status rule 19). A page the mirror refuses or answers out of its form ends the
+ * search there, and so does a witness read that fails where the search has no other witness to read to: before the
+ * search read a page or an entry of one, the answer is `unreadable` by its reason; after, what it read stands, an act
+ * found settles, and the answer is otherwise `pending`, `search-incomplete`, at the last entry read. A search position
+ * given that is not a `HederaCursor` is `unreadable`, `unparseable`, with nothing read. A `settled` answer states
+ * `presented`.
  */
 export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: HederaQuery<HederaRef>): Promise<HederaStatus> {
   const ledger = hederaLedger(HEDERA[EXACT].coverage);
   const unreadable = (reason: UnreadableReason): HederaStatus => ({ state: "unreadable", reason, foreign: [] });
   if (!isHederaRef(ref)) return unreadable("unparseable");
-  // A query that is not one asking about an act is unparseable, as `decide` answers it, before anything is read.
+  // A query that is not one asking about an act, or whose search position is not a `HederaCursor`, is unparseable, as
+  // `decide` answers it, before anything is read.
   if (!isObject(query) || (query.act !== "payment" && query.act !== "agreement")) return unreadable("unparseable");
+  if (query.search !== undefined && !isHederaCursor(query.search)) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
   const head = await latestOf(reader);
   if (consensusKey(head) < 0n) return unreadable(head as UnreadableReason);
@@ -1070,7 +1095,7 @@ export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: 
     if (!held) return unreadable("history-gap");
     history = true;
   } else if (underSeen === undefined || !isAct(underSeen)) {
-    const from = typeof query.search === "string" ? query.search : typeof query.after === "string" ? query.after : "0.0";
+    const from = query.search !== undefined ? query.search.at : typeof query.after === "string" ? query.after : "0.0";
     const back = typeof query.after === "string" ? query.after : "0.0";
     const held = await holds(reader, under === undefined && consensusKey(ref.validStart) < consensusKey(back) ? ref.validStart : back);
     if (typeof held === "string") return unreadable(held);
@@ -1096,7 +1121,8 @@ export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: 
     seen: [...seen, ...search.seen],
     // One mark, the latest consensus timestamp, which is final: the value read at the final mark is read at the head.
     value: { consumed: under !== undefined, lapsed, mark: "consensus", head: { consumed: under !== undefined } },
-    search: { whole, ...(search.at === undefined ? {} : { at: search.at }) },
+    // The position the search reached, on which `decide` writes the entries it could not decode (read-status rule 19).
+    search: { whole, ...(search.at === undefined ? {} : { at: { at: search.at } }) },
     history,
     ...(search.undecoded.length === 0 ? {} : { undecoded: search.undecoded }),
   };

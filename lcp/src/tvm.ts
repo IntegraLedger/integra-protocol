@@ -51,6 +51,7 @@ import type { Entry } from "./internal/registry.js";
 import { x402Payee } from "./internal/payee.js";
 import {
   decide,
+  type CarriesUndecoded,
   type Facts,
   type Moved,
   type RecoverInput,
@@ -236,9 +237,11 @@ export interface TonLink {
  * wallet the search had listed; `next`, the transaction it reads next, at or below which nothing is read yet; and
  * `until`, where given, the transaction at which the part from `next` ends, that transaction and every one below it
  * having been read. The next read reads on from `next` to `until`, or to the list's end where it is absent, then lists
- * the wallet's transactions above `top`, which landed since; the ones from `top` down to `next` were read.
+ * the wallet's transactions above `top`, which landed since; the ones from `top` down to `next` were read. `undecoded`
+ * holds the items the search could not decode, by their hashes, which `decide` writes (read-status rule 19): the search
+ * reads on past each, and the next call names it again without reading it again.
  */
-export interface TvmSearch {
+export interface TvmSearch extends CarriesUndecoded {
   readonly top: TonLink;
   readonly next: TonLink;
   readonly until?: TonLink;
@@ -1484,7 +1487,7 @@ async function factsOf(
     if (i !== undefined) holdAt(readPlace(i));
   };
   const undecodedAt: { transaction: string; place?: number }[] = [];
-  /** An item the search met and could not decode: named, never a failure of the read. */
+  /** An item the search met and could not decode: named, never a failure of the read; the search reads on past it. */
   const undecodable = (t: TonTx): void => {
     const i = placeOf.get(t.hash);
     undecodedAt.push({ transaction: t.hash, ...(i === undefined ? {} : { place: i }) });
@@ -1662,10 +1665,7 @@ async function factsOf(
   // Newest first; an item the lookup found, which has no place in the list, first.
   const undecoded = [...undecodedAt]
     .sort((a, b) => (a.place ?? -1) - (b.place ?? -1))
-    .map((u) => {
-      const c = u.place === undefined ? undefined : cursorAt(Math.min(readPlace(u.place), resumeAt));
-      return c === undefined ? { transaction: u.transaction } : { transaction: u.transaction, at: c };
-    });
+    .map((u) => ({ transaction: u.transaction }));
   // A read inside the search that ended it at the first place this call read, the position it started from, ended it
   // before anything was read: the next call reads exactly what this one read before it.
   const stop = resumeAt === 0 ? stops.find((s) => s.place === 0)?.reason : undefined;

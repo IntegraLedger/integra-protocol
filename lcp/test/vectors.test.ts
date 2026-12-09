@@ -197,8 +197,8 @@ describe("x402-exact-eip155-eip3009.json", () => {
   it("V6: each use of H pairs with the transfer the token emits for it", async () => {
     const ref = P.V6.ref;
     // Where a transaction holds one use and at most one transfer of the authorizer on the token, the two logs pair; where
-    // the uses must be split, the read decodes the transaction's EIP-3009 call, and with no transaction to decode the item
-    // holds the search (the profile).
+    // the uses must be split, the read decodes the transaction's EIP-3009 call, and with no transaction to decode it is an
+    // item the read could not decode, which the answer names (the profile).
     for (const row of rowsOf(P.V6.pairing.rows, "x402-exact-eip155-eip3009.json V6.pairing.rows", { exact: 8 })) {
       expect(withBigints(await exactEip3009.status(ref, readerFor(row.receipt, row), row.query)), row.name).toEqual(row.expect);
     }

@@ -24,7 +24,7 @@ import {
 } from "./x402.js";
 import { ALGORAND } from "./internal/data/algorand.js";
 import { x402Payee } from "./internal/payee.js";
-import type { RecoverInput, StatusAnswer, StatusQuery } from "./internal/read.js";
+import type { CarriesUndecoded, RecoverInput, StatusAnswer, StatusQuery } from "./internal/read.js";
 import { avmRead } from "./internal/avm-read.js";
 export { AVM_SEARCH_PAGES } from "./internal/avm-read.js";
 import type { Entry } from "./internal/registry.js";
@@ -138,9 +138,11 @@ export interface AvmRef {
 
 /**
  * The search's position: the round through which it is read whole, and, for a sub-range under way, its top and the
- * `next` token of the last page read.
+ * `next` token of the last page read. `undecoded` holds the items the search could not decode, by their ids, which
+ * `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again without
+ * reading it again; absent where the search met none.
  */
-export interface AvmSearch {
+export interface AvmSearch extends CarriesUndecoded {
   through: bigint;
   top?: bigint;
   next?: string;

@@ -936,13 +936,13 @@ function configBefore(input: Uint8Array, salt: Hex): { payer: Hex; receiver: Hex
  * of another channel and a later deposit into the reference's channel, is its payer's only with the payer's transfer of
  * its amount (`payerDeposited`), since the channel contract takes a deposit through any collector, and the two the
  * scheme names move only what the payer signed; without it the act names no signer. A log of the contract the read
- * cannot decode holds the search.
+ * cannot decode makes the transaction an item the search could not decode, which holds every answer of absence
+ * (read-status rule 19).
  */
 async function batchClassify(ref: BatchEvmRef, view: TxView, reader: EvmReader): Promise<Classified> {
   const { receipt } = view;
   if (receipt.status === 0) {
     const tx = await view.tx();
-    if (tx === null) return { seen: [] };
     if ("unreadable" in tx) return tx;
     const input = bytesOf(tx.input);
     if (input === undefined) return { unreadable: "unparseable" };
@@ -1011,7 +1011,8 @@ async function batchClassify(ref: BatchEvmRef, view: TxView, reader: EvmReader):
 /**
  * Whether a `ChannelCreated` entry the search found is read further: where its data is the seven words of a config, only
  * where its salt, the seventh, is `salt`, so that the read fetches no receipt of another channel's opening; any other
- * data is read, since a log the read cannot decode holds the search.
+ * data is read, since a log the read cannot decode is an item the search could not decode, which holds every answer of
+ * absence.
  */
 function createdMayCarry(e: EvmLog, salt: Hex): boolean {
   const data = bytesOf(e.data);
@@ -1028,7 +1029,6 @@ async function consumedIn(ref: BatchEvmRef, view: TxView, reader: EvmReader): Pr
     );
   }
   const tx = await view.tx();
-  if (tx === null) return false;
   if ("unreadable" in tx) return tx;
   const input = bytesOf(tx.input);
   if (input === undefined) return { unreadable: "unparseable" };

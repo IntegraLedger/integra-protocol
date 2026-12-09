@@ -383,7 +383,7 @@
    }
   },
   {
-   "case": "a candidate whose token balances name no owner cannot show where its transfer went: an item the search could not decode, which holds the search, never another account",
+   "case": "a candidate whose token balances name no owner cannot show where its transfer went: an item the search could not decode, named and carried by the handle, never another account",
    "rules": "read-status 9, 15; the Solana read's party facts",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -414,7 +414,11 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
-    "search": {},
+    "search": {
+     "undecoded": [
+      "t1"
+     ]
+    },
     "undecoded": [
      "t1"
     ],

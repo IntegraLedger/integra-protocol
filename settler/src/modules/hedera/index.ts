@@ -12,7 +12,7 @@
  */
 import { setTimeout as sleep } from "node:timers/promises";
 import { isRefusal, type Refusal } from "@integraledger/lcp";
-import { exactHedera, type HederaNetwork, type HederaRef } from "@integraledger/lcp/hedera";
+import { exactHedera, type HederaCursor, type HederaNetwork, type HederaRef } from "@integraledger/lcp/hedera";
 import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import type { Network, SchemeNetworkFacilitator } from "@x402/core/types";
 import type { FacilitatorHederaSigner } from "@x402/hedera";
@@ -115,7 +115,9 @@ export function hederaModule(c: HederaConfig): Module {
       async read(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-        const search = at.search as string | undefined;
+        // The search position an earlier live answer returned, a `HederaCursor`, which carries the entries the search
+        // could not decode; the read answers one out of its form `unparseable`.
+        const search = at.search as HederaCursor | undefined;
         const answer = await exactHedera.status(ref, mirrorReader(mirror, at.deadline), {
           act: "payment",
           finality: "consensus",

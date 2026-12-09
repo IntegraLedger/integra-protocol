@@ -23,8 +23,9 @@
 // - each transfer of what moved sits at the place the case names, the instructions before it Compute Budget ones;
 // - a search not read whole is one whose listing names a candidate carrying H that neither lookup finds; its handle maps
 //   to the case's position 42 and back; a handle that holds no range left (only the blockhash's bound) reads again from the
-//   head, the case's own position, or none where an item the search could not decode gives none, that item being listed
-//   first; at coverage `none` the lookup is the search, and an item it could not decode is held at the lookup;
+//   head, the case's own position, and none where the case gives none; an item the search could not decode is listed above
+//   the others, one that gives no position first of all, and the search reads on past each, which holds no position; at
+//   coverage `none` the lookup is the search, and an item it could not decode gives the answer no search position;
 // - at coverage `full` the listing ends where it shows its end, at a signature of the buyer's at or below the position:
 //   every listing holds one, a transaction with no memo at slot 999, and a case that gives no position is read from the
 //   position 0 (slot 1000), below each of its transactions, which reads alike: no transaction of the case is at or
@@ -199,8 +200,9 @@ const SLOT = (p: number): bigint => 1000n + BigInt(p);
 /**
  * The answer in the case's terms: its transactions by the case's names, its slots as positions, `finalized` as `final`
  * and `confirmed` as the case's mark below it, and its search handle as the case's search position: the position of the
- * item the handle resumes at (the item listed after its `before`), or the case's own where the handle reads again from the
- * head; a handle that holds only the blockhash's bound, where the case names no position, is no search position.
+ * candidate the handle resumes at (the one listed after its `before`), or the case's own where the handle reads again
+ * from the head; a handle that holds only the blockhash's bound, and the items it carries, where the case names no
+ * position, is no search position.
  */
 function back(
   c: ReadCase,
@@ -225,11 +227,8 @@ function back(
       const next = listing[listing.findIndex((e) => e.signature === h.before) + 1]?.signature;
       mapped = next === undefined ? undefined : positions.get(next);
     } else if (h.head === undefined) {
-      // From the head: the case's own position; none where an item that holds the search gives none; at coverage `none`,
-      // the lookup's own item.
-      const given = new Set((c.query.others ?? []).map((o) => (o as { transaction?: string }).transaction));
-      const holding = (c.facts.undecoded ?? []).filter((u) => !given.has(u.transaction));
-      mapped = holding.some((u) => u.at === undefined) ? undefined : (c.facts.search.at ?? holding[0]?.at);
+      // From the head: the case's own position, where it gives one.
+      mapped = c.facts.search.at;
     }
     if (mapped !== undefined) out["search"] = mapped;
     else if (h.before === undefined && h.head === undefined) delete out["search"];
@@ -398,7 +397,6 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
     const sig = base58.encode(signature(u.at === undefined ? FIRST + i : 100 + i));
     const slot = u.at === undefined ? SLOT(80 - i) : SLOT(60 - i);
     names.set(sig, u.transaction);
-    positions.set(sig, u.at);
     listing.push({ signature: sig, slot, memo: `[77] ${MEMO_TEXT}` });
     landed.set(sig, {
       landed: { wire: Uint8Array.of(0xff, 0xff), err: null, slot, loaded: { writable: [], readonly: [] }, inner: [] },

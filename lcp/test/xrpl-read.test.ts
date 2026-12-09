@@ -203,6 +203,36 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     const [control] = await resumed(row, () => serverOf(row, txs, 2, false));
     expectResumed(await resumed(row, () => serverOf(row, txs, 2, "out-of-form")), { ledger: 970 }, control);
   });
+
+  // A transaction a page answered out of the reader's form, its `validated` not a boolean, was an item the search could
+  // not decode: carried past and never read again, so the act a server answered in its form one call later never
+  // settled. It is the page out of the reader's form, which the call that resumes reads again (read-status rule 19).
+  it("reads again a page whose transaction is out of the reader's form, and settles on the act it holds", async () => {
+    const row = rowOf("a re-signed copy");
+    const act = landed(row.landed!, { ledgerIndex: 970, delivered: "1000000" });
+    const txs = [filler(row, 1, 960), act, filler(row, 2, 995), filler(row, 3, 998)];
+    // The first call's server answers the act without `validated` and fails the fourth page, as a rate limit makes it.
+    const first = serverOf(row, txs, 1, false);
+    const flaky: XrplReader = {
+      ...first,
+      accountTx: async (a, range, marker) => {
+        if (marker === "3") throw new ReaderError("transport", "rate limited");
+        const p = await first.accountTx(a, range, marker);
+        return { ...p, transactions: p.transactions.map((t) => (t.hash === act.hash ? ({ ...t, validated: undefined } as never) : t)) };
+      },
+    };
+    const payment = { x402Version: 2, accepted: V.V2.accepted, payload: { signedTxBlob: row.presented } };
+    const ref = await exactXrpl.reference(payment as never, V.V2.accepted);
+    if ("refused" in ref) throw new Error(ref.code);
+    const query = { act: "payment", finality: "validated" } as const;
+    const answer = await exactXrpl.status({ ...ref, fromLedger: 900 }, flaky, query);
+    expect(answer).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { ledger: 960 }, foreign: [] });
+    const search = (answer as { search: XrplCursor }).search;
+    expect(await exactXrpl.status({ ...ref, fromLedger: 900 }, serverOf(row, txs, 1, false), { ...query, search })).toMatchObject({
+      state: "settled",
+      transaction: act.hash,
+    });
+  });
 });
 
 // A payment presented by its hash alone, issued 4,100 ledgers before the validated ledger, that never landed. rippled

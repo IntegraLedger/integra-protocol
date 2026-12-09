@@ -193,11 +193,16 @@ interface Heads {
   readonly latest: { readonly number: bigint; readonly timestamp: bigint };
 }
 
-/** A transaction a read classifies: its hash, its receipt, and its body, read once where asked for. */
+/**
+ * A transaction a read classifies: its hash, its receipt, and its body, read once where asked for. A body the endpoint
+ * does not return, though it returned the receipt, is a read that did not complete, `transport`, and one out of the
+ * reader's form `unparseable`: either ends the search at the transaction, and never makes it one the read cannot decode
+ * (read-status rule 19).
+ */
 interface TxView {
   readonly hash: Hex;
   readonly receipt: EvmReceipt;
-  readonly tx: () => Promise<EvmTransaction | null | { readonly unreadable: UnreadableReason }>;
+  readonly tx: () => Promise<EvmTransaction | { readonly unreadable: UnreadableReason }>;
 }
 
 /** What classifying a transaction gives: the acts it holds, an item the read cannot decode, or a read that failed. */
@@ -316,7 +321,9 @@ async function chargeFacts<R extends ChargeRefBase>(
   const { byTx, byRef } = othersOf(query);
   const name = (h: Hex): Hex => (byTx.get(lower(h)) as Hex | undefined) ?? h;
   const seen: SeenEvm[] = [];
-  const undecoded: { transaction: Hex; at: bigint }[] = [];
+  // The items the search could not decode, each with its block, by which they are named in the order the search meets
+  // them: the search reads on past each, and none holds its position (read-status rule 19).
+  const undecoded: { transaction: Hex; block: bigint }[] = [];
   // Once the read has read anything, whatever ends its search keeps what was read (read-status rule 19): a call the
   // endpoint fails, a rate limit among them, an answer out of the reader's form, or a classification that cannot be
   // completed holds the search at the read that ended it. Before anything was read, each is unreadable by its reason.
@@ -333,7 +340,7 @@ async function chargeFacts<R extends ChargeRefBase>(
     }
     if (receipt === null) return { missing: true };
     if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
-    let body: EvmTransaction | null | { unreadable: UnreadableReason } | undefined;
+    let body: EvmTransaction | { unreadable: UnreadableReason } | undefined;
     const view: TxView = {
       hash,
       receipt,
@@ -341,7 +348,8 @@ async function chargeFacts<R extends ChargeRefBase>(
         if (body !== undefined) return body;
         try {
           const t = await reader.transaction(hash);
-          body = t === null || (isObject(t) && typeof t.input === "string") ? t : { unreadable: "unparseable" };
+          // A body the endpoint does not return, though it returned the receipt, is a read that did not complete.
+          body = t === null ? { unreadable: "transport" } : isObject(t) && typeof t.input === "string" ? t : { unreadable: "unparseable" };
         } catch (e) {
           body = { unreadable: whyRejected(e) };
         }
@@ -351,7 +359,7 @@ async function chargeFacts<R extends ChargeRefBase>(
     const c = await spec.classify(ref, view, reader);
     if ("unreadable" in c) return { failed: c.unreadable };
     if ("undecodable" in c) {
-      if (!below) undecoded.push({ transaction: name(hash), at: receipt.blockNumber });
+      if (!below) undecoded.push({ transaction: name(hash), block: receipt.blockNumber });
       return undefined;
     }
     for (const a of below ? c.seen.filter((x) => x.consumed) : c.seen) {
@@ -472,7 +480,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   }
   // The act at the lowest position first, so that `decide` settles on the first that landed.
   seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
-  undecoded.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
   // The position the search answers is never past a transaction it met and could not read, and is that transaction's
   // block where the search read its range to the end: the next call, resuming from the position, meets it again. (One
   // it read and named, above the final mark, does not hold the position: the answer names it, and the caller gives it
@@ -481,11 +489,10 @@ async function chargeFacts<R extends ChargeRefBase>(
   // never before the block it started from.
   let at = unread !== undefined && (s.at === undefined || unread < s.at) ? unread : s.at;
   if (at === undefined) at = heads.final.number + 1n > start ? heads.final.number + 1n : start;
-  // Nor is the position an item it could not decode holds the search at.
-  if (unread !== undefined) for (const u of undecoded) if (u.at > unread) u.at = unread;
   // Each position the read answers carries the transaction that consumed the value where it lies below the position,
   // met by this call or an earlier one, since the next call's pages do not meet it again; the span the endpoint last
-  // answered; and how far below the position given the read has read.
+  // answered; and how far below the position given the read has read. `decide` writes on it the items the search could
+  // not decode, those the position given carries and those this call met (read-status rule 19).
   const consumer = !carries ? undefined : carriedUnread ? { transaction: carried!, position: -1n } : seen.find((a) => a.consumed);
   const cursor = (block: bigint): EvmCursor => ({
     block,
@@ -498,7 +505,7 @@ async function chargeFacts<R extends ChargeRefBase>(
       seen,
       value,
       search: { whole: s.whole && unread === undefined && !carriedUnread && carries, at: cursor(at) },
-      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction, at: cursor(u.at) })) }),
+      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
       history: true,
     },
   };
@@ -713,9 +720,9 @@ async function bitSet(at: Hex, owner: Hex, nonce: Hex, block: bigint, reader: Mp
  * names, a `Transfer` of its token from the owner to its recipient of its amount, and the owner's bit for the call's own
  * nonce is set at the receipt's block and unset at the block before; what moved is those transfers, and it consumed the
  * value where its nonce is the reference's. An input that carries the nonce or the witness word with no such call
- * decoded holds the search, unless it holds another pairing's act over the nonce, an EIP-3009 use the token logged
- * (`eip3009Uses`). Each Permit2 `UnorderedNonceInvalidation` of the payer that covers the nonce. In a reverted
- * transaction, each such call.
+ * decoded makes the transaction an item the search could not decode, unless it holds another pairing's act over the
+ * nonce, an EIP-3009 use the token logged (`eip3009Uses`). Each Permit2 `UnorderedNonceInvalidation` of the payer that
+ * covers the nonce. In a reverted transaction, each such call.
  */
 async function permit2Classify(ref: MppPermit2Ref, view: TxView, reader: MppEvmReader): Promise<Classified> {
   const nonce = lower(ref.authorization.nonce) as Hex;
@@ -743,7 +750,6 @@ async function permit2Classify(ref: MppPermit2Ref, view: TxView, reader: MppEvmR
     });
   }
   const tx = await view.tx();
-  if (tx === null) return { seen: acts };
   if ("unreadable" in tx) return tx;
   const input = bytesOf(tx.input);
   if (input === undefined) return { unreadable: "unparseable" };
@@ -1007,7 +1013,6 @@ async function openingClassify(ref: MppSessionOpeningRef, view: TxView, reader: 
   const f = ref.funding;
   const nonce = lower(f.nonce) as Hex;
   const tx = await view.tx();
-  if (tx === null) return { seen: [] };
   if ("unreadable" in tx) return tx;
   const input = bytesOf(tx.input);
   if (input === undefined) return { unreadable: "unparseable" };
@@ -1189,8 +1194,9 @@ function isNamedRef(r: unknown): r is MppNamedRef {
  * transfer to the payee, or, where it reverted and moved nothing, the recipient of the `transfer` call that is the
  * transaction's own; its result; and the payer's account nonce it consumed by its inclusion, whatever its result. Not found, the lookup was read
  * whole, and the reader shows the history it would be in where the seller declares the endpoint archival or it answers a
- * read at the position the caller gives. `presented` on `settled` is `yes`, the act being the transaction the
- * credential names.
+ * read at the position the caller gives. A transaction whose receipt the endpoint returns and whose body it does not is
+ * a read that did not complete, `unreadable`, `transport`, never one not found. `presented` on `settled` is `yes`, the
+ * act being the transaction the credential names.
  */
 export async function mppNamedStatus(ref: MppNamedRef, reader: MppEvmReader, query: EvmQuery<unknown>): Promise<MppEvmStatus> {
   if (!isEvmQuery(query)) return QUERY_UNPARSEABLE;
@@ -1218,7 +1224,7 @@ async function namedFacts(
   } catch (e) {
     return { unreadable: whyRejected(e) };
   }
-  if (receipt === null || tx === null) {
+  if (receipt === null) {
     let history = reader.archival === true;
     if (!history && query.after !== undefined) {
       try {
@@ -1230,6 +1236,9 @@ async function namedFacts(
     }
     return { seen: [], search: { whole: true }, history };
   }
+  // A body the endpoint does not return, though it returned the receipt, is a read that did not complete, never a
+  // transaction not found (read-status rule 19).
+  if (tx === null) return { unreadable: "transport" };
   if (!isReceipt(receipt) || !receipt.logs.every(isLog) || !isObject(tx) || !isAddress(tx.from)) {
     return { unreadable: "unparseable" };
   }

@@ -42,6 +42,7 @@ import { agreementValue } from "./internal/core.js";
 import {
   decide,
   type Act,
+  type CarriesUndecoded,
   type Facts,
   type Moved,
   type RecoverInput,
@@ -243,9 +244,11 @@ export interface StarknetRef {
 
 /**
  * The search's position: the blocks it reads (`from` to `to`, both included; `to` absent where the nonce has not been
- * read consumed), the continuation of the page to read, and the events of that page already read.
+ * read consumed), the continuation of the page to read, and the events of that page already read; and `undecoded`, the
+ * items the search could not decode, by their transactions, which `decide` writes (read-status rule 19): the search
+ * reads on past each, and the next call names it again without reading it again.
  */
-export interface StarknetCursor {
+export interface StarknetCursor extends CarriesUndecoded {
   readonly from: bigint;
   readonly to?: bigint;
   readonly continuation?: string;
@@ -541,9 +544,14 @@ function presentedKeys(p: unknown): Execution | undefined {
   return { caller, nonce, after, before, calls };
 }
 
+/**
+ * A search position (`StarknetCursor`): its blocks, and the page and events of it read, where `to` is given; and the
+ * items it carries, a list of non-empty strings, where given.
+ */
 function isCursor(c: unknown): c is StarknetCursor {
   if (!isObject(c)) return false;
-  const { from, to, continuation, skip } = c;
+  const { from, to, continuation, skip, undecoded } = c;
+  if (undecoded !== undefined && !(Array.isArray(undecoded) && undecoded.every((t) => typeof t === "string" && t !== ""))) return false;
   if (typeof from !== "bigint" || from < 0n) return false;
   if (to === undefined) return continuation === undefined && skip === undefined;
   if (typeof to !== "bigint" || to < 0n) return false;
@@ -578,22 +586,30 @@ interface Executed {
  * The `execute_from_outside_v2` invocations of a trace, at any depth, in the trace's order, each with the `transfer`
  * calls under it and not under an execution nested below it. A reverted invocation's whole subtree is skipped: a failed
  * call's descendants keep `is_reverted: false`, and their effects are rolled back with it. A call below a `transfer` is
- * the token's own execution of it (a library call repeats the frame) and is no transfer of its own. An invocation that
- * is not well formed is `malformed`; a trace nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels is `beyond`, read no
- * further, so that the walk ends on any answer. Its work is that of the trace as the node gave it.
+ * the token's own execution of it (a library call repeats the frame) and is no transfer of its own. An invocation out of
+ * the reader's form, anywhere in the trace read, is `unparseable`, the trace being an answer out of that form; one in
+ * it whose contract or selector is not a felt is `malformed`, content the read cannot decode; a trace nested deeper
+ * than `STARKNET_MAX_TRACE_DEPTH` levels is `beyond`, read no further, so that the walk ends on any answer. Its work is
+ * that of the trace as the node gave it.
  */
-function executionsOf(root: unknown): Executed[] | "malformed" | "beyond" {
+function executionsOf(root: unknown): Executed[] | "unparseable" | "malformed" | "beyond" {
   const out: Executed[] = [];
+  let content: "malformed" | undefined;
   type Frame = { inv: unknown; depth: number; path: readonly number[]; under: Executed | undefined; inTransfer: boolean };
   const stack: Frame[] = [{ inv: root, depth: 1, path: [], under: undefined, inTransfer: false }];
   while (stack.length > 0) {
     const { inv, depth, path, under, inTransfer } = stack.pop()!;
     if (depth > MAX_DEPTH) return "beyond";
-    if (!isInvocation(inv)) return "malformed";
+    if (!isInvocation(inv)) return "unparseable";
     if (inv.reverted) continue;
     const contract = feltValue(inv.contract);
     const selector = feltValue(inv.selector);
-    if (contract === undefined || selector === undefined) return "malformed";
+    if (contract === undefined || selector === undefined) {
+      // Content the read cannot decode; the rest of the trace is walked for its form alone.
+      content = "malformed";
+      for (const call of inv.calls) stack.push({ inv: call, depth: depth + 1, path, under: undefined, inTransfer });
+      continue;
+    }
     let below = under;
     let transferBelow = inTransfer;
     if (selector === EXECUTE) {
@@ -612,7 +628,7 @@ function executionsOf(root: unknown): Executed[] | "malformed" | "beyond" {
       stack.push({ inv: inv.calls[i], depth: depth + 1, path: [...path, i], under: below, inTransfer: transferBelow });
     }
   }
-  return out;
+  return content ?? out;
 }
 
 /** The outside execution an `execute_from_outside_v2` calldata carries, its signature apart, or undefined where it does not show it whole. */
@@ -687,21 +703,23 @@ interface Classified {
  * act's own nonce, consumed only where that nonce is executed on the reference's account, what moved (each `Transfer`
  * of the receipt from its signer, by its event's index, and each `transfer` call of zero under it for which its token
  * emitted no `Transfer`, by its call path), the account that names against the payee; and `presented`, the landed
- * outside execution against the one presented, `yes` only where the reference's `from` signed it. A receipt that is `PRE_CONFIRMED`,
- * names no block, or is `REVERTED` decides nothing: its nonce use is rolled back. `unknown` where the node knows no
- * such transaction, `no-trace` where it gives no trace, `malformed` where an answer is not well formed or where the act
- * that consumed the nonce on a payment names no payee's account beside a `Transfer`-keyed event of neither layout, and
- * `beyond` where its trace is nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels.
+ * outside execution against the one presented, `yes` only where the reference's `from` signed it. A receipt that is
+ * `PRE_CONFIRMED`, names no block, or is `REVERTED` decides nothing: its nonce use is rolled back. What the node
+ * answers: `unknown` where it knows no such transaction, `no-trace` where it gives no trace, and `unparseable` where its
+ * receipt or trace is out of the reader's form. What the transaction holds, which the read cannot decode: `malformed`
+ * where an invocation's contract or selector is not a felt, or where the act that consumed the nonce on a payment names
+ * no payee's account beside a `Transfer`-keyed event of neither layout, and `beyond` where its trace is nested deeper
+ * than `STARKNET_MAX_TRACE_DEPTH` levels.
  */
 async function classify(
   k: Keys,
   query: StatusQuery<unknown, bigint, StarknetMark, StarknetCursor>,
   reader: StarknetReader,
   tx: bigint,
-): Promise<Classified | "unknown" | "no-trace" | "malformed" | "beyond"> {
+): Promise<Classified | "unknown" | "no-trace" | "unparseable" | "malformed" | "beyond"> {
   const receipt = await reader.receipt(feltOf(tx));
   if (receipt === null) return "unknown";
-  if (!isReceipt(receipt)) return "malformed";
+  if (!isReceipt(receipt)) return "unparseable";
   if (receipt.finality === "PRE_CONFIRMED" || receipt.blockNumber === null || receipt.execution !== "SUCCEEDED") return { seen: [] };
   const trace = await reader.trace(feltOf(tx));
   if (trace === null) return "no-trace";
@@ -770,6 +788,11 @@ async function classify(
 interface StarknetRead {
   readonly facts: Facts<bigint, StarknetMark, StarknetCursor>;
   readonly stopped?: UnreadableReason;
+  /**
+   * Set where the read found the transaction that consumed the nonce, which makes the search whole, the nonce admitting
+   * no other (profile rule 16): no item the search could not decode stands, those the position given carries among them.
+   */
+  readonly consumer?: true;
 }
 
 /**
@@ -783,21 +806,22 @@ interface StarknetRead {
  * asset's `Transfer` events from the position given, or from the search position, to the block at which the nonce was
  * read consumed, a page at a time and at most `STARKNET_MAX_EVENTS` events of a page a call, each `Transfer` from the
  * payer naming a candidate whose receipt and trace are read; an event of neither layout, or a candidate the read cannot
- * decode, held as an item the search could not decode. A read inside the search that ends it (a page the node fails,
- * answers out of the reader's form or does not hold, an event out of its form, a page whose continuation is the one
- * asked, or a candidate's receipt or trace the node fails) keeps what was read, holding the search at that read, where
- * the search's position moved before it; where it had not, the read reports the reason. The transaction that consumed
+ * decode, named as an item the search could not decode, the search reading on past it. A read inside the search that
+ * ends it (a page the node fails, answers out of the reader's form or does not hold, an event out of its form, a page
+ * whose continuation is the one asked, or a candidate's receipt or trace the node fails, answers out of the reader's
+ * form or does not hold) keeps what was read, holding the search at that read, where the search's position moved
+ * before it; where it had not, the read reports the reason. The transaction that consumed
  * the nonce, once found, makes the search whole, the nonce admitting no other.
  */
 async function readStarknet(
   k: Keys,
   reader: StarknetReader,
   query: StatusQuery<unknown, bigint, StarknetMark, StarknetCursor>,
+  seen: Seen<bigint, StarknetMark>[],
 ): Promise<StarknetRead> {
-  const seen: Seen<bigint, StarknetMark>[] = [];
   const visited = new Set<bigint>();
-  const undecoded: Undecoded<StarknetCursor>[] = [];
-  const givenUndecoded: Undecoded<StarknetCursor>[] = [];
+  const undecoded: Undecoded[] = [];
+  const givenUndecoded: Undecoded[] = [];
   const held = new Set<bigint>();
   let found = false;
   const take = (c: Classified): void => {
@@ -809,7 +833,7 @@ async function readStarknet(
   if (k.transaction !== undefined) {
     visited.add(k.transaction);
     const c = await classify(k, query, reader, k.transaction);
-    if (c === "malformed") throw new Stop("unparseable");
+    if (c === "malformed" || c === "unparseable") throw new Stop("unparseable");
     if (c === "beyond") throw new Stop("too-large");
     if (c === "no-trace") throw new Stop("history-gap");
     if (c !== "unknown") take(c);
@@ -854,7 +878,7 @@ async function readStarknet(
     return { facts: { seen, value, search, ...(items.length === 0 ? {} : { undecoded: items }), history: true } };
   };
   if (validFinal && validLatest) return read({ whole: true, ...(query.search === undefined ? {} : { at: { from: latest.number + 1n } }) });
-  if (found) return read({ whole: true });
+  if (found) return { ...read({ whole: true }), consumer: true };
   const cursor = query.search;
   const from = cursor?.from ?? query.after ?? 0n;
   const to = cursor?.to ?? (validFinal ? latest.number : final.number);
@@ -871,9 +895,10 @@ async function readStarknet(
     ...(continuation === undefined ? {} : { continuation }),
     ...(event !== undefined ? { skip: event } : skip === 0 ? {} : { skip }),
   });
-  const hold = (tx: bigint, at: StarknetCursor): void => {
+  // An item the search could not decode: named, and the search reads on past it (read-status rule 19).
+  const hold = (tx: bigint): void => {
     held.add(tx);
-    undecoded.push({ transaction: feltOf(tx), at });
+    undecoded.push({ transaction: feltOf(tx) });
   };
   // A read that ends the search keeps what was read, held at that read; at the position the call started from, nothing
   // was read that the next call would not read again, and the read reports its reason.
@@ -902,11 +927,11 @@ async function readStarknet(
       if (t === undefined || feltValue(e.fromAddress) !== k.asset || (t !== "neither" && t.from !== k.from)) continue;
       const tx = feltValue(e.transaction)!;
       if (visited.has(tx) || held.has(tx)) continue;
-      const at = position(skip);
       if (t === "neither") {
-        hold(tx, at);
+        hold(tx);
         continue;
       }
+      const at = position(skip);
       if (candidates === STARKNET_MAX_CANDIDATES) return read({ whole: false, at });
       candidates++;
       visited.add(tx);
@@ -919,12 +944,17 @@ async function readStarknet(
         // the search on.
         return ended(rejected(err), at);
       }
-      if (typeof c === "string") hold(tx, at);
+      // A candidate is one the search cannot decode only by what it holds: a read of it that the node answers as one it
+      // does not hold, or out of the reader's form, ends the search at its event, which the next call reads again, as a
+      // rejection does (read-status rule 19), since an item the search could not decode is never read again.
+      if (c === "unknown" || c === "no-trace") return ended("history-gap", at);
+      if (c === "unparseable") return ended("unparseable", at);
+      if (typeof c === "string") hold(tx);
       else take(c);
     }
     if (found) {
       undecoded.length = 0;
-      return read({ whole: true });
+      return { ...read({ whole: true }), consumer: true };
     }
     if (skip < events.length) return read({ whole: false, at: position() });
     if (page.continuation === null) return read({ whole: true });
@@ -960,11 +990,15 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * `ReaderError` kind, `too-large` or `unparseable` (`malformed`), and any other `transport`; an answer out of the
  * reader's form `unparseable`; a block whose state the node does not serve, or a named transaction it gives no trace
  * for, `history-gap`; and a named transaction whose trace is nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels
- * `too-large`. A read inside the event search that fails the same way, or a range the node does not hold, ends the
- * search: after the search's position moved in the call, `pending`, `search-incomplete`, held at that read, from which
- * the next call reads it again; before, `unreadable` by its reason, unless what the call read settles the act, finds
- * it below the mark asked for, or answers `failed`, `before-position`. Felts compare as numbers, and transactions are
- * named in their shortest lowercase spelling. On `settled` the answer states `presented`.
+ * `too-large`; unless a transaction it read before, the named one or one the caller gave, settles the act, finds it
+ * below the mark asked for, or answers `failed`, `before-position`. A read inside the event search that fails the same
+ * way, a range the node does not hold, or a candidate's receipt or trace the node answers it does not hold
+ * (`history-gap`), ends the search: after the search's position moved in the call, `pending`, `search-incomplete`,
+ * held at that read, from which the next call reads it again; before, `unreadable` by its reason, unless what the call
+ * read settles the act, finds it below the mark asked for, or answers `failed`, `before-position`. An item the search
+ * could not decode, by what it holds, is named, and the search reads on past it, its position carrying it; once the
+ * transaction that consumed the nonce is found, none stands. Felts compare as numbers, and transactions are named in
+ * their shortest lowercase spelling. On `settled` the answer states `presented`.
  */
 export async function starknetStatus(
   ref: StarknetRefRead,
@@ -983,20 +1017,31 @@ export async function starknetStatus(
   });
   const q = { ...query, ...(others === undefined ? {} : { others }) };
   if (givenTransactions(q).length > STARKNET_MAX_CANDIDATES) return { state: "unreadable", reason: "too-large", foreign: [] };
+  const seen: Seen<bigint, StarknetMark>[] = [];
   let read: StarknetRead;
   try {
-    read = await readStarknet(k, reader, q);
+    read = await readStarknet(k, reader, q, seen);
   } catch (e) {
-    return { state: "unreadable", reason: rejected(e), foreign: [] };
+    // A read before the search that fails ends the call at the position it began from, which it hands back as given:
+    // what was read before it, a transaction looked up, stands where it decides the answer (read-status rule 19).
+    const kept = decide({ seen, search: { whole: false, ...(q.search === undefined ? {} : { at: q.search }) }, history: true }, q, LEDGER);
+    return stands(kept) ? kept : { state: "unreadable", reason: rejected(e), foreign: [] };
   }
-  const answer = decide(read.facts, q, LEDGER);
-  // A search ended at the position the call started from answers by its reason, unless what was read decides the
-  // answer whatever is left unread: the act found, settled or below the mark asked for, or a transaction at or before
-  // the position given, which `before-position` decides before anything else.
-  if (read.stopped === undefined || answer.state === "settled") return answer;
-  if (answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined) return answer;
-  if (answer.state === "failed" && answer.reason === "before-position") return answer;
-  return { state: "unreadable", reason: read.stopped, foreign: [] };
+  // The consumer found makes the search whole: the items the position given carries no longer stand (profile rule 16).
+  const asked = read.consumer === true && q.search !== undefined ? { ...q, search: { ...q.search, undecoded: [] } } : q;
+  const answer = decide(read.facts, asked, LEDGER);
+  // A search ended at the position the call started from answers by its reason, unless what was read decides it.
+  return read.stopped === undefined || stands(answer) ? answer : { state: "unreadable", reason: read.stopped, foreign: [] };
+}
+
+/**
+ * Whether an answer stands whatever a read not made would show: the act found, settled or below the mark asked for, or
+ * a transaction at or before the position given, which `before-position` decides before anything else.
+ */
+function stands(answer: StarknetStatus): boolean {
+  if (answer.state === "settled") return true;
+  if (answer.state === "failed") return answer.reason === "before-position";
+  return answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
 }
 
 /**
@@ -1034,7 +1079,7 @@ export async function starknetRecover(
   if (trace === null) return refusal("starknet/unreadable");
   const accepted = receipt.finality !== "PRE_CONFIRMED" && receipt.blockNumber !== null;
   const executions = executionsOf(trace);
-  if (executions === "malformed") return refusal("starknet/unreadable");
+  if (executions === "malformed" || executions === "unparseable") return refusal("starknet/unreadable");
   // A trace deeper than lcp walks is a read it did not make whole, and no verdict on the transaction.
   if (executions === "beyond") return refusal("starknet/unreadable");
   const nonces = [...new Set(executions.filter((e) => e.nonce !== undefined && e.transfers.some((t) => t.token === asset)).map((e) => e.nonce!))];

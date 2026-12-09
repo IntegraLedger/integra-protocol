@@ -41,6 +41,7 @@ import { CARDANO } from "./internal/data/cardano.js";
 import { x402Payee } from "./internal/payee.js";
 import {
   decide,
+  type CarriesUndecoded,
   type Facts,
   type Ledger,
   type Moved,
@@ -171,8 +172,10 @@ export interface CardanoRef {
  * The search's position: the next read of the payer's credential's listing, which lists its transactions ordered by
  * height and then by id. `from` is the height of the block it reads first, and `skip` the count of that block's listed
  * transactions, in the listing's order, already read, which the listing passes over; absent where none was.
+ * `undecoded` holds the transactions the search could not decode, by their ids, which `decide` writes (the profile
+ * `read-status`, rule 19), so that each later call names them again.
  */
-export interface CardanoCursor {
+export interface CardanoCursor extends CarriesUndecoded {
   readonly from: bigint;
   readonly skip?: number;
 }
@@ -283,12 +286,16 @@ export type CardanoQuery = StatusQuery<CardanoRef, bigint, bigint, CardanoCursor
 /** An answer of the reader outside its documented shape: the read is `unreadable`, `unparseable`. */
 class Shape extends Error {}
 
+/** An answer over one of lcp's own bounds. */
+class TooLarge extends Error {}
+
 /**
  * The reason of a rejected read: a `ReaderError` by its kind (`too-large`, `malformed` as `unparseable`, `timeout` and
  * `transport` as `transport`), and any other rejection `transport`.
  */
 function rejected(e: unknown): UnreadableReason {
   if (e instanceof Shape) return "unparseable";
+  if (e instanceof TooLarge) return "too-large";
   const kind = isObject(e) && e["name"] === "ReaderError" ? e["kind"] : undefined;
   return kind === "too-large" ? "too-large" : kind === "malformed" ? "unparseable" : "transport";
 }
@@ -360,10 +367,12 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * page just after the last transaction listed, from which the next call reads on. Where that is the position the
  * search started from, nothing was read, and the answer is `unreadable`, by the rejection's kind, `unparseable` for an
  * answer out of form, `history-gap` for a transaction not held, unless what the read found settles, is below the mark
- * asked for, or is at or before the position given (`failed`, `before-position`). A listed transaction that does not
- * decode is named, and the answer holds the search at the start of its block, no item past the position the search is
- * held at; a search read to the tip gives no position. A search position that is not a `CardanoCursor` (a `from` that
- * is not a bigint of 0 or more, a `skip` that is not a whole number of 0 or more) is `unparseable`, with nothing read.
+ * asked for, or is at or before the position given (`failed`, `before-position`). A listed transaction whose bytes
+ * are no transaction body is named as one the search could not decode, and the search reads on past it, its position
+ * carrying it; bytes over `CARDANO_MAX_TX_BYTES`, `too-large`, and a body whose id is not the one asked, `unparseable`,
+ * are answers that end the search, as above. A search read to the tip gives no position. A search position that is not
+ * a `CardanoCursor` (a `from` that is not a bigint of 0 or more, a `skip` that is not a whole number of 0 or more, an
+ * `undecoded` that is not a list of transaction ids) is `unparseable`, with nothing read.
  * The reads before the search (the security parameter, the tip, the block at the
  * position given, the input's output, the transaction the reference names, the one that spent the input, and the
  * block the security parameter below the tip) are `unreadable` by their reason where they fail: a rejection by its
@@ -436,16 +445,23 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
   }
 
   const seen = new Map<string, Seen<bigint, bigint>>();
-  const undecoded: Undecoded<CardanoCursor>[] = [];
-  /** Reads a transaction whole and classifies it; undefined where the endpoint does not hold it. */
-  const readTx = async (txId: Hex, asked: boolean): Promise<Seen<bigint, bigint> | "absent" | { malformed: bigint }> => {
+  const undecoded: Undecoded[] = [];
+  /**
+   * Reads a transaction whole and classifies it: `absent` where the endpoint does not hold it, and `malformed` where
+   * the bytes it answered are no transaction body, which only one the reference does not name may be. An answer over
+   * lcp's bound, or a body whose id is not the one asked, is no such item: it is an answer out of the reader's form,
+   * which ends the search, so that the next call reads it again (read-status rule 19).
+   */
+  const readTx = async (txId: Hex, asked: boolean): Promise<Seen<bigint, bigint> | "absent" | "malformed"> => {
     const tx: unknown = await reader.transaction(txId, true);
     if (notFoundPoint(tx, "slot") !== undefined) return "absent";
     if (!isOnChain(tx) || !(tx.cbor instanceof Uint8Array)) throw new Shape();
-    const body = tx.cbor.length > MAX_TX_BYTES ? undefined : bodyOf(tx.cbor);
-    if (body === undefined || body.txId !== txId) {
+    if (tx.cbor.length > MAX_TX_BYTES) throw new TooLarge();
+    const body = bodyOf(tx.cbor);
+    if (body !== undefined && body.txId !== txId) throw new Shape();
+    if (body === undefined) {
       if (asked) throw new Shape();
-      return { malformed: bigintOf(tx.blockHeight) };
+      return "malformed";
     }
     const consumed = tx.valid ? body.inputs.includes(r.input) : body.collateral.includes(r.input);
     const carries = !isRefusal(body.h) && body.h === r.h;
@@ -528,7 +544,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     const spender = await readTx(spentBy, false);
     if (spender === "absent") {
       // Named and not held: the value is read consumed and its transaction not found.
-    } else if ("malformed" in spender) undecoded.push({ transaction: spentBy, at: { from: spender.malformed } });
+    } else if (spender === "malformed") undecoded.push({ transaction: spentBy });
     else seen.set(spentBy, spender);
   }
 
@@ -616,8 +632,8 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
           end(here(), "history-gap");
           break;
         }
-        // A listed transaction that does not decode is named, held at the start of its block, and the search reads on.
-        if ("malformed" in t) undecoded.push({ transaction: id, at: { from: height } });
+        // A listed transaction that does not decode is named, and the search reads on past it.
+        if (t === "malformed") undecoded.push({ transaction: id });
         else if (t.carries || t.consumed) seen.set(id, t);
         inBlock++;
       }
@@ -633,13 +649,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
       break;
     }
   }
-  // The items the search could not decode, the earliest first, none past the position the search is held at, so that
-  // the next call reads every range this one did not. The search's natural start, the genesis block, is no position:
-  // the next call reads the range from its start.
-  const holding = undecoded
-    .map((u) => (at !== undefined && u.at !== undefined && cursorOrder(u.at, at) > 0 ? { ...u, at } : u))
-    .map((u) => (u.at !== undefined && isGenesis(u.at) ? { transaction: u.transaction } : u))
-    .sort((a, b) => (a.at === undefined ? (b.at === undefined ? 0 : -1) : b.at === undefined ? 1 : cursorOrder(a.at, b.at)));
+  // The search's natural start, the genesis block, is no position: the next call reads the range from its start.
   if (at !== undefined && isGenesis(at)) at = undefined;
 
   // The input is read at the indexer's tip, the latest head; it is consumed at the final mark where the transaction that
@@ -670,7 +680,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     // Whole only where the input's output is documented absent, the value unread, so that no read answers `failed`;
     // where the value is read and no search runs (a payer whose address holds no payment credential), never whole.
     search: { whole: lookupWhole && payerCred === null && !valueRead, ...(at === undefined ? {} : { at }) },
-    ...(holding.length === 0 ? {} : { undecoded: holding }),
+    ...(undecoded.length === 0 ? {} : { undecoded }),
     history,
   };
   const ledger: Ledger<bigint, bigint> = { coverage: "full", final: k, markOrder: order, positionOrder: order };
@@ -703,6 +713,8 @@ function order(a: bigint, b: bigint): number {
 /** Whether a search position is a `CardanoCursor`: `from` a bigint of 0 or more, and `skip`, where given, a whole number. */
 function isCursor(v: unknown): v is CardanoCursor {
   if (!isObject(v) || typeof v["from"] !== "bigint" || v["from"] < 0n) return false;
+  const u = v["undecoded"];
+  if (u !== undefined && !(Array.isArray(u) && u.every((t) => typeof t === "string" && t !== ""))) return false;
   const skip = v["skip"];
   return skip === undefined || (typeof skip === "number" && Number.isSafeInteger(skip) && skip >= 0);
 }

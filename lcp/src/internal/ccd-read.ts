@@ -18,7 +18,7 @@ import {
   type CcdPayload,
 } from "./ccd.js";
 import { CCD } from "./data/ccd.js";
-import { decide, type Facts, type Ledger, type Moved, type OtherAct, type StatusQuery, type UnreadableReason } from "./read.js";
+import { decide, type Facts, type Ledger, type Moved, type OtherAct, type StatusQuery, type Undecoded, type UnreadableReason } from "./read.js";
 
 /**
  * lcp's own resource bound on one read: the search for H locates at most 16 of the sender's sequence numbers in one
@@ -68,11 +68,12 @@ const unreadable = (reason: UnreadableReason): CcdStatus => ({ state: "unreadabl
  * finalized is read at `committed`, below the final mark. The facts the search rests on are not yet shown by a run (the
  * profile's rule 15), so a search read to its end proves no absence: the read reports it not whole, at the number it
  * reached, and answers `pending`, `search-incomplete`, where it would answer `failed` for any reason but
- * `before-position` (`read-status`, rule 25). A read of the search's that the node rejects, that answers out of the
- * reader's form, or that finds a block the node does not hold ends the search at the number it was reading, and inside
- * that number's bisection where the probes before it narrowed its range or the position carried one, from which the
- * next call reads it again, and what was read stands; where it ends the search where it began, so that the next call
- * would read exactly what this one read, it is `unreadable` by its reason, unless what was read decides the answer:
+ * `before-position` (`read-status`, rule 25). An item of the sender's the search cannot decode, its payload or its
+ * outcome, is named, and the search reads on past it. A read of the search's that the node rejects, that answers out
+ * of the reader's form, or that finds a block or an item's outcome the node does not hold ends the search at the number
+ * it was reading, and inside that number's bisection where the probes before it narrowed its range or the position
+ * carried one, from which the next call reads it again, and what was read stands; where the position it answers is
+ * the one it began from, it is `unreadable` by its reason, unless what was read decides the answer:
  * the act found, `settled` or `pending`, `below-mark`, or a transaction at or before the position given, `failed`,
  * `before-position`. A failure of a read before the search, the bisection that locates the signed number among them,
  * is `unreadable` by its reason.
@@ -151,31 +152,35 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       }
       return items;
     };
+    // The outcome of an item a finalized block lists: one the node does not hold is `history-gap`, and one out of the
+    // reader's form, or not finalized, `unparseable`. Either ends the search, so that the next call reads it again: an
+    // item is one the search could not decode only by what it holds (read-status rule 19).
     const outcomeOf = async (hash: string): Promise<InBlock> => {
       const o = await reader.item(hash);
-      if (o === null || !isItem(o) || o.state !== "finalized") throw new Stop("unparseable");
+      if (o === null) throw new Stop("history-gap");
+      if (!isItem(o) || o.state !== "finalized") throw new Stop("unparseable");
       return o;
     };
 
     const seen: Seen[] = [];
-    const undecoded: { transaction: string; at: CcdSearch }[] = [];
+    const undecoded: Undecoded[] = [];
 
     // The item at a number of the sender's, located at a height: its Seen; `passed`, an item of the search's that
-    // carries no H; `absent`, no item of the sender's at that number in the block; or `held`, an item the read could not
-    // decode, which may be it and holds the search.
-    const readAt = async (n: bigint, height: bigint, outcomeUnknown: "unparseable" | "hold"): Promise<Seen | "absent" | "passed" | "held"> => {
+    // carries no H; `absent`, no item of the sender's at that number in the block; or `undecoded`, an item the read could
+    // not decode, which may be it: it is named, and the search reads on past it.
+    const readAt = async (n: bigint, height: bigint, outcomeUnknown: "unparseable" | "name"): Promise<Seen | "absent" | "passed" | "undecoded"> => {
       const items = await itemsAt(height);
       const it = items.find((i): i is Extract<CcdBlockItem, { sender: Uint8Array }> => !("undecoded" in i) && i.nonce === n && sameAccount(i.sender, sender));
       if (it === undefined) {
-        const held = items.filter((i) => "undecoded" in i);
-        for (const u of held) undecoded.push({ transaction: u.hash, at: { next: n } });
-        return held.length > 0 ? "held" : "absent";
+        const unread = items.filter((i) => "undecoded" in i);
+        for (const u of unread) undecoded.push({ transaction: u.hash });
+        return unread.length > 0 ? "undecoded" : "absent";
       }
       const payload = decodePayload(it.payload);
       if (payload === null) {
         if (outcomeUnknown === "unparseable") throw new Stop("unparseable");
-        undecoded.push({ transaction: it.hash, at: { next: n } });
-        return "held";
+        undecoded.push({ transaction: it.hash });
+        return "undecoded";
       }
       const signed = carriesOf(payload, ref.h);
       // The search passes over an item of the sender's that carries no H; the item at the signed number is read whole.
@@ -183,8 +188,8 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       const outcome = await outcomeOf(it.hash);
       if (outcome.unknown === true) {
         if (outcomeUnknown === "unparseable") throw new Stop("unparseable");
-        undecoded.push({ transaction: it.hash, at: { next: n } });
-        return "held";
+        undecoded.push({ transaction: it.hash });
+        return "undecoded";
       }
       const presented =
         (await signedDigest({ sender: it.sender, nonce: it.nonce, expiry: it.expiry, energy: it.energy, sponsor: it.sponsor, payload: it.payload })) ===
@@ -227,14 +232,14 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
 
     // The item at the signed number, where the last finalized height reads it consumed.
     const before = nAfter !== undefined && nAfter > nonce;
-    let atNumber: Seen | "absent" | "passed" | "held" | undefined;
+    let atNumber: Seen | "absent" | "passed" | "undecoded" | undefined;
     if (value.consumed) {
       const height = await locate(nonce, before ? { lo: -1n, hi: after! } : { lo: after ?? -1n, hi: final });
       atNumber = await readAt(nonce, height, "unparseable");
       if (typeof atNumber === "object") seen.push(atNumber);
     }
 
-    const settles = (s: Seen | "absent" | "passed" | "held" | undefined): boolean =>
+    const settles = (s: Seen | "absent" | "passed" | "undecoded" | undefined): boolean =>
       typeof s === "object" &&
       s.result === "succeeded" &&
       s.carries &&
@@ -247,10 +252,12 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
     const needSearch = !before && !settles(atNumber) && (value.consumed || (lapsed && !value.head.consumed));
     // Where no search runs, a position the caller gave is carried back unchanged, for the next call to take.
     let search: { whole: boolean; at?: CcdSearch } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
-    // The reason a read of the search's ended it, where one did, and whether the search had moved past where it began.
+    // The reason a read of the search's ended it, where one did, and whether the position it answers is past the one the
+    // search began from.
     let ended: { reason: UnreadableReason; moved: boolean } | undefined;
     if (needSearch) {
-      let n = cursor?.next ?? nAfter ?? 1n;
+      const begun = cursor?.next ?? nAfter ?? 1n;
+      let n = begun;
       let located = 0;
       // Where a read ends the search inside a number's bisection, the range the probes before it narrowed.
       let within: { lo: bigint; hi: bigint } | undefined;
@@ -264,18 +271,18 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
         const carried = cursor !== undefined && cursor.next === n && cursor.to !== undefined && cursor.to <= final;
         const range = carried ? { lo: cursor.from! - 1n, hi: cursor.to! } : { lo: after !== undefined && nAfter! <= n ? after : -1n, hi: final };
         const wide = range.hi - range.lo;
-        let found: Seen | "absent" | "passed" | "held";
+        let found: Seen | "absent" | "passed" | "undecoded";
         try {
-          found = await readAt(n, await locate(n, range), "hold");
+          found = await readAt(n, await locate(n, range), "name");
         } catch (e) {
           // Whatever ends a number's reads, a rejection, an answer out of the reader's form or a block the node does
           // not hold, ends the search at this number, inside its bisection where a probe narrowed the range or the
           // position carried one, from which the next call reads it again; the numbers and the probes read before it
           // stand, so a node that serves fewer reads a call than the search needs, as a rate limit makes it, still
-          // moves the search on. It moved past where it began where it read a number before this one, or narrowed the
-          // range; the signed number, which it passes over, it reads nothing of.
+          // moves the search on. It moved on where the position it answers is past the one it began from: a number
+          // before this one read or passed over, the signed number among them, or the range narrowed.
           within = carried || range.hi - range.lo < wide ? range : undefined;
-          ended = { reason: rejected(e), moved: located > 1 || range.hi - range.lo < wide };
+          ended = { reason: rejected(e), moved: n > begun || range.hi - range.lo < wide };
           break;
         }
         // A number located with no item of the sender's at it leaves the search incomplete there.
@@ -288,8 +295,8 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
 
     const facts = { seen, value, search, history: true, ...(undecoded.length === 0 ? {} : { undecoded }) };
     const answer = decide(facts, query, LEDGER) as CcdStatus;
-    // A read that ended the search where it began read nothing of the search: the next call would read exactly what
-    // this one read, so the answer is unreadable by that read's reason, unless what was read decides it.
+    // A read that ended the search at the position it began from moved it nowhere: the next call would make the reads
+    // this one made, so the answer is unreadable by that read's reason, unless what was read decides it.
     if (ended !== undefined && !ended.moved && !isFound(answer)) return unreadable(ended.reason);
     return answer;
   } catch (e) {
@@ -430,11 +437,13 @@ function isDecimals(v: unknown): v is number {
 }
 
 /**
- * A search position in the form `CcdSearch` states: a number from 1, and, where it carries a bisection's range, its
- * two heights, the first at or below the second.
+ * A search position in the form `CcdSearch` states: a number from 1; where it carries a bisection's range, its two
+ * heights, the first at or below the second; and where it carries items the search could not decode, their hashes.
  */
 function isSearch(c: unknown): c is CcdSearch {
   if (!isObject(c) || typeof c["next"] !== "bigint" || c["next"] < 1n) return false;
+  const u = c["undecoded"];
+  if (u !== undefined && !(Array.isArray(u) && u.every((t) => typeof t === "string" && t !== ""))) return false;
   const { from, to } = c;
   if (from === undefined && to === undefined) return true;
   return typeof from === "bigint" && typeof to === "bigint" && from >= 0n && from <= to;

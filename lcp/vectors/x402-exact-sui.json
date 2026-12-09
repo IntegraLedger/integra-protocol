@@ -1172,7 +1172,7 @@
     }
    },
    {
-    "case": "lapsed; the search passes a transaction whose bytes do not hash to the digest the endpoint names: named, its position held before it",
+    "case": "lapsed; the search passes a transaction whose bytes do not hash to the digest the endpoint names: named, and the search reads on past it to its head, its position carrying it",
     "answer": null,
     "epoch": "1235",
     "firstCheckpoint": "0",
@@ -1199,7 +1199,10 @@
      "state": "pending",
      "reason": "search-incomplete",
      "search": {
-      "checkpoint": "6"
+      "checkpoint": "9",
+      "undecoded": [
+       "6twCNwsnycov3xxBYAo8xnZmrEQ6sKwgn8aiDNsZ5gFe"
+      ]
      },
      "foreign": [],
      "undecoded": [
@@ -1488,7 +1491,7 @@
     }
    },
    {
-    "case": "lapsed; the search passes R2 at checkpoint 7 with a balance change whose owner is no address, then RP, signed by the payee, at checkpoint 8: R2 named, its position held before it, and the page read on",
+    "case": "lapsed; the search passes R2 at checkpoint 7 with a balance change whose owner is no address, then RP, signed by the payee, at checkpoint 8: R2 named, and the search reads on past it to its head, its position carrying it",
     "answer": null,
     "epoch": "1235",
     "firstCheckpoint": "0",
@@ -1526,7 +1529,10 @@
      "state": "pending",
      "reason": "search-incomplete",
      "search": {
-      "checkpoint": "6"
+      "checkpoint": "9",
+      "undecoded": [
+       "6twCNwsnycov3xxBYAo8xnZmrEQ6sKwgn8aiDNsZ5gFe"
+      ]
      },
      "foreign": [
       {

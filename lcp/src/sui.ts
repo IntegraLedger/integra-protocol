@@ -8,8 +8,8 @@
  * step that needs it: without it a function refuses `sui/peer-missing` only when it reaches that step, after the checks
  * that need no peer; `build` gives the request it gives with it; and `status` reads as it does with it until it meets a
  * transaction's bytes, where the transaction the digest names is unreadable `unparseable`, and each transaction of the
- * sender's that the search passes is an item it could not decode, at which the search is held. A digest is base58, read
- * and written with the package's own dependency @scure/base, so it is checked without the peer.
+ * sender's that the search passes is an item it could not decode, which it names and reads on past. A digest is base58,
+ * read and written with the package's own dependency @scure/base, so it is checked without the peer.
  *
  * @module
  */
@@ -46,6 +46,7 @@ import type { Entry } from "./internal/registry.js";
 import { x402Payee } from "./internal/payee.js";
 import {
   decide,
+  type CarriesUndecoded,
   type Facts,
   type Moved,
   type RecoverInput,
@@ -192,9 +193,10 @@ export interface SuiRef {
  * call asks the page after it under the same filter, so that a page the endpoint ends at its own scan limit, or a
  * checkpoint holding more of the sender's transactions than one call reads, still moves the search on. `head` and
  * `cursor` are given together or not at all; `head` is above `checkpoint`, and `cursor` is a non-empty string of at
- * most `MAX_SUI_CURSOR_LENGTH` characters.
+ * most `MAX_SUI_CURSOR_LENGTH` characters. `undecoded` holds the items the search could not decode, by their digests,
+ * which `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again.
  */
-export interface SuiCursor {
+export interface SuiCursor extends CarriesUndecoded {
   readonly checkpoint: bigint;
   readonly head?: bigint;
   readonly cursor?: string;
@@ -452,10 +454,11 @@ export const MAX_SUI_CURSOR_LENGTH = 5000;
  * checkpoint the endpoint states it holds for the sender filter, or to the head a position's cursor was read under, at
  * most `MAX_SUI_SEARCH_PAGES` pages a call, each kept as it is read, each transaction read as `bound` reads one, those
  * that carry H classified as the digest's is. A transaction it passes that does not hash to its digest or does not
- * decode is named among the items the search could not decode, held at the checkpoint before it. A page the endpoint
- * fails, answers out of the reader's form, or answers with a cursor longer than `MAX_SUI_CURSOR_LENGTH` ends the search
- * at the position before that page, from which the next call reads it again: where a page was read before it in the
- * same call, the answer keeps what was read, `pending`, `search-incomplete` at that position, or the act found;
+ * decode is named among the items the search could not decode, and the search reads on past it, its position carrying
+ * it. A page the endpoint fails, answers out of the reader's form, or answers with a cursor longer than
+ * `MAX_SUI_CURSOR_LENGTH` ends the search at the position before that page, from which the next call reads it again:
+ * where a page was read before it in the same call, the answer keeps what was read, `pending`, `search-incomplete` at
+ * that position, or the act found;
  * otherwise it is unreadable by the page's reason, `transport`, `unparseable` or `too-large`, unless what was read
  * settles the act, names it below the mark, or answers `failed`, `before-position`. A range the endpoint does not state
  * for the sender filter, one that begins after the position, or one that ends before a position's head, is unreadable
@@ -711,7 +714,7 @@ function isCoinType(s: unknown): s is string {
 interface Searched {
   seen: Seen<bigint, SuiMark>[];
   search: { whole: boolean; at?: SuiCursor };
-  undecoded: Undecoded<SuiCursor>[];
+  undecoded: Undecoded[];
   /** The reason of the page that ended the search where it read nothing before it in this call. */
   stop?: UnreadableReason;
 }
@@ -738,7 +741,7 @@ async function searchFor(
   const start = from.checkpoint;
   const head = from.head ?? range.last;
   const seen: Seen<bigint, SuiMark>[] = [];
-  const undecoded: Undecoded<SuiCursor>[] = [];
+  const undecoded: Undecoded[] = [];
   // Read whole to the range's last checkpoint, on a run that has shown the facts the search rests on (rule 15).
   const end = (): Searched => {
     const whole = head === range.last && SEARCH_SHOWN;
@@ -766,8 +769,8 @@ async function searchFor(
       const decoded =
         "transactionBcs" in found && suiDigest(found.transactionBcs) === found.digest ? seenOf(keys, found.digest, found, false) : undefined;
       if (decoded === undefined) {
-        // Held at the checkpoint before it, the last all of whose transactions of the sender were read before it.
-        undecoded.push({ transaction: found.digest, at: { checkpoint: found.checkpoint - 1n } });
+        // Named, and the search reads on past it: the search's position carries it (read-status rule 19).
+        undecoded.push({ transaction: found.digest });
         continue;
       }
       if (decoded.carries) seen.push(decoded);

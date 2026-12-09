@@ -94,7 +94,7 @@ describe("the search for H read to a witness, on the testnet buyer's account", (
     expect(await read(A, m.reader)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: WITNESS.consensus_timestamp,
+      search: { at: WITNESS.consensus_timestamp },
       foreign: [
         {
           transaction: PAYMENT,
@@ -116,7 +116,7 @@ describe("the search for H read to a witness, on the testnet buyer's account", (
     expect(await read(A, m.reader)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: behind.transactions.at(-1)!.consensus_timestamp,
+      search: { at: behind.transactions.at(-1)!.consensus_timestamp },
       foreign: [
         {
           transaction: PAYMENT,
@@ -133,7 +133,7 @@ describe("the search for H read to a witness, on the testnet buyer's account", (
     const notFound = F.B.calls.find((c) => c.status === 404)!;
     expect(notFound.answer).toEqual({ _status: { messages: [{ message: "Not found" }] } });
     const m = mirror(A, { [`/api/v1/transactions/${PAYMENT}`]: notFound });
-    expect(await read(A, m.reader)).toEqual({ state: "pending", reason: "search-incomplete", search: A.query.after, foreign: [] });
+    expect(await read(A, m.reader)).toEqual({ state: "pending", reason: "search-incomplete", search: { at: A.query.after }, foreign: [] });
     expect(m.asked.at(-1)).toBe(LAST_PAGE);
   });
 
@@ -147,7 +147,7 @@ describe("the search for H read to a witness across a window that lists no entry
 
   it("the page cut at the window's end is asked again up to the newest creation in the window, then on to the read's witness, before the head: pending at the creation", async () => {
     const m = mirror(B);
-    expect(await read(B, m.reader)).toEqual({ state: "pending", reason: "search-incomplete", search: WITNESS.consensus_timestamp, foreign: [] });
+    expect(await read(B, m.reader)).toEqual({ state: "pending", reason: "search-incomplete", search: { at: WITNESS.consensus_timestamp }, foreign: [] });
     const latest = (B.calls[0]!.answer as { blocks: { timestamp: { to: string } }[] }).blocks[0]!.timestamp.to;
     expect(m.asked).toEqual([...B.calls.map((c) => c.request), ...TO_HEAD(B, latest)]);
     const pages = B.calls.filter((c) => c.request.includes("account.id=")).map((c) => c.answer as Listing);

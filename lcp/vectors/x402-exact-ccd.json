@@ -1461,7 +1461,7 @@
     }
    },
    {
-    "case": "the search meets an item of the sender's it cannot decode: search-incomplete, held at its number and naming it",
+    "case": "the search meets an item of the sender's it cannot decode: search-incomplete, naming it, the search read on past its number",
     "query": {
      "after": "50"
     },
@@ -1503,7 +1503,10 @@
      "state": "pending",
      "reason": "search-incomplete",
      "search": {
-      "next": "8"
+      "next": "9",
+      "undecoded": [
+       "1c93dc09f66e78222eb0e9d955cc1625bcee5a72dd6fda37b034704532d0a8dd"
+      ]
      },
      "undecoded": [
       "1c93dc09f66e78222eb0e9d955cc1625bcee5a72dd6fda37b034704532d0a8dd"
@@ -3152,7 +3155,7 @@
     }
    },
    {
-    "case": "the search meets an item of the payer's whose payload type the reader does not know: search-incomplete, held at its number and naming it",
+    "case": "the search meets an item of the payer's whose payload type the reader does not know: search-incomplete, naming it, the search read on past its number",
     "query": {
      "after": "50"
     },
@@ -3198,7 +3201,10 @@
      "state": "pending",
      "reason": "search-incomplete",
      "search": {
-      "next": "8"
+      "next": "9",
+      "undecoded": [
+       "4544e96569c909b916fbf92ca9fc32aae74840ebf2ff690de84b16cfa53344fe"
+      ]
      },
      "undecoded": [
       "4544e96569c909b916fbf92ca9fc32aae74840ebf2ff690de84b16cfa53344fe"
@@ -3947,6 +3953,188 @@
       }
      ],
      "signer": "3ezotrLdEJLzM7cwvpkGtxGcmSFJ8MZMySUvQynXeV3P8s8wcg",
+     "foreign": []
+    }
+   },
+   {
+    "case": "a node failing the sender's numbers from its tenth read of them, as a rate limit fails them, at the first probe of the first number the search locates, the search having begun at the signed number, which it passes over: the position it answers is past the one it began from, so it moved the search on, search-incomplete at that number",
+    "node": {
+     "final": "100",
+     "slot": "1790000061000",
+     "first": "7",
+     "items": [
+      {
+       "hash": "ff85c0a0cebf9140406876ff9dec7063077191134743157f0f01b54ad211759d",
+       "height": "55",
+       "nonce": "7",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "635",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "0303f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca0000000000000005",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5",
+          "memo": null
+         }
+        ]
+       }
+      },
+      {
+       "hash": "5917a61fb9223a4b93593929f30fb93e6a39a73c1f9e75b3cd04f691cadceb24",
+       "height": "70",
+       "nonce": "8",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "716",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "16bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696004f784d6c63703a7368613235363a30786261373831366266386630316366656134313431343064653564616532323233623030333631613339363137376139636234313066663631663230303135616400000000000f4240",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696",
+          "amount": "1000000",
+          "memo": "784d6c63703a7368613235363a307862613738313662663866303163666561343134313430646535646165323232336230303336316133393631373761396362343130666636316632303031356164"
+         }
+        ]
+       }
+      }
+     ],
+     "probesFrom": "10"
+    },
+    "query": {
+     "after": "50"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "next": "8"
+     },
+     "foreign": []
+    }
+   },
+   {
+    "case": "the next call, given that position, the node failing again from the same read: the read ends the search at the position the call began from, unreadable by its reason, transport",
+    "node": {
+     "final": "100",
+     "slot": "1790000061000",
+     "first": "7",
+     "items": [
+      {
+       "hash": "ff85c0a0cebf9140406876ff9dec7063077191134743157f0f01b54ad211759d",
+       "height": "55",
+       "nonce": "7",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "635",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "0303f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca0000000000000005",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5",
+          "memo": null
+         }
+        ]
+       }
+      },
+      {
+       "hash": "5917a61fb9223a4b93593929f30fb93e6a39a73c1f9e75b3cd04f691cadceb24",
+       "height": "70",
+       "nonce": "8",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "716",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "16bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696004f784d6c63703a7368613235363a30786261373831366266386630316366656134313431343064653564616532323233623030333631613339363137376139636234313066663631663230303135616400000000000f4240",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696",
+          "amount": "1000000",
+          "memo": "784d6c63703a7368613235363a307862613738313662663866303163666561343134313430646535646165323232336230303336316133393631373761396362343130666636316632303031356164"
+         }
+        ]
+       }
+      }
+     ],
+     "probesFrom": "10"
+    },
+    "query": {
+     "after": "50",
+     "search": {
+      "next": "8"
+     }
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "transport",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the search resumed at a number and the block its bisection located, whose item the node lists there and whose outcome it does not hold: the read ends the search at the position the call began from, unreadable, history-gap, so that the next call reads it again",
+    "node": {
+     "final": "100",
+     "slot": "1790000061000",
+     "first": "7",
+     "items": [
+      {
+       "hash": "ff85c0a0cebf9140406876ff9dec7063077191134743157f0f01b54ad211759d",
+       "height": "55",
+       "nonce": "7",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "635",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "0303f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca0000000000000005",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5",
+          "memo": null
+         }
+        ]
+       }
+      },
+      {
+       "hash": "5917a61fb9223a4b93593929f30fb93e6a39a73c1f9e75b3cd04f691cadceb24",
+       "height": "70",
+       "nonce": "8",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "716",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "16bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696004f784d6c63703a7368613235363a30786261373831366266386630316366656134313431343064653564616532323233623030333631613339363137376139636234313066663631663230303135616400000000000f4240"
+      }
+     ]
+    },
+    "query": {
+     "after": "50",
+     "search": {
+      "next": "8",
+      "from": "70",
+      "to": "70"
+     }
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "history-gap",
      "foreign": []
     }
    }

@@ -15,15 +15,16 @@
 // below `finalThrough`; a position p is block 1000 + p, and none an unanchored transaction. A value consumed with no
 // case transaction at n0 leaves n0 empty under a filler at n0 + 1; a value unconsumed has the fillers stop below n0.
 // A search not read whole has the origin's nonces run 44 past where the search starts, and an item it cannot decode is
-// a lookup result whose transaction the API answers out of form. The answer's block heights, nonces, transactions,
-// marks and transfers map back to the case's names.
+// a pair of the origin's transactions that decide at a nonce of its own, an answer no chain gives, past which the
+// search reads on, named once. The answer's block heights, nonces, transactions, marks and transfers map back to the
+// case's names.
 import { createHash } from "node:crypto";
 import { principalCV, serializeCV } from "@stacks/transactions";
 import { readFileSync } from "node:fs";
 import type { Hex } from "../../../src/evm-abi.js";
 import { MAX_SEARCH_NONCES, stacksStatus, type StacksLanded, type StacksMark, type StacksQuery } from "../../../src/stacks.js";
 import type { Act, ForeignItem, Moved, OtherAct } from "../../../src/internal/read.js";
-import { ftEvent, ledgerReader, type Fault, type Ledger } from "../../stacks-ledger.js";
+import { ftEvent, ledgerReader, type Ledger } from "../../stacks-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, READ_STATUS } from "../harness.js";
 
@@ -142,16 +143,16 @@ function arrange(c: ReadCase, act: Act) {
   for (const t of txs) if (t.sender.address === ORIGIN && t.status !== "problematic_skipped" && t.sender.nonce > top) top = t.sender.nonce;
   if (!f.search.whole && consumed) top = searchStart + SPAN;
   const undecoded = f.undecoded ?? [];
-  const faults = new Map<string, Fault>();
   const nonces = new Map<bigint, number>();
+  // Each item the case gives is two of the origin's transactions that decide at one nonce of its own, an answer no
+  // chain gives, which the read names both and reads on past: the case's item, named once for the pair.
   undecoded.forEach((u, i) => {
     const nonce = consumed ? n0 + 1n + BigInt(i) : BigInt(i);
     if (nonce > top) top = nonce;
-    const txid = idOf(u.transaction);
-    txs.push({ ...filler(nonce, BASE + 1n), txid });
-    faults.set(txid, { answer: { mined: true, status: "success" } });
-    names.set(txid, u.transaction);
-    if (u.at !== undefined) nonces.set(nonce, u.at);
+    for (const txid of [idOf(u.transaction), idOf(`${u.transaction} again`)]) {
+      txs.push({ ...filler(nonce, BASE + 1n), txid });
+      names.set(txid, u.transaction);
+    }
   });
   const taken = new Set(txs.filter((t) => t.sender.address === ORIGIN && t.status !== "problematic_skipped").map((t) => t.sender.nonce));
   for (let n = 0n; n <= top; n++) {
@@ -176,12 +177,6 @@ function arrange(c: ReadCase, act: Act) {
   if (f.unreadable === "unparseable") ledger.faults = { tip: { answer: { height: "1" } } };
   if (f.unreadable === "history-gap" || (!f.history && f.value === undefined)) ledger.unknownHeights = [ledger.tipHeight];
   const reader = ledgerReader(ledger);
-  const answerFor = reader.transaction.bind(reader);
-  reader.transaction = async (txid: Hex) => {
-    const fault = faults.get(txid.toLowerCase());
-    if (fault !== undefined && "answer" in fault) return fault.answer as never;
-    return answerFor(txid);
-  };
   if (f.unreadable === "chain-mismatch") (reader as { network: string }).network = "stacks:1";
   const ref = {
     network: NETWORK,
@@ -211,12 +206,13 @@ function arrange(c: ReadCase, act: Act) {
     if ("transaction" in a && a.transaction !== undefined) out["transaction"] = nameOf(a.transaction);
     if ("position" in a && a.position !== undefined) out["position"] = Number(a.position - BASE);
     if ("finality" in a && a.finality !== undefined) out["finality"] = fromMark(a.finality);
-    // The search's position at a nonce maps back to the case's; one inside the lookup's fallback no case holds.
+    // The search's position at a nonce maps back to the case's; one inside the lookup's fallback no case holds. The
+    // items it carries are the answer's own `undecoded`, which the case states.
     if ("search" in a && a.search !== undefined) {
-      const { nonce, ...within } = a.search;
+      const { nonce, undecoded: _, ...within } = a.search;
       out["search"] = Object.keys(within).length === 0 ? (nonces.get(nonce) ?? `nonce ${nonce}`) : `nonce ${nonce}, in its fallback`;
     }
-    if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(nameOf);
+    if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = [...new Set(a.undecoded.map(nameOf))];
     if ("moved" in a && a.moved !== undefined) out["moved"] = a.moved.map((m) => movedBack(m, nameOf));
     out["foreign"] = a.foreign.map((x: ForeignItem<bigint>) => ({
       ...x,

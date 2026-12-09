@@ -2131,7 +2131,7 @@
     }
    },
    {
-    "case": "a transaction that is no protobuf message: an item the search could not decode, named by its id, the search held before its block",
+    "case": "a transaction that is no protobuf message: an item the search could not decode, named by its id; the search reads on past it to the solidified head, its position carrying the item",
     "after": "86542790",
     "solid": {
      "number": "86542795",
@@ -2147,8 +2147,11 @@
      "state": "pending",
      "reason": "search-incomplete",
      "search": {
-      "number": "86542792",
-      "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
+      "number": "86542795",
+      "blockId": "0x00000000052889cbabababababababababababababababababababababababab",
+      "undecoded": [
+       "0x96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
+      ]
      },
      "undecoded": [
       "0x96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"

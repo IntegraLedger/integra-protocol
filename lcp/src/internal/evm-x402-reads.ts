@@ -264,13 +264,12 @@ function permit2Classify(proxy: "exact" | "upto"): ReadSpec<Permit2Ref>["classif
       }
     }
     const tx = await view.tx();
-    if (tx === null) return { seen: acts };
     if ("unreadable" in tx) return tx;
     const input = bytesOf(tx.input);
     if (input === undefined) return { unreadable: "unparseable" };
     if (!carried.some((n) => inputCarries(input, n as Hex))) return { seen: acts };
     // One call by owner and nonce: copies of one call are that call, and two calls of one owner over one nonce that
-    // differ leave the transaction undecided, so the search holds on it, as the Permit2 `recover` refuses them.
+    // differ leave the transaction undecided, an item the search could not decode, as the Permit2 `recover` refuses them.
     const byOwnerNonce = new Map<string, Permit2Call>();
     for (const c of permit2CallsIn(input, tx.to).filter((x) => carried.includes(lower(x.nonce)))) {
       const key = `${c.owner} ${lower(c.nonce)}`;
@@ -426,15 +425,15 @@ function escrowEvents(ref: AuthCaptureRef): readonly Hex[] {
  * the token authorization the payer signed, its `to` on EIP-3009 and its spender on Permit2 (`@x402/evm` 2.31.0
  * `src/auth-capture/constants.ts`, the deployments' collectors); an event through that collector whose payment hash is the presented one consumed the payer's value, the
  * nonce being that hash with payer zero. Another event, or one through another collector, is an act of another kind. The deposit counts where the `receiver` it names is the option's payee;
- * the signer of H is its `payer`. An event of the escrow whose words the read cannot decode holds the search: it may
- * carry H, and absence is never inferred from a log the read could not read.
+ * the signer of H is its `payer`. An event of the escrow whose words the read cannot decode makes the transaction an
+ * item the search could not decode, which holds every answer of absence (read-status rule 19): it may carry H, and
+ * absence is never inferred from a log the read could not read.
  */
 async function authCaptureClassify(ref: AuthCaptureRef, values: Values, view: Parameters<ReadSpec<never>["classify"]>[2]): Promise<Classified> {
   const acts: Acts = [];
   const { receipt } = view;
   if (receipt.status === 0) {
     const tx = await view.tx();
-    if (tx === null) return { seen: [] };
     if ("unreadable" in tx) return tx;
     const input = bytesOf(tx.input);
     if (input === undefined) return { unreadable: "unparseable" };
@@ -490,7 +489,7 @@ async function authCaptureClassify(ref: AuthCaptureRef, values: Values, view: Pa
 
 /**
  * Whether an escrow event's `PaymentInfo.salt`, data word 11, is `salt`; true also for an event whose data holds no
- * such word, which the classification then holds the search on.
+ * such word, which the classification then reads as an item the search could not decode.
  */
 function saltIs(entry: EvmLog, salt: Hex): boolean {
   const data = bytesOf(entry.data);
@@ -685,7 +684,8 @@ const ERC20_TRANSFER: Hex = "0xa9059cbb";
 async function erc7710SaltClassify(ref: Erc7710Ref, values: Values, view: Parameters<ReadSpec<never>["classify"]>[2]): Promise<Classified> {
   const { receipt } = view;
   if (receipt.status === 0) return { seen: [] };
-  // A redemption of the reference manager under the payer as root that the read cannot decode holds the search.
+  // A redemption of the reference manager under the payer as root that the read cannot decode makes the transaction an
+  // item the search could not decode.
   const undecodable = receipt.logs.some(
     (l) =>
       same(l.address, DELEGATION_MANAGER) &&
@@ -774,9 +774,10 @@ async function erc7710Classify(ref: Erc7710Ref, _values: Values, view: Parameter
     // A failed result moved nothing: the act names the account of the ERC-20 `transfer(to, amount)` its redemption
     // carries, found at any byte offset of the input, and none where it carries none (read-status rules 9 and 20).
     const tx = await view.tx();
-    if (tx !== null && "unreadable" in tx) return tx;
-    const input = tx === null ? undefined : bytesOf(tx.input);
-    const tos = input === undefined ? [] : callsIn(input, [ERC20_TRANSFER]).flatMap((c) => {
+    if ("unreadable" in tx) return tx;
+    const input = bytesOf(tx.input);
+    if (input === undefined) return { unreadable: "unparseable" };
+    const tos = callsIn(input, [ERC20_TRANSFER]).flatMap((c) => {
       const w = wordAt(c.args, 0);
       const to = w === undefined ? undefined : topicAddress(hexOfWord(w));
       return to === undefined ? [] : [to];
@@ -784,7 +785,8 @@ async function erc7710Classify(ref: Erc7710Ref, _values: Values, view: Parameter
     const account = tos.some((t) => same(t, ref.payee)) ? "payee" : tos.length > 0 ? "other" : "none";
     return { seen: [{ result: "failed", consumed: false, carries: false, party, kind: "same", account }] };
   }
-  // A `Transfer` from the delegator whose amount is not one word: the read cannot tell what it moved, and holds on it.
+  // A `Transfer` from the delegator whose amount is not one word: the read cannot tell what it moved, an item it cannot
+  // decode.
   const unreadTransfer = receipt.logs.some(
     (l) =>
       l.topics.length === 3 &&

@@ -1925,7 +1925,7 @@
     }
    },
    {
-    "case": "the transaction that carried the change holds arguments that are not base64: named as an item the search could not decode, held at the block before it",
+    "case": "the transaction that carried the change holds arguments that are not base64: named as an item the search could not decode, the search reading on past it to the final height, its position carrying the item",
     "ledger": {
      "final": "200000050",
      "latest": "200000055",
@@ -1995,7 +1995,10 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000009"
+       "height": "200000050",
+       "undecoded": [
+        "T1"
+       ]
       },
       "undecoded": [
        "T1"
@@ -2006,7 +2009,10 @@
       "state": "pending",
       "reason": "search-incomplete",
       "search": {
-       "height": "200000009"
+       "height": "200000050",
+       "undecoded": [
+        "T1"
+       ]
       },
       "undecoded": [
        "T1"

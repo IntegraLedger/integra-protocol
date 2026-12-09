@@ -38,7 +38,18 @@ import {
 import { TRON, TRON_ZERO_SHOWN } from "./internal/data/tron.js";
 import type { Entry } from "./internal/registry.js";
 import { x402Payee } from "./internal/payee.js";
-import { decide, type Facts, type Moved, type RecoverInput, type Seen, type StatusAnswer, type StatusQuery, type Undecoded, type UnreadableReason } from "./internal/read.js";
+import {
+  decide,
+  type CarriesUndecoded,
+  type Facts,
+  type Moved,
+  type RecoverInput,
+  type Seen,
+  type StatusAnswer,
+  type StatusQuery,
+  type Undecoded,
+  type UnreadableReason,
+} from "./internal/read.js";
 import { bigintOrder, isQuery, ledgerOf, UNPARSEABLE } from "./internal/read-ledger.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
@@ -157,11 +168,12 @@ export interface TronRef {
 /**
  * The search's position: the last block it linked, by its number and `blockID`, at or below the solidified head; and
  * `skip`, the transactions of the block after it already read, in the block's order, where a read ended the search
- * inside that block and the block is at or below the solidified head. A `pending` answer returns it, and the next call
- * takes it as `query.search` and reads on from the block after it, passing over the first `skip` of its transactions
- * where it reads that block at the solidified level.
+ * inside that block and the block is at or below the solidified head; and `undecoded`, the items the search could not
+ * decode, by their ids, which `decide` writes (the profile `read-status`, rule 19). A `pending` answer returns it, and
+ * the next call takes it as `query.search` and reads on from the block after it, passing over the first `skip` of its
+ * transactions where it reads that block at the solidified level, and names each item it carries again.
  */
-export interface TronCursor {
+export interface TronCursor extends CarriesUndecoded {
   readonly number: bigint;
   readonly blockId: Hex;
   /** A positive integer; absent where no transaction of the block after `number` was read. */
@@ -611,7 +623,8 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * `/wallet`, at most `TRON_BOUNDS.rangeBlocks` a call and `TRON_BOUNDS.searchBlocks` a read, each block linked to the one
  * before it by its `parentHash`. Each transaction whose `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
  * in either case as `bound` reads it, is read by its id: one of the form whose owner is the payer and that meets the act's tests is the act asked about; any other is
- * named as a foreign item where a reason holds. Until a run shows that a block's answer lists every transaction of its
+ * named as a foreign item where a reason holds. A transaction that is no protobuf message is named as an item the search
+ * could not decode, and the search reads on past it, its position carrying it. Until a run shows that a block's answer lists every transaction of its
  * block, a search read whole proves no absence, so no `failed` but `before-position` is answered. A ref, a reader or a
  * query that is not one, a ref whose `raw` does not hash to its `txid`, is not the form's or is not owned by its
  * `payer`, or a search position that is not a `TronCursor`, is unreadable `unparseable`, with nothing read; a reader for
@@ -673,9 +686,16 @@ async function presentedOf(ref: TronRef): Promise<Presented | null> {
   return { raw, txid, h: carrier.h };
 }
 
+/** Whether a search position's `undecoded`, where it gives one, is a list of transaction ids, as `decide` writes it. */
+function carriesUndecoded(c: Record<string, unknown>): boolean {
+  const u = c["undecoded"];
+  return u === undefined || (Array.isArray(u) && u.every((t) => typeof t === "string" && t !== ""));
+}
+
 /** The search's position, or null where it is not a `TronCursor`. */
 function cursorOf(c: unknown): TronCursor | null {
   if (!isObject(c) || typeof c["number"] !== "bigint" || c["number"] < 0n || typeof c["blockId"] !== "string") return null;
+  if (!carriesUndecoded(c)) return null;
   const id = normalHash(c["blockId"]);
   const skip = c["skip"];
   if (skip !== undefined && (!Number.isSafeInteger(skip) || (skip as number) < 0)) return null;
@@ -765,7 +785,7 @@ async function readTron(
   }
 
   let search: Facts<bigint, TronMark, TronCursor>["search"] = { whole: false };
-  let undecoded: Undecoded<TronCursor>[] = [];
+  let undecoded: Undecoded[] = [];
   let ended: UnreadableReason | undefined;
   if (needsSearch) {
     if (resume !== undefined) searchFrom = resume;
@@ -891,7 +911,7 @@ async function rangeOf(
 interface Searched {
   seen: Seen<bigint, TronMark>[];
   found?: { seen: Seen<bigint, TronMark>; level: TronLevel };
-  undecoded: Undecoded<TronCursor>[];
+  undecoded: Undecoded[];
   complete: boolean;
   at?: TronCursor;
   ended?: UnreadableReason;
@@ -968,7 +988,7 @@ async function searchH(
         // The block at the solidified level is the one the position was read in; a position past its transactions is
         // none it gives, and the block is read whole.
         const first = level === "solid" && skip <= b.transactions.length ? skip : 0;
-        const stop = await scan(reader, b, first, level, p, ref, payTo, others, lookedUp, out, held);
+        const stop = await scan(reader, b, first, level, p, ref, payTo, others, lookedUp, out);
         if (stop !== undefined) {
           const at = held(stop.read);
           return stop.reason === "lags" ? { ...out, at } : ended(stop.reason, at);
@@ -989,8 +1009,8 @@ async function searchH(
 /**
  * Reads one block's transactions for H from its transaction `first`: each whose `data` is H's LCP string is read by its
  * id at the block's level and added to what the search found. A transaction whose bytes are not a protobuf message is
- * an item the search could not decode, held at `at` of the transactions before it. Where the search stops inside this
- * block, the transactions read before the one that stops it, `read`, and why: `lags` for a transaction found whose
+ * an item the search could not decode, named by its id, and the search reads on past it. Where the search stops inside
+ * this block, the transactions read before the one that stops it, `read`, and why: `lags` for a transaction found whose
  * receipt the lookup by its id does not return; and the reason of a read that ends it, a lookup the node rejects, by
  * its rejection, or answers out of its documented shape, and a transaction that is not hex, `unparseable`.
  */
@@ -1005,7 +1025,6 @@ async function scan(
   others: Set<string>,
   lookedUp: boolean,
   out: Searched,
-  at: (read: number) => TronCursor,
 ): Promise<{ reason: "lags" | UnreadableReason; read: number } | undefined> {
   for (let i = first; i < b.transactions.length; i++) {
     const bytes = bytesOfHexDigits(b.transactions[i]!.toLowerCase());
@@ -1013,7 +1032,7 @@ async function scan(
     const fields = fieldsOf(bytes);
     const id = await hash(bytes);
     if (fields === null) {
-      out.undecoded.push({ transaction: id, at: at(i) });
+      out.undecoded.push({ transaction: id });
       continue;
     }
     // H's LCP string as `bound` reads it: its hex digits in either case.

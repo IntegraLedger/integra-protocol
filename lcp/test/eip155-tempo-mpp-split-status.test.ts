@@ -325,14 +325,14 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     });
     // An agreement so held is the payer's signed act carrying H, held to no account.
     expect(await tempoSplitMemo.status(ref, ledgerReader(held), query({ act: "agreement" }))).toMatchObject({ state: "settled", transaction: txHashOf("pay") });
-    // A receipt the read cannot decode holds the search at its block, and is named.
+    // A receipt the read cannot decode is named, and the search reads on past it: its position carries it.
     const odd = { ...blocked(OTHER, H), data: uint(1n) };
     const other = await pulled(OTHER_KEY);
     const undecodable = ledger([tx("odd", 12n, other.raw, [odd], OTHER)]);
     expect(await tempoSplitMemo.status(ref, ledgerReader(undecodable), query())).toEqual({
       state: "pending",
       reason: "instrument-live",
-      search: { block: 12n },
+      search: { block: 31n, undecoded: [txHashOf("odd")] },
       foreign: [],
     });
   });

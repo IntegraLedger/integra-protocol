@@ -5,8 +5,9 @@
 // search runs); every other act of the sender's the case names, and each item it could not decode, sits at another of
 // the sender's numbers, after the signed one where that is consumed and before it where not. An act under another
 // account's signature, and the act at the signed number read below the final mark, is the item a hint names. Positions
-// are block heights above a base, an item below the final mark sitting above the last finalized height; the search's
-// positions, `{next}`, are mapped to the case's numbers.
+// are block heights above a base, an item below the final mark sitting above the last finalized height. The search's
+// position at the number after the sender's last, to which it reads, is the case's search position; an item it cannot
+// decode holds none, and the search reads on past it.
 import { createHash } from "node:crypto";
 import { ccdMemo, ccdStatus, exactCcd, pltMemo, type CcdBlockItem, type CcdItem, type CcdReader, type CcdRef, type CcdTransfer } from "../../../src/ccd.js";
 import type { AtrHash } from "../../../src/core.js";
@@ -14,7 +15,7 @@ import { accountText } from "../../../src/internal/ccd.js";
 import { isRefusal } from "../../../src/refusal.js";
 import type { PaymentRequirements } from "../../../src/x402.js";
 import type { Act, Moved } from "../../../src/internal/read.js";
-import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
+import type { Arranged, CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, READ_STATUS } from "../harness.js";
 
 const NETWORK = "ccd:4221332d34e1694168c2a0c0b3fd0f27" as const;
@@ -146,7 +147,6 @@ const inapplicable: Inapplicable[] = once([
     "since the `expiry` is compared with a finalized block's own timestamp alone",
   ),
   ...byWords("an act the read cannot place against the position given", PLACED),
-  ...byWords("an item the search could not decode that gives no position", PLACED),
   ...gate(
     "while the search proves no absence (rule 15), the cases its gate holds: its failed answers but before-position, " +
       "which the read answers pending, search-incomplete",
@@ -195,7 +195,7 @@ interface NodeItem {
 }
 
 /** The case's ledger: the node, the reader over it, the reference and query, and the maps back to the case's names. */
-function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
+function arrange(c: ReadCase, act: Act): Arranged {
   const f = c.facts;
   const toName = new Map<string, string>();
   const id = (name: string): string => {
@@ -292,7 +292,6 @@ function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
     next++;
   }
   undecoded.forEach((u, i) => {
-    if (u.at !== undefined) cursors.set(next, u.at as number);
     items.push({ hash: id(u.transaction), height: BASE + 50n + BigInt(i), nonce: next, sender: PAYER, payload: new Uint8Array(), outcome: { success: true, transfers: [] }, undecoded: true });
     next++;
   });
@@ -326,9 +325,7 @@ function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
     !(c.query.others ?? []).some((o) => "transaction" in o && o.transaction === atN.transaction);
   const before = atN !== undefined && c.query.after !== undefined && atN.position !== undefined && atN.position <= c.query.after;
   const searches = (consumedFinal && !settlesAtN && !before) || (!consumedFinal && lapsed && !consumedHead);
-  const held = (undecoded[0]?.at ?? f.search.at) as number | undefined;
-  const given = !searches && held !== undefined ? { next: nHead } : undefined;
-  if (given !== undefined) cursors.set(nHead, held!);
+  const given = !searches && f.search.at !== undefined ? { next: nHead } : undefined;
 
   const missing = f.history === false ? FINAL : undefined;
   const reader: CcdReader = {
@@ -389,6 +386,8 @@ function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
   };
 
   return {
+    // The read searches only where its answer would be `failed` (the profile, rule 13).
+    ...(searches ? {} : { searched: false as const }),
     run: async () => {
       // What was presented: the act at the signed number where the case states it is, and otherwise a payment no item holds.
       const presented = presentedOf(atN !== undefined && atN.presented === "yes" ? items[0]!.payload : p22(PAYEE, MEMO, 999n), nonce);
@@ -413,6 +412,9 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/ccd",
+      // A search read to its end answers at the number it reached; the read searches only before a `failed` (the
+      // profile, rule 13), and the case's arrangement says where it makes none.
+      reached: true,
       arrange: (c, act) => {
         const stated = declared(c, act);
         return stated !== undefined ? { inapplicable: stated.stated } : arrange(c, act);

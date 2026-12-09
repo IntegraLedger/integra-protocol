@@ -12,6 +12,7 @@ import {
   hederaStatus,
   txIdMirror,
   type HederaBody,
+  type HederaCursor,
   type HederaNetwork,
   type HederaReader,
   type HederaRef,
@@ -72,7 +73,8 @@ const MIRROR_ID = /^((?:0|[1-9][0-9]{0,18})\.(?:0|[1-9][0-9]{0,18})\.(?:0|[1-9][
 const TIMESTAMP = /^(\d{1,19})\.(\d{9})$/;
 
 type Obj = { [k: string]: Json };
-export type HederaQuery = StatusQuery<LcpHederaRef, string, "consensus", string>;
+/** What the rail's read takes with the reference and the reader: its search position a `HederaCursor`, as `hederaStatus` takes it. */
+export type HederaQuery = StatusQuery<LcpHederaRef, string, "consensus", HederaCursor>;
 
 /** The buyer's inputs to `build`: the paying account, the node, the valid start, the maximum fee and, for a token, its decimals. */
 export interface LcpHederaChoice {

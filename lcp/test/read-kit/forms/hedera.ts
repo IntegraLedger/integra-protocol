@@ -142,7 +142,7 @@ function back(answer: HederaStatus, m: Mapping): CaseAnswer {
   if ("transaction" in answer && answer.transaction !== undefined) out["transaction"] = m.nameOf(answer.transaction);
   if ("position" in answer && answer.position !== undefined) out["position"] = m.positionOf(answer.position);
   if ("finality" in answer && answer.finality !== undefined) out["finality"] = "final";
-  if ("search" in answer && answer.search !== undefined) out["search"] = m.positionOf(answer.search);
+  if ("search" in answer && answer.search !== undefined) out["search"] = m.positionOf(answer.search.at);
   if ("undecoded" in answer && answer.undecoded !== undefined) out["undecoded"] = answer.undecoded.map((t) => m.nameOf(t));
   if ("moved" in answer && answer.moved !== undefined) {
     out["moved"] = answer.moved.map((x) => ({
@@ -194,10 +194,12 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
   const head = headOf(latest);
   const page: MirrorEntry[] = [];
   for (const s of f.seen.filter((x) => x !== under)) page.push(entryOf(s, m.idOf(s.transaction), undefined, m));
-  for (const u of f.undecoded ?? []) {
+  // An entry the read cannot decode, one nanosecond after the case's place for it: it holds no position, so one the case
+  // places nowhere is placed first of all, just after the search's start.
+  const start = c.query.search ?? after ?? 0;
+  for (const [i, u] of (f.undecoded ?? []).entries()) {
     const id = m.idOf(u.transaction);
-    if (u.at === undefined) throw new Cannot("an entry the read cannot decode holds the search one nanosecond before its timestamp");
-    page.push({ ...entryOf(own(), id, "bGNw="), consensus_timestamp: ts(u.at, 1) });
+    page.push({ ...entryOf(own(), id, "bGNw="), consensus_timestamp: u.at === undefined ? ts(start, 1 + i) : ts(u.at, 1) });
   }
   page.sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
   const pages: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[] = [];
@@ -221,7 +223,7 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
       act,
       finality: "consensus",
       ...(after === undefined ? {} : { after: ts(after) }),
-      ...(c.query.search === undefined ? {} : { search: ts(c.query.search) }),
+      ...(c.query.search === undefined ? {} : { search: { at: ts(c.query.search) } }),
       ...(c.query.others === undefined
         ? {}
         : { others: c.query.others.map((o) => ("transaction" in o ? { transaction: m.ids.get(o.transaction) ?? m.idOf(o.transaction) } : o)) }),
@@ -514,7 +516,6 @@ const charge: Inapplicable[] = [
   stated("instrument-live is answered before search-incomplete", BEFORE_FAILED),
   stated("instrument-live is answered before an item the search could not decode", BEFORE_FAILED),
   ...statedAll("an act the read cannot place against the position given", 3, PLACED),
-  stated("an item the search could not decode that gives no position", PLACED),
 ];
 
 /** The lcp method's Hedera rail: the charge's declarations, each stated by the method's profile (mpp-method-lcp.md). */
@@ -535,8 +536,16 @@ function lcpReference(): Promise<LcpHederaRef> {
   return lcpRef;
 }
 
-/** A form that states each case its declaration names, and runs every other. */
-function declared(subject: DeclaredForm["form"]["subject"], arrange: DeclaredForm["form"]["arrange"], inapplicable: readonly Inapplicable[]): DeclaredForm {
+/**
+ * A form that states each case its declaration names, and runs every other; `reached` where its read gives, on a
+ * `pending` answer of a search read whole, the position it reached, the head (x402-exact-hedera.md, rule 13).
+ */
+function declared(
+  subject: DeclaredForm["form"]["subject"],
+  arrange: DeclaredForm["form"]["arrange"],
+  inapplicable: readonly Inapplicable[],
+  reached?: true,
+): DeclaredForm {
   return {
     form: {
       subject,
@@ -544,9 +553,19 @@ function declared(subject: DeclaredForm["form"]["subject"], arrange: DeclaredFor
         const d = inapplicable.find((x) => x.case === c.case && (x.acts === undefined || x.acts.includes(act)));
         return d === undefined ? arrange(c, act) : { inapplicable: d.stated };
       },
+      ...(reached === undefined ? {} : { reached }),
     },
     inapplicable,
   };
+}
+
+/**
+ * Whether a charge read makes its search in the case: it searches only before a `failed`, so where the case's answer is
+ * `instrument-live` it makes none, and gives no position its search reached (x402-exact-hedera.md, rule 13).
+ */
+function searched(c: ReadCase, act: Act): { searched?: false } {
+  const want = c.expect[act];
+  return want.state === "pending" && want.reason === "instrument-live" ? { searched: false } : {};
 }
 
 export const forms: readonly DeclaredForm[] = [
@@ -556,13 +575,14 @@ export const forms: readonly DeclaredForm[] = [
       const m = new Mapping();
       try {
         const { reader, query, credits } = x402Mirror(c, act, m);
-        return { run: async () => back(await hederaStatus(crediting(REF, credits), reader, query as never), m) };
+        return { run: async () => back(await hederaStatus(crediting(REF, credits), reader, query as never), m), ...searched(c, act) };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };
         throw e;
       }
     },
     charge,
+    true,
   ),
   declared(
     "mpp/charge/lcp/hedera",
@@ -570,13 +590,17 @@ export const forms: readonly DeclaredForm[] = [
       const m = new Mapping();
       try {
         const { reader, query, credits } = x402Mirror(c, act, m);
-        return { run: async () => back(await chargeLcpHedera.status(crediting(await lcpReference(), credits), reader, query as never), m) };
+        return {
+          run: async () => back(await chargeLcpHedera.status(crediting(await lcpReference(), credits), reader, query as never), m),
+          ...searched(c, act),
+        };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };
         throw e;
       }
     },
     lcpCharge,
+    true,
   ),
   declared("x402/exact/hedera/transfer-executor", (c, act) => ({ run: () => executorRun(c, act) }), [
     ...answering("not-found", EXECUTOR),

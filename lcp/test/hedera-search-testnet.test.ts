@@ -148,7 +148,7 @@ describe("the search for H over the testnet buyer's account, whose fee the settl
     expect(a).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: F.after,
+      search: { at: F.after },
       foreign: [
         {
           transaction: F.payment,

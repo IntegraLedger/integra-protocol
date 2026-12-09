@@ -227,6 +227,7 @@ export type { HederaVoucherTypedData } from "./internal/hedera-session.js";
 export type { Seen } from "./internal/read.js";
 export type { ChannelKind } from "./internal/registry.js";
 export type { XrplQuery } from "./internal/xrpl.js";
+export type { HederaCursor } from "./hedera.js";
 export type { HederaQuery } from "./mpp-lcp-hedera.js";
 export type { NearIntentsRef } from "./mpp-nearintents.js";
 export type { HederaSessionUnsigned, RailSessionChoice, XrplSessionUnsigned } from "./mpp-session-rails.js";

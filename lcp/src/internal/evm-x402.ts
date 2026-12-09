@@ -90,11 +90,16 @@ export interface Heads {
   readonly latest?: { readonly number: bigint; readonly timestamp: bigint };
 }
 
-/** A transaction a read classifies: its hash, its receipt, and its body, read once where asked for. */
+/**
+ * A transaction a read classifies: its hash, its receipt, and its body, read once where asked for. A body the endpoint
+ * does not return, though it returned the receipt, is a read that did not complete, `transport`, and one out of the
+ * reader's form `unparseable`: either ends the search at the transaction, which the next call reads again, and never
+ * makes it one the read cannot decode (read-status rule 19).
+ */
 export interface TxView {
   readonly hash: Hex;
   readonly receipt: EvmReceipt;
-  readonly tx: () => Promise<EvmTransaction | null | { readonly unreadable: UnreadableReason }>;
+  readonly tx: () => Promise<EvmTransaction | { readonly unreadable: UnreadableReason }>;
 }
 
 /** What classifying a transaction gives: the acts it holds, an item the read cannot decode, or a read that failed. */
@@ -271,9 +276,9 @@ async function factsOf<R extends EvmReadRefBase>(
   // endpoint fails, a rate limit among them, an answer out of the reader's form, or a classification that cannot be
   // completed holds the search at the read that ended it, from which the next call makes that read again. Before
   // anything was read, each is unreadable by its reason.
-  // One transaction read and classified: the acts it holds, placed at its block; `undecodable` where the read cannot
-  // decode it; `missing` where the endpoint holds no receipt for it; `failed` where a read of it did not complete: its
-  // receipt, its body or a call its classification makes failed, or answered out of its form.
+  // One transaction read and classified: the acts it holds, placed at its block; `undecodable`, with its block, where the
+  // read cannot decode it; `missing` where the endpoint holds no receipt for it; `failed` where a read of it did not
+  // complete: its receipt, its body or a call its classification makes failed, or answered out of its form.
   const classified = async (
     key: string,
     hash: Hex,
@@ -286,7 +291,7 @@ async function factsOf<R extends EvmReadRefBase>(
     }
     if (receipt === null) return { missing: true };
     if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
-    let body: EvmTransaction | null | { unreadable: UnreadableReason } | undefined;
+    let body: EvmTransaction | { unreadable: UnreadableReason } | undefined;
     const view: TxView = {
       hash,
       receipt,
@@ -294,7 +299,7 @@ async function factsOf<R extends EvmReadRefBase>(
         if (body !== undefined) return body;
         try {
           const t = await reader.transaction(hash);
-          body = t === null || (isObject(t) && typeof t.input === "string") ? t : { unreadable: "unparseable" };
+          body = t === null ? { unreadable: "transport" } : isObject(t) && typeof t.input === "string" ? t : { unreadable: "unparseable" };
         } catch (e) {
           body = { unreadable: rejected(e) };
         }
@@ -314,7 +319,9 @@ async function factsOf<R extends EvmReadRefBase>(
     };
   };
   const seen: SeenEvm[] = [];
-  const undecoded: { transaction: Hex; at: bigint }[] = [];
+  // The items the search could not decode, each with its block, by which they are named in the order the search meets
+  // them: the search reads on past each, and none holds its position (read-status rule 19).
+  const undecoded: { transaction: Hex; block: bigint }[] = [];
 
   // Whether the reader showed it holds the history the act would be in: a read answered at the position given, made
   // before the search, so that a failure there is unreadable by its reason and discards nothing.
@@ -341,7 +348,7 @@ async function factsOf<R extends EvmReadRefBase>(
     if ("failed" in c) return { unreadable: c.failed };
     if ("missing" in c) lookupMissing = true;
     else if ("undecodable" in c) {
-      if (!valueIsSearch) undecoded.push({ transaction: ref.transaction, at: c.undecodable });
+      if (!valueIsSearch) undecoded.push({ transaction: ref.transaction, block: c.undecodable });
     } else seen.push(...c.seen);
   }
   // The search, from the position the caller gives, or the one an earlier answer returned, to the latest head.
@@ -413,7 +420,7 @@ async function factsOf<R extends EvmReadRefBase>(
       hold(key);
     } else if ("missing" in c) hold(key);
     else if ("undecodable" in c) {
-      if (!valueIsSearch) undecoded.push({ transaction: hash, at: c.undecodable });
+      if (!valueIsSearch) undecoded.push({ transaction: hash, block: c.undecodable });
     } else seen.push(...c.seen);
   }
   // The position the search answers is never past a transaction it met and could not read, and is that transaction's
@@ -421,8 +428,6 @@ async function factsOf<R extends EvmReadRefBase>(
   // it read and named, above the final mark, does not hold the position: the answer names it, and the caller gives it
   // back.)
   if (unread !== undefined && (at === undefined || unread < at)) at = unread;
-  // Nor is the position an item it could not decode holds the search at.
-  if (unread !== undefined) for (const u of undecoded) if (u.at > unread) u.at = unread;
 
   // Below the position given. Where the value reads consumed, the logs were read from the search's start to the latest
   // head with every transaction they met read, and no transaction read consumed the value, the transaction that consumed
@@ -494,7 +499,8 @@ async function factsOf<R extends EvmReadRefBase>(
   if (searches && at === undefined) at = heads.final.number + 1n > start ? heads.final.number + 1n : start;
   // Each position the read answers carries the transaction that consumed the value where it lies below the position,
   // met by this call or an earlier one, since the next call's pages do not meet it again; the span the endpoint last
-  // answered; and how far below the position given the read has read.
+  // answered; and how far below the position given the read has read. `decide` writes on it the items the search could
+  // not decode, those the position given carries and those this call met (read-status rule 19).
   const consumer = !carries ? undefined : carriedUnread ? { transaction: carried!, position: -1n } : seen.find((s) => s.consumed);
   const maxSpan = BigInt(SEARCH_PAGE_BLOCKS);
   const cursor = (block: bigint): EvmCursor => ({
@@ -512,8 +518,8 @@ async function factsOf<R extends EvmReadRefBase>(
         ? {}
         : {
             undecoded: undecoded
-              .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
-              .map((u) => ({ transaction: u.transaction, at: cursor(u.at) })),
+              .sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0))
+              .map((u) => ({ transaction: u.transaction })),
           }),
       history,
     },

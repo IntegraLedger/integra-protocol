@@ -34,6 +34,7 @@ import {
 } from "./svm.js";
 import {
   decide,
+  type CarriesUndecoded,
   type Facts,
   type Ledger,
   type Moved,
@@ -41,6 +42,7 @@ import {
   type Seen,
   type StatusAnswer,
   type StatusQuery,
+  type Undecoded,
   type UnreadableReason,
 } from "./read.js";
 
@@ -81,7 +83,7 @@ export interface SvmTokenBalance {
   mint: string;
   /**
    * The token account's owner, which the read requires: a landed transaction whose balances name no owner cannot show
-   * whose account a transfer reached, so the search holds it as an item it could not decode, never another account.
+   * whose account a transfer reached, so the search names it as an item it could not decode, never another account.
    */
   owner?: string;
 }
@@ -182,11 +184,12 @@ export interface SvmRef {
  * signature an earlier pass read, so the next pass reads from the head down until it lists that signature; `met`, the
  * signatures of the transactions carrying H an earlier pass met that the answer rests on, each a transaction that
  * consumed the value or one the payer signed, other than those the caller gave and the transaction the reference names,
- * which the next pass looks up by signature, since the ranges it resumes no longer list them; and `validAt`, the context
+ * which the next pass looks up by signature, since the ranges it resumes no longer list them; `validAt`, the context
  * slot of the first `isBlockhashValid` answer of `true` at `confirmed`, as a decimal string, which bounds the
- * blockhash's own slot from above.
+ * blockhash's own slot from above; and `undecoded`, the items the search could not decode, by their signatures, which
+ * `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again.
  */
-export interface SvmCursor {
+export interface SvmCursor extends CarriesUndecoded {
   readonly before?: string;
   readonly head?: string;
   readonly met?: readonly string[];
@@ -282,9 +285,14 @@ function isBalances(v: unknown): boolean {
           isObject(b) &&
           Number.isInteger(b["account"]) &&
           typeof b["mint"] === "string" &&
-          typeof b["owner"] === "string",
+          (b["owner"] === undefined || typeof b["owner"] === "string"),
       ))
   );
+}
+
+/** Whether every token balance of a landed transaction names the token account's owner, which the read requires. */
+function ownersNamed(landed: SvmLanded): boolean {
+  return [...(landed.pre ?? []), ...(landed.post ?? [])].every((b) => b.owner !== undefined);
 }
 
 function isLanded(v: unknown): v is SvmLanded {
@@ -597,8 +605,11 @@ export function isNotFound(v: unknown): boolean {
 
 /**
  * One transaction looked up at `finalized`, then at the latest head (`confirmed`): landed, at the mark or found only
- * above the final head (`head`); `missing` where neither lookup finds it; `undecodable` where the wire or its loaded
- * keys are out of the documented form; or unreadable.
+ * above the final head (`head`); `missing` where neither lookup finds it; `undecodable` where the transaction, as the
+ * node answered it in the reader's form, holds what the read cannot decode: a wire or loaded keys that do not decode, or
+ * token balances that name no owner; or unreadable, by the reason of a lookup the node rejects, and `unparseable` for an
+ * answer out of the reader's form, which is no item the search could not decode: it ends the search where it is made,
+ * so that the next call makes that lookup again (read-status rule 19).
  */
 async function lookUp(
   reader: SvmReader,
@@ -608,9 +619,10 @@ async function lookUp(
     const answer = await call(() => reader.transaction(signature, commitment));
     if (isUnread(answer)) return answer;
     if (isNotFound(answer)) continue;
-    if (!isLanded(answer)) return { undecodable: true };
+    if (!isLanded(answer)) return { unreadable: "unparseable" };
     const o = decodeLanded(answer);
-    return o === null ? { undecodable: true } : { landed: answer, mark: commitment === "finalized" ? "finalized" : "head", o };
+    if (o === null || !ownersNamed(answer)) return { undecodable: true };
+    return { landed: answer, mark: commitment === "finalized" ? "finalized" : "head", o };
   }
   return { missing: true };
 }
@@ -622,8 +634,8 @@ interface Searched {
   whole: boolean;
   /** The handle to resume from where the pass was not read whole, without the blockhash's bound. */
   cursor: SvmCursor;
-  /** Each candidate whose answer did not decode, with the handle that resumes the search at it. */
-  undecoded: { transaction: string; at: SvmCursor }[];
+  /** Each candidate whose answer did not decode, by its signature, which the pass read on past. */
+  undecoded: Undecoded[];
 }
 
 /** One entry of a page in the form `SvmSignature` documents. */
@@ -638,8 +650,8 @@ function isEntry(v: unknown): v is SvmSignature {
 
 /**
  * The search for H: the buyer's own account's signatures at `confirmed`, which lists the finalized ones too, newest
- * first, each page asked with `minContextSlot` `contextSlot`, so a node that has not reached that slot fails it, from the
- * head down to and including the position given, in two ranges where the handle holds them: the head down to its
+ * first, each page asked with `minContextSlot` `contextSlot`, so a node that has not reached that slot fails it, from
+ * the head down to and including the position given, in two ranges where the handle holds them: the head down to its
  * `head`, then its `before` down. A signature is a candidate where its memo rendering holds H's LCP string, case
  * ignored; each, but one in `named`, which the read has looked up already, is looked up and classified. Each page after
  * a range's first is asked below the signature listed before the last one, so that it lists that last one again: a node
@@ -651,15 +663,17 @@ function isEntry(v: unknown): v is SvmSignature {
  * listing that stops short of that, at a node's first available block or at the account's first transaction, which no
  * listing tells apart, is not read whole; with no position given, no listing shows its end. At most 10 pages and
  * `SVM_MAX_CANDIDATES` candidates. A pass that meets either bound, a page that does not show the node holds the
- * signature it is asked below, a listing that stops short of its end, a candidate whose lookup the node fails, one
- * neither lookup finds, or one whose answer does not decode, is not read whole, and its handle holds the range left, at
- * the first such candidate, with the transactions met that the answer rests on (`met`), which the next pass looks up by
- * signature before its ranges, so a pass that meets one still advances. Once the read has read anything, the transaction
- * in `named`, a lookup of `met` or a page answered in the reader's form, a page the node fails, answers out of the
- * reader's form or with more than the 1,000 entries asked for, or a lookup of `met` the node fails, keeps what was read:
- * the pass is not read whole, its handle holding that page, or the handle's own ranges with the failed lookup and those
- * after it in `met`, so the next call makes that read again (read-status rule 19). Such a failure before anything was
- * read is unreadable by its reason, an answer out of form or over the bound `unparseable`.
+ * signature it is asked below, a listing that stops short of its end, a candidate whose lookup the node fails or answers
+ * out of the reader's form, or one neither lookup finds, is not read whole, and its handle holds the range left, at the
+ * first such candidate, with the transactions met that the answer rests on (`met`), which the next pass looks up by
+ * signature before its ranges, so a pass that meets one still advances. A candidate whose transaction, as the node
+ * answered it in the reader's form, does not decode (`lookUp`) is named, and the pass reads on past it: it holds no
+ * handle, and the answer's handle carries it (read-status rule 19). Once the read has read anything, the transaction in
+ * `named`, a lookup of `met` or a page answered in the reader's form, a page the node fails, answers out of the
+ * reader's form or with more than the 1,000 entries asked for, or a lookup of `met` the node fails or answers out of the
+ * reader's form, keeps what was read: the pass is not read whole, its handle holding that page, or the handle's own ranges with the failed lookup
+ * and those after it in `met`, so the next call makes that read again (read-status rule 19). Such a failure before
+ * anything was read is unreadable by its reason, an answer out of form or over the bound `unparseable`.
  */
 async function search(
   kind: SvmActKind,
@@ -688,7 +702,7 @@ async function search(
     below = signature;
   };
   const position = query.after;
-  const undecodable: { transaction: string; prior: string | undefined }[] = [];
+  const undecodable: Undecoded[] = [];
   let whole = true;
   // Whether the pass has read anything: the transaction the reference names, found by the lookup made before the pass
   // (`named`), a lookup of `met`, or a page answered in the reader's form. A failure before that is `unreadable` by its
@@ -696,8 +710,9 @@ async function search(
   // so a first page that fails after the named transaction was found holds the pass at the handle's own ranges.
   let read = named.length > 0;
   // The transactions an earlier pass met that the answer rests on, looked up again by signature; one neither lookup
-  // finds, or whose answer does not decode, holds the pass and stays in the handle. A lookup the node fails after one
-  // was read holds the pass at the handle's own ranges, the failed one and those after it staying in the handle.
+  // finds, or whose answer does not decode, holds the pass and stays in the handle. A lookup the node fails or answers out
+  // of the reader's form after one was read holds the pass at the handle's own ranges, the failed one and those after it
+  // staying in the handle.
   const kept: string[] = [];
   const carried = handle.met ?? [];
   for (const [i, signature] of carried.entries()) {
@@ -791,8 +806,8 @@ async function search(
         }
         const found = await lookUp(reader, entry.signature);
         if (isUnread(found)) {
-          // A rate limit counts calls, not pages: a lookup the node fails after the pages before it were read holds
-          // the pass at this candidate, which the next call reads again.
+          // A rate limit counts calls, not pages: a lookup the node fails or answers out of the reader's form after the
+          // pages before it were read holds the pass at this candidate, which the next call reads again.
           whole = false;
           at ??= { prior };
           break ranges;
@@ -802,8 +817,9 @@ async function search(
           at ??= { prior };
           continue;
         }
+        // Named, and the pass reads on past it: the answer's handle carries it (read-status rule 19).
         if ("undecodable" in found) {
-          undecodable.push({ transaction: entry.signature, prior });
+          undecodable.push({ transaction: entry.signature });
           continue;
         }
         seen.push(await classify(kind, ref, query, entry.signature, found.landed, found.mark, found.o));
@@ -852,12 +868,7 @@ async function search(
       : held
         ? resumeAt(below)
         : withMet(head === undefined ? {} : { head });
-  return {
-    seen,
-    whole,
-    cursor,
-    undecoded: undecodable.map((u) => ({ transaction: u.transaction, at: resumeAt(u.prior) })),
-  };
+  return { seen, whole, cursor, undecoded: undecodable };
 }
 
 // ── the single-use value ────────────────────────────────────────────────────────────────────────────────────────
@@ -933,6 +944,10 @@ function isRef(ref: unknown): ref is SvmRef {
   );
 }
 
+/**
+ * Whether a handle given is an `SvmCursor`: each member in its form, `undecoded` a list of non-empty strings, the
+ * signatures a listing named, however many the search met.
+ */
 function isCursor(c: unknown): c is SvmCursor {
   return (
     isObject(c) &&
@@ -940,7 +955,9 @@ function isCursor(c: unknown): c is SvmCursor {
     (c["head"] === undefined || isSignature(c["head"])) &&
     (c["met"] === undefined ||
       (Array.isArray(c["met"]) && c["met"].length <= SVM_MAX_CANDIDATES && c["met"].every((m: unknown) => isSignature(m)))) &&
-    (c["validAt"] === undefined || (typeof c["validAt"] === "string" && SLOT.test(c["validAt"])))
+    (c["validAt"] === undefined || (typeof c["validAt"] === "string" && SLOT.test(c["validAt"]))) &&
+    (c["undecoded"] === undefined ||
+      (Array.isArray(c["undecoded"]) && c["undecoded"].every((t: unknown) => typeof t === "string" && t !== "")))
   );
 }
 
@@ -1077,7 +1094,6 @@ async function observe(
       Number(y.consumed) - Number(x.consumed) ||
       (x.position === undefined ? 1 : y.position === undefined ? -1 : x.position < y.position ? -1 : x.position > y.position ? 1 : 0),
   );
-  const withBound = (c: SvmCursor): SvmCursor => ({ ...c, ...(validAt === undefined ? {} : { validAt: validAt.toString() }) });
   return {
     seen: ordered,
     ...(value === undefined ? {} : { value }),
@@ -1085,9 +1101,7 @@ async function observe(
     // A search read whole has listed a signature at or below the position, a read at the position (read-status rule
     // 18), which shows that the node that listed it holds every slot after it.
     history: found.whole,
-    ...(found.undecoded.length === 0
-      ? {}
-      : { undecoded: found.undecoded.map((u) => ({ transaction: u.transaction, at: withBound(u.at) })) }),
+    ...(found.undecoded.length === 0 ? {} : { undecoded: found.undecoded }),
   };
 }
 
@@ -1097,7 +1111,9 @@ async function observe(
  * consumed where that transaction landed, whatever its result; where the lookup finds nothing the read holds no value,
  * and answers `not-found` where the node shows the history, its first available block at or below the position given
  * (at 0 where none is given), and `history-gap` otherwise, since with no search nothing else shows it. A named
- * transaction whose answer does not decode is an item the read could not decode.
+ * transaction that, as the node answered it in the reader's form, does not decode (`lookUp`) is an item the read could
+ * not decode, named, the answer giving no search position: the next call looks the transaction up again. A lookup
+ * answered out of the reader's form is `unreadable`, `unparseable`, as one the node rejects is by its reason.
  */
 async function observeNamed(
   kind: SvmActKind,
@@ -1111,8 +1127,9 @@ async function observeNamed(
   const history = query.after === undefined ? first === 0n : first <= query.after;
   const looked = await lookUp(reader, ref.transaction!);
   if (isUnread(looked)) return looked;
-  // The lookup is the search at coverage `none`: an answer that does not decode holds it at the lookup, read again.
-  if ("undecodable" in looked) return { seen: [], search: { whole: true }, history, undecoded: [{ transaction: ref.transaction!, at: {} }] };
+  // The lookup is the search at coverage `none`: an answer that does not decode is an item it could not decode, which
+  // holds every absence, and the next call looks it up again.
+  if ("undecodable" in looked) return { seen: [], search: { whole: true }, history, undecoded: [{ transaction: ref.transaction! }] };
   if ("missing" in looked) return { seen: [], search: { whole: true }, history };
   return {
     seen: [await classify(kind, ref, query, ref.transaction!, looked.landed, looked.mark, looked.o)],
@@ -1134,14 +1151,15 @@ function atMark(answer: StatusAnswer<bigint, Reached, SvmCursor>): SvmStatus {
  * of the wrong form (a finality other than `finalized` among them) is `unreadable`, `unparseable`, and a reader for
  * another network `chain-mismatch`, each with nothing read; a call rejected before the search read anything is
  * unreadable by `rejectedAs`, and one answered out of the reader's form `unparseable`; once the search read anything, a
- * page or a lookup that fails, or a page out of the reader's form, holds the search there, `pending`,
- * `search-incomplete`, an act found answering as found (read-status rule 19). At coverage `full` the calls are: `firstAvailableBlock`; `isBlockhashValid` at `confirmed` until
- * one answers `true`; `getSlot` at `finalized` and at the latest head; the value: for a durable nonce the nonce account
- * at `finalized` and at `confirmed`, for a blockhash, once a slot there is 150 past that answer's, `isBlockhashValid` at
- * `finalized`, then at `confirmed`; the named transaction's lookup; the lookups of the handle's `met`; and the search's
- * pages, each asked with `minContextSlot` the highest of the latest head's slot and the value's context slots, and its
- * candidates' lookups. At coverage `none` (`observeNamed`) the calls are `firstAvailableBlock` and the named
- * transaction's lookup, and the read makes no search.
+ * page or a lookup that fails or answers out of the reader's form holds the search there, `pending`,
+ * `search-incomplete`, an act found answering as found (read-status rule 19). At coverage `full` the calls are:
+ * `firstAvailableBlock`; `isBlockhashValid` at `confirmed` until one answers `true`; `getSlot` at `finalized` and at
+ * the latest head; the value: for a durable nonce the nonce account at `finalized` and at `confirmed`, for a blockhash,
+ * once a slot there is 150 past that answer's, `isBlockhashValid` at `finalized`, then at `confirmed`; the named
+ * transaction's lookup; the lookups of the handle's `met`; and the search's pages, each asked with `minContextSlot` the
+ * highest of the latest head's slot and the value's context slots, and its candidates' lookups. At coverage `none`
+ * (`observeNamed`) the calls are `firstAvailableBlock` and the named transaction's lookup, and the read makes no
+ * search.
  */
 export async function svmRead(
   kind: SvmActKind,

@@ -196,13 +196,13 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     else if (v.head?.consumed === true) consumed.push({ value, from: FINAL + 10n });
   }
   for (const u of f.undecoded ?? []) {
-    if (u.at === undefined) throw new Cannot("every item the search meets is in a block, so the read holds the search at it");
+    if (u.at === undefined) throw new Cannot("every item the search meets is in a block, which places it");
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
     const log = { address: TOKENS.A!, topics: [TRANSFER_WITH_MEMO_TOPIC, word(ADDRESS.other), word(ADDRESS.payee), H] as Hex[], data: uint(1n) };
     txs.push({ hash: txHashOf(u.transaction), block, status: 1, from: ADDRESS.other, to: TOKENS.A!, input: "0x", logs: [{ ...log, topics: [log.topics[0]!, word(ADDRESS.payer), log.topics[2]!, H] }], raw: `0x76${"c1".repeat(8)}` });
   }
-  if (!whole && f.search.at === undefined && f.undecoded === undefined) throw new Cannot("a search with range left gives its position");
+  if (!whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
   // On push the read holds the value only where the endpoint returns the named transaction's bytes: a value the case
   // gives is the named payment's, returned though it has not landed; a case with no value names one the endpoint lacks.
   const named = !push ? undefined : (namedHash ?? (v === undefined ? txHashOf("t-unknown") : presented.hash));
@@ -415,13 +415,13 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     else if (v.head?.consumed === true) consumed.push({ value, from: FINAL + 10n });
   }
   for (const u of f.undecoded ?? []) {
-    if (u.at === undefined) throw new Cannot("every item the search meets is in a block, so the read holds the search at it");
+    if (u.at === undefined) throw new Cannot("every item the search meets is in a block, which places it");
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
     const log = { address: ESCROW, topics: [CHANNEL_OPENED_V1_TOPIC, CHANNEL, word(ADDRESS.other), word(ADDRESS.payee)] as Hex[], data: "0x" as Hex };
     txs.push({ hash: txHashOf(u.transaction), block, status: 1, from: ADDRESS.other, to: ESCROW, input: "0x", logs: [log], raw: `0x76${"c1".repeat(8)}` });
   }
-  if (!f.search.whole && f.undecoded === undefined && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
+  if (!f.search.whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
   let network: string = NETWORK;
   if (f.unreadable === "too-large" || f.unreadable === "unparseable") named = txHashOf("t-named");
   if (f.unreadable === "chain-mismatch") network = "eip155:1";
@@ -628,12 +628,12 @@ async function activationLedger(c: ReadCase, act: Act) {
     (await signedKeyAuthorization(KEYS.payer, keyAuthorizationItems(TOKENS.A!, ACCESS_KEY, [ADDRESS.payee], 1_950_000_000n, H))).bytes,
   ) as Hex;
   for (const u of f.undecoded ?? []) {
-    if (u.at === undefined) throw new Cannot("every item the search meets is in a block, so the read holds the search at it");
+    if (u.at === undefined) throw new Cannot("every item the search meets is in a block, which places it");
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
     txs.push({ hash: txHashOf(u.transaction), block, status: 1, from: ADDRESS.other, to: null, input: "0x", logs: [witness(ADDRESS.other)], raw: `0x76${"c1".repeat(8)}` });
   }
-  if (!f.search.whole && f.undecoded === undefined && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
+  if (!f.search.whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
   let named: Hex | undefined;
   if (f.unreadable === "too-large" || f.unreadable === "unparseable") named = txHashOf("t-named");
   const network = f.unreadable === "chain-mismatch" ? "eip155:1" : NETWORK;

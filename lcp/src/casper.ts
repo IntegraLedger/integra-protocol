@@ -24,6 +24,7 @@ import { agreementValue } from "./internal/core.js";
 import {
   decide,
   type Act,
+  type CarriesUndecoded,
   type Facts,
   type RecoverInput,
   type Seen,
@@ -147,9 +148,11 @@ export interface CasperRef {
  * above which that block lies, and a height at which it was read set, at or below which it lies, at least one of the
  * two (without `unset` the next call starts from the lowest height the node serves); or that block, the start of the
  * next page of its transactions to read, the calls of that page already read, and the transaction that set the item
- * where an earlier page held it.
+ * where an earlier page held it. `undecoded` holds the items the search could not decode, by their transactions, which
+ * `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again without
+ * reading it again.
  */
-export interface CasperCursor {
+export interface CasperCursor extends CarriesUndecoded {
   readonly unset?: bigint;
   /** A height, above `unset` where it is given, at which the item was read set; never given with `block`. */
   readonly set?: bigint;
@@ -379,12 +382,13 @@ interface CasperRead {
  * the heights between one the item was read unset at (the position given, or the lowest height the node serves) and
  * one it was read set at (the newest, or the position given where the item is already set there), and that block's
  * transactions read in order, a page at a time and at most `CASPER_MAX_PAGE_CALLS` calls of a page a call, a call there
- * that carries either of H's values and that the read cannot decode holding the search at that call. A read inside the
- * search that ends it, a rejection, an answer out of the reader's form or the node's answer that it does not serve the
- * block or the state, keeps what was read, holding the search at the read, where the search's position moved before
- * it; where it had not, the read reports the reason. The newest executed block is final, so the value's read there is
- * both the final mark's and the latest head's. The read of the item is no search for H, each token package keeping its
- * own nonces, so the search is never whole and no `failed` but `before-position` follows from it.
+ * that carries either of H's values and that the read cannot decode named as an item the search could not decode, the
+ * search reading on past it. A read inside the search that ends it, a rejection, an answer out of the reader's form or
+ * the node's answer that it does not serve the block or the state, keeps what was read, holding the search at the
+ * read, where the search's position moved before it; where it had not, the read reports the reason. The newest
+ * executed block is final, so the value's read there is both the final mark's and the latest head's. The read of the
+ * item is no search for H, each token package keeping its own nonces, so the search is never whole and no `failed` but
+ * `before-position` follows from it.
  */
 async function readCasper(
   k: Keys,
@@ -451,7 +455,7 @@ async function readCasper(
     block = hi;
   }
   const seen: Seen<bigint, typeof FINAL>[] = [];
-  const undecoded: Undecoded<CasperCursor>[] = [];
+  const undecoded: Undecoded[] = [];
   const position = (next: number, read: number): CasperCursor => ({
     unset: block - 1n,
     block,
@@ -459,11 +463,12 @@ async function readCasper(
     ...(read === 0 ? {} : { skip: read }),
     ...(found === undefined ? {} : { found }),
   });
-  const take = (tx: string, c: unknown, at: CasperCursor): void => {
+  // A call the read cannot decode is named, and the search reads on past it (read-status rule 19).
+  const take = (tx: string, c: unknown): void => {
     const s = isCall(c) ? seenOf(k, query, tx, c, block) : "undecoded";
     if (s === undefined) return;
     if (s === "undecoded") {
-      undecoded.push({ transaction: tx.toLowerCase(), at });
+      undecoded.push({ transaction: tx.toLowerCase() });
       return;
     }
     seen.push(s);
@@ -471,9 +476,12 @@ async function readCasper(
   };
   if (found !== undefined) {
     const c = await reader.transaction(found);
-    // The position names a transaction the node read before and no longer knows: it does not hold that history.
+    // The position names a transaction the node read before and no longer knows: it does not hold that history. One it
+    // answers out of the reader's form is a read that failed, not an item the search could not decode, which would be
+    // carried and never read again (read-status rule 19).
     if (c === null) throw new Stop("history-gap");
-    take(found, c, position(start, skip));
+    if (!isCall(c)) throw new Stop("unparseable");
+    take(found, c);
   }
   // The page `at` and the calls of it read: the search's position, which moves with each call read and each page.
   let at = start;
@@ -503,7 +511,7 @@ async function readCasper(
       const tx = isObject(c) ? c["transaction"] : undefined;
       if (typeof tx !== "string" || !PACKAGE.test(tx)) return ended("unparseable");
       if (tx.toLowerCase() === found) continue;
-      take(tx, c, position(at, read));
+      take(tx, c);
     }
     if (read < calls.length) return held();
     if (next === null) break;
@@ -523,7 +531,8 @@ async function readCasper(
  * transaction's own call, its entry point, with `presented` against the authorization as presented; and consumed only
  * where it executed with no error under `(from, nonce)` of the reference on the asset package, the item the read reads.
  * A CEP-3009 call whose package or 32-byte nonce the reader does not show, or one carrying either value whose `from`,
- * or a transfer's `to` or `value`, it does not show, is an item the search could not decode, which holds it there.
+ * or a transfer's `to` or `value`, it does not show, is an item the search could not decode, which the search names and
+ * reads on past.
  */
 function seenOf(
   k: Keys,

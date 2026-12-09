@@ -31,7 +31,11 @@ interface Tx {
   inner?: boolean;
   nonce?: boolean;
   blockhash?: "own" | "other";
-  at: "finalized" | "confirmed" | "missing" | "undecodable";
+  /**
+   * Where the node holds it; `undecodable`, its wire one that does not decode; `malformed`, held at `finalized` and
+   * answered out of the reader's form, its slot a number, as a reader that does not convert the RPC's integer gives it.
+   */
+  at: "finalized" | "confirmed" | "missing" | "undecodable" | "malformed";
   err?: unknown;
   slot: number;
   listed?: "payer" | "feePayer" | "none";
@@ -265,6 +269,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       if (h === undefined || h.at === "missing" || (commitment === "finalized" && h.at === "confirmed")) {
         return { notFound: true };
       }
+      if (h.at === "malformed") return { ...(h.landed as SvmLanded), slot: Number((h.landed as SvmLanded).slot) } as never;
       return h.landed === "undecodable" ? ({ wire: Uint8Array.of(0xff), err: null, loaded: { writable: [], readonly: [] }, inner: [] } as SvmLanded) : h.landed;
     },
     signatures: async (address, page) => {
@@ -341,6 +346,30 @@ describe("svm-read.json: the Solana read's own rules", () => {
       }
     });
   }
+});
+
+describe("the Solana read: a candidate's lookup answered out of the reader's form ends the pass (read-status rule 19)", () => {
+  // Such a lookup was taken as an item the search could not decode: the pass read on past it and its handle carried it,
+  // so no later call read it again, and an act whose lookup a node once answered out of form was never settled on.
+  const row = (at: Tx["at"], search?: Row["query"]["search"]): Row => ({
+    case: "a candidate whose lookup the node answers out of the reader's form, then in it",
+    rules: "the Solana read's search; read-status 19",
+    pairing: "x402/exact/solana",
+    ref: { holds: "transaction", tx: "p0" },
+    query: { act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) },
+    txs: [
+      { id: "t1", at, slot: 1010 },
+      { id: "o0", memo: "none", to: "none", at: "finalized", slot: 900 },
+    ],
+    reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, valid: [true, 1000] },
+    expect: undefined,
+  });
+
+  it("holds the pass at the candidate, and the next call, whose lookup the node answers in its form, settles on it", async () => {
+    const first = (await run(row("malformed"))).answer as { search?: Record<string, string | string[]> };
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: {}, foreign: [] });
+    expect((await run(row("finalized", first.search))).answer).toMatchObject({ state: "settled", transaction: "t1", finality: "finalized" });
+  });
 });
 
 describe("the Solana read: what the named transaction's lookup read stands (read-status rule 19)", () => {

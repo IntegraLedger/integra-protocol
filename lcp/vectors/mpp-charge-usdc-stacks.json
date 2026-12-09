@@ -914,7 +914,7 @@
     }
    },
    {
-    "case": "an item the search cannot decode holds it: search-incomplete at its nonce, named",
+    "case": "a transaction a nonce's lookup names whose answer the API gives out of the reader's form: no item the search could not decode, its read ends the search at that nonce, which the next read reads again: search-incomplete there",
     "txs": [
      {
       "like": "filler",
@@ -938,10 +938,7 @@
      "foreign": [],
      "search": {
       "nonce": "1"
-     },
-     "undecoded": [
-      "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-     ]
+     }
     }
    },
    {
@@ -1102,7 +1099,7 @@
     }
    },
    {
-    "case": "two transactions that decide at one nonce of the search: each named as an item the search could not decode, held at that nonce",
+    "case": "two transactions that decide at one nonce of the search: each named as an item the search could not decode, the search reading on past that nonce to its end, search-incomplete",
     "txs": [
      {
       "like": "filler",
@@ -1134,9 +1131,6 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
-     "search": {
-      "nonce": "1"
-     },
      "undecoded": [
       "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
       "0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
@@ -1654,6 +1648,68 @@
       "low": "8951418",
       "high": "9021900"
      }
+    }
+   },
+   {
+    "case": "L at Bitcoin finality, read by the id the reference names, then the nonce route rejecting every read, as a rate limit does: settled, an act read never hidden by a failure after it",
+    "txs": [
+     {
+      "like": "L"
+     }
+    ],
+    "expect": {
+     "state": "settled",
+     "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+     "position": "9021832",
+     "finality": "bitcoin",
+     "moved": [
+      {
+       "asset": "ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM.usdcx::usdcx-token",
+       "amount": "1000000",
+       "to": "ST3FBR2AGK5H9QBDH3EEN6DF8EK8JY7RX8NQXMNRQ",
+       "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+       "place": 0
+      }
+     ],
+     "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "foreign": [],
+     "presented": "yes"
+    },
+    "failFrom": {
+     "lastNonce": 1
+    }
+   },
+   {
+    "case": "L below Bitcoin finality, read by the id the reference names, then the nonce route rejecting its read at the position given, from which the search would start: below-mark, naming L, an act read never hidden by a failure after it",
+    "txs": [
+     {
+      "like": "L"
+     }
+    ],
+    "finalThrough": "9021800",
+    "expect": {
+     "state": "pending",
+     "reason": "below-mark",
+     "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+     "position": "9021832",
+     "finality": "block",
+     "moved": [
+      {
+       "asset": "ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM.usdcx::usdcx-token",
+       "amount": "1000000",
+       "to": "ST3FBR2AGK5H9QBDH3EEN6DF8EK8JY7RX8NQXMNRQ",
+       "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+       "place": 0
+      }
+     ],
+     "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "foreign": []
+    },
+    "query": {
+     "after": "9021820"
+    },
+    "failFrom": {
+     "lastNonce": 2
     }
    }
   ],

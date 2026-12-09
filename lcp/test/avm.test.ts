@@ -6,7 +6,7 @@ import { sha512_256 } from "@noble/hashes/sha2.js";
 import { base32 } from "@scure/base";
 import { decodeSignedTransaction, encodeAddress, isValidAddress, msgpackRawDecodeAsMap } from "algosdk";
 import { pairingOf, type AtrHash } from "../src/index.js";
-import { avmCarrier, avmStatus, exactAvm, type AvmIndexed, type AvmParams, type AvmReader, type AvmUnsigned } from "../src/avm.js";
+import { avmCarrier, avmStatus, exactAvm, type AvmIndexed, type AvmParams, type AvmReader, type AvmSearch, type AvmUnsigned } from "../src/avm.js";
 import { isAlgorandAddress } from "../src/internal/avm.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
@@ -370,6 +370,83 @@ describe("x402-exact-algorand.json", () => {
     // its reason.
     const none = readerOf({ ...row, lookup: { currentRound: "67634800", found: null }, pages: failing });
     expect(await avmStatus(V.V4.reference, none, queryOf(row.query) as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+
+  // The search was held at the page of an item the reader cannot parse: each call read that page again, and an
+  // Indexer that serves one page a call, as a rate limit makes it, failed the page after it again, so the search never
+  // moved past the item and never read the act on the next page (read-status rule 19). The fixtures are the V4 row's.
+  it("V4: reads on past an item the reader cannot parse, through an Indexer that serves one page a call", async () => {
+    const row = (V.V4.rows as V4Row[]).find((r) => r.case.startsWith("a page with an item the reader cannot parse and the payer's act after it"))!;
+    const pageOf = (i: number) => row.pages![i]!.answer as Exclude<PageFx["answer"], string>;
+    const filler = pageOf(0).transactions[0] as Fx;
+    const [item, act] = pageOf(1).transactions as [{ unparseable: true; id: string }, Fx];
+    /** `n` calls of the read, each from the position the call before answered, through an Indexer holding `pages`. */
+    const calls = async (pages: readonly (readonly (Fx | { unparseable: true; id: string })[])[], n: number) => {
+      const answers: Record<string, unknown>[] = [];
+      let search: AvmSearch | undefined;
+      for (let call = 0; call < n; call++) {
+        let served = false;
+        const reader: AvmReader = {
+          network: V.V4.readerNetwork,
+          transaction: async () => ({ currentRound: 67634797n, found: null }),
+          header: async (round) => round === 67634700n,
+          accountPage: async (_account, q) => {
+            if (served) throw new Error("rate limited");
+            served = true;
+            const k = q.next === undefined ? 0 : Number(q.next.slice(1));
+            const last = k === pages.length - 1;
+            return {
+              currentRound: 67634800n,
+              transactions: pages[k]!.map((t) => ("unparseable" in t ? t : indexed(t))),
+              ...(last ? {} : { next: `p${k + 1}` }),
+            };
+          },
+        };
+        const a = await avmStatus(V.V4.reference, reader, { act: "payment", finality: "final", after: 67634700n, ...(search === undefined ? {} : { search }) });
+        answers.push(withStrings(a));
+        search = a.state === "pending" ? a.search : undefined;
+      }
+      return answers;
+    };
+    const held = (next: string) => ({ through: "67634700", top: "67634800", next, undecoded: [item.id] });
+    // The act a page past the item settles the second call, the first answering a position past the item, carrying it.
+    const found = await calls([[item], [act], []], 2);
+    expect(found[0]).toEqual({ state: "pending", reason: "search-incomplete", search: held("p1"), undecoded: [item.id], foreign: [] });
+    expect(found[1]).toMatchObject({ state: "settled", transaction: act.id, position: act.round });
+    // With no act, the id past its last valid round: the search, past the item, reads its range whole on the third
+    // call, and the item its position carries holds the `failed` its absence would answer.
+    const none = await calls([[item], [filler], []], 3);
+    expect(none.map((a) => [a["state"], a["reason"], a["search"], a["undecoded"]])).toEqual([
+      ["pending", "search-incomplete", held("p1"), [item.id]],
+      ["pending", "search-incomplete", held("p2"), [item.id]],
+      ["pending", "search-incomplete", { through: "67634800", undecoded: [item.id] }, [item.id]],
+    ]);
+  });
+
+  // An item the reader answered out of its form, neither a transaction of its form nor one it names unparseable, was an
+  // item the search could not decode: carried past and never read again, so the act the reader answered in its form one
+  // call later never settled. It puts its page out of the reader's form, which the next call reads again.
+  it("V4: reads again a page holding an item out of the reader's form, and settles on the act it holds", async () => {
+    const row = (V.V4.rows as V4Row[]).find((r) => r.case.startsWith("a page with an item the reader cannot parse and the payer's act after it"))!;
+    const filler = (row.pages![0]!.answer as Exclude<PageFx["answer"], string>).transactions[0] as Fx;
+    const act = (row.pages![1]!.answer as Exclude<PageFx["answer"], string>).transactions[1] as Fx;
+    /** An Indexer holding the filler, then the act, which it answers as `second` gives it. */
+    const indexer = (second: unknown): AvmReader => ({
+      network: V.V4.readerNetwork,
+      transaction: async () => ({ currentRound: 67634797n, found: null }),
+      header: async (round) => round === 67634700n,
+      accountPage: async (_account, q) =>
+        q.next === undefined
+          ? { currentRound: 67634800n, transactions: [indexed(filler)], next: "p1" }
+          : q.next === "p1"
+            ? { currentRound: 67634800n, transactions: [second as AvmIndexed], next: "p2" }
+            : { currentRound: 67634800n, transactions: [] },
+    });
+    const query = { act: "payment", finality: "final", after: 67634700n } as const;
+    const first = await avmStatus(V.V4.reference, indexer({ id: act.id }), query);
+    expect(withStrings(first)).toEqual({ state: "pending", reason: "search-incomplete", search: { through: "67634700", top: "67634800", next: "p1" }, foreign: [] });
+    const search = (first as { search: AvmSearch }).search;
+    expect(await avmStatus(V.V4.reference, indexer(indexed(act)), { ...query, search })).toMatchObject({ state: "settled", transaction: act.id });
   });
 
   it("V4: status of a reader for another network is unreadable chain-mismatch", async () => {
