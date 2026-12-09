@@ -606,7 +606,8 @@ function presentedOf(c: CasperCall, p: CasperAuthorization): "yes" | "no" | "uns
  * (a probe of the item, a page of the block's transactions, or a call of a page) that fails the same way, or a block
  * the node does not serve, ends the search: after the search's position moved in the call, `pending`,
  * `search-incomplete`, held at that read, from which the next call reads it again, an act read before it answering as
- * found; before, `unreadable` by its reason, unless what the call read settles the act. On `settled` the answer states
+ * found; before, `unreadable` by its reason, unless what the call read settles the act or answers `failed`,
+ * `before-position`. On `settled` the answer states
  * `presented`, the executed call compared with the authorization as presented.
  */
 export async function casperStatus(
@@ -630,9 +631,12 @@ export async function casperStatus(
     return { state: "unreadable", reason: rejected(e), foreign: [] };
   }
   const answer = decide(read.facts, q, LEDGER);
-  // A search ended at the position the call started from answers by its reason, unless what was read found the act.
+  // A search ended at the position the call started from answers by its reason, unless what was read decides the
+  // answer whatever is left unread: the act found, settled or below the mark asked for, or a transaction at or before
+  // the position given, which `before-position` decides before anything else.
   if (read.stopped === undefined || answer.state === "settled") return answer;
   if (answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined) return answer;
+  if (answer.state === "failed" && answer.reason === "before-position") return answer;
   return { state: "unreadable", reason: read.stopped, foreign: [] };
 }
 
