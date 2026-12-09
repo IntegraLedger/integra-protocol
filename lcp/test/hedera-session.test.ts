@@ -81,8 +81,8 @@ describe("mpp/session/hedera/stock", () => {
 
   it("bound finds no signed place for H; reference gives the opening's read keys; broadcaster names who sends each action", async () => {
     expect(await sessionHederaStock.bound(opening)).toEqual({ refused: true, code: "mpp/no-signed-place" });
-    expect(await sessionHederaStock.reference(opening, ISSUED)).toEqual(V.HS7.rows[0].reference);
-    expect(await sessionHederaStock.reference({ ...opening, payload: { ...opening.payload, txHash: "0x12" } }, ISSUED)).toEqual({
+    expect(await sessionHederaStock.reference(opening, PLACED)).toEqual(V.HS7.rows[0].reference);
+    expect(await sessionHederaStock.reference({ ...opening, payload: { ...opening.payload, txHash: "0x12" } }, PLACED)).toEqual({
       refused: true,
       code: "mpp/credential-malformed",
     });
@@ -97,10 +97,12 @@ describe("mpp/session/hedera/stock", () => {
     expect(await sessionHederaStock.channel.ref(opening)).toEqual({ network: "hedera:testnet", channel: V.HS3.log.topics[1] });
   });
 
-  it("reference takes the challenge the credential echoes, as issued or as placed, and refuses another as the option", async () => {
+  // The challenge as issued has neither the id nor the opaque the placed challenge, the one the credential echoes, has.
+  it("reference takes the challenge the credential echoes, as placed, and refuses another as the option, the challenge as issued among them", async () => {
     expect(await sessionHederaStock.reference(opening, PLACED)).toEqual(V.HS7.rows[0].reference);
-    const r = JSON.parse(Buffer.from(ISSUED.request, "base64url").toString());
-    const other = { ...ISSUED, request: request({ ...r, recipient: "0x00000000000000000000000000000000000017cf" }) };
+    expect(await sessionHederaStock.reference(opening, ISSUED)).toEqual({ refused: true, code: "mpp/challenge-not-option" });
+    const r = JSON.parse(Buffer.from(PLACED.request, "base64url").toString());
+    const other = { ...PLACED, request: request({ ...r, recipient: "0x00000000000000000000000000000000000017cf" }) };
     expect(await sessionHederaStock.reference(opening, other)).toEqual({ refused: true, code: "mpp/challenge-not-option" });
     expect(await sessionHederaStock.reference(opening, { realm: ISSUED.realm } as never)).toEqual({
       refused: true,

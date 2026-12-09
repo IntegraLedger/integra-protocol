@@ -4,9 +4,9 @@
  * decoded with ripple-binary-codec, loaded when first needed; without it those functions refuse `xrpl/peer-missing`.
  * The public names are re-exported by `../xrpl.ts`.
  */
-import { canonicalJson, fromLcpString, hash, toLcpString, toRawBytes, type AtrHash } from "../core.js";
+import { fromLcpString, hash, toLcpString, toRawBytes, type AtrHash } from "../core.js";
 import { isObject } from "../fields.js";
-import { challengeSnapshot, type MppChallenge } from "../mpp-challenge.js";
+import type { MppChallenge } from "../mpp-challenge.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import type { PaymentRequired, PaymentRequirements } from "../x402.js";
 import type { Ledger, RecoverInput, StatusAnswer, StatusQuery, UnreadableReason } from "./read.js";
@@ -184,16 +184,6 @@ export function rejectedAs(e: unknown): UnreadableReason {
 export function xrplLedger(coverage: Ledger<number, XrplReached>["coverage"]): Ledger<number, XrplReached> {
   const rank = (m: XrplReached): number => (m === "validated" ? 1 : 0);
   return { coverage, final: "validated", markOrder: (a, b) => rank(a) - rank(b), positionOrder: (a, b) => a - b };
-}
-
-/**
- * Whether a credential's echoed challenge is `option`, the challenge the caller gives: each of MPP's challenge members
- * equal, `request` and `opaque` as the strings echoed, since a server's id check takes the echo verbatim. A payment that
- * echoes another challenge answers that challenge, whose payee the read's party tests would not take.
- */
-export function echoesOption(echoed: unknown, option: unknown): boolean {
-  const a = canonicalJson(challengeSnapshot(echoed) as never);
-  return typeof a === "string" && a === canonicalJson(challengeSnapshot(option) as never);
 }
 
 /** A query that is an object of a known act at the XRP Ledger's one mark, `validated`. */

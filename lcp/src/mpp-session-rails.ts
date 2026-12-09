@@ -21,7 +21,6 @@ import type { RecoverInput } from "./internal/read.js";
 import { xrplChannelStatus, xrplOpenStatus, type XrplChannelRef } from "./internal/xrpl-read.js";
 import { accountIdOf } from "./internal/xrpl-session.js";
 import {
-  echoesOption,
   decodePresented,
   landedFor,
   lcpMemoOf,
@@ -41,6 +40,7 @@ import {
   decodeObject,
   deepFreeze,
   echoedFor,
+  echoesOption,
   FETCHED,
   isObject,
   issuedFor,
@@ -257,7 +257,8 @@ async function xrplBound(input: unknown): Promise<AtrHash | Refusal> {
  * The opening's read keys: the network, the hash of its signed blob, H, and the payer's instrument and signed body
  * (`signedOf`; a blob whose sequence, ticket or body does not read is `xrpl/blob-malformed`); and the payee of
  * `option`, the challenge the payment answers (`mppPayee`), a credential whose echoed challenge is not `option`
- * (`echoesOption`) being `mpp/challenge-not-option`. The act changes nothing.
+ * (`echoesOption`) being `mpp/challenge-not-option`, and an `option` that is no challenge `mpp/challenge-malformed`. The
+ * act changes nothing.
  */
 async function xrplReference(
   input: unknown,
@@ -268,7 +269,8 @@ async function xrplReference(
   if (isRefusal(presented)) return presented;
   const o = await xrplOpening(presented);
   if (isRefusal(o)) return o;
-  if (!echoesOption(presented.challenge, option)) return refusal("mpp/challenge-not-option");
+  const held = echoesOption(presented.challenge, option);
+  if (held !== true) return held;
   const network = xrplNetworkOf(o.checked.details);
   if (isRefusal(network)) return network;
   const payee = mppPayee(option);
@@ -533,8 +535,8 @@ async function stockBound(input: unknown, _given?: { act: Act; h: AtrHash }): Pr
 /**
  * The read keys of a voucher or close: the network, the channel it names (`stockChannel`), the payer its `source`
  * names (`sourcePayer`), and the payee of `option`, the challenge the payment answers (`mppPayee`), a credential whose
- * echoed challenge is not `option` (`echoesOption`) being `mpp/challenge-not-option`. The ledger index
- * the channel's create must come after is the caller's.
+ * echoed challenge is not `option` (`echoesOption`) being `mpp/challenge-not-option`, and an `option` that is no
+ * challenge `mpp/challenge-malformed`. The ledger index the channel's create must come after is the caller's.
  */
 async function stockReference(
   input: unknown,
@@ -545,7 +547,8 @@ async function stockReference(
   if (isRefusal(presented)) return presented;
   const held = stockChannel(presented);
   if (isRefusal(held)) return held;
-  if (!echoesOption(presented.challenge, option)) return refusal("mpp/challenge-not-option");
+  const echoes = echoesOption(presented.challenge, option);
+  if (echoes !== true) return echoes;
   const payer = sourcePayer(presented);
   if (isRefusal(payer)) return payer;
   const payee = mppPayee(option);

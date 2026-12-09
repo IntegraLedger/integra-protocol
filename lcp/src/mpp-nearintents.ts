@@ -5,19 +5,18 @@
  * pairing, so its record says an agreement transaction came first. Settlement is the resource server's report.
  */
 import { base58 } from "@scure/base";
-import { canonicalJson, fromLcpString, hashEquals, toLcpString, type AtrHash, type Json } from "./core.js";
+import { fromLcpString, hashEquals, toLcpString, type AtrHash, type Json } from "./core.js";
 import { isObject, normalHash } from "./fields.js";
 import {
   byType,
-  challengeSnapshot,
   decodeObject,
   deepFreeze,
   echoedFor,
+  echoesOption,
   isChallengeShape,
   memberAt,
   mppBroadcaster,
   offeredFor,
-  opaqueMembers,
   placeCarrier,
   read,
   sameBound,
@@ -177,29 +176,6 @@ function unplaced(option: MppChallenge): MppChallenge | Refusal {
   return unplacedChallenge(option);
 }
 
-/** Two challenges with the same members, MPP's own, each equal: `request` and `opaque` by their decoded members. */
-function sameChallenge(a: unknown, b: unknown): boolean {
-  const x = challengeSnapshot(a);
-  const y = challengeSnapshot(b);
-  if (x === undefined || y === undefined) return false;
-  const keys = Object.keys(x);
-  if (keys.length !== Object.keys(y).length) return false;
-  return keys.every((k) => {
-    const u = (x as unknown as { [k: string]: unknown })[k];
-    const v = (y as unknown as { [k: string]: unknown })[k];
-    if (!Object.hasOwn(y, k)) return false;
-    if (k === "request") return typeof u === "string" && typeof v === "string" && sameJson(decodeObject(u), decodeObject(v));
-    if (k === "opaque") return sameJson(opaqueMembers(u), opaqueMembers(v));
-    return u === v;
-  });
-}
-
-function sameJson(a: unknown, b: unknown): boolean {
-  if (a === undefined || b === undefined) return false;
-  const x = canonicalJson(a);
-  return typeof x === "string" && x === canonicalJson(b);
-}
-
 /** 32 bytes of hex, with or without a `0x` prefix. */
 const HEX32 = /^(?:0x)?([0-9a-fA-F]{64})$/;
 /** Visible ASCII, at least one character. */
@@ -235,18 +211,17 @@ function spelled(network: string, hash: unknown): string | undefined {
 /**
  * The read keys of a presented deposit: the origin network and the deposit's hash in its spelling (`spelled`). The
  * credential is held as `bound` holds it, with `bound`'s code for each fault; then its echoed challenge must be
- * `option`, the challenge the payment answers, member by member, `request` and `opaque` by their decoded members, else
- * `mpp/challenge-not-option`, an `option` that is not a challenge among them; then a hash not so spelled is
- * `mpp/credential-malformed`.
+ * `option`, the challenge the payment answers, by its `id` and each member MPP binds the id to, `request` and `opaque`
+ * by their decoded members (`echoesOption`), else `mpp/challenge-not-option`, and an `option` that is no challenge
+ * `mpp/challenge-malformed`; then a hash not so spelled is `mpp/credential-malformed`.
  */
 async function reference(credential: unknown, option: MppChallenge): Promise<NearIntentsRef | Refusal> {
   const h = await bound(credential);
   if (isRefusal(h)) return h;
   const e = echoedFor(credential, ID);
   if (isRefusal(e)) return e;
-  if (!isChallengeShape(option) || !sameChallenge((credential as MppCredential).challenge, option)) {
-    return refusal("mpp/challenge-not-option");
-  }
+  const held = echoesOption((credential as MppCredential).challenge, option);
+  if (held !== true) return held;
   const network = e.checked.details["originNetwork"] as string;
   const transaction = spelled(network, e.payload["hash"]);
   return transaction === undefined ? refusal("mpp/credential-malformed") : { network, transaction };

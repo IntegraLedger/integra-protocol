@@ -41,6 +41,7 @@ import {
   decodeObject,
   deepFreeze,
   echoedFor,
+  echoesOption,
   expiresOf,
   isChallengeShape,
   isHexBytes,
@@ -105,7 +106,6 @@ import { readReceiptAtMark } from "./receipt.js";
 import {
   OPEN_WITH_AUTHORIZATION_SELECTOR,
   OPEN_WITH_PERMIT2_SELECTOR,
-  echoesOption,
   mppSessionOpeningStatus,
   type MppSessionOpeningRef,
   type Signed,
@@ -1577,12 +1577,12 @@ async function evmBound(input: unknown): Promise<AtrHash | Refusal> {
  * refusal comes after the payment's.
  */
 /**
- * `ref` where `option` is the challenge the presented credential echoes (`echoesOption`: its `id` and the members fixed
- * at issue), else the refusal of `ref`, then `mpp/challenge-not-option`: the payee the read tests is the option's.
+ * `ref` where `option` is the challenge the presented credential echoes (`echoesOption`: its `id` and each member MPP
+ * binds the id to), else the refusal of `ref`, then `echoesOption`'s: the payee the read tests is the option's.
  */
-async function optionHeld(input: unknown, option: MppChallenge, ref: SessionRef | Refusal): Promise<SessionRef | Refusal> {
+function optionHeld(input: unknown, option: MppChallenge, ref: SessionRef | Refusal): SessionRef | Refusal {
   if (isRefusal(ref)) return ref;
-  const held = await echoesOption((input as MppCredential).challenge, option);
+  const held = echoesOption((input as MppCredential).challenge, option);
   return held === true ? ref : held;
 }
 

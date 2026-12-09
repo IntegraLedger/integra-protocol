@@ -79,7 +79,9 @@ export interface MppChallenge {
 
 /**
  * A challenge as a credential may echo it, and as `issuedDigest` reads it: `MppChallenge`'s members, with `opaque` the
- * base64url string a challenge carries on the wire or the object of its members, which `opaqueMembers` reads.
+ * base64url string a challenge carries on the wire or the object of its members, each a string, which `opaqueMembers`
+ * reads. `credentialOf` and `decodeCredential` take an object of at most 8 KiB as RFC 8785 text
+ * (`MAX_CHALLENGE_MEMBER_BYTES`) and refuse any other, `mpp/opaque-malformed`.
  */
 export interface MppEchoedChallenge extends Omit<MppChallenge, "opaque"> {
   opaque?: string | { [k: string]: string };
@@ -980,11 +982,16 @@ export function tie(options: readonly MppChallenge[]): ["mpp", { challenges: Mpp
 }
 
 /**
- * the core's `digestJson` over the bound members, with `request` decoded and its carrier removed (`asIssued`), and
- * `opaque` decoded without the LCP members (omitted when that leaves it empty). A value that does not decode is its
- * string. An `opaque` that is the object of its members, as a credential may echo it (`opaqueMembers`), is read by
- * those members. A challenge of a pairing whose quote or invoice the seller writes after H is read as `unplacedChallenge`
- * gives it, so that the digest covers the members fixed at issue alone.
+ * The core's `digestJson` over the bound members of a challenge as issued or as echoed: `realm`, `method` and
+ * `intent`; `request` decoded (`decodeObject`) with its carrier removed (`asIssued`), or its string where it does not
+ * decode; `expires`, `digest` and `header` where present; and, where present, `opaque` decoded (`opaqueMembers`)
+ * without the LCP members `legalContext`, `legalContextUrl` and `legalContextAgreementUrl`, left out where that leaves
+ * it empty, or its string where it does not decode to a map of strings. An `opaque` that is the object of its members,
+ * as a credential may echo it, is read by those members, as its base64url is. The `id` and `description` are not
+ * hashed. A challenge of a pairing whose quote or invoice the seller writes after H is read as `unplacedChallenge`
+ * gives it, so that the digest covers the members fixed at issue alone. A value that is not a challenge as a
+ * credential may echo it (`MppEchoedChallenge`), an `opaque` object that is not a map of strings of at most 8 KiB as
+ * RFC 8785 text among them, is `mpp/challenge-malformed`.
  */
 export async function issuedDigest(given: MppEchoedChallenge): Promise<Hex | Refusal> {
   if (!isEchoedShape(given)) return refusal("mpp/challenge-malformed");
@@ -1297,16 +1304,13 @@ export function fetchedOf(c: object): unknown {
 }
 
 /**
- * A credential's shape: an echoed challenge with an id, its `opaque` a string or the object `opaqueMembers` reads, an
- * optional string `source`, and a payload object.
+ * A credential's shape: an echoed challenge with an id (`MppEchoedChallenge`), an optional string `source`, and a
+ * payload object. Any other value is `mpp/credential-malformed`, but that a credential whose only fault is an `opaque`
+ * object that is not a map of strings of at most 8 KiB as RFC 8785 text (`opaqueMembers`) is `mpp/opaque-malformed`,
+ * the code `challengeBound` gives the base64url of the same object.
  */
 export function credentialOf(c: unknown): MppCredential | Refusal {
-  if (!isObject(c) || carriesRefused(c) || !isObject(c.challenge) || !isObject(c.payload)) {
-    return refusal("mpp/credential-malformed");
-  }
-  if (!isEchoedShape(c.challenge) || typeof c.challenge.id !== "string") return refusal("mpp/credential-malformed");
-  if (c.source !== undefined && typeof c.source !== "string") return refusal("mpp/credential-malformed");
-  return c as unknown as MppCredential;
+  return shapeGate(c, true, false);
 }
 
 /** The string member `field` of a credential whose payload `type` is `type`, or undefined for any other value. */
@@ -1319,10 +1323,11 @@ export function pushedField(presented: unknown, type: string, field: string): st
 
 /**
  * The shape gate `challengeBound` applies before any other check: `credentialOf`'s shape, at most 64 KiB as JSON, and
- * at most 16 arrays and objects deep. Any other value is `mpp/credential-malformed`.
+ * at most 16 arrays and objects deep. Any other value is `mpp/credential-malformed`, but that one whose only fault is
+ * an `opaque` object that is not a map of strings of at most 8 KiB is `mpp/opaque-malformed`, as `credentialOf` gives.
  */
 export function credentialShape(c: unknown): MppCredential | Refusal {
-  return shapeGate(c, true);
+  return shapeGate(c, true, true);
 }
 
 /**
@@ -1331,9 +1336,11 @@ export function credentialShape(c: unknown): MppCredential | Refusal {
  * a JSON object, held to `credentialShape`'s gate, which every MPP `bound` applies first. It reads a field's value,
  * not its name: the caller holds a credential to the field its challenge selected, `Authorization`, or
  * `Payment-Authorization` where the challenge carries `header`, and `issuedDigest` compares the `header` the
- * credential echoes with the one issued. Any other value is `mpp/credential-malformed`, which `problem` answers 402 `malformed-credential`. Nothing else is
- * read: H, the challenge's id and the payment are the reads of `challengeBound`, `issuedDigest` and the pairing's
- * `bound`.
+ * credential echoes with the one issued. Any other value is `mpp/credential-malformed`, but that a credential whose
+ * only fault is an `opaque` object that is not a map of strings of at most 8 KiB as RFC 8785 text is
+ * `mpp/opaque-malformed`, as `challengeBound` refuses the base64url of the same object; `problem` answers both 402
+ * `malformed-credential`. Nothing else is read: H, the challenge's id and the payment are the reads of
+ * `challengeBound`, `issuedDigest` and the pairing's `bound`.
  */
 export function decodeCredential(fieldValue: string): MppCredential | Refusal {
   if (typeof fieldValue !== "string") return refusal("mpp/credential-malformed");
@@ -1355,18 +1362,20 @@ export function decodeCredential(fieldValue: string): MppCredential | Refusal {
  * base64url without padding of the UTF-8 of its JSON, in the form `mppx` 0.17.6's `Credential.serialize` writes:
  * `challenge`, its own members in their order but `meta`, which is left out, with `opaque` and then `request` last,
  * then `payload`, then `source` where the credential has one that is not empty, an empty `source` being left out. Each
- * other member is written as given: `request` and `opaque` stay the base64url the challenge carries, and a member whose
- * value is `undefined` is left out of the challenge. The client sends it in the field its challenge selects,
- * `Authorization`, or `Payment-Authorization` where the challenge carries `header`. A credential `credentialShape`'s
- * gate refuses, one that is not then JSON (an `undefined` inside the payload, a function, a `bigint`, a non-finite
- * number, a lone surrogate or an instance of a class), and one whose value `decodeCredential` refuses, over 65,536
- * bytes among them, is `mpp/credential-malformed`.
+ * other member is written as given: `request` stays the base64url the challenge carries, and a member whose value is
+ * `undefined` is left out of the challenge. `opaque` is written as the base64url string the Payment scheme's credential
+ * carries: the string the challenge carries, or for one that carries the object of its members, base64url of its RFC
+ * 8785 form (`asWire`), the string `mppx` 0.17.6's `Credential.deserialize` normalizes that object to. The client
+ * sends it in the field its challenge selects, `Authorization`, or `Payment-Authorization` where the challenge carries
+ * `header`. A credential `credentialShape`'s gate refuses gets its refusal; one that is not then JSON (an `undefined`
+ * inside the payload, a function, a `bigint`, a non-finite number, a lone surrogate or an instance of a class), and one
+ * whose value `decodeCredential` refuses, over 65,536 bytes among them, is `mpp/credential-malformed`.
  */
 export function encodeCredential(credential: MppCredential): string | Refusal {
   const c = credentialShape(credential);
   if (isRefusal(c)) return c;
   const challenge: { [k: string]: unknown } = {};
-  const echoed = c.challenge as unknown as { [k: string]: unknown };
+  const echoed = asWire(c.challenge) as unknown as { [k: string]: unknown };
   for (const k of Object.keys(echoed)) {
     if (k !== "opaque" && k !== "request" && k !== "meta" && echoed[k] !== undefined) challenge[k] = echoed[k];
   }
@@ -1380,22 +1389,29 @@ export function encodeCredential(credential: MppCredential): string | Refusal {
 }
 
 /**
- * `credentialShape`'s gate, with `credentialOf`'s checks in its order and the size last. Without `bound`, as
- * `issuedFor` reads an issued challenge, which need not carry H, the challenge's id is not read.
+ * `credentialOf`'s checks, in its order, with the size (`measure`) last but one: the shape, where an `opaque` object
+ * may be any object; the string `source`; the size; and last an `opaque` object that is not a map of strings of at most
+ * 8 KiB as RFC 8785 text (`opaqueMembers`), `mpp/opaque-malformed`. Without `bound`, as `issuedFor` reads an issued
+ * challenge, which need not carry H, the challenge's id is not read.
  */
-function shapeGate(c: unknown, bound: boolean): MppCredential | Refusal {
+function shapeGate(c: unknown, bound: boolean, measure: boolean): MppCredential | Refusal {
   if (!isObject(c) || carriesRefused(c) || !isObject(c.challenge) || !isObject(c.payload)) {
     return refusal("mpp/credential-malformed");
   }
-  if (!isEchoedShape(c.challenge) || (bound && typeof c.challenge.id !== "string")) return refusal("mpp/credential-malformed");
+  const { challenge } = c;
+  const opaque = isObject(challenge.opaque) ? undefined : challenge.opaque;
+  if (!isEchoedShape({ ...challenge, opaque }) || (bound && typeof challenge.id !== "string")) {
+    return refusal("mpp/credential-malformed");
+  }
   if (c.source !== undefined && typeof c.source !== "string") return refusal("mpp/credential-malformed");
-  return jsonWithin(c, MAX_CREDENTIAL_BYTES) ? (c as unknown as MppCredential) : refusal("mpp/credential-malformed");
+  if (measure && !jsonWithin(c, MAX_CREDENTIAL_BYTES)) return refusal("mpp/credential-malformed");
+  return isEchoedShape(challenge) ? (c as unknown as MppCredential) : refusal("mpp/opaque-malformed");
 }
 
 /**
  * The `broadcaster` of an MPP pairing: `answer` reads a credential within `credentialShape`'s gate, which every MPP
  * `bound` applies first, and gives who broadcasts it, or `answer`'s refusal for a credential of a type or action the
- * pairing does not take. Any other credential is `mpp/credential-malformed`, as `bound` refuses it.
+ * pairing does not take. Any other credential gets the gate's refusal, as `bound` refuses it.
  */
 export function mppBroadcaster(
   answer: (credential: MppCredential) => Broadcaster | Refusal,
@@ -1467,7 +1483,7 @@ function echoedRead(
   bound: boolean,
   recorded?: string,
 ): { h: AtrHash | undefined; request: { [k: string]: Json } } | Refusal {
-  const credential = shapeGate(c, bound);
+  const credential = shapeGate(c, bound, true);
   if (isRefusal(credential)) return credential;
   if (!hasHashableRealm(credential.challenge)) return refusal("mpp/challenge-malformed");
   let h: AtrHash | undefined;
@@ -1873,26 +1889,62 @@ function civilDays(y: number, m: number, d: number): number {
 }
 
 /**
- * A challenge as a credential may echo it: `isChallengeShape`'s members, with `opaque` a string or an object, the form
- * `opaqueMembers` reads.
+ * A challenge as a credential may echo it (`MppEchoedChallenge`): `isChallengeShape`'s members, with `opaque` a string
+ * or an object that `opaqueMembers` reads, each member a string, at most 8 KiB as RFC 8785 text.
  */
-function isEchoedShape(c: unknown): c is MppEchoedChallenge {
+export function isEchoedShape(c: unknown): c is MppEchoedChallenge {
   if (!isObject(c)) return false;
   const opaque = c["opaque"];
   if (opaque === undefined || typeof opaque === "string") return isChallengeShape(c);
-  return isObject(opaque) && isChallengeShape({ ...c, opaque: undefined });
+  return opaqueMembers(opaque) !== undefined && isChallengeShape({ ...c, opaque: undefined });
 }
 
 /**
- * The challenge with an `opaque` that is the object of its members written as base64url of its RFC 8785 form, the form
- * a challenge carries on the wire; any other challenge comes back as it is. A credential's echoed challenge is read in
- * this form, so a check that reads `opaque` reads it by its members either way.
+ * An echoed challenge in the form a challenge carries on the wire: an `opaque` that is the object of its members is
+ * written as base64url of its RFC 8785 form, as `mppx` 0.17.6's `Credential.deserialize` normalizes it, and any other
+ * challenge comes back as it is. Every check of a credential's echoed challenge reads it in this form.
  */
-function asWire(c: MppEchoedChallenge): MppChallenge {
-  if (!isObject(c) || !isObject(c.opaque)) return c as MppChallenge;
-  const members = opaqueMembers(c.opaque);
+export function asWire<C extends MppEchoedChallenge>(c: C): Omit<C, "opaque"> & MppChallenge {
+  const members = isObject(c) && isObject(c.opaque) ? opaqueMembers(c.opaque) : undefined;
   const text = members === undefined ? undefined : canonicalJson(members);
-  return typeof text === "string" ? { ...c, opaque: toBase64Url(new TextEncoder().encode(text)) } : (c as MppChallenge);
+  if (typeof text !== "string") return c as Omit<C, "opaque"> & MppChallenge;
+  return { ...c, opaque: toBase64Url(new TextEncoder().encode(text)) };
+}
+
+/**
+ * Whether a credential's echoed challenge is `option`, the challenge a pairing's `reference` is given as the one the
+ * payment answers. Read in wire form (`asWire`), the echoed challenge has `option`'s `id` and each member MPP binds the
+ * id to (`realm`, `method`, `intent`, `request`, `expires`, `digest`, `header` and `opaque`), one absent from either
+ * being absent from both, with `request` and `opaque` compared by their decoded members, as `issuedDigest` decodes
+ * them, so that the form an `opaque` is echoed in and the order of a request's members do not count. `description`,
+ * which MPP binds to nothing, is not compared. An `option` that is not a challenge is `mpp/challenge-malformed`, as
+ * `mppPayee` and `issuedDigest` refuse it; an echoed challenge that is not `option`, or that is no echoed challenge, or
+ * whose `request` or `opaque` does not decode, is `mpp/challenge-not-option`.
+ */
+export function echoesOption(echoed: unknown, option: unknown): true | Refusal {
+  if (!isChallengeShape(option)) return refusal("mpp/challenge-malformed");
+  if (!isEchoedShape(echoed)) return refusal("mpp/challenge-not-option");
+  const wire = asWire(echoed);
+  if (wire.id !== option.id) return refusal("mpp/challenge-not-option");
+  for (const k of BOUND) {
+    const same =
+      k === "request"
+        ? sameDecoded(decodeObject(wire.request), decodeObject(option.request))
+        : k === "opaque"
+          ? wire.opaque === undefined
+            ? option.opaque === undefined
+            : option.opaque !== undefined && sameDecoded(decodeStringMap(wire.opaque), decodeStringMap(option.opaque))
+          : wire[k] === option[k];
+    if (!same) return refusal("mpp/challenge-not-option");
+  }
+  return true;
+}
+
+/** True where `a` and `b` both decoded and have one RFC 8785 form. */
+function sameDecoded(a: { [k: string]: Json } | undefined, b: { [k: string]: Json } | undefined): boolean {
+  if (a === undefined || b === undefined) return false;
+  const x = canonicalJson(a);
+  return typeof x === "string" && x === canonicalJson(b);
 }
 
 /** A challenge's shape: string `realm`, `method`, `intent` and `request`, and each other known member a string when present. */

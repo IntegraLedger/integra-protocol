@@ -31,7 +31,9 @@ import {
 } from "./evm.js";
 import { isAddress, normalHash, uint256Of } from "./fields.js";
 import {
+  asWire,
   byType,
+  echoesOption,
   mppBroadcaster,
   challengeH,
   challengeHash,
@@ -47,7 +49,7 @@ import {
   echoedOf,
   expiresOf,
   FETCHED,
-  isChallengeShape,
+  isEchoedShape,
   isHexBytes,
   isObject,
   measured,
@@ -83,7 +85,6 @@ import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import { rlpDecode, rlpUint } from "./rlp.js";
 import { withPayee, type EvmQuery } from "./internal/evm.js";
 import {
-  echoesOption,
   eip3009Presented,
   mppEip3009Status,
   mppNamedStatus,
@@ -516,9 +517,9 @@ async function authorizationReference(input: unknown, option: MppChallenge): Pro
 }
 
 /** `ref` where `option` is the challenge the presented credential echoes, else the refusal of `ref` or of `option`. */
-async function optionHeld<R>(input: unknown, option: MppChallenge, ref: R | Refusal): Promise<R | Refusal> {
+function optionHeld<R>(input: unknown, option: MppChallenge, ref: R | Refusal): R | Refusal {
   if (isRefusal(ref)) return ref;
-  const held = await echoesOption((input as MppCredential).challenge, option);
+  const held = echoesOption((input as MppCredential).challenge, option);
   return held === true ? ref : held;
 }
 
@@ -900,8 +901,8 @@ async function referenceFor(
   presented: unknown,
   pairing: typeof TRANSACTION | typeof HASH,
 ): Promise<(Omit<EvmRef, "payee"> & Omit<MppNamedRef, "payee"> & { asset: Hex }) | Refusal> {
-  if (!isObject(presented) || !isChallengeShape(presented["challenge"])) return refusal("mpp/credential-malformed");
-  const c = presented["challenge"];
+  if (!isObject(presented) || !isEchoedShape(presented["challenge"])) return refusal("mpp/credential-malformed");
+  const c = asWire(presented["challenge"]);
   if (c.method !== "evm" || c.intent !== "charge") return refusal("mpp/not-this-pairing");
   const held = checkedFor(c, pairing);
   if (isRefusal(held)) return held;

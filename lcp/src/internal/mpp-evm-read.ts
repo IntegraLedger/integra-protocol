@@ -45,8 +45,6 @@ import type { EvmLogEntry, EvmSearchReader } from "./evm-search.js";
 import { decide, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./read.js";
 import { EIP3009_PRESENTED, eip3009CallsIn, eip3009Spec } from "./evm-eip3009.js";
 import { firstConsumed, search, statusOf, type Filter } from "./evm-x402.js";
-import { issuedDigest, isChallengeShape, type MppChallenge } from "../mpp-challenge.js";
-import { isRefusal, refusal, type Refusal } from "../refusal.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)"), EIP-3009's cancellation of a nonce. */
 export const AUTHORIZATION_CANCELED_TOPIC = keccakHex("AuthorizationCanceled(address,bytes32)");
@@ -88,20 +86,6 @@ export function presentation(presented: Signed | undefined, signed: Signed | und
 /** The reason of a rejected read: a rejection that names missing history `history-gap`, any other as `rejected` reads it. */
 export function whyRejected(e: unknown): UnreadableReason {
   return isObject(e) && e["kind"] === "history" ? "history-gap" : rejected(e);
-}
-
-/**
- * True where `option`, the challenge a pairing's `reference` is given, is the challenge the presented credential
- * echoes: the same `id`, and the same members fixed at issue (`issuedDigest`); else `mpp/challenge-not-option`, since
- * the payee the read tests is the option's the payment answers.
- */
-export async function echoesOption(echoed: unknown, option: MppChallenge): Promise<true | Refusal> {
-  if (!isChallengeShape(echoed) || !isChallengeShape(option)) return refusal("mpp/challenge-malformed");
-  if (echoed.id !== option.id) return refusal("mpp/challenge-not-option");
-  const a = await issuedDigest(echoed);
-  const b = await issuedDigest(option);
-  if (isRefusal(a) || isRefusal(b)) return refusal("mpp/challenge-malformed");
-  return a === b ? true : refusal("mpp/challenge-not-option");
 }
 
 const lower = (h: string): string => h.toLowerCase();

@@ -147,13 +147,15 @@ describe("mpp-charge-nearintents.json: reference names the deposit by its origin
     }
   });
 
-  it("a credential whose echoed challenge is not the challenge given is mpp/challenge-not-option", async () => {
+  // MPP binds a challenge's id to every member but `description` (draft-httpauth-payment-01, Challenge Binding), so a
+  // `description` that differs leaves the challenge the one the credential echoes.
+  it("a credential whose echoed challenge is not the challenge given is mpp/challenge-not-option, an option that is no challenge mpp/challenge-malformed", async () => {
     const credential: MppCredential = { challenge: V.place.expect, payload: V.bound.payload };
     expect(await reference(credential, V.place.expect)).toEqual({ network: "eip155:42161", transaction: V.bound.payload.hash });
     expect(await reference(credential, V.secondQuote.expect)).toEqual(refused(V.reference.notTheOption.expect));
-    expect(await reference(credential, { ...V.place.expect, description: "Premium data" })).toEqual(refused(V.reference.notTheOption.expect));
+    expect(await reference(credential, { ...V.place.expect, description: "Premium data" })).toEqual({ network: "eip155:42161", transaction: V.bound.payload.hash });
     for (const option of [undefined, "challenge", { realm: V.fixed.realm }]) {
-      expect(await reference(credential, option as MppChallenge)).toEqual(refused(V.reference.notTheOption.expect));
+      expect(await reference(credential, option as MppChallenge)).toEqual(refused("mpp/challenge-malformed"));
     }
   });
 

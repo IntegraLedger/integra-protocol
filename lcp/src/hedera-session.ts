@@ -20,8 +20,8 @@ import {
   decodeObject,
   deepFreeze,
   echoedFor,
+  echoesOption,
   isObject,
-  issuedDigest,
   measuring,
   measuringAsync,
   offeredFor,
@@ -202,9 +202,9 @@ async function stockBound(input: unknown, _given?: { act: Act; h: AtrHash }): Pr
  * The read keys of an opening (`HederaStockRef`): the network; the payload's `txHash` and `channelId`, each a 32-byte
  * hash, else `mpp/credential-malformed`; the challenge's `methodDetails.escrowContract`; and the `recipient` of
  * `option`, the challenge the payment answers, an address, else `mpp/request-malformed`. Another action is
- * `mpp/session-action`. `option` is held to the challenge the credential echoes by the members fixed at issue
- * (`issuedDigest`), as issued or as placed: one that is not it is `mpp/challenge-not-option`, since the payee the read
- * tests is the one of the challenge the payment answers; one that is no challenge is `mpp/challenge-malformed`.
+ * `mpp/session-action`. `option` is held to the challenge the credential echoes by its `id` and each member MPP binds
+ * the id to (`echoesOption`): one that is not it is `mpp/challenge-not-option`, since the payee the read tests is the
+ * one of the challenge the payment answers; one that is no challenge is `mpp/challenge-malformed`.
  */
 async function stockReference(
   input: unknown,
@@ -216,10 +216,8 @@ async function stockReference(
   const e = echoedFor(presented, STOCK);
   if (isRefusal(e)) return e;
   if (e.payload["action"] !== "open") return refusal("mpp/session-action");
-  const offered = await issuedDigest(option);
-  if (isRefusal(offered)) return offered;
-  const echoed = await issuedDigest(presented.challenge);
-  if (isRefusal(echoed) || echoed !== offered) return refusal("mpp/challenge-not-option");
+  const held = echoesOption(presented.challenge, option);
+  if (held !== true) return held;
   const network = hederaSessionNetworkOf(e.checked.details);
   if (isRefusal(network)) return network;
   const escrow = e.checked.details["escrowContract"];

@@ -36,7 +36,6 @@ import {
   UINT64_LIMIT,
   writeBody,
 } from "./internal/hedera-wire.js";
-import { echoesOption } from "./internal/mpp-evm-read.js";
 import { mppPayee } from "./internal/payee.js";
 import type { Act, StatusQuery } from "./internal/read.js";
 import type { Entry } from "./internal/registry.js";
@@ -45,6 +44,7 @@ import {
   chosenFor,
   credentialOf,
   echoedFor,
+  echoesOption,
   FETCHED,
   fetchedOf,
   isObject,
@@ -336,15 +336,16 @@ async function validate(input: unknown, now: number, _reader?: HederaReader): Pr
  * memo, the SHA-256 of the signed body's bytes, the one account the rows debit, which is the payer (rows that debit no account or more than one are
  * `hedera/transfer-mismatch`, and a payer that does not stand to the transaction id's account as `feePayer` states
  * `hedera/payer-not-buyer`), and each body's node, the maximum fee and the transfer rows; and the payee, the `recipient` of `option`,
- * the challenge the payment answers. A credential whose echoed challenge is not `option`, by its `id` whole or by the
- * members fixed at issue, is `mpp/challenge-not-option`. For a `hash` credential the same members come from the landed
+ * the challenge the payment answers. A credential whose echoed challenge is not `option`, by its `id` whole or by a
+ * member MPP binds the id to (`echoesOption`), is `mpp/challenge-not-option`, and an `option` that is no challenge
+ * `mpp/challenge-malformed`. For a `hash` credential the same members come from the landed
  * entry `fetchPresented` wrote, its rows read as `x402/exact/hedera` reads them, and the reference is `named`. No
  * amount, asset or credited account is compared with the challenge.
  */
 async function reference(input: unknown, option: MppChallenge, _given?: { act: Act; h: AtrHash }): Promise<LcpHederaRef | Refusal> {
   const c = carried(input);
   if (isRefusal(c)) return c;
-  const held = await echoesOption((input as MppCredential).challenge, option);
+  const held = echoesOption((input as MppCredential).challenge, option);
   if (held !== true) return held;
   const payee = mppPayee(option);
   if (isRefusal(payee)) return payee;

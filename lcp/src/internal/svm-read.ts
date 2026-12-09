@@ -8,7 +8,7 @@
 import { fromLcpString, toLcpString, type AtrHash } from "../core.js";
 import type { Hex } from "../evm.js";
 import { isObject, notFoundPoint } from "../fields.js";
-import type { MppChallenge } from "../mpp-challenge.js";
+import { echoesOption, type MppChallenge } from "../mpp-challenge.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import { mppPayee, x402Payee } from "./payee.js";
 import type { PaymentRequirements } from "../x402.js";
@@ -1116,8 +1116,8 @@ export async function x402SvmReference(
 
 /**
  * An MPP Solana payment's reference: the transaction's keys, H, and the payee of `option`, the challenge the payment
- * answers (`mppPayee`). A credential whose echoed challenge is not `option`, member for member, is
- * `mpp/challenge-not-option`.
+ * answers (`mppPayee`). A credential whose echoed challenge is not `option`, by its `id` and each member MPP binds the
+ * id to (`echoesOption`), is `mpp/challenge-not-option`.
  */
 export async function mppSvmReference(
   echoed: unknown,
@@ -1128,7 +1128,8 @@ export async function mppSvmReference(
 ): Promise<SvmRef | Refusal> {
   const payee = mppPayee(option);
   if (isRefusal(payee)) return payee;
-  if (!sameOption(echoed, option)) return refusal("mpp/challenge-not-option");
+  const held = echoesOption(echoed, option);
+  if (held !== true) return held;
   const ref = await svmReference(network, tx);
   return isRefusal(ref) ? ref : { ...ref, h, payee };
 }

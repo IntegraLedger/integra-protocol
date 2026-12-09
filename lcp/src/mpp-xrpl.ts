@@ -6,7 +6,6 @@
 import { hashEquals, type AtrHash, type Json } from "./core.js";
 import { normalHash } from "./fields.js";
 import {
-  echoesOption,
   decodePresented,
   mppInvoiceId,
   networkIdHeld,
@@ -28,6 +27,7 @@ import {
   credentialOf,
   deepFreeze,
   echoedFor,
+  echoesOption,
   FETCHED,
   fetchedOf,
   isObject,
@@ -165,7 +165,8 @@ async function bound(input: unknown, _given?: { act: Act; h: AtrHash }): Promise
  * credential, which presents the transaction its payer broadcast and nothing beside it: the echoed challenge held to
  * the pairing's filter, its H, and the transaction it names, 64 hex digits in upper case, else
  * `mpp/credential-malformed`; the read finds the instrument from that transaction, and no `FETCHED` blob is read. A
- * credential whose echoed challenge is not `option` (`echoesOption`) is `mpp/challenge-not-option`.
+ * credential whose echoed challenge is not `option` (`echoesOption`) is `mpp/challenge-not-option`, and an `option` that
+ * is no challenge `mpp/challenge-malformed`.
  */
 async function reference(
   input: unknown,
@@ -177,7 +178,8 @@ async function reference(
   if (isObject(credential.payload) && credential.payload["type"] === "hash") {
     const e = echoedFor(credential, ID);
     if (isRefusal(e)) return e;
-    if (!echoesOption(credential.challenge, option)) return refusal("mpp/challenge-not-option");
+    const held = echoesOption(credential.challenge, option);
+    if (held !== true) return held;
     const network = xrplNetworkOf(e.checked.details);
     if (isRefusal(network)) return network;
     const payee = mppPayee(option);
@@ -188,7 +190,8 @@ async function reference(
   }
   const b = await bindingOf(credential);
   if (isRefusal(b)) return b;
-  if (!echoesOption(credential.challenge, option)) return refusal("mpp/challenge-not-option");
+  const held = echoesOption(credential.challenge, option);
+  if (held !== true) return held;
   const network = xrplNetworkOf(b.checked.details);
   if (typeof network !== "string") return network;
   const payee = mppPayee(option);

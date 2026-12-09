@@ -15,6 +15,7 @@ import {
   decodeObject,
   didPkhAddress,
   echoedFor,
+  echoesOption,
   FETCHED,
   isObject,
   mppBroadcaster,
@@ -41,7 +42,6 @@ import type { Entry } from "./internal/registry.js";
 import { deepFreeze } from "./mpp-challenge.js";
 import type { LcpPattern } from "./x402.js";
 import { authorizationSignatures, decodeEnvelope, tempoSender } from "./internal/tempo-envelope.js";
-import { echoesOption } from "./internal/mpp-evm-read.js";
 import { search } from "./internal/evm-x402.js";
 import {
   consumerOf,
@@ -233,15 +233,15 @@ async function pushBound(presented: unknown): Promise<AtrHash | Refusal> {
 
 /**
  * The read keys (`TempoSplitRef`) of what was presented, with the payee of `option`, the issued challenge the payment
- * answers: its request's `recipient`. An option that is not the echoed challenge, by its `id` and the members fixed at
- * issue (`echoesOption`), is `mpp/challenge-not-option`; its refusal comes after the payment's.
+ * answers: its request's `recipient`. An option that is not the echoed challenge, by its `id` and each member MPP
+ * binds the id to (`echoesOption`), is `mpp/challenge-not-option`; its refusal comes after the payment's.
  */
 async function referenceOf(
   r: { checked: Echoed; split: SignedSplit; transaction?: Hex; h: AtrHash } | Refusal,
   option: MppChallenge,
 ): Promise<TempoSplitRef | Refusal> {
   if (isRefusal(r)) return r;
-  const held = await echoesOption(r.checked.challenge, option);
+  const held = echoesOption(r.checked.challenge, option);
   if (held !== true) return held;
   const payee = requestAddress(r.checked, "recipient");
   const currency = requestAddress(r.checked, "currency");

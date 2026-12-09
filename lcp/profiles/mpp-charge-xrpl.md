@@ -8,7 +8,7 @@
 
 **The reference.**
 
-6. `reference` gives the network, the transaction's hash, H, the payee (the `recipient` of the challenge it is given, the key of the two party tests), and, for a `transaction` credential, the payer's instrument as signed, as the profile `x402/exact/xrpl` rule 7 states it; a `hash` credential gives the transaction it names alone, and the read finds the instrument from it. It refuses a credential whose echoed challenge is not that challenge, compared by RFC 8785 form (`mpp/challenge-not-option`). A payment of this pairing is never an agreement.
+6. `reference` gives the network, the transaction's hash, H, the payee (the `recipient` of the challenge it is given, the key of the two party tests), and, for a `transaction` credential, the payer's instrument as signed, as the profile `x402/exact/xrpl` rule 7 states it; a `hash` credential gives the transaction it names alone, and the read finds the instrument from it. It refuses a credential whose echoed challenge is not that challenge, as `mpp/charge` rule 17 compares them (`mpp/challenge-not-option`). A payment of this pairing is never an agreement.
 
 **The read.**
 

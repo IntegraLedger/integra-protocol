@@ -21,7 +21,6 @@ import { UINT256_LIMIT, isAddress, normalHash, uint256Of } from "./fields.js";
 import { c32Address } from "./internal/c32.js";
 import { withPayee, type EvmQuery } from "./internal/evm.js";
 import {
-  echoesOption,
   eip3009Presented,
   mppEip3009Status,
   type MppEip3009Ref,
@@ -37,9 +36,9 @@ import {
   byType,
   chosenFor,
   credentialOf,
-  decodeObject,
   deepFreeze,
   echoedFor,
+  echoesOption,
   expiresOf,
   isHexBytes,
   isObject,
@@ -304,12 +303,12 @@ async function evmBound(input: unknown): Promise<AtrHash | Refusal> {
  * The authorization's read keys: its `AuthorizationUsed` nonce, its transfer's digest, `validBefore`, the
  * authorization as the token records its use, the payer (its `from`) and the members of the payment presented; and the
  * payee of `option`, the issued challenge the payment answers (`mppPayee`), whose refusal comes after the payment's,
- * then `mpp/challenge-not-option` where `option` is not the challenge the credential echoes.
+ * then `mpp/challenge-not-option` where `option` is not the challenge the credential echoes (`echoesOption`).
  */
 async function evmReference(input: unknown, option: MppChallenge): Promise<(EvmRef & MppEip3009Ref) | Refusal> {
   const ref = withPayee(await evmKeys(input), mppPayee(option));
   if (isRefusal(ref)) return ref;
-  const held = await echoesOption((input as MppCredential).challenge, option);
+  const held = echoesOption((input as MppCredential).challenge, option);
   return held === true ? ref : held;
 }
 
@@ -583,8 +582,9 @@ async function stacksBound(input: unknown): Promise<AtrHash | Refusal> {
  * (stacks-codec/src/transaction.rs:3441-3458): P2PKH's single-signature version, 22 on mainnet and 26 on testnet, and
  * every other hash mode's multisig version, 20 and 21 (transaction.rs:897-905, :1087-1095, :1245-1261;
  * stacks-common/src/address/mod.rs:31-34). With them, the payee of `option`, the issued challenge the payment answers
- * (`mppPayee`), whose refusal comes after the payment's; a credential whose echoed challenge is not `option`, member by
- * member, its `request` and `opaque` by their decoded members, is `mpp/challenge-not-option`.
+ * (`mppPayee`), whose refusal comes after the payment's; a credential whose echoed challenge is not `option`, by its
+ * `id` and each member MPP binds the id to, its `request` and `opaque` by their decoded members (`echoesOption`), is
+ * `mpp/challenge-not-option`, and an `option` that is no challenge `mpp/challenge-malformed`.
  */
 async function stacksReference(
   input: unknown,
@@ -599,7 +599,8 @@ async function stacksKeys(input: unknown, option: MppChallenge): Promise<Omit<St
   if (isRefusal(b)) return b;
   const network = stacksNetworkOf(b.checked.details);
   if (network === undefined) return refusal("mpp/request-malformed");
-  if (!sameChallenge(b.checked.challenge, option)) return refusal("mpp/challenge-not-option");
+  const held = echoesOption(b.checked.challenge, option);
+  if (held !== true) return held;
   const { tx } = b;
   const single = tx.origin.hashMode === 0x00;
   const version = tx.version === 0x00 ? (single ? 22 : 20) : single ? 26 : 21;
@@ -607,31 +608,6 @@ async function stacksKeys(input: unknown, option: MppChallenge): Promise<Omit<St
   const signed = originSigned(b.wire)!;
   const ref: Omit<StacksRef, "payee"> = { network, origin, nonce: tx.origin.nonce.toString(), signed };
   return tx.standard ? { ...ref, transaction: stacksTxid(b.wire) } : ref;
-}
-
-/**
- * Whether an echoed challenge is the option given: every member equal, `request` and `opaque` compared by their
- * decoded members as canonical JSON, and a member absent from one absent from the other. A value that is not a
- * challenge is none.
- */
-function sameChallenge(echoedChallenge: MppChallenge, option: unknown): boolean {
-  if (!isObject(option)) return false;
-  const echoed: Record<string, unknown> = { ...echoedChallenge };
-  const decoded = (v: unknown): string | undefined | null => {
-    if (v === undefined) return undefined;
-    const o = typeof v === "string" ? decodeObject(v) : undefined;
-    if (o === undefined) return null;
-    const c = canonicalJson(o);
-    return typeof c === "string" ? c : null;
-  };
-  const plain = ["id", "realm", "method", "intent", "expires", "digest", "description"] as const;
-  for (const m of plain) if (echoed[m] !== option[m]) return false;
-  for (const m of ["request", "opaque"] as const) {
-    const a = decoded(echoed[m]);
-    const b = decoded(option[m]);
-    if (a === null || b === null || a !== b) return false;
-  }
-  return true;
 }
 
 /**
