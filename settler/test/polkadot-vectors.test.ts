@@ -36,6 +36,8 @@ interface StatusRow {
   readerError?: boolean;
   /** The height from which the endpoint fails every read of a block by its height, as a rate limit makes it. */
   failFrom?: string;
+  /** Whether the endpoint fails every read of an extrinsic's record, as a rate limit makes it. */
+  failRecords?: boolean;
   expect?: unknown;
   [k: string]: unknown;
 }
@@ -129,7 +131,8 @@ const hashAt = (n: number) => (n === Number(V.V4.extrinsicAt.at.height) ? V.V4.b
  * A JSON-RPC node for a status row, as lcp's own fixture reads it: V4's extrinsics at block 100 (or the row's), its
  * record's events at index 2, and one bare item at every other height from 90 to 120; the row's finalized height, head,
  * nonces at each and validation; and, where the row names `failFrom`, an error for every block hash asked by a height at
- * or past it, as lcp's own fixture rejects those reads.
+ * or past it, and where it names `failRecords`, an error for every read of `System.Events`, which only the read of an
+ * extrinsic's record makes, as lcp's own fixture rejects those reads.
  */
 function rowNode(row: StatusRow) {
   const height = Number(V.V4.extrinsicAt.at.height);
@@ -160,6 +163,7 @@ function rowNode(row: StatusRow) {
       return { result: { block: { header: { number: hex(n) }, extrinsics } } };
     }
     if (method === "state_getStorage" && params[0] === eventsKey) {
+      if (row.failRecords === true) return { error: { code: -32000, message: "rate limited" } };
       return { result: params[1] === V.V4.block ? eventsAt(V.V4.index, events) : "0x00" };
     }
     if (method === "state_getStorage" && params[0] === accountKey) {

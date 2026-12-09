@@ -828,8 +828,9 @@ class Stop {
  * 8: the payment is read by the signer's account nonce, never by the extrinsic's hash. The read takes the finalized
  * height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the hint, and the
  * search's earlier finds; then searches every block after the position the caller gave up to the latest head, at most
- * `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read (a block the endpoint fails after a block before
- * it was read holding the search at that block, which the next call reads again), decoding each item's preamble, a
+ * `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read (a read the endpoint fails in a block, of its
+ * raw extrinsics or of an item's record, holding the search at that block, which the next call reads again, unless it
+ * is the first block's raw extrinsics, before which the search read nothing), decoding each item's preamble, a
  * signed v4 extrinsic's or, on Polkadot Asset Hub, that of a v5 general transaction `VerifyMultiSignature` signs: the
  * signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose bytes hold the remark of H is
  * read for the search for H. An extrinsic
@@ -1013,28 +1014,15 @@ async function readPolkadot(
   let held: bigint | undefined;
   let next = start;
   if (start !== undefined) {
-    for (let n = start; n <= head; n++) {
-      if (n - start >= BigInt(POLKADOT_BOUNDS.searchBlocks)) {
-        whole = false;
-        break;
-      }
-      next = n + 1n;
-      let list: readonly Hex[] | null;
-      try {
-        list = await reader.rawExtrinsics(n);
-      } catch {
-        // The blocks read stand: a block the endpoint fails after one was read holds the search at that block, which
-        // the next call reads again, so an endpoint that serves fewer blocks a call still moves the search on.
-        if (n === start) throw new Stop("transport");
-        whole = false;
-        held ??= n;
-        break;
-      }
+    /** Whether the raw extrinsics of a block of the search were read. */
+    let listed = false;
+    /** Reads block `n` for the search, each item it holds; false where the endpoint holds no block above finalized. */
+    const searchBlock = async (n: bigint): Promise<boolean> => {
+      const list = await call(() => reader.rawExtrinsics(n));
+      listed = true;
       if (list === null) {
         if (n <= finalized) throw new Stop("history-gap");
-        whole = false;
-        held ??= n;
-        break;
+        return false;
       }
       if (!Array.isArray(list)) throw new Stop("unparseable");
       for (let i = 0; i < list.length; i++) {
@@ -1050,6 +1038,27 @@ async function readPolkadot(
           whole = false;
           held ??= n;
         }
+      }
+      return true;
+    };
+    for (let n = start; n <= head; n++) {
+      if (n - start >= BigInt(POLKADOT_BOUNDS.searchBlocks)) {
+        whole = false;
+        break;
+      }
+      next = n + 1n;
+      // The blocks read stand: a read the endpoint rejects in a block, of its raw extrinsics or of an item's record,
+      // each `transport` (`call`), holds the search at that block, which the next call reads again, so an endpoint that
+      // serves fewer reads a call than the search needs, as a rate limit makes it, still moves the search on. Only the
+      // first block's raw extrinsics, before which the search read nothing, are `unreadable` by the rejection.
+      const kept = await searchBlock(n).catch((e: unknown) => {
+        if (e instanceof Stop && e.reason === "transport" && listed) return false;
+        throw e;
+      });
+      if (!kept) {
+        whole = false;
+        held ??= n;
+        break;
       }
     }
   }
