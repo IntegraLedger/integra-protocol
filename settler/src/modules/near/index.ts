@@ -105,12 +105,19 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
     if (!isObject(header)) throw new NodeError("malformed", true, "the final block");
     return height(header["height"]);
   }
-  /** Block by block from `from` to `to`, as far as the deadline lets the read go. */
+  /**
+   * Block by block from `from` to `to`, as far as the deadline lets the read go. Once it holds a change and half the
+   * time it began with has passed, it stops after the block it read last, so that the reads of those changes'
+   * transactions, which lcp makes after the range, keep the other half.
+   */
   async function range(from: bigint, to: bigint, params: object): Promise<NearKeyChanges> {
     const changes: NearKeyChange[] = [];
     let through = from - 1n;
+    const began = performance.now();
+    const half = began + (deadline - began) / 2;
     for (let h = from; h <= to; h++) {
-      if (deadline - performance.now() <= 0) break;
+      const now = performance.now();
+      if (deadline - now <= 0 || (changes.length > 0 && now >= half)) break;
       const at = await changesAt(h, params);
       if (at === "missing" || (at === "none" && h === from)) {
         if (h === from) return { history: "missing" };
