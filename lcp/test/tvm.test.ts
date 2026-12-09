@@ -1769,6 +1769,93 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     expect(await exactTvm.status(REF, reader, { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
   });
 
+  // A reader whose list serves pages of two, and answers its second page as `second` does.
+  const pagedThen = (txs: LedgerTx[], second: () => Promise<unknown>): TvmReader => {
+    const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+    let pages = 0;
+    return { ...reader, transactions: async (account, from) => (++pages === 2 ? (second() as never) : reader.transactions(account, from, 2)) };
+  };
+  const outOfForm = async () => [{ hash: "x", account: "not an account" }];
+
+  it("answers the act found on an early page where a later page is out of the reader's form", async () => {
+    // The read answered `unreadable`, `unparseable`, hiding the act its first page had read.
+    const txs: LedgerTx[] = [
+      { hash: "in0", form: "incoming", mc: 400n, lt: "5000" },
+      { hash: "w5b", form: "run", seqno: REF.seqno, mc: 90n, lt: "4999" },
+      { hash: "in2", form: "incoming", mc: 80n, lt: "4998" },
+    ];
+    expect(await exactTvm.status(REF, pagedThen(txs, outOfForm), Q)).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
+  });
+
+  it("holds the search where a page after the first is out of the reader's form, as where the index fails it", async () => {
+    // The read answered `unreadable`, `unparseable`, discarding the page read, where a rejected page held the search.
+    const txs: LedgerTx[] = [
+      { hash: "in0", form: "incoming", mc: 400n, lt: "5000" },
+      { hash: "in1", form: "incoming", mc: 399n, lt: "4999" },
+      { hash: "w5b", form: "run", seqno: REF.seqno, mc: 90n, lt: "4000" },
+    ];
+    const first = await exactTvm.status(REF, pagedThen(txs, outOfForm), Q);
+    expect(first).toEqual({ ...SEARCH, search: { top: { hash: "in0", lt: "5000" }, next: { hash: "w5b", lt: "4000" } } });
+    const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+    const search = (first as { search: TvmSearch }).search;
+    expect(await exactTvm.status(REF, reader, { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
+  });
+
+  it("holds the search where a lookup that follows a listed run is out of the reader's form, as where the index fails it", async () => {
+    // The read answered `unreadable`, `unparseable`, discarding the pages read, where a rejected lookup held the search.
+    const txs: LedgerTx[] = [
+      { hash: "in0", form: "incoming", mc: 400n, lt: "5000" },
+      { hash: "w5b", form: "run", seqno: REF.seqno, mc: 90n, lt: "4000" },
+    ];
+    const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+    const odd: TvmReader = { ...reader, jettonMaster: async () => "not an account" };
+    expect(await exactTvm.status(REF, odd, Q)).toEqual({ ...SEARCH, search: { top: { hash: "in0", lt: "5000" }, next: { hash: "w5b", lt: "4000" } } });
+  });
+
+  it("is unreadable where a lookup that follows the run it read first fails, which no call would pass", async () => {
+    // The read held the search at the position it started from, so a lookup the index failed on every call answered
+    // `pending` forever, the fault never surfacing; with a search position, the same.
+    const w5b = { hash: "w5b", lt: "4000" };
+    const txs: LedgerTx[] = [
+      { hash: "w5b", form: "run", seqno: REF.seqno, mc: 90n, lt: "4000" },
+      { hash: "in1", form: "incoming", mc: 80n, lt: "3999" },
+    ];
+    const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+    const failing: TvmReader = {
+      ...reader,
+      byInMessage: async () => {
+        throw new ReaderError("transport", "failed");
+      },
+    };
+    const transport = { state: "unreadable", reason: "transport", foreign: [] };
+    expect(await exactTvm.status(REF, failing, Q)).toEqual(transport);
+    expect(await exactTvm.status(REF, failing, { ...Q, search: { top: w5b, next: w5b } })).toEqual(transport);
+  });
+
+  it("reads the request found by its body hash before the search: its lookups are not the search, and its act answers", async () => {
+    // A lookup that follows the request, failed after a page was read, held the search where nothing gave it a place,
+    // so a fault there answered `pending` forever; and the request read, a first page the index failed hid it.
+    const txs: LedgerTx[] = [
+      { hash: "in0", form: "incoming", mc: 400n, lt: "5000" },
+      { hash: "w5", form: "request", mc: 90n, lt: "4000", unlisted: true },
+    ];
+    const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+    const failing: TvmReader = {
+      ...reader,
+      byInMessage: async () => {
+        throw new ReaderError("transport", "failed");
+      },
+    };
+    expect(await exactTvm.status(REF, failing, Q)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    const noList: TvmReader = {
+      ...reader,
+      transactions: async () => {
+        throw new ReaderError("transport", "failed");
+      },
+    };
+    expect(await exactTvm.status(REF, noList, Q)).toMatchObject({ state: "settled", transaction: "w5", presented: "yes" });
+  });
+
   it("refuses a ref or a query it cannot read, with nothing read", async () => {
     for (const requestBodyHash of [undefined, REF.requestBodyHash.slice(2), "0x34", `0X${REF.requestBodyHash.slice(2)}`]) {
       const { reader, calls } = counting(ledgerReader({ head: VU, indexed: null, wallet: W5, txs: [] }));

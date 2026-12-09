@@ -309,8 +309,8 @@ export const MAX_TVM_DEPTH = 32;
  */
 export const MAX_TVM_ATTACHED_ABOVE_FORWARD = 30_000_000n;
 /**
- * The most transactions of the payer's wallet one read lists, back from its latest: lcp's own resource bound. Past it
- * the search is held at the last masterchain block read.
+ * The most transactions of the payer's wallet one read lists: lcp's own bound on the work of one call. Past it the
+ * search is held at the transaction the list reads next, from which the next call reads on.
  */
 export const MAX_TVM_LISTED = 256;
 
@@ -1210,14 +1210,19 @@ const TEXT_COMMENT = 0;
  * the same with it and without it. A ref, a reader or a query that is not one, or a ref whose hashes are not `0x` and
  * 64 hex digits, is unreadable `unparseable`, with nothing read; a reader for another network than the ref's is
  * `chain-mismatch`; a rejected read is `transport`, or `too-large` or `unparseable` for a `ReaderError` of that kind,
- * except a page of the list, or a lookup that follows a run, rejected after a page of the list was read, which
- * holds the search where it stopped; an answer out of the reader's form is `unparseable`. A frozen account, its code
- * removed, runs no request until a message restores the state its hash fixes, its number among it, so it reads as
- * `uninit` and `nonexist` do: the number not passed. Where the reference is read by its request (`byRequest`), the
- * read is made by that request, not by the first act under H: a listed run of the payer that meets every test of the
- * act asked about, did not run at the signed number and is not the request is a second act of the payer under H, which
- * the answer does not settle on and does not name (`read-status` rule 15), so the read settles only on a run at the
- * signed number; a run for which a foreign reason holds, the payee's among them, is named as a foreign item.
+ * and an answer out of the reader's form is `unparseable`. A read inside the search, a page of the list or a lookup
+ * that follows a listed run, that is rejected or answers out of the reader's form ends the search there, keeping what
+ * was read: past the position the call started from, the answer holds the search at that read, from which the next
+ * call reads it again (`pending`, `search-incomplete`, or the act found); at that position it is `unreadable` by that
+ * reason, unless what was read answers `settled`, or `pending` `below-mark` naming a transaction. The lookups that
+ * follow the request found by its body hash are made before the search, and their failures are `unreadable` by their
+ * reason. A frozen account, its code removed, runs no request until a message restores the state its hash fixes, its
+ * number among it, so it reads as `uninit` and `nonexist` do: the number not passed.
+ * Where the reference is read by its request (`byRequest`), the read is made by that request, not by the first act
+ * under H: a listed run of the payer that meets every test of the act asked about, did not run at the signed number and
+ * is not the request is a second act of the payer under H, which the answer does not settle on and does not name
+ * (`read-status` rule 15), so the read settles only on a run at the signed number; a run for which a foreign reason
+ * holds, the payee's among them, is named as a foreign item.
  */
 export async function tvmStatus(
   ref: TvmRef & TvmByRequest,
@@ -1225,7 +1230,14 @@ export async function tvmStatus(
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
 ): Promise<TvmStatus> {
   if (!isQuery(query, MARKS, isPosition) || (query.search !== undefined && !isSearch(query.search))) return UNPARSEABLE;
-  return decide(await readTvm(ref, reader, query), query, LEDGER);
+  const { facts, stop } = await readTvm(ref, reader, query);
+  const answer = decide(facts, query, LEDGER);
+  // A search that ended where the call started read nothing the next call would not read again: unreadable by the
+  // reason of the read that ended it, unless what was read answers the act found.
+  if (stop === undefined || answer.state === "settled" || (answer.state === "pending" && answer.reason === "below-mark" && "transaction" in answer)) {
+    return answer;
+  }
+  return { state: "unreadable", reason: stop, foreign: [] };
 }
 
 const LT = /^(?:0|[1-9][0-9]{0,19})$/;
@@ -1246,12 +1258,9 @@ function isPosition(p: unknown): p is bigint {
 type Presented = "yes" | "no" | "unshown";
 type TvmSeen = Seen<bigint, TvmMark>;
 
-/** A read that established nothing, with its reason; `rejected` where the reader rejected the call. */
+/** A read that established nothing, with its reason: a rejection, or an answer out of the reader's form. */
 class Unread {
-  constructor(
-    readonly reason: UnreadableReason,
-    readonly rejected = false,
-  ) {}
+  constructor(readonly reason: UnreadableReason) {}
 }
 
 /**
@@ -1270,7 +1279,7 @@ async function call<T>(f: () => Promise<unknown>, valid: (v: unknown) => v is T)
   try {
     v = await f();
   } catch (e) {
-    throw new Unread(rejectedAs(e), true);
+    throw new Unread(rejectedAs(e));
   }
   if (!valid(v)) throw new Unread("unparseable");
   return v;
@@ -1293,12 +1302,21 @@ function isRef(ref: unknown): ref is TvmRef {
   );
 }
 
+/**
+ * What the read observed; and `stop`, where a read inside the search, a page of the list or a lookup that follows a
+ * listed run, ended it at the position the call started from: the reason of that read.
+ */
+interface TvmRead {
+  readonly facts: Facts<bigint, TvmMark, TvmSearch>;
+  readonly stop?: UnreadableReason;
+}
+
 async function readTvm(
   ref: TvmRef & TvmByRequest,
   reader: TvmReader,
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
-): Promise<Facts<bigint, TvmMark, TvmSearch>> {
-  const nothing = (reason: UnreadableReason): Facts<bigint, TvmMark, TvmSearch> => ({ unreadable: reason, seen: [], search: { whole: false }, history: false });
+): Promise<TvmRead> {
+  const nothing = (reason: UnreadableReason): TvmRead => ({ facts: { unreadable: reason, seen: [], search: { whole: false }, history: false } });
   if (!isRef(ref) || !isObject(reader) || typeof reader.network !== "string") return nothing("unparseable");
   if (reader.network !== ref.network) return nothing("chain-mismatch");
   try {
@@ -1313,7 +1331,7 @@ async function factsOf(
   ref: TvmRef & TvmByRequest,
   reader: TvmReader,
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
-): Promise<Facts<bigint, TvmMark, TvmSearch>> {
+): Promise<TvmRead> {
   const h = normalHash(ref.h)!;
   const request = normalHash(ref.requestBodyHash)!;
   // The members of the payment presented: the request the payer signed, its signature apart.
@@ -1322,36 +1340,6 @@ async function factsOf(
   const stated = await call(() => reader.indexed(), isIndexed);
   const own = (await call(() => reader.byInBody(request), isTxList)).filter((t) => sameAccount(t.account, ref.wallet));
   const state = await call(() => reader.walletState(ref.wallet), isWalletState);
-  const w5 = isW5(state, ref);
-  const listing: Listing = w5 ? await walk(reader, ref, state, query.after, query.search) : { fromNext: [], fromLast: [], end: true, read: false };
-  /** The transactions listed, newest first: those read from the wallet's last, above the given `top`, then the rest. */
-  const listed = [...listing.fromLast, ...listing.fromNext];
-  /** The transactions listed in the order the list read them: on from the given `next`, then from the wallet's last. */
-  const inRead = [...listing.fromNext, ...listing.fromLast];
-
-  const seen: TvmSeen[] = [];
-  let held = !listing.end;
-  /** The place of each listed transaction among `listed`, newest first. */
-  const placeOf = new Map(listed.map((t, i) => [t.hash, i]));
-  /** The place in `inRead` of the transaction at place `i` of `listed`. */
-  const readPlace = (i: number): number => (i < listing.fromLast.length ? listing.fromNext.length + i : i - listing.fromLast.length);
-  /** Where the list resumes: the place in `inRead` of the first transaction read again, or its length where it held. */
-  let resumeAt = listing.end ? Infinity : inRead.length;
-  const holdAt = (i: number): void => {
-    if (i < resumeAt) resumeAt = i;
-  };
-  /** A transaction the read must read again: a listed one holds the list there; one the lookup found holds no place. */
-  const hold = (t: TonTx): void => {
-    held = true;
-    const i = placeOf.get(t.hash);
-    if (i !== undefined) holdAt(readPlace(i));
-  };
-  const undecodedAt: { transaction: string; place?: number }[] = [];
-  /** An item the search met and could not decode: named, never a failure of the read. */
-  const undecodable = (t: TonTx): void => {
-    const i = placeOf.get(t.hash);
-    undecodedAt.push({ transaction: t.hash, ...(i === undefined ? {} : { place: i }) });
-  };
   const signer = rawKey(ref.wallet)!;
   const party: TvmSeen["party"] = sameAccount(ref.wallet, ref.payee) ? "payee" : "payer";
   const givenRefs = (query.others ?? []).flatMap((o) => ("ref" in o && isObject(o.ref) ? [o.ref] : []));
@@ -1375,23 +1363,26 @@ async function factsOf(
     mark: TvmMark,
   ): TvmSeen => ({ transaction: t.hash, ...positionOf(t), mark, account: "none", ...of });
 
+  /** What following a run gives: its row, a transaction the read must read again, or an item it could not decode. */
+  type Followed = TvmSeen | "hold" | "undecodable";
   /**
    * Follows each of a run's Jetton `transfer` messages carrying H to the payer's Jetton wallet and from its
    * `internal_transfer` to its taker. The run succeeded where every one was delivered; it names the payee's account
-   * where one of them reached the payee's Jetton wallet of its master.
+   * where one of them reached the payee's Jetton wallet of its master. A lookup the index fails, or answers out of the
+   * reader's form, throws its `Unread`.
    */
   const followed = async (
     t: TonTx,
     msgs: readonly TonOutMsg[],
     of: { consumed: boolean; party: TvmSeen["party"]; given: boolean; signer: string; presented: Presented },
-  ): Promise<void> => {
+  ): Promise<Followed> => {
     const moved: Moved[] = [];
     const txs: TonTx[] = [t];
     let account: TvmSeen["account"] = query.act === "payment" ? "other" : "none";
     let failure = false;
     for (const msg of msgs) {
       const taken = (await call(() => reader.byInMessage(msg.hash), isTxList))[0];
-      if (taken === undefined) return hold(t);
+      if (taken === undefined) return "hold";
       txs.push(taken);
       const internal = taken.outMsgs.find((m) => m.opcode === OP.internalTransfer);
       if (taken.aborted || internal === undefined) {
@@ -1399,14 +1390,14 @@ async function factsOf(
         continue;
       }
       const delivered = (await call(() => reader.byInMessage(internal.hash), isTxList))[0];
-      if (delivered === undefined) return hold(t);
+      if (delivered === undefined) return "hold";
       txs.push(delivered);
       if (delivered.aborted) {
         failure = true;
         continue;
       }
       const amount = delivered.inBody === null ? null : internalAmount(delivered.inBody);
-      if (amount === null) return undecodable(t);
+      if (amount === null) return "undecodable";
       const master = await call(() => reader.jettonMaster(taken.account), isRawAddress);
       if (query.act === "payment") {
         const payeeWallet = await call(() => reader.jettonWallet(master, ref.payee), isRawAddress);
@@ -1415,33 +1406,82 @@ async function factsOf(
       moved.push({ asset: rawKey(master)!, amount, to: rawKey(delivered.account)!, transaction: t.hash, place: msg.hash });
     }
     const mark = markOf(lowest(txs));
-    if (mark === undefined) return hold(t);
+    if (mark === undefined) return "hold";
     if (failure) {
       // A failed result moved nothing: the account it names is the destination of the transfer the payer signed.
       const named = msgs.map((m) => (m.body === undefined || m.body === null ? null : liteOf(m.body))).map((b) => (b === null ? null : jettonDestination(b)));
       const failedAccount: TvmSeen["account"] =
         query.act !== "payment" || named.every((d) => d === null) ? "none" : named.some((d) => d !== null && sameAccount(d, ref.payee)) ? "payee" : "other";
-      seen.push({ ...row(t, { result: "failed", carries: true, kind: "same", ...of }, mark), account: failedAccount, moved: [] });
-      return;
+      return { ...row(t, { result: "failed", carries: true, kind: "same", ...of }, mark), account: failedAccount, moved: [] };
     }
-    seen.push({
-      ...row(t, { result: "succeeded", carries: true, kind: "same", ...of }, mark),
-      account,
-      moved,
-    });
+    return { ...row(t, { result: "succeeded", carries: true, kind: "same", ...of }, mark), account, moved };
+  };
+
+  // The request found by its body hash is followed before the search: its lookups are the read of the request the
+  // reference names, not the search, so one the index fails, or answers out of the reader's form, is unreadable by its
+  // reason, with nothing read yet that it could discard.
+  // The request itself: found by its body hash, its signature included, at the signed number, so the one presented.
+  const ownOf = { consumed: true, party, given: givenBy(request, signedHash), signer, presented: "yes" as const };
+  const ownTransfers = (t: TonTx): TonOutMsg[] => t.outMsgs.filter((m) => m.opcode === OP.jettonTransfer);
+  const ownFollowed = new Map<string, Followed>();
+  for (const t of own) {
+    if (!t.aborted && ownTransfers(t).length > 0 && !ownFollowed.has(t.hash)) ownFollowed.set(t.hash, await followed(t, ownTransfers(t), ownOf));
+  }
+
+  const w5 = isW5(state, ref);
+  const listing: Listing = w5 ? await walk(reader, ref, state, query.after, query.search) : { fromNext: [], fromLast: [], end: true };
+  /** The transactions listed, newest first: those read from the wallet's last, above the given `top`, then the rest. */
+  const listed = [...listing.fromLast, ...listing.fromNext];
+  /** The transactions listed in the order the list read them: on from the given `next`, then from the wallet's last. */
+  const inRead = [...listing.fromNext, ...listing.fromLast];
+
+  const seen: TvmSeen[] = [];
+  let held = !listing.end;
+  /** The place of each listed transaction among `listed`, newest first. */
+  const placeOf = new Map(listed.map((t, i) => [t.hash, i]));
+  /** The place in `inRead` of the transaction at place `i` of `listed`. */
+  const readPlace = (i: number): number => (i < listing.fromLast.length ? listing.fromNext.length + i : i - listing.fromLast.length);
+  /** Where the list resumes: the place in `inRead` of the first transaction read again, or its length where it held. */
+  let resumeAt = listing.end ? Infinity : inRead.length;
+  const holdAt = (i: number): void => {
+    if (i < resumeAt) resumeAt = i;
   };
   /**
-   * `followed`, kept as the list was read: a lookup the index fails while it follows a run, once a page of the list was
-   * read, holds the search at that run, which the next call reads again, as a message not yet taken does, so an index
-   * that serves fewer calls a read than the search needs, as a rate limit makes it, still moves it on. Before any page
-   * was read it is unreadable by its rejection.
+   * The reads inside the search that ended it, each by the place in `inRead` the next call reads it again from: a page
+   * of the list, at the place after the last transaction listed; a lookup that follows a listed run, at that run.
+   */
+  const stops: { place: number; reason: UnreadableReason }[] = listing.stop === undefined ? [] : [{ place: inRead.length, reason: listing.stop }];
+  /** A transaction the read must read again: a listed one holds the list there; one the lookup found holds no place. */
+  const hold = (t: TonTx): void => {
+    held = true;
+    const i = placeOf.get(t.hash);
+    if (i !== undefined) holdAt(readPlace(i));
+  };
+  const undecodedAt: { transaction: string; place?: number }[] = [];
+  /** An item the search met and could not decode: named, never a failure of the read. */
+  const undecodable = (t: TonTx): void => {
+    const i = placeOf.get(t.hash);
+    undecodedAt.push({ transaction: t.hash, ...(i === undefined ? {} : { place: i }) });
+  };
+  const apply = (t: TonTx, f: Followed): void => {
+    if (f === "hold") hold(t);
+    else if (f === "undecodable") undecodable(t);
+    else seen.push(f);
+  };
+  /**
+   * `followed`, for a run the list read: a lookup the index fails, or answers out of the reader's form, ends the search
+   * at that run, which the next call reads again, every transaction read before it kept, so an index that serves fewer
+   * calls a read than the search needs, as a rate limit makes it, still moves the search on.
    */
   const follow = async (t: TonTx, msgs: readonly TonOutMsg[], of: Parameters<typeof followed>[2]): Promise<void> => {
     try {
-      await followed(t, msgs, of);
+      apply(t, await followed(t, msgs, of));
     } catch (e) {
-      if (!(e instanceof Unread && e.rejected && listing.read)) throw e;
-      hold(t);
+      if (!(e instanceof Unread)) throw e;
+      held = true;
+      const place = readPlace(placeOf.get(t.hash)!);
+      holdAt(place);
+      stops.push({ place, reason: e.reason });
     }
   };
 
@@ -1460,19 +1500,17 @@ async function factsOf(
   };
   for (const t of candidates) {
     if (ownHashes.has(t.hash)) {
-      // The request itself: found by its body hash, its signature included, at the signed number, so the one presented.
-      const given = givenBy(request, signedHash);
-      const of = { consumed: true, party, given, signer, presented: "yes" as const };
+      const of = ownOf;
       if (t.aborted) {
         const mark = markOf(t.finality);
         if (mark === undefined) hold(t);
         else seen.push(row(t, { result: "failed", carries: true, kind: "same", ...of, consumed: false }, mark));
         continue;
       }
-      const transfers = t.outMsgs.filter((m) => m.opcode === OP.jettonTransfer);
-      if (transfers.length > 0) {
+      const f = ownFollowed.get(t.hash);
+      if (f !== undefined) {
         ranAt(t);
-        await follow(t, transfers, of);
+        apply(t, f);
         continue;
       }
       const changed = dataChanged(t);
@@ -1598,13 +1636,17 @@ async function factsOf(
       const c = u.place === undefined ? undefined : cursorAt(Math.min(readPlace(u.place), resumeAt));
       return c === undefined ? { transaction: u.transaction } : { transaction: u.transaction, at: c };
     });
-  return {
+  // A read inside the search that ended it at the first place this call read, the position it started from, ended it
+  // before anything was read: the next call reads exactly what this one read before it.
+  const stop = resumeAt === 0 ? stops.find((s) => s.place === 0)?.reason : undefined;
+  const facts: Facts<bigint, TvmMark, TvmSearch> = {
     seen: ref.byRequest === true ? seen.filter((s) => !otherAct(s, ownHashes, query)) : seen,
     ...(value === undefined ? {} : { value }),
     search: at === undefined ? { whole } : { whole, at },
     ...(undecoded.length === 0 ? {} : { undecoded }),
     history,
   };
+  return stop === undefined ? { facts } : { facts, stop };
 }
 
 /**
@@ -1641,16 +1683,16 @@ function isW5(state: TonWalletState, ref: TvmRef): boolean {
  * The wallet's list as the expiry read reads it, in two parts, each newest first: `fromNext`, the transactions read on
  * from the given search position's `next`; and `fromLast`, those read from the wallet's last transaction, down to the
  * given position's `top`, or, with no search position, to the list's end. `end`, whether the list read both to their
- * ends; where it did not, `next`, the transaction it reads next, and `heldIn`, the part it holds in. `read`, whether
- * the index served a page of it.
+ * ends; where it did not, `next`, the transaction it reads next, and `heldIn`, the part it holds in; and `stop`, where
+ * a page the index failed, or answered out of the reader's form, ended it, that page's reason.
  */
 interface Listing {
   readonly fromNext: readonly TonTx[];
   readonly fromLast: readonly TonTx[];
   readonly end: boolean;
-  readonly read: boolean;
   readonly next?: TonLink;
   readonly heldIn?: "next" | "last";
+  readonly stop?: UnreadableReason;
 }
 
 /**
@@ -1658,10 +1700,10 @@ interface Listing {
  * reads on from its `next` to its `until`, or, where it gives none, to the first at or before `after`, or to the
  * wallet's first; then, that part read to its end, from the wallet's last transaction down to the position's `top`.
  * With none, it reads from the wallet's last transaction to the first at or before `after`, or to its first. A link
- * that does not hold, a transaction lacking a member the read takes, the bound reached, or a page the index fails
- * after a page before it was read holds the list at the transaction it reads next. A first page the index fails is
- * unreadable by its rejection. Reading the part below `top` first leaves one part unread at most, so whichever part
- * holds the list, the position it gives moves the search on.
+ * that does not hold, a transaction lacking a member the read takes, the bound reached, or a page the index fails or
+ * answers out of the reader's form holds the list at the transaction it reads next, the last with its reason
+ * (`stop`). Reading the part below `top` first leaves one part unread at most, so whichever part holds the list, the
+ * position it gives moves the search on.
  */
 async function walk(
   reader: TvmReader,
@@ -1672,7 +1714,7 @@ async function walk(
 ): Promise<Listing> {
   const fromNext: TonTx[] = [];
   const fromLast: TonTx[] = [];
-  let pages = 0;
+  let stop: UnreadableReason | undefined;
   /**
    * Reads one part into `into`, from `start` down to `floor`, which with every transaction below it was read, or, with
    * no floor, to the list's end: true where it got there, else the transaction it reads next.
@@ -1686,12 +1728,12 @@ async function walk(
       try {
         page = await call(() => reader.transactions(ref.wallet, at, MAX_TVM_LISTED - fromNext.length - fromLast.length), isTxList);
       } catch (e) {
-        // The pages read stand: a page the index fails after one was read holds the list at it, as the bound does, so
-        // an index that serves fewer pages a call than the list needs still moves the search on.
-        if (pages > 0 && e instanceof Unread && e.rejected) return at;
-        throw e;
+        // The pages read stand: a page the index fails, or answers out of the reader's form, holds the list at it, as
+        // the bound does, so an index that serves fewer pages a call than the list needs still moves the search on.
+        if (!(e instanceof Unread)) throw e;
+        stop = e.reason;
+        return at;
       }
-      pages++;
       if (page.length === 0) return at;
       for (const t of page) {
         if (t.hash !== from.hash || t.lt !== from.lt || !sameAccount(t.account, ref.wallet)) return from;
@@ -1705,13 +1747,13 @@ async function walk(
     }
     return true;
   };
+  const stopped = (): { stop?: UnreadableReason } => (stop === undefined ? {} : { stop });
   if (search !== undefined) {
     const below = await part(search.next, search.until, fromNext);
-    if (below !== true) return { fromNext, fromLast, end: false, read: pages > 0, next: below, heldIn: "next" };
+    if (below !== true) return { fromNext, fromLast, end: false, next: below, heldIn: "next", ...stopped() };
   }
   const above = await part(state.last, search?.top, fromLast);
-  const read = pages > 0;
-  return above === true ? { fromNext, fromLast, end: true, read } : { fromNext, fromLast, end: false, read, next: above, heldIn: "last" };
+  return above === true ? { fromNext, fromLast, end: true } : { fromNext, fromLast, end: false, next: above, heldIn: "last", ...stopped() };
 }
 
 /** Whether the account's data hash changed in the transaction; undefined where the index gave no state for it. */
