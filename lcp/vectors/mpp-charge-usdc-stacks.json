@@ -800,6 +800,31 @@
     }
    },
    {
+    "case": "a nonce's lookup the node rejects after the nonces before it were read, as a rate limit does: the nonces read stand, search-incomplete at that nonce",
+    "txs": [
+     {
+      "like": "filler",
+      "txid": "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+      "nonce": "0",
+      "blockHeight": "9021830"
+     }
+    ],
+    "fillers": {
+     "from": "1",
+     "to": "40",
+     "blockHeight": "9021835"
+    },
+    "failFrom": {
+     "byNonce": 3
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": "3"
+    }
+   },
+   {
     "case": "an unanchored act is not placed against a position: search-incomplete",
     "txs": [
      {

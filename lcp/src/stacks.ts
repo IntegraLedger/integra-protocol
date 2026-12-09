@@ -206,8 +206,8 @@ function memoHash(arg: unknown): AtrHash | null {
   return raw === undefined ? null : fromRawBytes(raw);
 }
 
-/** A read that established nothing, with its reason. */
-type Unread = { readonly unreadable: UnreadableReason };
+/** A read that established nothing, with its reason; `rejected` where the reader rejected the call. */
+type Unread = { readonly unreadable: UnreadableReason; readonly rejected?: true };
 const unread = (unreadable: UnreadableReason): Unread => ({ unreadable });
 const isUnread = (v: unknown): v is Unread => isObject(v) && typeof v["unreadable"] === "string";
 
@@ -224,7 +224,7 @@ async function call<T>(f: () => Promise<T>): Promise<T | Unread> {
   try {
     return await f();
   } catch (e) {
-    return unread(rejectedAs(e));
+    return { unreadable: rejectedAs(e), rejected: true };
   }
 }
 
@@ -671,7 +671,13 @@ async function readStacks(
     if (read === MAX_SEARCH_NONCES) break;
     read++;
     const t = await transactionAt(reader, k.origin, next, low, tip.height);
-    if (isUnread(t)) return t;
+    if (isUnread(t)) {
+      // The nonces read stand: a lookup the node rejects after a nonce before it was read holds the search at this
+      // nonce, as the bound does, so a node that serves fewer lookups a call than the search needs, as a rate limit
+      // makes it, still moves it on.
+      if (t.rejected === true && read > 1) break;
+      return t;
+    }
     if (t === "missing") break;
     if (isUndecodable(t)) {
       for (const id of t.undecodable) undecoded.push({ transaction: id, at: next });

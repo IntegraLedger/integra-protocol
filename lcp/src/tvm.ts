@@ -1242,9 +1242,12 @@ function isPosition(p: unknown): p is bigint {
 type Presented = "yes" | "no" | "unshown";
 type TvmSeen = Seen<bigint, TvmMark>;
 
-/** A read that established nothing, with its reason. */
+/** A read that established nothing, with its reason; `rejected` where the reader rejected the call. */
 class Unread {
-  constructor(readonly reason: UnreadableReason) {}
+  constructor(
+    readonly reason: UnreadableReason,
+    readonly rejected = false,
+  ) {}
 }
 
 /**
@@ -1263,7 +1266,7 @@ async function call<T>(f: () => Promise<unknown>, valid: (v: unknown) => v is T)
   try {
     v = await f();
   } catch (e) {
-    throw new Unread(rejectedAs(e));
+    throw new Unread(rejectedAs(e), true);
   }
   if (!valid(v)) throw new Unread("unparseable");
   return v;
@@ -1620,7 +1623,8 @@ interface Listing {
  * The wallet's transactions from its last back, each by its predecessor, to the first at or before `after`, or to its
  * first, at most `MAX_TVM_LISTED`. With a search position, those above its `top` are read, then the list reads on from
  * its `next`, the transactions between having been read. A link that does not hold, a transaction lacking a member the
- * read takes, or the bound reached holds the list at the transaction it reads next.
+ * read takes, the bound reached, or a page the index fails after a page before it was read holds the list at the
+ * transaction it reads next. A first page the index fails is unreadable by its rejection.
  */
 async function walk(
   reader: TvmReader,
@@ -1631,6 +1635,7 @@ async function walk(
 ): Promise<Listing> {
   const listed: TonTx[] = [];
   let newer = 0;
+  let pages = 0;
   let above = search !== undefined;
   let from = state.last;
   const held = (): Listing => ({
@@ -1649,7 +1654,16 @@ async function walk(
     }
     if (listed.length >= MAX_TVM_LISTED) return held();
     const at = from;
-    const page = await call(() => reader.transactions(ref.wallet, at, MAX_TVM_LISTED - listed.length), isTxList);
+    let page: readonly TonTx[];
+    try {
+      page = await call(() => reader.transactions(ref.wallet, at, MAX_TVM_LISTED - listed.length), isTxList);
+    } catch (e) {
+      // The pages read stand: a page the index fails after one was read holds the list at it, as the bound does, so an
+      // index that serves fewer pages a call than the list needs still moves the search on.
+      if (pages > 0 && e instanceof Unread && e.rejected) return held();
+      throw e;
+    }
+    pages++;
     if (page.length === 0) return held();
     for (const t of page) {
       if (from === null || t.hash !== from.hash || t.lt !== from.lt || !sameAccount(t.account, ref.wallet)) return held();

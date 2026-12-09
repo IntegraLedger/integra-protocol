@@ -35,6 +35,7 @@ import {
   type XrplLanded,
   type XrplLedgerName,
   type XrplNetwork,
+  type XrplPage,
   type XrplQuery,
   type XrplReached,
   type XrplReader,
@@ -288,8 +289,10 @@ interface Searched {
  * `account_tx` of `account` from `from` to `to`, page by page, at most `XRPL_MAX_PAGES`, each transaction handed to
  * `take`, which answers false for one it cannot decode: that one is named by its hash, at its ledger. Whole where no
  * marker is left and the pages reached `to`; not whole, the search resumes from the ledger after the last a page
- * covered, or, where pages are left, the ledger of the last transaction read. `covered`: the pages began at or before
- * `from`. A page, or a transaction in it with no hash of 64 hex digits, that is not of its form is `unparseable`.
+ * covered, or, where pages are left, the ledger of the last transaction read, as it does where the server fails a page
+ * after a page before it was read. `covered`: the pages began at or before `from`. A page, or a transaction in it with
+ * no hash of 64 hex digits, that is not of its form is `unparseable`; a first page the server fails is unreadable by
+ * its rejection.
  */
 async function searchAccount(
   reader: XrplReader,
@@ -304,7 +307,15 @@ async function searchAccount(
   let last = from;
   let covered = true;
   for (let pages = 1; ; pages++) {
-    const page = await call(() => reader.accountTx(account, { min: from, max: to }, marker));
+    let page: XrplPage;
+    try {
+      page = await call(() => reader.accountTx(account, { min: from, max: to }, marker));
+    } catch (e) {
+      // The pages read stand: a page the server fails after one was read holds the search where the bound holds it,
+      // so a server that serves fewer pages a call than the search needs still moves it on.
+      if (pages > 1 && e instanceof Unreadable) return { whole: false, at: last, covered, undecoded };
+      throw e;
+    }
     if (!isObject(page) || !Array.isArray(page.transactions) || !isIndex(page.min) || !isIndex(page.max)) unparseable();
     if (page.min > from) covered = false;
     for (const t of page.transactions as unknown[]) {

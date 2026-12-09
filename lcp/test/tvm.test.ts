@@ -1669,6 +1669,32 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     expect(calls.filter((c) => c === "transactions").length).toBe(2);
   });
 
+  it("keeps each page as it is read: an index that serves one page a call still moves the search on", async () => {
+    // The read answered `unreadable` where a later page failed, so a caller resuming listed the same page again, and an
+    // index that serves fewer pages a call than the list needs, as a rate limit makes it, never reached the act.
+    const txs: LedgerTx[] = [
+      { hash: "in0", form: "incoming", mc: 400n, lt: "5000" },
+      { hash: "in1", form: "incoming", mc: 399n, lt: "4999" },
+      { hash: "w5b", form: "run", seqno: REF.seqno, mc: 90n, lt: "4000" },
+    ];
+    const onePage = (): TvmReader => {
+      const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+      let served = false;
+      return {
+        ...reader,
+        transactions: async (account, from) => {
+          if (served) throw new ReaderError("transport", "rate limited");
+          served = true;
+          return reader.transactions(account, from, 2);
+        },
+      };
+    };
+    const first = await exactTvm.status(REF, onePage(), Q);
+    expect(first).toEqual({ ...SEARCH, search: { top: { hash: "in0", lt: "5000" }, next: { hash: "w5b", lt: "4000" } } });
+    const search = (first as { search: TvmSearch }).search;
+    expect(await exactTvm.status(REF, onePage(), { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
+  });
+
   it("refuses a ref or a query it cannot read, with nothing read", async () => {
     for (const requestBodyHash of [undefined, REF.requestBodyHash.slice(2), "0x34", `0X${REF.requestBodyHash.slice(2)}`]) {
       const { reader, calls } = counting(ledgerReader({ head: VU, indexed: null, wallet: W5, txs: [] }));

@@ -832,6 +832,8 @@ type Row = {
   byNonce?: Record<string, { txid: string; sender: string; nonce: string }[]>;
   unknownHeights?: string[];
   fillers?: { from: string; to: string; blockHeight: string };
+  /** A call, by the reader's name, that the node rejects from its nth time, counted from 1, as a rate limit does. */
+  failFrom?: Partial<Record<"byNonce", number>>;
   readerNetwork?: string;
   expect: unknown;
 };
@@ -891,6 +893,15 @@ function rowReader(row: Partial<Row>): StacksReader & { calls: string[] } {
   const answers = row.answers ?? {};
   const transaction = reader.transaction.bind(reader);
   reader.transaction = async (txid) => (txid.toLowerCase() in answers ? (answers[txid.toLowerCase()] as never) : transaction(txid));
+  const failFrom = row.failFrom?.byNonce;
+  if (failFrom !== undefined) {
+    const lookup = reader.byNonce.bind(reader);
+    let asked = 0;
+    reader.byNonce = async (principal, nonce) => {
+      if (++asked >= failFrom) throw new ReaderError("transport", "rate limited");
+      return lookup(principal, nonce);
+    };
+  }
   return reader;
 }
 

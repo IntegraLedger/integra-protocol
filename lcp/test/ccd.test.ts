@@ -100,6 +100,8 @@ type NodeItem = {
 type Node = {
   final: string; slot: string; first: string; created?: string; missing?: string[]; items: NodeItem[]; others?: string;
   hint?: Exclude<FixtureItem, null | "reader-error" | { state: "received" }> & { hash: string };
+  /** The call of a block's items, counted from 1, from which the node rejects each, as a rate limit does. */
+  failFrom?: string;
 };
 /**
  * The reader of D5's constructed node, as its `about` states it: its numbers are the sender's, `sender`, and any other
@@ -109,6 +111,7 @@ function nodeReader(n: Node, network: string = V.D5.reader.network, sender: stri
   const final = BigInt(n.final);
   const missing = new Set(n.missing ?? []);
   const held = (h: bigint) => h >= 0n && h <= final && !missing.has(h.toString());
+  let itemsAsked = 0;
   return {
     network: network as CcdReader["network"],
     lastFinal: async () => final,
@@ -121,8 +124,9 @@ function nodeReader(n: Node, network: string = V.D5.reader.network, sender: stri
       const used = n.items.filter((i) => at === "best" || BigInt(i.height) <= at).map((i) => BigInt(i.nonce));
       return used.length === 0 ? BigInt(n.first) : used.reduce((a, b) => (a > b ? a : b)) + 1n;
     },
-    items: async (h) =>
-      n.items
+    items: async (h) => {
+      if (n.failFrom !== undefined && ++itemsAsked >= Number(n.failFrom)) throw new ReaderError("transport", "rate limited");
+      return n.items
         .filter((i) => BigInt(i.height) === h && i.hidden !== true)
         .map((i) =>
           i.undecoded === true
@@ -136,7 +140,8 @@ function nodeReader(n: Node, network: string = V.D5.reader.network, sender: stri
                 sponsor: i.sponsor === null || i.sponsor === undefined ? null : bytes(i.sponsor),
                 payload: bytes(i.payload!),
               },
-        ),
+        );
+    },
     item: async (hash) => {
       if (n.hint !== undefined && n.hint.hash === hash) return itemOf(n.hint);
       const i = n.items.find((x) => x.hash === hash && x.outcome !== undefined);

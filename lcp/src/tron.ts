@@ -778,21 +778,21 @@ async function blockAt(reader: TronReader, num: bigint, level: TronLevel): Promi
  * The blocks from `start` up to `end`, not including it: read by `getblockbylimitnext`, an answer over the reader's
  * byte bound read again in halves down to one block, and a block missing from an answer read alone by `getblockbynum`.
  * Gives the blocks read, in order, up to the first that could not be read, and why it could not: `lags` (the node is
- * below it), `gap` (the node is at or past it and holds none) or `unparsed` (an answer or a block of no documented
- * shape).
+ * below it), `gap` (the node is at or past it and holds none), `unparsed` (an answer or a block of no documented
+ * shape), or the node's rejection, a range refused at one block among them, as the `Stop` it reads as.
  */
 async function rangeOf(
   reader: TronReader,
   start: bigint,
   end: bigint,
   level: TronLevel,
-): Promise<{ blocks: TronBlock[]; stop?: "lags" | "gap" | "unparsed" }> {
+): Promise<{ blocks: TronBlock[]; stop?: "lags" | "gap" | "unparsed" | Stop }> {
   let a: unknown;
   try {
     a = await reader.blocks(start, end, level);
   } catch (e) {
-    if (!(isObject(e) && e["kind"] === "too-large")) throw new Stop("transport");
-    if (end - start <= 1n) throw new Stop("too-large");
+    const tooLarge = isObject(e) && e["kind"] === "too-large";
+    if (!tooLarge || end - start <= 1n) return { blocks: [], stop: new Stop(tooLarge ? "too-large" : "transport") };
     const mid = start + (end - start) / 2n;
     const first = await rangeOf(reader, start, mid, level);
     if (first.stop !== undefined) return first;
@@ -809,10 +809,10 @@ async function rangeOf(
       // A block missing from the range's answer: the node is below it, or it is read alone.
       if (!(typeof head === "bigint" && head >= n)) return { blocks: out, stop: "lags" };
       const one = await blockAt(reader, n, level).catch((e: unknown) => {
-        if (e instanceof Stop && e.reason === "unparseable") return "unparsed" as const;
+        if (e instanceof Stop) return e.reason === "unparseable" ? ("unparsed" as const) : e;
         throw e;
       });
-      if (typeof one === "string") return { blocks: out, stop: one };
+      if (one instanceof Stop || typeof one === "string") return { blocks: out, stop: one };
       out.push(one);
       continue;
     }
@@ -838,7 +838,8 @@ interface Searched {
  * `TRON_BOUNDS.searchBlocks` blocks. Complete where every block was read, each block's number is the one asked and its
  * `parentHash` the `blockID` of the one before it, and the last block of each part is that part's head. A link that
  * fails starts the search again at the position given: it gives no position. Any other stop holds the search at the
- * last block linked, at or below the solidified head.
+ * last block linked, at or below the solidified head, a range the node fails after a block before it was read among
+ * them; one it fails before any block was read is unreadable by its rejection.
  */
 async function searchH(
   reader: TronReader,
@@ -872,6 +873,10 @@ async function searchH(
         budget -= 1n;
       }
       if (range.stop === "gap") throw new Stop("history-gap");
+      // The blocks read stand: a range the node fails is unreadable by its rejection only where no block was read
+      // before it; after one was, it holds the search at the last block linked, as any other stop does, so a node that
+      // serves fewer ranges a call than the search needs, as a rate limit makes it, still moves it on.
+      if (range.stop instanceof Stop && last.number < from.start) throw range.stop;
       if (range.stop !== undefined) return { ...out, at: held() };
     }
     if (last.number !== top.number || last.blockId !== top.blockId) return out;

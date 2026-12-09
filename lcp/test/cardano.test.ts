@@ -372,6 +372,31 @@ describe("status over a constructed ledger", () => {
     expect(await read(ledger(A), past)).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
     expect(await read(ledger(N3!), past)).toEqual({ state: "pending", reason: "search-incomplete", search: "1099", foreign: [] });
   });
+  it("keeps each page as it is read: an endpoint that serves one page a call still moves the search on", async () => {
+    // The search answered `unreadable` where a later page failed, so a caller resuming read the same pages again, and
+    // an endpoint that serves fewer pages a call than the search needs, as a rate limit makes it, never reached the act.
+    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const other = `0x${"cd".repeat(32)}` as AtrHash;
+    const [N1, N2] = [1, 2].map((n) => pay({ inputs: [inputN(n)], h: other }));
+    const A = pay({ inputs: [inputN(4)] });
+    // Pages of two: the payer's act carrying H and paying the payee is on the second.
+    const w = world({
+      txs: new Map([[N1!.id, at(N1!, 1060n)], [N2!.id, at(N2!, 1061n)], [A.id, at(A, 1062n)]]),
+      listed: [{ txId: N1!.id, blockHeight: 1060n }, { txId: N2!.id, blockHeight: 1061n }, { txId: A.id, blockHeight: 1062n }],
+    });
+    const onePage = async (query: object) => {
+      const reader = readerOf(w);
+      const pages = reader.credentialTransactions.bind(reader);
+      reader.credentialTransactions = async (cred, from, to, offset) => {
+        if (offset > 0) throw new ReaderError("transport", "rate limited");
+        return pages(cred, from, to, offset);
+      };
+      return plain(await exactCardano.status(past, reader, query as never));
+    };
+    // Held below the last block listed, 1061, which may hold more on the page that failed.
+    expect(await onePage(q())).toEqual({ state: "pending", reason: "search-incomplete", search: "1060", foreign: [] });
+    expect(await onePage(q("payment", { search: 1060n }))).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
+  });
   it("an item the search could not decode never carries the search position past a range it did not read", async () => {
     const bad = `0x${"9b".repeat(32)}` as const;
     const past = refFor(P.id, H, "default", 1000n * 20n);

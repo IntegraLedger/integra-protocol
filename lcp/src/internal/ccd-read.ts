@@ -248,7 +248,16 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
         // A number not passed at the last finalized height has its item above it, which the bisection does not reach.
         if (nFinal <= n) break;
         located++;
-        const found = await readAt(n, await locate(n, after !== undefined && nAfter! <= n ? after : -1n, final), "hold");
+        let found: Seen | "absent" | "passed" | "held";
+        try {
+          found = await readAt(n, await locate(n, after !== undefined && nAfter! <= n ? after : -1n, final), "hold");
+        } catch (e) {
+          // The numbers read stand: a read the node rejects after a number before it was located holds the search at
+          // this number, as the bound does, so a node that serves fewer reads a call than the search needs, as a rate
+          // limit makes it, still moves it on.
+          if (e instanceof Stop || located === 1) throw e;
+          break;
+        }
         // A number located with no item of the sender's at it leaves the search incomplete there.
         if (found === "absent") break;
         if (typeof found === "object") seen.push(found);

@@ -1389,7 +1389,22 @@
     }
    },
    {
-    "case": "one block over the reader's byte bound: too-large",
+    "case": "the first block over the reader's byte bound, before any block was read: too-large",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "tooLarge": "86542791",
+    "expect": {
+     "state": "unreadable",
+     "reason": "too-large",
+     "foreign": []
+    }
+   },
+   {
+    "case": "one block over the reader's byte bound after the blocks before it in its range were read: the blocks read stand, search-incomplete at the last block linked",
     "after": "86542790",
     "solid": {
      "number": "86542795",
@@ -1398,8 +1413,12 @@
     "head": "86542797",
     "tooLarge": "86542793",
     "expect": {
-     "state": "unreadable",
-     "reason": "too-large",
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542792",
+      "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
+     },
      "foreign": []
     }
    },

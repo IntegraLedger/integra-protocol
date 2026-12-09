@@ -507,8 +507,21 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     let offset = 0;
     let held = false;
     let lowest: bigint | undefined;
+    /** The height of the last transaction listed on the pages read. */
+    let lastListed: bigint | undefined;
     while (done < tipHeight && !held) {
-      const page: unknown = await reader.credentialTransactions(payerCred, done + 1n, tipHeight, offset);
+      let page: unknown;
+      try {
+        page = await reader.credentialTransactions(payerCred, done + 1n, tipHeight, offset);
+      } catch (e) {
+        // The pages read stand: a page the endpoint fails after one was read holds the search below the height of the
+        // last transaction listed, whose block may hold more on the page that failed, so an endpoint that serves fewer
+        // pages a call than the search needs, as a rate limit makes it, still moves it on.
+        if (lastListed === undefined) throw e;
+        done = lastListed - 1n;
+        held = true;
+        break;
+      }
       if (!isObject(page) || !Array.isArray(page["transactions"]) || typeof page["more"] !== "boolean") throw new Shape();
       const through = bigintOf(page["through"]);
       const listed = page["transactions"] as unknown[];
@@ -518,6 +531,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
         const id = normalHash(item["txId"]);
         const height = bigintOf(item["blockHeight"]);
         if (id === null || height <= done || height > tipHeight) throw new Shape();
+        lastListed = height;
         if (seen.has(id)) continue;
         if (reads >= CARDANO_SEARCH_BOUND + 3) {
           held = true;

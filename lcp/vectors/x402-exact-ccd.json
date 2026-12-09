@@ -561,7 +561,7 @@
   ]
  },
  "D5": {
-  "about": "Constructed fixtures, marked so: a node written by hand, not recorded from a running node. Its last finalized height is final and that block's slot_time slot (milliseconds); the sender's items are listed with their height, number and signed header, their payload in the protocol's binary form (raw_payload) and their outcome (GetBlockItemStatus). A header's energy is the whole energy its sender signed, as D3.signedEnergy states the rule: the item's executionEnergyAmount, 300 for a transfer and 400 for a token update as D3's are, plus 200 for the two signatures and the 94-byte header and the payload's bytes. The account's next number at a finalized height is one past the highest number of its items at or below it, first where none, and at the latest head one past every item's; below created the account does not exist; any other account's next number is others at every height, or none where others is absent; a height in missing is a block the node does not hold. An undecoded item is one the reader gives by its hash alone; a hidden one is counted in the account's numbers and absent from its block's items. A hint is an item GetBlockItemStatus answers committed, with the height and number the reader read it at. Each row's ref is ref with refSet applied; the query asks the act payment at the mark finalized unless it says otherwise. The read's search is not yet shown by a run (the profile's rule 15), so a search read to its end answers pending, search-incomplete, where it would answer failed.",
+  "about": "Constructed fixtures, marked so: a node written by hand, not recorded from a running node. Its last finalized height is final and that block's slot_time slot (milliseconds); the sender's items are listed with their height, number and signed header, their payload in the protocol's binary form (raw_payload) and their outcome (GetBlockItemStatus). A header's energy is the whole energy its sender signed, as D3.signedEnergy states the rule: the item's executionEnergyAmount, 300 for a transfer and 400 for a token update as D3's are, plus 200 for the two signatures and the 94-byte header and the payload's bytes. The account's next number at a finalized height is one past the highest number of its items at or below it, first where none, and at the latest head one past every item's; below created the account does not exist; any other account's next number is others at every height, or none where others is absent; a height in missing is a block the node does not hold; from its call failFrom of a block's items, counted from 1, the node rejects each, as a rate limit does. An undecoded item is one the reader gives by its hash alone; a hidden one is counted in the account's numbers and absent from its block's items. A hint is an item GetBlockItemStatus answers committed, with the height and number the reader read it at. Each row's ref is ref with refSet applied; the query asks the act payment at the mark finalized unless it says otherwise. The read's search is not yet shown by a run (the profile's rule 15), so a search read to its end answers pending, search-incomplete, where it would answer failed.",
   "reader": {
    "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27"
   },
@@ -1600,6 +1600,91 @@
      "reason": "search-incomplete",
      "search": {
       "next": "8"
+     },
+     "foreign": []
+    }
+   },
+   {
+    "case": "a number whose block the node fails to give after a number before it was located, as a rate limit fails it: the numbers read stand, search-incomplete at that number",
+    "query": {
+     "after": "50"
+    },
+    "node": {
+     "final": "100",
+     "slot": "1790000061000",
+     "first": "7",
+     "failFrom": "3",
+     "items": [
+      {
+       "hash": "ff85c0a0cebf9140406876ff9dec7063077191134743157f0f01b54ad211759d",
+       "height": "55",
+       "nonce": "7",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "635",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "0303f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca0000000000000005",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5",
+          "memo": null
+         }
+        ]
+       }
+      },
+      {
+       "hash": "277ee910f724f397811220e336076dcbe06dcae8a16e5a49aaf08827a51a1138",
+       "height": "63",
+       "nonce": "8",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "635",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "0303f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca0000000000000008",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "8",
+          "memo": null
+         }
+        ]
+       }
+      },
+      {
+       "hash": "12b269028eac46d89114e1760b157da08cded1fcbff1ea6074fd44c1d8c096fb",
+       "height": "64",
+       "nonce": "9",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "635",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "0303f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca0000000000000009",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "9",
+          "memo": null
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "next": "9"
      },
      "foreign": []
     }
