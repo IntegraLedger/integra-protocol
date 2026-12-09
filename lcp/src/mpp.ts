@@ -116,6 +116,7 @@ export {
   encodeCredential,
   encodeReceipt,
   issuedDigest,
+  opaqueMembers,
   pairingsOf,
   pairingsOfPlaced,
   parseChallenges,

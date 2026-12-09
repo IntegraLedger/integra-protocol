@@ -2338,6 +2338,27 @@ it, with that method's default where it names one. A method whose challenge name
 
 ***
 
+### opaqueMembers()
+
+> **opaqueMembers**(`v`): \{\[`k`: `string`\]: `string`; \} \| `undefined`
+
+The members of a challenge's `opaque`: the flat string-to-string map its base64url decodes to, or, where a credential
+echoes `opaque` as that map itself, as `mppx` releases before 0.6.4 write it (0.6.3's `Credential.serialize` spreads
+the challenge with `opaque` decoded; 0.6.5's `Credential.deserialize` reads both), the object's own members, each a
+string, at most 8 KiB as RFC 8785 text, as a decoded one is. Undefined for any other value.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `v` | `unknown` |
+
+#### Returns
+
+\{\[`k`: `string`\]: `string`; \} \| `undefined`
+
+***
+
 ### pairingsOf()
 
 > **pairingsOf**(`c`): [`Refusal`](index.md#refusal) \| readonly [`MppPairingId`](#mpppairingid)[]

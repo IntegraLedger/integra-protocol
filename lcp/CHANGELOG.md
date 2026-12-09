@@ -18,6 +18,8 @@ added, and each change a caller of 0.5.x makes for 0.6.0.
 - `MppEchoedChallenge` (`@integraledger/lcp/mpp`): a challenge as a credential may echo it, `MppChallenge` with `opaque`
   the base64url string or the object of its members. `issuedDigest` takes it, as it read both forms already; a caller
   holding an echoed challenge no longer casts it.
+- `opaqueMembers` (`@integraledger/lcp/mpp`): the members of a challenge's `opaque`, in either form, as the package
+  reads them. It was not exported, so a caller had no way to read the members of an echoed challenge's `opaque`.
 
 ### Changed
 
