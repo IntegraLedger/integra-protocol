@@ -1,13 +1,15 @@
 // Replays fixtures/hedera-search-testnet.json: the read of an x402/exact/hedera payment on the Hedera testnet, an HTS
 // transfer whose transaction id names the settler, which paid the fee, and whose `token_transfers` alone name the buyer,
-// through the public mirror's recorded answers. Of the three facts the search for H rests on (x402-exact-hedera.md,
-// rule 13) the answers show the first: the buyer's account page lists each transfer in which the buyer appears only in
+// through the public mirror's recorded answers. Of the facts the search for H rests on (x402-exact-hedera.md, rule 13)
+// the answers show two: the buyer's account page lists each transfer in which the buyer appears only in
 // `token_transfers`, the payment among them, and the buyer's pages from its creation sum to the balances the mirror
-// states for the account. Of the third they show one block: the listing over the newest block, asked immediately after
-// it, holds the block's count, to the timestamp the read takes as latest. Each answer names one cluster (x-cluster-id),
-// which shows nothing of the database view behind it, so the second fact is not shown, and while rule 13's gate stands
-// the search, read to its last page, proves no absence. Every answer is a recorded one; a request the recording does
-// not hold is refused.
+// states for the account; and, of one block, that a mirror holding a block holds every transaction in it: the listing
+// over the newest block, asked immediately after it, holds the block's count, to the timestamp the read takes as
+// latest. Each answer names one cluster (x-cluster-id),
+// which shows nothing of the database view behind it. A page shows that its view held the search's end only by listing
+// the search's witness (rule 13), which this reader, having no `created`, does not give, so the search, read to its last
+// page, proves no absence here; fixtures/hedera-witness-testnet.json holds the read to a witness. Every answer is a
+// recorded one; a request the recording does not hold is refused.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactHedera, type HederaReader, type MirrorEntry, type MirrorRow } from "../src/hedera.js";
@@ -135,7 +137,7 @@ describe("the search for H over the testnet buyer's account, whose fee the settl
     expect(m.asked).toEqual([]);
   });
 
-  it("the payment given as another act: the search, read to its last page, finds no act and, while rule 13's gate stands, proves no absence", async () => {
+  it("the payment given as another act: with no witness, the search, read to its last page, finds no act and proves no absence", async () => {
     const m = mirror();
     const a = await read(m.reader, { others: [{ transaction: F.payment }] });
     expect(m.asked).toEqual([F.after]);

@@ -157,15 +157,19 @@ function back(answer: HederaStatus, m: Mapping): CaseAnswer {
   return out as unknown as CaseAnswer;
 }
 
-/** The mirror a case describes, for the x402 pairing, and the query in its terms. */
-function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; query: object } {
+/**
+ * The mirror a case describes, for the x402 pairing, and the query in its terms; and the account the body presented
+ * credits, `other` where the case's failed result under the id names another account, since the read names a failed
+ * result's account from the body presented (x402-exact-hedera.md, rule 11).
+ */
+function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; query: object; credits: "payee" | "other" } {
   const f = c.facts;
   const after = c.query.after;
   if (f.unreadable !== undefined) {
-    if (f.unreadable === "unparseable") return { reader: readerOf({ byId: [entryOf(own(), ID, "bGNw=")] }), query: q() };
-    if (f.unreadable === "too-large") return { reader: readerOf({ byId: Array(65).fill(entryOf(own(), ID)) }), query: q() };
-    if (f.unreadable === "chain-mismatch") return { reader: readerOf({ byId: null }, "hedera:mainnet"), query: q() };
-    if (f.unreadable === "transport") return { reader: readerOf({ byId: null, latest: "throw" }), query: q() };
+    if (f.unreadable === "unparseable") return { reader: readerOf({ byId: [entryOf(own(), ID, "bGNw=")] }), query: q(), credits: "payee" };
+    if (f.unreadable === "too-large") return { reader: readerOf({ byId: Array(65).fill(entryOf(own(), ID)) }), query: q(), credits: "payee" };
+    if (f.unreadable === "chain-mismatch") return { reader: readerOf({ byId: null }, "hedera:mainnet"), query: q(), credits: "payee" };
+    if (f.unreadable === "transport") return { reader: readerOf({ byId: null, latest: "throw" }), query: q(), credits: "payee" };
     throw new Cannot("the read answers history-gap from its own reads alone");
   }
   // The chain takes one transaction under a transaction id: a case's second act that consumed the value is made as the
@@ -180,7 +184,12 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
     }
   }
   if (under !== undefined) m.ids.set(under.transaction, ID);
+  const credits = under !== undefined && under.result === "failed" && under.account === "other" ? "other" : "payee";
   const lapsed = f.value === undefined ? under === undefined : f.value.lapsed;
+  const latest = lapsed ? ts(1000) : ts(100);
+  // A search read whole is read to a witness, an account's creation one second before the latest timestamp, which the
+  // last page lists after the payer's entries (x402-exact-hedera.md, rule 13).
+  const witness = witnessOf(lapsed ? ts(999) : ts(99));
   const page: MirrorEntry[] = [];
   for (const s of f.seen.filter((x) => x !== under)) page.push(entryOf(s, m.idOf(s.transaction), undefined, m));
   for (const u of f.undecoded ?? []) {
@@ -190,18 +199,19 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
   }
   page.sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
   const pages: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[] = [];
-  if (f.search.whole) pages.push({ transactions: page, next: null });
+  if (f.search.whole) pages.push({ transactions: [...page, witness], next: null });
   else if (f.search.at !== undefined) {
     const filler: MirrorEntry = { ...entryOf({ ...own(), carries: false, position: f.search.at, consumed: false }, `${PAYER}-${BASE + 5000n}-000000000`) };
     pages.push({ transactions: [...page, filler], next: "more" }, "refused");
   } else pages.push("refused");
   const reader = readerOf({
     byId: under === undefined ? null : [entryOf(under, ID, undefined, m)],
-    latest: lapsed ? ts(1000) : ts(100),
+    latest,
     oldest: f.history ? "archival" : ts((after ?? 0) + 1),
+    ...(f.search.whole ? { created: [witness] } : {}),
     pages,
   });
-  return { reader, query: q() };
+  return { reader, query: q(), credits };
 
   function q(): object {
     return {
@@ -216,17 +226,56 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
   }
 }
 
+/** An account's creation at `t`, crediting the account it creates: the search's witness. */
+function witnessOf(t: string): MirrorEntry {
+  return {
+    transaction_id: `0.0.2-${t.split(".")[0]}-000000000`,
+    name: "CRYPTOCREATEACCOUNT",
+    entity_id: "0.0.9999",
+    result: "SUCCESS",
+    nonce: 0,
+    scheduled: false,
+    memo_base64: "",
+    consensus_timestamp: t,
+    transfers: [
+      { account: "0.0.2", amount: -100096926, is_approval: false },
+      { account: "0.0.9999", amount: 100000000, is_approval: false },
+      { account: "0.0.802", amount: 96926, is_approval: false },
+    ],
+    token_transfers: [],
+    staking_reward_transfers: [],
+  };
+}
+
+/** The reference with the body presented crediting `ELSEWHERE` in place of the payee, where `credits` is `other`. */
+function crediting<R extends HederaRef>(ref: R, credits: "payee" | "other"): R {
+  if (credits === "payee") return ref;
+  const moved = (rows: HederaRef["presented"]["transfer"]["hbar"]) => rows.map((r) => (r.account === ref.payee ? { ...r, account: ELSEWHERE } : r));
+  const transfer = ref.presented.transfer;
+  return {
+    ...ref,
+    presented: { ...ref.presented, transfer: { hbar: moved(transfer.hbar), tokens: transfer.tokens.map((t) => ({ ...t, rows: moved(t.rows) })) } },
+  };
+}
+
 function own(): Seen {
   return { transaction: "own", position: 3, mark: "final", result: "succeeded", consumed: true, carries: true, party: "payer", kind: "same", account: "payee", presented: "yes" };
 }
 
 function readerOf(
-  m: { byId: MirrorEntry[] | null; latest?: string; oldest?: string; pages?: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[] },
+  m: {
+    byId: MirrorEntry[] | null;
+    latest?: string;
+    oldest?: string;
+    created?: MirrorEntry[];
+    pages?: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[];
+  },
   network = "hedera:testnet",
 ): HederaReader {
   let page = 0;
   return {
     network: network as HederaReader["network"],
+    ...(m.created === undefined ? {} : { created: async () => m.created! }),
     transactions: async () => m.byId,
     latest: async () => {
       if (m.latest === "throw") throw new Error("transport");
@@ -395,8 +444,6 @@ const ZERO =
   "a transfer of zero debits no account and the buyer is the account the body debits (x402-exact-hedera.md, rules 8, 16 and 17)";
 const BEFORE_FAILED = "the search is made only before a failed (x402-exact-hedera.md, rules 13 and 17)";
 const PLACED = "every entry carries its consensus timestamp (x402-exact-hedera.md, rules 11 and 17)";
-const GATE =
-  "while the search proves no absence, one of the three facts it rests on, that the mirror answers every page of one search from one view, not shown (a run shows the other two, test/fixtures/hedera-search-testnet.json), the cases at coverage full that answer instrument-unused, instrument-consumed or transaction-failed answer search-incomplete, which the pairing's vectors hold (x402-exact-hedera.md, rules 13 and 17)";
 const SESSION =
   "the session's read takes the opening by the hash its credential names, reads no nonce state, makes no search and states no lapse (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const SESSION_SEARCH =
@@ -426,8 +473,8 @@ function beside(listed: readonly Inapplicable[], more: readonly Inapplicable[]):
   });
 }
 
-/** The charge's declarations, by reason and by the case's words, then the cases the gate holds. */
-const chargeWords: Inapplicable[] = [
+/** The charge's declarations, by reason and by the case's words. */
+const charge: Inapplicable[] = [
   ...answering("below-mark", BELOW),
   ...beside(answering("below-mark", BELOW), answering("not-found", NOT_FOUND)),
   stated("an act read at the finality asked for, below the final mark", ONE_MARK),
@@ -443,14 +490,6 @@ const chargeWords: Inapplicable[] = [
   stated("instrument-live is answered before an item the search could not decode", BEFORE_FAILED),
   ...statedAll("an act the read cannot place against the position given", 3, PLACED),
   stated("an item the search could not decode that gives no position", PLACED),
-];
-const charge: Inapplicable[] = [
-  ...chargeWords,
-  ...beside(chargeWords, [
-    ...answering("instrument-unused", GATE),
-    ...answering("instrument-consumed", GATE),
-    ...answering("transaction-failed", GATE),
-  ]).filter((d) => READ_STATUS.cases.find((c) => c.case === d.case)!.coverage === "full"),
 ];
 
 /** The lcp method's Hedera rail: the charge's declarations, each stated by the method's profile (mpp-method-lcp.md). */
@@ -491,8 +530,8 @@ export const forms: readonly DeclaredForm[] = [
     (c, act) => {
       const m = new Mapping();
       try {
-        const { reader, query } = x402Mirror(c, act, m);
-        return { run: async () => back(await hederaStatus(REF, reader, query as never), m) };
+        const { reader, query, credits } = x402Mirror(c, act, m);
+        return { run: async () => back(await hederaStatus(crediting(REF, credits), reader, query as never), m) };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };
         throw e;
@@ -505,8 +544,8 @@ export const forms: readonly DeclaredForm[] = [
     (c, act) => {
       const m = new Mapping();
       try {
-        const { reader, query } = x402Mirror(c, act, m);
-        return { run: async () => back(await chargeLcpHedera.status(await lcpReference(), reader, query as never), m) };
+        const { reader, query, credits } = x402Mirror(c, act, m);
+        return { run: async () => back(await chargeLcpHedera.status(crediting(await lcpReference(), credits), reader, query as never), m) };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };
         throw e;

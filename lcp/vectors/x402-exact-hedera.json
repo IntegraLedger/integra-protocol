@@ -164,7 +164,7 @@
  },
  "V5": {
   "case": "status for V2's reference, through a mirror whose answers each row gives, and recover from the transaction id",
-  "about": "Each row's mirror answers but the last are constructed, in the shape of the Mirror Node REST interface's OpenAPI description 0.163.1 (Transaction, TransactionsResponse, Block) and of a recorded testnet answer of GET /api/v1/transactions/{id}, for 0.0.3229-1791145265-469000038 (2026-10-04), in which the whole charged fee is credited to 0.0.802 and no row names its node: latest is the end of its newest block, oldest the start of its oldest block, byId the transactions of GET /api/v1/transactions/{id} (null for its 404), pages the answers of the account search in order ('refused' for a page the mirror refuses). Each expected answer was written by hand from read-status.md and x402-exact-hedera.md, rules 11 to 14; the search is never read whole until a run shows its three facts (rule 13), so every answer that waits on it is pending, search-incomplete, at the search's position. Each transfer of what moved is named by the transaction id and its place, the asset and the credited account (rule 14). The last row's are recorded, not constructed: byId is the transactions of the Hedera testnet Mirror Node's answer (REST API 0.166.2) of GET https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11505931-1794955079-000000000, read 2026-11-17T22:41:37Z, unchanged, and latest is timestamp.to of its GET https://testnet.mirrornode.hedera.com/api/v1/blocks?order=desc&limit=1, read 2026-11-17T22:42:10Z; its reference is the one this pairing's reference returns for the payment presented under that id.",
+  "about": "Each row's mirror answers but the last are constructed, in the shape of the Mirror Node REST interface's OpenAPI description 0.163.1 (Transaction, TransactionsResponse, Block) and of a recorded testnet answer of GET /api/v1/transactions/{id}, for 0.0.3229-1791145265-469000038 (2026-10-04), in which the whole charged fee is credited to 0.0.802 and no row names its node: latest is the end of its newest block, oldest the start of its oldest block, byId the transactions of GET /api/v1/transactions/{id} (null for its 404), created, where a row gives it, the account creations of GET /api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT at or before a timestamp, and pages the answers of the account search in order ('refused' for a page the mirror refuses). A row's created holds one creation, of 0.0.9999 at 1700000150.000000000, which credits the account it creates: the search's witness (rule 13), which the row's last page lists after the payer's entries, so that the search is read whole to the witness's creation. A row without created is read by a reader that gives the search no witness, and its search is never read whole. Each expected answer was written by hand from read-status.md and x402-exact-hedera.md, rules 11 to 14; where the search is not read whole, an answer that waits on it is pending, search-incomplete, at the search's position. Each transfer of what moved is named by the transaction id and its place, the asset and the credited account (rule 14). The last row's are recorded, not constructed: byId is the transactions of the Hedera testnet Mirror Node's answer (REST API 0.166.2) of GET https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11505931-1794955079-000000000, read 2026-11-17T22:41:37Z, unchanged, and latest is timestamp.to of its GET https://testnet.mirrornode.hedera.com/api/v1/blocks?order=desc&limit=1, read 2026-11-17T22:42:10Z; its reference is the one this pairing's reference returns for the payment presented under that id.",
   "reference": {
    "network": "hedera:testnet",
    "transactionId": "0.0.1235-1700000000-000000000",
@@ -692,7 +692,7 @@
     }
    },
    {
-    "case": "no entry under the id, its validity passed, every page of the search read to its last: search-incomplete at the search's position, since no run has shown the search's three facts (rule 13)",
+    "case": "no entry under the id, its validity passed, every page of the search read to its last, which lists the witness: instrument-unused, the search read whole to the witness's creation (rule 13)",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -701,18 +701,79 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": null,
      "pages": [
       {
-       "transactions": [],
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
        "next": null
       }
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1699999999.000000000",
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "consensus",
      "foreign": []
     }
    },
@@ -818,7 +879,7 @@
     }
    },
    {
-    "case": "a failed result under the id consumed it, and the search finds nothing: search-incomplete, not transaction-failed, since no run has shown the search's three facts (rule 13)",
+    "case": "a failed result under the id consumed it, and the search, read whole to its witness, finds nothing: transaction-failed",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -827,6 +888,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": [
       {
        "transaction_id": "0.0.1235-1700000000-000000000",
@@ -860,20 +952,53 @@
      ],
      "pages": [
       {
-       "transactions": [],
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
        "next": null
       }
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1699999999.000000000",
+     "state": "failed",
+     "reason": "transaction-failed",
+     "transaction": "0.0.1235-1700000000-000000000",
+     "position": "1700000003.000000001",
+     "finality": "consensus",
+     "moved": [],
      "foreign": []
     }
    },
    {
-    "case": "the entry under the id carries another memo, and the search finds nothing: search-incomplete, not instrument-consumed, since no run has shown the search's three facts (rule 13)",
+    "case": "the entry under the id carries another memo, and the search, read whole to its witness, finds nothing: instrument-consumed",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -882,6 +1007,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": [
       {
        "transaction_id": "0.0.1235-1700000000-000000000",
@@ -925,20 +1081,62 @@
      ],
      "pages": [
       {
-       "transactions": [],
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
        "next": null
       }
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1699999999.000000000",
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "0.0.1235-1700000000-000000000",
+     "position": "1700000003.000000001",
+     "finality": "consensus",
+     "moved": [
+      {
+       "asset": "0.0.0",
+       "amount": "1000",
+       "to": "0.0.1234",
+       "transaction": "0.0.1235-1700000000-000000000",
+       "place": "0.0.0/0.0.1234"
+      }
+     ],
+     "signer": "0.0.5555",
      "foreign": []
     }
    },
    {
-    "case": "the entry under the id carries H and credits another account: for a payment, a foreign item, other-account, and search-incomplete, not instrument-consumed, since no run has shown the search's three facts (rule 13)",
+    "case": "the entry under the id carries H and credits another account, and the search, read whole to its witness, finds nothing: for a payment, instrument-consumed, other-account",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -947,6 +1145,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": [
       {
        "transaction_id": "0.0.1235-1700000000-000000000",
@@ -990,32 +1219,59 @@
      ],
      "pages": [
       {
-       "transactions": [],
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
        "next": null
       }
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1699999999.000000000",
-     "foreign": [
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "0.0.1235-1700000000-000000000",
+     "position": "1700000003.000000001",
+     "finality": "consensus",
+     "moved": [
       {
+       "asset": "0.0.0",
+       "amount": "1000",
+       "to": "0.0.4444",
        "transaction": "0.0.1235-1700000000-000000000",
-       "position": "1700000003.000000001",
-       "signer": "0.0.5555",
-       "moved": [
-        {
-         "asset": "0.0.0",
-         "amount": "1000",
-         "to": "0.0.4444",
-         "transaction": "0.0.1235-1700000000-000000000",
-         "place": "0.0.0/0.0.4444"
-        }
-       ],
-       "reason": "other-account"
+       "place": "0.0.0/0.0.4444"
       }
-     ]
+     ],
+     "signer": "0.0.5555",
+     "carries": "other-account",
+     "foreign": []
     }
    },
    {
@@ -1096,7 +1352,7 @@
     }
    },
    {
-    "case": "the entry under the id carries H and the payee's account is the one it debits: a foreign item, payee-signed, and search-incomplete, not instrument-consumed, since no run has shown the search's three facts (rule 13)",
+    "case": "the entry under the id carries H and the payee's account is the one it debits, and the search, read whole to its witness, finds nothing: instrument-consumed, payee-signed",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -1105,6 +1361,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": [
       {
        "transaction_id": "0.0.1235-1700000000-000000000",
@@ -1148,32 +1435,59 @@
      ],
      "pages": [
       {
-       "transactions": [],
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
        "next": null
       }
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1699999999.000000000",
-     "foreign": [
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "0.0.1235-1700000000-000000000",
+     "position": "1700000003.000000001",
+     "finality": "consensus",
+     "moved": [
       {
+       "asset": "0.0.0",
+       "amount": "1000",
+       "to": "0.0.4444",
        "transaction": "0.0.1235-1700000000-000000000",
-       "position": "1700000003.000000001",
-       "signer": "0.0.1234",
-       "moved": [
-        {
-         "asset": "0.0.0",
-         "amount": "1000",
-         "to": "0.0.4444",
-         "transaction": "0.0.1235-1700000000-000000000",
-         "place": "0.0.0/0.0.4444"
-        }
-       ],
-       "reason": "payee-signed"
+       "place": "0.0.0/0.0.4444"
       }
-     ]
+     ],
+     "signer": "0.0.1234",
+     "carries": "payee-signed",
+     "foreign": []
     }
    },
    {
@@ -1243,7 +1557,7 @@
     }
    },
    {
-    "case": "the search finds H under another account's signature: a foreign item, other-signer; the search goes on, and answers search-incomplete at its last position, since no run has shown the search's three facts (rule 13)",
+    "case": "the search finds H under another account's signature: a foreign item, other-signer; the search goes on to its witness, and answers instrument-unused",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -1252,6 +1566,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": null,
      "pages": [
       {
@@ -1294,6 +1639,35 @@
          "token_transfers": [],
          "staking_reward_transfers": [],
          "assessed_custom_fees": []
+        },
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
         }
        ],
        "next": null
@@ -1301,9 +1675,9 @@
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1700000041.000000001",
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "consensus",
      "foreign": [
       {
        "transaction": "0.0.7777-1700000040-000000000",
@@ -1324,7 +1698,7 @@
     }
    },
    {
-    "case": "the search finds the payer's body carrying H with a failed result: no foreign item, and search-incomplete at the search's last position",
+    "case": "the search finds the payer's body carrying H with a failed result: no foreign item, and instrument-unused once the search is read whole to its witness",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -1333,6 +1707,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": null,
      "pages": [
       {
@@ -1365,6 +1770,35 @@
          "token_transfers": [],
          "staking_reward_transfers": [],
          "assessed_custom_fees": []
+        },
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
         }
        ],
        "next": null
@@ -1372,14 +1806,14 @@
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1700000041.000000001",
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "consensus",
      "foreign": []
     }
    },
    {
-    "case": "the search finds the payer's message of another kind carrying H: a foreign item, other-kind, and search-incomplete at the search's last position",
+    "case": "the search finds the payer's message of another kind carrying H: a foreign item, other-kind, and instrument-unused once the search is read whole to its witness",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -1388,6 +1822,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": null,
      "pages": [
       {
@@ -1420,6 +1885,35 @@
          "token_transfers": [],
          "staking_reward_transfers": [],
          "assessed_custom_fees": []
+        },
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
         }
        ],
        "next": null
@@ -1427,9 +1921,9 @@
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1700000041.000000001",
+     "state": "failed",
+     "reason": "instrument-unused",
+     "finality": "consensus",
      "foreign": [
       {
        "transaction": "0.0.5555-1700000040-000000000",
@@ -1510,7 +2004,7 @@
     }
    },
    {
-    "case": "the entry under the id is the other act the caller gives by its reference: never settled, a foreign item, given, and search-incomplete, since no run has shown the search's three facts (rule 13)",
+    "case": "the entry under the id is the other act the caller gives by its reference: never settled; the search, read whole to its witness, finds nothing: instrument-consumed, given",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -1526,6 +2020,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": [
       {
        "transaction_id": "0.0.1235-1700000000-000000000",
@@ -1569,36 +2094,63 @@
      ],
      "pages": [
       {
-       "transactions": [],
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
        "next": null
       }
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1699999999.000000000",
-     "foreign": [
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "0.0.1235-1700000000-000000000",
+     "position": "1700000003.000000001",
+     "finality": "consensus",
+     "moved": [
       {
+       "asset": "0.0.0",
+       "amount": "1000",
+       "to": "0.0.1234",
        "transaction": "0.0.1235-1700000000-000000000",
-       "position": "1700000003.000000001",
-       "signer": "0.0.5555",
-       "moved": [
-        {
-         "asset": "0.0.0",
-         "amount": "1000",
-         "to": "0.0.1234",
-         "transaction": "0.0.1235-1700000000-000000000",
-         "place": "0.0.0/0.0.1234"
-        }
-       ],
-       "reason": "given"
+       "place": "0.0.0/0.0.1234"
       }
-     ]
+     ],
+     "signer": "0.0.5555",
+     "carries": "given",
+     "foreign": []
     }
    },
    {
-    "case": "the same act given by its transaction in the SDK's spelling: a foreign item, given, and search-incomplete",
+    "case": "the same act given by its transaction in the SDK's spelling: instrument-consumed, given",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -1612,6 +2164,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": [
       {
        "transaction_id": "0.0.1235-1700000000-000000000",
@@ -1655,36 +2238,63 @@
      ],
      "pages": [
       {
-       "transactions": [],
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
        "next": null
       }
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1699999999.000000000",
-     "foreign": [
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "0.0.1235-1700000000-000000000",
+     "position": "1700000003.000000001",
+     "finality": "consensus",
+     "moved": [
       {
+       "asset": "0.0.0",
+       "amount": "1000",
+       "to": "0.0.1234",
        "transaction": "0.0.1235-1700000000-000000000",
-       "position": "1700000003.000000001",
-       "signer": "0.0.5555",
-       "moved": [
-        {
-         "asset": "0.0.0",
-         "amount": "1000",
-         "to": "0.0.1234",
-         "transaction": "0.0.1235-1700000000-000000000",
-         "place": "0.0.0/0.0.1234"
-        }
-       ],
-       "reason": "given"
+       "place": "0.0.0/0.0.1234"
       }
-     ]
+     ],
+     "signer": "0.0.5555",
+     "carries": "given",
+     "foreign": []
     }
    },
    {
-    "case": "the entry under the id carries H and credits the payee, but its debit of the payer spends an allowance (is_approval true), so the payer did not sign it: a foreign item, other-signer, and search-incomplete, not instrument-consumed, since no run has shown the search's three facts (rule 13)",
+    "case": "the entry under the id carries H and credits the payee, but its debit of the payer spends an allowance (is_approval true), so the payer did not sign it; the search, read whole to its witness, finds nothing: instrument-consumed, other-signer",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -1693,6 +2303,37 @@
     "mirror": {
      "latest": "1700000200.000000000",
      "oldest": "1699990000.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": [
       {
        "transaction_id": "0.0.1235-1700000000-000000000",
@@ -1736,32 +2377,59 @@
      ],
      "pages": [
       {
-       "transactions": [],
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
        "next": null
       }
      ]
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "search": "1699999999.000000000",
-     "foreign": [
+     "state": "failed",
+     "reason": "instrument-consumed",
+     "transaction": "0.0.1235-1700000000-000000000",
+     "position": "1700000003.000000001",
+     "finality": "consensus",
+     "moved": [
       {
+       "asset": "0.0.0",
+       "amount": "1000",
+       "to": "0.0.1234",
        "transaction": "0.0.1235-1700000000-000000000",
-       "position": "1700000003.000000001",
-       "signer": "0.0.5555",
-       "moved": [
-        {
-         "asset": "0.0.0",
-         "amount": "1000",
-         "to": "0.0.1234",
-         "transaction": "0.0.1235-1700000000-000000000",
-         "place": "0.0.0/0.0.1234"
-        }
-       ],
-       "reason": "other-signer"
+       "place": "0.0.0/0.0.1234"
       }
-     ]
+     ],
+     "signer": "0.0.5555",
+     "carries": "other-signer",
+     "foreign": []
     }
    },
    {

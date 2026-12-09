@@ -1,8 +1,10 @@
 // The search for H against the public mainnet mirror's account pages, as recorded in
 // fixtures/hedera-mainnet-empty-windows.json: the mirror pages an account in 60-day windows, and a window that holds none
 // of the account's transactions is answered with no transaction and a `next` link whose `timestamp=gt:` lower bound is
-// that window's end. The transaction is a real failed transfer, so the read goes on to the search. Every page answered
-// here is a recorded answer; a request the recording does not hold is refused.
+// that window's end. The transaction is a real failed transfer, so the read goes on to the search. The reader here has
+// no `created`, so the search has no witness (x402-exact-hedera.md, rule 13): nothing shows that the view answering an
+// empty window held the window's end, and the search holds where it is. Every page answered here is a recorded answer;
+// a request the recording does not hold is refused.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactHedera, type HederaReader, type MirrorEntry, type MirrorPage } from "../src/hedera.js";
@@ -59,21 +61,18 @@ const read = (reader: HederaReader, search?: string) =>
 const boundOf = (i: number) => new URLSearchParams(F.pages[i]!.answer.links.next!.split("?")[1]).getAll("timestamp").find((t) => t.startsWith("gt:"))!.slice(3);
 
 describe("the search for H over the mirror's empty 60-day windows", () => {
-  it("follows the `next` link of an empty page and answers the lower bound it names as the position", async () => {
+  it("with no witness within it, an empty window holds the search at its position, and the `next` link is not followed", async () => {
     const m = mirror();
     const a = (await read(m.reader)) as { state: string; reason?: string; search?: string };
-    expect(a.state).toBe("pending");
-    expect(a.search).toBe(boundOf(7));
-    expect(m.asked).toEqual(["0.0", ...[0, 1, 2, 3, 4, 5, 6].map(boundOf)]);
+    expect(a).toMatchObject({ state: "pending", reason: "search-incomplete", search: "0.0" });
+    expect(m.asked).toEqual(["0.0"]);
   });
 
-  it("resumed from the position it answered, reads on from there", async () => {
-    const first = (await read(mirror().reader)) as { search?: string };
+  it("resumed from a window's lower bound, holds there", async () => {
     const m = mirror();
-    const again = (await read(m.reader, first.search)) as { state: string; search?: string };
-    expect(again.state).toBe("pending");
-    expect(m.asked[0]).toBe(boundOf(7));
-    expect(again.search).toBe(boundOf(15));
+    const again = (await read(m.reader, boundOf(7))) as { state: string; search?: string };
+    expect(again).toMatchObject({ state: "pending", search: boundOf(7) });
+    expect(m.asked).toEqual([boundOf(7)]);
   });
 
   it("never moves past the read's latest timestamp, nor back, nor on a link for another account", async () => {
@@ -95,10 +94,10 @@ describe("the search for H over the mirror's empty 60-day windows", () => {
     expect(m.asked).toEqual([]);
   });
 
-  it("a page the mirror refuses part way holds the position at the last window it answered", async () => {
+  it("a page the mirror refuses holds the position where it is", async () => {
     const m = mirror({ page: (after) => (after === boundOf(2) ? undefined : pageAfter(after)) });
-    const a = (await read(m.reader)) as { state: string; search?: string };
-    expect(a.state).toBe("pending");
-    expect(a.search).toBe(boundOf(2));
+    const a = (await read(m.reader, boundOf(2))) as { state: string; search?: string };
+    expect(a).toMatchObject({ state: "pending", search: boundOf(2) });
+    expect(m.asked).toEqual([boundOf(2)]);
   });
 });
