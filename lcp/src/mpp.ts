@@ -124,7 +124,16 @@ export {
   read,
   tie,
 } from "./mpp-challenge.js";
-export type { MppChallenge, MppChoice, MppCredential, MppIntent, MppMethod, MppPairingId, MppReceipt } from "./mpp-challenge.js";
+export type {
+  MppChallenge,
+  MppChoice,
+  MppCredential,
+  MppEchoedChallenge,
+  MppIntent,
+  MppMethod,
+  MppPairingId,
+  MppReceipt,
+} from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export { LEGAL_CONTEXT_METADATA_KEY, chargeCard, chargeStripe, subscriptionStripe } from "./mpp-card-stripe.js";
 export type { StripeSubscriptionReceipt } from "./mpp-card-stripe.js";

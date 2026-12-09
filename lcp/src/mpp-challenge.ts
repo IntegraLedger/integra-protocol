@@ -74,6 +74,14 @@ export interface MppChallenge {
 }
 
 /**
+ * A challenge as a credential may echo it, and as `issuedDigest` reads it: `MppChallenge`'s members, with `opaque` the
+ * base64url string a challenge carries on the wire or the object of its members, which `opaqueMembers` reads.
+ */
+export interface MppEchoedChallenge extends Omit<MppChallenge, "opaque"> {
+  opaque?: string | { [k: string]: string };
+}
+
+/**
  * An MPP credential, as the buyer presents it: the challenge it answers, echoed with its `id`; an optional `source`
  * naming the payer, where the method writes one; and the method's `payload`.
  */
@@ -972,7 +980,7 @@ export function tie(options: readonly MppChallenge[]): ["mpp", { challenges: Mpp
  * those members. A challenge of a pairing whose quote or invoice the seller writes after H is read as `unplacedChallenge`
  * gives it, so that the digest covers the members fixed at issue alone.
  */
-export async function issuedDigest(given: MppChallenge): Promise<Hex | Refusal> {
+export async function issuedDigest(given: MppEchoedChallenge): Promise<Hex | Refusal> {
   if (!isEchoedShape(given)) return refusal("mpp/challenge-malformed");
   const c = unplacedChallenge(asWire(given));
   const out: { [k: string]: Json } = { realm: c.realm, method: c.method, intent: c.intent };
@@ -1892,7 +1900,7 @@ export function opaqueMembers(v: unknown): { [k: string]: string } | undefined {
  * A challenge as a credential may echo it: `isChallengeShape`'s members, with `opaque` a string or an object, the form
  * `opaqueMembers` reads.
  */
-function isEchoedShape(c: unknown): c is MppChallenge {
+function isEchoedShape(c: unknown): c is MppEchoedChallenge {
   if (!isObject(c)) return false;
   const opaque = c["opaque"];
   if (opaque === undefined || typeof opaque === "string") return isChallengeShape(c);
@@ -1904,11 +1912,11 @@ function isEchoedShape(c: unknown): c is MppChallenge {
  * a challenge carries on the wire; any other challenge comes back as it is. A credential's echoed challenge is read in
  * this form, so a check that reads `opaque` reads it by its members either way.
  */
-function asWire(c: MppChallenge): MppChallenge {
-  if (!isObject(c) || !isObject((c as { opaque?: unknown }).opaque)) return c;
-  const members = opaqueMembers((c as { opaque?: unknown }).opaque);
+function asWire(c: MppEchoedChallenge): MppChallenge {
+  if (!isObject(c) || !isObject(c.opaque)) return c as MppChallenge;
+  const members = opaqueMembers(c.opaque);
   const text = members === undefined ? undefined : canonicalJson(members);
-  return typeof text === "string" ? { ...c, opaque: toBase64Url(new TextEncoder().encode(text)) } : c;
+  return typeof text === "string" ? { ...c, opaque: toBase64Url(new TextEncoder().encode(text)) } : (c as MppChallenge);
 }
 
 /** A decoded `opaque`: a flat string-to-string map. */

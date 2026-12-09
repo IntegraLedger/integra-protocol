@@ -613,6 +613,32 @@ naming the payer, where the method writes one; and the method's `payload`.
 
 ***
 
+### MppEchoedChallenge
+
+A challenge as a credential may echo it, and as `issuedDigest` reads it: `MppChallenge`'s members, with `opaque` the
+base64url string a challenge carries on the wire or the object of its members, which `opaqueMembers` reads.
+
+#### Extends
+
+- `Omit`\<[`MppChallenge`](#mppchallenge), `"opaque"`\>
+
+#### Properties
+
+| Property | Type | Inherited from |
+| ------ | ------ | ------ |
+| <a id="property-description-1"></a> `description?` | `string` | [`MppChallenge`](#mppchallenge).[`description`](#property-description) |
+| <a id="property-digest-1"></a> `digest?` | `string` | [`MppChallenge`](#mppchallenge).[`digest`](#property-digest) |
+| <a id="property-expires-1"></a> `expires?` | `string` | [`MppChallenge`](#mppchallenge).[`expires`](#property-expires) |
+| <a id="property-header-1"></a> `header?` | `string` | [`MppChallenge`](#mppchallenge).[`header`](#property-header) |
+| <a id="property-id-2"></a> `id?` | `string` | [`MppChallenge`](#mppchallenge).[`id`](#property-id-1) |
+| <a id="property-intent-1"></a> `intent` | `string` | [`MppChallenge`](#mppchallenge).[`intent`](#property-intent) |
+| <a id="property-method-1"></a> `method` | `string` | [`MppChallenge`](#mppchallenge).[`method`](#property-method) |
+| <a id="property-opaque-1"></a> `opaque?` | `string` \| \{\[`k`: `string`\]: `string`; \} | - |
+| <a id="property-realm-2"></a> `realm` | `string` | [`MppChallenge`](#mppchallenge).[`realm`](#property-realm-1) |
+| <a id="property-request-3"></a> `request` | `string` | [`MppChallenge`](#mppchallenge).[`request`](#property-request-2) |
+
+***
+
 ### MppEip3009Ref
 
 The reference an MPP EIP-3009 charge's read takes; the pairing's `reference` writes it.
@@ -939,7 +965,7 @@ The buyer's inputs to `build`. The request's `decimals`, `tokenProgram` and `rec
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-request-3"></a> `request` | `object` |
+| <a id="property-request-4"></a> `request` | `object` |
 | `request.kind` | `"solana-message"` |
 | `request.message` | `Uint8Array`\<`ArrayBuffer`\> |
 
@@ -991,7 +1017,7 @@ The buyer's inputs to the memo session's `build`.
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-request-4"></a> `request` | `object` | - |
+| <a id="property-request-5"></a> `request` | `object` | - |
 | `request.channel` | `string` | - |
 | `request.kind` | `"solana-session-open"` | - |
 | `request.message` | `Uint8Array`\<`ArrayBuffer`\> | The message the payer signs: the stock `open` with one Memo instruction carrying H's LCP string. |
@@ -1062,7 +1088,7 @@ the opening.
 | Property | Type | Description |
 | ------ | ------ | ------ |
 | <a id="property-externalid"></a> `externalId?` | `string` | - |
-| <a id="property-method-1"></a> `method` | `"stripe"` | - |
+| <a id="property-method-2"></a> `method` | `"stripe"` | - |
 | <a id="property-reference"></a> `reference` | `string` | The Stripe invoice whose payment activated the subscription. |
 | <a id="property-status"></a> `status` | `"success"` | - |
 | <a id="property-stripesubscription"></a> `stripeSubscription` | `string` | The Stripe subscription ID. |
@@ -1200,7 +1226,7 @@ The buyer's inputs to `build`: the paying account and the buyer's own reads of f
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-request-5"></a> `request` | `object` |
+| <a id="property-request-6"></a> `request` | `object` |
 | `request.kind` | `"xrpl-tx"` |
 | `request.txJson` | [`XrplTxJson`](xrpl.md#xrpltxjson) |
 
@@ -1239,7 +1265,7 @@ An XRPL `PaymentChannelCreate` for the wallet to sign, and the first claim's byt
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-request-6"></a> `request` | `object` |
+| <a id="property-request-7"></a> `request` | `object` |
 | `request.claim` | `object` |
 | `request.claim.bytes` | `Uint8Array`\<`ArrayBuffer`\> |
 | `request.claim.channelId` | `string` |
@@ -1396,7 +1422,7 @@ the method's `reference`, such as a transaction hash. A method's specification m
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-method-2"></a> `method` | `string` |
+| <a id="property-method-3"></a> `method` | `string` |
 | <a id="property-reference-1"></a> `reference` | `string` |
 | <a id="property-status-1"></a> `status` | `"success"` |
 | <a id="property-timestamp-1"></a> `timestamp` | `string` |
@@ -2260,7 +2286,7 @@ gives it, so that the digest covers the members fixed at issue alone.
 
 | Parameter | Type |
 | ------ | ------ |
-| `given` | [`MppChallenge`](#mppchallenge) |
+| `given` | [`MppEchoedChallenge`](#mppechoedchallenge) |
 
 #### Returns
 
