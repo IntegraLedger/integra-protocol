@@ -39,7 +39,7 @@ type Fx = {
   inner: Fx[];
 };
 type Lookup = { currentRound: string; found: Fx | null } | "reader-error";
-type PageFx = { asks: { minRound: string; maxRound?: string; next?: string }; answer: "reader-error" | { currentRound: string; transactions: (Fx | { unparseable: true; id: string })[]; next?: string } };
+type PageFx = { asks: { minRound: string; maxRound?: string; next?: string }; answer: "reader-error" | "out-of-form" | { currentRound: string; transactions: (Fx | { unparseable: true; id: string })[]; next?: string } };
 type V4Row = { case: string; query?: QueryFx; archival?: boolean; header?: Record<string, boolean> | "reader-error"; lookup: Lookup; pages?: PageFx[]; expect: unknown };
 const H_NOTE = Buffer.from(`lcp:sha256:${V.fixed.H}`, "ascii");
 function indexed(t: Fx): AvmIndexed {
@@ -82,6 +82,8 @@ function readerOf(row: Pick<V4Row, "archival" | "header" | "lookup" | "pages">, 
       if (p === undefined) throw new Error("no page left");
       expect(withStrings(q)).toEqual(p.asks);
       if (p.answer === "reader-error") throw new Error("transport");
+      // A page out of the reader's form: an object holding none of a page's members.
+      if (p.answer === "out-of-form") return {} as never;
       return {
         currentRound: BigInt(p.answer.currentRound),
         transactions: p.answer.transactions.map((t) => ("unparseable" in t ? t : indexed(t))),
@@ -353,6 +355,21 @@ describe("x402-exact-algorand.json", () => {
     }
     const input = { network: ref.network, tx: ref.txid, option: O };
     expect(await exactAvm.recover(input, readerOf({ lookup: V.V4.recover.answer }))).toBe(V.V4.recover.expect);
+  });
+
+  it("V4: keeps what the lookup of the claimed id read, where the search's first page fails", async () => {
+    // The claimed id, looked up before the search, landed as another act (under a logic signature), so the search runs;
+    // its first page failing answered `unreadable`, discarding the transaction the lookup read (read-status rule 19).
+    // The id's act itself ends the read at the lookup, with no search to fail.
+    const row = (V.V4.rows as V4Row[]).find((r) => r.case.startsWith("the claimed id landed under a logic signature, the search read to its end"))!;
+    const failing: PageFx[] = [{ asks: { minRound: "67634701" }, answer: "reader-error" }];
+    const answer = withStrings(await avmStatus(V.V4.reference, readerOf({ ...row, pages: failing }), queryOf(row.query) as never));
+    expect(answer).toMatchObject({ state: "pending", reason: "search-incomplete", search: { through: "67634700" } });
+    expect((answer as { foreign: { transaction: string; reason: string }[] }).foreign.map((f) => [f.transaction, f.reason])).toEqual([[V.V4.reference.txid, "other-signer"]]);
+    // A claimed id the lookup does not find, past its last valid round, is nothing read: the failure is unreadable by
+    // its reason.
+    const none = readerOf({ ...row, lookup: { currentRound: "67634800", found: null }, pages: failing });
+    expect(await avmStatus(V.V4.reference, none, queryOf(row.query) as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 
   it("V4: status of a reader for another network is unreadable chain-mismatch", async () => {

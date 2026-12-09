@@ -641,7 +641,7 @@
  },
  "V4": {
   "case": "status and recover on Indexer fixtures",
-  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the recorded answers the profile's rule 16 cites are lcp/test/fixtures/avm-search-testnet.json. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; header is GET /v2/blocks/{round}?header-only=true, true where the Indexer answers the header; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask. The query asks the act payment at the one mark, final, unless the row says otherwise. expect is status's answer as the read gives it: a search read to its end proves absence (the profile's rule 16). Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
+  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the recorded answers the profile's rule 16 cites are lcp/test/fixtures/avm-search-testnet.json. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; header is GET /v2/blocks/{round}?header-only=true, true where the Indexer answers the header; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask; a page answered \"reader-error\" is one the reader rejects, and one answered \"out-of-form\" one the reader answers out of its form, an object holding none of a page's members. The query asks the act payment at the one mark, final, unless the row says otherwise. expect is status's answer as the read gives it: a search read to its end proves absence (the profile's rule 16). Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
   "reference": {
    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
    "txid": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
@@ -3824,6 +3824,139 @@
        "next": "p1"
       },
       "answer": "reader-error"
+     }
+    ],
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": {
+      "through": "67634700",
+      "top": "67634800",
+      "next": "p1"
+     }
+    }
+   },
+   {
+    "case": "the payer's act on a page, then a page the reader answers out of its form: the pages read stand, and the act found settles",
+    "query": {
+     "after": "67634700"
+    },
+    "header": {
+     "67634700": true
+    },
+    "lookup": {
+     "currentRound": "67634797",
+     "found": null
+    },
+    "pages": [
+     {
+      "asks": {
+       "minRound": "67634701"
+      },
+      "answer": {
+       "currentRound": "67634800",
+       "transactions": [
+        {
+         "id": "6U5D5VFUXM4TYJUJHYEUVY4DYYBWSGSXTSQ2LARBHZ3N2W2L6CGA",
+         "round": "67634790",
+         "type": "axfer",
+         "sender": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
+         "authAddr": null,
+         "signature": "sig",
+         "note": "H",
+         "transfer": {
+          "assetId": "10458941",
+          "receiver": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
+          "amount": "10000",
+          "closeTo": null,
+          "closeAmount": "0",
+          "assetSender": null
+         },
+         "inner": []
+        }
+       ],
+       "next": "p1"
+      }
+     },
+     {
+      "asks": {
+       "minRound": "67634701",
+       "maxRound": "67634800",
+       "next": "p1"
+      },
+      "answer": "out-of-form"
+     }
+    ],
+    "expect": {
+     "state": "settled",
+     "transaction": "6U5D5VFUXM4TYJUJHYEUVY4DYYBWSGSXTSQ2LARBHZ3N2W2L6CGA",
+     "position": "67634790",
+     "finality": "final",
+     "foreign": [],
+     "moved": [
+      {
+       "asset": "10458941",
+       "amount": "10000",
+       "to": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
+       "transaction": "6U5D5VFUXM4TYJUJHYEUVY4DYYBWSGSXTSQ2LARBHZ3N2W2L6CGA",
+       "place": "arcv"
+      }
+     ],
+     "signer": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
+     "authority": "sig",
+     "presented": "no"
+    }
+   },
+   {
+    "case": "a page the reader answers out of its form after a page before it was read: the pages read stand, and the search is held at that page, which the next call reads again",
+    "query": {
+     "after": "67634700"
+    },
+    "header": {
+     "67634700": true
+    },
+    "lookup": {
+     "currentRound": "67634797",
+     "found": null
+    },
+    "pages": [
+     {
+      "asks": {
+       "minRound": "67634701"
+      },
+      "answer": {
+       "currentRound": "67634800",
+       "transactions": [
+        {
+         "id": "X7QV2JEUBEZ3NXIEBSMWRJ4BPEYTBEJOLZGIPH5DAHNCQQ632LUA",
+         "round": "67634750",
+         "type": "axfer",
+         "sender": "RKEOHXLUBHYZL7KS3MWTZOS5OLFGOCN7DWKBEG7TOSEADNAPN5OOTUNSLE",
+         "authAddr": null,
+         "signature": "sig",
+         "note": "b3RoZXI=",
+         "transfer": {
+          "assetId": "10458941",
+          "receiver": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
+          "amount": "10000",
+          "closeTo": null,
+          "closeAmount": "0",
+          "assetSender": null
+         },
+         "inner": []
+        }
+       ],
+       "next": "p1"
+      }
+     },
+     {
+      "asks": {
+       "minRound": "67634701",
+       "maxRound": "67634800",
+       "next": "p1"
+      },
+      "answer": "out-of-form"
      }
     ],
     "expect": {

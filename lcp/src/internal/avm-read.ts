@@ -111,7 +111,7 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   let undecoded: { transaction: string; at: AvmSearch }[] = [];
   if (needSearch) {
     const from: AvmSearch = cursor ?? { through: after ?? -1n };
-    const read = await searchFor(ref, reader, carrier, from, look.currentRound);
+    const read = await searchFor(ref, reader, carrier, from, look.currentRound, found !== null);
     if ("unreadable" in read) return unreadable(read.unreadable);
     for (const t of read.hits) {
       if (t.root.id === ref.txid && found !== null && t.inner === undefined) continue;
@@ -202,8 +202,10 @@ type Hit = { root: AvmIndexed; inner?: AvmIndexed; path?: string };
  * The search for H over the payer's transactions, from one past `from.through`, in sub-ranges topped by the Indexer's
  * own round and paged by its token, to the top of a sub-range at or past `reach`, the round of the id's lookup. It reads
  * at most `AVM_SEARCH_PAGES` pages. Whole where it reached `reach`; otherwise its position, held at a page that answered
- * a round below its top, held an item the reader cannot parse, or failed after a page before it was read, or where the
- * bound ended it.
+ * a round below its top, held an item the reader cannot parse, or where the bound ended it. A page the Indexer fails or
+ * answers out of the reader's form ends the search: once a page before it was read, or the lookup of the id found a
+ * transaction (`found`), what was read stands and the position is held at that page, which the next call reads again,
+ * nothing of it kept; before, it is unreadable by its reason (read-status rule 19).
  */
 async function searchFor(
   ref: AvmRef,
@@ -211,10 +213,17 @@ async function searchFor(
   carrier: Uint8Array,
   from: AvmSearch,
   reach: bigint,
+  found: boolean,
 ): Promise<{ hits: Hit[]; undecoded: { transaction: string; at: AvmSearch }[]; whole: boolean; at: AvmSearch } | { unreadable: UnreadableReason }> {
   const hits: Hit[] = [];
   const undecoded: { transaction: string; at: AvmSearch }[] = [];
   let { through, top, next } = from;
+  // A page that ends the search: once a page before it was read, or the lookup of the id found a transaction, what was
+  // read stands, and the search is held at this page, which the next call reads again; before, the search is unreadable
+  // by the reason.
+  let read = 0;
+  const ended = (why: UnreadableReason) =>
+    read > 0 || found ? { hits, undecoded, whole: false, at: atOf(through, top, next) } : { unreadable: why };
   for (let pages = 0; ; ) {
     if (top === undefined && through >= reach) return { hits, undecoded, whole: true, at: { through } };
     if (pages >= AVM_SEARCH_PAGES) return { hits, undecoded, whole: false, at: atOf(through, top, next) };
@@ -225,24 +234,26 @@ async function searchFor(
         top === undefined ? { minRound: through + 1n } : { minRound: through + 1n, maxRound: top, ...(next === undefined ? {} : { next }) },
       );
     } catch (e) {
-      // The pages read stand: a page the Indexer fails after one was read holds the search at that page.
-      if (pages > 0) return { hits, undecoded, whole: false, at: atOf(through, top, next) };
-      return { unreadable: rejected(e) };
+      return ended(rejected(e));
     }
     pages++;
-    if (!isObject(page) || typeof page.currentRound !== "bigint" || !Array.isArray(page.transactions)) {
-      return { unreadable: "unparseable" };
-    }
-    if (page.next !== undefined && typeof page.next !== "string") return { unreadable: "unparseable" };
+    if (!isObject(page) || typeof page.currentRound !== "bigint" || !Array.isArray(page.transactions)) return ended("unparseable");
+    if (page.next !== undefined && typeof page.next !== "string") return ended("unparseable");
     const subTop = top ?? page.currentRound;
     if (page.currentRound < subTop) return { hits, undecoded, whole: false, at: atOf(through, top, next) };
     // An item the reader cannot parse is named by its id, with the position of its page, from which the next call reads
-    // that page again; the rest of the range is read, and an act found in it decides.
+    // that page again; the rest of the range is read, and an act found in it decides. An item with no id puts the page
+    // out of the reader's form, and nothing of the page is kept.
+    const pageHits: Hit[] = [];
+    const pageUndecoded: { transaction: string; at: AvmSearch }[] = [];
     for (const t of page.transactions) {
-      if (isIndexed(t)) collect(t, t, carrier, hits);
-      else if (isObject(t) && typeof t["id"] === "string") undecoded.push({ transaction: t["id"], at: atOf(through, top, next) });
-      else return { unreadable: "unparseable" };
+      if (isIndexed(t)) collect(t, t, carrier, pageHits);
+      else if (isObject(t) && typeof t["id"] === "string") pageUndecoded.push({ transaction: t["id"], at: atOf(through, top, next) });
+      else return ended("unparseable");
     }
+    hits.push(...pageHits);
+    undecoded.push(...pageUndecoded);
+    read++;
     if (page.transactions.length === 0) {
       through = subTop;
       top = undefined;
