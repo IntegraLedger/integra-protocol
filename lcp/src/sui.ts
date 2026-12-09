@@ -263,10 +263,11 @@ export const MAX_SUI_BALANCE_CHANGES = 5461;
  */
 const MAX_COIN_TYPE_NODES = 128;
 /**
- * The longest coin type, in characters, the read takes from a balance change, Sui's own maximum: at most 128 nodes
- * (`MAX_COIN_TYPE_NODES`), each written in at most 329 characters, an address of `0x` and 64 hex digits, two identifiers
- * of at most 128 characters (`max_move_identifier_len`, from protocol version 9) after `::` each, and the `<`, `, ` or
- * `>` that set it among its type parameters: 128 × 329 = 42,112. A coin type with type parameters, such as a pool's share
+ * The longest coin type, in characters, the read takes from a balance change, Sui's own maximum: a coin type holds at
+ * most 128 nodes, the Move VM's limit on a type it writes, which the read also holds it to, each written in at most 329
+ * characters, an address of `0x` and 64 hex digits, two identifiers of at most 128 characters
+ * (`max_move_identifier_len`, from protocol version 9) after `::` each, and the `<`, `, ` or `>` that set it among its
+ * type parameters: 128 × 329 = 42,112. A coin type with type parameters, such as a pool's share
  * `…::reserve::CToken<P, T>`, is a coin type all the same.
  */
 export const MAX_SUI_COIN_TYPE_LENGTH = 42_112;
