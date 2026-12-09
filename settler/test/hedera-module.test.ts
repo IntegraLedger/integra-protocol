@@ -5,6 +5,7 @@
 // unchanged; its signer object, the node boundary it takes, is a stub that records each call.
 import { readFileSync } from "node:fs";
 import { AccountId, Hbar, PrivateKey, Timestamp, TransactionId, TransferTransaction, type ContractExecuteTransaction } from "@hiero-ledger/sdk";
+import { exactHedera } from "@integraledger/lcp/hedera";
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
 import type { FacilitatorHederaSigner } from "@x402/hedera";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,7 +14,7 @@ import type { ModuleStarter } from "../src/module.js";
 import { NODE_MAX_BYTES } from "../src/http.js";
 import { transferExecutorModule } from "../src/modules/hedera/executor.js";
 import { hederaModule, starter, type HederaConfig } from "../src/modules/hedera/index.js";
-import { mirrorCall } from "../src/modules/hedera/mirror.js";
+import { mirrorCall, mirrorReader } from "../src/modules/hedera/mirror.js";
 import { listed, type Listed } from "../src/modules/index.js";
 import { CREDENTIAL, routes, serving, Status, type Routes, type Serving } from "./routes.js";
 
@@ -63,12 +64,36 @@ function signerStub(calls: string[]): FacilitatorHederaSigner {
   };
 }
 
-/** A Mirror Node answering one of lcp's V5 rows: its latest timestamp, its oldest block, and the entries under the id. */
-function mirrorOfRow(row: { mirror: { latest: string; oldest?: string; byId: unknown } }) {
+/** The mirror's answers one of lcp's V5 rows gives. */
+interface RowMirror {
+  latest: string;
+  oldest?: string;
+  byId: unknown;
+  created?: unknown[];
+  newest?: unknown[];
+  pages?: ({ transactions: unknown[]; next: string | null } | "refused")[];
+}
+
+/**
+ * A Mirror Node answering one of lcp's V5 rows: its latest timestamp, its oldest block, the entries under the id, the
+ * account creations and the newest transactions the row gives, and its pages of the payer's and a witness's transactions
+ * in order, a page the row refuses answered 500.
+ */
+function mirrorOfRow(row: { mirror: RowMirror }) {
+  let page = 0;
   return (path: string) => {
     if (path.startsWith("/api/v1/blocks?order=desc")) return { blocks: [{ timestamp: { from: row.mirror.latest, to: row.mirror.latest } }] };
     if (path.startsWith("/api/v1/blocks?order=asc")) return { blocks: [{ timestamp: { from: row.mirror.oldest ?? "0.000000000", to: "0.000000001" } }] };
     if (path.startsWith("/api/v1/transactions/")) return row.mirror.byId === null ? new Status(404, { _status: { messages: [{ message: "Not found" }] } }) : { transactions: row.mirror.byId };
+    if (path.startsWith("/api/v1/transactions?")) {
+      const q = new URLSearchParams(path.slice(path.indexOf("?") + 1));
+      if (q.get("transactiontype") === "CRYPTOCREATEACCOUNT") return { transactions: row.mirror.created ?? [], links: { next: null } };
+      if (q.getAll("account.id").length === 2) {
+        const p = row.mirror.pages?.[page++];
+        return p === undefined || p === "refused" ? new Status(500, {}) : { transactions: p.transactions, links: { next: p.next } };
+      }
+      if (q.getAll("account.id").length === 0 && q.get("limit") === "1") return { transactions: row.mirror.newest ?? [], links: { next: null } };
+    }
     return new Status(404, {});
   };
 }
@@ -193,6 +218,23 @@ describe("the Hedera module, x402/exact/hedera", () => {
       expect(await settler!.settle(body(payload))).toMatchObject({ success: false, errorReason: reason, transaction: "" });
     }
     expect(calls).toEqual([]);
+  });
+
+  it("reads lcp's V5 rows that search through the module's mirror reader as lcp's vectors answer them, each page naming the payer and a witness", async () => {
+    type Row = { case: string; reference?: object; query?: object; mirror: RowMirror; expect: unknown };
+    const rows = (V.V5.rows as Row[]).filter((r) => r.mirror.created !== undefined);
+    expect(rows.length).toBeGreaterThan(10);
+    for (const row of rows) {
+      node = await routes(mirrorOfRow(row));
+      const reader = mirrorReader({ network: NETWORK, base: node.url, archival: false }, performance.now() + 5_000);
+      const query = row.query ?? { act: "payment", finality: "consensus" };
+      expect(await exactHedera.status({ ...V.V5.reference, ...(row.reference ?? {}) }, reader, query as never), row.case).toEqual(row.expect);
+      const pages = node.calls.filter((c) => c.path.includes("account.id="));
+      expect(pages.length, row.case).toBeGreaterThan(0);
+      for (const c of pages) expect(new URLSearchParams(c.path.slice(c.path.indexOf("?") + 1)).getAll("account.id"), row.case).toHaveLength(2);
+      await node.close();
+      node = undefined;
+    }
   });
 
   it("names the mirror by its origin alone in a failed call's error, which reaches the operator log", async () => {

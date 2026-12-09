@@ -73,16 +73,45 @@ export function mirrorReader(m: Mirror, deadline: number): HederaReader {
       return blockEdge(await get("/api/v1/blocks?order=asc&limit=1"), "from");
     },
     async accountTransactions(q): Promise<MirrorPage> {
-      const query = new URLSearchParams({ "account.id": q.account, order: "asc", limit: "100" });
-      query.append("timestamp", `gt:${q.after}`);
-      query.append("timestamp", `lte:${q.until}`);
+      const query = new URLSearchParams([
+        ["account.id", q.account],
+        ["account.id", q.witness],
+        ["timestamp", `gt:${q.after}`],
+        ["timestamp", `lte:${q.until}`],
+        ["order", "asc"],
+        ["limit", "100"],
+      ]);
       const a = await get(`/api/v1/transactions?${query}`);
       if (!isObject(a) || !Array.isArray(a["transactions"])) throw new NodeError("malformed", true, "an account page");
       const links = a["links"];
       const next = isObject(links) && typeof links["next"] === "string" ? links["next"] : null;
       return { transactions: a["transactions"] as MirrorEntry[], next };
     },
+    async created(t) {
+      const query = new URLSearchParams([
+        ["transactiontype", "CRYPTOCREATEACCOUNT"],
+        ["result", "success"],
+        ["timestamp", `lte:${t}`],
+        ["order", "desc"],
+        ["limit", "100"],
+      ]);
+      return listing(await get(`/api/v1/transactions?${query}`), "the account creations");
+    },
+    async newest(t) {
+      const query = new URLSearchParams([
+        ["timestamp", `lte:${t}`],
+        ["order", "desc"],
+        ["limit", "1"],
+      ]);
+      return listing(await get(`/api/v1/transactions?${query}`), "the newest transaction");
+    },
   };
+}
+
+/** The `transactions` of a listing's answer; a listing the mirror answers 404, or out of its form, is malformed. */
+function listing(answer: unknown, what: string): MirrorEntry[] {
+  if (!isObject(answer) || !Array.isArray(answer["transactions"])) throw new NodeError("malformed", true, what);
+  return answer["transactions"] as MirrorEntry[];
 }
 
 /** A transaction id as the SDK writes it, `0.0.n@seconds.nanos`, in the mirror's form `0.0.n-seconds-nanos`. */
