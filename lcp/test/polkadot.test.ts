@@ -74,6 +74,8 @@ type Row = {
   nonce?: string;
   /** A height whose block holds, after its bare item, `count` extrinsics a stranger signed, each holding R. */
   strangers?: { at: string; count: number };
+  /** The reads of an extrinsic's record the endpoint serves in the call, every one after them rejecting. */
+  records?: string;
 };
 /** The account of the stranger who signs the extrinsics a row's `strangers` names. */
 const STRANGER = `0x${"33".repeat(32)}`;
@@ -92,8 +94,8 @@ const hashOf = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(64, "0
  * `strangers`, and one bare item at every other height from 90 to 120, a read by height at or past the row's
  * `failFrom` rejecting, one at or past its `unshapedFrom` answered with no list, and none at its `gapAt`; V4's record
  * at index 2 of block 100, as the row changes it, and each stranger's, which dispatched with `Remarked` for R, every
- * read of a record rejecting where the row gives `failRecords`; the row's heights, nonces and validation. Sidecar
- * answers a block by its hash or its height.
+ * read of a record rejecting where the row gives `failRecords`, and those after the row's `records`; the row's
+ * heights, nonces and validation. Sidecar answers a block by its hash or its height.
  */
 function readerOf(row: Row): PolkadotReader {
   const base = V.V4.extrinsicAt;
@@ -110,11 +112,13 @@ function readerOf(row: Row): PolkadotReader {
   const atStrangers = (block: `0x${string}` | bigint) =>
     strangers !== undefined && (block === strangers.at || block === hashOf(strangers.at));
   const success = base.events.find((e: { method: string }) => e.method === "ExtrinsicSuccess");
+  let served = row.records === undefined ? Infinity : Number(row.records);
   return {
     network: V.V4.readerNetwork,
     extrinsic: async (block, index) => {
       fail();
       if (row.failRecords) throw new Error("rate limited");
+      if (served-- <= 0) throw new Error("rate limited");
       if (atStrangers(block) && index >= 1 && index <= strangers!.count) {
         const remarked = { pallet: "system", method: "Remarked", data: [STRANGER, V.V4.expectRemarkHash] };
         const at = { height: strangers!.at, hash: hashOf(strangers!.at) };
@@ -151,7 +155,7 @@ function readerOf(row: Row): PolkadotReader {
  * The status query of a V4 row: its act, the act payment where it names none, at its finality, after its position, and
  * from the search position it gives.
  */
-const queryOf = (row: { act?: string; finality?: string; after?: string; search?: { next: string; instrument?: string } }) =>
+const queryOf = (row: { act?: string; finality?: string; after?: string; search?: { next: string; skip?: number; instrument?: string } }) =>
   ({
     ...Q,
     act: (row.act ?? "payment") as "payment",

@@ -44,8 +44,10 @@ interface StatusRow {
   gapAt?: string;
   /** A height whose block holds, after its bare item, `count` extrinsics a stranger signed, each holding R. */
   strangers?: { at: string; count: number };
+  /** The reads of an extrinsic's record the endpoint serves in the call, every one after them failing. */
+  records?: string;
   /** The search position the row is read from. */
-  search?: { next: string; instrument?: string };
+  search?: { next: string; skip?: number; instrument?: string };
   expect?: unknown;
   [k: string]: unknown;
 }
@@ -150,12 +152,13 @@ const strangerAt = (i: number): string => {
 /**
  * A JSON-RPC node for a status row, as lcp's own fixture reads it: V4's extrinsics at block 100 (or the row's), its
  * record's events at index 2, the block the row's `strangers` names, after its bare item each stranger's extrinsic with
- * its events, and one bare item at every other height from 90 to 120; the row's finalized height, head,
- * nonces at each and validation; and, where the row names `failFrom`, an error for every block hash asked by a height at
- * or past it, and where it names `failRecords`, an error for every read of `System.Events`, which only the read of an
- * extrinsic's record makes, as lcp's own fixture rejects those reads; where it names `unshapedFrom`, a block at or past
- * that height whose extrinsics are no list, which the module's reader rejects and lcp's search holds as it holds lcp's
- * own fixture's answer out of shape; and where it names `gapAt`, no block hash at that height.
+ * its events, and one bare item at every other height from 90 to 120; the row's finalized height, head, nonces at each
+ * and validation; and, where the row names `failFrom`, an error for every block hash asked by a height at or past it,
+ * and where it names `failRecords`, an error for every read of `System.Events`, which only the read of an extrinsic's
+ * record makes, as lcp's own fixture rejects those reads, and for those after its `records`; where it names
+ * `unshapedFrom`, a block at or past that height whose extrinsics are no list, which the module's reader rejects and
+ * lcp's search holds as it holds lcp's own fixture's answer out of shape; and where it names `gapAt`, no block hash at
+ * that height.
  */
 function rowNode(row: StatusRow) {
   const height = Number(V.V4.extrinsicAt.at.height);
@@ -164,6 +167,8 @@ function rowNode(row: StatusRow) {
   const eventsKey = api.query["system"]!["events"]!.key();
   const validAt = row.valid === undefined || row.valid === "invalid" ? undefined : Number(row.valid);
   const strangersAt = row.strangers === undefined ? undefined : Number(row.strangers.at);
+  /** The reads of `System.Events`, which only the read of an extrinsic's record makes, served before the row's `records`. */
+  let served = row.records === undefined ? Infinity : Number(row.records);
   return (method: string, params: unknown[]): unknown => {
     const known = init.find((c) => c.method === method && JSON.stringify(c.params) === JSON.stringify(params));
     if (known !== undefined) return { result: known.result };
@@ -195,6 +200,7 @@ function rowNode(row: StatusRow) {
     }
     if (method === "state_getStorage" && params[0] === eventsKey) {
       if (row.failRecords === true) return { error: { code: -32000, message: "rate limited" } };
+      if (served-- <= 0) return { error: { code: -32000, message: "rate limited" } };
       if (strangersAt !== undefined && params[1] === hashAt(strangersAt)) {
         // Each stranger's extrinsic dispatched with `Remarked` for R, as lcp's own fixture's records show.
         const remarked = { pallet: "system", method: "Remarked", data: [STRANGER, V.V4.expectRemarkHash] };

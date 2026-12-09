@@ -398,7 +398,7 @@
     }
    },
    {
-    "case": "the record at block 100, index 2 has another hash than the raw extrinsic's: the search holds at that block",
+    "case": "the record at block 100, index 2 has another hash than the raw extrinsic's: the search holds before that item, at block 100 with the two items before it read",
     "after": "95",
     "finalized": "100",
     "head": "101",
@@ -411,7 +411,8 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "100"
+      "next": "100",
+      "skip": 2
      }
     }
    },
@@ -542,7 +543,7 @@
     }
    },
    {
-    "case": "the endpoint failing every read of an extrinsic's record after blocks 96 to 100 were listed, the record of the signer's extrinsic at block 100 among them: the blocks read stand, search-incomplete at block 100, which the next call reads again",
+    "case": "the endpoint failing every read of an extrinsic's record after blocks 96 to 100 were listed, the record of the signer's extrinsic at block 100 among them: the blocks read stand, search-incomplete at block 100 with the two items before the signer's extrinsic read, from which the next call reads its record again",
     "after": "95",
     "finalized": "100",
     "head": "101",
@@ -555,7 +556,8 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "100"
+      "next": "100",
+      "skip": 2
      }
     }
    },
@@ -592,7 +594,7 @@
     }
    },
    {
-    "case": "the signer's own extrinsic at the signed nonce over POLKADOT_BOUNDS.extrinsic, whose call the read does not decode, in block 100 after blocks 96 to 99 were read: the blocks read stand, search-incomplete at block 100",
+    "case": "the signer's own extrinsic at the signed nonce over POLKADOT_BOUNDS.extrinsic, whose call the read does not decode, in block 100 after blocks 96 to 99 were read: the blocks read stand, search-incomplete at block 100 with the two items before it read",
     "after": "95",
     "finalized": "100",
     "head": "101",
@@ -609,12 +611,13 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "100"
+      "next": "100",
+      "skip": 2
      }
     }
    },
    {
-    "case": "the next call from the position the row above returned, the first block it reads holding that extrinsic: too-large",
+    "case": "the next call from the position the row above returned, the first item it reads that extrinsic: too-large",
     "after": "95",
     "finalized": "100",
     "head": "101",
@@ -622,7 +625,8 @@
     "nonceHead": "1",
     "valid": "invalid",
     "search": {
-     "next": "100"
+     "next": "100",
+     "skip": 2
     },
     "raws": [
      "0x0c040000",
@@ -636,7 +640,7 @@
     }
    },
    {
-    "case": "the endpoint failing every read of an extrinsic's record in block 100, the first block the call reads, after 99: unreadable transport, never a search held at the position it started from",
+    "case": "the endpoint failing every read of an extrinsic's record in block 100, the first block the call reads, after 99: the two bare items before the signer's extrinsic read, search-incomplete at block 100 with them read",
     "after": "99",
     "finalized": "100",
     "head": "101",
@@ -644,6 +648,29 @@
     "nonceHead": "1",
     "valid": "invalid",
     "failRecords": true,
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": {
+      "next": "100",
+      "skip": 2
+     }
+    }
+   },
+   {
+    "case": "the next call from the position the row above returned, the endpoint still failing every read of an extrinsic's record: unreadable transport, the first read of the call failing, never a search held at the position it started from",
+    "after": "99",
+    "finalized": "100",
+    "head": "101",
+    "nonceFinal": "1",
+    "nonceHead": "1",
+    "valid": "invalid",
+    "failRecords": true,
+    "search": {
+     "next": "100",
+     "skip": 2
+    },
     "expect": {
      "state": "unreadable",
      "reason": "transport",
@@ -687,7 +714,7 @@
     }
    },
    {
-    "case": "the endpoint answering the record of the signer's extrinsic at block 100 out of its documented shape, a success that is not a boolean, after blocks 96 to 99 were read: the blocks read stand, search-incomplete at block 100",
+    "case": "the endpoint answering the record of the signer's extrinsic at block 100 out of its documented shape, a success that is not a boolean, after blocks 96 to 99 were read: the blocks read stand, search-incomplete at block 100 with the two items before it read",
     "after": "95",
     "finalized": "100",
     "head": "101",
@@ -702,7 +729,8 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "100"
+      "next": "100",
+      "skip": 2
      }
     }
    },
@@ -1019,6 +1047,107 @@
        "place": 0
       }
      ]
+    }
+   },
+   {
+    "case": "block 98 holding, after its bare item, three extrinsics a stranger signed holding R, each costing two reads of its record, the endpoint serving two reads of a record a call as a rate limit makes it, the call from block 98: the first read, a foreign item, and the search held before the second, at block 98 with two items read",
+    "after": "97",
+    "finalized": "100",
+    "head": "101",
+    "nonceFinal": "1",
+    "nonceHead": "1",
+    "valid": "invalid",
+    "strangers": {
+     "at": "98",
+     "count": 3
+    },
+    "records": "2",
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-1",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      }
+     ],
+     "search": {
+      "next": "98",
+      "skip": 2
+     }
+    }
+   },
+   {
+    "case": "the next call from the position the row above returned, the endpoint still serving two reads of a record a call: the items read before passed over, the second read, and the search held before the third, at block 98 with three items read",
+    "after": "97",
+    "finalized": "100",
+    "head": "101",
+    "nonceFinal": "1",
+    "nonceHead": "1",
+    "valid": "invalid",
+    "strangers": {
+     "at": "98",
+     "count": 3
+    },
+    "records": "2",
+    "search": {
+     "next": "98",
+     "skip": 2
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-2",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      }
+     ],
+     "search": {
+      "next": "98",
+      "skip": 3
+     }
+    }
+   },
+   {
+    "case": "the next call from that position, the endpoint still serving two reads of a record a call: the third read, and the search on to block 100, held before the signer's extrinsic, whose record is the next read, at block 100 with the two items before it read",
+    "after": "97",
+    "finalized": "100",
+    "head": "101",
+    "nonceFinal": "1",
+    "nonceHead": "1",
+    "valid": "invalid",
+    "strangers": {
+     "at": "98",
+     "count": 3
+    },
+    "records": "2",
+    "search": {
+     "next": "98",
+     "skip": 3
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-3",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      }
+     ],
+     "search": {
+      "next": "100",
+      "skip": 2
+     }
     }
    },
    {

@@ -39,11 +39,13 @@ function positionOf(v: unknown): PolkadotPosition | undefined {
   if (typeof v !== "object" || v === null) return undefined;
   const { after, search } = v as Record<string, unknown>;
   if (typeof after !== "bigint" || typeof search !== "object" || search === null) return undefined;
-  const { next, instrument, validated } = search as Record<string, unknown>;
+  const { next, skip, instrument, validated } = search as Record<string, unknown>;
   if (typeof next !== "bigint" || (instrument !== undefined && typeof instrument !== "string")) return undefined;
+  if (skip !== undefined && typeof skip !== "number") return undefined;
   if (validated !== undefined && typeof validated !== "bigint") return undefined;
   const cursor: PolkadotCursor = {
     next,
+    ...(skip === undefined ? {} : { skip: skip as number }),
     ...(instrument === undefined ? {} : { instrument: instrument as string }),
     ...(validated === undefined ? {} : { validated }),
   };

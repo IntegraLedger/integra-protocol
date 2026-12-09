@@ -110,11 +110,18 @@ export interface PolkadotRef {
 
 /**
  * The search's position, which a `pending` answer returns while the search has range left and the next call takes:
- * the next block to read, never above the finalized height's next, and the timepoint of the signer's extrinsic at the
- * signed nonce where the search found it at or below the finalized height, which the next call reads again.
+ * the next block to read, never above the finalized height's next, and the items of it already read; and the timepoint
+ * of the signer's extrinsic at the signed nonce where the search found it at or below the finalized height, which the
+ * next call reads again.
  */
 export interface PolkadotCursor {
   readonly next: bigint;
+  /**
+   * The items of block `next` already read, in the block's order, where a read ended the search inside that block and
+   * it is at or below the finalized height: the next call passes over them where it reads that block at or below the
+   * finalized height. A positive integer; absent where no item of the block was read.
+   */
+  readonly skip?: number;
   /**
    * The timepoint of the signer's extrinsic at the signed nonce, the one item that consumed the single-use value, where
    * the search found it at or below the finalized height: the next call reads it again, the search being past it, since
@@ -865,9 +872,10 @@ class Stop {
  * that ends it, one the endpoint rejects, one out of its documented shape, a block at or below the finalized height
  * that the endpoint does not hold, `history-gap`, or an item of the signer's over `POLKADOT_BOUNDS.extrinsic` bytes that
  * is the instrument's or holds the remark, whose call the read does not decode, `too-large`, keeps what was read and
- * holds the search at that block, which the next call reads again; it is unreadable by its reason only where that is
- * not past the position the search started from and what was read answers neither the act found, `settled` or
- * `below-mark`, nor `failed`, `before-position`.
+ * holds the search at that block, which the next call reads again, and, where the block is at or below the finalized
+ * height, at the items of it read before that read, which the next call passes over; it is unreadable by its reason
+ * only where that is not past the position the search started from and what was read answers neither the act found,
+ * `settled` or `below-mark`, nor `failed`, `before-position`.
  */
 export async function polkadotStatus(ref: PolkadotLanded, reader: PolkadotReader, query: PolkadotQuery): Promise<PolkadotStatus> {
   if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
@@ -909,6 +917,7 @@ function isCursor(c: unknown): c is PolkadotCursor {
     isObject(c) &&
     typeof c["next"] === "bigint" &&
     c["next"] >= 0n &&
+    (c["skip"] === undefined || (Number.isSafeInteger(c["skip"]) && (c["skip"] as number) >= 0)) &&
     (c["instrument"] === undefined || (typeof c["instrument"] === "string" && TIMEPOINT.test(c["instrument"]))) &&
     (c["validated"] === undefined || (typeof c["validated"] === "bigint" && c["validated"] >= 0n))
   );
@@ -1048,50 +1057,64 @@ async function readPolkadot(
     if (raw === undefined) return false;
     if (typeof raw !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(raw)) throw new Stop("unparseable");
     const got = await classify(tp[1]! as Hex, Number(tp[2]), fromHex(raw.toLowerCase()));
-    if (got === "undecoded") undecodedAt.push({ transaction: timepoint.toLowerCase(), block: undefined });
+    if (got === "undecoded") undecodedAt.push({ transaction: timepoint.toLowerCase(), block: undefined, read: 0 });
     return got !== "again";
   };
 
-  const undecodedAt: { transaction: string; block: bigint | undefined }[] = [];
+  const undecodedAt: { transaction: string; block: bigint | undefined; read: number }[] = [];
   // The hint, and the instrument's timepoint an earlier call found, each read once.
   const given = query.search?.instrument?.toLowerCase();
   if (ref.transaction !== undefined) await readAt(ref.transaction);
   const givenLocated = given === undefined || given === ref.transaction?.toLowerCase() ? true : await readAt(given);
 
   const start = query.search?.next ?? (query.after === undefined ? undefined : query.after + 1n);
+  // The items of block `start` an earlier call read, which this call passes over where that block is at or below
+  // finalized, the only blocks a position names items of.
+  const startSkip = query.search?.skip ?? 0;
   let whole = start !== undefined;
-  let held: bigint | undefined;
+  /** The earliest position the search is held at: a block, and the items of it read before. */
+  let held: { block: bigint; read: number } | undefined;
   let next = start;
   /** The reason of a read that ended the search. */
   let stop: UnreadableReason | undefined;
   if (start !== undefined) {
     /**
-     * Reads block `n` for the search, each item it holds; false where the endpoint holds no block above finalized. A
-     * read that ends the search throws its `Stop`: one the endpoint rejects (`call`), one out of its documented shape,
-     * a block at or below finalized it does not hold, and an item of the signer's over the bound.
+     * Reads block `n` for the search, each item it holds from its item `first`; false where the endpoint holds no
+     * block above finalized. A read that ends the search gives its `Stop` and the items of the block read before it:
+     * one the endpoint rejects (`call`), one out of its documented shape, a block at or below finalized it does not
+     * hold, and an item of the signer's over the bound.
      */
-    const searchBlock = async (n: bigint): Promise<boolean> => {
-      const list = await call(() => reader.rawExtrinsics(n));
-      if (list === null) {
-        if (n <= finalized) throw new Stop("history-gap");
-        return false;
-      }
-      if (!Array.isArray(list)) throw new Stop("unparseable");
-      for (let i = 0; i < list.length; i++) {
-        const raw: unknown = list[i];
-        if (typeof raw !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(raw)) throw new Stop("unparseable");
-        const got = await classify(n, i, fromHex(raw.toLowerCase()));
-        if (got === "undecoded") {
-          // The block's hash names the item: the block read by height is the one the endpoint holds at it now.
-          const record = await call(() => reader.extrinsic(n, i));
-          const named = isExtrinsic(record) ? `${record.at.hash.toLowerCase()}-${i}` : `${n}-${i}`;
-          undecodedAt.push({ transaction: named, block: n });
-        } else if (got === "again") {
-          whole = false;
-          held ??= n;
+    const searchBlock = async (n: bigint, first: number): Promise<boolean | { stop: Stop; read: number }> => {
+      let read = first;
+      try {
+        const list = await call(() => reader.rawExtrinsics(n));
+        if (list === null) {
+          if (n <= finalized) throw new Stop("history-gap");
+          return false;
         }
+        if (!Array.isArray(list)) throw new Stop("unparseable");
+        // A position past the block's items is none it gives: the block is read whole.
+        if (read > list.length) read = 0;
+        for (; read < list.length; read++) {
+          const i = read;
+          const raw: unknown = list[i];
+          if (typeof raw !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(raw)) throw new Stop("unparseable");
+          const got = await classify(n, i, fromHex(raw.toLowerCase()));
+          if (got === "undecoded") {
+            // The block's hash names the item: the block read by height is the one the endpoint holds at it now.
+            const record = await call(() => reader.extrinsic(n, i));
+            const named = isExtrinsic(record) ? `${record.at.hash.toLowerCase()}-${i}` : `${n}-${i}`;
+            undecodedAt.push({ transaction: named, block: n, read: i });
+          } else if (got === "again") {
+            whole = false;
+            held ??= { block: n, read: i };
+          }
+        }
+        return true;
+      } catch (e) {
+        if (e instanceof Stop) return { stop: e, read };
+        throw e;
       }
-      return true;
     };
     for (let n = start; n <= head; n++) {
       if (n - start >= BigInt(POLKADOT_BOUNDS.searchBlocks)) {
@@ -1099,17 +1122,16 @@ async function readPolkadot(
         break;
       }
       next = n + 1n;
-      // The blocks read stand: a read that ends the search holds it at that block, or at an earlier one held, which the
-      // next call reads again, so an endpoint that serves fewer reads a call than the search needs, as a rate limit
-      // makes it, still moves the search on; whether that is past where it started is weighed below.
-      const kept = await searchBlock(n).catch((e: unknown) => {
-        if (e instanceof Stop) return e;
-        throw e;
-      });
+      // The blocks and items read stand: a read that ends the search holds it before that read, at its block and the
+      // items of it read before, or at an earlier position held, from which the next call reads it again, so an
+      // endpoint that serves fewer reads a call than the search needs, as a rate limit makes it, still moves the search
+      // on, a block holding more items to read than it serves in one call among them; whether that is past where it
+      // started is weighed below.
+      const kept = await searchBlock(n, n === start && n <= finalized ? startSkip : 0);
       if (kept === true) continue;
       whole = false;
-      held ??= n;
-      if (kept instanceof Stop) stop = kept.reason;
+      held ??= { block: n, read: kept === false ? 0 : kept.read };
+      if (kept !== false) stop = kept.stop.reason;
       break;
     }
   }
@@ -1118,19 +1140,25 @@ async function readPolkadot(
   // found where this call's read of it did not locate it, which the next call reads again.
   const passed = seen.find((s) => s.consumed && s.position! <= finalized)?.transaction;
   const instrument = passed ?? (givenLocated ? undefined : given);
-  const cursorAt = (n: bigint): PolkadotCursor => ({
+  // The position at block `n` with its items `read` read: the items only where the block is at or below finalized.
+  const cursorAt = (n: bigint, read: number): PolkadotCursor => ({
     next: n < finalized + 1n ? n : finalized + 1n,
+    ...(read > 0 && n <= finalized ? { skip: read } : {}),
     ...(instrument === undefined ? {} : { instrument }),
     ...(validated === undefined ? {} : { validated }),
   });
-  const resume = held ?? next;
+  const resume = held ?? (next === undefined ? undefined : { block: next, read: next === start ? startSkip : 0 });
   // The position is given while the search has range left, and wherever it keeps the head the validation proved.
-  const at = resume === undefined || (whole && validated === undefined) ? undefined : cursorAt(resume);
+  const at =
+    resume === undefined || (whole && validated === undefined) ? undefined : cursorAt(resume.block, resume.read);
   // A read that ended the search where the position it holds is not past the one it started from: the next call would
   // read only what this one read, so the read's reason is given, and a fault no call can pass surfaces as one.
-  const ended = stop !== undefined && start !== undefined && (at === undefined || at.next <= start) ? stop : undefined;
+  const past = (c: PolkadotCursor): boolean => c.next > start! || (c.next === start && (c.skip ?? 0) > startSkip);
+  const ended = stop !== undefined && start !== undefined && (at === undefined || !past(at)) ? stop : undefined;
   const undecoded: Undecoded<PolkadotCursor>[] = undecodedAt.map((u) =>
-    u.block === undefined ? { transaction: u.transaction } : { transaction: u.transaction, at: cursorAt(u.block) },
+    u.block === undefined
+      ? { transaction: u.transaction }
+      : { transaction: u.transaction, at: cursorAt(u.block, u.read) },
   );
   // The era's end is compared with finalized alone: ended at the head and not at finalized, the extrinsic can still
   // land in a block the finalized chain takes.
