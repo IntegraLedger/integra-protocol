@@ -99,6 +99,17 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
       };
     });
   }
+  /**
+   * The lowest height whose block the node holds, `status`'s `sync_info.earliest_block_height`; undefined where the
+   * node names none. NEAR produces no block at some heights, and the RPC answers `UNKNOWN_BLOCK` for such a height as it
+   * does for a block it pruned, so only this tells the two apart.
+   */
+  async function earliestHeight(): Promise<bigint | undefined> {
+    const a = await rpc("status", []);
+    const sync = isObject(a.result) ? a.result["sync_info"] : undefined;
+    const earliest = isObject(sync) ? sync["earliest_block_height"] : undefined;
+    return typeof earliest === "number" && Number.isSafeInteger(earliest) && earliest >= 0 ? BigInt(earliest) : undefined;
+  }
   async function finalHeight(): Promise<bigint> {
     const a = await rpc("block", { finality: "final" });
     const header = isObject(a.result) ? a.result["header"] : undefined;
@@ -119,9 +130,16 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
       const now = performance.now();
       if (deadline - now <= 0 || (changes.length > 0 && now >= half)) break;
       const at = await changesAt(h, params);
-      if (at === "missing" || (at === "none" && h === from)) {
+      if (at === "missing") {
         if (h === from) return { history: "missing" };
         break;
+      }
+      if (at === "none" && h === from) {
+        // A height with no block at the range's start is one NEAR skipped, which holds no change, where the node holds
+        // blocks from at or below it; below the node's earliest block, or where the node names none, it is history the
+        // node does not hold. The range ends at a head the read has seen, so it is no block yet to come.
+        const earliest = await earliestHeight();
+        if (earliest === undefined || h < earliest) return { history: "missing" };
       }
       if (at !== "none") changes.push(...at);
       through = h;
