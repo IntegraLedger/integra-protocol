@@ -330,9 +330,11 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * is another. The search is never read whole: no run has yet shown that a listing holds every transaction of the
  * credential (the profile `x402-exact-cardano`), so every `failed` but `before-position` answers `pending`,
  * `search-incomplete`. Every page is read to the last; the search is held at the lowest height the endpoint named
- * before a page where that is below the tip, or before the first listed transaction it did not read where the bound or
- * an absent transaction stopped it. A listed transaction that does not decode is named, and the answer holds the search
- * there, no item past the position the search is held at; a search read to the tip gives no position.
+ * before a page where that is below the tip, before the first listed transaction it did not read where the bound, an
+ * absent transaction or a read of it the endpoint fails stopped it, and before the last transaction listed where the
+ * endpoint fails a page after a page before it was read; a page it fails before any was read is `unreadable` by its
+ * rejection. A listed transaction that does not decode is named, and the answer holds the search there, no item past
+ * the position the search is held at; a search read to the tip gives no position.
  */
 export async function cardanoStatus(ref: CardanoRef, reader: CardanoReader, query: CardanoQuery): Promise<CardanoStatus> {
   const unparseable = { state: "unreadable", reason: "unparseable", foreign: [] } as const;
@@ -538,7 +540,19 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
           done = height - 1n;
           break;
         }
-        const t = await readTx(id, false);
+        let t: Awaited<ReturnType<typeof readTx>>;
+        try {
+          t = await readTx(id, false);
+        } catch (e) {
+          // The pages read stand: a listed transaction whose reads the endpoint fails holds the search below its
+          // height, which the next call reads again, so an endpoint that serves fewer calls a read than the search
+          // needs, as a rate limit makes it, still moves it on. An answer out of the reader's form is `unparseable`, as
+          // elsewhere.
+          if (e instanceof Shape) throw e;
+          held = true;
+          done = height - 1n;
+          break;
+        }
         if (t === "absent") {
           held = true;
           done = height - 1n;

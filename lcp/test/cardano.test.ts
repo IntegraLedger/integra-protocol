@@ -397,6 +397,32 @@ describe("status over a constructed ledger", () => {
     expect(await onePage(q())).toEqual({ state: "pending", reason: "search-incomplete", search: "1060", foreign: [] });
     expect(await onePage(q("payment", { search: 1060n }))).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
   });
+  it("keeps the pages read where a listed transaction's read fails: the next call reads it again", async () => {
+    // The search answered `unreadable` where the endpoint failed the read of a transaction a page listed, discarding
+    // the pages read, so an endpoint whose rate limit fails that read never moved the search on.
+    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const other = `0x${"cd".repeat(32)}` as AtrHash;
+    const [N1, N2] = [1, 2].map((n) => pay({ inputs: [inputN(n)], h: other }));
+    const A = pay({ inputs: [inputN(4)] });
+    // Pages of two: the payer's act carrying H and paying the payee is on the second.
+    const w = world({
+      txs: new Map([[N1!.id, at(N1!, 1060n)], [N2!.id, at(N2!, 1061n)], [A.id, at(A, 1062n)]]),
+      listed: [{ txId: N1!.id, blockHeight: 1060n }, { txId: N2!.id, blockHeight: 1061n }, { txId: A.id, blockHeight: 1062n }],
+    });
+    const failing = readerOf(w);
+    const transaction = failing.transaction.bind(failing);
+    failing.transaction = async (id, withCbor) => {
+      if (id === A.id) throw new ReaderError("transport", "rate limited");
+      return transaction(id, withCbor);
+    };
+    // Held below the height of the transaction whose read failed, 1062.
+    expect(plain(await exactCardano.status(past, failing, q() as never))).toEqual({ state: "pending", reason: "search-incomplete", search: "1061", foreign: [] });
+    expect(plain(await exactCardano.status(past, readerOf(w), q("payment", { search: 1061n }) as never))).toMatchObject({
+      state: "settled",
+      transaction: A.id,
+      presented: "no",
+    });
+  });
   it("an item the search could not decode never carries the search position past a range it did not read", async () => {
     const bad = `0x${"9b".repeat(32)}` as const;
     const past = refFor(P.id, H, "default", 1000n * 20n);
