@@ -107,7 +107,7 @@ const malformed = { refused: true, code: "mpp/credential-malformed" };
 const echoedRef =
   (reference: (c: MppCredential, option: MppChallenge) => Promise<unknown>) =>
   (c: MppCredential): Promise<unknown> =>
-    reference(c, c.challenge);
+    reference(c, c.challenge as MppChallenge);
 /** The query of a payment read at the final mark. */
 const FINAL = { act: "payment", finality: "finalized" } as const;
 const PENDING = { state: "pending", reason: "search-incomplete", foreign: [] };
@@ -191,7 +191,7 @@ describe("mpp-session-evm.json", () => {
     // The opening's read keys: the funding's value, the EIP-3009 nonce on the currency, and its bound.
     const ref = (await echoedRef(sessionEvm.reference)(cred)) as SessionRef;
     // Another option than the challenge the credential echoes is refused: the payee the read tests is the option's.
-    expect(await sessionEvm.reference(cred, { ...cred.challenge, realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
+    expect(await sessionEvm.reference(cred, { ...(cred.challenge as MppChallenge), realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
     const usdc = f.usdc.toLowerCase();
     expect(JSON.parse(JSON.stringify(ref))).toMatchObject({
       network: "eip155:84532",
@@ -504,7 +504,7 @@ describe("mpp-session-tempo.json", () => {
     // The resource server broadcasts the opening once it is presented, so the reference carries the escrow's ChannelOpened filter
     // naming the channel in topic 1, and the opening is found without the seller's report.
     const ref = (await echoedRef(sessionTempo.reference)(cred)) as SessionRef;
-    expect(await sessionTempo.reference(cred, { ...cred.challenge, realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
+    expect(await sessionTempo.reference(cred, { ...(cred.challenge as MppChallenge), realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
     expect(JSON.parse(JSON.stringify(ref))).toEqual({
       network: "eip155:42431",
       settleBy: "1790000060",
@@ -1687,7 +1687,7 @@ describe("mpp-subscription-tempo.json", () => {
     expect(await subscriptionTempo.channel.boundWithin(cred)).toEqual({ refused: true, code: "mpp/not-bound-within" });
     expect(subscriptionTempo.channel.until(cred)).toBe(1797724800);
     const ref = (await echoedRef(subscriptionTempo.reference)(cred)) as SessionRef;
-    expect(await subscriptionTempo.reference(cred, { ...cred.challenge, realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
+    expect(await subscriptionTempo.reference(cred, { ...(cred.challenge as MppChallenge), realm: "other.seller.example" })).toEqual({ refused: true, code: "mpp/challenge-not-option" });
     expect(ref).toEqual({
       network: "eip155:42431",
       bindingLog: { address: ACCOUNT_KEYCHAIN, topic0: KEY_AUTHORIZATION_WITNESS_TOPIC, index: 2, value: H },

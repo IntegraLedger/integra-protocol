@@ -71,7 +71,7 @@ type NetworkRow = {
 };
 
 /** `chargeUsdcStacks.reference` of a credential, with the challenge it echoes as the option the payment answers. */
-const stacksReference = (c: MppCredential) => chargeUsdcStacks.reference(c, c.challenge);
+const stacksReference = (c: MppCredential) => chargeUsdcStacks.reference(c, c.challenge as MppChallenge);
 
 function credential(wire: Uint8Array, format = "stacks_transaction_v1"): MppCredential {
   return {
@@ -726,9 +726,9 @@ describe("mpp/charge/usdc/stacks (M4)", () => {
 
   it("reference refuses a credential whose echoed challenge is not the option given", async () => {
     const c = credential(await withMemo());
-    const other = { ...c.challenge, expires: "2026-09-21T14:14:21Z" };
+    const other = { ...(c.challenge as MppChallenge), expires: "2026-09-21T14:14:21Z" };
     expect(await chargeUsdcStacks.reference(c, other)).toEqual({ refused: true, code: "mpp/challenge-not-option" });
-    const reordered = { ...c.challenge, request: b64u(JSON.stringify({ methodDetails: F.request.methodDetails, ...F.request })) };
+    const reordered = { ...(c.challenge as MppChallenge), request: b64u(JSON.stringify({ methodDetails: F.request.methodDetails, ...F.request })) };
     expect(await chargeUsdcStacks.reference(c, reordered)).toEqual({ ...V.M4.expectReference, payee: F.request.recipient });
   });
 

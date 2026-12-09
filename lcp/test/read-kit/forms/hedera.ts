@@ -18,7 +18,7 @@ import {
   type MirrorEntry,
 } from "../../../src/hedera.js";
 import { hederaStockStatus, type HederaStockReader, type HederaStockRef, type HederaStockStatus } from "../../../src/hedera-session.js";
-import { chargeLcpHedera, type LcpHederaRef, type MppCredential } from "../../../src/mpp.js";
+import { chargeLcpHedera, type LcpHederaRef, type MppChallenge, type MppCredential } from "../../../src/mpp.js";
 import type { EvmLog, EvmReceipt } from "../../../src/internal/evm.js";
 import type { Act, ForeignItem } from "../../../src/internal/read.js";
 import type { CaseAnswer, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
@@ -464,7 +464,7 @@ function lcpReference(): Promise<LcpHederaRef> {
   lcpRef ??= (async () => {
     const header = MC.credentials.transaction.header as string;
     const wire = JSON.parse(Buffer.from(header.replace(/^Payment /, ""), "base64url").toString("utf8")) as MppCredential;
-    const ref = await chargeLcpHedera.reference({ ...wire, payload: { type: "transaction", transaction: M.accepted[0].transactionBase64 } }, wire.challenge);
+    const ref = await chargeLcpHedera.reference({ ...wire, payload: { type: "transaction", transaction: M.accepted[0].transactionBase64 } }, wire.challenge as MppChallenge);
     if ("refused" in ref) throw new Error(ref.code);
     return ref;
   })();

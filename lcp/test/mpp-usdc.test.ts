@@ -169,7 +169,7 @@ describe("mpp/charge/usdc/evm (M3)", () => {
 
   it("reference names the AuthorizationUsed nonce and validBefore, and survives JSON", async () => {
     const cred = await signed();
-    const ref = await chargeUsdcEvm.reference(cred, cred.challenge);
+    const ref = await chargeUsdcEvm.reference(cred, cred.challenge as MppChallenge);
     expect(JSON.parse(JSON.stringify(ref))).toEqual(withBigints(ref));
     expect(ref).toMatchObject({
       network: "eip155:84532",
@@ -188,7 +188,7 @@ describe("mpp/charge/usdc/evm (M3)", () => {
   // A receipt at block 100, finalized 100, holding the authorization's AuthorizationUsed and the Transfer it produced.
   it("status settles on the authorization's use and transfer, on the act payment and on the act agreement, and is before a position at its own block", async () => {
     const cred = await signed();
-    const ref = (await chargeUsdcEvm.reference(cred, cred.challenge)) as Exclude<Awaited<ReturnType<typeof chargeUsdcEvm.reference>>, { refused: true }>;
+    const ref = (await chargeUsdcEvm.reference(cred, cred.challenge as MppChallenge)) as Exclude<Awaited<ReturnType<typeof chargeUsdcEvm.reference>>, { refused: true }>;
     const p = cred.payload as { from: string; to: string; value: string };
     const currency = JSON.parse(EVM.M3.requestJson).currency as `0x${string}`;
     const logs: EvmLog[] = [

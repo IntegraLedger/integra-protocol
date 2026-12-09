@@ -248,7 +248,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
       }
     }
     for (const { pairing, where, credential, own, ownReference } of PRESENTED) {
-      for (const [what, challenge] of changed(credential.challenge)) {
+      for (const [what, challenge] of changed(credential.challenge as MppChallenge)) {
         const presented = { ...credential, challenge: challenge as MppCredential["challenge"] };
         const code = filterCode(challenge, pairing.id);
         answers.push({

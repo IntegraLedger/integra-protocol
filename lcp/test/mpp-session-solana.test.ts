@@ -12,7 +12,7 @@ const H: AtrHash = V.fixed.H;
 const at = (pointer: string): unknown =>
   pointer.split("/").slice(1).reduce((v: unknown, k: string) => (v as Record<string, unknown>)[k], V as unknown);
 const memoCredential = at(V.memo.credential) as MppCredential;
-const placedMemo = memoCredential.challenge;
+const placedMemo = memoCredential.challenge as MppChallenge & { id: string };
 const refused = (code: string) => ({ refused: true, code });
 const DEVNET = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
 

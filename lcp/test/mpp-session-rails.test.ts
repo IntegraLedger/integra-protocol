@@ -450,7 +450,7 @@ describe("mpp/session/xrpl", () => {
     const other = { ...C_X, realm: "other.seller.example" };
     expect(await sessionXrpl.reference(open(V.XS2.blob), other)).toEqual(refused("mpp/challenge-not-option"));
     const voucher = V.XS6.presented as MppCredential;
-    expect(await sessionXrplStock.reference(voucher, { ...voucher.challenge, realm: "other.seller.example" })).toEqual(
+    expect(await sessionXrplStock.reference(voucher, { ...(voucher.challenge as MppChallenge), realm: "other.seller.example" })).toEqual(
       refused("mpp/challenge-not-option"),
     );
   });
@@ -458,11 +458,11 @@ describe("mpp/session/xrpl", () => {
   it("XS6: a stock client's voucher binds nothing, names its channel and its source's payer, and an open is refused", async () => {
     const presented = V.XS6.presented as MppCredential;
     expect(await sessionXrplStock.bound(presented)).toEqual(refused(V.XS6.expectBound));
-    expect(await sessionXrplStock.reference(presented, presented.challenge)).toEqual(V.XS6.expectRef);
+    expect(await sessionXrplStock.reference(presented, presented.challenge as MppChallenge)).toEqual(V.XS6.expectRef);
     const open = { ...presented, payload: { ...presented.payload, action: "open" } } as MppCredential;
     expect(await sessionXrplStock.bound(open)).toEqual(refused(V.XS6.expectOpen));
     const { source: _source, ...unsourced } = presented as MppCredential & { source: string };
-    expect(await sessionXrplStock.reference(unsourced as MppCredential, presented.challenge)).toEqual(refused(V.XS6.expectNoSource));
+    expect(await sessionXrplStock.reference(unsourced as MppCredential, presented.challenge as MppChallenge)).toEqual(refused(V.XS6.expectNoSource));
   });
 
   // XS4's closeRows: the close named by closeTransaction, read by `tx` through sessionXrpl's status with closeRef's ref.
@@ -503,7 +503,7 @@ describe("mpp/session/xrpl", () => {
       createHash("sha512").update(Buffer.from(`54584E00${blob}`, "hex")).digest().subarray(0, 32).toString("hex").toUpperCase();
     for (const row of rowsOf<Row>(V.XS8.rows, "XS8 rows", { exact: 8 })) {
       const presented = { ...voucher, payload: { ...voucher.payload, channelId: row.channel } } as MppCredential;
-      const ref = await sessionXrplStock.reference(presented, voucher.challenge);
+      const ref = await sessionXrplStock.reference(presented, voucher.challenge as MppChallenge);
       if ("refused" in ref) throw new Error(ref.code);
       const creates = row.creates.map((c) => ({
         hash: hashOf(blobOf(c.blob)),
@@ -686,7 +686,7 @@ describe("mpp-session-hedera-solana-xrpl.json agreedRefusals: every row runs", (
       const opening = xrplOpen(blob);
       out.push(
         await sessionXrpl.bound(opening),
-        await sessionXrpl.reference(opening, opening.challenge),
+        await sessionXrpl.reference(opening, opening.challenge as MppChallenge),
         await u.complete({ signedBlob: blob, claimSignature: "00" }),
         await sessionXrpl.buildWithin({ challenge: C_X, opening, cumulativeAmount: 100n, action: "voucher" } as SessionWithin, H),
       );

@@ -85,11 +85,12 @@ export interface MppEchoedChallenge extends Omit<MppChallenge, "opaque"> {
 }
 
 /**
- * An MPP credential, as the buyer presents it: the challenge it answers, echoed with its `id`; an optional `source`
- * naming the payer, where the method writes one; and the method's `payload`.
+ * An MPP credential, as the buyer presents it: the challenge it answers, echoed with its `id` and its `opaque` either
+ * form `credentialOf` takes, the base64url string or the object of its members; an optional `source` naming the payer,
+ * where the method writes one; and the method's `payload`.
  */
 export interface MppCredential {
-  challenge: MppChallenge & { id: string };
+  challenge: MppEchoedChallenge & { id: string };
   source?: string;
   payload: { [k: string]: Json };
 }
@@ -1905,7 +1906,7 @@ export function isChallengeShape(c: unknown): c is MppChallenge {
  * True when the challenge's `realm` is a well-formed string: the attribution memo, the challenge hash and `usdc`'s
  * derivations hash its UTF-8, which a string holding a lone surrogate does not have.
  */
-function hasHashableRealm(c: MppChallenge): boolean {
+function hasHashableRealm(c: { realm: string }): boolean {
   return c.realm.isWellFormed();
 }
 

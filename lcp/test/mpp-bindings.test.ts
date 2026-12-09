@@ -134,7 +134,7 @@ describe("MPP_BINDINGS", () => {
   it("every pairing's reference survives JSON unchanged", async () => {
     const refs: unknown[] = [];
     /** A pairing's `reference` of a credential, with the challenge it echoes as the option the payment answers. */
-    const issued = <C extends MppCredential>(reference: (c: C, option: MppChallenge) => Promise<unknown>, c: C) => reference(c, c.challenge);
+    const issued = <C extends MppCredential>(reference: (c: C, option: MppChallenge) => Promise<unknown>, c: C) => reference(c, c.challenge as MppChallenge);
     const chE = placed(C_E);
     const auth = await evmAuthorization.build({ challenge: chE, from: A.fixed.payer, now: 0, tokenDomain: A.fixed.tokenDomain }, H);
     if ("refused" in auth) throw new Error(auth.code);

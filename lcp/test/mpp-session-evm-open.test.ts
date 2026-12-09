@@ -60,7 +60,7 @@ async function signedOpening(credentialType: "authorization" | "permit2"): Promi
 const FINAL = { act: "payment", finality: "finalized" } as const;
 
 /** `sessionEvm.reference` of an opening, with the challenge it echoes as the option the payment answers. */
-const referenceOf = async (cred: MppCredential) => (await sessionEvm.reference(cred, cred.challenge)) as SessionRef;
+const referenceOf = async (cred: MppCredential) => (await sessionEvm.reference(cred, cred.challenge as MppChallenge)) as SessionRef;
 
 describe("ES9: the hash opening's calls, and the authorization opening's reference", () => {
   it("the open calls are viem's encoding of the draft's open", () => {

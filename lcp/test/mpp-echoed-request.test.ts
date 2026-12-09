@@ -55,7 +55,7 @@ const refused = (code: string) => ({ refused: true, code });
 const issued =
   (reference: (c: MppCredential, option: MppChallenge) => Promise<unknown>) =>
   (c: MppCredential): Promise<unknown> =>
-    reference(c, c.challenge);
+    reference(c, c.challenge as MppChallenge);
 /** The challenge as the seller issued it, before `place`: no id and no opaque. */
 const offerOf = (c: MppCredential) => {
   const { id: _id, opaque: _opaque, ...offer } = c.challenge;
@@ -94,7 +94,7 @@ describe("bound holds the echoed challenge to the pairing's filter, and reads no
     it(name, async () => {
       expect(await pairing.bound(presented(file, row))).toBe(expectedH(file, row));
       const c = presented(file, row, edit);
-      expect(pairingsOfPlaced(c.challenge).includes(pairing.id as never)).toBe(answer === H);
+      expect(pairingsOfPlaced(c.challenge as MppChallenge).includes(pairing.id as never)).toBe(answer === H);
       if (answer === H) expect(await pairing.bound(c)).toBe(expectedH(file, row));
       else {
         expect(pairingsOf(offerOf(c))).toEqual(refused(answer));
@@ -121,7 +121,7 @@ describe("reference reads its read keys, and refuses one that is malformed, neve
   // Method-specific extension data"); advertise refuses one that is not with mpp/request-malformed (pairingsOf).
   it("a methodDetails that is not an object is mpp/request-malformed, never read as empty", async () => {
     const rows: [string, string, number, (c: MppCredential) => Promise<unknown>][] = [
-      ["charge/solana reference", "mpp-charge-solana.json", 1, (c) => chargeSolana.reference(c, c.challenge)],
+      ["charge/solana reference", "mpp-charge-solana.json", 1, (c) => chargeSolana.reference(c, c.challenge as MppChallenge)],
       ["charge/evm/hash reference", "mpp-charge-evm-authorization.json", 1, issued(evmHash.reference)],
       ["session/evm reference", "mpp-session-evm.json", 1, issued(sessionEvm.reference)],
       ["session/tempo reference", "mpp-session-tempo.json", 1, issued(sessionTempo.reference)],
@@ -146,13 +146,13 @@ describe("reference reads its read keys, and refuses one that is malformed, neve
     const inv = (v: Json): Edit => (r) => (details(r)["invoiceId"] = v);
     const rows: [string, string, (c: MppCredential) => Promise<unknown>, Edit][] = [
       ["charge/solana bound, externalId 5", "mpp-charge-solana.json", chargeSolana.bound, ext(5)],
-      ["charge/solana reference, externalId 5", "mpp-charge-solana.json", (c) => chargeSolana.reference(c, c.challenge), ext(5)],
+      ["charge/solana reference, externalId 5", "mpp-charge-solana.json", (c) => chargeSolana.reference(c, c.challenge as MppChallenge), ext(5)],
       ["charge/solana bound, externalId of 567 bytes", "mpp-charge-solana.json", chargeSolana.bound, ext(long)],
       ["charge/usdc/solana bound, externalId 5", "mpp-charge-usdc-solana.json", chargeUsdcSolana.bound, ext(5)],
       ["charge/usdc/solana bound, externalId of 567 bytes", "mpp-charge-usdc-solana.json", chargeUsdcSolana.bound, ext(long)],
       ["charge/nearintents bound, externalId 5", "mpp-charge-nearintents.json", chargeNearIntents.bound, ext(5)],
       ["charge/xrpl bound, invoiceId 5", "mpp-charge-xrpl.json", chargeXrpl.bound, inv(5)],
-      ["charge/xrpl reference, invoiceId \"0x12\"", "mpp-charge-xrpl.json", (c) => chargeXrpl.reference(c, c.challenge), inv("0x12")],
+      ["charge/xrpl reference, invoiceId \"0x12\"", "mpp-charge-xrpl.json", (c) => chargeXrpl.reference(c, c.challenge as MppChallenge), inv("0x12")],
     ];
     for (const [name, file, read, edit] of rows) {
       const c = presented(file, 1, edit);

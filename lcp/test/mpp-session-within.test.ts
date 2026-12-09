@@ -399,16 +399,16 @@ describe("mpp-challenge.json withinChallenge: buildWithin reads the within chall
   const rail = (pairing: Pairing, opening: MppCredential, signature: string): SetUp => ({
     pairing,
     opening,
-    control: issuedOf(opening.challenge),
-    within: issuedOf(opening.challenge),
+    control: issuedOf(opening.challenge as MppChallenge),
+    within: issuedOf(opening.challenge as MppChallenge),
     signature,
   });
   const setUps: Record<string, (row: WithinRow) => SetUp> = {
     "mpp/session/evm": () => rail(sessionEvm, evmOpening, hex65),
     "mpp/session/tempo": (row) => {
       const opening = row.opening ?? "v2";
-      const within = issuedOf(tempo[row.within ?? opening].challenge);
-      return { pairing: sessionTempo, opening: tempo[opening], control: issuedOf(tempo[opening].challenge), within, signature: hex65 };
+      const within = issuedOf(tempo[row.within ?? opening].challenge as MppChallenge);
+      return { pairing: sessionTempo, opening: tempo[opening], control: issuedOf(tempo[opening].challenge as MppChallenge), within, signature: hex65 };
     },
     "mpp/session/xrpl": () => {
       const payload = { action: "open", transaction: R.XS2.blob, amount: "100", signature: "00" };
