@@ -81,7 +81,8 @@ interface ReaderRow {
   epoch?: string;
   firstCheckpoint?: string | null;
   searchRange?: { first: string; last: string; epoch: string };
-  pages?: { transactions: { tx: string; status: string; checkpoint: string | null; balanceChanges?: Change[]; digest?: string }[]; hasNextPage: boolean; endCursor: string | null }[];
+  /** The search's pages, each a page of transactions or `"reader-error"`, a page the endpoint fails, as lcp's vectors write it. */
+  pages?: ({ transactions: { tx: string; status: string; checkpoint: string | null; balanceChanges?: Change[]; digest?: string }[]; hasNextPage: boolean; endCursor: string | null } | "reader-error")[];
   readerError?: boolean;
 }
 interface Chain {
@@ -157,6 +158,7 @@ function answer(text: string, v: Record<string, unknown>): unknown {
   if (text.includes("transactions(first")) {
     const page = r?.pages?.[searched++];
     if (page === undefined) throw new Error("no page");
+    if (page === "reader-error") return "reader-error";
     return {
       transactions: {
         pageInfo: { hasNextPage: page.hasNextPage, endCursor: page.endCursor },
@@ -215,6 +217,7 @@ async function startNode(): Promise<string> {
     if (size > 5000) return { data: null, errors: [{ message: `Query payload too large: ${size}B > 5000B` }] };
     if (chain.reader?.readerError === true) return new RawBody("<html>bad gateway</html>");
     const data = answer(query, variables);
+    if (data === "reader-error") return new RawBody("<html>bad gateway</html>");
     if (data === "refused") return { data: null, errors: [{ message: "Transaction validator signing failed" }] };
     return { data };
   });

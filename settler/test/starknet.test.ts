@@ -72,6 +72,8 @@ type FixtureNode = {
   events: { fromAddress: string; keys: string[]; data: string[]; transaction: string; blockNumber: string | null }[];
   transactions: Record<string, { receipt: Rec; trace: Inv | null }>;
   fail?: boolean;
+  /** The page of a range's events, counted from 1, from which every `starknet_getEvents` call fails, as a rate limit makes it. */
+  failFrom?: number;
   nonceError?: { code: number; message: string };
 };
 
@@ -254,6 +256,7 @@ function answer(method: string, params: Record<string, unknown>): unknown {
           big(e.blockNumber) <= BigInt(f.to_block.block_number),
       );
       const start = f.continuation_token === undefined ? 0 : Number(f.continuation_token);
+      if (n.failFrom !== undefined && start / n.pageSize + 1 >= n.failFrom) throw new Fault(-32005, "rate limited");
       const page = all.slice(start, start + n.pageSize).map((e) => ({
         from_address: e.fromAddress,
         keys: e.keys,
