@@ -5,6 +5,7 @@
  */
 import {
   FELT_P,
+  STARKNET_MAX_TRACE_DEPTH,
   type Felt,
   type StarknetEventPage,
   type StarknetEventQuery,
@@ -157,8 +158,9 @@ export function starknetNode(network: StarknetNetwork, url: string): StarknetNod
 
   /**
    * A `FUNCTION_INVOCATION` as lcp's reader gives it, its members renamed and left as the node gave them, so that lcp
-   * judges one that is not well formed; a whole execution that reverted is one reverted invocation. Below 32 levels,
-   * deeper than lcp reads, its calls are not mapped.
+   * judges one that is not well formed; a whole execution that reverted is one reverted invocation. Its calls are
+   * mapped to one level past `STARKNET_MAX_TRACE_DEPTH`, the deepest trace lcp walks, so that lcp sees a deeper trace as
+   * deeper than its bound rather than one cut short; below that level they are not mapped.
    */
   function invocationOf(v: unknown, depth = 1): StarknetInvocation {
     if (!isObject(v)) return v as never;
@@ -171,7 +173,7 @@ export function starknetNode(network: StarknetNetwork, url: string): StarknetNod
       selector: loose(v["entry_point_selector"]),
       calldata: Array.isArray(v["calldata"]) ? v["calldata"].map(loose) : v["calldata"],
       reverted: v["is_reverted"],
-      calls: Array.isArray(calls) ? (depth >= 32 ? [] : calls.map((c) => invocationOf(c, depth + 1))) : calls,
+      calls: Array.isArray(calls) ? (depth > STARKNET_MAX_TRACE_DEPTH ? [] : calls.map((c) => invocationOf(c, depth + 1))) : calls,
     } as never;
   }
 
