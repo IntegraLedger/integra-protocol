@@ -424,7 +424,7 @@
     {
       "unit": "Aptos",
       "exports": {
-        "./aptos": ["AptosAccount", "AptosCommitted", "AptosInstrument", "AptosNetwork", "AptosReader", "AptosRef", "AptosStatus", "AptosUnsigned", "MAX_APTOS_READ_ITEMS", "MAX_APTOS_TX_BYTES", "aptosIdDigest", "aptosStatus", "committedInstrument", "decodeAptosTx", "exactAptos", "AptosPaymentPayload", "X402Read"]
+        "./aptos": ["AptosAccount", "AptosCommitted", "AptosInstrument", "AptosNetwork", "AptosReader", "AptosRef", "AptosStatus", "AptosUnsigned", "MAX_APTOS_TX_BYTES", "aptosIdDigest", "aptosStatus", "committedInstrument", "decodeAptosTx", "exactAptos", "AptosPaymentPayload", "X402Read"]
       },
       "use": "Any Aptos seller advertises H in the challenge, and anyone holding the ATR finds the payer's transfer by its sender and sequence number and identifies it by what the payer signed.",
       "fixedBy": "x402's exact scheme on Aptos; the Aptos REST API."
@@ -440,7 +440,7 @@
     {
       "unit": "Cardano",
       "exports": {
-        "./cardano": ["CARDANO_MAX_TX_BYTES", "CARDANO_SEARCH_BOUND", "CardanoMethod", "CardanoNetwork", "CardanoOnChain", "CardanoOutput", "CardanoPage", "CardanoPayload", "CardanoReader", "CardanoRef", "CardanoStatus", "CardanoTx", "CardanoUnsigned", "LCP_MARKER", "auxiliaryData", "cardanoFloor", "cardanoInputs", "cardanoRecover", "cardanoStatus", "decodeCardanoTx", "exactCardano", "exactCardanoLock", "CardanoPaymentPayload", "CardanoQuery", "X402Read"]
+        "./cardano": ["CardanoCursor", "CARDANO_MAX_TX_BYTES", "CARDANO_SEARCH_BOUND", "CardanoMethod", "CardanoNetwork", "CardanoOnChain", "CardanoOutput", "CardanoPage", "CardanoPayload", "CardanoReader", "CardanoRef", "CardanoStatus", "CardanoTx", "CardanoUnsigned", "LCP_MARKER", "auxiliaryData", "cardanoFloor", "cardanoInputs", "cardanoRecover", "cardanoStatus", "decodeCardanoTx", "exactCardano", "exactCardanoLock", "CardanoPaymentPayload", "CardanoQuery", "X402Read"]
       },
       "use": "Any Cardano buyer's client builds a transaction whose signed body commits to H as a CIP-20 message, on x402's address method or its two lock methods, any server checks it and prices the smallest agreement by the ledger's minimum output, and anyone reads the payment through its own indexer, by the input it spends and the payer's credential, reading a transaction's inputs from its bytes for that indexer, or reads H back from the included transaction.",
       "fixedBy": "x402-exact-cardano.md; CIP-20."
@@ -464,7 +464,7 @@
     {
       "unit": "NEAR",
       "exports": {
-        "./near": ["FT_TRANSFER_GAS", "MAX_FT_TRANSFER_ARGS_BYTES", "MAX_SIGNED_DELEGATE_BASE64", "NEP461_DELEGATE", "NearFunctionCall", "NearKeyChange", "NearKeyChanges", "NearMark", "NearNetwork", "NearOutcome", "NearQuery", "NearReader", "NearRef", "NearStatus", "NearUnsigned", "exactNear", "ftTransferArgs", "nearCarrier", "nearRecover", "nearRequest", "nearStatus", "Answer", "NearChoice", "NearPayment", "X402Payment", "X402Read"]
+        "./near": ["NearCursor", "FT_TRANSFER_GAS", "MAX_FT_TRANSFER_ARGS_BYTES", "MAX_SIGNED_DELEGATE_BASE64", "NEP461_DELEGATE", "NearFunctionCall", "NearKeyChange", "NearKeyChanges", "NearMark", "NearNetwork", "NearOutcome", "NearQuery", "NearReader", "NearRef", "NearStatus", "NearUnsigned", "exactNear", "ftTransferArgs", "nearCarrier", "nearRecover", "nearRequest", "nearStatus", "Answer", "NearChoice", "NearPayment", "X402Payment", "X402Read"]
       },
       "use": "Any NEAR buyer's client signs a delegate action whose ft_transfer memo is H, any relayer or server checks it, and anyone reads the payment through the payer's access key and the relayed transaction's receipts.",
       "fixedBy": "x402-exact-near-memo.md; NEP-366; NEP-141."
@@ -480,7 +480,7 @@
     {
       "unit": "Stacks",
       "exports": {
-        "./stacks": ["StacksLanded", "StacksMempool", "StacksNetwork", "StacksReader", "StacksRef", "StacksStatus", "stacksRecover", "stacksStatus", "stacksTxid", "MAX_STACKS_TX_BYTES", "MAX_SEARCH_NONCES", "StacksAssetEvent", "StacksListed", "StacksPage", "StacksMark", "StacksQuery"]
+        "./stacks": ["StacksCursor", "StacksLanded", "StacksMempool", "StacksNetwork", "StacksReader", "StacksRef", "StacksStatus", "stacksRecover", "stacksStatus", "stacksTxid", "MAX_STACKS_TX_BYTES", "MAX_SEARCH_NONCES", "StacksAssetEvent", "StacksListed", "StacksPage", "StacksMark", "StacksQuery"]
       },
       "use": "Anyone reading a Stacks payment finds it by its origin and the nonce the origin signed through a Stacks Blockchain API, searches the origin's nonces for H, learns whether it landed and whether it is the payment presented, and reads H back from the mined transaction; the bounds size a reader's work.",
       "fixedBy": "SIP-010; mpp-charge-usdc-stacks.md."
@@ -488,7 +488,7 @@
     {
       "unit": "Starknet",
       "exports": {
-        "./starknet": ["ANY_CALLER", "EVENT_TRANSFER", "FELT_P", "Felt", "Field", "MASK_250", "OutsideExecutionTypedData", "SELECTOR_EXECUTE_FROM_OUTSIDE_V2", "SELECTOR_TRANSFER", "STARKNET_MAX_CANDIDATES", "STARKNET_MAX_CONTINUATION", "STARKNET_MAX_EVENTS", "STARKNET_MAX_EVENT_PAGES", "STARKNET_MAX_SIGNATURE_FELTS", "STARKNET_MAX_TRACE_DEPTH", "STARKNET_MAX_TRACE_INVOCATIONS", "STARKNET_MAX_TYPED_DATA_BYTES", "StarknetCall", "StarknetCursor", "StarknetEmittedEvent", "StarknetEvent", "StarknetEventPage", "StarknetEventQuery", "StarknetHead", "StarknetInvocation", "StarknetMark", "StarknetNetwork", "StarknetOutsideExecution", "StarknetReader", "StarknetReceipt", "StarknetRef", "StarknetStatus", "StarknetUnsigned", "chainIdFelt", "exactStarknet", "outsideExecution", "snNonce", "starknetFloor", "starknetIdDigest", "starknetLandedNonce", "starknetRecover", "starknetStatus", "StarknetPayment", "StarknetRefRead", "X402Payment", "X402Read"]
+        "./starknet": ["ANY_CALLER", "EVENT_TRANSFER", "FELT_P", "Felt", "Field", "MASK_250", "OutsideExecutionTypedData", "SELECTOR_EXECUTE_FROM_OUTSIDE_V2", "SELECTOR_TRANSFER", "STARKNET_MAX_CANDIDATES", "STARKNET_MAX_CONTINUATION", "STARKNET_MAX_EVENTS", "STARKNET_MAX_EVENT_PAGES", "STARKNET_MAX_SIGNATURE_FELTS", "STARKNET_MAX_TRACE_DEPTH", "STARKNET_MAX_TYPED_DATA_BYTES", "StarknetCall", "StarknetCursor", "StarknetEmittedEvent", "StarknetEvent", "StarknetEventPage", "StarknetEventQuery", "StarknetHead", "StarknetInvocation", "StarknetMark", "StarknetNetwork", "StarknetOutsideExecution", "StarknetReader", "StarknetReceipt", "StarknetRef", "StarknetStatus", "StarknetUnsigned", "chainIdFelt", "exactStarknet", "outsideExecution", "snNonce", "starknetFloor", "starknetIdDigest", "starknetLandedNonce", "starknetRecover", "starknetStatus", "StarknetPayment", "StarknetRefRead", "X402Payment", "X402Read"]
       },
       "use": "Any Starknet buyer's client builds the SNIP-12 outside execution whose nonce carries H's low 250 bits, or its agreement value's, any server checks it, anyone reads the payment back through a node by the payer's nonce and the asset's Transfer events, with lcp's bounds on that read, and a holder of the ATR confirms H's low bits against the landed nonce, and a resource server evaluates the agreement's floor on a token.",
       "fixedBy": "x402-exact-starknet.md; SNIP-9; SNIP-12."
@@ -496,7 +496,7 @@
     {
       "unit": "Sui",
       "exports": {
-        "./sui": ["MAX_SUI_BALANCE_CHANGES", "MAX_SUI_COIN_TYPE_LENGTH", "MAX_SUI_SEARCH_PAGES", "SuiBalanceChange", "SuiExecuted", "SuiFound", "SuiNetwork", "SuiPage", "SuiPayload", "SuiReader", "SuiRef", "SuiSearchRange", "SuiStatus", "SuiTransfer", "SuiTx", "SuiUnsigned", "decodeSuiTx", "exactSui", "suiCarrier", "suiFloor", "suiRecover", "suiStatus", "SuiMark", "SuiPaymentPayload", "X402Read"]
+        "./sui": ["SuiCursor", "MAX_SUI_CURSOR_LENGTH", "MAX_SUI_BALANCE_CHANGES", "MAX_SUI_COIN_TYPE_LENGTH", "MAX_SUI_SEARCH_PAGES", "SuiBalanceChange", "SuiExecuted", "SuiFound", "SuiNetwork", "SuiPage", "SuiPayload", "SuiReader", "SuiRef", "SuiSearchRange", "SuiStatus", "SuiTransfer", "SuiTx", "SuiUnsigned", "decodeSuiTx", "exactSui", "suiCarrier", "suiFloor", "suiRecover", "suiStatus", "SuiMark", "SuiPaymentPayload", "X402Read"]
       },
       "use": "Any Sui buyer's client builds a programmable transaction holding H as an unused input, any server checks it, and anyone reads H back from the executed transaction, what it moved and to whom, and searches the payer's transactions for H through a GraphQL endpoint; a resource server evaluates the agreement's floor by the option's gas path.",
       "fixedBy": "x402-exact-sui.md."
