@@ -160,7 +160,10 @@ const ID = "x402/exact/polkadot/lcp-assets-remark" as const;
  * form, a `u32` asset id and a `u128` amount. `blockHashCount`: the chain's `BlockHashCount`, the number of block hashes
  * an extrinsic's era can name (the profile's rule 7). `searchBlocks`: lcp's resource bound, the blocks one call of
  * `polkadotStatus` reads of its search, so that each call's reads are bounded; the next call takes the search's
- * position. The search holds the signer's own items alone to `extrinsic`.
+ * position. The search reads an item over `extrinsic` for its preamble alone, its signer, era and nonce, which its first
+ * bytes hold whatever its size, and not its call; the signer's own item at the signed nonce or holding the remark, whose
+ * call it must read, it holds to `extrinsic`, since a call's start is found by decoding from each offset, which costs
+ * more than linear time, and only the signer can make such an item.
  */
 export const POLKADOT_BOUNDS = Object.freeze({
   extrinsic: 4096,
@@ -768,7 +771,8 @@ function holds(bytes: Uint8Array, needle: Uint8Array): boolean {
  * What the search reads of an item on `network`: `bare`, an unsigned or v5 bare item; `signed`, a signed v4 extrinsic
  * with its signer where its address is a 32-byte account, or on Polkadot Asset Hub a v5 general transaction its
  * `VerifyMultiSignature` signs (`generalOf`), with its era and its nonce; `undecoded`, any other, which could be the
- * signer's.
+ * signer's. A signed item over `POLKADOT_BOUNDS.extrinsic` bytes is read for its preamble alone, its signer, era and
+ * nonce, which its first bytes hold whatever its size; the call after it is not decoded.
  */
 type Item =
   | { kind: "bare" }
@@ -782,22 +786,34 @@ function itemOf(xt: Uint8Array, network: PolkadotNetwork): Item {
   if (version === 0x04 || version === 0x05) return { kind: "bare" };
   if (version === 0x45) {
     if (network !== ASSET_HUB) return { kind: "undecoded" };
-    // Over the bound: only its signer is read, so that an item of the signer's is held to the bound.
-    const over = xt.length > MAX_EXTRINSIC ? generalOf(xt.subarray(0, MAX_EXTRINSIC)) : null;
-    if (over !== null) return { kind: "signed", signer: over.signer, era: null, nonce: null };
-    const general = generalOf(xt);
+    // Over the bound: its preamble alone, which its first bytes hold.
+    const general = generalOf(xt.length > MAX_EXTRINSIC ? xt.subarray(0, MAX_EXTRINSIC) : xt);
     return general === null ? { kind: "undecoded" } : { kind: "signed", signer: general.signer, era: general.era, nonce: general.nonce };
   }
   if (version !== 0x84) return { kind: "undecoded" };
   if (xt.length > MAX_EXTRINSIC && xt[length.next + 1] === 0x00 && xt.length >= length.next + 34) {
-    // Over the bound: only its signer is read, so that an item of the signer's is held to the bound.
-    return { kind: "signed", signer: xt.subarray(length.next + 2, length.next + 34), era: null, nonce: null };
+    // Over the bound: its preamble alone, which its first bytes hold.
+    const head = preambleOf(xt, length.next);
+    return { kind: "signed", signer: xt.subarray(length.next + 2, length.next + 34), era: head?.era ?? null, nonce: head?.nonce ?? null };
   }
   const signed = signedOf(xt);
   if (!isRefusal(signed)) return { kind: "signed", signer: signed.signer, era: signed.era, nonce: signed.nonce };
   const address = xt[length.next + 1];
   // An address that is not a 32-byte account (an index, raw bytes, a 20-byte address) is not the signer's `Id`.
   return address === 0x00 || address === 0x03 ? { kind: "undecoded" } : { kind: "signed", signer: null, era: null, nonce: null };
+}
+
+/**
+ * The era and the account nonce of a signed v4 item whose version byte is at `at`, read from its preamble as `signedOf`
+ * reads them, after `MultiAddress::Id` and the `MultiSignature`, whatever the item's size; null where they do not decode.
+ */
+function preambleOf(xt: Uint8Array, at: number): { era: PolkadotEra; nonce: bigint } | null {
+  const variant = xt[at + 34];
+  const size = variant === 0 || variant === 1 ? 64 : variant === 2 || variant === 3 ? 65 : -1;
+  if (size < 0) return null;
+  const era = eraAt(xt, at + 35 + size);
+  const nonce = era === null ? null : compactAt(xt, era.next);
+  return era === null || nonce === null ? null : { era: era.era, nonce: nonce.value };
 }
 
 /** The signed body of a signed item on `network` (`signedItemOf`), its signature apart, or null. */
@@ -829,8 +845,8 @@ class Stop {
  * height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the hint, and the
  * search's earlier finds; then searches every block after the position the caller gave up to the latest head, at most
  * `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, decoding each item's preamble, a signed v4
- * extrinsic's or, on Polkadot Asset Hub, that of a v5 general transaction `VerifyMultiSignature` signs: the signer's
- * extrinsic at the signed nonce is the instrument's, and every extrinsic whose bytes hold the remark
+ * extrinsic's or, on Polkadot Asset Hub, that of a v5 general transaction `VerifyMultiSignature` signs, whatever its
+ * size: the signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose bytes hold the remark
  * of H is read for the search for H. An extrinsic
  * meets the profile's success where it dispatched (`success`) with `Remarked` for the remark; on the act `payment` it
  * names the payee's account where a transfer it made reaches `payTo`'s 32-byte account. The era's last block is proven
@@ -840,8 +856,8 @@ class Stop {
  * that is not one is unreadable `unparseable`, with nothing read; a reader for another network `chain-mismatch`; a read
  * that rejects `transport`, and an answer out of the endpoint's documented shape `unparseable`. In the search, a read
  * that ends it, one the endpoint rejects, one out of its documented shape, a block at or below the finalized height
- * that the endpoint does not hold, `history-gap`, or an item of the signer's over `POLKADOT_BOUNDS.extrinsic` bytes,
- * `too-large`, keeps what was read and
+ * that the endpoint does not hold, `history-gap`, or an item of the signer's over `POLKADOT_BOUNDS.extrinsic` bytes that
+ * is the instrument's or holds the remark, whose call the read does not decode, `too-large`, keeps what was read and
  * holds the search at that block, which the next call reads again; it is unreadable by its reason only where that is
  * not past the position the search started from and what was read answers neither the act found, `settled` or
  * `below-mark`, nor `failed`, `before-position`.
@@ -949,9 +965,12 @@ async function readPolkadot(
     const item = itemOf(xt, ref.network);
     if (item.kind === "undecoded") return "undecoded";
     const mine = item.kind === "signed" && item.signer !== null && equalBytes(item.signer, signer);
-    if (mine && xt.length > MAX_EXTRINSIC) throw new Stop("too-large");
     const instrument = mine && item.kind === "signed" && item.nonce === signedNonce;
     const carries = holds(xt, remark);
+    // The signer's item over the bound, read for its preamble alone, passes where it is not the instrument and holds no
+    // R; one that is, or holds R, or whose nonce its preamble does not give, needs its call read, which lcp does not
+    // decode over the bound.
+    if (mine && xt.length > MAX_EXTRINSIC && (instrument || carries || (item.kind === "signed" && item.nonce === null))) throw new Stop("too-large");
     if (!instrument && !carries) return "ok";
     const record = await call(() => reader.extrinsic(block, index));
     if (record === null) return "again";
