@@ -128,7 +128,8 @@ export interface SvmReader {
   /**
    * `getSignaturesForAddress` at that commitment, newest first, `before` and `until` as the RPC takes them (each
    * exclusive), and `minContextSlot`, "the minimum slot that the request can be evaluated at", so a node that has not
-   * reached it fails the call.
+   * reached it fails the call. A node that does not hold the `before` signature fails the call from Agave 4.0.0 and
+   * answers an empty list before it; the read takes neither as the end of the listing.
    */
   signatures(
     address: string,
@@ -173,13 +174,15 @@ export interface SvmRef {
 }
 
 /**
- * The search's handle, which a `pending` answer returns and the next call takes: `before`, the signature below which
- * the buyer's account has range left to read; `head`, the newest signature an earlier pass read, so the next pass reads
- * the head down to it; `met`, the signatures of the transactions carrying H an earlier pass met that the answer rests
- * on, each a transaction that consumed the value or one the payer signed, other than those the caller gave, which the
- * next pass looks up by signature, since the ranges it resumes no longer list them; and `validAt`, the context slot of
- * the first `isBlockhashValid` answer of `true` at `confirmed`, as a decimal string, which bounds the blockhash's own
- * slot from above.
+ * The search's handle, which a `pending` answer returns and the next call takes: `before`, the signature the next pass
+ * asks its first page below, in the range the buyer's account has left to read, the first signature below it being one
+ * an earlier pass listed, which that page lists again to show that the node holds `before`; `head`, the newest
+ * signature an earlier pass read, so the next pass reads the head down to it; `met`, the signatures of the transactions
+ * carrying H an earlier pass met that the answer rests on, each a transaction that consumed the value or one the payer
+ * signed, other than those the caller gave and the transaction the reference names, which the next pass looks up by
+ * signature, since the ranges it resumes no longer list them; and `validAt`, the context slot of the first
+ * `isBlockhashValid` answer of `true` at `confirmed`, as a decimal string, which bounds the blockhash's own slot from
+ * above.
  */
 export interface SvmCursor {
   readonly before?: string;
@@ -218,7 +221,10 @@ export type ChannelStatus = SvmStatus;
  * whole, and the next call resumes it.
  */
 export const SVM_MAX_CANDIDATES = 50;
-/** The pages of one pass, each of 1,000 signatures. */
+/**
+ * The pages of one pass, each of 1,000 signatures, a page after a range's first listing again the last signature the
+ * page before it listed.
+ */
 const MAX_PAGES = 10;
 const PAGE = 1000;
 /**
@@ -613,38 +619,59 @@ interface Searched {
   undecoded: { transaction: string; at: SvmCursor }[];
 }
 
+/** One entry of a page in the form `SvmSignature` documents. */
+function isEntry(v: unknown): v is SvmSignature {
+  return (
+    isObject(v) &&
+    typeof v["signature"] === "string" &&
+    typeof v["slot"] === "bigint" &&
+    (v["memo"] === null || typeof v["memo"] === "string")
+  );
+}
+
 /**
  * The search for H: the buyer's own account's signatures at `confirmed`, which lists the finalized ones too, newest
- * first, evaluated at or past `confirmedSlot`, from the head down to and including the position given (or to the
- * account's first signature where none is given), in two ranges where the handle holds them: the head down to its
- * `head`, then its `before` down. A signature is a candidate where its memo rendering holds H's LCP string, case
- * ignored; each is looked up and classified. At most 10 pages and `SVM_MAX_CANDIDATES` candidates; a pass that meets
- * either bound, a page the node fails after a page before it was read, a candidate neither lookup finds, or one whose
- * answer does not decode, is not read whole, and its handle holds the range left, at the first such candidate, with the
- * transactions met that the answer rests on (`met`), which the next pass looks up by signature before its ranges, so a
- * pass that meets one still advances.
+ * first, each page asked with `minContextSlot` `contextSlot`, so a node that has not reached that slot fails it, from the
+ * head down to and including the position given (or to the account's first signature where none is given), in two
+ * ranges where the handle holds them: the head down to its `head`, then its `before` down. A signature is a candidate
+ * where its memo rendering holds H's LCP string, case ignored; each, but one in `named`, which the read has looked up
+ * already, is looked up and classified. Each page after a range's first is asked below the signature listed before the
+ * last one, so that it lists that last one again: a node that does not hold the signature a page is asked below fails
+ * the page or answers an empty one, and only a page that lists first the signature the pass listed last, or, the
+ * range's first page from a handle, any signature, shows that the node holds it. At most 10 pages and
+ * `SVM_MAX_CANDIDATES` candidates. A pass that meets either bound, a page the node fails or that does not show it holds
+ * the signature it is asked below, after a page before it was read, a candidate whose lookup the node fails, one neither
+ * lookup finds, or one whose answer does not decode, is not read whole, and its handle holds the range left, at the
+ * first such candidate, with the transactions met that the answer rests on (`met`), which the next pass looks up by
+ * signature before its ranges, so a pass that meets one still advances.
  */
 async function search(
   kind: SvmActKind,
   ref: SvmRef,
   reader: SvmReader,
   query: SvmQuery,
-  confirmedSlot: bigint,
+  contextSlot: bigint,
   handle: SvmCursor,
+  named: readonly Classified[],
 ): Promise<Searched | Unread> {
   const carrier = toLcpString(ref.h);
   const seen: Classified[] = [];
+  const isSeen = (signature: string) => named.some((s) => s.transaction === signature) || seen.some((s) => s.transaction === signature);
   let pages = 0;
   let candidates = 0;
   let newest: string | undefined;
-  let missing: { prior: string | undefined } | undefined;
+  // Where the next pass resumes, where this one is not read whole: at an item (`at`, the signature listed just before
+  // it), or below a signature (`below`), the one the page that would come next is asked below.
+  let at: { prior: string | undefined } | undefined;
+  let below: string | undefined;
   const undecodable: { transaction: string; prior: string | undefined }[] = [];
-  let stop: string | undefined;
   let whole = true;
   // The transactions an earlier pass met that the answer rests on, looked up again by signature; one neither lookup
-  // finds, or whose answer does not decode, holds the pass and stays in the handle.
+  // finds, or whose answer does not decode, holds the pass and stays in the handle. A lookup the node fails here is
+  // before any page is read, so the read is `unreadable` and the caller's handle stands.
   const kept: string[] = [];
   for (const signature of handle.met ?? []) {
+    if (isSeen(signature)) continue;
     const found = await lookUp(reader, signature);
     if (isUnread(found)) return found;
     if ("missing" in found || "undecodable" in found) {
@@ -659,21 +686,25 @@ async function search(
       ? [{}]
       : [{ until: handle.head }, ...(handle.before === undefined ? [] : [{ before: handle.before }])];
   ranges: for (const [r, range] of ranges.entries()) {
-    let before = range.before;
+    // The signature the next page is asked below, and the one this pass listed last in the range, which that page
+    // lists first.
+    let above = range.before;
+    let last: string | undefined;
     for (;;) {
       if (pages === MAX_PAGES) {
         whole = false;
-        stop = before;
+        below = above;
         break ranges;
       }
       pages++;
+      const asked = above;
       const list = await call(() =>
         reader.signatures(ref.payer, {
-          ...(before === undefined ? {} : { before }),
+          ...(asked === undefined ? {} : { before: asked }),
           ...(range.until === undefined ? {} : { until: range.until }),
           limit: PAGE,
           commitment: "confirmed",
-          minContextSlot: confirmedSlot,
+          minContextSlot: contextSlot,
         }),
       );
       if (isUnread(list)) {
@@ -681,34 +712,47 @@ async function search(
         // bound does.
         if (pages === 1) return list;
         whole = false;
-        stop = before;
+        below = asked;
         break ranges;
       }
-      if (!Array.isArray(list) || list.length > PAGE) return { unreadable: "unparseable" };
+      if (!Array.isArray(list) || list.length > PAGE || !list.every(isEntry)) return { unreadable: "unparseable" };
+      // A node that does not hold `asked` fails the page (Agave from 4.0.0) or lists nothing (before it). A page that
+      // does not list first the signature this pass listed last below `asked`, or lists nothing below a handle's
+      // `before`, is no end of the search: it holds the pass where a failed page does.
+      if (asked !== undefined && (list.length === 0 || (last !== undefined && list[0]!.signature !== last))) {
+        whole = false;
+        below = asked;
+        break ranges;
+      }
       let ended = list.length < PAGE;
-      for (const entry of list) {
-        if (!isObject(entry) || typeof entry.signature !== "string" || typeof entry.slot !== "bigint") {
-          return { unreadable: "unparseable" };
-        }
-        if (entry.memo !== null && typeof entry.memo !== "string") return { unreadable: "unparseable" };
+      for (const [i, entry] of list.entries()) {
+        // The first entry of a page after the range's first is the last of the page before, read there.
+        if (i === 0 && last !== undefined) continue;
         if (r === 0) newest ??= entry.signature;
         // The pages end below the position given; a candidate already listed there is read all the same, since it
         // can only answer `before-position`.
         if (query.after !== undefined && entry.slot < query.after) ended = true;
-        const prior = before;
-        before = entry.signature;
+        const prior = last ?? range.before;
+        above = prior;
+        last = entry.signature;
         if (entry.memo === null || !entry.memo.toLowerCase().includes(carrier)) continue;
-        if (seen.some((s) => s.transaction === entry.signature)) continue;
+        if (isSeen(entry.signature)) continue;
         if (++candidates > SVM_MAX_CANDIDATES) {
           whole = false;
-          stop = prior;
+          at ??= { prior };
           break ranges;
         }
         const found = await lookUp(reader, entry.signature);
-        if (isUnread(found)) return found;
+        if (isUnread(found)) {
+          // A rate limit counts calls, not pages: a lookup the node fails after the pages before it were read holds
+          // the pass at this candidate, which the next call reads again.
+          whole = false;
+          at ??= { prior };
+          break ranges;
+        }
         if ("missing" in found) {
           whole = false;
-          missing ??= { prior };
+          at ??= { prior };
           continue;
         }
         if ("undecodable" in found) {
@@ -721,10 +765,11 @@ async function search(
     }
   }
   // A handle that resumes at the item listed after `prior`: the head down to the newest signature this pass listed, then
-  // the range below `prior`; from the head where no signature precedes the item. Each carries the transactions met that
-  // the answer rests on, a consumer of the value or one the payer signed, other than those the caller gave, which the
-  // next pass looks up by signature: a transaction that decides nothing, the agreement the caller gave among them,
-  // never sends the next pass back to the head.
+  // the range below `prior`, whose first page lists the item; the handle's own ranges where no signature precedes the
+  // item, which is then the first its first range lists. Each carries the transactions met that the answer rests on, a
+  // consumer of the value or one the payer signed, other than those the caller gave, which the next pass looks up by
+  // signature: a transaction that decides nothing, the agreement the caller gave among them, never sends the next pass
+  // back to the head.
   const givenTx = new Set(
     (query.others ?? []).flatMap((o) => (isObject(o) && "transaction" in o && typeof o.transaction === "string" ? [o.transaction] : [])),
   );
@@ -735,12 +780,18 @@ async function search(
   const withMet = (c: SvmCursor): SvmCursor => (met.length === 0 ? c : { ...c, met });
   const head = newest ?? handle.head;
   const resumeAt = (prior: string | undefined): SvmCursor =>
-    withMet(prior === undefined ? {} : { ...(head === undefined ? {} : { head }), before: prior });
+    withMet(
+      prior !== undefined
+        ? { ...(head === undefined ? {} : { head }), before: prior }
+        : handle.head === undefined
+          ? {}
+          : { head: handle.head, ...(handle.before === undefined ? {} : { before: handle.before }) },
+    );
   const cursor: SvmCursor = whole
     ? {}
-    : missing !== undefined
-      ? resumeAt(missing.prior)
-      : withMet({ ...(head === undefined ? {} : { head }), ...(stop === undefined ? {} : { before: stop }) });
+    : at !== undefined
+      ? resumeAt(at.prior)
+      : withMet({ ...(head === undefined ? {} : { head }), ...(below === undefined ? {} : { before: below }) });
   return {
     seen,
     whole,
@@ -752,46 +803,55 @@ async function search(
 // ── the single-use value ────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Whether the durable nonce the reference records is spent: the nonce account read at `finalized` holds another value,
- * is no initialized current-version nonce account, or is gone. A legacy-version account is not read as spent.
+ * Whether the durable nonce the reference records is spent, with the context slot of the read: the nonce account read
+ * at that commitment holds another value, is no initialized current-version nonce account, or is gone. A legacy-version
+ * account is not read as spent.
  */
-async function nonceSpent(nonce: SvmNonce, reader: SvmReader, commitment: SvmCommitment): Promise<boolean | Unread> {
+async function nonceSpent(
+  nonce: SvmNonce,
+  reader: SvmReader,
+  commitment: SvmCommitment,
+): Promise<{ spent: boolean; slot: bigint } | Unread> {
   const read = await call(() => reader.account(nonce.account, commitment));
   if (isUnread(read)) return read;
   if (!isObject(read) || typeof read.slot !== "bigint" || !("value" in read)) return { unreadable: "unparseable" };
-  if (read.value === null) return true;
+  const spent = (s: boolean) => ({ spent: s, slot: read.slot });
+  if (read.value === null) return spent(true);
   const { owner, data } = read.value;
-  if (owner !== SYSTEM || !(data instanceof Uint8Array) || data.length !== NONCE_ACCOUNT_BYTES) return true;
+  if (owner !== SYSTEM || !(data instanceof Uint8Array) || data.length !== NONCE_ACCOUNT_BYTES) return spent(true);
   const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-  if (view.getUint32(4, true) !== 1) return true;
+  if (view.getUint32(4, true) !== 1) return spent(true);
   const version = view.getUint32(0, true);
-  if (version === 0) return false;
-  if (version !== 1) return true;
-  return keyString(data.subarray(40, 72)) !== nonce.value;
+  if (version === 0) return spent(false);
+  if (version !== 1) return spent(true);
+  return spent(keyString(data.subarray(40, 72)) !== nonce.value);
 }
 
 // ── the blockhash's lapse ───────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * Where the blockhash has lapsed: at `finalized` where `isBlockhashValid` read there answers `false` at a context slot at
- * or past `bound`, 150 past the slot that bounds the blockhash's own from above; else at the latest head where the same
- * read at `confirmed` does; else nowhere. A commitment is read only once its slot has reached `bound`, and a slot count
- * alone decides nothing: a skipped slot adds no block, so a blockhash can still be valid 150 slots past its own.
+ * Where the blockhash has lapsed (`at`): at `finalized` where `isBlockhashValid` read there answers `false` at a context
+ * slot at or past `bound`, 150 past the slot that bounds the blockhash's own from above; else at the latest head where
+ * the same read at `confirmed` does; else nowhere. With it `slot`, the highest context slot the reads answered at, absent
+ * where none was read. A commitment is read only once its slot has reached `bound`, and a slot count alone decides
+ * nothing: a skipped slot adds no block, so a blockhash can still be valid 150 slots past its own.
  */
 async function lapsedAt(
   blockhash: string,
   reader: SvmReader,
   bound: bigint,
   slots: { finalized: bigint; confirmed: bigint },
-): Promise<Reached | undefined | Unread> {
+): Promise<{ at?: Reached; slot?: bigint } | Unread> {
+  let slot: bigint | undefined;
   for (const commitment of ["finalized", "confirmed"] as const) {
     if (slots[commitment] < bound) continue;
     const v = await call(() => reader.blockhashValid(blockhash, commitment));
     if (isUnread(v)) return v;
     if (!isObject(v) || typeof v.valid !== "boolean" || typeof v.slot !== "bigint") return { unreadable: "unparseable" };
-    if (!v.valid && v.slot >= bound) return commitment === "finalized" ? "finalized" : "head";
+    slot = slot === undefined || v.slot > slot ? v.slot : slot;
+    if (!v.valid && v.slot >= bound) return { at: commitment === "finalized" ? "finalized" : "head", slot };
   }
-  return undefined;
+  return slot === undefined ? {} : { slot };
 }
 
 // ── status ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -841,13 +901,18 @@ const unreadable = (reason: UnreadableReason): SvmStatus => ({ state: "unreadabl
 
 /**
  * What the read observed, in the profile's terms. The node shows its history where its first available block is at or
- * below the position given (at 0 where none is given). The single-use value is the signed message: consumed where a
- * transaction found carries the same message or advanced the reference's durable nonce, or the nonce account no longer
- * holds the value; unconsumed only from the lookup of the reference's transaction on a node that holds the history, or
- * from the search read whole; lapsed, for a blockhash, where `isBlockhashValid` answers `false` at a slot at least 150
- * past the context slot of the first answer of `true` at `confirmed` (the handle's `validAt`), read at `finalized` and,
- * below it, at the latest head (`confirmed`, no mark) (`lapsedAt`); never lapsed for a durable nonce. A transaction
- * alone, or a node that does not hold the history, reads no value.
+ * below the position given (at 0 where none is given). The single-use value is the signed message, read before the
+ * search: consumed where a transaction found carries the same message or advanced the reference's durable nonce, or the
+ * nonce account no longer holds the value; unconsumed only from the lookup of the reference's transaction on a node
+ * that holds the history, or from the search read whole; lapsed, for a blockhash, where `isBlockhashValid` answers
+ * `false` at a slot at least 150 past the context slot of the first answer of `true` at `confirmed` (the handle's
+ * `validAt`), read at `finalized` and, below it, at the latest head (`confirmed`, no mark) (`lapsedAt`); never lapsed
+ * for a durable nonce. The search's pages are asked with `minContextSlot` the highest of the latest head's slot and each
+ * context slot the value was read at, so a search read whole lists each transaction of the buyer's that landed at or
+ * below every slot the value was read at: absence is proven at or past the slot of the lapse, and a blockhash message,
+ * which cannot land after its lapse, is listed wherever it landed. The reference's transaction is looked up before the
+ * search, so every call the search does not make is made before its first page. A transaction alone, or a node that
+ * does not hold the history, reads no value.
  */
 async function observe(
   kind: SvmActKind,
@@ -873,52 +938,64 @@ async function observe(
   if (isUnread(headSlot)) return headSlot;
   if (typeof finalSlot !== "bigint" || typeof headSlot !== "bigint") return { unreadable: "unparseable" };
 
-  const found = await search(kind, ref, reader, query, headSlot, handle);
-  if (isUnread(found)) return found;
-  const seen = [...found.seen];
-  let named: "found" | "missing" | "none" = "none";
-  if (ref.transaction !== undefined) {
-    const own = seen.find((s) => s.transaction === ref.transaction);
-    if (own !== undefined) named = "found";
-    else {
-      const looked = await lookUp(reader, ref.transaction);
-      if (isUnread(looked)) return looked;
-      if ("undecodable" in looked) return { unreadable: "unparseable" };
-      if ("missing" in looked) named = "missing";
-      else {
-        named = "found";
-        seen.push(await classify(kind, ref, query, ref.transaction, looked.landed, looked.mark, looked.o));
-      }
-    }
+  // The value, at the final mark and at the latest head, before the search, whose pages are asked at or past every
+  // slot it was read at.
+  let floor = headSlot;
+  const atLeast = (slot: bigint | undefined) => {
+    if (slot !== undefined && slot > floor) floor = slot;
+  };
+  const holdsValue = ref.digest !== undefined && history;
+  let spent: { final: boolean; head: boolean } | undefined;
+  let lapsed: Reached | undefined;
+  if (holdsValue && ref.nonce !== undefined) {
+    const final = await nonceSpent(ref.nonce, reader, "finalized");
+    if (isUnread(final)) return final;
+    const head = await nonceSpent(ref.nonce, reader, "confirmed");
+    if (isUnread(head)) return head;
+    spent = { final: final.spent, head: head.spent };
+    atLeast(final.slot);
+    atLeast(head.slot);
+  } else if (holdsValue && ref.blockhash !== undefined && validAt !== undefined) {
+    const lapse = await lapsedAt(ref.blockhash, reader, validAt + BLOCKHASH_SLOTS, { finalized: finalSlot, confirmed: headSlot });
+    if (isUnread(lapse)) return lapse;
+    lapsed = lapse.at;
+    atLeast(lapse.slot);
   }
 
-  // The value at the final mark and at the latest head: consumed where a transaction found carries the same message or
-  // advanced the durable nonce (at `finalized`, or at either mark), or the nonce account read there no longer holds it.
+  const seen: Classified[] = [];
+  let named: "found" | "missing" | "none" = "none";
+  if (ref.transaction !== undefined) {
+    const looked = await lookUp(reader, ref.transaction);
+    if (isUnread(looked)) return looked;
+    if ("undecodable" in looked) return { unreadable: "unparseable" };
+    if ("missing" in looked) named = "missing";
+    else {
+      named = "found";
+      seen.push(await classify(kind, ref, query, ref.transaction, looked.landed, looked.mark, looked.o));
+    }
+  }
+  const found = await search(kind, ref, reader, query, floor, handle, seen);
+  if (isUnread(found)) return found;
+  seen.push(...found.seen);
+
+  // Consumed where a transaction found carries the same message or advanced the durable nonce (at `finalized`, or at
+  // either mark), or the nonce account read there no longer holds it.
   let value: Facts<bigint, Reached>["value"];
-  if (ref.digest !== undefined && history) {
+  if (holdsValue) {
     let atFinal = seen.some((s) => s.consumed && s.mark === "finalized");
     let atHead = seen.some((s) => s.consumed);
     let known = atHead || named === "missing" || found.whole;
-    if (ref.nonce !== undefined) {
-      const final = await nonceSpent(ref.nonce, reader, "finalized");
-      if (isUnread(final)) return final;
-      const head = await nonceSpent(ref.nonce, reader, "confirmed");
-      if (isUnread(head)) return head;
-      atFinal ||= final;
-      atHead ||= head || final;
+    if (spent !== undefined) {
+      atFinal ||= spent.final;
+      atHead ||= spent.head || spent.final;
       known = true;
     }
     if (known) {
-      const bound = ref.nonce !== undefined || validAt === undefined ? undefined : validAt + BLOCKHASH_SLOTS;
-      const lapsed =
-        atHead || bound === undefined || ref.blockhash === undefined
-          ? undefined
-          : await lapsedAt(ref.blockhash, reader, bound, { finalized: finalSlot, confirmed: headSlot });
-      if (isUnread(lapsed)) return lapsed;
+      const lapse = atHead ? undefined : lapsed;
       value = {
         consumed: atFinal,
-        lapsed: lapsed !== undefined,
-        mark: lapsed ?? "finalized",
+        lapsed: lapse !== undefined,
+        mark: lapse ?? "finalized",
         head: { consumed: atHead },
       };
     }
@@ -988,12 +1065,15 @@ function atMark(answer: StatusAnswer<bigint, Reached, SvmCursor>): SvmStatus {
 /**
  * The read of a Solana pairing's act, by the profile `read-status`, at the one mark `finalized`. A ref, reader or query
  * of the wrong form (a finality other than `finalized` among them) is `unreadable`, `unparseable`, and a reader for
- * another network `chain-mismatch`, each with nothing read; a rejected call is unreadable by `rejectedAs`. At coverage
- * `full` the calls are: `firstAvailableBlock`; `isBlockhashValid` at `confirmed` until one answers `true`; `getSlot` at
- * `finalized` and at the latest head; the search's pages and its candidates' lookups; the named transaction's lookup;
- * once a slot there is 150 past that answer's, `isBlockhashValid` at `finalized`, then at `confirmed`; and, for a
- * durable nonce, the nonce account. At coverage `none` (`observeNamed`) the calls are `firstAvailableBlock` and the
- * named transaction's lookup, and the read makes no search.
+ * another network `chain-mismatch`, each with nothing read; a rejected call is unreadable by `rejectedAs`, but for a
+ * page or a candidate's lookup the node fails after a page was read, which holds the search there, `pending`,
+ * `search-incomplete`. At coverage `full` the calls are: `firstAvailableBlock`; `isBlockhashValid` at `confirmed` until
+ * one answers `true`; `getSlot` at `finalized` and at the latest head; the value: for a durable nonce the nonce account
+ * at `finalized` and at `confirmed`, for a blockhash, once a slot there is 150 past that answer's, `isBlockhashValid` at
+ * `finalized`, then at `confirmed`; the named transaction's lookup; the lookups of the handle's `met`; and the search's
+ * pages, each asked with `minContextSlot` the highest of the latest head's slot and the value's context slots, and its
+ * candidates' lookups. At coverage `none` (`observeNamed`) the calls are `firstAvailableBlock` and the named
+ * transaction's lookup, and the read makes no search.
  */
 export async function svmRead(
   kind: SvmActKind,

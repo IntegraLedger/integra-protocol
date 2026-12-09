@@ -6,8 +6,11 @@ const NOTE = "a Solana node whose `getFirstAvailableBlock` is at or below the is
 const SEARCH =
   "Memo-carrying signatures of the buyer's own account, which every transaction the buyer signs loads, never of the fee " +
   "payer: 10 pages of 1,000 and 50 candidates a pass, from the issue slot to the latest head, `confirmed`, which is no " +
-  "mark; one mark, `finalized`, where a transaction met only above it is `pending`, `below-mark`. Every transaction " +
-  "the buyer signs is listed there, its top-level Memo instructions rendered, so a search read whole proves absence.";
+  "mark; one mark, `finalized`, where a transaction met only above it is `pending`, `below-mark`. Each page is asked " +
+  "with `minContextSlot` at or past every slot the single-use value was read at, before the search, and each after a " +
+  "range's first below the signature listed before the last one, which it must list again, since a node that does not " +
+  "hold the signature a page is asked below fails the page or lists nothing. Every transaction the buyer signs is " +
+  "listed there, its top-level Memo instructions rendered, so a search read whole proves absence.";
 
 const HISTORY = "the node holds history from the issue slot (`getFirstAvailableBlock` at or below it); otherwise `unreadable`, `history-gap`";
 
@@ -21,8 +24,10 @@ const lapse = (what: string, consumed: string): string =>
   `the signed ${what}: unused where its blockhash has lapsed, \`isBlockhashValid\` answering false at \`finalized\` at a ` +
   "`finalized` slot at least 150 past the context slot of the first answer of true at `confirmed`, which bounds the " +
   "blockhash's own slot from above (no such answer, no bound; a slot count alone decides nothing, since a skipped slot " +
-  `adds no block); consumed where its durable nonce advanced by another transaction${consumed}; each only once the search for ` +
-  "H, read whole, holds no payer act for H; a durable-nonce message never lapses";
+  `adds no block); consumed where a transaction carrying H that the search lists advanced its durable nonce${consumed}; ` +
+  "each only once the search for H, read whole at or past the slots the value was read at, holds no payer act for H; a " +
+  "durable nonce advanced by a transaction that carries no H, which the search never meets, is read consumed with no act " +
+  "found, `pending`, `search-incomplete`; a durable-nonce message never lapses";
 
 const PAID =
   "The payer's own signed act carries this ATR's hash: a Solana transaction the buyer's account signed, whose one " +

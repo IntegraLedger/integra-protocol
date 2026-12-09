@@ -5,7 +5,9 @@
 // `until` exclusive, its memo rendered `[length] text`; getTransaction with `meta.err`, the token balances and the inner
 // instructions; isBlockhashValid with its context slot; getFirstAvailableBlock; getAccountInfo of a nonce account).
 // A row names its transactions by id and its keys by role; the answer is put back in those names, slots as decimal
-// strings. A row's `asks` holds what the read must and must not call.
+// strings. A row's `asks` holds what the read must and must not call. A row's reader may stand for a load-balanced
+// endpoint whose nodes differ (`behind`), for a node that does not hold the signature a page is asked below
+// (`emptyFrom`), or for a rate limit (`failFrom`, `lookupFailFrom`).
 import { readFileSync } from "node:fs";
 import { base58 } from "@scure/base";
 import { describe, expect, it } from "vitest";
@@ -41,7 +43,12 @@ interface Row {
   case: string;
   rules: string;
   pairing: string;
-  ref: { holds: "message" | "transaction" | "nonce"; tx: string; digestOf?: string };
+  /**
+   * `message`: the message presented, its id and its blockhash; `unsigned`: the same with its fee payer's signature slot
+   * empty, as a buyer presents an x402 Solana payment its settler signs as fee payer, so the reference names no
+   * transaction; `transaction`: a transaction alone; `nonce`: a durable-nonce message.
+   */
+  ref: { holds: "message" | "unsigned" | "transaction" | "nonce"; tx: string; digestOf?: string };
   query: { act: "payment" | "agreement"; finality: string; after?: number; search?: Record<string, string | string[]>; others?: string[] };
   txs: Tx[];
   reader: {
@@ -56,6 +63,19 @@ interface Row {
     filler?: number;
     /** The page of `getSignaturesForAddress`, counted from 1, from which the node fails the call. */
     failFrom?: number;
+    /**
+     * The page of `getSignaturesForAddress`, counted from 1, from which a page asked with `before` lists nothing, as a
+     * node that does not hold that signature answers below Agave 4.0.0 (`get_confirmed_signatures_for_address2`).
+     */
+    emptyFrom?: number;
+    /** The `getTransaction` call, counted from 1, from which the node fails the call, as a rate limit does. */
+    lookupFailFrom?: number;
+    /**
+     * The `confirmed` slot of a node of the endpoint's pool that is behind the others: it answers each page of
+     * `getSignaturesForAddress` asked with a `minContextSlot` at or below that slot, listing no signature above it; a
+     * node that has reached a higher one answers the others.
+     */
+    behind?: number;
   };
   asks?: { never?: string[]; signaturesOf?: string[] };
   expect: unknown;
@@ -227,6 +247,9 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
     network: V.fixed.network,
     transaction: async (sig, commitment) => {
       asked.push(`getTransaction ${ids.get(sig) ?? sig} ${commitment}`);
+      if (r.lookupFailFrom !== undefined && asked.filter((a) => a.startsWith("getTransaction")).length >= r.lookupFailFrom) {
+        throw new Error("rate limited");
+      }
       const h = held.get(sig);
       if (h === undefined || h.at === "missing" || (commitment === "finalized" && h.at === "confirmed")) {
         return { notFound: true, slot: BigInt(commitment === "finalized" ? r.finalized : r.confirmed) };
@@ -236,10 +259,11 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
     signatures: async (address, page) => {
       const who = address === KEYS.payer ? "payer" : address === KEYS.feePayer ? "feePayer" : address;
       asked.push(`getSignaturesForAddress ${who}`);
-      if (r.failFrom !== undefined && asked.filter((a) => a.startsWith("getSignaturesForAddress")).length >= r.failFrom) {
-        throw new Error("rate limited");
-      }
+      const n = asked.filter((a) => a.startsWith("getSignaturesForAddress")).length;
+      if (r.failFrom !== undefined && n >= r.failFrom) throw new Error("rate limited");
+      if (r.emptyFrom !== undefined && n >= r.emptyFrom && page.before !== undefined) return [];
       let list = who === "payer" ? listings.payer : who === "feePayer" ? listings.feePayer : [];
+      if (r.behind !== undefined && (page.minContextSlot ?? 0n) <= BigInt(r.behind)) list = list.filter((e) => e.slot <= BigInt(r.behind!));
       if (page.until !== undefined) list = list.slice(0, Math.max(0, list.findIndex((e) => e.signature === page.until)));
       if (page.before !== undefined) list = list.slice(list.findIndex((e) => e.signature === page.before) + 1);
       return list.slice(0, page.limit);
@@ -273,7 +297,9 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       ? { ...base, transaction: sigOf(row.ref.tx) }
       : row.ref.holds === "nonce"
         ? { ...base, digest: await digestOf(own), nonce: { account: KEYS.nonceAccount, value: NONCE_VALUE } }
-        : { ...base, transaction: sigOf(row.ref.tx), digest: await digestOf(own), blockhash: BLOCKHASH };
+        : row.ref.holds === "unsigned"
+          ? { ...base, digest: await digestOf(own), blockhash: BLOCKHASH }
+          : { ...base, transaction: sigOf(row.ref.tx), digest: await digestOf(own), blockhash: BLOCKHASH };
   const entry = BINDINGS.find((e) => e.id === row.pairing)!;
   const status = (entry as unknown as { status: (r: SvmRef, rd: SvmReader, q: unknown) => Promise<SvmStatus> }).status;
   const search =
@@ -292,7 +318,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
-  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 26 })) {
+  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 29 })) {
     it(`${row.case} (${row.rules})`, async () => {
       const { answer, asked } = await run(row);
       expect(answer).toEqual(row.expect);
