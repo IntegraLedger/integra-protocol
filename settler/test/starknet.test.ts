@@ -74,6 +74,8 @@ type FixtureNode = {
   fail?: boolean;
   /** The page of a range's events, counted from 1, from which every `starknet_getEvents` call fails, as a rate limit makes it. */
   failFrom?: number;
+  /** The transactions whose every receipt and trace read fails, as a rate limit makes it. */
+  failReceipts?: string[];
   nonceError?: { code: number; message: string };
 };
 
@@ -234,11 +236,13 @@ function answer(method: string, params: Record<string, unknown>): unknown {
       return { transaction_hash: h };
     }
     case "starknet_getTransactionReceipt": {
+      if (n.failReceipts?.some((h) => big(h) === big(params["transaction_hash"] as string)) === true) throw new Fault(-32005, "rate limited");
       const t = tx(params["transaction_hash"]);
       if (t === undefined) throw new Fault(29, "Transaction hash not found");
       return toRpcReceipt(t.receipt, params["transaction_hash"] as string);
     }
     case "starknet_traceTransaction": {
+      if (n.failReceipts?.some((h) => big(h) === big(params["transaction_hash"] as string)) === true) throw new Fault(-32005, "rate limited");
       const t = tx(params["transaction_hash"]);
       if (t === undefined) throw new Fault(29, "Transaction hash not found");
       return t.trace === null ? { type: "INVOKE" } : { type: "INVOKE", execute_invocation: toRpcInvocation(t.trace) };

@@ -769,8 +769,9 @@ interface StarknetRead {
  * asset's `Transfer` events from the position given, or from the search position, to the block at which the nonce was
  * read consumed, a page at a time, each `Transfer` from the payer naming a candidate whose receipt and trace are read;
  * an event of neither layout, or a candidate the read cannot decode, held as an item the search could not decode. Each
- * page is kept as it is read: a page the node fails after a page before it was read holds the search at that page. The
- * transaction that consumed the nonce, once found, makes the search whole, the nonce admitting no other.
+ * page is kept as it is read: a page the node fails after a page before it was read holds the search at that page, and
+ * a candidate whose receipt or trace the node fails holds it at the candidate's event. The transaction that consumed
+ * the nonce, once found, makes the search whole, the nonce admitting no other.
  */
 async function readStarknet(
   k: Keys,
@@ -879,7 +880,15 @@ async function readStarknet(
       if (candidates === STARKNET_MAX_CANDIDATES) return read({ whole: false, at });
       candidates++;
       visited.add(tx);
-      const c = await classify(k, query, reader, tx);
+      let c: Awaited<ReturnType<typeof classify>>;
+      try {
+        c = await classify(k, query, reader, tx);
+      } catch {
+        // The pages read stand: a candidate whose receipt or trace the node fails holds the search at its event, which
+        // the next call reads again, as the bound does, so a node that serves fewer calls a read than the search needs,
+        // as a rate limit makes it, still moves the search on.
+        return read({ whole: false, at });
+      }
       if (typeof c === "string") hold(tx, at);
       else take(c);
     }

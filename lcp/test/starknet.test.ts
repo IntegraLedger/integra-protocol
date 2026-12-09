@@ -73,6 +73,8 @@ type FixtureNode = {
   fail?: boolean;
   /** The page of a range's events, counted from 1, from which every `events` call rejects. */
   failFrom?: number;
+  /** The transactions whose every receipt and trace read rejects. */
+  failReceipts?: string[];
   nonceError?: { code: number; message: string };
 };
 type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; after?: string; search?: Record<string, string | number>; others?: unknown[] };
@@ -85,15 +87,20 @@ function nodeReader(n: FixtureNode, network: string = n.network): StarknetReader
     if (n.fail === true) throw new ReaderError("transport");
   };
   const tx = (hash: string): Tx | undefined => n.transactions[hash.toLowerCase()];
+  const failTx = async (hash: string): Promise<void> => {
+    if (n.failReceipts?.some((h) => BigInt(h) === BigInt(hash)) === true) throw new ReaderError("transport", "rate limited");
+  };
   return {
     network: network as StarknetReader["network"],
     async receipt(hash) {
       await fail();
+      await failTx(hash);
       const t = tx(hash);
       return t === undefined ? null : receiptOf(t.receipt);
     },
     async trace(hash) {
       await fail();
+      await failTx(hash);
       return tx(hash)?.trace ?? null;
     },
     async head(mark) {
