@@ -79,13 +79,14 @@ export const STARKNET_MAX_SIGNATURE_FELTS = 32;
 /** The largest presented typed data lcp reads, in bytes of its JSON; one call's typed data is under 2 KiB. */
 export const STARKNET_MAX_TYPED_DATA_BYTES = 16_384;
 /**
- * The deepest trace lcp walks, in levels, the root being 1: a forwarder, the payer's account, a proxy's library call
- * and the token's transfer sit well within it. A deeper trace is beyond the read's bound.
+ * The deepest trace lcp walks, in levels, the root being 1: Starknet's own bound on nested calls, `max_recursion_depth`,
+ * 50 in every versioned constants file Starknet has published from 0.13.0 to 0.14.1 (starkware-libs/sequencer at
+ * v0.16.0-rc.1, `crates/blockifier/resources/blockifier_versioned_constants_*.json`), which counts the transaction's
+ * own entry point as the first call (`RecursionDepthGuard` in `crates/blockifier/src/execution/entry_point.rs`). A
+ * deeper trace is no execution of those versions, and is beyond the read's bound.
  */
-export const STARKNET_MAX_TRACE_DEPTH = 16;
-/** The most invocations of one trace lcp walks. A larger trace is beyond the read's bound. */
-export const STARKNET_MAX_TRACE_INVOCATIONS = 512;
-/** The most events lcp reads in one receipt, and in one page of `starknet_getEvents`. More are beyond the read's bound. */
+export const STARKNET_MAX_TRACE_DEPTH = 50;
+/** The most events lcp reads in one page of `starknet_getEvents`. More are beyond the read's bound. */
 export const STARKNET_MAX_EVENTS = 1024;
 /**
  * The most pages of `starknet_getEvents` one `status` call reads. A range's size is the chain's; a search cut short
@@ -269,7 +270,6 @@ const U64_LIMIT = 1n << 64n;
 const U128 = 1n << 128n;
 const U256_LIMIT = 1n << 256n;
 const MAX_DEPTH = STARKNET_MAX_TRACE_DEPTH;
-const MAX_INVOCATIONS = STARKNET_MAX_TRACE_INVOCATIONS;
 const FELT_TEXT = /^0x[0-9a-fA-F]{1,64}$/;
 const DECIMAL = /^[0-9]{1,78}$/;
 const TRANSFER_KEY = BigInt(EVENT_TRANSFER);
@@ -575,17 +575,16 @@ interface Executed {
  * calls under it and not under an execution nested below it. A reverted invocation's whole subtree is skipped: a failed
  * call's descendants keep `is_reverted: false`, and their effects are rolled back with it. A call below a `transfer` is
  * the token's own execution of it (a library call repeats the frame) and is no transfer of its own. An invocation that
- * is not well formed is `malformed`; a trace nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels or holding more than
- * `STARKNET_MAX_TRACE_INVOCATIONS` invocations is `beyond`, read no further.
+ * is not well formed is `malformed`; a trace nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels is `beyond`, read no
+ * further, so that the walk ends on any answer. Its work is that of the trace as the node gave it.
  */
 function executionsOf(root: unknown): Executed[] | "malformed" | "beyond" {
   const out: Executed[] = [];
   type Frame = { inv: unknown; depth: number; path: readonly number[]; under: Executed | undefined; inTransfer: boolean };
   const stack: Frame[] = [{ inv: root, depth: 1, path: [], under: undefined, inTransfer: false }];
-  let visited = 0;
   while (stack.length > 0) {
     const { inv, depth, path, under, inTransfer } = stack.pop()!;
-    if (depth > MAX_DEPTH || ++visited > MAX_INVOCATIONS) return "beyond";
+    if (depth > MAX_DEPTH) return "beyond";
     if (!isInvocation(inv)) return "malformed";
     if (inv.reverted) continue;
     const contract = feltValue(inv.contract);
@@ -688,7 +687,7 @@ interface Classified {
  * names no block, or is `REVERTED` decides nothing: its nonce use is rolled back. `unknown` where the node knows no
  * such transaction, `no-trace` where it gives no trace, `malformed` where an answer is not well formed or where the act
  * that consumed the nonce on a payment names no payee's account beside a `Transfer`-keyed event of neither layout, and
- * `beyond` past lcp's bounds.
+ * `beyond` where its trace is nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels.
  */
 async function classify(
   k: Keys,
@@ -699,7 +698,6 @@ async function classify(
   const receipt = await reader.receipt(feltOf(tx));
   if (receipt === null) return "unknown";
   if (!isReceipt(receipt)) return "malformed";
-  if (receipt.events.length > STARKNET_MAX_EVENTS) return "beyond";
   if (receipt.finality === "PRE_CONFIRMED" || receipt.blockNumber === null || receipt.execution !== "SUCCEEDED") return { seen: [] };
   const trace = await reader.trace(feltOf(tx));
   if (trace === null) return "no-trace";
@@ -707,11 +705,19 @@ async function classify(
   if (typeof executions === "string") return executions;
   const transfers = receipt.events.map(transferOf);
   const neither = transfers.includes("neither");
+  // Each `Transfer` of the receipt by its sender, with its event's index, so that each execution reads its own once.
+  const bySender = new Map<bigint, { t: Transfer; event: number }[]>();
+  transfers.forEach((t, event) => {
+    if (t === undefined || t === "neither") return;
+    const list = bySender.get(t.from);
+    if (list === undefined) bySender.set(t.from, [{ t, event }]);
+    else list.push({ t, event });
+  });
   const seen: Seen<bigint, StarknetMark>[] = [];
   for (const e of executions) {
     if (e.nonce !== k.nonce && e.nonce !== k.other) continue;
     const signer = e.account;
-    const fromSigner = transfers.flatMap((t, event) => (t !== undefined && t !== "neither" && t.from === signer ? [{ t, event }] : []));
+    const fromSigner = bySender.get(signer) ?? [];
     const moved: Moved[] = [
       ...fromSigner.map(({ t, event }) => ({
         asset: feltOf(t.token),
@@ -960,8 +966,8 @@ export async function starknetStatus(
  * and 64 hex digits; H's low 250 bits on a payment, the agreement value's on an agreement, which a holder of the ATR
  * compares with the same bits of its own H, or of `agreementValue` of it. A reader for another network, or an input whose
  * `tx` or option's `asset` is not a felt, is `starknet/wrong-reader`, with nothing read. A failed read, a receipt that is
- * not well formed, or a trace that is missing, holds an invocation that is not well formed, or is beyond lcp's bounds,
- * which it reads no further, is `starknet/unreadable`, and no receipt `starknet/not-found`. A receipt at
+ * not well formed, or a trace that is missing, holds an invocation that is not well formed, or is nested deeper than
+ * `STARKNET_MAX_TRACE_DEPTH` levels, which it reads no further, is `starknet/unreadable`, and no receipt `starknet/not-found`. A receipt at
  * `ACCEPTED_ON_L2` or `ACCEPTED_ON_L1` gives the verdict: a reverted transaction is `starknet/reverted`; a trace that
  * holds no such execution `starknet/no-transfer`; and executions under more than one nonce `starknet/ambiguous`. A
  * `PRE_CONFIRMED` receipt, or one with no block number, gives each of these as `starknet/not-final`. Two calls.
@@ -979,7 +985,7 @@ export async function starknetRecover(
   try {
     receipt = await reader.receipt(feltOf(tx));
     if (receipt === null) return refusal("starknet/not-found");
-    if (!isReceipt(receipt) || receipt.events.length > STARKNET_MAX_EVENTS) return refusal("starknet/unreadable");
+    if (!isReceipt(receipt)) return refusal("starknet/unreadable");
     const accepted = receipt.finality !== "PRE_CONFIRMED" && receipt.blockNumber !== null;
     if (receipt.execution === "REVERTED") return accepted ? refusal("starknet/reverted") : refusal("starknet/not-final");
     trace = await reader.trace(feltOf(tx));
@@ -990,7 +996,7 @@ export async function starknetRecover(
   const accepted = receipt.finality !== "PRE_CONFIRMED" && receipt.blockNumber !== null;
   const executions = executionsOf(trace);
   if (executions === "malformed") return refusal("starknet/unreadable");
-  // A trace beyond lcp's bounds is a read it did not make whole, and no verdict on the transaction.
+  // A trace deeper than lcp walks is a read it did not make whole, and no verdict on the transaction.
   if (executions === "beyond") return refusal("starknet/unreadable");
   const nonces = [...new Set(executions.filter((e) => e.nonce !== undefined && e.transfers.some((t) => t.token === asset)).map((e) => e.nonce!))];
   if (nonces.length === 0) return accepted ? refusal("starknet/no-transfer") : refusal("starknet/not-final");
@@ -1007,8 +1013,8 @@ export async function starknetRecover(
  * `starknet/wrong-reader`, with nothing read. A failed read, a receipt that is not well formed, or a trace that is
  * missing or holds an invocation that is not well formed, is `starknet/unreadable`, and no receipt `starknet/not-found`.
  * A receipt at `ACCEPTED_ON_L2` or `ACCEPTED_ON_L1` gives the verdict: a reverted transaction is `starknet/reverted`; a
- * trace that holds no such transfer, or that is nested deeper than 16 levels or holds more than 512 invocations, which
- * it reads no further, is `starknet/no-transfer`; and transfers under more than one nonce are `starknet/ambiguous`. A
+ * trace that holds no such transfer, or that is nested deeper than `STARKNET_MAX_TRACE_DEPTH` (50) levels, which it
+ * reads no further, is `starknet/no-transfer`; and transfers under more than one nonce are `starknet/ambiguous`. A
  * `PRE_CONFIRMED` receipt, or one with no block number, gives each of these as `starknet/not-final`, since a
  * pre-confirmed block can change. Two calls.
  */
@@ -1027,7 +1033,7 @@ export async function starknetLandedNonce(
     return refusal("starknet/unreadable");
   }
   if (receipt === null) return refusal("starknet/not-found");
-  if (!isReceipt(receipt) || receipt.events.length > STARKNET_MAX_EVENTS) return refusal("starknet/unreadable");
+  if (!isReceipt(receipt)) return refusal("starknet/unreadable");
   const accepted = receipt.finality !== "PRE_CONFIRMED" && receipt.blockNumber !== null;
   if (receipt.execution === "REVERTED") return accepted ? refusal("starknet/reverted") : refusal("starknet/not-final");
   const found = await matches(ref, reader);
@@ -1046,8 +1052,8 @@ export async function starknetLandedNonce(
  * identity digest, with that invocation's contract as the sender, is the reference's. A call below such a `transfer` is
  * the token's own execution of it and is not read as another transfer. A reverted invocation's whole subtree is
  * skipped. A failed trace read is "transport", no trace "history-gap", and an invocation that is not well formed, or a
- * malformed asset, "unparseable"; a trace nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels or holding more than
- * `STARKNET_MAX_TRACE_INVOCATIONS` invocations is "beyond-bounds", read no further.
+ * malformed asset, "unparseable"; a trace nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels is "beyond-bounds", read
+ * no further.
  */
 async function matches(
   ref: { transaction: Felt; asset: Felt; idDigest: Hex },
@@ -1065,10 +1071,9 @@ async function matches(
   const found: bigint[] = [];
   type Execute = { contract: Felt; landed: bigint };
   const stack: { inv: StarknetInvocation; depth: number; above: readonly Execute[] }[] = [{ inv: root, depth: 1, above: [] }];
-  let visited = 0;
   while (stack.length > 0) {
     const { inv, depth, above } = stack.pop()!;
-    if (depth > MAX_DEPTH || ++visited > MAX_INVOCATIONS) return "beyond-bounds";
+    if (depth > MAX_DEPTH) return "beyond-bounds";
     if (!isInvocation(inv)) return "unparseable";
     if (inv.reverted) continue;
     const selector = feltValue(inv.selector);

@@ -18,6 +18,7 @@ import {
   SELECTOR_EXECUTE_FROM_OUTSIDE_V2,
   SELECTOR_TRANSFER,
   STARKNET_MAX_CANDIDATES,
+  STARKNET_MAX_TRACE_DEPTH,
   exactStarknet,
   snNonce,
   starknetFloor,
@@ -415,6 +416,25 @@ describe("x402-exact-starknet.json", () => {
       }
       expect(await exactStarknet.recover(input, nodeReader({ ...node, fail: true }))).toEqual({ refused: true, code: "starknet/unreadable" });
     });
+    // Starknet's own bounds (STARKNET_MAX_TRACE_DEPTH): a trace nests at most 50 levels, and since 0.13.1 a receipt holds
+    // at most 1,000 events from each of a transaction's three execution contexts (validate, execute, fee transfer;
+    // `tx_event_limits` in the versioned constants). A transaction at those bounds is read, whatever its invocations.
+    it("reads a trace of 50 levels and a receipt of 3,000 events: status settles the named transaction, and recover gives its nonce", async () => {
+      // The root is level 1 and the execute level 2, so 47 frames between the execute and the transfer put it at 50.
+      const atBounds = (t: Tx): Tx => {
+        const execute = t.trace!.calls[0]!;
+        let below: StarknetInvocation = execute.calls[0]!;
+        for (let i = 0; i < 47; i++) below = { contract: execute.contract, selector: "0x1", calldata: [], reverted: false, calls: [below] };
+        const filler = { fromAddress: "0x777" as Felt, keys: ["0x1" as Felt], data: [] };
+        const events = [...t.receipt.events, ...Array(3000 - t.receipt.events.length).fill(filler)];
+        return { receipt: { ...t.receipt, events }, trace: { ...t.trace!, calls: [{ ...execute, calls: [below] }] } };
+      };
+      const named = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the same transaction named by the settler"));
+      const tx = named.transaction.toLowerCase();
+      const node = { ...named.node, transactions: { ...named.node.transactions, [tx]: atBounds(named.node.transactions[tx]) } };
+      expect(await status({ ...named, node })).toEqual(named.expect);
+      expect(await exactStarknet.recover(input, nodeReader(nodeOf(atBounds(V.S6.rows[0].tx))))).toEqual(V.S6.rows[0].expect);
+    });
   });
 
   describe("S7: the act agreement", () => {
@@ -546,10 +566,11 @@ describe("x402-exact-starknet.json", () => {
     for (const p of pending) expect(await starknetLandedNonce(LANDED, readerFor({ receipt: p, trace: landed.trace }))).toBe(landed.expect);
   });
 
-  // The trace walk reads 16 levels and 512 invocations. A trace beyond them is read no further: from an accepted
-  // receipt it holds no transfer the call reads, and from a pre-confirmed one it is a read to repeat. An invocation that
-  // is not well formed is a reader answer out of its documented form.
-  it("starknetLandedNonce reads a trace within 16 levels and 512 invocations, and refuses one beyond them as no-transfer", async () => {
+  // The trace walk reads the 50 levels Starknet's own bound on nested calls allows (STARKNET_MAX_TRACE_DEPTH), however
+  // many invocations the trace holds. A deeper trace is read no further: from an accepted receipt it holds no transfer
+  // the call reads, and from a pre-confirmed one it is a read to repeat. An invocation that is not well formed is a
+  // reader answer out of its documented form.
+  it("starknetLandedNonce reads a trace within 50 levels, whatever its invocations, and refuses one deeper as no-transfer", async () => {
     const landed = V.landed.landedNonce;
     const pre = { ...landed.receipt, finality: "PRE_CONFIRMED", blockNumber: null };
     const execute: StarknetInvocation = landed.trace.calls[0];
@@ -564,10 +585,11 @@ describe("x402-exact-starknet.json", () => {
     // The root, the execute and the transfer are three invocations; n calls beside the execute make n + 3.
     const filler: StarknetInvocation = { contract: "0x777", selector: "0x1", calldata: [], reverted: false, calls: [] };
     const wide = (n: number) => ({ ...landed.trace, calls: [...Array(n).fill(filler), execute] });
-    for (const trace of rowsOf([deep(13), wide(509)], "traces at the bounds", { exact: 2 })) {
+    expect(STARKNET_MAX_TRACE_DEPTH).toBe(50);
+    for (const trace of rowsOf([deep(47), wide(1021)], "a trace at the depth bound, and one of 1,024 invocations", { exact: 2 })) {
       expect(await starknetLandedNonce(LANDED, readerFor({ receipt: landed.receipt, trace }))).toBe(landed.expect);
     }
-    for (const trace of rowsOf([deep(14), wide(510)], "traces one past the bounds", { exact: 2 })) {
+    for (const trace of rowsOf([deep(48)], "a trace one level past the bound", { exact: 1 })) {
       expect(await starknetLandedNonce(LANDED, readerFor({ receipt: landed.receipt, trace }))).toEqual({ refused: true, code: "starknet/no-transfer" });
       expect(await starknetLandedNonce(LANDED, readerFor({ receipt: pre, trace }))).toEqual({ refused: true, code: "starknet/not-final" });
     }
