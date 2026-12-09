@@ -36,12 +36,20 @@ added, and each change a caller of 0.5.x makes for 0.6.0.
   them as the profile reads them, as Indexer 3.11.1-ndly2 and algod 5.1.1 answer on the Algorand TestNet
   (`test/fixtures/avm-search-testnet.json`). A lapse is `instrument-unused`, and an id landed as another act
   `instrument-consumed`, where each answered `pending`, `search-incomplete` (profile rule 16; the read kit runs them).
-- `x402/exact/hedera` and `mpp/charge/lcp/hedera` still answer no `failed` but `before-position`. Of the three facts
-  their search for H rests on, two are shown by a run on the Hedera testnet public mirror
-  (`test/fixtures/hedera-search-testnet.json`): `account.id` selects a transfer in which the buyer appears only in
-  `token_transfers`, and a mirror holding a block holds every transaction in it. The third, that a mirror balanced over
-  several replicas answers every page of one search from one view, no answer of the mirror shows. The profiles
-  `x402-exact-hedera` (rule 13) and `mpp-method-lcp` state it.
+- `x402/exact/hedera` and `mpp/charge/lcp/hedera` answer `failed` where their search for H, read to a witness, proves
+  absence. Each page names, beside the payer, an account whose creation, the newest at or before the mirror's latest
+  timestamp, credits it; a page that lists that creation was answered by a view holding it, whichever replica answered,
+  so the search no longer rests on a mirror answering every page from one view
+  (`test/fixtures/hedera-witness-testnet.json`; `test/fixtures/hedera-search-testnet.json` shows that `account.id`
+  selects a transfer in which the buyer appears only in `token_transfers`, and that a mirror holding a block holds every
+  transaction in it). New and optional: `HederaReader.created`, `accountTransactions`' `witness` and
+  `MirrorEntry.entity_id`; a reader without `created` is never read whole, as before. A deciding entry under the
+  presented id that the id's read did not see holds the search before it.
+- `MppCredential.challenge` (`@integraledger/lcp/mpp`) is `MppEchoedChallenge & { id: string }`: its `opaque` may be the
+  object of its members, as `credentialOf` and `decodeCredential` already took it. A caller that reads
+  `credential.challenge.opaque` as a string reads it with `opaqueMembers`; one that passes the echoed challenge where an
+  `MppChallenge` is taken, such as a pairing's `reference` option, passes the challenge as issued, or casts one it holds
+  in wire form.
 - `mpp/charge/tempo/split-memo` and its push form: the search names its contracts, `currency`'s `TransferWithMemo` of
   the payer with memo H and the receive-policy guard's `TransferBlocked` with `currency` as its token, so an endpoint
   that refuses an `eth_getLogs` filter naming no address serves it; `bound` takes only a transaction whose
@@ -58,6 +66,14 @@ added, and each change a caller of 0.5.x makes for 0.6.0.
   pages a call than the search needs, as a rate limit makes it, never reached the act. Such a page now ends the search
   there, `pending`, `search-incomplete`, its position where the next call resumes; a failure before any page was read is
   `unreadable` by its reason, as before. The profiles state it.
+- The searches of the Sui, Starknet, Casper and Polkadot reads, the XRPL `account_tx` search, the TON wallet list, the
+  Tron block ranges, the Cardano credential listing, and the Stacks and Concordium searches over the payer's numbers
+  keep each page as it is read too: a page the node fails after a page before it was read ends the search there,
+  `pending`, `search-incomplete`, at the position the search's bound gives, where it answered `unreadable`. On Tron one
+  block over the byte bound is `too-large` only before any block was read. Aptos reads no pages, NEAR's one range call
+  already held, and Stellar's cursor already did.
+- `vectors/x402-exact-algorand.json` drops its `plant` section, which no test had read since the read moved to landed
+  data.
 
 ### Documentation
 
