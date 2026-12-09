@@ -685,20 +685,7 @@ export async function stacksStatus(ref: StacksRef & { h: AtrHash }, reader: Stac
   const { search: _, ...rest } = query;
   const read = await readStacks(k, reader, search === undefined ? rest : { ...rest, search });
   if ("unreadable" in read) return { state: "unreadable", reason: read.unreadable, foreign: [] };
-  const answer = decide(read.facts, query, LEDGER);
-  if (read.ended === undefined) return answer;
-  return endedAtStart(answer) ? answer : { state: "unreadable", reason: read.ended, foreign: [] };
-}
-
-/**
- * Whether the answer of a search a read ended at the position it started from, where nothing was read, is still the
- * answer (read-status): an act found settles, a transaction found below the final mark is `below-mark`, and one at or
- * before the position given is `before-position`, which no read left unread changes. Any other is `unreadable`.
- */
-function endedAtStart(answer: StacksStatus): boolean {
-  if (answer.state === "settled") return true;
-  if (answer.state === "pending") return answer.reason === "below-mark" && answer.transaction !== undefined;
-  return answer.state === "failed" && answer.reason === "before-position";
+  return decide(read.facts, query, LEDGER);
 }
 
 const LEDGER = ledgerOf<bigint, StacksMark>(STACKS["mpp/charge/usdc/stacks"].coverage, MARKS, bigintOrder);
@@ -711,8 +698,11 @@ function presentedOf(t: StacksLanded, signed: Hex): "yes" | "no" | "unshown" {
   return digest === undefined ? "unshown" : digest === signed ? "yes" : "no";
 }
 
-/** What the read observed, and, where a read ended the search at the nonce it started from, that read's reason. */
-type Read = { facts: Facts<bigint, StacksMark, StacksCursor>; met: Map<string, StacksLanded>; ended?: UnreadableReason };
+/**
+ * What the read observed, its facts carrying as `ended` the reason of a read that ended the search at the position the
+ * call began from, where one did.
+ */
+type Read = { facts: Facts<bigint, StacksMark, StacksCursor>; met: Map<string, StacksLanded> };
 
 async function readStacks(
   k: Keys,
@@ -748,9 +738,8 @@ async function readStacks(
   // where it decides the answer, the act found or a transaction at or before the position given, and the answer is
   // otherwise unreadable by that read's reason (read-status rule 19), so that a failure never hides an act read before.
   const endedBefore = (u: Unread, value?: Facts<bigint, StacksMark, StacksCursor>["value"]): Read => ({
-    facts: { seen, ...(value === undefined ? {} : { value }), search: { whole: false }, history: true },
+    facts: { seen, ...(value === undefined ? {} : { value }), search: { whole: false }, history: true, ended: u.unreadable },
     met,
-    ended: u.unreadable,
   });
   const last = await lastNonce(reader, k.origin);
   if (isUnread(last)) return endedBefore(last);
@@ -836,8 +825,8 @@ async function readStacks(
   // A range read to its end resumes from its start where the position it started from holds it; else from where it
   // was held.
   const search = held === undefined ? { whole } : { whole: false, at: held };
-  const facts = { seen, value, search, undecoded, history: true };
-  return { facts, met, ...(ended === undefined ? {} : { ended }) };
+  const facts = { seen, value, search, undecoded, history: true, ...(ended === undefined ? {} : { ended }) };
+  return { facts, met };
 }
 
 /** Whether two search positions are one: where a read ended the search at the position it started from. */

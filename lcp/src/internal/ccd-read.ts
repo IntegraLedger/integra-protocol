@@ -252,9 +252,9 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
     const needSearch = !before && !settles(atNumber) && (value.consumed || (lapsed && !value.head.consumed));
     // Where no search runs, a position the caller gave is carried back unchanged, for the next call to take.
     let search: { whole: boolean; at?: CcdSearch } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
-    // The reason a read of the search's ended it, where one did, and whether the position it answers is past the one the
-    // search began from.
-    let ended: { reason: UnreadableReason; moved: boolean } | undefined;
+    // The reason of a read of the search's that ended it at the position the call began from, where one did: the next
+    // call would make the reads this one made, so `decide` answers `unreadable` by it unless what was read decides.
+    let ended: UnreadableReason | undefined;
     if (needSearch) {
       const begun = cursor?.next ?? nAfter ?? 1n;
       let n = begun;
@@ -282,7 +282,7 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
           // moves the search on. It moved on where the position it answers is past the one it began from: a number
           // before this one read or passed over, the signed number among them, or the range narrowed.
           within = carried || range.hi - range.lo < wide ? range : undefined;
-          ended = { reason: rejected(e), moved: n > begun || range.hi - range.lo < wide };
+          if (n === begun && range.hi - range.lo >= wide) ended = rejected(e);
           break;
         }
         // A number located with no item of the sender's at it leaves the search incomplete there.
@@ -293,27 +293,18 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       search = { whole: false, at: within === undefined ? { next: n } : { next: n, from: within.lo + 1n, to: within.hi } };
     }
 
-    const facts = { seen, value, search, history: true, ...(undecoded.length === 0 ? {} : { undecoded }) };
-    const answer = decide(facts, query, LEDGER) as CcdStatus;
-    // A read that ended the search at the position it began from moved it nowhere: the next call would make the reads
-    // this one made, so the answer is unreadable by that read's reason, unless what was read decides it.
-    if (ended !== undefined && !ended.moved && !isFound(answer)) return unreadable(ended.reason);
-    return answer;
+    const facts = {
+      seen,
+      value,
+      search,
+      history: true,
+      ...(undecoded.length === 0 ? {} : { undecoded }),
+      ...(ended === undefined ? {} : { ended }),
+    };
+    return decide(facts, query, LEDGER) as CcdStatus;
   } catch (e) {
     return unreadable(rejected(e));
   }
-}
-
-/**
- * An answer that what was read decides whatever a read not made would show: `settled`; `pending`, `below-mark`, naming
- * a transaction; or `failed`, `before-position`, which is decided before anything else.
- */
-function isFound(a: CcdStatus): boolean {
-  return (
-    a.state === "settled" ||
-    (a.state === "pending" && a.reason === "below-mark" && a.transaction !== undefined) ||
-    (a.state === "failed" && a.reason === "before-position")
-  );
 }
 
 /**

@@ -1233,14 +1233,15 @@ const TEXT_COMMENT = 0;
  * `chain-mismatch`; a rejected read is `transport`, or `too-large` or `unparseable` for a `ReaderError` of that kind,
  * and an answer out of the reader's form is `unparseable`. A read inside the search, a page of the list or a lookup
  * that follows a listed run, that is rejected or answers out of the reader's form ends the search there, keeping what
- * was read: past the position the call started from, the answer holds the search at that read, from which the next
- * call reads it again (`pending`, `search-incomplete`, or the act found); at that position it is `unreadable` by that
- * reason, unless what was read answers `settled`, `pending` `below-mark` naming a transaction, or `failed`
- * `before-position`, each decided by a transaction found, which no read left unread changes. The lookups that
- * follow the request found by its body hash are made before the search, and their failures are `unreadable` by their
- * reason. A message body the read takes is read to TON's own bound on a message. A frozen account, its code removed,
- * runs no request until a message restores the state its hash fixes, its number among it, so it reads as `uninit`
- * and `nonexist` do: the number not passed.
+ * was read: the answer holds the search at that read, or at a transaction held before it, from which the next call
+ * reads it again. Past the position the call started from, the answer is `pending`, `search-incomplete`, or the act
+ * found; held at that position, the call has not moved the search on, and the answer is `unreadable` by the reason of
+ * the first such read in the order the call read them, unless what was read answers `settled`, `pending` `below-mark`
+ * naming a transaction, or `failed` `before-position`, each decided by a transaction found, which no read left unread
+ * changes. The lookups that follow the request found by its body hash are made before the search, and their failures
+ * are `unreadable` by their reason. A message body the read takes is read to TON's own bound on a message. A frozen
+ * account, its code removed, runs no request until a message restores the state its hash fixes, its number among it,
+ * so it reads as `uninit` and `nonexist` do: the number not passed.
  * Where the reference is read by its request (`byRequest`), the read is made by that request, not by the first act
  * under H: a listed run of the payer that meets every test of the act asked about, did not run at the signed number and
  * is not the request is a second act of the payer under H, which the answer does not settle on and does not name
@@ -1253,20 +1254,7 @@ export async function tvmStatus(
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
 ): Promise<TvmStatus> {
   if (!isQuery(query, MARKS, isPosition) || (query.search !== undefined && !isSearch(query.search))) return UNPARSEABLE;
-  const { facts, stop } = await readTvm(ref, reader, query);
-  const answer = decide(facts, query, LEDGER);
-  // A search that ended where the call started read nothing the next call would not read again: unreadable by the
-  // reason of the read that ended it, unless what was read answers by a transaction found, which no read left unread
-  // changes: the act settled or below its mark, or a transaction at or before the position given (rule 16).
-  if (
-    stop === undefined ||
-    answer.state === "settled" ||
-    (answer.state === "pending" && answer.reason === "below-mark" && "transaction" in answer) ||
-    (answer.state === "failed" && answer.reason === "before-position")
-  ) {
-    return answer;
-  }
-  return { state: "unreadable", reason: stop, foreign: [] };
+  return decide(await readTvm(ref, reader, query), query, LEDGER);
 }
 
 const LT = /^(?:0|[1-9][0-9]{0,19})$/;
@@ -1332,20 +1320,17 @@ function isRef(ref: unknown): ref is TvmRef {
 }
 
 /**
- * What the read observed; and `stop`, where a read inside the search, a page of the list or a lookup that follows a
- * listed run, ended it at the position the call started from: the reason of that read.
+ * What the read observed, `Facts.ended` among it where a read inside the search, a page of the list or a lookup that
+ * follows a listed run, ended it at the position the call started from.
  */
-interface TvmRead {
-  readonly facts: Facts<bigint, TvmMark, TvmSearch>;
-  readonly stop?: UnreadableReason;
-}
+type TvmFacts = Facts<bigint, TvmMark, TvmSearch>;
 
 async function readTvm(
   ref: TvmRef & TvmByRequest,
   reader: TvmReader,
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
-): Promise<TvmRead> {
-  const nothing = (reason: UnreadableReason): TvmRead => ({ facts: { unreadable: reason, seen: [], search: { whole: false }, history: false } });
+): Promise<TvmFacts> {
+  const nothing = (reason: UnreadableReason): TvmFacts => ({ unreadable: reason, seen: [], search: { whole: false }, history: false });
   if (!isRef(ref) || !isObject(reader) || typeof reader.network !== "string") return nothing("unparseable");
   if (reader.network !== ref.network) return nothing("chain-mismatch");
   try {
@@ -1360,7 +1345,7 @@ async function factsOf(
   ref: TvmRef & TvmByRequest,
   reader: TvmReader,
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
-): Promise<TvmRead> {
+): Promise<TvmFacts> {
   const h = normalHash(ref.h)!;
   const request = normalHash(ref.requestBodyHash)!;
   // The members of the payment presented: the request the payer signed, its signature apart.
@@ -1666,17 +1651,19 @@ async function factsOf(
   const undecoded = [...undecodedAt]
     .sort((a, b) => (a.place ?? -1) - (b.place ?? -1))
     .map((u) => ({ transaction: u.transaction }));
-  // A read inside the search that ended it at the first place this call read, the position it started from, ended it
-  // before anything was read: the next call reads exactly what this one read before it.
-  const stop = resumeAt === 0 ? stops.find((s) => s.place === 0)?.reason : undefined;
-  const facts: Facts<bigint, TvmMark, TvmSearch> = {
+  // Held at the first place this call read, the position it started from, whether by a read that failed there or by a
+  // transaction held there before a read that failed later, the call has not moved the search on, and the next call
+  // begins where this one began: the read that ended it is the first that failed in the order the call read them
+  // (read-status rule 19).
+  const ended = resumeAt === 0 ? [...stops].sort((a, b) => a.place - b.place)[0]?.reason : undefined;
+  return {
     seen: ref.byRequest === true ? seen.filter((s) => !otherAct(s, ownHashes, query)) : seen,
     ...(value === undefined ? {} : { value }),
     search: at === undefined ? { whole } : { whole, at },
     ...(undecoded.length === 0 ? {} : { undecoded }),
+    ...(ended === undefined ? {} : { ended }),
     history,
   };
-  return stop === undefined ? { facts } : { facts, stop };
 }
 
 /**

@@ -895,27 +895,12 @@ class Stop {
  */
 export async function polkadotStatus(ref: PolkadotLanded, reader: PolkadotReader, query: PolkadotQuery): Promise<PolkadotStatus> {
   if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
-  const read = await readPolkadot(ref, reader, query).catch((e: unknown) => {
+  const facts = await readPolkadot(ref, reader, query).catch((e: unknown) => {
     if (e instanceof Stop) return e;
     throw e;
   });
-  if (read instanceof Stop) return { state: "unreadable", reason: read.reason, foreign: [] };
-  const answer = decide(read.facts, query, LEDGER);
-  // A search a read ended at the position it started from read nothing the next call would not read again: unreadable
-  // by that read's reason, unless what it read already decides: the act found, or a transaction at or before the
-  // position given, which decides before anything else and which no read left unread changes.
-  if (read.ended !== undefined && !decided(answer)) return { state: "unreadable", reason: read.ended, foreign: [] };
-  return answer;
-}
-
-/**
- * Whether an answer stands whatever a read left unread: `settled`, `pending`, `below-mark`, naming its transaction, or
- * `failed`, `before-position`.
- */
-function decided(answer: PolkadotStatus): boolean {
-  if (answer.state === "settled") return true;
-  if (answer.state === "failed") return answer.reason === "before-position";
-  return answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
+  if (facts instanceof Stop) return { state: "unreadable", reason: facts.reason, foreign: [] };
+  return decide(facts, query, LEDGER);
 }
 
 const LEDGER = ledgerOf<bigint, PolkadotMark>(POLKADOT[ID].coverage, MARKS, bigintOrder);
@@ -951,7 +936,7 @@ async function readPolkadot(
   ref: PolkadotLanded,
   reader: PolkadotReader,
   query: PolkadotQuery,
-): Promise<{ facts: Facts<bigint, PolkadotMark, PolkadotCursor>; ended?: UnreadableReason }> {
+): Promise<Facts<bigint, PolkadotMark, PolkadotCursor>> {
   if (!isObject(ref) || !isObject(reader) || typeof reader.network !== "string") throw new Stop("unparseable");
   const payee = typeof ref.payee === "string" ? ss58Decode(ref.payee) : refusal("polkadot/address-malformed");
   const h = normalHash(ref.h);
@@ -1196,9 +1181,15 @@ async function readPolkadot(
       : at === undefined
         ? { whole }
         : { whole, at };
+  // The read that ended the search at the position the call began from: `decide` answers by its reason unless what was
+  // read decides (read-status rule 19).
   const why = looked ?? ended;
   return {
-    facts: { seen, value, search, history: query.after !== undefined, ...(undecoded.length === 0 ? {} : { undecoded }) },
+    seen,
+    value,
+    search,
+    history: query.after !== undefined,
+    ...(undecoded.length === 0 ? {} : { undecoded }),
     ...(why === undefined ? {} : { ended: why }),
   };
 }

@@ -507,8 +507,15 @@ export async function suiStatus(
     }
     const found = await searchFor(reader, keys, searchFrom(query), searchRange);
     if ("unreadable" in found) return unreadable(found.unreadable);
-    const facts = { seen: [own, ...found.seen], value, search: found.search, undecoded: found.undecoded, history: holds };
-    return answered(facts, found.stop, query);
+    const facts: Facts<bigint, SuiMark, SuiCursor> = {
+      seen: [own, ...found.seen],
+      value,
+      search: found.search,
+      undecoded: found.undecoded,
+      ...(found.ended === undefined ? {} : { ended: found.ended }),
+      history: holds,
+    };
+    return decide(facts, query, LEDGER);
   }
 
   if (!holds) return decide({ seen: [], search: { whole: true }, history: false }, query, LEDGER);
@@ -521,8 +528,15 @@ export async function suiStatus(
   const found = await searchFor(reader, keys, searchFrom(query), searchRange);
   if ("unreadable" in found) return unreadable(found.unreadable);
   const value = { consumed: false, lapsed: true, mark: "final", head: { consumed: false } } as const;
-  const facts = { seen: found.seen, value, search: found.search, undecoded: found.undecoded, history: true };
-  return answered(facts, found.stop, query);
+  const facts: Facts<bigint, SuiMark, SuiCursor> = {
+    seen: found.seen,
+    value,
+    search: found.search,
+    undecoded: found.undecoded,
+    ...(found.ended === undefined ? {} : { ended: found.ended }),
+    history: true,
+  };
+  return decide(facts, query, LEDGER);
 }
 
 const LEDGER = ledgerOf<bigint, SuiMark>(SUI[ID].coverage, ["executed", "final"], bigintOrder);
@@ -530,23 +544,6 @@ const LEDGER = ledgerOf<bigint, SuiMark>(SUI[ID].coverage, ["executed", "final"]
 /** Where the search starts: the search's position an earlier answer returned, else the position given, else nowhere. */
 function searchFrom(query: StatusQuery<unknown, bigint, SuiMark, SuiCursor>): SuiCursor | undefined {
   return query.search ?? (query.after === undefined ? undefined : { checkpoint: query.after });
-}
-
-/**
- * `decide`'s answer over what the search read. Where the search stopped before it read anything (`stop`), the next call
- * would read again exactly what this one read: the answer is unreadable by the stop's reason, unless what was read
- * settles the act, names it below the mark, or answers `failed`, `before-position`, which no read left unread changes.
- */
-function answered(
-  facts: Facts<bigint, SuiMark, SuiCursor>,
-  stop: UnreadableReason | undefined,
-  query: StatusQuery<SuiRef & { h: AtrHash }, bigint, SuiMark, SuiCursor>,
-): SuiStatus {
-  const answer = decide(facts, query, LEDGER);
-  if (stop === undefined || answer.state === "settled") return answer;
-  if (answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined) return answer;
-  if (answer.state === "failed" && answer.reason === "before-position") return answer;
-  return unreadable(stop);
 }
 
 function isCheckpoint(p: unknown): p is bigint {
@@ -710,13 +707,13 @@ function isCoinType(s: unknown): s is string {
   return type(true) && at === s.length;
 }
 
-/** What the search read, with `stop` where it stopped before it read anything. */
+/** What the search read, with `ended` where a page ended it at the position the call began from. */
 interface Searched {
   seen: Seen<bigint, SuiMark>[];
   search: { whole: boolean; at?: SuiCursor };
   undecoded: Undecoded[];
-  /** The reason of the page that ended the search where it read nothing before it in this call. */
-  stop?: UnreadableReason;
+  /** The reason of the page that ended the search where it read nothing before it in this call (`Facts.ended`). */
+  ended?: UnreadableReason;
 }
 
 /**
@@ -727,7 +724,7 @@ interface Searched {
  * position. Each page is kept as it is read, and the search's position moves with each page's cursor. A page the
  * endpoint fails, answers out of the reader's form, or answers over lcp's bound ends the search at the position before
  * it, from which the next call reads it again: where a page was read before it in this call that position is past
- * `from`, and the search is held there; otherwise the page's reason is the search's `stop`.
+ * `from`, and the search is held there; otherwise the page's reason is the search's `ended`.
  */
 async function searchFor(
   reader: SuiReader,
@@ -755,7 +752,7 @@ async function searchFor(
     // The page that ends the search: the pages read stand, held at the position before it; with none read before it,
     // the next call would read exactly what this one did, and the page's reason is the answer's.
     const ended = (reason: UnreadableReason): Searched =>
-      pages > 0 ? { seen, search: { whole: false, at }, undecoded } : { seen, search: { whole: false, at }, undecoded, stop: reason };
+      pages > 0 ? { seen, search: { whole: false, at }, undecoded } : { seen, search: { whole: false, at }, undecoded, ended: reason };
     let page: unknown;
     try {
       page = await reader.search(keys.sender, start, head + 1n, cursor);

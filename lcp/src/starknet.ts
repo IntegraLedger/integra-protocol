@@ -782,12 +782,11 @@ async function classify(
 }
 
 /**
- * What the read observed; and where a read inside the search ended it at the very position the call started from, so
- * that the next call would read again everything this one read, the reason of that read.
+ * What the read observed, `Facts.ended` among it where a read inside the search ended it at the very position the call
+ * started from, so that the next call would read again everything this one read.
  */
 interface StarknetRead {
   readonly facts: Facts<bigint, StarknetMark, StarknetCursor>;
-  readonly stopped?: UnreadableReason;
   /**
    * Set where the read found the transaction that consumed the nonce, which makes the search whole, the nonce admitting
    * no other (profile rule 16): no item the search could not decode stands, those the position given carries among them.
@@ -873,9 +872,11 @@ async function readStarknet(
   const value = lapsedBelow
     ? { consumed: false, lapsed: true, mark: "ACCEPTED_ON_L2" as const, head: { consumed: false } }
     : { consumed: !validFinal, lapsed: final.timestamp >= k.before, mark: FINAL, head: { consumed: !validLatest } };
-  const read = (search: { whole: boolean; at?: StarknetCursor }): StarknetRead => {
+  const read = (search: { whole: boolean; at?: StarknetCursor }, ended?: UnreadableReason): StarknetRead => {
     const items = [...givenUndecoded, ...undecoded];
-    return { facts: { seen, value, search, ...(items.length === 0 ? {} : { undecoded: items }), history: true } };
+    return {
+      facts: { seen, value, search, ...(items.length === 0 ? {} : { undecoded: items }), ...(ended === undefined ? {} : { ended }), history: true },
+    };
   };
   if (validFinal && validLatest) return read({ whole: true, ...(query.search === undefined ? {} : { at: { from: latest.number + 1n } }) });
   if (found) return { ...read({ whole: true }), consumer: true };
@@ -901,11 +902,9 @@ async function readStarknet(
     undecoded.push({ transaction: feltOf(tx) });
   };
   // A read that ends the search keeps what was read, held at that read; at the position the call started from, nothing
-  // was read that the next call would not read again, and the read reports its reason.
-  const ended = (reason: UnreadableReason, at: StarknetCursor): StarknetRead => {
-    const r = read({ whole: false, at });
-    return continuation === start.continuation && skip === start.skip ? { ...r, stopped: reason } : r;
-  };
+  // was read that the next call would not read again, and the read reports its reason (`Facts.ended`).
+  const ended = (reason: UnreadableReason, at: StarknetCursor): StarknetRead =>
+    read({ whole: false, at }, continuation === start.continuation && skip === start.skip ? reason : undefined);
   for (let pages = 0; ; pages++) {
     if (pages === STARKNET_MAX_EVENT_PAGES) return read({ whole: false, at: position() });
     let page: unknown;
@@ -1024,24 +1023,12 @@ export async function starknetStatus(
   } catch (e) {
     // A read before the search that fails ends the call at the position it began from, which it hands back as given:
     // what was read before it, a transaction looked up, stands where it decides the answer (read-status rule 19).
-    const kept = decide({ seen, search: { whole: false, ...(q.search === undefined ? {} : { at: q.search }) }, history: true }, q, LEDGER);
-    return stands(kept) ? kept : { state: "unreadable", reason: rejected(e), foreign: [] };
+    const search = { whole: false, ...(q.search === undefined ? {} : { at: q.search }) };
+    return decide({ seen, search, ended: rejected(e), history: true }, q, LEDGER);
   }
   // The consumer found makes the search whole: the items the position given carries no longer stand (profile rule 16).
   const asked = read.consumer === true && q.search !== undefined ? { ...q, search: { ...q.search, undecoded: [] } } : q;
-  const answer = decide(read.facts, asked, LEDGER);
-  // A search ended at the position the call started from answers by its reason, unless what was read decides it.
-  return read.stopped === undefined || stands(answer) ? answer : { state: "unreadable", reason: read.stopped, foreign: [] };
-}
-
-/**
- * Whether an answer stands whatever a read not made would show: the act found, settled or below the mark asked for, or
- * a transaction at or before the position given, which `before-position` decides before anything else.
- */
-function stands(answer: StarknetStatus): boolean {
-  if (answer.state === "settled") return true;
-  if (answer.state === "failed") return answer.reason === "before-position";
-  return answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
+  return decide(read.facts, asked, LEDGER);
 }
 
 /**

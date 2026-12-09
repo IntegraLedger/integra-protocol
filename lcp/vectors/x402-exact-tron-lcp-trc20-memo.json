@@ -1963,6 +1963,80 @@
     }
    },
    {
+    "case": "a transaction carrying H in the first block the call reads whose lookup the node answers not found, naming a latest block at its level at or past the time of the head the search reads that level to, and so at or past the block that lists it: the node does not hold it, unreadable history-gap, never a search held at the position given for ever",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "blocks": {
+     "86542791": [
+      "resigned"
+     ]
+    },
+    "receipts": {
+     "resigned": "not-held"
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the same in block 86542793, after the blocks before it were read: the blocks read stand, search-incomplete at the last block linked before it",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "blocks": {
+     "86542793": [
+      "resigned"
+     ]
+    },
+    "receipts": {
+     "resigned": "not-held"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542792",
+      "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
+     },
+     "foreign": []
+    }
+   },
+   {
+    "case": "a transaction carrying H in the first block the call reads whose lookup the node answers not found, naming a latest block at its level before the time of the head the search reads that level to: the node is behind, a lag, which clears, search-incomplete held at the position given",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "blocks": {
+     "86542791": [
+      "resigned"
+     ]
+    },
+    "receipts": {
+     "resigned": "behind"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542790",
+      "blockId": "0x00000000052889c6abababababababababababababababababababababababab"
+     },
+     "foreign": []
+    }
+   },
+   {
     "case": "the first range answered out of the node's documented shape, before any block was read: unparseable, never a search held at the position given",
     "after": "86542790",
     "solid": {

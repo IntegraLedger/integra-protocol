@@ -549,20 +549,13 @@ export async function nearStatus(ref: NearRef, reader: NearReader, query: NearQu
   const r = refOf(ref);
   if (r === null || !isObject(reader) || typeof reader.network !== "string") return NOT_READ;
   if (reader.network !== r.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
-  let read: Awaited<ReturnType<typeof readNear>>;
+  let read: Facts<bigint, NearMark, NearCursor>;
   try {
     read = await readNear(r, reader, query);
   } catch (e) {
     return { state: "unreadable", reason: rejected(e), foreign: [] };
   }
-  const answer = decide(read.facts, query, LEDGER);
-  // What was read decides the answer whatever a read not made would show: the act found, or a transaction at or before
-  // the position given, which is decided before anything else.
-  const decided =
-    answer.state === "settled" ||
-    (answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined) ||
-    (answer.state === "failed" && answer.reason === "before-position");
-  return read.unread === undefined || decided ? answer : { state: "unreadable", reason: read.unread, foreign: [] };
+  return decide(read, query, LEDGER);
 }
 
 const LEDGER = ledgerOf<bigint, NearMark>(NEAR[ID].coverage, MARKS, bigintOrder);
@@ -719,12 +712,11 @@ function isCursor(c: unknown): c is NearCursor {
   return isObject(t) && typeof t["hash"] === "string" && t["hash"] !== "" && isNearAccountId(t["signer"]);
 }
 
-/** What the read observed, and for each transaction read whether its delegate is the one presented. */
-async function readNear(
-  r: Read,
-  reader: NearReader,
-  query: NearQuery,
-): Promise<{ facts: Facts<bigint, NearMark, NearCursor>; unread?: UnreadableReason }> {
+/**
+ * What the read observed, and for each transaction read whether its delegate is the one presented; with `ended`, the
+ * reason of a read that ended the search at the position the call began from, where one did.
+ */
+async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<Facts<bigint, NearMark, NearCursor>> {
   const final = await reader.finalHeight();
   if (!isHeight(final)) malformed();
   const atFinal = await keyAt(reader, r, "final");
@@ -984,18 +976,16 @@ async function readNear(
     ...(carry === undefined ? {} : { consumed: carry }),
   });
   // A read that ended the search where the position it answers is the one it began from moved it nowhere: the next
-  // call would make the reads this one made, so the answer is unreadable by that read's reason, unless what was read
-  // decides it.
-  const unread = ended !== undefined && placeOrder(at, start) <= 0 ? ended.reason : undefined;
+  // call would make the reads this one made, so `decide` answers `unreadable` by that read's reason, unless what was
+  // read decides it.
+  const stopped = ended !== undefined && placeOrder(at, start) <= 0 ? ended.reason : undefined;
   return {
-    facts: {
-      seen: [...(consumerSeen === undefined ? [] : [consumerSeen]), ...seen.values()],
-      ...(value === undefined ? {} : { value }),
-      search: { whole: false, at: cursorOf(at) },
-      ...(undecoded.length === 0 ? {} : { undecoded }),
-      history: true,
-    },
-    ...(unread === undefined ? {} : { unread }),
+    seen: [...(consumerSeen === undefined ? [] : [consumerSeen]), ...seen.values()],
+    ...(value === undefined ? {} : { value }),
+    search: { whole: false, at: cursorOf(at) },
+    ...(undecoded.length === 0 ? {} : { undecoded }),
+    history: true,
+    ...(stopped === undefined ? {} : { ended: stopped }),
   };
 }
 

@@ -1832,6 +1832,30 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     expect(await exactTvm.status(REF, failing, { ...Q, search: { top: w5b, next: w5b } })).toEqual(transport);
   });
 
+  it("is unreadable where a run held at the first place read stands before a lookup that fails later, which no call would pass", async () => {
+    // The read gave a reason only for a read that failed at the first place it read, so a run held there, its transfer
+    // not yet taken, before a lookup the index failed on every call answered `pending` at the position the call started
+    // from, call after call, the fault never surfacing; with that position given, the same.
+    const w5b = { hash: "w5b", lt: "5000" };
+    const txs: LedgerTx[] = [
+      { hash: "w5b", form: "run", seqno: REF.seqno, delivery: "untaken", mc: 95n, lt: "5000" },
+      { hash: "x1", form: "extension", source: STRANGER, mc: 90n, lt: "4000" },
+    ];
+    const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs });
+    const failing: TvmReader = {
+      ...reader,
+      byInMessage: async (msgHash) => {
+        if (msgHash.startsWith("x1:")) throw new ReaderError("transport", "failed");
+        return reader.byInMessage(msgHash);
+      },
+    };
+    const transport = { state: "unreadable", reason: "transport", foreign: [] };
+    expect(await exactTvm.status(REF, failing, Q)).toEqual(transport);
+    expect(await exactTvm.status(REF, failing, { ...Q, search: { top: w5b, next: w5b } })).toEqual(transport);
+    // The lookup answered, the run alone holds the search there, which a transfer taken later clears.
+    expect(await exactTvm.status(REF, reader, Q)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { top: w5b, next: w5b } });
+  });
+
   it("reads the request found by its body hash before the search: its lookups are not the search, and its act answers", async () => {
     // A lookup that follows the request, failed after a page was read, held the search where nothing gave it a place,
     // so a fault there answered `pending` forever; and the request read, a first page the index failed hid it.

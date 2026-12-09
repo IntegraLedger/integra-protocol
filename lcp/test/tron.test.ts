@@ -283,7 +283,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     type Receipt = { level: "solid" | "head"; blockNumber: string; result: string; logs: TronInfo["logs"] };
     type Row = {
       case: string; after: string; solid: { number: string; timestamp: string }; head: string;
-      blocks?: Record<string, string[]>; receipts?: Record<string, Receipt | "reader-error" | "out-of-form">; lookup?: Receipt;
+      blocks?: Record<string, string[]>; receipts?: Record<string, Receipt | "reader-error" | "out-of-form" | "not-held" | "behind">; lookup?: Receipt;
       linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; rejectFrom?: string; headFails?: boolean;
       headUnshaped?: boolean; unshaped?: string; lookups?: string;
       search?: { number: string; blockId: `0x${string}`; skip?: number }; expect: unknown;
@@ -322,6 +322,9 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
           const r = receipts.get(txid);
           if (r === "reader-error") throw new ReaderError("transport", "rate limited");
           if (r === "out-of-form") return { blockNumber: "not a number", result: "SUCCESS", logs: [] } as never;
+          // Not found, naming the node's latest block at the level: the time of the head the search reads to, or, on a
+          // node behind it, one block (3 seconds) before it.
+          if (r === "not-held" || r === "behind") return { notFound: true, timestamp: BigInt(row.solid.timestamp) - (r === "behind" ? 3000n : 0n) };
           return r !== undefined && (level === "head" || r.level === "solid") ? infoOf(r) : { notFound: true, timestamp: BigInt(row.solid.timestamp) };
         },
         transaction: async () => null,

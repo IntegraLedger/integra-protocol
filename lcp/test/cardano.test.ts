@@ -521,6 +521,33 @@ describe("status over a constructed ledger", () => {
         transaction: P.id,
       });
     });
+    it("a lookup after the reference's own transaction that fails ends the search where the call began, and the act found answers as found", async () => {
+      // The read of the block the security parameter below the tip failed after the act was read, and the answer was
+      // unreadable, hiding it. The input's output is read from an indexer behind the one that answered the lookup
+      // (its slot below the tip's), which still reads it unspent.
+      const lagging = (txs: World["txs"]) => {
+        const reader = readerOf(world({ txs, output: { address: bech(addressOf("payer")), slot: 1090n * 20n } }));
+        const slotAt = reader.slotAt.bind(reader);
+        reader.slotAt = async (height) => {
+          if (height === 1090n) throw new ReaderError("transport", "rate limited");
+          return slotAt(height);
+        };
+        return reader;
+      };
+      const own = refFor(P.id, H, "default", TTL);
+      expect(plain(await exactCardano.status(own, lagging(new Map([[P.id, at(P, 1050n)]])), q() as never))).toMatchObject({
+        state: "settled",
+        transaction: P.id,
+        presented: "yes",
+      });
+      expect(plain(await exactCardano.status(own, lagging(new Map([[P.id, at(P, 1095n)]])), q() as never))).toMatchObject({
+        state: "pending",
+        reason: "below-mark",
+        transaction: P.id,
+      });
+      // Nothing read decides: the read's reason.
+      expect(plain(await exactCardano.status(own, lagging(new Map()), q() as never))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    });
     /** The reader over a ledger whose endpoint answers 10 calls a status call and rejects every call after, as a rate limit does. */
     const limited = (w: World) => {
       const reader = readerOf(w);
@@ -588,16 +615,16 @@ describe("status over a constructed ledger", () => {
     expect(await read(w, refFor(P.id, H, "default", 1000n * 20n))).toMatchObject({ state: "settled", transaction: D.id, presented: "no" });
     expect(await exactCardano.recover({ network: "cardano:preprod", tx: D.id, option: O }, readerOf(w))).toBe(H);
   });
-  it("an item the search could not decode never carries the search position past a range it did not read", async () => {
+  it("the input's spender, read by the id its output names, whose bytes are no transaction body is unreadable, unparseable", async () => {
+    // It was named as an item the search could not decode, and the search read on past it: a lookup the read makes by
+    // an id before the search, answered out of the reader's form, held every call pending (read-status rule 19).
     const bad = `0x${"9b".repeat(32)}` as const;
     const past = refFor(P.id, H, "default", 1000n * 20n);
-    // The input spent by a transaction that does not decode, at 1080; the listing named 1050 before its page.
     const w = world({
       txs: new Map([[bad, { bytes: Uint8Array.from([0x80]), height: 1080n, valid: true, holders: [] }]]),
       output: { address: bech(addressOf("payer")), spentBy: bad },
-      through: 1050n,
     });
-    expect(await read(w, past)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { from: "1051", undecoded: [bad] }, undecoded: [bad] });
+    expect(await read(w, past)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
 

@@ -630,36 +630,23 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * `payer`, or a search position that is not a `TronCursor`, is unreadable `unparseable`, with nothing read; a reader for
  * another network `chain-mismatch`; a read that rejects `transport`, one block over the reader's byte bound
  * `too-large`, an answer out of the reader's documented shape `unparseable`, and absence where the node does not hold
- * the history `history-gap`. In the search, such a read, and `{}` for a block from a node at or past it, keeps what was
- * read and holds the search at the last block linked before it, from which the next call reads it again, and, where
- * that read is of a transaction of a block at or below the solidified head, at the transactions of that block read
- * before it, which the next call passes over; it is unreadable by its reason only where that is the position the search
- * started from and what was read answers neither the act found, `settled` or `below-mark`, nor `failed`,
- * `before-position` (the profile `x402/exact/tron/lcp-trc20-memo`).
+ * the history `history-gap`. In the search, such a read, `{}` for a block from a node at or past it, and a lookup that
+ * does not return a transaction a block lists from a node whose latest block at that level is at or past the block,
+ * `history-gap`, keeps what was read and holds the search at the last block linked before it, from which the next call
+ * reads it again, and, where that read is of a transaction of a block at or below the solidified head, at the
+ * transactions of that block read before it, which the next call passes over; it is unreadable by its reason only where
+ * that is the position the search started from and what was read answers neither the act found, `settled` or
+ * `below-mark`, nor `failed`, `before-position` (the profile `x402/exact/tron/lcp-trc20-memo`). Such a lookup from a node
+ * behind the block holds the search before that transaction, a lag, which clears.
  */
 export async function tronStatus(ref: TronRef, reader: TronReader, query: TronQuery): Promise<TronStatus> {
   if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
-  const read = await readTron(ref, reader, query).catch((e: unknown) => {
+  const facts = await readTron(ref, reader, query).catch((e: unknown) => {
     if (e instanceof Stop) return e;
     throw e;
   });
-  if (read instanceof Stop) return { state: "unreadable", reason: read.reason, foreign: [] };
-  const answer = decide(read.facts, query, LEDGER);
-  // A search a read ended at the position it started from read nothing the next call would not read again: unreadable
-  // by that read's reason, unless what it read already decides: the act found, or a transaction at or before the
-  // position given, which decides before anything else and which no read left unread changes.
-  if (read.ended !== undefined && !decided(answer)) return { state: "unreadable", reason: read.ended, foreign: [] };
-  return answer;
-}
-
-/**
- * Whether an answer stands whatever a read left unread: `settled`, `pending`, `below-mark`, naming its transaction, or
- * `failed`, `before-position`.
- */
-function decided(answer: TronStatus): boolean {
-  if (answer.state === "settled") return true;
-  if (answer.state === "failed") return answer.reason === "before-position";
-  return answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
+  if (facts instanceof Stop) return { state: "unreadable", reason: facts.reason, foreign: [] };
+  return decide(facts, query, LEDGER);
 }
 
 /** The presented transaction the reference holds, decoded: its form, its id and the hash its LCP string carries. */
@@ -705,14 +692,10 @@ function cursorOf(c: unknown): TronCursor | null {
 }
 
 /**
- * What the read observed: the profile `read-status`'s facts, from the lookups by id and, before a `failed`, the search;
- * and `ended`, the reason of a read that ended the search at the position it started from.
+ * What the read observed: the profile `read-status`'s facts, from the lookups by id and, before a `failed`, the search,
+ * with `ended`, the reason of a read that ended the search at the position the call began from, where one did.
  */
-async function readTron(
-  ref: TronRef,
-  reader: TronReader,
-  query: TronQuery,
-): Promise<{ facts: Facts<bigint, TronMark, TronCursor>; ended?: UnreadableReason }> {
+async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Promise<Facts<bigint, TronMark, TronCursor>> {
   if (!isObject(ref) || !isObject(reader) || typeof reader.network !== "string") throw new Stop("unparseable");
   const p = await presentedOf(ref);
   const resume = query.search === undefined ? undefined : cursorOf(query.search);
@@ -807,8 +790,7 @@ async function readTron(
       ended = r.ended;
     }
   }
-  const facts: Facts<bigint, TronMark, TronCursor> = { seen, value, search, history, ...(undecoded.length === 0 ? {} : { undecoded }) };
-  return ended === undefined ? { facts } : { facts, ended };
+  return { seen, value, search, history, ...(undecoded.length === 0 ? {} : { undecoded }), ...(ended === undefined ? {} : { ended }) };
 }
 
 /** The ids of the other acts the caller gave under the same H, by their reference or their transaction, normalised. */
@@ -929,15 +911,16 @@ function rejectedAs(e: unknown): UnreadableReason {
  * passed over where that block is read at the solidified level, and read where it is not. Complete where every block
  * was read, each block's number is the one asked and its `parentHash` the `blockID` of the one before it, and the last
  * block of each part is that part's head. A link that fails starts the search again at the position given: it gives no
- * position. A block the node is below, a found transaction its lookup does not return, and the end of the call's
- * blocks hold the search at the last block linked, at or below the solidified head. A read that ends the search, one
- * the node rejects, one it answers out of its documented shape, a block over the reader's byte bound or `{}` for a
- * block from a node at or past it, keeps what was read and holds the search at the last block linked before it, from
- * which the next call reads it again (the profile `read-status`), and where that read is of a transaction of a block at
- * or below the solidified head, at the transactions of that block read before it, which the next call passes over, so
- * that a block holding more transactions to look up than a node serves in one call is still read across calls. Where
- * that position is the one the search started from, the next call would read only what this one read, and the search
- * gives the read's reason as `ended`.
+ * position. A block the node is below, a found transaction whose lookup does not return it from a node behind the
+ * block that lists it, and the end of the call's blocks hold the search at the last block linked, at or below the
+ * solidified head. A read that ends the search, one the node rejects, one it answers out of its documented shape, a
+ * block over the reader's byte bound, `{}` for a block from a node at or past it, or a lookup that does not return a
+ * found transaction from a node at or past the block that lists it, keeps what was read and holds the search at the
+ * last block linked before it, from which the next call reads it again (the profile `read-status`), and where that read
+ * is of a transaction of a block at or below the solidified head, at the transactions of that block read before it,
+ * which the next call passes over, so that a block holding more transactions to look up than a node serves in one call
+ * is still read across calls. Where that position is the one the search started from, the next call would read only
+ * what this one read, and the search gives the read's reason as `ended`.
  */
 async function searchH(
   reader: TronReader,
@@ -988,7 +971,7 @@ async function searchH(
         // The block at the solidified level is the one the position was read in; a position past its transactions is
         // none it gives, and the block is read whole.
         const first = level === "solid" && skip <= b.transactions.length ? skip : 0;
-        const stop = await scan(reader, b, first, level, p, ref, payTo, others, lookedUp, out);
+        const stop = await scan(reader, b, first, level, top, p, ref, payTo, others, lookedUp, out);
         if (stop !== undefined) {
           const at = held(stop.read);
           return stop.reason === "lags" ? { ...out, at } : ended(stop.reason, at);
@@ -1010,15 +993,19 @@ async function searchH(
  * Reads one block's transactions for H from its transaction `first`: each whose `data` is H's LCP string is read by its
  * id at the block's level and added to what the search found. A transaction whose bytes are not a protobuf message is
  * an item the search could not decode, named by its id, and the search reads on past it. Where the search stops inside
- * this block, the transactions read before the one that stops it, `read`, and why: `lags` for a transaction found whose
- * receipt the lookup by its id does not return; and the reason of a read that ends it, a lookup the node rejects, by
- * its rejection, or answers out of its documented shape, and a transaction that is not hex, `unparseable`.
+ * this block, the transactions read before the one that stops it, `read`, and why. A transaction found whose receipt
+ * the lookup by its id does not return: `history-gap` where the lookup names a latest block at the level whose time is
+ * at or past that of `top`, the latest block the search reads the level to, which is at or past this block, so that the
+ * node lists the transaction and does not hold its receipt; `lags` where it names an earlier time, or none, the node
+ * being behind. And the reason of a read that ends it, a lookup the node rejects, by its rejection, or answers out of
+ * its documented shape, and a transaction that is not hex, `unparseable`.
  */
 async function scan(
   reader: TronReader,
   b: TronBlock,
   first: number,
   level: TronLevel,
+  top: TronNow,
   p: Presented,
   ref: TronRef,
   payTo: Uint8Array,
@@ -1044,7 +1031,8 @@ async function scan(
     } catch (e) {
       return { reason: rejectedAs(e), read: i };
     }
-    if (notFoundPoint(info, "timestamp") !== undefined) return { reason: "lags", read: i };
+    const latest = notFoundPoint(info, "timestamp");
+    if (latest !== undefined) return { reason: latest !== null && latest >= top.timestamp ? "history-gap" : "lags", read: i };
     if (!isInfo(info)) return { reason: "unparseable", read: i };
     const raw = decodeRaw(bytes);
     const form = !isRefusal(raw) && !isRefusal(await tronCarrier({ raw, rawBytes: bytes })) ? raw : null;

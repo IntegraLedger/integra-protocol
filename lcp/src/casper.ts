@@ -367,13 +367,10 @@ function rejected(e: unknown): UnreadableReason {
 }
 
 /**
- * What the read observed; and where a read inside the search ended it at the very position the call started from, so
- * that the next call would read again everything this one read, the reason of that read.
+ * What the read observed, `Facts.ended` among it where a read inside the search ended it at the very position the call
+ * started from, so that the next call would read again everything this one read.
  */
-interface CasperRead {
-  readonly facts: Facts<bigint, typeof FINAL, CasperCursor>;
-  readonly stopped?: UnreadableReason;
-}
+type CasperFacts = Facts<bigint, typeof FINAL, CasperCursor>;
 
 /**
  * The read of the nonce (profile rules 13 to 18): the item at the newest executed block; unset, the facts of a value
@@ -394,7 +391,7 @@ async function readCasper(
   k: Keys,
   reader: CasperReader,
   query: StatusQuery<CasperRefRead, bigint, typeof FINAL, CasperCursor>,
-): Promise<CasperRead> {
+): Promise<CasperFacts> {
   const nonce = hexBytes(k.nonce.slice(2));
   const usedAt = async (height: bigint): Promise<boolean> => {
     const u = await reader.nonceUsed(k.asset, k.from, nonce, height);
@@ -408,7 +405,7 @@ async function readCasper(
   if (!(await usedAt(head.height))) {
     const value = { consumed: false, lapsed, mark: FINAL, head: { consumed: false } } as const;
     const held = lapsed || query.search !== undefined;
-    return { facts: { seen: [], value, search: { whole: false, ...(held ? { at: { unset: head.height } } : {}) }, history: true } };
+    return { seen: [], value, search: { whole: false, ...(held ? { at: { unset: head.height } } : {}) }, history: true };
   }
   const value = { consumed: true, lapsed, mark: FINAL, head: { consumed: true } } as const;
   const cursor = query.search;
@@ -425,8 +422,11 @@ async function readCasper(
     // The block that set the item lies above `lo`, a height read unset, and at or below `hi`, one read set.
     let lo: bigint | undefined = cursor?.unset;
     let hi: bigint = cursor?.set ?? head.height;
-    const bisecting = (): CasperRead => ({
-      facts: { seen: [], value, search: { whole: false, at: { ...(lo === undefined ? {} : { unset: lo }), set: hi } }, history: true },
+    const bisecting = (): CasperFacts => ({
+      seen: [],
+      value,
+      search: { whole: false, at: { ...(lo === undefined ? {} : { unset: lo }), set: hi } },
+      history: true,
     });
     try {
       const after = query.after;
@@ -486,10 +486,10 @@ async function readCasper(
   // The page `at` and the calls of it read: the search's position, which moves with each call read and each page.
   let at = start;
   let read = skip;
-  const held = (): CasperRead => ({ facts: { seen, value, search: { whole: false, at: position(at, read) }, undecoded, history: true } });
+  const held = (): CasperFacts => ({ seen, value, search: { whole: false, at: position(at, read) }, undecoded, history: true });
   // A read that ends the search keeps what was read, held at that read; at the position the call started from, nothing
-  // was read that the next call would not read again, and the read reports its reason.
-  const ended = (reason: UnreadableReason): CasperRead => (at === start && read === skip ? { ...held(), stopped: reason } : held());
+  // was read that the next call would not read again, and the read reports its reason (`Facts.ended`).
+  const ended = (reason: UnreadableReason): CasperFacts => (at === start && read === skip ? { ...held(), ended: reason } : held());
   for (let pages = 0; ; pages++) {
     if (pages === CASPER_MAX_PAGES) return held();
     let page: unknown;
@@ -519,7 +519,7 @@ async function readCasper(
     at = next;
     read = 0;
   }
-  return { facts: { seen, value, search: { whole: false }, undecoded, history: true } };
+  return { seen, value, search: { whole: false }, undecoded, history: true };
 }
 
 /**
@@ -633,20 +633,13 @@ export async function casperStatus(
   // A transaction is compared in its lowercase spelling, as the read names it.
   const others = query.others?.map((o) => ("transaction" in o && typeof o.transaction === "string" ? { transaction: o.transaction.toLowerCase() } : o));
   const q = { ...query, ...(others === undefined ? {} : { others }) };
-  let read: CasperRead;
+  let facts: CasperFacts;
   try {
-    read = await readCasper(k, reader, q);
+    facts = await readCasper(k, reader, q);
   } catch (e) {
     return { state: "unreadable", reason: rejected(e), foreign: [] };
   }
-  const answer = decide(read.facts, q, LEDGER);
-  // A search ended at the position the call started from answers by its reason, unless what was read decides the
-  // answer whatever is left unread: the act found, settled or below the mark asked for, or a transaction at or before
-  // the position given, which `before-position` decides before anything else.
-  if (read.stopped === undefined || answer.state === "settled") return answer;
-  if (answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined) return answer;
-  if (answer.state === "failed" && answer.reason === "before-position") return answer;
-  return { state: "unreadable", reason: read.stopped, foreign: [] };
+  return decide(facts, q, LEDGER);
 }
 
 /**
