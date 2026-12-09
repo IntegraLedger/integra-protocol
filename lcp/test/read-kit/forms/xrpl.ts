@@ -3,8 +3,8 @@
 // ripple-binary-codec, which the reader answers in its `tx` and `account_tx` calls; its hash is SHA-512Half over
 // `TXN\0` and the blob (node:crypto), which names it in the answer. The instrument is the payer's `Sequence` 7; a
 // transaction of the payer's that takes no instrument of the case takes a ticket. Positions are ledger indexes from
-// 1000. XRPL has one mark: the case's `final` is `validated`; its `included` and `safe` are `current`, a transaction
-// the server answers in a ledger it has not validated, or a lapse read there, which is no mark. A case whose facts give
+// 1000, and a search position's ledger is put back as the case's position. XRPL has one mark: the case's `final` is
+// `validated`; its `included` and `safe` are `current`, a transaction the server answers in a ledger it has not validated, or a lapse read there, which is no mark. A case whose facts give
 // no single-use value is a payer's account the validated ledger does not show (deleted), or, on `mpp/charge/xrpl`
 // where the case meets nothing and its lookup is read whole, a payment presented by its hash alone that no lookup finds. The payment presented is
 // the act's own signed body where the case states `presented` yes, and the same body with another `Fee` where it
@@ -195,7 +195,7 @@ function ledgerOf(form: Form, c: ReadCase) {
     act: undefined as unknown as Act,
     finality: "validated" as const,
     ...(c.query.after === undefined ? {} : { after: BASE + c.query.after }),
-    ...(c.query.search === undefined ? {} : { search: BASE + c.query.search }),
+    ...(c.query.search === undefined ? {} : { search: { ledger: BASE + c.query.search } }),
     ...(others.length === 0 ? {} : { others }),
   };
   const name = (t: string): string => names.get(t.toUpperCase()) ?? t;
@@ -219,7 +219,9 @@ function ledgerOf(form: Form, c: ReadCase) {
     if (typeof a["transaction"] === "string") a["transaction"] = name(a["transaction"] as string);
     if (a["moved"] !== undefined) a["moved"] = movedBack(a["moved"] as readonly Moved[]);
     if (typeof a["position"] === "number") a["position"] = (a["position"] as number) - BASE;
-    if (typeof a["search"] === "number") a["search"] = (a["search"] as number) - BASE;
+    // The search position is an `XrplCursor`; the case states its ledger alone, the transaction it carries being the
+    // read's own way back to what an earlier call found.
+    if (answer.state === "pending" && answer.search !== undefined) a["search"] = answer.search.ledger - BASE;
     if (a["finality"] === "validated") a["finality"] = "final";
     else if (a["finality"] === "current") a["finality"] = lower;
     if (Array.isArray(a["undecoded"])) a["undecoded"] = (a["undecoded"] as string[]).map(name);

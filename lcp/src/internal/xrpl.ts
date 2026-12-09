@@ -161,11 +161,26 @@ export type XrplMark = "validated";
  */
 export type XrplReached = XrplMark | "current";
 
-/** An XRPL read, as the profile `read-status` answers it. The position is a ledger index, and so is the search's. */
-export type XrplStatus = StatusAnswer<number, XrplReached>;
+/**
+ * The search's position, which a `pending` answer returns and the next call takes: `ledger`, the ledger index the
+ * search of `account_tx` resumes from; and `found`, the hash of the transaction an earlier call met that took the
+ * instrument, which the next call reads again by its hash (`tx`), since the range it resumes from no longer lists it,
+ * so that a search resumed across calls answers as one read whole in one call. `found` is absent where no call met
+ * such a transaction, and on a channel's read, which answers once it finds the create.
+ */
+export interface XrplCursor {
+  readonly ledger: number;
+  readonly found?: string;
+}
+
+/**
+ * An XRPL read, as the profile `read-status` answers it. The position is a ledger index; the search's position is an
+ * `XrplCursor`.
+ */
+export type XrplStatus = StatusAnswer<number, XrplReached, XrplCursor>;
 
 /** What an XRPL status read takes with the reference and the reader. */
-export type XrplQuery<Ref> = StatusQuery<Ref, number, XrplMark>;
+export type XrplQuery<Ref> = StatusQuery<Ref, number, XrplMark, XrplCursor>;
 
 /**
  * The reason a rejected read gives: a `ReaderError` of kind `too-large` is `too-large`, one of kind `malformed`

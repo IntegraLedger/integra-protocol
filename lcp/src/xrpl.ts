@@ -9,6 +9,7 @@ export { decodeBlob, mppInvoiceId, x402InvoiceId, XRPL_MAX_BLOB_BYTES, XRPL_MAX_
 export type {
   XrplAmount,
   XrplChannelEntry,
+  XrplCursor,
   XrplLanded,
   XrplLedgerName,
   XrplMark,

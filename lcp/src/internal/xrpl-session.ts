@@ -12,6 +12,7 @@ import {
   isXrplQuery,
   rejectedAs,
   xrplLedger,
+  type XrplCursor,
   type XrplLanded,
   type XrplReached,
   type XrplNetwork,
@@ -170,7 +171,7 @@ export async function xrplCloseStatus(
     return unreadable(rejectedAs(e));
   }
   if (!isObject(r)) return unreadable("unparseable");
-  const facts: Facts<number, XrplReached> = { seen: [], search: { whole: false }, history: false };
+  const facts: Facts<number, XrplReached, XrplCursor> = { seen: [], search: { whole: false }, history: false };
   if (!("notFound" in r)) {
     const l = r as XrplLanded;
     if (typeof l.validated !== "boolean" || (l.ledgerIndex !== undefined && !Number.isSafeInteger(l.ledgerIndex))) {
