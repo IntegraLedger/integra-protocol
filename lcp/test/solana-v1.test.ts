@@ -42,14 +42,17 @@ interface V1 {
   expectReference: { network: string; digest: string; feePayer: string; blockhash: string; payee: string; payer: string; h: string };
   landedWireBase64: string;
   txid: string;
-  statusRows: { case: string; at: "finalized" | "confirmed"; err: unknown; query: Query; expect: unknown }[];
+  statusRows: { case: string; at: "finalized" | "confirmed"; err: unknown; query: QueryJson; expect: unknown }[];
   expectRecover: string;
   changed: { case: string; wireBase64: string; expect: unknown; kit?: Kit }[];
-  landedChanged: { case: string; landedWireBase64: string; query: Query; expect: unknown };
+  landedChanged: { case: string; landedWireBase64: string; query: QueryJson; expect: unknown };
   build: { input: Record<string, string | number> };
 }
-/** A status read's query: the act and the finality asked for, the one Solana mark. */
-type Query = { act: "payment" | "agreement"; finality: "finalized" };
+/** A status read's query: the act, the finality asked for, the one Solana mark, and the position given. */
+type Query = { act: "payment" | "agreement"; finality: "finalized"; after?: bigint };
+/** A row's query as its vector file writes it, its position a number. */
+type QueryJson = { act: "payment" | "agreement"; finality: "finalized"; after?: number };
+const queryOf = ({ after, ...q }: QueryJson): Query => (after === undefined ? q : { ...q, after: BigInt(after) });
 /** @solana/kit 8.4.0's verdict on a changed row's wire. */
 type Kit =
   | { check: "isTransactionWithinSizeLimit"; expect: boolean }
@@ -105,15 +108,28 @@ function readerFor(network: string, at: "finalized" | "confirmed" | "reader-erro
   };
 }
 
+/** The signature of the buyer's older transaction the read-back reader lists. */
+const OLDER = base58.encode(new Uint8Array(64).fill(7));
+
 /**
  * A reader for the read back of a landed version-1 wire, a constructed one: the buyer's account lists the transaction,
- * its memo rendered as `getSignaturesForAddress` renders it (`[length] text`), at `confirmed`; `getTransaction` holds it
+ * its memo rendered as `getSignaturesForAddress` renders it (`[length] text`), at `confirmed`, and, where the row gives
+ * a position, an older transaction of the buyer's with no memo at slot 999, below it, which shows the listing's end;
+ * `getTransaction` holds it
  * at `finalized` where `at` is `finalized`, else only at `confirmed`, with the token balances `getTransaction` gives
  * (`meta.postTokenBalances`): each token account a `TransferChecked` of the message names, its owner the payer for the
  * source and the option's payee for the destination; the finalized slot 1,100, the confirmed one 1,120, the blockhash
  * valid at slot 1,000, and every block held from slot 0.
  */
-function readBackReader(network: string, at: "finalized" | "confirmed", l: SvmLanded, txid: string, memo: string, owners: { payer: string; payee: string }): SvmReader {
+function readBackReader(
+  network: string,
+  at: "finalized" | "confirmed",
+  l: SvmLanded,
+  txid: string,
+  memo: string,
+  owners: { payer: string; payee: string },
+  older = false,
+): SvmReader {
   const tx = decodeSvmTx(l.wire);
   if ("refused" in tx) throw new Error(tx.code);
   const post: { account: number; mint: string; owner: string }[] = [];
@@ -129,7 +145,12 @@ function readBackReader(network: string, at: "finalized" | "confirmed", l: SvmLa
     transaction: async (sig, commitment) =>
       sig !== txid || (at === "confirmed" && commitment === "finalized") ? { notFound: true } : held,
     signatures: async (address, page) =>
-      address === owners.payer && page.before === undefined ? [{ signature: txid, slot: 1050n, memo: `[${new TextEncoder().encode(memo).length}] ${memo}` }] : [],
+      address === owners.payer && page.before === undefined
+        ? [
+            { signature: txid, slot: 1050n, memo: `[${new TextEncoder().encode(memo).length}] ${memo}` },
+            ...(older ? [{ signature: OLDER, slot: 999n, memo: null }] : []),
+          ]
+        : [],
     blockhashValid: async () => ({ valid: true, slot: 1000n }),
     slot: async (commitment) => (commitment === "finalized" ? 1100n : 1120n),
     firstAvailableBlock: async () => 0n,
@@ -321,11 +342,19 @@ describe.each(cases)("$file transactionV1", ({ v, changedRows, codec, wireOf, wi
     const memo = v.presented.accepted.extra.memo;
     const net = v.expectReference.network;
     for (const row of rowsOf(v.statusRows, "transactionV1.statusRows", { exact: 3 })) {
-      const reader = readBackReader(net, row.at, landed(lw, row.err), v.txid, memo, owners);
-      expect([row.case, plain(await codec.status(ref as never, reader, row.query))]).toEqual([row.case, row.expect]);
+      const reader = readBackReader(net, row.at, landed(lw, row.err), v.txid, memo, owners, row.query.after !== undefined);
+      expect([row.case, plain(await codec.status(ref as never, reader, queryOf(row.query)))]).toEqual([row.case, row.expect]);
     }
     const changed = v.landedChanged;
-    const reader = readBackReader(net, "finalized", landed(b64(changed.landedWireBase64)), v.txid, "lcp:sha256:0x" + "00".repeat(32), owners);
-    expect(plain(await codec.status(ref as never, reader, changed.query))).toEqual(changed.expect);
+    const reader = readBackReader(
+      net,
+      "finalized",
+      landed(b64(changed.landedWireBase64)),
+      v.txid,
+      "lcp:sha256:0x" + "00".repeat(32),
+      owners,
+      changed.query.after !== undefined,
+    );
+    expect(plain(await codec.status(ref as never, reader, queryOf(changed.query)))).toEqual(changed.expect);
   });
 });

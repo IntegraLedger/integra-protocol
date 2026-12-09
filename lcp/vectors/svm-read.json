@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the blockhash's bound from the first isBlockhashValid answer of true, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; isBlockhashValid with its context slot; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and isBlockhashValid's answer and context slot at confirmed until one answers true, and in lapse its answers once that bound is held, at finalized and at confirmed; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); and behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. Each expect is status's answer in those names, slots as decimal strings. A search read whole proves absence: getSignaturesForAddress lists every transaction the buyer signs, each with its top-level Memo instructions rendered, as test/fixtures/svm-search-devnet.json records it on Solana devnet.",
+ "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the listing ending only at a signature at or below the position given, the blockhash's bound from the first isBlockhashValid answer of true, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; isBlockhashValid with its context slot; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and isBlockhashValid's answer and context slot at confirmed until one answers true, and in lapse its answers once that bound is held, at finalized and at confirmed; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; and floor, the first slot the node that lists the signatures holds, with no long-term storage, below which it lists none; a row whose search reads whole gives a position and lists a transaction of the buyer's below it (o0, with no memo); asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. Each expect is status's answer in those names, slots as decimal strings. A search read whole proves absence: getSignaturesForAddress lists every transaction the buyer signs, each with its top-level Memo instructions rendered, as test/fixtures/svm-search-devnet.json records it on Solana devnet.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
@@ -67,7 +67,8 @@
    },
    "query": {
     "act": "payment",
-    "finality": "finalized"
+    "finality": "finalized",
+    "after": 1000
    },
    "txs": [
     {
@@ -75,6 +76,13 @@
      "at": "finalized",
      "slot": 1010,
      "listed": "feePayer"
+    },
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
     }
    ],
    "reader": {
@@ -325,7 +333,8 @@
    },
    "query": {
     "act": "payment",
-    "finality": "finalized"
+    "finality": "finalized",
+    "after": 1000
    },
    "txs": [
     {
@@ -333,6 +342,13 @@
      "to": "other",
      "at": "finalized",
      "slot": 1010
+    },
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
     }
    ],
    "reader": {
@@ -415,7 +431,8 @@
    },
    "query": {
     "act": "payment",
-    "finality": "finalized"
+    "finality": "finalized",
+    "after": 1000
    },
    "txs": [
     {
@@ -425,6 +442,13 @@
      "at": "finalized",
      "slot": 1010,
      "listed": "payer"
+    },
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
     }
    ],
    "reader": {
@@ -611,9 +635,18 @@
    },
    "query": {
     "act": "payment",
-    "finality": "finalized"
+    "finality": "finalized",
+    "after": 1000
    },
-   "txs": [],
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 5000,
@@ -639,9 +672,18 @@
    },
    "query": {
     "act": "payment",
-    "finality": "finalized"
+    "finality": "finalized",
+    "after": 1000
    },
-   "txs": [],
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1150,
@@ -674,9 +716,18 @@
    },
    "query": {
     "act": "payment",
-    "finality": "finalized"
+    "finality": "finalized",
+    "after": 1000
    },
-   "txs": [],
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
@@ -714,9 +765,18 @@
     "finality": "finalized",
     "search": {
      "validAt": "1000"
-    }
+    },
+    "after": 1000
    },
-   "txs": [],
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1150,
@@ -754,9 +814,18 @@
    },
    "query": {
     "act": "payment",
-    "finality": "finalized"
+    "finality": "finalized",
+    "after": 1000
    },
-   "txs": [],
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1150,
@@ -994,6 +1063,61 @@
     "search": {
      "head": "f0",
      "before": "f4",
+     "validAt": "1000"
+    },
+    "foreign": []
+   }
+  },
+  {
+   "case": "a node with no long-term storage whose history begins above the position given lists the buyer's signatures down to its first available block alone, a short page with none at or below the position: no end of the search, pending, search-incomplete, held below the signature before the last one listed, never failed, instrument-unused, while the payment presented landed below that block",
+   "rules": "the Solana read's search; read-status 19, 24, 25",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "unsigned",
+    "tx": "t1"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1005
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "at": "finalized",
+     "slot": 1010
+    },
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1150,
+    "confirmed": 1170,
+    "valid": [
+     true,
+     1000
+    ],
+    "lapse": {
+     "finalized": [
+      false,
+      1150
+     ]
+    },
+    "filler": 3,
+    "floor": 1050
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "search-incomplete",
+    "search": {
+     "head": "f0",
+     "before": "f1",
      "validAt": "1000"
     },
     "foreign": []
@@ -1815,7 +1939,8 @@
       "t1"
      ],
      "validAt": "1000"
-    }
+    },
+    "after": 1000
    },
    "txs": [
     {
@@ -1823,6 +1948,13 @@
      "at": "confirmed",
      "slot": 1110,
      "listed": "none"
+    },
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
     }
    ],
    "reader": {
@@ -1856,7 +1988,7 @@
    }
   },
   {
-   "case": "a node whose first available block is above the position given does not show the history: unreadable, history-gap",
+   "case": "an endpoint whose first available block is above the position given does not show the history, though its listing, answered by a node whose history reaches further, ends below the position: unreadable, history-gap",
    "rules": "the Solana read's history; read-status 18",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -1868,7 +2000,15 @@
     "finality": "finalized",
     "after": 1005
    },
-   "txs": [],
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
    "reader": {
     "firstAvailableBlock": 1006,
     "finalized": 1100,

@@ -1,13 +1,14 @@
 // Runs vectors/svm-read.json: the Solana read's own rules, each row a constructed ledger read through the pairing's
 // `status`. The transactions are legacy wire transactions this file encodes (Solana's documented message layout: the
 // header's three counts, the compact-u16 key list, the recent blockhash, the compiled instructions); the reader answers
-// as the JSON-RPC methods it stands for document their results (getSignaturesForAddress newest first, `before` and
-// `until` exclusive, its memo rendered `[length] text`; getTransaction with `meta.err`, the token balances and the inner
+// as the JSON-RPC methods it stands for document their results (getSignaturesForAddress newest first, `before`
+// exclusive, its memo rendered `[length] text`; getTransaction with `meta.err`, the token balances and the inner
 // instructions; isBlockhashValid with its context slot; getFirstAvailableBlock; getAccountInfo of a nonce account).
 // A row names its transactions by id and its keys by role; the answer is put back in those names, slots as decimal
 // strings. A row's `asks` holds what the read must and must not call. A row's reader may stand for a load-balanced
 // endpoint whose nodes differ (`behind`), for a node that does not hold the signature a page is asked below
-// (`emptyFrom`), or for a rate limit (`failFrom`, `lookupFailFrom`).
+// (`emptyFrom`), for a node whose history begins at a slot (`floor`), or for a rate limit (`failFrom`,
+// `lookupFailFrom`).
 import { readFileSync } from "node:fs";
 import { base58 } from "@scure/base";
 import { describe, expect, it } from "vitest";
@@ -76,6 +77,11 @@ interface Row {
      * node that has reached a higher one answers the others.
      */
     behind?: number;
+    /**
+     * The first slot the node that answers `getSignaturesForAddress` holds, with no long-term storage: it lists no
+     * signature below it, as Agave's `get_confirmed_signatures_for_address2` stops at its first available block.
+     */
+    floor?: number;
   };
   asks?: { never?: string[]; signaturesOf?: string[] };
   expect: unknown;
@@ -264,7 +270,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       if (r.emptyFrom !== undefined && n >= r.emptyFrom && page.before !== undefined) return [];
       let list = who === "payer" ? listings.payer : who === "feePayer" ? listings.feePayer : [];
       if (r.behind !== undefined && (page.minContextSlot ?? 0n) <= BigInt(r.behind)) list = list.filter((e) => e.slot <= BigInt(r.behind!));
-      if (page.until !== undefined) list = list.slice(0, Math.max(0, list.findIndex((e) => e.signature === page.until)));
+      if (r.floor !== undefined) list = list.filter((e) => e.slot >= BigInt(r.floor!));
       if (page.before !== undefined) list = list.slice(list.findIndex((e) => e.signature === page.before) + 1);
       return list.slice(0, page.limit);
     },
@@ -318,7 +324,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
-  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 29 })) {
+  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 30 })) {
     it(`${row.case} (${row.rules})`, async () => {
       const { answer, asked } = await run(row);
       expect(answer).toEqual(row.expect);

@@ -25,6 +25,10 @@
 //   to the case's position 42 and back; a handle that holds no range left (only the blockhash's bound) reads again from the
 //   head, the case's own position, or none where an item the search could not decode gives none, that item being listed
 //   first; at coverage `none` the lookup is the search, and an item it could not decode is held at the lookup;
+// - at coverage `full` the listing ends where it shows its end, at a signature of the buyer's at or below the position:
+//   every listing holds one, a transaction with no memo at slot 999, and a case that gives no position is read from the
+//   position 0 (slot 1000), below each of its transactions, which reads alike: no transaction of the case is at or
+//   before it, and the search reads every one, as it reads the account's whole history where no position is given;
 // - a reader that does not show its history answers a first available block above the position (above 0 where none is
 //   given); the unreadable cases are a rejected call, an answer out of its documented form, a `too-large` rejection and a
 //   reader for another network.
@@ -73,6 +77,7 @@ const PRESENTED = 200; // a presented transaction no lookup finds
 const GHOST = 201; // a listed candidate no lookup finds
 const TOP = 202; // the newest signature listed, which carries no memo
 const FIRST = 300; // an item listed above every other, with no signature before it
+const OLDER = 203; // a transaction of the buyer's below the position, which shows the listing's end
 
 function compact(n: number): number[] {
   const out: number[] = [];
@@ -393,6 +398,7 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
     listing.push({ signature: ghost, slot: SLOT(40), memo: `[77] ${MEMO_TEXT}` });
   }
   listing.push({ signature: base58.encode(signature(TOP)), slot: SLOT(70), memo: null });
+  if (coverage === "full") listing.push({ signature: base58.encode(signature(OLDER)), slot: SLOT(-1), memo: null });
   listing.sort((x, y) => (x.slot > y.slot ? -1 : x.slot < y.slot ? 1 : 0));
   // The reference: the presented message where the case reads a value, else a transaction alone.
   const presentedSig = base58.encode(signature(PRESENTED));
@@ -416,7 +422,7 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
   }
   const finalSlot = value?.lapsed === true && value.mark === "final" ? 1200n : 1100n;
   const headSlot = value?.lapsed === true ? 1210n : 1120n;
-  const after = c.query.after === undefined ? undefined : SLOT(c.query.after);
+  const after = c.query.after !== undefined ? SLOT(c.query.after) : coverage === "full" ? SLOT(0) : undefined;
   const nonceAccount = (spent: boolean) => {
     const data = new Uint8Array(80);
     data.set([1, 0, 0, 0, 1, 0, 0, 0]);
@@ -436,7 +442,6 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
     signatures: async (address, page) => {
       if (address !== BUYER) return [];
       let list = listing;
-      if (page.until !== undefined) list = list.slice(0, Math.max(0, list.findIndex((e) => e.signature === page.until)));
       if (page.before !== undefined) list = list.slice(list.findIndex((e) => e.signature === page.before) + 1);
       return list.slice(0, page.limit);
     },

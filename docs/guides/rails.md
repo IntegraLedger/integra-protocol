@@ -397,8 +397,12 @@ every transaction the buyer signs loads, never the fee payer's, from the positio
 past every slot the value was read at, so the search covers each slot at which a blockhash message can still land. Each
 page after a range's first is asked below the signature listed before the last one and must list that one first: a
 node that does not hold the signature a page is asked below answers an error from Agave 4.0.0 and an empty page before
-it, and neither ends the search. A pass not read whole, a page or a candidate's lookup the node fails after a page was
-read among them, answers `pending`, `search-incomplete`, with the handle (`search`) the next call takes. A search read
+it, and neither ends the search. A listing ends only where it lists a signature at or below the position given, which
+shows that the node holds every slot after the position, since a node with no long-term storage lists nothing below its
+first available block; one that stops short of it is not read whole, so an account whose first transaction is after
+the position is never proven absent, and a read given no position proves no absence. A pass not read whole, a page or a
+candidate's lookup the node fails after a page was read among them, answers `pending`, `search-incomplete`, with the
+handle (`search`) the next call takes. A search read
 whole proves absence: the buyer's signatures list every transaction the buyer signs, whoever pays the fee, succeeded
 or failed, each with its top-level Memo instructions rendered, as a recorded devnet run shows, so the read answers
 `instrument-unused`, `instrument-consumed` and `transaction-failed` where the ledger gives them. A durable nonce that a

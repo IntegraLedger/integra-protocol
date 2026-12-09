@@ -126,14 +126,15 @@ export interface SvmReader {
    */
   transaction(signature: string, commitment: SvmCommitment): Promise<SvmLanded | { notFound: true }>;
   /**
-   * `getSignaturesForAddress` at that commitment, newest first, `before` and `until` as the RPC takes them (each
-   * exclusive), and `minContextSlot`, "the minimum slot that the request can be evaluated at", so a node that has not
-   * reached it fails the call. A node that does not hold the `before` signature fails the call from Agave 4.0.0 and
-   * answers an empty list before it; the read takes neither as the end of the listing.
+   * `getSignaturesForAddress` at that commitment, newest first, `before` as the RPC takes it (exclusive), and
+   * `minContextSlot`, "the minimum slot that the request can be evaluated at", so a node that has not reached it fails
+   * the call. A node that does not hold the `before` signature fails the call from Agave 4.0.0 and answers an empty list
+   * before it, and a node without long-term storage lists nothing below its first available block; the read takes none
+   * of these as the end of the listing.
    */
   signatures(
     address: string,
-    page: { before?: string; until?: string; limit: 1000; commitment: SvmCommitment; minContextSlot?: bigint },
+    page: { before?: string; limit: 1000; commitment: SvmCommitment; minContextSlot?: bigint },
   ): Promise<readonly SvmSignature[]>;
   /** `getSlot` at that commitment. */
   slot(commitment: SvmCommitment): Promise<bigint>;
@@ -177,12 +178,12 @@ export interface SvmRef {
  * The search's handle, which a `pending` answer returns and the next call takes: `before`, the signature the next pass
  * asks its first page below, in the range the buyer's account has left to read, the first signature below it being one
  * an earlier pass listed, which that page lists again to show that the node holds `before`; `head`, the newest
- * signature an earlier pass read, so the next pass reads the head down to it; `met`, the signatures of the transactions
- * carrying H an earlier pass met that the answer rests on, each a transaction that consumed the value or one the payer
- * signed, other than those the caller gave and the transaction the reference names, which the next pass looks up by
- * signature, since the ranges it resumes no longer list them; and `validAt`, the context slot of the first
- * `isBlockhashValid` answer of `true` at `confirmed`, as a decimal string, which bounds the blockhash's own slot from
- * above.
+ * signature an earlier pass read, so the next pass reads from the head down until it lists that signature; `met`, the
+ * signatures of the transactions carrying H an earlier pass met that the answer rests on, each a transaction that
+ * consumed the value or one the payer signed, other than those the caller gave and the transaction the reference names,
+ * which the next pass looks up by signature, since the ranges it resumes no longer list them; and `validAt`, the context
+ * slot of the first `isBlockhashValid` answer of `true` at `confirmed`, as a decimal string, which bounds the
+ * blockhash's own slot from above.
  */
 export interface SvmCursor {
   readonly before?: string;
@@ -637,18 +638,22 @@ function isEntry(v: unknown): v is SvmSignature {
 /**
  * The search for H: the buyer's own account's signatures at `confirmed`, which lists the finalized ones too, newest
  * first, each page asked with `minContextSlot` `contextSlot`, so a node that has not reached that slot fails it, from the
- * head down to and including the position given (or to the account's first signature where none is given), in two
- * ranges where the handle holds them: the head down to its `head`, then its `before` down. A signature is a candidate
- * where its memo rendering holds H's LCP string, case ignored; each, but one in `named`, which the read has looked up
- * already, is looked up and classified. Each page after a range's first is asked below the signature listed before the
- * last one, so that it lists that last one again: a node that does not hold the signature a page is asked below fails
- * the page or answers an empty one, and only a page that lists first the signature the pass listed last, or, the
- * range's first page from a handle, any signature, shows that the node holds it. At most 10 pages and
+ * head down to and including the position given, in two ranges where the handle holds them: the head down to its
+ * `head`, then its `before` down. A signature is a candidate where its memo rendering holds H's LCP string, case
+ * ignored; each, but one in `named`, which the read has looked up already, is looked up and classified. Each page after
+ * a range's first is asked below the signature listed before the last one, so that it lists that last one again: a node
+ * that does not hold the signature a page is asked below fails the page or answers an empty one, and only a page that
+ * lists first the signature the pass listed last, or, the range's first page from a handle, any signature, shows that
+ * the node holds it. A listing ends only where it shows its end: the first range of a handle where it lists the
+ * handle's `head`, and any range where it lists a signature at or below the position given, which shows that the node
+ * that listed it holds every slot after the position, since a node lists nothing below its first available block. A
+ * listing that stops short of that, at a node's first available block or at the account's first transaction, which no
+ * listing tells apart, is not read whole; with no position given, no listing shows its end. At most 10 pages and
  * `SVM_MAX_CANDIDATES` candidates. A pass that meets either bound, a page the node fails or that does not show it holds
- * the signature it is asked below, after a page before it was read, a candidate whose lookup the node fails, one neither
- * lookup finds, or one whose answer does not decode, is not read whole, and its handle holds the range left, at the
- * first such candidate, with the transactions met that the answer rests on (`met`), which the next pass looks up by
- * signature before its ranges, so a pass that meets one still advances.
+ * the signature it is asked below, after a page before it was read, a listing that stops short of its end, a candidate
+ * whose lookup the node fails, one neither lookup finds, or one whose answer does not decode, is not read whole, and its
+ * handle holds the range left, at the first such candidate, with the transactions met that the answer rests on (`met`),
+ * which the next pass looks up by signature before its ranges, so a pass that meets one still advances.
  */
 async function search(
   kind: SvmActKind,
@@ -666,9 +671,17 @@ async function search(
   let candidates = 0;
   let newest: string | undefined;
   // Where the next pass resumes, where this one is not read whole: at an item (`at`, the signature listed just before
-  // it), or below a signature (`below`), the one the page that would come next is asked below.
+  // it), or, where the pass stopped at a page (`held`), below the signature the page that would come next is asked
+  // below (`below`), the handle's own ranges where there is none.
   let at: { prior: string | undefined } | undefined;
+  let held = false;
   let below: string | undefined;
+  const holdBelow = (signature: string | undefined) => {
+    whole = false;
+    held = true;
+    below = signature;
+  };
+  const position = query.after;
   const undecodable: { transaction: string; prior: string | undefined }[] = [];
   let whole = true;
   // The transactions an earlier pass met that the answer rests on, looked up again by signature; one neither lookup
@@ -686,19 +699,23 @@ async function search(
     }
     seen.push(await classify(kind, ref, query, signature, found.landed, found.mark, found.o));
   }
-  const ranges: { before?: string; until?: string }[] =
+  // The first range of a handle reads from the head until it lists the handle's `head`, which shows that the listing
+  // reached the range an earlier pass read: a node asked with `until` that does not hold it lists down to its first
+  // available block on Agave below 4.0.0, as though it had reached it.
+  const ranges: { before?: string; to?: string }[] =
     handle.head === undefined
       ? [{}]
-      : [{ until: handle.head }, ...(handle.before === undefined ? [] : [{ before: handle.before }])];
+      : [{ to: handle.head }, ...(handle.before === undefined ? [] : [{ before: handle.before }])];
   ranges: for (const [r, range] of ranges.entries()) {
     // The signature the next page is asked below, and the one this pass listed last in the range, which that page
     // lists first.
     let above = range.before;
     let last: string | undefined;
+    // How the range's listing showed its end: by listing the handle's `head`, or a signature at or below the position.
+    let reached: "head" | "position" | undefined;
     for (;;) {
       if (pages === MAX_PAGES) {
-        whole = false;
-        below = above;
+        holdBelow(above);
         break ranges;
       }
       pages++;
@@ -706,7 +723,6 @@ async function search(
       const list = await call(() =>
         reader.signatures(ref.payer, {
           ...(asked === undefined ? {} : { before: asked }),
-          ...(range.until === undefined ? {} : { until: range.until }),
           limit: PAGE,
           commitment: "confirmed",
           minContextSlot: contextSlot,
@@ -716,8 +732,7 @@ async function search(
         // The pages read stand: a page the node fails after one was read holds the pass where it stopped, as the
         // bound does.
         if (pages === 1) return list;
-        whole = false;
-        below = asked;
+        holdBelow(asked);
         break ranges;
       }
       if (!Array.isArray(list) || list.length > PAGE || !list.every(isEntry)) return { unreadable: "unparseable" };
@@ -725,18 +740,24 @@ async function search(
       // does not list first the signature this pass listed last below `asked`, or lists nothing below a handle's
       // `before`, is no end of the search: it holds the pass where a failed page does.
       if (asked !== undefined && (list.length === 0 || (last !== undefined && list[0]!.signature !== last))) {
-        whole = false;
-        below = asked;
+        holdBelow(asked);
         break ranges;
       }
       let ended = list.length < PAGE;
       for (const [i, entry] of list.entries()) {
         // The first entry of a page after the range's first is the last of the page before, read there.
         if (i === 0 && last !== undefined) continue;
+        // The handle's `head` and what follows it an earlier pass read.
+        if (entry.signature === range.to) {
+          reached = "head";
+          ended = true;
+          break;
+        }
         if (r === 0) newest ??= entry.signature;
-        // The pages end below the position given; a candidate already listed there is read all the same, since it
-        // can only answer `before-position`.
-        if (query.after !== undefined && entry.slot < query.after) ended = true;
+        // An entry at or below the position shows the listing's end; the pages end below the position, and a candidate
+        // already listed there is read all the same, since it can only answer `before-position`.
+        if (position !== undefined && entry.slot <= position) reached = "position";
+        if (position !== undefined && entry.slot < position) ended = true;
         const prior = last ?? range.before;
         above = prior;
         last = entry.signature;
@@ -766,7 +787,17 @@ async function search(
         }
         seen.push(await classify(kind, ref, query, entry.signature, found.landed, found.mark, found.o));
       }
-      if (ended) break;
+      if (!ended) continue;
+      // A listing that stops short of its end, at a node's first available block or at the account's first
+      // transaction, holds the pass below the signature before the last it listed, so the next call lists that one
+      // again and, from a node whose history reaches further, what lies below it.
+      if (reached === undefined) {
+        holdBelow(above);
+        break ranges;
+      }
+      // A first range that listed down to the position read every range below it.
+      if (reached === "position") break ranges;
+      break;
     }
   }
   // A handle that resumes at the item listed after `prior`: the head down to the newest signature this pass listed, then
@@ -792,11 +823,14 @@ async function search(
           ? {}
           : { head: handle.head, ...(handle.before === undefined ? {} : { before: handle.before }) },
     );
+  // A pass that read its ranges to their end but holds an item it met is resumed from the head down to its newest.
   const cursor: SvmCursor = whole
     ? {}
     : at !== undefined
       ? resumeAt(at.prior)
-      : withMet({ ...(head === undefined ? {} : { head }), ...(below === undefined ? {} : { before: below }) });
+      : held
+        ? resumeAt(below)
+        : withMet(head === undefined ? {} : { head });
   return {
     seen,
     whole,

@@ -1551,7 +1551,8 @@
     },
     "query": {
      "act": "payment",
-     "finality": "finalized"
+     "finality": "finalized",
+     "after": 1000
     },
     "expect": {
      "state": "failed",
@@ -1604,7 +1605,8 @@
    },
    "query": {
     "act": "payment",
-    "finality": "finalized"
+    "finality": "finalized",
+    "after": 1000
    }
   },
   "build": {

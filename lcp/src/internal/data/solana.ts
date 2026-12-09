@@ -9,8 +9,11 @@ const SEARCH =
   "mark; one mark, `finalized`, where a transaction met only above it is `pending`, `below-mark`. Each page is asked " +
   "with `minContextSlot` at or past every slot the single-use value was read at, before the search, and each after a " +
   "range's first below the signature listed before the last one, which it must list again, since a node that does not " +
-  "hold the signature a page is asked below fails the page or lists nothing. Every transaction the buyer signs is " +
-  "listed there, its top-level Memo instructions rendered, so a search read whole proves absence.";
+  "hold the signature a page is asked below fails the page or lists nothing. A listing ends only where it lists a " +
+  "signature at or below the issue slot, which shows that the node holds every slot after it; one that stops short, " +
+  "at a node's first available block or the account's first transaction, is not read whole, so an account whose first " +
+  "transaction is after the issue slot is never proven absent. Every transaction the buyer signs is listed there, its " +
+  "top-level Memo instructions rendered, so a search read whole proves absence.";
 
 const HISTORY = "the node holds history from the issue slot (`getFirstAvailableBlock` at or below it); otherwise `unreadable`, `history-gap`";
 
