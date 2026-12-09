@@ -828,20 +828,23 @@ class Stop {
  * 8: the payment is read by the signer's account nonce, never by the extrinsic's hash. The read takes the finalized
  * height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the hint, and the
  * search's earlier finds; then searches every block after the position the caller gave up to the latest head, at most
- * `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read (a read the endpoint fails in a block, of its
- * raw extrinsics or of an item's record, holding the search at that block, which the next call reads again, unless it
- * is the first block's raw extrinsics, before which the search read nothing), decoding each item's preamble, a
- * signed v4 extrinsic's or, on Polkadot Asset Hub, that of a v5 general transaction `VerifyMultiSignature` signs: the
- * signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose bytes hold the remark of H is
- * read for the search for H. An extrinsic
+ * `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, decoding each item's preamble, a signed v4
+ * extrinsic's or, on Polkadot Asset Hub, that of a v5 general transaction `VerifyMultiSignature` signs: the signer's
+ * extrinsic at the signed nonce is the instrument's, and every extrinsic whose bytes hold the remark
+ * of H is read for the search for H. An extrinsic
  * meets the profile's success where it dispatched (`success`) with `Remarked` for the remark; on the act `payment` it
  * names the payee's account where a transfer it made reaches `payTo`'s 32-byte account. The era's last block is proven
  * only by the chain's validation of the presented extrinsic answering valid, at the head it names (the search
  * position's `validated`), and
  * the lapse is the finalized height past it with the account nonce not past the signed one. A ref, a reader or a query
- * that is not one is unreadable `unparseable`, with nothing read; a reader for another network `chain-mismatch`; any
- * other read that rejects `transport`; a block of the range at or below the finalized height that the endpoint does
- * not hold `history-gap`; an item of the signer's over `POLKADOT_BOUNDS.extrinsic` bytes `too-large`.
+ * that is not one is unreadable `unparseable`, with nothing read; a reader for another network `chain-mismatch`; a read
+ * that rejects `transport`, and an answer out of the endpoint's documented shape `unparseable`. In the search, a read
+ * that ends it, one the endpoint rejects, one out of its documented shape, a block at or below the finalized height
+ * that the endpoint does not hold, `history-gap`, or an item of the signer's over `POLKADOT_BOUNDS.extrinsic` bytes,
+ * `too-large`, keeps what was read and
+ * holds the search at that block, which the next call reads again; it is unreadable by its reason only where that is
+ * not past the position the search started from and what was read answers neither the act found, `settled` or
+ * `below-mark`, nor `failed`, `before-position`.
  */
 export async function polkadotStatus(ref: PolkadotLanded, reader: PolkadotReader, query: PolkadotQuery): Promise<PolkadotStatus> {
   if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
@@ -850,7 +853,22 @@ export async function polkadotStatus(ref: PolkadotLanded, reader: PolkadotReader
     throw e;
   });
   if (read instanceof Stop) return { state: "unreadable", reason: read.reason, foreign: [] };
-  return decide(read.facts, query, LEDGER);
+  const answer = decide(read.facts, query, LEDGER);
+  // A search a read ended at the position it started from read nothing the next call would not read again: unreadable
+  // by that read's reason, unless what it read already decides: the act found, or a transaction at or before the
+  // position given, which decides before anything else and which no read left unread changes.
+  if (read.ended !== undefined && !decided(answer)) return { state: "unreadable", reason: read.ended, foreign: [] };
+  return answer;
+}
+
+/**
+ * Whether an answer stands whatever a read left unread: `settled`, `pending`, `below-mark`, naming its transaction, or
+ * `failed`, `before-position`.
+ */
+function decided(answer: PolkadotStatus): boolean {
+  if (answer.state === "settled") return true;
+  if (answer.state === "failed") return answer.reason === "before-position";
+  return answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
 }
 
 const LEDGER = ledgerOf<bigint, PolkadotMark>(POLKADOT[ID].coverage, MARKS, bigintOrder);
@@ -887,7 +905,7 @@ async function readPolkadot(
   ref: PolkadotLanded,
   reader: PolkadotReader,
   query: PolkadotQuery,
-): Promise<{ facts: Facts<bigint, PolkadotMark, PolkadotCursor> }> {
+): Promise<{ facts: Facts<bigint, PolkadotMark, PolkadotCursor>; ended?: UnreadableReason }> {
   if (!isObject(ref) || !isObject(reader) || typeof reader.network !== "string") throw new Stop("unparseable");
   const payee = typeof ref.payee === "string" ? ss58Decode(ref.payee) : refusal("polkadot/address-malformed");
   const h = normalHash(ref.h);
@@ -1013,13 +1031,16 @@ async function readPolkadot(
   let whole = start !== undefined;
   let held: bigint | undefined;
   let next = start;
+  /** The reason of a read that ended the search. */
+  let stop: UnreadableReason | undefined;
   if (start !== undefined) {
-    /** Whether the raw extrinsics of a block of the search were read. */
-    let listed = false;
-    /** Reads block `n` for the search, each item it holds; false where the endpoint holds no block above finalized. */
+    /**
+     * Reads block `n` for the search, each item it holds; false where the endpoint holds no block above finalized. A
+     * read that ends the search throws its `Stop`: one the endpoint rejects (`call`), one out of its documented shape,
+     * a block at or below finalized it does not hold, and an item of the signer's over the bound.
+     */
     const searchBlock = async (n: bigint): Promise<boolean> => {
       const list = await call(() => reader.rawExtrinsics(n));
-      listed = true;
       if (list === null) {
         if (n <= finalized) throw new Stop("history-gap");
         return false;
@@ -1047,19 +1068,18 @@ async function readPolkadot(
         break;
       }
       next = n + 1n;
-      // The blocks read stand: a read the endpoint rejects in a block, of its raw extrinsics or of an item's record,
-      // each `transport` (`call`), holds the search at that block, which the next call reads again, so an endpoint that
-      // serves fewer reads a call than the search needs, as a rate limit makes it, still moves the search on. Only the
-      // first block's raw extrinsics, before which the search read nothing, are `unreadable` by the rejection.
+      // The blocks read stand: a read that ends the search holds it at that block, or at an earlier one held, which the
+      // next call reads again, so an endpoint that serves fewer reads a call than the search needs, as a rate limit
+      // makes it, still moves the search on; whether that is past where it started is weighed below.
       const kept = await searchBlock(n).catch((e: unknown) => {
-        if (e instanceof Stop && e.reason === "transport" && listed) return false;
+        if (e instanceof Stop) return e;
         throw e;
       });
-      if (!kept) {
-        whole = false;
-        held ??= n;
-        break;
-      }
+      if (kept === true) continue;
+      whole = false;
+      held ??= n;
+      if (kept instanceof Stop) stop = kept.reason;
+      break;
     }
   }
   const seen = [...found.values()].map((f) => f.seen).sort((a, b) => bigintOrder(a.position!, b.position!) || a.transaction.localeCompare(b.transaction));
@@ -1072,6 +1092,9 @@ async function readPolkadot(
   const resume = held ?? next;
   // The position is given while the search has range left, and wherever it keeps the head the validation proved.
   const at = resume === undefined || (whole && validated === undefined) ? undefined : cursorAt(resume);
+  // A read that ended the search where the position it holds is not past the one it started from: the next call would
+  // read only what this one read, so the read's reason is given, and a fault no call can pass surfaces as one.
+  const ended = stop !== undefined && start !== undefined && (at === undefined || at.next <= start) ? stop : undefined;
   const undecoded: Undecoded<PolkadotCursor>[] = undecodedAt.map((u) =>
     u.block === undefined ? { transaction: u.transaction } : { transaction: u.transaction, at: cursorAt(u.block) },
   );
@@ -1091,6 +1114,7 @@ async function readPolkadot(
       history: query.after !== undefined,
       ...(undecoded.length === 0 ? {} : { undecoded }),
     },
+    ...(ended === undefined ? {} : { ended }),
   };
 }
 

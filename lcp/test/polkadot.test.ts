@@ -65,15 +65,20 @@ type Row = {
   failFrom?: string;
   /** Every read of an extrinsic's record rejects. */
   failRecords?: boolean;
+  /** The height from which every read of a block's raw extrinsics by its height is answered out of its documented shape. */
+  unshapedFrom?: string;
+  /** A height at which the endpoint holds no block. */
+  gapAt?: string;
   raws?: string[];
   signer?: string;
   nonce?: string;
 };
 /**
  * A reader of the file's fixtures: V4's raw extrinsics at block 100 (or the row's `raws`), and one bare item at every
- * other height from 90 to 120, a read by height at or past the row's `failFrom` rejecting; V4's record at index 2 of
- * block 100, as the row changes it, every read of a record rejecting where the row gives `failRecords`; the row's
- * heights, nonces and validation. Sidecar answers a block by its hash or its height.
+ * other height from 90 to 120, a read by height at or past the row's `failFrom` rejecting, one at or past its
+ * `unshapedFrom` answered with no list, and none at its `gapAt`; V4's record at index 2 of block 100, as the row changes
+ * it, every read of a record rejecting where the row gives `failRecords`; the row's heights, nonces and validation.
+ * Sidecar answers a block by its hash or its height.
  */
 function readerOf(row: Row): PolkadotReader {
   const base = V.V4.extrinsicAt;
@@ -103,6 +108,8 @@ function readerOf(row: Row): PolkadotReader {
     rawExtrinsics: async (block) => {
       fail();
       if (row.failFrom !== undefined && typeof block === "bigint" && block >= BigInt(row.failFrom)) throw new Error("rate limited");
+      if (row.unshapedFrom !== undefined && typeof block === "bigint" && block >= BigInt(row.unshapedFrom)) return {} as never;
+      if (row.gapAt !== undefined && block === BigInt(row.gapAt)) return null;
       if (block === V.V4.block || block === height) return row.raws ?? V.V4.raw;
       // A bare v4 item: its length, the version byte 0x04 and a two-byte call; the search passes it.
       if (typeof block === "bigint" && block >= 90n && block <= 120n) return ["0x0c040000"];
@@ -115,13 +122,17 @@ function readerOf(row: Row): PolkadotReader {
   };
 }
 
-/** The status query of a V4 row: its act, the act payment where it names none, at its finality, after its position. */
-const queryOf = (row: { act?: string; finality?: string; after?: string }) =>
+/**
+ * The status query of a V4 row: its act, the act payment where it names none, at its finality, after its position, and
+ * from the search position it gives.
+ */
+const queryOf = (row: { act?: string; finality?: string; after?: string; search?: { next: string; hits: string[] } }) =>
   ({
     ...Q,
     act: (row.act ?? "payment") as "payment",
     finality: (row.finality ?? "finalized") as "finalized",
     ...(row.after === undefined ? {} : { after: BigInt(row.after) }),
+    ...(row.search === undefined ? {} : { search: { next: BigInt(row.search.next), hits: row.search.hits } }),
   });
 
 describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
@@ -304,7 +315,8 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
       const signer = row.signer === undefined ? {} : { signer: row.signer as `0x${string}` };
       const nonce = row.nonce === undefined ? {} : { nonce: row.nonce };
       const ref = { ...V.V4.reference, ...signer, ...nonce, h: H, ...(row.hint ? { transaction: `${V.V4.block}-${V.V4.index}` } : {}) };
-      expect(withStrings(await polkadotStatus(ref, readerOf(row), queryOf(row))), row.case).toEqual(row.expect);
+      // Soft, so that a run reports every row that fails, each by its case.
+      expect.soft(withStrings(await polkadotStatus(ref, readerOf(row), queryOf(row))), row.case).toEqual(row.expect);
     }
   });
 

@@ -191,8 +191,10 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
     list.push({ raw, record: { hash: extrinsicHash(raw), success: ok, events: eventsOf(signer, ok, s.carries, moved) } });
     blocks.set(n, list);
   }
+  // A read that established nothing fails at the first block the search reads: one that fails after a block was read
+  // holds the search there (the profile's rule 8).
   if (f.unreadable === "too-large") {
-    blocks.set(3n, [{ raw: signed(PAYER, NONCE, new Uint8Array(4200)), record: { hash: "0x00", success: true, events: [] } }]);
+    blocks.set(after + 1n, [{ raw: signed(PAYER, NONCE, new Uint8Array(4200)), record: { hash: "0x00", success: true, events: [] } }]);
   }
   const held = new Map<bigint, number>();
   (f.undecoded ?? []).forEach((u, i) => {
@@ -217,7 +219,7 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
     head,
     nonce,
     ...(f.value?.lapsed ? { valid: 4n } : {}),
-    ...(f.history ? {} : { missing: finalized }),
+    ...(f.history ? {} : { missing: after + 1n }),
     ...(f.unreadable === "transport" || f.unreadable === "unparseable" || f.unreadable === "chain-mismatch" ? { fault: f.unreadable } : {}),
   };
   return { ledger, presented: presented ?? NOT_LANDED, names, ...(hint === undefined ? {} : { hint }), after, lower, held };

@@ -38,6 +38,12 @@ interface StatusRow {
   failFrom?: string;
   /** Whether the endpoint fails every read of an extrinsic's record, as a rate limit makes it. */
   failRecords?: boolean;
+  /** The height from which the endpoint answers every block out of its documented shape. */
+  unshapedFrom?: string;
+  /** A height at which the endpoint holds no block. */
+  gapAt?: string;
+  /** The search position the row is read from. */
+  search?: { next: string; hits: string[] };
   expect?: unknown;
   [k: string]: unknown;
 }
@@ -132,7 +138,9 @@ const hashAt = (n: number) => (n === Number(V.V4.extrinsicAt.at.height) ? V.V4.b
  * record's events at index 2, and one bare item at every other height from 90 to 120; the row's finalized height, head,
  * nonces at each and validation; and, where the row names `failFrom`, an error for every block hash asked by a height at
  * or past it, and where it names `failRecords`, an error for every read of `System.Events`, which only the read of an
- * extrinsic's record makes, as lcp's own fixture rejects those reads.
+ * extrinsic's record makes, as lcp's own fixture rejects those reads; where it names `unshapedFrom`, a block at or past
+ * that height whose extrinsics are no list, which the module's reader rejects and lcp's search holds as it holds lcp's
+ * own fixture's answer out of shape; and where it names `gapAt`, no block hash at that height.
  */
 function rowNode(row: StatusRow) {
   const height = Number(V.V4.extrinsicAt.at.height);
@@ -154,12 +162,14 @@ function rowNode(row: StatusRow) {
     if (method === "chain_getBlockHash") {
       const n = params[0] as number;
       if (row.failFrom !== undefined && n >= Number(row.failFrom)) return { error: { code: -32000, message: "rate limited" } };
+      if (row.gapAt !== undefined && n === Number(row.gapAt)) return { result: null };
       return { result: n >= 90 && n <= 120 ? hashAt(n) : null };
     }
     if (method === "chain_getBlock") {
       const n = [...Array(31).keys()].map((i) => 90 + i).find((h) => hashAt(h) === params[0]);
       if (n === undefined) return { result: null };
       const extrinsics = n === height ? (row.raws ?? V.V4.raw) : ["0x0c040000"];
+      if (row.unshapedFrom !== undefined && n >= Number(row.unshapedFrom)) return { result: { block: { header: { number: hex(n) }, extrinsics: "not a list" } } };
       return { result: { block: { header: { number: hex(n) }, extrinsics } } };
     }
     if (method === "state_getStorage" && params[0] === eventsKey) {
@@ -274,8 +284,9 @@ describe("lcp's read of the payment, through the module's reader over the node",
     expect(rows).not.toHaveLength(0);
     for (const row of rows) {
       const m = await polkadotOn(rowNode(row));
-      // The position as the settler's record gives it back.
-      const from = row.after === undefined ? undefined : { after: BigInt(row.after), search: { next: BigInt(row.after) + 1n, hits: [] } };
+      // The position as the settler's record gives it back, or the search position the row is read from.
+      const search = row.search === undefined ? { next: BigInt(row.after ?? "0") + 1n, hits: [] } : { next: BigInt(row.search.next), hits: row.search.hits };
+      const from = row.after === undefined ? undefined : { after: BigInt(row.after), search };
       const read = await m.record.read(payment(), { deadline: performance.now() + 10_000, ...(from === undefined ? {} : { from }) });
       expect([row.case, plain(read.answer)]).toEqual([row.case, row.expect]);
       await node!.close();
