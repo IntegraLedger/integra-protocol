@@ -1856,6 +1856,19 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     expect(await exactTvm.status(REF, noList, Q)).toMatchObject({ state: "settled", transaction: "w5", presented: "yes" });
   });
 
+  it("reads a body of W5's signed op shorter than a signed request as no request, which anyone can send the wallet", async () => {
+    // W5 takes such a body as a plain transfer and runs nothing (wallet_v5.fc, `recv_internal`), yet the read named it
+    // an item the search could not decode, which held the search there on every call.
+    const expired = { head: VU + 100, indexed: statedAt(VU + 100), wallet: { ...W5, seqno: REF.seqno } };
+    const reader = ledgerReader({ ...expired, txs: [{ hash: "s1", form: "incoming", mc: 80n, lt: "3999" }] });
+    const short = Uint8Array.from(beginCell().storeUint(0x73696e74, 32).storeUint(V.fixed.walletId, 32).endCell().toBoc({ idx: false, crc32: true }));
+    const sent: TvmReader = {
+      ...reader,
+      transactions: async (account, from, limit) => (await reader.transactions(account, from, limit)).map((t) => (t.hash === "s1" ? { ...t, inBody: short } : t)),
+    };
+    expect(await exactTvm.status(REF, sent, Q)).toEqual(await exactTvm.status(REF, reader, Q));
+  });
+
   it("reads a listed request as large as a message TON carries, past the bounds on a payment presented", async () => {
     // The read took at most 8 KiB and 512 cells of a listed transaction's body, so a request W5 runs, whose message
     // TON bounds at 8,192 cells below its root, was an item the search could not decode, holding it there for good.

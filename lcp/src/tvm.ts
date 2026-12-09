@@ -1570,6 +1570,10 @@ async function factsOf(
       continue;
     }
     if (op !== OP.internalSigned && op !== EXTERNAL_SIGNED) continue;
+    // A body shorter than a signed request is no request: W5 takes it as a plain transfer and runs nothing
+    // (`wallet_v5.fc`, `recv_internal`), and a short external one it never accepts. Anyone can send the wallet one, so
+    // it is nothing the search could not decode.
+    if (body!.bits < REQUEST_MIN_BITS) continue;
     const req = requestOf(body!);
     if (req === null) {
       undecodable(t);
