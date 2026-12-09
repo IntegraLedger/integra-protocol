@@ -1216,6 +1216,222 @@
     }
    },
    {
+    "case": "an act found at a nonce of the search, then a nonce whose lookup the node answers out of its form: the nonces read stand, and the act is the answer",
+    "txs": [
+     {
+      "like": "filler",
+      "txid": "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+      "nonce": "0",
+      "blockHeight": "9021830"
+     },
+     {
+      "like": "L",
+      "txid": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+      "sender": {
+       "address": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+       "nonce": "1"
+      },
+      "blockHeight": "9021840",
+      "raw": null
+     },
+     {
+      "like": "filler",
+      "txid": "0xf2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2",
+      "nonce": "2",
+      "blockHeight": "9021845"
+     }
+    ],
+    "byNonce": {
+     "2": "not a list"
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+     "position": "9021840",
+     "finality": "bitcoin",
+     "moved": [
+      {
+       "asset": "ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM.usdcx::usdcx-token",
+       "amount": "1000000",
+       "to": "ST3FBR2AGK5H9QBDH3EEN6DF8EK8JY7RX8NQXMNRQ",
+       "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
+       "place": 0
+      }
+     ],
+     "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "foreign": [],
+     "presented": "unshown"
+    }
+   },
+   {
+    "case": "a nonce's lookup the node answers out of its form after the nonces before it were read: the nonces read stand, search-incomplete at that nonce",
+    "txs": [
+     {
+      "like": "filler",
+      "txid": "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+      "nonce": "0",
+      "blockHeight": "9021830"
+     }
+    ],
+    "fillers": {
+     "from": "1",
+     "to": "40",
+     "blockHeight": "9021835"
+    },
+    "byNonce": {
+     "3": {
+      "results": []
+     }
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": "3"
+    }
+   },
+   {
+    "case": "the mark read of a transaction a nonce of the search names, rejected as too-large after the nonces before it were read, as a reader past its own bound on that read does: the nonces read stand, search-incomplete at that nonce",
+    "txs": [
+     {
+      "like": "filler",
+      "txid": "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+      "nonce": "0",
+      "blockHeight": "9021830"
+     },
+     {
+      "like": "filler",
+      "txid": "0xf1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+      "nonce": "1",
+      "blockHeight": "9021835"
+     },
+     {
+      "like": "L",
+      "txid": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
+      "sender": {
+       "address": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+       "nonce": "2"
+      },
+      "blockHeight": "9021840",
+      "raw": null
+     }
+    ],
+    "failFrom": {
+     "nextTenureBurn": {
+      "from": 2,
+      "kind": "too-large"
+     }
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [],
+     "search": "2"
+    }
+   },
+   {
+    "case": "a nonce the node names executed and holds no transaction at, at the nonce the search resumes from: nothing was read, history-gap",
+    "txs": [
+     {
+      "like": "filler",
+      "txid": "0xf0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0f0",
+      "nonce": "0",
+      "blockHeight": "9021830"
+     },
+     {
+      "like": "filler",
+      "txid": "0xf2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2f2",
+      "nonce": "2",
+      "blockHeight": "9021845"
+     }
+    ],
+    "query": {
+     "search": "1"
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
+    }
+   },
+   {
+    "case": "L below Bitcoin finality, and the lookup of the nonce the search resumes from rejected: nothing was read, and the act found answers below-mark",
+    "txs": [
+     {
+      "like": "L"
+     },
+     {
+      "like": "filler",
+      "txid": "0xf1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+      "nonce": "1",
+      "blockHeight": "9021835"
+     }
+    ],
+    "finalThrough": "9021800",
+    "query": {
+     "search": "1"
+    },
+    "failFrom": {
+     "byNonce": 1
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "below-mark",
+     "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+     "position": "9021832",
+     "finality": "block",
+     "moved": [
+      {
+       "asset": "ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM.usdcx::usdcx-token",
+       "amount": "1000000",
+       "to": "ST3FBR2AGK5H9QBDH3EEN6DF8EK8JY7RX8NQXMNRQ",
+       "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+       "place": 0
+      }
+     ],
+     "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "foreign": [],
+     "search": "1"
+    }
+   },
+   {
+    "case": "L below Bitcoin finality, and the lookup of the first nonce after it rejected: the search moved past where it started, and the act found answers below-mark",
+    "txs": [
+     {
+      "like": "L"
+     },
+     {
+      "like": "filler",
+      "txid": "0xf1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+      "nonce": "1",
+      "blockHeight": "9021835"
+     }
+    ],
+    "finalThrough": "9021800",
+    "failFrom": {
+     "byNonce": 1
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "below-mark",
+     "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+     "position": "9021832",
+     "finality": "block",
+     "moved": [
+      {
+       "asset": "ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM.usdcx::usdcx-token",
+       "amount": "1000000",
+       "to": "ST3FBR2AGK5H9QBDH3EEN6DF8EK8JY7RX8NQXMNRQ",
+       "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+       "place": 0
+      }
+     ],
+     "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "foreign": [],
+     "search": "1"
+    }
+   },
+   {
     "case": "a block of 1,001 transactions, L the last: the fallback reads every page of 50 the block's total names, past the 20 it read before",
     "ref": "nohint",
     "txs": [
@@ -1253,6 +1469,45 @@
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
      "foreign": [],
      "presented": "yes"
+    }
+   },
+   {
+    "case": "L at the position given below Bitcoin finality, and the lookup of the nonce the search starts from rejected: nothing was read, and L answers before-position",
+    "txs": [
+     {
+      "like": "L"
+     },
+     {
+      "like": "filler",
+      "txid": "0xf1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1f1",
+      "nonce": "1",
+      "blockHeight": "9021835"
+     }
+    ],
+    "finalThrough": "9021800",
+    "query": {
+     "after": "9021832"
+    },
+    "failFrom": {
+     "byNonce": 1
+    },
+    "expect": {
+     "state": "failed",
+     "reason": "before-position",
+     "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+     "position": "9021832",
+     "finality": "block",
+     "moved": [
+      {
+       "asset": "ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM.usdcx::usdcx-token",
+       "amount": "1000000",
+       "to": "ST3FBR2AGK5H9QBDH3EEN6DF8EK8JY7RX8NQXMNRQ",
+       "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+       "place": 0
+      }
+     ],
+     "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "foreign": []
     }
    }
   ],

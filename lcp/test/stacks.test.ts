@@ -825,17 +825,21 @@ type Row = {
   case: string;
   txs: TxSpec[];
   ref?: "sponsored" | "nohint";
-  query?: { act?: "payment" | "agreement"; finality?: "block" | "bitcoin"; after?: string; others?: unknown[] };
+  query?: { act?: "payment" | "agreement"; finality?: "block" | "bitcoin"; after?: string; search?: string; others?: unknown[] };
   finalThrough?: string;
   faults?: Ledger["faults"];
   answers?: Record<string, unknown>;
-  byNonce?: Record<string, { txid: string; sender: string; nonce: string }[]>;
+  /** The lookup's answer for a nonce: its results, or an answer out of the lookup's form, given as it is. */
+  byNonce?: Record<string, { txid: string; sender: string; nonce: string }[] | Record<string, unknown> | string>;
   unknownHeights?: string[];
   fillers?: { from: string; to: string; blockHeight: string };
   /** Transactions of another origin, `sender`, in a block, as many as `count`, listed in the block before the row's own. */
   crowd?: { count: string; sender: string; blockHeight: string };
-  /** A call, by the reader's name, that the node rejects from its nth time, counted from 1, as a rate limit does. */
-  failFrom?: Partial<Record<"byNonce", number>>;
+  /**
+   * A call, by the reader's name, that the node rejects from its nth time, counted from 1, as a rate limit does: a
+   * number rejects as `transport`, and `{ from, kind }` as `ReaderError` of that kind.
+   */
+  failFrom?: Partial<Record<"byNonce" | "nextTenureBurn", number | { from: number; kind: "transport" | "too-large" | "malformed" }>>;
   readerNetwork?: string;
   expect: unknown;
 };
@@ -885,7 +889,10 @@ function rowReader(row: Partial<Row>): StacksReader & { calls: string[] } {
     }
   }
   const byNonce = row.byNonce === undefined ? undefined
-    : new Map(Object.entries(row.byNonce).map(([n, l]) => [BigInt(n), l.map((x) => ({ ...x, txid: x.txid as `0x${string}`, nonce: BigInt(x.nonce) }))]));
+    : new Map(Object.entries(row.byNonce).map(([n, l]) => [
+        BigInt(n),
+        Array.isArray(l) ? l.map((x) => ({ ...x, txid: x.txid as `0x${string}`, nonce: BigInt(x.nonce) })) : (l as never),
+      ]));
   const reader = ledgerReader({
     network: (row.readerNetwork ?? F.network) as `stacks:${string}`,
     txs,
@@ -898,13 +905,13 @@ function rowReader(row: Partial<Row>): StacksReader & { calls: string[] } {
   const answers = row.answers ?? {};
   const transaction = reader.transaction.bind(reader);
   reader.transaction = async (txid) => (txid.toLowerCase() in answers ? (answers[txid.toLowerCase()] as never) : transaction(txid));
-  const failFrom = row.failFrom?.byNonce;
-  if (failFrom !== undefined) {
-    const lookup = reader.byNonce.bind(reader);
+  for (const [name, fail] of Object.entries(row.failFrom ?? {}) as ["byNonce" | "nextTenureBurn", NonNullable<Row["failFrom"]>["byNonce"]][]) {
+    const { from, kind } = typeof fail === "number" ? { from: fail, kind: "transport" as const } : fail!;
+    const f = (reader[name] as (...a: unknown[]) => Promise<unknown>).bind(reader);
     let asked = 0;
-    reader.byNonce = async (principal, nonce) => {
-      if (++asked >= failFrom) throw new ReaderError("transport", "rate limited");
-      return lookup(principal, nonce);
+    (reader as unknown as Record<string, unknown>)[name] = async (...a: unknown[]) => {
+      if (++asked >= from) throw new ReaderError(kind, "rate limited");
+      return f(...a);
     };
   }
   return reader;
@@ -923,6 +930,7 @@ function queryOf(row: Partial<Row>): StacksQuery {
     act: q.act ?? "payment",
     finality: q.finality ?? "bitcoin",
     ...(q.after === undefined ? {} : { after: BigInt(q.after) }),
+    ...(q.search === undefined ? {} : { search: BigInt(q.search) }),
     ...(q.others === undefined ? {} : { others: q.others as never }),
   };
 }
