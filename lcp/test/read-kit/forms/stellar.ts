@@ -208,7 +208,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
     act,
     finality: "finalized" as const,
     ...(c.query.after === undefined ? {} : { after: ledgerOf(c.query.after) }),
-    ...(c.query.search === undefined ? {} : { search: positionOf(c.query.search) }),
+    ...(c.query.search === undefined ? {} : { search: { position: positionOf(c.query.search) } }),
     ...(others.length === 0 ? {} : { others }),
   };
   const back = (h: string): string => names.get(h) ?? h;
@@ -230,7 +230,8 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
       if (typeof a["transaction"] === "string") out["transaction"] = back(a["transaction"]);
       if (typeof a["finality"] === "string") out["finality"] = "final";
       if (typeof a["position"] === "string") out["position"] = numberOf(a["position"]);
-      if (typeof a["search"] === "string") out["search"] = numberOf(a["search"]);
+      const search = a["search"] as { position?: unknown } | undefined;
+      if (search !== undefined && typeof search.position === "string") out["search"] = numberOf(search.position);
       if (Array.isArray(a["undecoded"])) out["undecoded"] = (a["undecoded"] as string[]).map(back);
       if (Array.isArray(a["moved"])) out["moved"] = movedBack(a["moved"] as never);
       out["foreign"] = a.foreign.map((x) => ({
@@ -244,4 +245,8 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
 }
 
 
-export const forms: readonly DeclaredForm[] = [{ form: { subject: "x402/exact/stellar/precondition", arrange }, inapplicable: DECLARED }];
+// A search read through gives the last position of the latest closed ledger it read, which is final
+// (x402-exact-stellar-precondition.md, rule 15).
+export const forms: readonly DeclaredForm[] = [
+  { form: { subject: "x402/exact/stellar/precondition", arrange, reached: true }, inapplicable: DECLARED },
+];

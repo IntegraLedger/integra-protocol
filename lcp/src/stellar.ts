@@ -23,6 +23,7 @@ export {
 export type {
   PayloadSigner,
   StellarCandidate,
+  StellarCursor,
   StellarEvent,
   StellarEventRow,
   StellarLanded,
