@@ -110,12 +110,18 @@ export interface PolkadotRef {
 
 /**
  * The search's position, which a `pending` answer returns while the search has range left and the next call takes:
- * the next block to read, never above the finalized height's next, and the timepoints the search met at or below the
- * finalized height, which the next call reads again.
+ * the next block to read, never above the finalized height's next, and the timepoint of the signer's extrinsic at the
+ * signed nonce where the search found it at or below the finalized height, which the next call reads again.
  */
 export interface PolkadotCursor {
   readonly next: bigint;
-  readonly hits: readonly string[];
+  /**
+   * The timepoint of the signer's extrinsic at the signed nonce, the one item that consumed the single-use value, where
+   * the search found it at or below the finalized height: the next call reads it again, the search being past it, since
+   * `failed`, but `before-position` and `instrument-unused`, is answered on it alone. No other item the search met is
+   * carried: each is named in the answer of the call that met it.
+   */
+  readonly instrument?: string;
   /**
    * The head at which the chain's validation of the presented extrinsic answered valid, which proves the era's last
    * block; kept in the position so that the next call takes it back.
@@ -843,7 +849,8 @@ class Stop {
  * Answers the read of the act the query asks about as the profile `read-status` gives it, by the pairing's profile, rule
  * 8: the payment is read by the signer's account nonce, never by the extrinsic's hash. The read takes the finalized
  * height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the hint, and the
- * search's earlier finds; then searches every block after the position the caller gave up to the latest head, at most
+ * instrument's extrinsic an earlier call's search found (the search position's `instrument`), the only item a search
+ * position carries; then searches every block after the position the caller gave up to the latest head, at most
  * `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, decoding each item's preamble, a signed v4
  * extrinsic's or, on Polkadot Asset Hub, that of a v5 general transaction `VerifyMultiSignature` signs, whatever its
  * size: the signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose bytes hold the remark
@@ -902,9 +909,7 @@ function isCursor(c: unknown): c is PolkadotCursor {
     isObject(c) &&
     typeof c["next"] === "bigint" &&
     c["next"] >= 0n &&
-    Array.isArray(c["hits"]) &&
-    c["hits"].length <= 16 &&
-    c["hits"].every((t: unknown) => typeof t === "string" && TIMEPOINT.test(t)) &&
+    (c["instrument"] === undefined || (typeof c["instrument"] === "string" && TIMEPOINT.test(c["instrument"]))) &&
     (c["validated"] === undefined || (typeof c["validated"] === "bigint" && c["validated"] >= 0n))
   );
 }
@@ -1029,22 +1034,29 @@ async function readPolkadot(
     found.set(transaction, { seen, raw: xt });
     return "ok";
   };
-  /** The item a timepoint names: the block's raw extrinsics, then its record. */
-  const readAt = async (timepoint: string): Promise<void> => {
+  /**
+   * The item a timepoint names: the block's raw extrinsics, then its record. False where the endpoint did not locate
+   * it: no such block or item, or a record that is not of that item.
+   */
+  const readAt = async (timepoint: string): Promise<boolean> => {
     const tp = TIMEPOINT.exec(timepoint);
-    if (tp === null) return;
+    if (tp === null) return false;
     const list = await call(() => reader.rawExtrinsics(tp[1]! as Hex));
-    if (list === null) return;
+    if (list === null) return false;
     if (!Array.isArray(list)) throw new Stop("unparseable");
     const raw: unknown = list[Number(tp[2])];
-    if (raw === undefined) return;
+    if (raw === undefined) return false;
     if (typeof raw !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(raw)) throw new Stop("unparseable");
-    const height = await classify(tp[1]! as Hex, Number(tp[2]), fromHex(raw.toLowerCase()));
-    if (height === "undecoded") undecodedAt.push({ transaction: timepoint.toLowerCase(), block: undefined });
+    const got = await classify(tp[1]! as Hex, Number(tp[2]), fromHex(raw.toLowerCase()));
+    if (got === "undecoded") undecodedAt.push({ transaction: timepoint.toLowerCase(), block: undefined });
+    return got !== "again";
   };
 
   const undecodedAt: { transaction: string; block: bigint | undefined }[] = [];
-  for (const t of [...(ref.transaction === undefined ? [] : [ref.transaction]), ...(query.search?.hits ?? [])]) await readAt(t);
+  // The hint, and the instrument's timepoint an earlier call found, each read once.
+  const given = query.search?.instrument?.toLowerCase();
+  if (ref.transaction !== undefined) await readAt(ref.transaction);
+  const givenLocated = given === undefined || given === ref.transaction?.toLowerCase() ? true : await readAt(given);
 
   const start = query.search?.next ?? (query.after === undefined ? undefined : query.after + 1n);
   let whole = start !== undefined;
@@ -1102,10 +1114,13 @@ async function readPolkadot(
     }
   }
   const seen = [...found.values()].map((f) => f.seen).sort((a, b) => bigintOrder(a.position!, b.position!) || a.transaction.localeCompare(b.transaction));
-  const hits = seen.filter((s) => s.position! <= finalized).map((s) => s.transaction).slice(0, 16);
+  // The instrument's extrinsic the search has passed: the one found at or below finalized, or the one an earlier call
+  // found where this call's read of it did not locate it, which the next call reads again.
+  const passed = seen.find((s) => s.consumed && s.position! <= finalized)?.transaction;
+  const instrument = passed ?? (givenLocated ? undefined : given);
   const cursorAt = (n: bigint): PolkadotCursor => ({
     next: n < finalized + 1n ? n : finalized + 1n,
-    hits,
+    ...(instrument === undefined ? {} : { instrument }),
     ...(validated === undefined ? {} : { validated }),
   });
   const resume = held ?? next;

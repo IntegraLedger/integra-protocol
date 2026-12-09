@@ -72,13 +72,28 @@ type Row = {
   raws?: string[];
   signer?: string;
   nonce?: string;
+  /** A height whose block holds, after its bare item, `count` extrinsics a stranger signed, each holding R. */
+  strangers?: { at: string; count: number };
 };
+/** The account of the stranger who signs the extrinsics a row's `strangers` names. */
+const STRANGER = `0x${"33".repeat(32)}`;
 /**
- * A reader of the file's fixtures: V4's raw extrinsics at block 100 (or the row's `raws`), and one bare item at every
- * other height from 90 to 120, a read by height at or past the row's `failFrom` rejecting, one at or past its
- * `unshapedFrom` answered with no list, and none at its `gapAt`; V4's record at index 2 of block 100, as the row changes
- * it, every read of a record rejecting where the row gives `failRecords`; the row's heights, nonces and validation.
- * Sidecar answers a block by its hash or its height.
+ * The `i`th extrinsic a stranger signed holding R, from 0: V4's signer's extrinsic with the stranger its signer, after
+ * the length prefix, `0x84` and `MultiAddress::Id`, and `i + 1` in every byte of its 64-byte signature.
+ */
+const strangerAt = (i: number): string => {
+  const x: string = V.V4.raw[2];
+  return `${x.slice(0, 10)}${STRANGER.slice(2)}${x.slice(74, 76)}${(i + 1).toString(16).padStart(2, "0").repeat(64)}${x.slice(204)}`;
+};
+/** A block's hash at a height other than V4's: the height, in 32 bytes. */
+const hashOf = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(64, "0")}`;
+/**
+ * A reader of the file's fixtures: V4's raw extrinsics at block 100 (or the row's `raws`), the block of the row's
+ * `strangers`, and one bare item at every other height from 90 to 120, a read by height at or past the row's
+ * `failFrom` rejecting, one at or past its `unshapedFrom` answered with no list, and none at its `gapAt`; V4's record
+ * at index 2 of block 100, as the row changes it, and each stranger's, which dispatched with `Remarked` for R, every
+ * read of a record rejecting where the row gives `failRecords`; the row's heights, nonces and validation. Sidecar
+ * answers a block by its hash or its height.
  */
 function readerOf(row: Row): PolkadotReader {
   const base = V.V4.extrinsicAt;
@@ -91,11 +106,20 @@ function readerOf(row: Row): PolkadotReader {
   const fail = () => {
     if (row.readerError) throw new Error("transport");
   };
+  const strangers = row.strangers === undefined ? undefined : { at: BigInt(row.strangers.at), count: row.strangers.count };
+  const atStrangers = (block: `0x${string}` | bigint) =>
+    strangers !== undefined && (block === strangers.at || block === hashOf(strangers.at));
+  const success = base.events.find((e: { method: string }) => e.method === "ExtrinsicSuccess");
   return {
     network: V.V4.readerNetwork,
     extrinsic: async (block, index) => {
       fail();
       if (row.failRecords) throw new Error("rate limited");
+      if (atStrangers(block) && index >= 1 && index <= strangers!.count) {
+        const remarked = { pallet: "system", method: "Remarked", data: [STRANGER, V.V4.expectRemarkHash] };
+        const at = { height: strangers!.at, hash: hashOf(strangers!.at) };
+        return { at, hash: extrinsicHash(fromHex(strangerAt(index - 1))), success: true, events: [remarked, success] };
+      }
       if (index !== V.V4.index) return null;
       if (block === V.V4.block) return row.missing ? null : named();
       if (block === height) {
@@ -111,6 +135,7 @@ function readerOf(row: Row): PolkadotReader {
       if (row.unshapedFrom !== undefined && typeof block === "bigint" && block >= BigInt(row.unshapedFrom)) return {} as never;
       if (row.gapAt !== undefined && block === BigInt(row.gapAt)) return null;
       if (block === V.V4.block || block === height) return row.raws ?? V.V4.raw;
+      if (atStrangers(block)) return ["0x0c040000", ...Array.from({ length: strangers!.count }, (_, i) => strangerAt(i))];
       // A bare v4 item: its length, the version byte 0x04 and a two-byte call; the search passes it.
       if (typeof block === "bigint" && block >= 90n && block <= 120n) return ["0x0c040000"];
       return null;
@@ -126,13 +151,13 @@ function readerOf(row: Row): PolkadotReader {
  * The status query of a V4 row: its act, the act payment where it names none, at its finality, after its position, and
  * from the search position it gives.
  */
-const queryOf = (row: { act?: string; finality?: string; after?: string; search?: { next: string; hits: string[] } }) =>
+const queryOf = (row: { act?: string; finality?: string; after?: string; search?: { next: string; instrument?: string } }) =>
   ({
     ...Q,
     act: (row.act ?? "payment") as "payment",
     finality: (row.finality ?? "finalized") as "finalized",
     ...(row.after === undefined ? {} : { after: BigInt(row.after) }),
-    ...(row.search === undefined ? {} : { search: { next: BigInt(row.search.next), hits: row.search.hits } }),
+    ...(row.search === undefined ? {} : { search: { ...row.search, next: BigInt(row.search.next) } }),
   });
 
 describe("x402-exact-polkadot-lcp-assets-remark.json", () => {

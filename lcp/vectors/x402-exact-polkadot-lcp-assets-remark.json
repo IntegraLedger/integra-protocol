@@ -411,8 +411,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "100",
-      "hits": []
+      "next": "100"
      }
     }
    },
@@ -493,7 +492,6 @@
      "foreign": [],
      "search": {
       "next": "105",
-      "hits": [],
       "validated": "50"
      }
     }
@@ -539,8 +537,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "98",
-      "hits": []
+      "next": "98"
      }
     }
    },
@@ -558,8 +555,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "100",
-      "hits": []
+      "next": "100"
      }
     }
    },
@@ -613,8 +609,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "100",
-      "hits": []
+      "next": "100"
      }
     }
    },
@@ -627,8 +622,7 @@
     "nonceHead": "1",
     "valid": "invalid",
     "search": {
-     "next": "100",
-     "hits": []
+     "next": "100"
     },
     "raws": [
      "0x0c040000",
@@ -665,8 +659,7 @@
     "nonceHead": "1",
     "valid": "invalid",
     "search": {
-     "next": "101",
-     "hits": []
+     "next": "101"
     },
     "failFrom": "102",
     "expect": {
@@ -689,8 +682,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "98",
-      "hits": []
+      "next": "98"
      }
     }
    },
@@ -710,8 +702,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "100",
-      "hits": []
+      "next": "100"
      }
     }
    },
@@ -757,8 +748,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "next": "98",
-      "hits": []
+      "next": "98"
      }
     }
    },
@@ -802,6 +792,233 @@
      "state": "unreadable",
      "reason": "history-gap",
      "foreign": []
+    }
+   },
+   {
+    "case": "sixteen extrinsics a stranger signed holding R at block 98, before the signer's extrinsic at the signed nonce at block 100 that holds R and has no Remarked, the endpoint failing every block from 101: search-incomplete at block 101, the position naming the instrument's extrinsic, which the next call reads again, and none of the stranger's",
+    "after": "95",
+    "finalized": "100",
+    "head": "101",
+    "nonceFinal": "1",
+    "nonceHead": "1",
+    "valid": "invalid",
+    "change": {
+     "events": [
+      {
+       "pallet": "assets",
+       "method": "Transferred",
+       "data": [
+        "1337",
+        "16SYiSu5tWgdV4sWiaxir7GYEiFfTc9GYnRd34PDGCUMgkmP",
+        "15oF4uVJwmo4TdGW7VfQxNLavjCXviqxT9S1MgbjMNHr6Sp5",
+        "10000"
+       ]
+      },
+      {
+       "pallet": "system",
+       "method": "ExtrinsicSuccess",
+       "data": [
+        {
+         "weight": {
+          "refTime": "1",
+          "proofSize": "1"
+         },
+         "class": "Normal",
+         "paysFee": "Yes"
+        }
+       ]
+      }
+     ]
+    },
+    "strangers": {
+     "at": "98",
+     "count": 16
+    },
+    "failFrom": "101",
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "foreign": [
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-1",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-10",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-11",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-12",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-13",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-14",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-15",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-16",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-2",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-3",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-4",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-5",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-6",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-7",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-8",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      },
+      {
+       "transaction": "0x0000000000000000000000000000000000000000000000000000000000000062-9",
+       "position": "98",
+       "signer": "0x3333333333333333333333333333333333333333333333333333333333333333",
+       "moved": [],
+       "reason": "other-signer"
+      }
+     ],
+     "search": {
+      "next": "101",
+      "instrument": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2"
+     }
+    }
+   },
+   {
+    "case": "the next call from the position the row above returned, the endpoint serving every read: the instrument's extrinsic read again and the search whole to the head: transaction-failed",
+    "after": "95",
+    "finalized": "100",
+    "head": "101",
+    "nonceFinal": "1",
+    "nonceHead": "1",
+    "valid": "invalid",
+    "change": {
+     "events": [
+      {
+       "pallet": "assets",
+       "method": "Transferred",
+       "data": [
+        "1337",
+        "16SYiSu5tWgdV4sWiaxir7GYEiFfTc9GYnRd34PDGCUMgkmP",
+        "15oF4uVJwmo4TdGW7VfQxNLavjCXviqxT9S1MgbjMNHr6Sp5",
+        "10000"
+       ]
+      },
+      {
+       "pallet": "system",
+       "method": "ExtrinsicSuccess",
+       "data": [
+        {
+         "weight": {
+          "refTime": "1",
+          "proofSize": "1"
+         },
+         "class": "Normal",
+         "paysFee": "Yes"
+        }
+       ]
+      }
+     ]
+    },
+    "strangers": {
+     "at": "98",
+     "count": 16
+    },
+    "search": {
+     "next": "101",
+     "instrument": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2"
+    },
+    "expect": {
+     "state": "failed",
+     "reason": "transaction-failed",
+     "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
+     "position": "100",
+     "finality": "finalized",
+     "foreign": [],
+     "signer": "0xf0a9102f0c58b6b1616671d59b86bfe96ab7211ce9f3eec1a3f6b43e24cc957e",
+     "moved": [
+      {
+       "asset": "assets:1337",
+       "amount": "10000",
+       "to": "0xd43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d",
+       "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
+       "place": 0
+      }
+     ]
     }
    },
    {

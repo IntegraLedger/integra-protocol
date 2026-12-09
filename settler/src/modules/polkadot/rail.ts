@@ -689,7 +689,7 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
   function startAt(c: Checked, finalized: number | undefined, best: number): PolkadotPosition {
     const birth = c.era.birth(best);
     const since = Math.min(finalized === undefined ? birth : Math.max(birth, finalized + 1), lastBlock(c, best));
-    return { after: BigInt(since) - 1n, search: { next: BigInt(since), hits: [], validated: BigInt(best) } };
+    return { after: BigInt(since) - 1n, search: { next: BigInt(since), validated: BigInt(best) } };
   }
 
   /**

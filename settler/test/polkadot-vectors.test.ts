@@ -42,8 +42,10 @@ interface StatusRow {
   unshapedFrom?: string;
   /** A height at which the endpoint holds no block. */
   gapAt?: string;
+  /** A height whose block holds, after its bare item, `count` extrinsics a stranger signed, each holding R. */
+  strangers?: { at: string; count: number };
   /** The search position the row is read from. */
-  search?: { next: string; hits: string[] };
+  search?: { next: string; instrument?: string };
   expect?: unknown;
   [k: string]: unknown;
 }
@@ -60,6 +62,7 @@ interface Vectors {
   V4: {
     block: string;
     index: number;
+    expectRemarkHash: string;
     raw: string[];
     extrinsicAt: { at: { height: number | string }; events: Event[] };
     status: StatusRow[];
@@ -107,12 +110,12 @@ const scale = (v: { toU8a(): Uint8Array }) => Buffer.from(v.toU8a()).toString("h
 const u32le = (n: number) => Buffer.from(Uint32Array.of(n).buffer).toString("hex");
 
 /**
- * `System.Events` holding `events`, each in phase `ApplyExtrinsic(index)`: the pallet's and the variant's index from the
- * live metadata, then each argument encoded as the variant's field type, then no topics.
+ * `System.Events` holding, for each index, its `events`, each in phase `ApplyExtrinsic(index)`: the pallet's and the
+ * variant's index from the live metadata, then each argument encoded as the variant's field type, then no topics.
  */
-function eventsAt(index: number, events: readonly Event[]): string {
+function eventsAt(applied: readonly (readonly [number, readonly Event[]])[]): string {
   const pallets = api.runtimeMetadata.asLatest.pallets;
-  const records = events.map((e) => {
+  const records = applied.flatMap(([index, events]) => events.map((e) => {
     const pallet = pallets.find((p) => p.name.toString().toLowerCase() === e.pallet.toLowerCase());
     if (pallet === undefined) throw new Error(`no pallet ${e.pallet} in the metadata`);
     const variants = api.registry.lookup.getSiType(pallet.events.unwrap().type).def.asVariant.variants;
@@ -121,7 +124,7 @@ function eventsAt(index: number, events: readonly Event[]): string {
     const data = variant.fields.map((f, i) => scale(api.registry.createType(api.registry.createLookupType(f.type), e.data[i])));
     const at = `${pallet.index.toNumber().toString(16).padStart(2, "0")}${variant.index.toNumber().toString(16).padStart(2, "0")}`;
     return `00${u32le(index)}${at}${data.join("")}00`;
-  });
+  }));
   return `0x${scale(api.registry.createType("Compact<u32>", records.length))}${records.join("")}`;
 }
 
@@ -132,10 +135,22 @@ function accountInfo(nonce: number): string {
 const hex = (n: number | bigint) => `0x${n.toString(16)}`;
 /** A block's hash: V4's block at its height, and one made of the height at every other. */
 const hashAt = (n: number) => (n === Number(V.V4.extrinsicAt.at.height) ? V.V4.block : `0x${n.toString(16).padStart(64, "0")}`);
+/** The account of the stranger who signs the extrinsics a row's `strangers` names. */
+const STRANGER = `0x${"33".repeat(32)}`;
+/**
+ * The `i`th extrinsic a stranger signed holding R, from 0, as lcp's own fixture makes it: V4's signer's extrinsic with
+ * the stranger its signer, after the length prefix, `0x84` and `MultiAddress::Id`, and `i + 1` in every byte of its
+ * 64-byte signature.
+ */
+const strangerAt = (i: number): string => {
+  const x = V.V4.raw[2]!;
+  return `${x.slice(0, 10)}${STRANGER.slice(2)}${x.slice(74, 76)}${(i + 1).toString(16).padStart(2, "0").repeat(64)}${x.slice(204)}`;
+};
 
 /**
  * A JSON-RPC node for a status row, as lcp's own fixture reads it: V4's extrinsics at block 100 (or the row's), its
- * record's events at index 2, and one bare item at every other height from 90 to 120; the row's finalized height, head,
+ * record's events at index 2, the block the row's `strangers` names, after its bare item each stranger's extrinsic with
+ * its events, and one bare item at every other height from 90 to 120; the row's finalized height, head,
  * nonces at each and validation; and, where the row names `failFrom`, an error for every block hash asked by a height at
  * or past it, and where it names `failRecords`, an error for every read of `System.Events`, which only the read of an
  * extrinsic's record makes, as lcp's own fixture rejects those reads; where it names `unshapedFrom`, a block at or past
@@ -148,6 +163,7 @@ function rowNode(row: StatusRow) {
   const accountKey = api.query["system"]!["account"]!.key(SIGNER);
   const eventsKey = api.query["system"]!["events"]!.key();
   const validAt = row.valid === undefined || row.valid === "invalid" ? undefined : Number(row.valid);
+  const strangersAt = row.strangers === undefined ? undefined : Number(row.strangers.at);
   return (method: string, params: unknown[]): unknown => {
     const known = init.find((c) => c.method === method && JSON.stringify(c.params) === JSON.stringify(params));
     if (known !== undefined) return { result: known.result };
@@ -168,13 +184,24 @@ function rowNode(row: StatusRow) {
     if (method === "chain_getBlock") {
       const n = [...Array(31).keys()].map((i) => 90 + i).find((h) => hashAt(h) === params[0]);
       if (n === undefined) return { result: null };
-      const extrinsics = n === height ? (row.raws ?? V.V4.raw) : ["0x0c040000"];
+      const extrinsics =
+        n === height
+          ? (row.raws ?? V.V4.raw)
+          : strangersAt === n
+            ? ["0x0c040000", ...Array.from({ length: row.strangers!.count }, (_, i) => strangerAt(i))]
+            : ["0x0c040000"];
       if (row.unshapedFrom !== undefined && n >= Number(row.unshapedFrom)) return { result: { block: { header: { number: hex(n) }, extrinsics: "not a list" } } };
       return { result: { block: { header: { number: hex(n) }, extrinsics } } };
     }
     if (method === "state_getStorage" && params[0] === eventsKey) {
       if (row.failRecords === true) return { error: { code: -32000, message: "rate limited" } };
-      return { result: params[1] === V.V4.block ? eventsAt(V.V4.index, events) : "0x00" };
+      if (strangersAt !== undefined && params[1] === hashAt(strangersAt)) {
+        // Each stranger's extrinsic dispatched with `Remarked` for R, as lcp's own fixture's records show.
+        const remarked = { pallet: "system", method: "Remarked", data: [STRANGER, V.V4.expectRemarkHash] };
+        const success = V.V4.extrinsicAt.events.find((e) => e.method === "ExtrinsicSuccess")!;
+        return { result: eventsAt(Array.from({ length: row.strangers!.count }, (_, i) => [i + 1, [remarked, success]] as const)) };
+      }
+      return { result: params[1] === V.V4.block ? eventsAt([[V.V4.index, events]]) : "0x00" };
     }
     if (method === "state_getStorage" && params[0] === accountKey) {
       return { result: accountInfo(Number((params[1] === FINALIZED_HASH ? row.nonceFinal : row.nonceHead) ?? 0)) };
@@ -285,7 +312,7 @@ describe("lcp's read of the payment, through the module's reader over the node",
     for (const row of rows) {
       const m = await polkadotOn(rowNode(row));
       // The position as the settler's record gives it back, or the search position the row is read from.
-      const search = row.search === undefined ? { next: BigInt(row.after ?? "0") + 1n, hits: [] } : { next: BigInt(row.search.next), hits: row.search.hits };
+      const search = row.search === undefined ? { next: BigInt(row.after ?? "0") + 1n } : { ...row.search, next: BigInt(row.search.next) };
       const from = row.after === undefined ? undefined : { after: BigInt(row.after), search };
       const read = await m.record.read(payment(), { deadline: performance.now() + 10_000, ...(from === undefined ? {} : { from }) });
       expect([row.case, plain(read.answer)]).toEqual([row.case, row.expect]);
@@ -352,7 +379,7 @@ describe("lcp's V3 payment through the settler's /supported, /verify and /settle
     // The search starts after the finalized head read before the validation, not after the best block validated,
     // which can be a fork; the validated head is kept, which proves the era's last block.
     const row = await db!.pool.query<{ since: unknown }>("SELECT since FROM instrument");
-    expect(row.rows).toEqual([{ since: { after: { $bigint: "98" }, search: { next: { $bigint: "99" }, hits: [], validated: { $bigint: "99" } } } }]);
+    expect(row.rows).toEqual([{ since: { after: { $bigint: "98" }, search: { next: { $bigint: "99" }, validated: { $bigint: "99" } } } }]);
     // x402's exact scheme: a consumed payment is a settlement failure, never a second success.
     expect(await settle(base)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: SUCCESS.transaction, network: NETWORK });
     expect(submits()).toBe(1);
