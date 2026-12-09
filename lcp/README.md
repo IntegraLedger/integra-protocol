@@ -234,8 +234,10 @@ Three more entry points import no pairing, and export names the root exports, ea
 | `@integraledger/lcp/bounds` | The package's resource bounds, `MAX_JSON_DEPTH` among them. |
 | `@integraledger/lcp/registry` | Types alone: the registry's (`Binding`, `Presented`, `PairingId`, a pairing's data and codec) and the read's (`Act`, `StatusQuery`, `StatusAnswer`). |
 
-A client that names a pairing's types, or returns after an agreement, imports them from these and not from the root,
-which imports every pairing.
+Where a bundler drops the modules a client does not use, as wrangler's esbuild bundles a Worker, a name gives the same
+bundle from the root as from these, the package declaring `"sideEffects": false`. Where nothing prunes the graph, as
+when Node loads the package, the root loads every pairing and its data, and these entry points only their own modules,
+the core's and the helpers they call; a type imported with `import type` loads no module from either.
 
 The protocol and rail entry points:
 
