@@ -81,8 +81,11 @@ interface ReaderRow {
   epoch?: string;
   firstCheckpoint?: string | null;
   searchRange?: { first: string; last: string; epoch: string };
-  /** The search's pages, each a page of transactions or `"reader-error"`, a page the endpoint fails, as lcp's vectors write it. */
-  pages?: ({ transactions: { tx: string; status: string; checkpoint: string | null; balanceChanges?: Change[]; digest?: string }[]; hasNextPage: boolean; endCursor: string | null } | "reader-error")[];
+  /**
+   * The search's pages, each a page of transactions or `"reader-error"`, a page the endpoint fails, as lcp's vectors write
+   * it; an `endCursor` written `{"$repeat": [s, n]}` is s repeated n times.
+   */
+  pages?: ({ transactions: { tx: string; status: string; checkpoint: string | null; balanceChanges?: Change[]; digest?: string }[]; hasNextPage: boolean; endCursor: string | null | { $repeat: [string, number] } } | "reader-error")[];
   readerError?: boolean;
 }
 interface Chain {
@@ -161,7 +164,7 @@ function answer(text: string, v: Record<string, unknown>): unknown {
     if (page === "reader-error") return "reader-error";
     return {
       transactions: {
-        pageInfo: { hasNextPage: page.hasNextPage, endCursor: page.endCursor },
+        pageInfo: { hasNextPage: page.hasNextPage, endCursor: page.endCursor === null || typeof page.endCursor === "string" ? page.endCursor : page.endCursor.$repeat[0].repeat(page.endCursor.$repeat[1]) },
         nodes: page.transactions.map((t) => ({
           digest: t.digest ?? V.search[t.tx]?.digest ?? V.V2.tx.digest,
           transactionBcs: TX[t.tx],
@@ -460,14 +463,16 @@ describe("the gasless path", () => {
 });
 
 describe("lcp's read vectors (V4) through the module's reader", () => {
-  for (const row of V.V4.status as (ReaderRow & { case: string; tx?: string; untilEpoch?: string; refNetwork?: string; readerNetwork?: string; query?: { search?: string; act?: string; others?: unknown[] }; expect: unknown })[]) {
+  for (const row of V.V4.status as (ReaderRow & { case: string; tx?: string; untilEpoch?: string; refNetwork?: string; readerNetwork?: string; query?: { search?: { checkpoint: string; head?: string; cursor?: string }; act?: string; others?: unknown[] }; expect: unknown })[]) {
     it(`V4: ${row.case}`, async () => {
       chain.reader = row;
       const url = await startNode();
       const own = row.tx === undefined ? {} : { digest: V.search[row.tx].digest, untilEpoch: row.untilEpoch };
       const ref = { ...V.V4.ref, payee: PAY_TO, sender: V.fixed.sender, network: row.refNetwork ?? V.V4.ref.network, ...own };
       const reader = suiNode((row.readerNetwork ?? V.V4.ref.network) as never, url).reader(performance.now() + 10_000);
-      const q = { act: "payment", finality: "final", after: BigInt(V.V4.position), ...row.query, ...(row.query?.search === undefined ? {} : { search: BigInt(row.query.search) }) };
+      const p = row.query?.search;
+      const search = p === undefined ? {} : { search: { checkpoint: BigInt(p.checkpoint), ...(p.head === undefined ? {} : { head: BigInt(p.head), cursor: p.cursor }) } };
+      const q = { act: "payment", finality: "final", after: BigInt(V.V4.position), ...row.query, ...search };
       expect(plain(await exactSui.status(ref, reader, q as never))).toEqual(row.expect);
     });
   }

@@ -3,7 +3,8 @@
 // by it, and read through the pairing's own `status`; the answer is put back in the case's terms. A transaction the
 // case names is the one with the reference's digest where it consumed the single-use value, the digest, unless the case
 // states it is not the payment presented, and otherwise one the search for H returns; the case's positions are
-// checkpoints; a case that gives no position reads after checkpoint 0; where no transaction consumed the digest and the
+// checkpoints, and a search position that carries a page's cursor stands for the checkpoint before the last one that
+// page lists; a case that gives no position reads after checkpoint 0; where no transaction consumed the digest and the
 // case reads no value, the digest's epoch has passed so that the read searches, from the position the case gives, for the
 // reference's sender, to one past the head. The form skips exactly the cases the profile's rule 18 declares.
 import { readFileSync } from "node:fs";
@@ -159,6 +160,9 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const pages = f.search.whole
     ? [{ transactions: listed, hasNextPage: false, endCursor: null }]
     : Array.from({ length: 8 }, (_, i) => ({ transactions: [...(i === 0 ? listed : []), fill], hasNextPage: true, endCursor: `c${i}` }));
+  // A page's cursor stands, in the case's terms, for the checkpoint before the last one the page lists: every
+  // transaction of the sender at or before it was read when the search holds that cursor.
+  const cursorAt = new Map(pages.flatMap((p) => (p.endCursor === null ? [] : [[p.endCursor, Number(p.transactions.at(-1)!.checkpoint!) - 1] as const])));
   const network = f.unreadable === "chain-mismatch" ? "sui:mainnet" : "sui:testnet";
   const reader: SuiReader = {
     network,
@@ -190,20 +194,23 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const ref: SuiRef & { h: `0x${string}` } = { network: "sui:testnet", payee: PAYEE, sender: PAYER, digest: own.digest, untilEpoch: String(UNTIL), h: H };
   const digestOf = (t: string) => [...names].find(([, n]) => n === t)?.[0] ?? t;
   const others = c.query.others?.map((o) => ("transaction" in o ? { transaction: digestOf(o.transaction) } : o));
-  const search = c.query.search === undefined ? {} : { search: BigInt(c.query.search) };
+  const search = c.query.search === undefined ? {} : { search: { checkpoint: BigInt(c.query.search) } };
   const query = { act, finality: c.query.finality as never, after, ...search, ...(others === undefined ? {} : { others: others as never }) };
-  return caseTerms(await exactSui.status(ref, reader, query), names);
+  return caseTerms(await exactSui.status(ref, reader, query), names, cursorAt);
 }
 
-/** The answer in the case's terms: transaction names, integer positions, the case's assets and accounts. */
-function caseTerms(a: Awaited<ReturnType<typeof exactSui.status>>, names: Map<string, string>): CaseAnswer {
+/**
+ * The answer in the case's terms: transaction names, integer positions, the case's assets and accounts, and the search's
+ * position its checkpoint, or the checkpoint its cursor stands for.
+ */
+function caseTerms(a: Awaited<ReturnType<typeof exactSui.status>>, names: Map<string, string>, cursorAt: Map<string, number>): CaseAnswer {
   const name = (d: string) => names.get(d) ?? d;
   const moved = (m: readonly Moved[]) =>
     m.map((x) => ({ ...x, asset: back(ASSET, x.asset), to: back(ACCOUNT, x.to), ...(x.transaction === undefined ? {} : { transaction: name(x.transaction) }) }));
   const out: Record<string, unknown> = { ...a, foreign: a.foreign.map((x) => ({ ...x, transaction: name(x.transaction), ...(x.position === undefined ? {} : { position: Number(x.position) }) })) };
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = name(a.transaction);
   if ("position" in a && a.position !== undefined) out["position"] = Number(a.position);
-  if ("search" in a && a.search !== undefined) out["search"] = Number(a.search);
+  if ("search" in a && a.search !== undefined) out["search"] = a.search.cursor === undefined ? Number(a.search.checkpoint) : cursorAt.get(a.search.cursor);
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(name);
   return out as unknown as CaseAnswer;

@@ -11,7 +11,7 @@
  * decodes the payment (`bound`, `reference`, `decodeSuiTx`) and reads it (`status`).
  */
 import { canonicalJson, isRefusal, type Refusal } from "@integraledger/lcp";
-import { decodeSuiTx, exactSui, type SuiNetwork, type SuiTx } from "@integraledger/lcp/sui";
+import { decodeSuiTx, exactSui, type SuiCursor, type SuiNetwork, type SuiTx } from "@integraledger/lcp/sui";
 import { bcs } from "@mysten/sui/bcs";
 import { parseSerializedSignature } from "@mysten/sui/cryptography";
 import { normalizeStructTag, normalizeSuiAddress, toBase64 } from "@mysten/sui/utils";
@@ -326,7 +326,7 @@ export function suiModule(c: SuiNetworkConfig, core: Core): Module {
           act: "payment" as const,
           finality: "final" as const,
           ...(typeof at.from === "bigint" ? { after: at.from } : {}),
-          ...(at.search === undefined ? {} : { search: at.search as bigint }),
+          ...(at.search === undefined ? {} : { search: at.search as SuiCursor }),
         };
         return outcomeOf(await exactSui.status({ ...ref, h: i.h as never }, node.reader(at.deadline), query));
       },

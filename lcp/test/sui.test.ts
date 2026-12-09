@@ -56,8 +56,22 @@ function payment(transaction: string, accepted = O) {
 
 type Change = { owner: string; coinType: string; amount: string };
 type Answer = { tx: string; status: "SUCCESS" | "FAILURE"; checkpoint: string | null; balanceChanges?: Change[]; digest?: string } | null;
-/** A page of the search, or `"reader-error"`, a page the endpoint fails. */
-type Page = { transactions: NonNullable<Answer>[]; hasNextPage: boolean; endCursor: string | null } | "reader-error";
+/**
+ * A page of the search, or `"reader-error"`, a page the endpoint fails. An `endCursor` written `{"$repeat": [s, n]}` is s
+ * repeated n times.
+ */
+type Page =
+  | { transactions: NonNullable<Answer>[]; hasNextPage: boolean; endCursor: string | null | { $repeat: [string, number] } }
+  | "reader-error";
+/** A search position as the vectors write it: its checkpoint and head in decimal. */
+type Position = { checkpoint: string; head?: string; cursor?: string };
+/** A search position in the read's own form. */
+const positionOf = (p: Position) => ({
+  checkpoint: BigInt(p.checkpoint),
+  ...(p.head === undefined ? {} : { head: BigInt(p.head) }),
+  ...(p.cursor === undefined ? {} : { cursor: p.cursor }),
+});
+const cursorOf = (c: string | null | { $repeat: [string, number] }) => (c === null || typeof c === "string" ? c : c.$repeat[0].repeat(c.$repeat[1]));
 
 /** An executed transaction as the reader gives it, its balance changes none where the row gives none. */
 function executed(a: NonNullable<Answer>) {
@@ -72,7 +86,8 @@ function executed(a: NonNullable<Answer>) {
 /**
  * A scripted reader. `firstCheckpoint` is the endpoint's available range's first checkpoint; null states none.
  * `searchRange` is the range it states for the sender filter, and `pages` the search's pages in order, a page past
- * them or `"reader-error"` rejecting; `searches` records the `afterCheckpoint` of each page asked.
+ * them or `"reader-error"` rejecting; `searches` records the `afterCheckpoint` of each page asked, and `cursors` the
+ * cursor each was asked with.
  */
 function reader(
   network: string,
@@ -80,11 +95,12 @@ function reader(
   epoch = "1234",
   firstCheckpoint: string | null = null,
   search: { searchRange?: { first: string; last: string; epoch: string }; pages?: Page[] } = {},
-): SuiReader & { calls: number; searches: bigint[]; asked: { sender: string; before: bigint }[] } {
+): SuiReader & { calls: number; searches: bigint[]; cursors: (string | null)[]; asked: { sender: string; before: bigint }[] } {
   const r = {
     network: network as SuiReader["network"],
     calls: 0,
     searches: [] as bigint[],
+    cursors: [] as (string | null)[],
     asked: [] as { sender: string; before: bigint }[],
     async read() {
       r.calls++;
@@ -97,15 +113,16 @@ function reader(
         ...(range === undefined ? {} : { searchRange: { first: BigInt(range.first), last: BigInt(range.last), epoch: BigInt(range.epoch) } }),
       };
     },
-    async search(sender: string, after: bigint, before: bigint) {
+    async search(sender: string, after: bigint, before: bigint, cursor: string | null) {
       const page = search.pages?.[r.searches.length];
       r.searches.push(after);
+      r.cursors.push(cursor);
       r.asked.push({ sender, before });
       if (page === undefined || page === "reader-error") throw new ReaderError("timeout");
       return {
         transactions: page.transactions.map((t) => ({ ...executed(t), digest: t.digest ?? V.search[t.tx]?.digest ?? V.V2.tx.digest })),
         hasNextPage: page.hasNextPage,
-        endCursor: page.endCursor,
+        endCursor: cursorOf(page.endCursor),
       };
     },
   };
@@ -354,14 +371,17 @@ describe("V4 · status and recover", () => {
       const ref = refOf({ ...V.V4.ref, network: row.refNetwork ?? V.V4.ref.network, ...own });
       const network = row.readerNetwork ?? V.V4.ref.network;
       const r = reader(network, row.readerError ? "error" : row.answer, row.epoch, row.firstCheckpoint ?? null, row);
-      const q = { ...Q, ...row.query, ...(row.query?.search === undefined ? {} : { search: BigInt(row.query.search) }) };
+      const position: Position | undefined = row.query?.search;
+      const q = { ...Q, ...row.query, ...(position === undefined ? {} : { search: positionOf(position) }) };
       expect(plain(await exactSui.status(ref, r, q))).toEqual(row.expect);
       expect(r.calls).toBeLessThanOrEqual(1);
       if (row.expectSearchFrom !== undefined) expect(r.searches[0]).toBe(BigInt(row.expectSearchFrom));
       if (row.expectSearches !== undefined) expect(r.searches).toHaveLength(row.expectSearches);
-      // The search reads the reference's sender, from the position given or the search's own, to one past its head.
-      if (r.searches.length > 0) expect(r.searches[0]).toBe(BigInt(row.query?.search ?? V.V4.position));
-      for (const asked of r.asked) expect(asked).toEqual({ sender: V.fixed.sender, before: BigInt(row.searchRange.last) + 1n });
+      if (row.expectCursors !== undefined) expect(r.cursors).toEqual(row.expectCursors);
+      // The search reads the reference's sender, from the position given or the search's own, to one past its head: the
+      // range's last checkpoint, or the head the search's cursor was read under.
+      for (const after of r.searches) expect(after).toBe(BigInt(position?.checkpoint ?? V.V4.position));
+      for (const asked of r.asked) expect(asked).toEqual({ sender: V.fixed.sender, before: BigInt(position?.head ?? row.searchRange.last) + 1n });
     });
   }
   // SuiReader: the answer's firstCheckpoint is a bigint or null; anything else is a malformed answer, and status takes

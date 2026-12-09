@@ -129,7 +129,11 @@ export interface SuiSearchRange {
   epoch: bigint;
 }
 
-/** One page of the sender's transactions, in checkpoint order, with the endpoint's `pageInfo`. */
+/**
+ * One page of the sender's transactions, in checkpoint order, with the endpoint's `pageInfo`. A page may hold fewer
+ * transactions than were asked for, none included, where the endpoint ends it at its own scan limit: `hasNextPage` is
+ * then true and `endCursor` names where it ended, from which the next page reads on.
+ */
 export interface SuiPage {
   transactions: readonly SuiFound[];
   hasNextPage: boolean;
@@ -138,7 +142,7 @@ export interface SuiPage {
 
 /**
  * Bounded, read-only calls against one network's GraphQL endpoint. Every failure rejects, for example with
- * `ReaderError` from `@integraledger/lcp/evm`; any rejection reads as unreadable. `read` is one request, so one
+ * `ReaderError` from `@integraledger/lcp/evm`; `suiStatus` states what a rejection answers. `read` is one request, so one
  * snapshot: `query($d:String!){transaction(digest:$d){transactionBcs effects{status checkpoint{sequenceNumber}
  * balanceChangesJson}} checkpoint{epoch{epochId}} serviceConfig{availableRange(type:"Query",field:"transaction"){first{sequenceNumber}}
  * sender:availableRange(type:"Query",field:"transactions",filters:["sentAddress"]){first{sequenceNumber}
@@ -160,7 +164,9 @@ export interface SuiReader {
   /**
    * One page of the sender's transactions: `transactions(first, after: cursor, filter: {sentAddress: sender,
    * afterCheckpoint, beforeCheckpoint}) { pageInfo { hasNextPage endCursor } nodes { digest transactionBcs effects {
-   * status checkpoint { sequenceNumber } balanceChangesJson } } }`, `cursor` null for the first page.
+   * status checkpoint { sequenceNumber } balanceChangesJson } } }`, `cursor` null for the first page of a search, and
+   * otherwise the `endCursor` of the page before it, which a search position carries from one call to the next under
+   * the same `afterCheckpoint` and `beforeCheckpoint`.
    */
   search(sender: string, afterCheckpoint: bigint, beforeCheckpoint: bigint, cursor: string | null): Promise<SuiPage>;
 }
@@ -180,12 +186,27 @@ export interface SuiRef {
 }
 
 /**
- * The answer of `suiStatus`, as the profile `read-status` gives it, and on `settled` whether its act is the payment
- * presented. Positions are checkpoint sequence numbers, and so is the search's position. The one mark a query can ask
- * for is `final`, certified effects in a checkpoint; `executed`, a transaction the endpoint returns with no checkpoint,
- * is the state below it that the endpoint tells apart and no query names.
+ * The search's position, which a `pending` answer returns and the next call takes: `checkpoint`, the checkpoint after
+ * which the search reads the sender's transactions; and, where it stopped inside the range it was reading, `head`, the
+ * last checkpoint of that range, and `cursor`, the endpoint's `endCursor` of the last page it read, with which the next
+ * call asks the page after it under the same filter, so that a page the endpoint ends at its own scan limit, or a
+ * checkpoint holding more of the sender's transactions than one call reads, still moves the search on. `head` and
+ * `cursor` are given together or not at all; `head` is above `checkpoint`, and `cursor` is a non-empty string of at
+ * most `MAX_SUI_CURSOR_LENGTH` characters.
  */
-export type SuiStatus = StatusAnswer<bigint, SuiMark, bigint>;
+export interface SuiCursor {
+  readonly checkpoint: bigint;
+  readonly head?: bigint;
+  readonly cursor?: string;
+}
+
+/**
+ * The answer of `suiStatus`, as the profile `read-status` gives it, and on `settled` whether its act is the payment
+ * presented. Positions are checkpoint sequence numbers, and the search's position is a `SuiCursor`. The one mark a query
+ * can ask for is `final`, certified effects in a checkpoint; `executed`, a transaction the endpoint returns with no
+ * checkpoint, is the state below it that the endpoint tells apart and no query names.
+ */
+export type SuiStatus = StatusAnswer<bigint, SuiMark, SuiCursor>;
 
 export type SuiMark = "executed" | "final";
 /** The marks a query can ask for. */
@@ -386,9 +407,17 @@ export function suiCarrier(tx: SuiTx): AtrHash | Refusal {
 const SEARCH_SHOWN = false;
 /**
  * The pages one call of `status` reads of the search before it answers with the search's position: lcp's own bound on
- * the reads one call makes. The next call resumes from that position.
+ * the reads one call makes. The position carries the cursor of the last page read, and the next call resumes from it.
  */
 export const MAX_SUI_SEARCH_PAGES = 8;
+/**
+ * The longest page cursor, in characters, a search position carries: lcp's own bound on what a position holds. The
+ * endpoint takes a cursor back as an argument of a request, and Sui's GraphQL service takes a request of at most 5,000
+ * bytes at its defaults (`max_query_payload_size`, MystenLabs/sui mainnet-v1.85.3,
+ * `crates/sui-indexer-alt-graphql/src/config.rs`), so no cursor it can take back is longer. A page whose cursor is
+ * longer is an answer over this bound.
+ */
+export const MAX_SUI_CURSOR_LENGTH = 5000;
 
 /**
  * Answers the read of the recorded digest as the profile `read-status` gives it, with the search for H the profile
@@ -401,22 +430,28 @@ export const MAX_SUI_SEARCH_PAGES = 8;
  * and below the final mark. An absent transaction can still land while the endpoint holds transactions from the
  * position given and the epoch at the search's head is not past its bound, or it has none; past it, it lapsed. Where
  * the read would answer `failed` for any reason but `before-position`, it reads the search for H: the sender's
- * transactions after the position given, or after the search's position an earlier answer returned, to the last
- * checkpoint the endpoint states it holds for the sender filter, at most `MAX_SUI_SEARCH_PAGES` pages a call, each kept
- * as it is read, each transaction read as `bound` reads one, those that carry H classified as the digest's is. A
- * transaction it passes that does not hash to its digest or does not decode is named among the items the search could
- * not decode, held at the checkpoint before it. A page the endpoint fails after a page before it was read holds the
- * search where it stopped, as the bound does. Any other rejected read is unreadable `transport`; an answer out of the
- * reader's form `unparseable`; transaction bytes over the bound `too-large`; a reader for another network
- * `chain-mismatch`; a ref, a reader or a query that is not one is `unparseable`, with nothing read.
+ * transactions after the position given, or from the search's position an earlier answer returned, to the last
+ * checkpoint the endpoint states it holds for the sender filter, or to the head a position's cursor was read under, at
+ * most `MAX_SUI_SEARCH_PAGES` pages a call, each kept as it is read, each transaction read as `bound` reads one, those
+ * that carry H classified as the digest's is. A transaction it passes that does not hash to its digest or does not
+ * decode is named among the items the search could not decode, held at the checkpoint before it. A page the endpoint
+ * fails, answers out of the reader's form, or answers with a cursor longer than `MAX_SUI_CURSOR_LENGTH` ends the search
+ * at the position before that page, from which the next call reads it again: where a page was read before it in the
+ * same call, the answer keeps what was read, `pending`, `search-incomplete` at that position, or the act found;
+ * otherwise it is unreadable by the page's reason, `transport`, `unparseable` or `too-large`, unless what was read
+ * settles the act, names it below the mark, or answers `failed`, `before-position`. A range the endpoint does not state
+ * for the sender filter, one that begins after the position, or one that ends before a position's head, is unreadable
+ * `history-gap`. The digest's own read rejected is unreadable `transport`; its answer out of the reader's form
+ * `unparseable`; transaction bytes over the bound `too-large`; a reader for another network `chain-mismatch`; a ref, a
+ * reader, a query or a search position that is not one is `unparseable`, with nothing read.
  */
 export async function suiStatus(
   ref: SuiRef & { h: AtrHash },
   reader: SuiReader,
-  query: StatusQuery<SuiRef & { h: AtrHash }, bigint, SuiMark, bigint>,
+  query: StatusQuery<SuiRef & { h: AtrHash }, bigint, SuiMark, SuiCursor>,
 ): Promise<SuiStatus> {
   if (!isQuery(query, QUERY_MARKS, isCheckpoint)) return UNPARSEABLE;
-  if (query.search !== undefined && !isCheckpoint(query.search)) return UNPARSEABLE;
+  if (query.search !== undefined && !isCursor(query.search)) return UNPARSEABLE;
   const keys = keysOf(ref, query);
   if (keys === undefined) return UNPARSEABLE;
   if (!isObject(reader) || typeof reader.network !== "string") return UNPARSEABLE;
@@ -433,7 +468,7 @@ export async function suiStatus(
     // A transaction found by the digest whose bytes do not decode, or do not carry the H asked about, releases nothing.
     if (own === undefined || !own.carries) return unreadable("unparseable");
     if (tx.checkpoint === null) {
-      const below: Facts<bigint, SuiMark, bigint> = {
+      const below: Facts<bigint, SuiMark, SuiCursor> = {
         seen: [own],
         value: { consumed: true, lapsed: false, mark: "executed", head: { consumed: true } },
         search: { whole: true },
@@ -449,10 +484,10 @@ export async function suiStatus(
     if (first.state === "settled" || (first.state === "failed" && first.reason === "before-position")) {
       return first;
     }
-    const found = await searchFor(reader, keys, query.search ?? after, searchRange);
+    const found = await searchFor(reader, keys, searchFrom(query), searchRange);
     if ("unreadable" in found) return unreadable(found.unreadable);
     const facts = { seen: [own, ...found.seen], value, search: found.search, undecoded: found.undecoded, history: holds };
-    return decide(facts, query, LEDGER);
+    return answered(facts, found.stop, query);
   }
 
   if (!holds) return decide({ seen: [], search: { whole: true }, history: false }, query, LEDGER);
@@ -462,16 +497,52 @@ export async function suiStatus(
     const live = { consumed: false, lapsed: false, mark: "final", head: { consumed: false } } as const;
     return decide({ seen: [], value: live, search: { whole: true }, history: true }, query, LEDGER);
   }
-  const found = await searchFor(reader, keys, query.search ?? after, searchRange);
+  const found = await searchFor(reader, keys, searchFrom(query), searchRange);
   if ("unreadable" in found) return unreadable(found.unreadable);
   const value = { consumed: false, lapsed: true, mark: "final", head: { consumed: false } } as const;
-  return decide({ seen: found.seen, value, search: found.search, undecoded: found.undecoded, history: true }, query, LEDGER);
+  const facts = { seen: found.seen, value, search: found.search, undecoded: found.undecoded, history: true };
+  return answered(facts, found.stop, query);
 }
 
 const LEDGER = ledgerOf<bigint, SuiMark>(SUI[ID].coverage, ["executed", "final"], bigintOrder);
 
+/** Where the search starts: the search's position an earlier answer returned, else the position given, else nowhere. */
+function searchFrom(query: StatusQuery<unknown, bigint, SuiMark, SuiCursor>): SuiCursor | undefined {
+  return query.search ?? (query.after === undefined ? undefined : { checkpoint: query.after });
+}
+
+/**
+ * `decide`'s answer over what the search read. Where the search stopped before it read anything (`stop`), the next call
+ * would read again exactly what this one read: the answer is unreadable by the stop's reason, unless what was read
+ * settles the act, names it below the mark, or answers `failed`, `before-position`, which no read left unread changes.
+ */
+function answered(
+  facts: Facts<bigint, SuiMark, SuiCursor>,
+  stop: UnreadableReason | undefined,
+  query: StatusQuery<SuiRef & { h: AtrHash }, bigint, SuiMark, SuiCursor>,
+): SuiStatus {
+  const answer = decide(facts, query, LEDGER);
+  if (stop === undefined || answer.state === "settled") return answer;
+  if (answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined) return answer;
+  if (answer.state === "failed" && answer.reason === "before-position") return answer;
+  return unreadable(stop);
+}
+
 function isCheckpoint(p: unknown): p is bigint {
   return typeof p === "bigint" && p >= 0n && p < U64_LIMIT;
+}
+
+/** A search position (`SuiCursor`): a checkpoint, alone or with a head above it and a cursor within lcp's bound. */
+function isCursor(c: unknown): c is SuiCursor {
+  if (!isObject(c) || !isCheckpoint(c["checkpoint"])) return false;
+  const { head, cursor } = c;
+  if (head === undefined && cursor === undefined) return true;
+  return isCheckpoint(head) && head > c["checkpoint"] && isPageCursor(cursor);
+}
+
+/** A page cursor a position can carry: a non-empty string of at most `MAX_SUI_CURSOR_LENGTH` characters. */
+function isPageCursor(c: unknown): c is string {
+  return typeof c === "string" && c.length > 0 && c.length <= MAX_SUI_CURSOR_LENGTH;
 }
 
 function unreadable(reason: UnreadableReason): SuiStatus {
@@ -595,78 +666,100 @@ function isCoinType(s: unknown): s is string {
   return true;
 }
 
+/** What the search read, with `stop` where it stopped before it read anything. */
+interface Searched {
+  seen: Seen<bigint, SuiMark>[];
+  search: { whole: boolean; at?: SuiCursor };
+  undecoded: Undecoded<SuiCursor>[];
+  /** The reason of the page that ended the search where it read nothing before it in this call. */
+  stop?: UnreadableReason;
+}
+
 /**
- * The search for H in the sender's transactions after `start`, to the last checkpoint the endpoint states it holds for
- * the sender filter. A range that is not stated, or begins after `start`, is `history-gap`; no `start` leaves the
- * search not read, with no position. Each page is kept as it is read: a page the endpoint fails after a page before it
- * was read holds the search where it stopped, as the bound does; one that fails before any page was read is
- * `transport`.
+ * The search for H in the sender's transactions after the checkpoint `from` names, to the last checkpoint the endpoint
+ * states it holds for the sender filter; where `from` carries a page's cursor, from the page after it, to the head that
+ * cursor was read under, the next call reading on from there. A range that is not stated, that begins after the
+ * checkpoint, or that ends before a cursor's head, is `history-gap`; no `from` leaves the search not read, with no
+ * position. Each page is kept as it is read, and the search's position moves with each page's cursor. A page the
+ * endpoint fails, answers out of the reader's form, or answers over lcp's bound ends the search at the position before
+ * it, from which the next call reads it again: where a page was read before it in this call that position is past
+ * `from`, and the search is held there; otherwise the page's reason is the search's `stop`.
  */
 async function searchFor(
   reader: SuiReader,
   keys: Keys,
-  start: bigint | undefined,
+  from: SuiCursor | undefined,
   range: SuiSearchRange | null | undefined,
-): Promise<
-  | { seen: Seen<bigint, SuiMark>[]; search: { whole: boolean; at?: bigint }; undecoded: Undecoded<bigint>[] }
-  | { unreadable: UnreadableReason }
-> {
-  if (start === undefined) return { seen: [], search: { whole: false }, undecoded: [] };
-  if (range === undefined || range === null || range.first > start) return { unreadable: "history-gap" };
-  const head = range.last;
+): Promise<Searched | { unreadable: UnreadableReason }> {
+  if (from === undefined) return { seen: [], search: { whole: false }, undecoded: [] };
+  if (range === undefined || range === null || range.first > from.checkpoint) return { unreadable: "history-gap" };
+  if (from.head !== undefined && from.head > range.last) return { unreadable: "history-gap" };
+  const start = from.checkpoint;
+  const head = from.head ?? range.last;
   const seen: Seen<bigint, SuiMark>[] = [];
-  const undecoded: Undecoded<bigint>[] = [];
-  let last = start;
-  let cursor: string | null = null;
-  let done = head <= start;
-  for (let pages = 0; !done && pages < MAX_SUI_SEARCH_PAGES; pages++) {
+  const undecoded: Undecoded<SuiCursor>[] = [];
+  // Read whole to the range's last checkpoint, on a run that has shown the facts the search rests on (rule 15).
+  const end = (): Searched => {
+    const whole = head === range.last && SEARCH_SHOWN;
+    return { seen, search: whole ? { whole } : { whole, at: { checkpoint: head > start ? head : start } }, undecoded };
+  };
+  if (head <= start) return end();
+  // The position from which the next call reads again the page this one would read next.
+  let at: SuiCursor = from;
+  let cursor = from.cursor ?? null;
+  for (let pages = 0; pages < MAX_SUI_SEARCH_PAGES; pages++) {
+    // The page that ends the search: the pages read stand, held at the position before it; with none read before it,
+    // the next call would read exactly what this one did, and the page's reason is the answer's.
+    const ended = (reason: UnreadableReason): Searched =>
+      pages > 0 ? { seen, search: { whole: false, at }, undecoded } : { seen, search: { whole: false, at }, undecoded, stop: reason };
     let page: unknown;
     try {
       page = await reader.search(keys.sender, start, head + 1n, cursor);
     } catch {
-      // The pages read stand: a page the endpoint fails after one was read holds the search at the checkpoint before
-      // the last one read, so an endpoint that serves fewer pages a call still moves the search on.
-      if (pages > 0) break;
-      return { unreadable: "transport" };
+      return ended("transport");
     }
-    const checked = pageOf(page, start, head);
-    if (typeof checked === "string") return { unreadable: checked };
+    const checked = pageOf(page, start, head, cursor);
+    if (typeof checked === "string") return ended(checked);
     for (const found of checked.transactions) {
-      last = found.checkpoint;
       if (found.digest === keys.digest) continue;
       const decoded =
         "transactionBcs" in found && suiDigest(found.transactionBcs) === found.digest ? seenOf(keys, found.digest, found, false) : undefined;
       if (decoded === undefined) {
         // Held at the checkpoint before it, the last all of whose transactions of the sender were read before it.
-        undecoded.push({ transaction: found.digest, at: found.checkpoint - 1n });
+        undecoded.push({ transaction: found.digest, at: { checkpoint: found.checkpoint - 1n } });
         continue;
       }
       if (decoded.carries) seen.push(decoded);
     }
-    if (!checked.hasNextPage) done = true;
-    else if (checked.endCursor === null) return { unreadable: "unparseable" };
-    else cursor = checked.endCursor;
+    if (checked.endCursor === null) return end();
+    cursor = checked.endCursor;
+    at = { checkpoint: start, head, cursor };
   }
-  const at = done ? (head > start ? head : start) : last > start ? last - 1n : start;
-  const whole = done && SEARCH_SHOWN;
-  return { seen, search: whole ? { whole } : { whole, at }, undecoded };
+  return { seen, search: { whole: false, at }, undecoded };
 }
 
 /**
  * A page of the search, its shape checked, every transaction named by its digest in a checkpoint of the range, in
- * checkpoint order. A transaction so named whose other members are out of the reader's form is kept by its digest and
- * checkpoint alone, an item the search could not decode, and fails nothing else of the page (read-status rule 19).
+ * checkpoint order; and where it has a next page, the cursor it ends at, a non-empty string other than the cursor it was
+ * asked with, which would read it again. A transaction so named whose other members are out of the reader's form is
+ * kept by its digest and checkpoint alone, an item the search could not decode, and fails nothing else of the page
+ * (read-status rule 19). A page otherwise out of the reader's form is `unparseable`; one in it whose cursor is longer
+ * than `MAX_SUI_CURSOR_LENGTH` is `too-large`. `endCursor` is null where the page has no next one.
  */
 function pageOf(
   page: unknown,
   start: bigint,
   head: bigint,
+  asked: string | null,
 ):
-  | { transactions: ((SuiFound & { checkpoint: bigint }) | { digest: string; checkpoint: bigint })[]; hasNextPage: boolean; endCursor: string | null }
-  | "unparseable" {
+  | { transactions: ((SuiFound & { checkpoint: bigint }) | { digest: string; checkpoint: bigint })[]; endCursor: string | null }
+  | "unparseable"
+  | "too-large" {
   if (!isObject(page) || !Array.isArray(page["transactions"]) || typeof page["hasNextPage"] !== "boolean") return "unparseable";
   const endCursor = page["endCursor"];
   if (endCursor !== null && typeof endCursor !== "string") return "unparseable";
+  const next = page["hasNextPage"];
+  if (next && (typeof endCursor !== "string" || endCursor === "" || endCursor === asked)) return "unparseable";
   const out: ((SuiFound & { checkpoint: bigint }) | { digest: string; checkpoint: bigint })[] = [];
   let previous = start;
   for (const t of page["transactions"] as unknown[]) {
@@ -679,7 +772,8 @@ function pageOf(
     const executed = executedOf(t);
     out.push(typeof executed === "string" ? { digest, checkpoint } : { ...executed, digest, checkpoint });
   }
-  return { transactions: out, hasNextPage: page["hasNextPage"], endCursor };
+  if (next && !isPageCursor(endCursor)) return "too-large";
+  return { transactions: out, endCursor: next ? (endCursor as string) : null };
 }
 
 /**
@@ -943,7 +1037,7 @@ export const exactSui = Object.freeze({
     unsigned: SuiUnsigned;
     landed: { h: AtrHash };
     network: SuiNetwork;
-    query: StatusQuery<SuiRef & { h: AtrHash }, bigint, SuiMark, bigint>;
+    query: StatusQuery<SuiRef & { h: AtrHash }, bigint, SuiMark, SuiCursor>;
     answer: SuiStatus;
   }
 >;
