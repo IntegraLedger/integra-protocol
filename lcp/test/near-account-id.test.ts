@@ -259,11 +259,6 @@ const T1: TxJson = SETTLED.ledger.txs["T1"]!;
 const readerFor = (ledger: LedgerJson = SETTLED.ledger): NearReader => ledgerReader(ledger, REF.payer, REF.publicKey);
 const withT1 = (t: TxJson): LedgerJson => ({ ...SETTLED.ledger, txs: { T1: t } });
 const written = (a: unknown): string => JSON.stringify(a, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v));
-/**
- * The settled row's answer where the transaction that carried the change is out of the reader's form: named as an item
- * the search could not decode, held before it.
- */
-const HELD = JSON.stringify({ state: "pending", reason: "search-incomplete", search: "200000009", undecoded: ["T1"], foreign: [] });
 
 describe("NEAR account ids as near-account-id 3.0.0 reads them", () => {
   it("the sweep: each group's size and the oracle's answers over it", () => {
@@ -400,7 +395,9 @@ describe("NEAR account ids as near-account-id 3.0.0 reads them", () => {
     }
   });
 
-  it("the reader's answer: a delegate sender or receiver, or a receipt's executor, that is not an account id is a transaction the read cannot read", { timeout: SWEEP_MS }, async () => {
+  // The settled row's transaction is the one the access-key lookup finds, a read before the search, so an answer out of
+  // the reader's form there is unreadable unparseable, as a rejection of that read is unreadable by its reason.
+  it("the reader's answer: a delegate sender or receiver, or a receipt's executor, that is not an account id is an answer out of the reader's form", { timeout: SWEEP_MS }, async () => {
     const recoverRef = { network: REF.network, tx: "T1", option: O };
     const d = T1.delegate!;
     const edits: [string, (s: string) => TxJson][] = [
@@ -413,8 +410,8 @@ describe("NEAR account ids as near-account-id 3.0.0 reads them", () => {
         const reader = readerFor(withT1(edit(s)));
         const status = written(await exactNear.status(REF, reader, Q));
         const recovered = await exactNear.recover(recoverRef, reader);
-        if (status === HELD && isRefusal(recovered, "near/unreadable")) return "refused";
-        return status !== HELD && status !== UNPARSEABLE && recovered === H ? "ok" : `${status} ${JSON.stringify(recovered)}`;
+        if (status === UNPARSEABLE && isRefusal(recovered, "near/unreadable")) return "refused";
+        return status !== UNPARSEABLE && recovered === H ? "ok" : `${status} ${JSON.stringify(recovered)}`;
       });
       expect([where, r]).toEqual([where, { ok: each.ok(), refused: each.refused(), differ: [] }]);
     }

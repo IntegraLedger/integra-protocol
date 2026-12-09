@@ -484,18 +484,23 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * moved is the transfer the token contract ran: the token, the amount the arguments name and the `receiver_id`, named
  * by the transaction and, as `place`, the id of the token contract's receipt. A transaction it is given as another act
  * under the same H is matched by its hash, or, given by its reference, by the delegate's sender, key and nonce. A
- * change whose transaction the reader cannot name stops the search at the block before it; a transaction it cannot
- * read is named as one the search could not decode, held at the block before it, and the search reads on (one the
- * caller gave is named `given`). The value is read at the final mark and at the latest head: consumed where the nonce
- * is at or past the signed one; lapsed where it is below the signed one at a block past `max_block_height`; a key that
- * is absent at either read leaves the value unread, and holds the search short of whole whatever it reads, since the
- * value may have been taken before the key went: such a read answers `pending`, `search-incomplete`, never `not-found`.
- * No run has yet shown the search across the account's keys whole, so the search is never read whole, and every
- * `failed` but `before-position` answers `pending`, `search-incomplete`.
+ * change whose transaction the reader cannot name stops the search at the block before it; a transaction the node does
+ * not know, or whose arguments are not base64, is named as one the search could not decode, held at the block before
+ * it, and the search reads on (one the caller gave is named `given`). A read of the search's that rejects, that answers
+ * out of the reader's form, or whose range the node holds no history for ends the search at the block before the change
+ * it read for, or where the search began for its range, from which the next call reads it again, and what was read
+ * stands; where that position is where the search began, the answer is `unreadable` by the read's reason, unless what
+ * was read decides it: the act found, `settled` or `pending`, `below-mark`, or a transaction at or before the position
+ * given, `failed`, `before-position`. The value is read at the final mark and at the latest head: consumed where the
+ * nonce is at or past the signed one; lapsed where it is below the signed one at a block past `max_block_height`; a key
+ * that is absent at either read leaves the value unread, and holds the search short of whole whatever it reads, since
+ * the value may have been taken before the key went: such a read answers `pending`, `search-incomplete`, never
+ * `not-found`. No run has yet shown the search across the account's keys whole, so the search is never read whole, and
+ * every `failed` but `before-position` answers `pending`, `search-incomplete`.
  * A `settled` answer states `presented`: `yes` where the delegate is, member by member, the one the reference holds,
- * `no` otherwise. A read
- * that rejects is unreadable by its reason; an answer outside the reader's documented form, a change outside the range
- * asked among them, `unparseable`; a range the node holds no history for, `history-gap`; a reader for another network
+ * `no` otherwise. A read before the search that rejects is unreadable by its reason; an answer outside the reader's
+ * documented form, a change outside the range asked among them, `unparseable`; a range the node holds no history for,
+ * `history-gap`; and so is a read of the search's that ends it where it began, as above. A reader for another network
  * than the reference's, `chain-mismatch`; a reference, reader or query that is not one, `unparseable`, with nothing read.
  */
 export async function nearStatus(ref: NearRef, reader: NearReader, query: NearQuery): Promise<NearStatus> {
@@ -509,7 +514,14 @@ export async function nearStatus(ref: NearRef, reader: NearReader, query: NearQu
   } catch (e) {
     return { state: "unreadable", reason: rejected(e), foreign: [] };
   }
-  return decide(read.facts, query, LEDGER);
+  const answer = decide(read.facts, query, LEDGER);
+  // What was read decides the answer whatever a read not made would show: the act found, or a transaction at or before
+  // the position given, which is decided before anything else.
+  const decided =
+    answer.state === "settled" ||
+    (answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined) ||
+    (answer.state === "failed" && answer.reason === "before-position");
+  return read.unread === undefined || decided ? answer : { state: "unreadable", reason: read.unread, foreign: [] };
 }
 
 const LEDGER = ledgerOf<bigint, NearMark>(NEAR[ID].coverage, MARKS, bigintOrder);
@@ -625,7 +637,7 @@ async function readNear(
   r: Read,
   reader: NearReader,
   query: NearQuery,
-): Promise<{ facts: Facts<bigint, NearMark, bigint> }> {
+): Promise<{ facts: Facts<bigint, NearMark, bigint>; unread?: UnreadableReason }> {
   const final = await reader.finalHeight();
   if (!isHeight(final)) malformed();
   const atFinal = await keyAt(reader, r, "final");
@@ -672,9 +684,12 @@ async function readNear(
     if (read.has(tx.hash)) return;
     read.add(tx.hash);
     const o: unknown = await reader.txStatus(tx.hash, tx.signer);
-    const s = o !== null && isOutcome(o) ? await classify(o, tx.hash, change.height) : "undecodable";
+    // An answer out of the reader's form is read as a rejection of the read is.
+    if (o !== null && !isOutcome(o)) malformed();
+    const s = o === null ? "undecodable" : await classify(o, tx.hash, change.height);
     if (s === "undecodable") {
-      // Named, and the search reads on: the answer holds it at the block before it (rule 19).
+      // A transaction the node does not know, or whose arguments are not base64, is named, and the search reads on:
+      // the answer holds it at the block before it (rule 19).
       undecoded.push({ transaction: tx.hash, at: change.height - 1n });
       return;
     }
@@ -777,17 +792,31 @@ async function readNear(
 
   if (consuming !== undefined) await visit(consuming, false);
 
-  // The search for H: every access key of the payer's account, to the latest head.
+  // The search for H: every access key of the payer's account, to the latest head. Whatever ends a read of it, a
+  // rejection, an answer out of the reader's form or a range the node holds no history for, ends the search at the
+  // block before the change that read was for, from which the next call reads it again; what was read stands.
   const resume = query.search === undefined ? from : query.search + 1n;
   const searchFrom = resume > from ? resume : from;
+  let ended: { reason: UnreadableReason; at: bigint } | undefined;
   if (searchFrom <= latest) {
-    const ac = changesOf(await reader.accountKeyChanges(r.payer, searchFrom, latest), searchFrom, latest);
-    if (ac.through < latest) stopAt(ac.through);
-    for (const change of ac.changes) {
+    let ac: { changes: NearKeyChange[]; through: bigint } | undefined;
+    try {
+      ac = changesOf(await reader.accountKeyChanges(r.payer, searchFrom, latest), searchFrom, latest);
+    } catch (e) {
+      ended = { reason: rejected(e), at: searchFrom - 1n };
+    }
+    if (ac !== undefined && ac.through < latest) stopAt(ac.through);
+    for (const change of ac?.changes ?? []) {
       if (change.nonce === null) continue;
       if (change.transaction !== undefined && change.transaction.hash === consumingTx) continue;
-      await visit(change, true);
+      try {
+        await visit(change, true);
+      } catch (e) {
+        ended = { reason: rejected(e), at: change.height - 1n };
+        break;
+      }
     }
+    if (ended !== undefined) stopAt(ended.at);
   }
 
   // The hint: read where the search did not read it; it proves nothing and stops nothing.
@@ -827,6 +856,9 @@ async function readNear(
   const holding = undecoded
     .map((u) => (at !== undefined && u.at !== undefined && u.at > at ? { ...u, at } : u))
     .sort((a, b) => bigintOrder(a.at ?? -1n, b.at ?? -1n));
+  // A read that ended the search where it began read nothing of the search: the next call would read exactly what
+  // this one read, so the answer is unreadable by that read's reason, unless what was read decides it.
+  const unread = ended !== undefined && (ended.at < final ? ended.at : final) <= searchFrom - 1n ? ended.reason : undefined;
   return {
     facts: {
       seen: [...seen.values()],
@@ -835,6 +867,7 @@ async function readNear(
       ...(holding.length === 0 ? {} : { undecoded: holding }),
       history: true,
     },
+    ...(unread === undefined ? {} : { unread }),
   };
 }
 

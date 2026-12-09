@@ -357,11 +357,11 @@ describe("x402-exact-near.json", () => {
   });
 
   it("read: each row through status, on both acts, and recover", async () => {
-    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 21 })) {
+    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 26 })) {
       const ref = row.transaction === undefined ? REF : { ...REF, transaction: row.transaction };
       for (const act of ["payment", "agreement"] as const) {
         const got = written(await exactNear.status(ref, readerOf(row.ledger), queryOf(row.query, act)));
-        expect([row.case, act, got]).toEqual([row.case, act, row.expect[act]]);
+        expect.soft([row.case, act, got]).toEqual([row.case, act, row.expect[act]]);
       }
     }
     for (const row of rowsOf(V.read.recover, "x402-exact-near.json read.recover", { exact: 6 })) {
@@ -495,11 +495,12 @@ describe("x402-exact-near.json", () => {
     }
   });
 
-  // A read that rejects is unreadable by its reason, and an answer out of the reader's form, a change outside the range
-  // asked among them, unparseable.
+  // A read before the search that rejects is unreadable by its reason, and an answer out of the reader's form, a change
+  // outside the range asked among them, unparseable: here the change of the key that carried the nonce, which the read
+  // looks up before the search.
   it("status: a rejected read is transport or by its ReaderError kind; an answer out of form is unparseable", async () => {
     const base = readerOf(SETTLED.ledger);
-    const rejecting = (e: unknown): NearReader => ({ ...base, accountKeyChanges: async () => Promise.reject(e) });
+    const rejecting = (e: unknown): NearReader => ({ ...base, accessKeyChanges: async () => Promise.reject(e) });
     expect(await exactNear.status(REF, rejecting(new Error("reset")), Q)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
     expect(await exactNear.status(REF, rejecting(new ReaderError("too-large")), Q)).toEqual({ state: "unreadable", reason: "too-large", foreign: [] });
     expect(await exactNear.status(REF, rejecting(new ReaderError("malformed")), Q)).toEqual(UNPARSEABLE);

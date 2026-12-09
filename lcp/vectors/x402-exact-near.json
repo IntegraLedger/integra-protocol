@@ -89,7 +89,7 @@
   }
  },
  "read": {
-  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, block, query view_access_key, changes single_access_key_changes and all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16), not a recorded answer of a real endpoint. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions and search positions being block heights.",
+  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, block, query view_access_key, changes single_access_key_changes and all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16), not a recorded answer of a real endpoint. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions and search positions being block heights. A ledger's searchFails makes the read of every key's changes reject with a transport failure, as a rate limit fails it, or answer out of the reader's form; its txFails makes the transaction status of each transaction it names do so.",
   "rows": [
    {
     "case": "the presented delegate, run by the relayer's transaction, FINAL: settled, presented yes",
@@ -1849,6 +1849,431 @@
       "undecoded": [
        "T1"
       ],
+      "foreign": []
+     }
+    }
+   },
+   {
+    "case": "a delegate carrying H signed with another key of the payer's account, found by the search for H, then a later change whose transaction the node fails to give, as a rate limit fails it: the blocks read stand, settled on it",
+    "ledger": {
+     "final": "200000050",
+     "latest": "200000055",
+     "key": {
+      "final": {
+       "nonce": "100",
+       "blockHeight": "200000050"
+      },
+      "optimistic": {
+       "nonce": "100",
+       "blockHeight": "200000055"
+      }
+     },
+     "changes": [
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000020",
+       "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+       "nonce": "7",
+       "transaction": {
+        "hash": "T3",
+        "signer": "relayer.testnet"
+       }
+      },
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000030",
+       "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+       "nonce": "8",
+       "transaction": {
+        "hash": "N1",
+        "signer": "relayer.testnet"
+       }
+      }
+     ],
+     "txs": {
+      "T3": {
+       "status": "FINAL",
+       "delegate": {
+        "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+        "nonce": "7",
+        "maxBlockHeight": "200000060",
+        "receiverId": "usdc.testnet",
+        "actions": [
+         {
+          "methodName": "ft_transfer",
+          "argsBase64": "eyJyZWNlaXZlcl9pZCI6Im1lcmNoYW50LnRlc3RuZXQiLCJhbW91bnQiOiIxMDAwMDAwIiwibWVtbyI6ImxjcDpzaGEyNTY6MHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFkIn0=",
+          "gas": "30000000000000",
+          "deposit": "1"
+         }
+        ]
+       },
+       "receipts": [
+        {
+         "id": "T3-delegate",
+         "executor": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+         "outcome": "success",
+         "height": "200000020"
+        },
+        {
+         "id": "T3-token",
+         "executor": "usdc.testnet",
+         "outcome": "success",
+         "height": "200000021"
+        }
+       ]
+      }
+     },
+     "txFails": {
+      "N1": "transport"
+     }
+    },
+    "query": {
+     "finality": "final",
+     "after": "200000000"
+    },
+    "expect": {
+     "payment": {
+      "state": "settled",
+      "transaction": "T3",
+      "position": "200000020",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "usdc.testnet",
+        "amount": "1000000",
+        "to": "merchant.testnet",
+        "transaction": "T3",
+        "place": "T3-token"
+       }
+      ],
+      "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "authority": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+      "foreign": [],
+      "presented": "no"
+     },
+     "agreement": {
+      "state": "settled",
+      "transaction": "T3",
+      "position": "200000020",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "usdc.testnet",
+        "amount": "1000000",
+        "to": "merchant.testnet",
+        "transaction": "T3",
+        "place": "T3-token"
+       }
+      ],
+      "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "authority": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+      "foreign": [],
+      "presented": "no"
+     }
+    }
+   },
+   {
+    "case": "the presented delegate, found by the change of its key that carried the nonce, then the search for H answered out of the reader's form where it began: settled, an act found answering as found",
+    "ledger": {
+     "final": "200000050",
+     "latest": "200000055",
+     "key": {
+      "final": {
+       "nonce": "101",
+       "blockHeight": "200000050"
+      },
+      "optimistic": {
+       "nonce": "101",
+       "blockHeight": "200000055"
+      }
+     },
+     "changes": [
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000010",
+       "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+       "nonce": "101",
+       "transaction": {
+        "hash": "T1",
+        "signer": "relayer.testnet"
+       }
+      }
+     ],
+     "txs": {
+      "T1": {
+       "status": "FINAL",
+       "delegate": {
+        "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+        "nonce": "101",
+        "maxBlockHeight": "200000060",
+        "receiverId": "usdc.testnet",
+        "actions": [
+         {
+          "methodName": "ft_transfer",
+          "argsBase64": "eyJyZWNlaXZlcl9pZCI6Im1lcmNoYW50LnRlc3RuZXQiLCJhbW91bnQiOiIxMDAwMDAwIiwibWVtbyI6ImxjcDpzaGEyNTY6MHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFkIn0=",
+          "gas": "30000000000000",
+          "deposit": "1"
+         }
+        ]
+       },
+       "receipts": [
+        {
+         "id": "T1-delegate",
+         "executor": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+         "outcome": "success",
+         "height": "200000010"
+        },
+        {
+         "id": "T1-token",
+         "executor": "usdc.testnet",
+         "outcome": "success",
+         "height": "200000011"
+        }
+       ]
+      }
+     },
+     "searchFails": "unparseable"
+    },
+    "query": {
+     "finality": "final",
+     "after": "200000000"
+    },
+    "expect": {
+     "payment": {
+      "state": "settled",
+      "transaction": "T1",
+      "position": "200000010",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "usdc.testnet",
+        "amount": "1000000",
+        "to": "merchant.testnet",
+        "transaction": "T1",
+        "place": "T1-token"
+       }
+      ],
+      "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+      "foreign": [],
+      "presented": "yes"
+     },
+     "agreement": {
+      "state": "settled",
+      "transaction": "T1",
+      "position": "200000010",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "usdc.testnet",
+        "amount": "1000000",
+        "to": "merchant.testnet",
+        "transaction": "T1",
+        "place": "T1-token"
+       }
+      ],
+      "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+      "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+      "foreign": [],
+      "presented": "yes"
+     }
+    }
+   },
+   {
+    "case": "a change whose transaction the node fails to give, as a rate limit fails it, after a block before it was read: the blocks read stand, search-incomplete at the block before it",
+    "ledger": {
+     "final": "200000070",
+     "latest": "200000075",
+     "key": {
+      "final": {
+       "nonce": "100",
+       "blockHeight": "200000070"
+      },
+      "optimistic": {
+       "nonce": "100",
+       "blockHeight": "200000075"
+      }
+     },
+     "changes": [
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000010",
+       "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+       "nonce": "7",
+       "transaction": {
+        "hash": "N1",
+        "signer": "relayer.testnet"
+       }
+      },
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000020",
+       "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+       "nonce": "8",
+       "transaction": {
+        "hash": "N2",
+        "signer": "relayer.testnet"
+       }
+      }
+     ],
+     "txs": {
+      "N1": {
+       "status": "FINAL",
+       "delegate": null,
+       "receipts": [
+        {
+         "id": "N1-own",
+         "executor": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+         "outcome": "success",
+         "height": "200000010"
+        }
+       ]
+      }
+     },
+     "txFails": {
+      "N2": "transport"
+     }
+    },
+    "query": {
+     "finality": "final",
+     "after": "200000000"
+    },
+    "expect": {
+     "payment": {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": "200000019",
+      "foreign": []
+     },
+     "agreement": {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": "200000019",
+      "foreign": []
+     }
+    }
+   },
+   {
+    "case": "a change whose transaction the node answers out of the reader's form after a block before it was read: as a rejection is, the blocks read stand, search-incomplete at the block before it, the transaction not named as one the search could not decode",
+    "ledger": {
+     "final": "200000070",
+     "latest": "200000075",
+     "key": {
+      "final": {
+       "nonce": "100",
+       "blockHeight": "200000070"
+      },
+      "optimistic": {
+       "nonce": "100",
+       "blockHeight": "200000075"
+      }
+     },
+     "changes": [
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000010",
+       "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+       "nonce": "7",
+       "transaction": {
+        "hash": "N1",
+        "signer": "relayer.testnet"
+       }
+      },
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000020",
+       "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+       "nonce": "8",
+       "transaction": {
+        "hash": "N2",
+        "signer": "relayer.testnet"
+       }
+      }
+     ],
+     "txs": {
+      "N1": {
+       "status": "FINAL",
+       "delegate": null,
+       "receipts": [
+        {
+         "id": "N1-own",
+         "executor": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+         "outcome": "success",
+         "height": "200000010"
+        }
+       ]
+      }
+     },
+     "txFails": {
+      "N2": "unparseable"
+     }
+    },
+    "query": {
+     "finality": "final",
+     "after": "200000000"
+    },
+    "expect": {
+     "payment": {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": "200000019",
+      "foreign": []
+     },
+     "agreement": {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": "200000019",
+      "foreign": []
+     }
+    }
+   },
+   {
+    "case": "the transaction of a change in the first block the search reads answered out of the reader's form: unparseable, the search having read nothing before it",
+    "ledger": {
+     "final": "200000070",
+     "latest": "200000075",
+     "key": {
+      "final": {
+       "nonce": "100",
+       "blockHeight": "200000070"
+      },
+      "optimistic": {
+       "nonce": "100",
+       "blockHeight": "200000075"
+      }
+     },
+     "changes": [
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000001",
+       "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+       "nonce": "7",
+       "transaction": {
+        "hash": "N2",
+        "signer": "relayer.testnet"
+       }
+      }
+     ],
+     "txs": {},
+     "txFails": {
+      "N2": "unparseable"
+     }
+    },
+    "query": {
+     "finality": "final",
+     "after": "200000000"
+    },
+    "expect": {
+     "payment": {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     },
+     "agreement": {
+      "state": "unreadable",
+      "reason": "unparseable",
       "foreign": []
      }
     }

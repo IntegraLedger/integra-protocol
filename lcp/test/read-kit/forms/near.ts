@@ -41,6 +41,10 @@ export interface LedgerJson {
   readonly history?: "missing";
   /** `finalHeight` rejects with a transport failure or a `ReaderError` `too-large`, or answers out of form. */
   readonly reject?: "transport" | "too-large" | "unparseable";
+  /** `accountKeyChanges` rejects with a transport failure, as a rate limit fails it, or answers out of the reader's form. */
+  readonly searchFails?: "transport" | "unparseable";
+  /** Each transaction whose `txStatus` rejects with a transport failure, as a rate limit fails it, or answers out of form. */
+  readonly txFails?: Readonly<Record<string, "transport" | "unparseable">>;
 }
 
 /** A transaction as `txStatus` answers it, in JSON. */
@@ -88,9 +92,16 @@ export function ledgerReader(l: LedgerJson, payer: string, key: string): NearRea
     },
     accessKeyChanges: async (account, publicKey, from, to) =>
       range((c) => c.account === account && c.publicKey === publicKey, from, to, to),
-    accountKeyChanges: async (account, from, to) =>
-      range((c) => c.account === account, from, to, l.through === undefined ? to : BigInt(l.through)),
+    accountKeyChanges: async (account, from, to) => {
+      if (l.searchFails === "transport") throw new Error("rate limited");
+      if (l.searchFails === "unparseable") return { through: to } as unknown as NearKeyChanges;
+      return range((c) => c.account === account, from, to, l.through === undefined ? to : BigInt(l.through));
+    },
     txStatus: async (hash) => {
+      const fails = l.txFails?.[hash];
+      if (fails === "transport") throw new Error("rate limited");
+      // An outcome with no receipts is out of the reader's form.
+      if (fails === "unparseable") return { status: "FINAL", delegate: null } as unknown as NearOutcome;
       const t = l.txs[hash];
       return t === undefined ? null : outcomeOf(t);
     },
