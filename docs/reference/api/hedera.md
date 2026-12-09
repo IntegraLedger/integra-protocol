@@ -93,20 +93,42 @@ Bounded, read-only calls against one network's Mirror Node. Every failure reject
 > **accountTransactions**(`q`): `Promise`\<[`MirrorPage`](#mirrorpage)\>
 
 One page of an account's transactions, oldest first: `GET /api/v1/transactions` with `account.id` the account,
-`timestamp` `gt:` `after` and `lte:` `until`, `order` `asc` and `limit` 100.
+`timestamp` `gt:` `after` and `lte:` `until`, `order` `asc` and `limit` 100. Where `witness` is given, `account.id`
+is given twice, the account and then the witness (`account.id=<account>&account.id=<witness>`), and the page lists
+the transactions of either.
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
-| `q` | \{ `account`: `string`; `after`: `string`; `until`: `string`; \} |
+| `q` | \{ `account`: `string`; `after`: `string`; `until`: `string`; `witness?`: `string`; \} |
 | `q.account` | `string` |
 | `q.after` | `string` |
 | `q.until` | `string` |
+| `q.witness?` | `string` |
 
 ###### Returns
 
 `Promise`\<[`MirrorPage`](#mirrorpage)\>
+
+##### created()?
+
+> `optional` **created**(`t`): `Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
+
+The account creations at or before `t`, newest first: the answer's `transactions` to `GET /api/v1/transactions`
+with `transactiontype` `CRYPTOCREATEACCOUNT`, `result` `success`, `timestamp` `lte:` `t`, `order` `desc` and
+`limit` 100. The search for H takes its witnesses from them (the profile `x402/exact/hedera`, rule 13); a reader
+without it gives the search none, and the search is never read whole.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `t` | `string` |
+
+###### Returns
+
+`Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
 
 ##### latest()
 
@@ -274,6 +296,7 @@ The Mirror Node's `Transaction` entry: the fields read here.
 | <a id="property-assessed_custom_fees"></a> `assessed_custom_fees?` | readonly `unknown`[] | The custom fees a token transfer assessed (the detail of `GET /api/v1/transactions/{id}`); they change its rows. |
 | <a id="property-charged_tx_fee"></a> `charged_tx_fee?` | `number` | The fee charged to the transaction's fee payer, in tinybars; its `transfers` row includes it. |
 | <a id="property-consensus_timestamp"></a> `consensus_timestamp` | `string` | - |
+| <a id="property-entity_id"></a> `entity_id?` | `string` \| `null` | The entity the transaction created or changed: of a `CRYPTOCREATEACCOUNT`, the account it created. |
 | <a id="property-max_fee"></a> `max_fee?` | `string` | - |
 | <a id="property-memo_base64"></a> `memo_base64` | `string` \| `null` | - |
 | <a id="property-name"></a> `name?` | `string` | The transaction's type: `CRYPTOTRANSFER` for a transfer. |
@@ -504,13 +527,13 @@ entry under the id that decides consumed the id: it is the act where it succeede
 payer's own transfer and, for the act `payment`, it credits the option's payee; a failed result under the id is the
 act's own failed result. With no such entry the id is unconsumed, live while the mirror holds records back to the
 valid start (else `history-gap`), and lapsed once the valid start plus the valid duration is strictly before the
-timestamp read first. Before a
-`failed`, the search for H over the payer's transactions, from the position the caller gives, or the search position
-an earlier answer returned, to that timestamp; an act it finds is the act, and with none found the answer is
-`pending`, `search-incomplete`, at the search's position. Of the three facts the search rests on, a run on the Hedera
-testnet public mirror shows two (`test/fixtures/hedera-search-testnet.json`); until the third is shown, that the
-mirror answers every page of one search from one view, the search proves no absence. A `settled` answer states
-`presented`.
+timestamp read first. Before a `failed`, the search for H over the payer's transactions, from the position the
+caller gives, or the search position an earlier answer returned, to a witness, an account's creation at or before
+that timestamp, whose account each page lists beside the payer's; an act it finds is the act. A search that lists the
+witness is read whole and proves absence up to the witness's creation, its moment, where the validity passed before
+the moment or the entry under the id lies at or before it; with no act found the answer is then `failed`, and
+otherwise `pending`, `search-incomplete`, at the search's position. A reader without `created` gives the search no
+witness. A `settled` answer states `presented`.
 
 #### Parameters
 

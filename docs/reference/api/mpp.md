@@ -458,7 +458,7 @@ A push credential with a landed EVM transaction, its block and its receipt's log
 | `[FETCHED].blockNumber` | `bigint` | - |
 | `[FETCHED].logs` | readonly [`EvmLog`](evm.md#evmlog)[] | - |
 | `[FETCHED].transaction` | `` `0x${string}` `` | - |
-| <a id="property-challenge-1"></a> `challenge` | [`MppChallenge`](#mppchallenge) & `object` | [`MppCredential`](#mppcredential).[`challenge`](#property-challenge-4) |
+| <a id="property-challenge-1"></a> `challenge` | [`MppEchoedChallenge`](#mppechoedchallenge) & `object` | [`MppCredential`](#mppcredential).[`challenge`](#property-challenge-4) |
 | <a id="property-payload"></a> `payload` | `object` | [`MppCredential`](#mppcredential).[`payload`](#property-payload-1) |
 | <a id="property-source"></a> `source?` | `string` | [`MppCredential`](#mppcredential).[`source`](#property-source-1) |
 
@@ -594,8 +594,9 @@ challenge's id carries H. It compares no deal value, except on `mpp/session/temp
 
 ### MppCredential
 
-An MPP credential, as the buyer presents it: the challenge it answers, echoed with its `id`; an optional `source`
-naming the payer, where the method writes one; and the method's `payload`.
+An MPP credential, as the buyer presents it: the challenge it answers, echoed with its `id` and its `opaque` either
+form `credentialOf` takes, the base64url string or the object of its members; an optional `source` naming the payer,
+where the method writes one; and the method's `payload`.
 
 #### Extended by
 
@@ -607,7 +608,7 @@ naming the payer, where the method writes one; and the method's `payload`.
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-challenge-4"></a> `challenge` | [`MppChallenge`](#mppchallenge) & `object` |
+| <a id="property-challenge-4"></a> `challenge` | [`MppEchoedChallenge`](#mppechoedchallenge) & `object` |
 | <a id="property-payload-1"></a> `payload` | `object` |
 | <a id="property-source-1"></a> `source?` | `string` |
 
@@ -1058,7 +1059,7 @@ or reads it.
 | ------ | ------ | ------ | ------ |
 | <a id="property-fetched-1"></a> `[FETCHED]` | `object` | - | - |
 | `[FETCHED].tables` | readonly `object`[] | For each address table lookup of the opening's message, in order: the table's address, and the table's entries at the lookup's writable and read-only indexes, in order, each a base58 key. Empty for a message without lookups. | - |
-| <a id="property-challenge-10"></a> `challenge` | [`MppChallenge`](#mppchallenge) & `object` | - | [`MppCredential`](#mppcredential).[`challenge`](#property-challenge-4) |
+| <a id="property-challenge-10"></a> `challenge` | [`MppEchoedChallenge`](#mppechoedchallenge) & `object` | - | [`MppCredential`](#mppcredential).[`challenge`](#property-challenge-4) |
 | <a id="property-payload-2"></a> `payload` | `object` | - | [`MppCredential`](#mppcredential).[`payload`](#property-payload-1) |
 | <a id="property-source-2"></a> `source?` | `string` | - | [`MppCredential`](#mppcredential).[`source`](#property-source-1) |
 
@@ -1114,7 +1115,7 @@ A push credential with the named transaction's receipt and signed bytes under `F
 | `[FETCHED].logs` | readonly [`EvmLog`](evm.md#evmlog)[] | - |
 | `[FETCHED].raw` | `` `0x${string}` `` | - |
 | `[FETCHED].transaction` | `` `0x${string}` `` | - |
-| <a id="property-challenge-12"></a> `challenge` | [`MppChallenge`](#mppchallenge) & `object` | [`MppCredential`](#mppcredential).[`challenge`](#property-challenge-4) |
+| <a id="property-challenge-12"></a> `challenge` | [`MppEchoedChallenge`](#mppechoedchallenge) & `object` | [`MppCredential`](#mppcredential).[`challenge`](#property-challenge-4) |
 | <a id="property-payload-3"></a> `payload` | `object` | [`MppCredential`](#mppcredential).[`payload`](#property-payload-1) |
 | <a id="property-source-3"></a> `source?` | `string` | [`MppCredential`](#mppcredential).[`source`](#property-source-1) |
 
