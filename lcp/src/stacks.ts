@@ -47,11 +47,20 @@ export const MAX_STACKS_TX_BYTES = 16_384;
 export const MAX_SEARCH_NONCES = 32;
 
 /**
- * The most pages of 50 transactions one read takes of a block's transactions or of an origin's, in the lookup's
- * fallback and its scan for nonce 0: 20 of a block, 4 of an origin. Past them the transaction is not found in that
- * read, and the answer is `search-incomplete`.
+ * The most transactions a Stacks block holds: 41,943. A leader sends at most `MAX_EPOCH_SIZE`, 2 MiB, of transactions
+ * in its tenure, a limit block validation applies as it adds each transaction (stacks-core 4.0.5, d736ba0:
+ * stackslib/src/chainstate/stacks/mod.rs:518-519, stackslib/src/chainstate/nakamoto/miner.rs:793, reached from
+ * stackslib/src/net/api/postblock_proposal.rs:740-748), and every transaction serializes at least 50 bytes: its
+ * version, chain id, authorization flag, the origin's hash mode, signer, nonce and fee, anchor mode, post-condition
+ * mode, its post-conditions' length and its payload's type (stacks-codec/src/transaction.rs:3084-3091; each spending
+ * condition's first four, :805-818, :997-1010, :1186-1199). The lookup's fallback reads every page of 50 a block's
+ * `total` names, so a valid block is always read whole; a `total` above this is an answer no block gives.
  */
-const MAX_BLOCK_PAGES = 20;
+const MAX_BLOCK_TXS = Math.floor((2 * 1024 * 1024) / 50);
+/**
+ * The most pages of 50 of an origin's transactions the scan for nonce 0 reads: 4. It bounds that scan's work and
+ * stops no read: past them, the fallback finds the transaction in its block.
+ */
 const MAX_ORIGIN_PAGES = 4;
 
 /**
@@ -331,10 +340,11 @@ const decidesAt = (t: StacksLanded, origin: string, nonce: bigint): boolean =>
  * The origin's transaction at `nonce` on the canonical chain, included: by the lookup by origin and nonce, or for nonce
  * 0, which the route does not filter, by a scan of the origin's transactions in ascending order; then, where neither
  * finds it, by the fallback, a bisection on the origin's nonce by block height from `low` to the tip and a read of the
- * block where the nonce passes it. `missing` where none of them finds it within its bounds. A lookup or scan answer
- * naming another origin's transaction, or another nonce's for a nonce other than 0, is not the route's documented answer
- * and proves nothing. Every result is read: two that decide at the one nonce are an answer no chain gives, and they and
- * any result whose answer the read cannot decode are named as undecodable, never one of them taken.
+ * block where the nonce passes it. `missing` where none of them finds it: the node names the nonce executed at the tip,
+ * and holds no transaction at it, or names it not executed at the tip's height. A lookup or scan answer naming another
+ * origin's transaction, or another nonce's for a nonce other than 0, is not the route's documented answer and proves
+ * nothing. Every result is read: two that decide at the one nonce are an answer no chain gives, and they and any result
+ * whose answer the read cannot decode are named as undecodable, never one of them taken.
  */
 async function transactionAt(
   reader: StacksReader,
@@ -394,7 +404,7 @@ const isUndecodable = (v: unknown): v is Undecodable => isObject(v) && Array.isA
 
 /**
  * The lookup's fallback: the first block at which the origin's last nonce reaches `nonce`, and its transaction there,
- * every page of that block read within the bound. The bisection starts at `low`, or at height 1 where the nonce at
+ * every page of that block read. The bisection starts at `low`, or at height 1 where the nonce at
  * `low` already reaches `nonce`, the transaction being at or before it.
  */
 async function fallback(
@@ -424,11 +434,12 @@ async function fallback(
   }
   const deciding = new Map<string, StacksLanded>();
   const undecodable: Hex[] = [];
-  for (let page = 0; page < MAX_BLOCK_PAGES; page++) {
+  // Every page the block's `total` names, which no block holds more than `MAX_BLOCK_TXS` of, so the loop ends.
+  for (let page = 0; ; page++) {
     const p = await call(() => reader.inBlock(hi, page * PAGE));
     if (isUnread(p)) return p;
     if (unknownHeight(p)) return unread("history-gap");
-    if (!isPage(p)) return unread("unparseable");
+    if (!isPage(p) || p.total > MAX_BLOCK_TXS) return unread("unparseable");
     for (const r of p.results) {
       if (r.sender !== origin || r.nonce !== nonce) continue;
       const t = await landedTx(reader, r.txid);

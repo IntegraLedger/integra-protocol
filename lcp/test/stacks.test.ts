@@ -832,6 +832,8 @@ type Row = {
   byNonce?: Record<string, { txid: string; sender: string; nonce: string }[]>;
   unknownHeights?: string[];
   fillers?: { from: string; to: string; blockHeight: string };
+  /** Transactions of another origin, `sender`, in a block, as many as `count`, listed in the block before the row's own. */
+  crowd?: { count: string; sender: string; blockHeight: string };
   /** A call, by the reader's name, that the node rejects from its nth time, counted from 1, as a rate limit does. */
   failFrom?: Partial<Record<"byNonce", number>>;
   readerNetwork?: string;
@@ -873,7 +875,10 @@ function faultsOf(faults: NonNullable<Ledger["faults"]>): NonNullable<Ledger["fa
 
 /** The reader over a row's ledger. */
 function rowReader(row: Partial<Row>): StacksReader & { calls: string[] } {
-  const txs = row.txs!.map(txOf);
+  const c = row.crowd;
+  const crowd = c === undefined ? [] : Array.from({ length: Number(c.count) }, (_, n) =>
+    txOf({ like: "filler", txid: `0x${n.toString(16).padStart(64, "c")}`, sender: { address: c.sender, nonce: n.toString() }, blockHeight: c.blockHeight }));
+  const txs = [...crowd, ...row.txs!.map(txOf)];
   if (row.fillers !== undefined) {
     for (let n = BigInt(row.fillers.from); n <= BigInt(row.fillers.to); n++) {
       txs.push(txOf({ like: "filler", txid: `0x${n.toString(16).padStart(64, "e")}`, nonce: n.toString(), blockHeight: row.fillers.blockHeight }));

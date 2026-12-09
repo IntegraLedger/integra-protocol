@@ -1214,6 +1214,46 @@
      "foreign": [],
      "presented": "yes"
     }
+   },
+   {
+    "case": "a block of 1,001 transactions, L the last: the fallback reads every page of 50 the block's total names, past the 20 it read before",
+    "ref": "nohint",
+    "txs": [
+     {
+      "like": "L"
+     }
+    ],
+    "crowd": {
+     "count": "1000",
+     "sender": "ST3AZN3BSQYJ5VWMNG92N88Z4G9498VYSHDZD9EK",
+     "blockHeight": "9021832"
+    },
+    "faults": {
+     "byOrigin": {
+      "answer": {
+       "results": [],
+       "total": 0
+      }
+     }
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+     "position": "9021832",
+     "finality": "bitcoin",
+     "moved": [
+      {
+       "asset": "ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM.usdcx::usdcx-token",
+       "amount": "1000000",
+       "to": "ST3FBR2AGK5H9QBDH3EEN6DF8EK8JY7RX8NQXMNRQ",
+       "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+       "place": 0
+      }
+     ],
+     "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "foreign": [],
+     "presented": "yes"
+    }
    }
   ],
   "recover": [
