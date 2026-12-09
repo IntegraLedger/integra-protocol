@@ -218,14 +218,6 @@ export type ChannelStatus = SvmStatus;
  * whole, and the next call resumes it.
  */
 export const SVM_MAX_CANDIDATES = 50;
-/**
- * Whether a run has shown the fact the search's completeness rests on: that `getSignaturesForAddress` lists under an
- * account each transaction the account signs, whichever account pays the fee, writable or read-only, in a legacy,
- * version-0 or version-1 message, succeeded or failed, and that each entry's `memo` renders the transaction's top-level
- * Memo instructions, v3 and v4, as `[length] text`. A run has shown it, on solana-core 4.5.0-rc.1 on Solana devnet
- * (`test/fixtures/svm-search-devnet.json`), so a search read whole proves absence (read-status rule 25).
- */
-export const SVM_SEARCH_SHOWN = true;
 /** The pages of one pass, each of 1,000 signatures. */
 const MAX_PAGES = 10;
 const PAGE = 1000;

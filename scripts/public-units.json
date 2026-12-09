@@ -350,7 +350,7 @@
     {
       "unit": "Reading a Solana payment back",
       "exports": {
-        "./svm": ["SVM_MAX_CANDIDATES", "SVM_SEARCH_SHOWN", "SvmCommitment", "SvmCursor", "SvmInner", "SvmLanded", "SvmMark", "SvmQuery", "SvmReader", "SvmRef", "SvmSignature", "SvmStatus", "SvmTokenBalance", "svmOpeningStatus", "svmRecover", "svmStatus"]
+        "./svm": ["SVM_MAX_CANDIDATES", "SvmCommitment", "SvmCursor", "SvmInner", "SvmLanded", "SvmMark", "SvmQuery", "SvmReader", "SvmRef", "SvmSignature", "SvmStatus", "SvmTokenBalance", "svmOpeningStatus", "svmRecover", "svmStatus"]
       },
       "use": "Anyone reading a Solana payment back finds it, learns whether it landed or can no longer land, and reads H back from the landed transaction.",
       "fixedBy": "x402's exact scheme on Solana; mpp-charge-solana.md."

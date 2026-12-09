@@ -41,7 +41,6 @@ export type {
 } from "./internal/svm.js";
 export {
   SVM_MAX_CANDIDATES,
-  SVM_SEARCH_SHOWN,
   svmChannelStatus,
   svmOpeningStatus,
   svmRecover,

@@ -4,8 +4,8 @@
 // Memo instructions, holds H's LCP string. A search read whole holds every act of the buyer that carries H only where
 // that listing names each transaction the buyer signs, whoever pays its fee, whether the buyer signs it writable or
 // read-only, whatever its message version and its result, and where that rendering names each top-level instruction of
-// both Memo programs the read takes, v3 and v4. The recording shows each on the transactions it holds, the run
-// `SVM_SEARCH_SHOWN` rests on, so a search read whole proves absence and the buyer's failed payment read here answers
+// both Memo programs the read takes, v3 and v4. The recording shows each on the transactions it holds, the run the
+// search's completeness rests on, so a search read whole proves absence and the buyer's failed payment read here answers
 // `failed`, `transaction-failed`. The reader answers as `SvmReader` documents (getTransaction's base64 wire, its loaded addresses, inner instructions and
 // token balances; getSignaturesForAddress's entries; isBlockhashValid's value and context slot) from the recorded answers
 // alone, refusing a request not recorded, and the last case checks that every recorded request was asked.
@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { base58 } from "@scure/base";
 import { expect, it } from "vitest";
 import { toLcpString } from "../src/index.js";
-import { MEMO_V3, MEMO_V4, SVM_SEARCH_SHOWN, svmCarrier, svmStatus } from "../src/svm.js";
+import { MEMO_V3, MEMO_V4, svmCarrier, svmStatus } from "../src/svm.js";
 import { svmReference, type SvmLanded, type SvmReader, type SvmRef } from "../src/internal/svm-read.js";
 import { decodeSvmTx, keyString, memoData, type SolanaNetwork, type SvmTx } from "../src/internal/svm.js";
 
@@ -228,7 +228,6 @@ it("the buyer's failed payment is listed under its account with its memo, and th
   // The read met the failed payment, the one candidate the listing named, and the search read whole proves that no other
   // act of the buyer carries H (read-status rule 25): the payment presented landed with an error and moved nothing.
   expect(looked).toEqual([r.transaction]);
-  expect(SVM_SEARCH_SHOWN).toBe(true);
   expect(status).toEqual({
     state: "failed",
     reason: "transaction-failed",

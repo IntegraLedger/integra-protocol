@@ -394,7 +394,7 @@ loads, never the fee payer's, from the position given to the latest head (`confi
 blockhash message it takes the first `isBlockhashValid` answer of `true` at `confirmed`, whose context slot bounds the
 blockhash's own slot from above and which the handle keeps; it reads the blockhash lapsed only where `isBlockhashValid`
 answers `false` at `finalized` at a slot at least 150 past that bound, since a slot count alone decides nothing: a
-skipped slot adds no block. A search read whole proves absence (`SVM_SEARCH_SHOWN`): the buyer's signatures list every
+skipped slot adds no block. A search read whole proves absence: the buyer's signatures list every
 transaction the buyer signs, whoever pays the fee, succeeded or failed, each with its top-level Memo instructions
 rendered, as a recorded devnet run shows, so the read answers `instrument-unused`, `instrument-consumed` and
 `transaction-failed` where the ledger gives them. The profiles `x402-exact-solana` and `read-status` state the read
