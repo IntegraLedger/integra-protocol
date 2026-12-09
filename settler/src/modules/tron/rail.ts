@@ -437,13 +437,15 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
     /** The latest block's number at `level`, read from the node that answers the call after it, or null. */
     const headOf = (level: TronLevel) => now(level).then((b) => b.number, () => null);
     /**
-     * A block read whose answer is over `maxBytes` rejects as lcp's reader errors do, with `too-large`. An answer of one
-     * block is bounded by `TRON_BOUNDS.blockAnswerBytes`, the largest a block the network takes can answer, so that no
-     * valid block is over it; one of more blocks by the node call bound, lcp reading such a range again in halves.
+     * A block read whose answer is over `maxBytes` rejects as lcp's reader errors do, with `too-large`, and one the node
+     * does not answer in the call's time with `timeout`. An answer of one block is bounded by
+     * `TRON_BOUNDS.blockAnswerBytes`, the largest a block the network takes can answer, so that no valid block is over
+     * it; one of more blocks by the node call bound, lcp asking such a range again at half its width on either.
      */
     const read = (level: TronLevel, call: string, body: unknown, maxBytes: number) =>
       reported(c, path(level, call), postJson(`${api(level)}/${call}`, body, left(), maxBytes)).catch((e: unknown) => {
-        throw e instanceof NodeError && e.code === "too-large" ? new ReaderError("too-large", e.message) : e;
+        if (e instanceof NodeError && (e.code === "too-large" || e.code === "timeout")) throw new ReaderError(e.code, e.message);
+        throw e;
       });
     return {
       network: c.network as TronNetwork,

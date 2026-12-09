@@ -285,8 +285,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
       case: string; after: string; solid: { number: string; timestamp: string }; head: string;
       blocks?: Record<string, string[]>; receipts?: Record<string, Receipt | "reader-error" | "out-of-form" | "not-held" | "behind">; lookup?: Receipt;
       linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; rejectFrom?: string; headFails?: boolean;
-      headUnshaped?: boolean; unshaped?: string; lookups?: string;
-      search?: { number: string; blockId: `0x${string}`; skip?: number }; expect: unknown;
+      headUnshaped?: boolean; unshaped?: string; lookups?: string; timesOutWider?: string;
+      search?: { number: string; blockId: `0x${string}`; skip?: number; span?: number }; expect: unknown;
     };
     const txs: Record<string, string> = V.V5.transactions;
     const idOf = (h: string) => `0x${createHash("sha256").update(bytes(h)).digest("hex")}`;
@@ -335,6 +335,9 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
         },
         blocks: async (start, end, level) => {
           reject(start);
+          // A range of more blocks than the row's `timesOutWider` is not answered in time, as a node that reads and
+          // writes whole blocks more slowly the wider the range does.
+          if (row.timesOutWider !== undefined && end - start > BigInt(row.timesOutWider)) throw new ReaderError("timeout", "no answer in time");
           if (unshaped(start)) return { head: nodeHead(level), blocks: null } as never;
           const out = [];
           for (let n = start; n < end && n <= top[level]; n++) {

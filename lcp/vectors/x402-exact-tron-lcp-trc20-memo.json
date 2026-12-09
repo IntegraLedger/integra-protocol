@@ -1037,7 +1037,7 @@
   ]
  },
  "V5": {
-  "case": "the search for H over constructed blocks, the presented transaction absent and past its lapse unless the row gives its lookup; where a row gives rejectFrom, the node rejects every block read whose first block is at or past it, a range or a block read alone, where it gives headFails, its read of the full node's latest block, and where it gives headUnshaped, it answers that read out of its documented shape, a number that is not one; where it gives lookups, it serves that many lookups of the transactions the search finds in one call, and rejects every one after them, as a rate limit makes it; a receipt it gives as \"reader-error\" is a lookup of that transaction it rejects, and one it gives as \"out-of-form\" a lookup it answers out of its documented shape, a block number that is not one; where it gives unshaped, it answers every block read whose first block is at or past it out of its documented shape, a range with no list of blocks and a block read alone with no number",
+  "case": "the search for H over constructed blocks, the presented transaction absent and past its lapse unless the row gives its lookup; where a row gives rejectFrom, the node rejects every block read whose first block is at or past it, a range or a block read alone, where it gives headFails, its read of the full node's latest block, and where it gives headUnshaped, it answers that read out of its documented shape, a number that is not one; where it gives lookups, it serves that many lookups of the transactions the search finds in one call, and rejects every one after them, as a rate limit makes it; a receipt it gives as \"reader-error\" is a lookup of that transaction it rejects, and one it gives as \"out-of-form\" a lookup it answers out of its documented shape, a block number that is not one; one it gives as \"not-held\" a lookup it answers not found, naming as its latest block at the level the time of the head the search reads that level to, and one it gives as \"behind\" a lookup it answers not found naming a time one block, 3 seconds, before it; where it gives unshaped, it answers every block read whose first block is at or past it out of its documented shape, a range with no list of blocks and a block read alone with no number; where it gives timesOutWider, it rejects every range of more blocks than that as not answered in time (a ReaderError of kind timeout), as a node that answers whole blocks more slowly the wider the range does",
   "transactions": {
    "resigned": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561645aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541f39fd6e51aad88f6f4ce6ab8827279cfffb92266121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f",
    "other-account": "0a0289ad22087d1ddbe0b0adbe8740a0b6f4b18d34524d6c63703a7368613235363a3078626137383136626638663031636665613431343134306465356461653232323362303033363161333936313737613963623431306666363166323030313561645aae01081f12a9010a31747970652e676f6f676c65617069732e636f6d2f70726f746f636f6c2e54726967676572536d617274436f6e747261637412740a1541f39fd6e51aad88f6f4ce6ab8827279cfffb92266121541a614f803b6fd780986a42c78ec9c7f77e6ded13c2244a9059cbb0000000000000000000000001111111111111111111111111111111111111111000000000000000000000000000000000000000000000000000000000000271070c1e1f0b18d34900180c2d72f",
@@ -1430,7 +1430,7 @@
     }
    },
    {
-    "case": "one block over the reader's byte bound after the blocks before it in its range were read: the blocks read stand, search-incomplete at the last block linked",
+    "case": "one block over the reader's byte bound after the blocks before it in its range were read: the blocks read stand, search-incomplete at the last block linked, carrying span 1, the width the node's refusals halved its ranges to, from which the next call's first range asks twice it",
     "after": "86542790",
     "solid": {
      "number": "86542795",
@@ -1443,7 +1443,8 @@
      "reason": "search-incomplete",
      "search": {
       "number": "86542792",
-      "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
+      "blockId": "0x00000000052889c8abababababababababababababababababababababababab",
+      "span": 1
      },
      "foreign": []
     }
@@ -2271,6 +2272,103 @@
      "search": {
       "number": "86542990",
       "blockId": "0x0000000005288a8eabababababababababababababababababababababababab"
+     },
+     "foreign": []
+    }
+   },
+   {
+    "case": "a node that times out on any range of more than 3 blocks, as a node answering whole blocks more slowly the wider the range does, the payer's act over H to payTo at block 86542794: each range timed out is asked again at half its width, and the act read is settled on, never a search the timeout ends at the position given",
+    "after": "86542790",
+    "solid": {
+     "number": "86542795",
+     "timestamp": "1790300730000"
+    },
+    "head": "86542797",
+    "timesOutWider": "3",
+    "blocks": {
+     "86542794": [
+      "resigned"
+     ]
+    },
+    "receipts": {
+     "resigned": {
+      "level": "solid",
+      "blockNumber": "86542794",
+      "result": "SUCCESS",
+      "logs": [
+       {
+        "address": "a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+        "topics": [
+         "ddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c"
+        ],
+        "data": "0000000000000000000000000000000000000000000000000000000000002710"
+       }
+      ]
+     }
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "0x5b7d02aa19f7fceafe427faeac196d3500a96b2cb953c8780719ac43814c0167",
+     "position": "86542794",
+     "finality": "solidified",
+     "moved": [
+      {
+       "asset": "0x41a614f803b6fd780986a42c78ec9c7f77e6ded13c",
+       "amount": "10000",
+       "to": "0x41209693bc6afc0c5328ba36faf03c514ef312287c",
+       "transaction": "0x5b7d02aa19f7fceafe427faeac196d3500a96b2cb953c8780719ac43814c0167",
+       "place": 0
+      }
+     ],
+     "signer": "TYBNgWfhGuNzdLtjKtxXTfskAhTbMcqbaG",
+     "authority": "Permission_id 0",
+     "presented": "no",
+     "foreign": []
+    }
+   },
+   {
+    "case": "a range longer than the blocks one read takes, the node timing out on any range of more than 3 blocks: the ranges halved to 3 blocks read the call's blocks, search-incomplete at the last block read, carrying span 3",
+    "after": "86542790",
+    "solid": {
+     "number": "86543100",
+     "timestamp": "1790300730000"
+    },
+    "head": "86543100",
+    "timesOutWider": "3",
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542990",
+      "blockId": "0x0000000005288a8eabababababababababababababababababababababababab",
+      "span": 3
+     },
+     "foreign": []
+    }
+   },
+   {
+    "case": "the next call from a position carrying span 2, the node timing out on any range of more than 4 blocks: the first range asks twice the span carried, 4 blocks, which the node answers, and the call reads on 4 blocks a range, search-incomplete at the last block read, carrying span 4",
+    "after": "86542790",
+    "solid": {
+     "number": "86543100",
+     "timestamp": "1790300730000"
+    },
+    "head": "86543100",
+    "timesOutWider": "4",
+    "search": {
+     "number": "86542790",
+     "blockId": "0x00000000052889c6abababababababababababababababababababababababab",
+     "span": 2
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "search": {
+      "number": "86542990",
+      "blockId": "0x0000000005288a8eabababababababababababababababababababababababab",
+      "span": 4
      },
      "foreign": []
     }

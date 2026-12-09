@@ -117,9 +117,10 @@ export interface TronBlock {
  * Bounded, read-only calls against one network's FullNode: its `/walletsolidity` API for solidified data and its
  * `/wallet` API at the head. Every failure rejects, for example with `ReaderError` from `@integraledger/lcp/evm`, and
  * reads as unreadable `transport`; a rejection whose `kind` is `too-large`, as `ReaderError` carries it, is an answer over
- * the reader's byte bound. A reader's bound on an answer that holds one block, `block`'s and `blocks`' asked for one
- * block, admits `TRON_BOUNDS.blockAnswerBytes`, the largest a block the network takes can answer, so that a valid block
- * is never over it; an answer of more blocks over a smaller bound is read again in halves.
+ * the reader's byte bound, and one whose `kind` is `timeout` a call the node did not answer in the reader's time. A
+ * reader's bound on an answer that holds one block, `block`'s and `blocks`' asked for one block, admits
+ * `TRON_BOUNDS.blockAnswerBytes`, the largest a block the network takes can answer, so that a valid block is never over
+ * it; a range of `blocks` of more blocks that rejects `too-large` or `timeout` is asked again at half its width.
  */
 export interface TronReader {
   readonly network: TronNetwork;
@@ -168,16 +169,21 @@ export interface TronRef {
 /**
  * The search's position: the last block it linked, by its number and `blockID`, at or below the solidified head; and
  * `skip`, the transactions of the block after it already read, in the block's order, where a read ended the search
- * inside that block and the block is at or below the solidified head; and `undecoded`, the items the search could not
+ * inside that block and the block is at or below the solidified head; `span`, where the node answered ranges of fewer
+ * than `TRON_BOUNDS.rangeBlocks` blocks, the blocks of the last range it answered at the width asked, or fewer where it
+ * refused a range since, over the reader's byte bound or not in time; and `undecoded`, the items the search could not
  * decode, by their ids, which `decide` writes (the profile `read-status`, rule 19). A `pending` answer returns it, and
  * the next call takes it as `query.search` and reads on from the block after it, passing over the first `skip` of its
- * transactions where it reads that block at the solidified level, and names each item it carries again.
+ * transactions where it reads that block at the solidified level, its first range asking twice `span` blocks, at most
+ * `TRON_BOUNDS.rangeBlocks`, and names each item it carries again. Only `number` and `skip` move the search.
  */
 export interface TronCursor extends CarriesUndecoded {
   readonly number: bigint;
   readonly blockId: Hex;
   /** A positive integer; absent where no transaction of the block after `number` was read. */
   readonly skip?: number;
+  /** A positive integer; absent where the node answered every range at the width asked, up to `TRON_BOUNDS.rangeBlocks`. */
+  readonly span?: number;
 }
 
 /**
@@ -621,7 +627,9 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * makes only then: it reads every block after the position given, or after the search position an earlier answer
  * returned, up to the solidified head read first through `/walletsolidity`, then on to the full node's head under
  * `/wallet`, at most `TRON_BOUNDS.rangeBlocks` a call and `TRON_BOUNDS.searchBlocks` a read, each block linked to the one
- * before it by its `parentHash`. Each transaction whose `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
+ * before it by its `parentHash`; a range of more than one block the node answers over the reader's byte bound, or not
+ * in time, is asked again at half its width, the narrower width kept for the read's later ranges and carried by the
+ * search position as `span`, from which the next call's first range asks twice it. Each transaction whose `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
  * in either case as `bound` reads it, is read by its id: one of the form whose owner is the payer and that meets the act's tests is the act asked about; any other is
  * named as a foreign item where a reason holds. A transaction that is no protobuf message is named as an item the search
  * could not decode, and the search reads on past it, its position carrying it. Until a run shows that a block's answer lists every transaction of its
@@ -686,9 +694,15 @@ function cursorOf(c: unknown): TronCursor | null {
   const id = normalHash(c["blockId"]);
   const skip = c["skip"];
   if (skip !== undefined && (!Number.isSafeInteger(skip) || (skip as number) < 0)) return null;
+  const span = c["span"];
+  if (span !== undefined && (!Number.isSafeInteger(span) || (span as number) < 1)) return null;
   if (id === null) return null;
-  const at = { number: c["number"], blockId: id };
-  return skip === undefined || skip === 0 ? at : { ...at, skip: skip as number };
+  return {
+    number: c["number"],
+    blockId: id,
+    ...(skip === undefined || skip === 0 ? {} : { skip: skip as number }),
+    ...(span === undefined ? {} : { span: span as number }),
+  };
 }
 
 /**
@@ -838,44 +852,41 @@ async function blockAt(reader: TronReader, num: bigint, level: TronLevel): Promi
 }
 
 /**
- * The blocks from `start` up to `end`, not including it: read by `getblockbylimitnext`, an answer over the reader's
- * byte bound read again in halves down to one block, and a block missing from an answer read alone by `getblockbynum`.
- * Gives the blocks read, in order, up to the first that could not be read, and why it could not: `lags` (the node is
- * below it), `gap` (the node is at or past it and holds none), `unparsed` (an answer or a block of no documented
- * shape), or the node's rejection, a range refused at one block among them, as the `Stop` it reads as.
+ * The blocks from `start` up to `end`, not including it: read by one `getblockbylimitnext`, and a block missing from
+ * its answer read alone by `getblockbynum`. Gives the blocks read, in order, up to the first that could not be read,
+ * and why it could not: `refused` where the node answered a range of more than one block over the reader's byte bound,
+ * or not in time (`refusedAs`), which the search asks again at half its width; `lags` (the node is below it), `gap` (the
+ * node is at or past it and holds none), `unparsed` (an answer or a block of no documented shape), or the node's
+ * rejection, a range refused at one block among them, as the `Stop` it reads as. `answered` where the node answered the
+ * range in its documented shape, at the width asked.
  */
 async function rangeOf(
   reader: TronReader,
   start: bigint,
   end: bigint,
   level: TronLevel,
-): Promise<{ blocks: TronBlock[]; stop?: "lags" | "gap" | "unparsed" | Stop }> {
+): Promise<{ blocks: TronBlock[]; stop?: "refused" | "lags" | "gap" | "unparsed" | Stop; answered?: true }> {
   let a: unknown;
   try {
     a = await reader.blocks(start, end, level);
   } catch (e) {
-    const tooLarge = isObject(e) && e["kind"] === "too-large";
-    if (!tooLarge || end - start <= 1n) return { blocks: [], stop: new Stop(rejectedAs(e)) };
-    const mid = start + (end - start) / 2n;
-    const first = await rangeOf(reader, start, mid, level);
-    if (first.stop !== undefined) return first;
-    const second = await rangeOf(reader, mid, end, level);
-    return { blocks: [...first.blocks, ...second.blocks], ...(second.stop === undefined ? {} : { stop: second.stop }) };
+    if (end - start > 1n && refusedAs(e)) return { blocks: [], stop: "refused" };
+    return { blocks: [], stop: new Stop(rejectedAs(e)) };
   }
   if (!isObject(a) || !Array.isArray(a["blocks"])) return { blocks: [], stop: "unparsed" };
-  const answered = a["blocks"] as unknown[];
+  const listed = a["blocks"] as unknown[];
   const head = a["head"];
   const out: TronBlock[] = [];
   for (let n = start, i = 0; n < end; n++, i++) {
-    const raw = answered[i];
+    const raw = listed[i];
     if (raw === undefined) {
       // A block missing from the range's answer: the node is below it, or it is read alone.
-      if (!(typeof head === "bigint" && head >= n)) return { blocks: out, stop: "lags" };
+      if (!(typeof head === "bigint" && head >= n)) return { blocks: out, stop: "lags", answered: true };
       const one = await blockAt(reader, n, level).catch((e: unknown) => {
         if (e instanceof Stop) return e.reason === "unparseable" ? ("unparsed" as const) : e;
         throw e;
       });
-      if (one instanceof Stop || typeof one === "string") return { blocks: out, stop: one };
+      if (one instanceof Stop || typeof one === "string") return { blocks: out, stop: one, answered: true };
       out.push(one);
       continue;
     }
@@ -883,7 +894,7 @@ async function rangeOf(
     if (b === null) return { blocks: out, stop: "unparsed" };
     out.push(b);
   }
-  return { blocks: out };
+  return { blocks: out, answered: true };
 }
 
 /**
@@ -905,15 +916,27 @@ function rejectedAs(e: unknown): UnreadableReason {
 }
 
 /**
+ * Whether a rejected range is one the node will not answer at its width: of kind `too-large`, over the reader's byte
+ * bound, or `timeout`, not answered in the reader's time, since `getblockbylimitnext` answers each block whole, every
+ * transaction in it, and a node reads and writes a wide range more slowly than a narrow one.
+ */
+function refusedAs(e: unknown): boolean {
+  return isObject(e) && (e["kind"] === "too-large" || e["kind"] === "timeout");
+}
+
+/**
  * The search for H (the profile's rule 8): every block after `from`, the first linked to its `blockID`, up to the
  * solidified head read first under `/walletsolidity`, then on to the full node's head under `/wallet`, at most
  * `TRON_BOUNDS.searchBlocks` blocks; where `from` gives `skip`, the first `skip` transactions of the block after it are
- * passed over where that block is read at the solidified level, and read where it is not. Complete where every block
- * was read, each block's number is the one asked and its `parentHash` the `blockID` of the one before it, and the last
- * block of each part is that part's head. A link that fails starts the search again at the position given: it gives no
- * position. A block the node is below, a found transaction whose lookup does not return it from a node behind the
- * block that lists it, and the end of the call's blocks hold the search at the last block linked, at or below the
- * solidified head. A read that ends the search, one the node rejects, one it answers out of its documented shape, a
+ * passed over where that block is read at the solidified level, and read where it is not. Its first range asks twice
+ * the span `from` carries, at most `TRON_BOUNDS.rangeBlocks`; a range of more than one block the node refuses, over the
+ * reader's byte bound or not in time, is asked again at half its width, the narrower width kept for its later ranges;
+ * and each position it gives carries the span the node has shown it answers, where that is below
+ * `TRON_BOUNDS.rangeBlocks`, a span moving the search nowhere. Complete where every block was read, each block's number
+ * is the one asked and its `parentHash` the `blockID` of the one before it, and the last block of each part is that
+ * part's head. A link that fails starts the search again at the position given: it gives no position. A block the node
+ * is below, a found transaction whose lookup does not return it from a node behind the block that lists it, and the
+ * end of the call's blocks hold the search at the last block linked, at or below the solidified head. A read that ends the search, one the node rejects, one it answers out of its documented shape, a
  * block over the reader's byte bound, `{}` for a block from a node at or past it, or a lookup that does not return a
  * found transaction from a node at or past the block that lists it, keeps what was read and holds the search at the
  * last block linked before it, from which the next call reads it again (the profile `read-status`), and where that read
@@ -936,12 +959,20 @@ async function searchH(
   let last: TronCursor = { number: from.number, blockId: from.blockId };
   // The transactions of the block after `last` already read: the position's, until that block is read.
   let skip = from.skip ?? 0;
+  // The blocks a range asks: twice the span the position carries, at most `rangeBlocks`, halved where the node refuses
+  // a range of more than one block; and the span the node has shown it answers, that of the last range it answered at
+  // the width asked, else the span the position carried, or less where it refused a range since.
+  const max = BigInt(TRON_BOUNDS.rangeBlocks);
+  const carried = from.span === undefined ? undefined : BigInt(from.span);
+  let span = carried === undefined || carried * 2n >= max ? max : carried * 2n;
+  let shown = carried !== undefined && carried < span ? carried : span;
   // The position from which the next call reads on: `last`, and the transactions of the block after it read, `read`,
   // where that block is at or below the solidified head, the only blocks a position names; above it, the solidified
-  // head.
+  // head; with the span shown, where it is below `rangeBlocks`, from which the next call's first range asks twice it.
   const held = (read: number = skip): TronCursor => {
-    if (last.number > solid.number) return { number: solid.number, blockId: solid.blockId };
-    return read > 0 && last.number < solid.number ? { ...last, skip: read } : last;
+    const spanned = shown < max ? { span: Number(shown) } : {};
+    if (last.number > solid.number) return { number: solid.number, blockId: solid.blockId, ...spanned };
+    return { ...last, ...(read > 0 && last.number < solid.number ? { skip: read } : {}), ...spanned };
   };
   // The blocks and transactions read stand, so that a node that serves fewer calls a read than the search needs, as a
   // rate limit makes it, still moves the search on: a read that ends it holds it at `at`, before that read, from which
@@ -963,9 +994,17 @@ async function searchH(
       if (budget <= 0n) return { ...out, at: held() };
       const start = last.number + 1n;
       let count = top.number + 1n - start;
-      if (count > BigInt(TRON_BOUNDS.rangeBlocks)) count = BigInt(TRON_BOUNDS.rangeBlocks);
+      if (count > span) count = span;
       if (count > budget) count = budget;
       const range = await rangeOf(reader, start, start + count, level);
+      if (range.stop === "refused") {
+        // A range the node will not answer at its width is asked again at half of it, the narrower span kept for the
+        // call's later ranges; one block it refuses ends the search.
+        span = count / 2n;
+        if (span < shown) shown = span;
+        continue;
+      }
+      if (range.answered === true && count === span) shown = span;
       for (const b of range.blocks) {
         if (b.number !== last.number + 1n || b.parentHash !== last.blockId) return out;
         // The block at the solidified level is the one the position was read in; a position past its transactions is

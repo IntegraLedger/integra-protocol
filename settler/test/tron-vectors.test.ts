@@ -18,7 +18,7 @@ import { NODE_MAX_BYTES, X402_REQUEST_MAX_BYTES } from "../src/http.js";
 import { serveProfileFacilitator } from "../src/index.js";
 import type { Module, X402Payment } from "../src/module.js";
 import { createTron, tronModules } from "../src/modules/tron/index.js";
-import { fixture, freshDatabase, onLockedPort, post, stub, tronChainReads, V2_PAYER_HEX, V2_REF_BLOCK, type Stub } from "./support.js";
+import { fixture, freshDatabase, HANG, onLockedPort, post, stub, tronChainReads, V2_PAYER_HEX, V2_REF_BLOCK, type Stub } from "./support.js";
 
 /** The vector file, read as lcp ships it; a plant points this at a changed copy. */
 const FILE = new URL("../../lcp/vectors/x402-exact-tron-lcp-trc20-memo.json", import.meta.url);
@@ -340,20 +340,26 @@ describe("lcp's read of the payment, through the module's reader over the node",
   });
 
   it("answers V5's search for H over constructed blocks as the vector states, reading the blocks from the node", async () => {
-    type V5Row = Row & { solid: { number: string; timestamp: string }; head: string; blocks?: Record<string, string[]>; receipts?: Record<string, never>; lookup?: unknown; linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; headFails?: boolean; headUnshaped?: boolean; unshaped?: string; search?: unknown };
+    type V5Row = Row & { solid: { number: string; timestamp: string }; head: string; blocks?: Record<string, string[]>; receipts?: Record<string, never>; lookup?: unknown; linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; headFails?: boolean; headUnshaped?: boolean; unshaped?: string; timesOutWider?: string; search?: unknown };
     // A row whose node lags at one block, or answers one block over the byte bound, needs a node other than this stub;
     // so does one whose node fails, or answers out of its documented shape, only the search's read of the full node's
     // latest block, which the module's reader also reads before each lookup and each block read at that level; and one
     // whose node answers a block read out of its documented shape, which the module's reader rejects rather than gives
     // to lcp. A lookup answered out of its documented shape, which the module's reader rejects, is held as lcp holds
-    // one, and the rows that have one are read here.
+    // one, and the rows that have one are read here. So does a row whose node is behind at a lookup alone, since the
+    // module's reader names the time of the node's latest block from its own read before the lookup, which this stub
+    // answers at the head the search reads to; and one whose node times out on wide ranges, which the test after this
+    // one reads through a node that does not answer them.
+    const behindAtLookup = (r: V5Row) => Object.values(r.receipts ?? {}).some((v) => (v as unknown) === "behind");
     const rows = (V.V5.status as V5Row[]).filter(
       (r) =>
         r.missing === undefined &&
         r.tooLarge === undefined &&
         r.headFails === undefined &&
         r.headUnshaped === undefined &&
-        r.unshaped === undefined,
+        r.unshaped === undefined &&
+        r.timesOutWider === undefined &&
+        !behindAtLookup(r),
     );
     expect(rows).not.toHaveLength(0);
     for (const row of rows) {
@@ -376,7 +382,8 @@ describe("lcp's read of the payment, through the module's reader over the node",
   it("reads a block whose answer is over the node call bound and within TRON_BOUNDS.blockAnswerBytes, which no valid block exceeds", async () => {
     // One transaction of 2,200,000 bytes, field 1 of zeros, which no H is read from: the answer of its block is about
     // 4.4 MB, over NODE_MAX_BYTES, which bounds the answer of a range of blocks. The module's reader reads one block
-    // within TRON_BOUNDS.blockAnswerBytes, so the search reads it and goes on, as V5's first row's answers.
+    // within TRON_BOUNDS.blockAnswerBytes, so the search reads it and goes on, as V5's first row's answers, its
+    // position carrying the width its ranges were halved to, one block, from which the next call's first range asks two.
     const size = 2_200_000;
     const length: number[] = [];
     for (let v = size; ; v >>>= 7) {
@@ -392,7 +399,31 @@ describe("lcp's read of the payment, through the module's reader over the node",
     const absent = { notFound: true, timestamp: first.solid.timestamp };
     const row = { ...first, solid: absent, head: absent, solidHead: first.solid, headTop: first.head, blocks: { "86542791": ["bulk"] } };
     const read = await readRow(row, { ...V.V5.transactions, bulk });
-    expect(plain(read.answer)).toEqual(first.expect);
+    const expected = first.expect as { search: Record<string, unknown> };
+    expect(plain(read.answer)).toEqual({ ...expected, search: { ...expected.search, span: 1 } });
+    await node!.close();
+  });
+
+  it("asks a range the node does not answer in a call's time again at half its width, and carries the width it answered", async () => {
+    // V5's row of a range longer than one call's blocks, through a node that never answers a range of more than 50
+    // blocks: the module's reader gives lcp a call that does not answer within NODE_TIMEOUT_MS as a timeout, which lcp
+    // asks again at half its width, as it does a range over the byte bound, and the call reads its blocks 50 a range,
+    // its position carrying that width. A timeout given as anything else ends the search where the call began,
+    // unreadable, transport.
+    const row = (V.V5.status as (Row & Record<string, unknown>)[]).find((r) => r.timesOutWider === "3" && r.blocks === undefined)!;
+    const { timesOutWider: _wider, ...base } = row;
+    const solid = base.solid as { number: string; timestamp: string };
+    const absent = { notFound: true, timestamp: solid.timestamp };
+    const served = rowNode({ ...base, solid: absent, head: absent, solidHead: solid, headTop: base.head as string } as never, V.V5.transactions);
+    const m = await tronOn((path, body) => {
+      const range = body as { startNum?: number; endNum?: number };
+      if (path.endsWith("/getblockbylimitnext") && range.endNum! - range.startNum! > 50) return HANG;
+      return served(path, body);
+    });
+    const from = { number: BigInt(base.after as string), blockId: `0x${blockId(BigInt(base.after as string))}` };
+    const read = await m.record.read(payment(SIGNED), { deadline: performance.now() + 20_000, from });
+    const expected = row.expect as { search: Record<string, unknown> };
+    expect(plain(read.answer)).toEqual({ ...expected, search: { ...expected.search, span: 50 } });
     await node!.close();
   });
 
