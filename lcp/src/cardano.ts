@@ -71,8 +71,11 @@ export const CARDANO_MAX_TX_BYTES = 64 * 1024;
 
 /**
  * lcp's bound on the work of one `status` call: at most 1,000 transactions of the payer's credential read whole by the
- * search for H, the size of one page of Koios's listing. A search with more to read answers `pending`,
- * `search-incomplete`, with its position, and the next call resumes from it.
+ * search for H, the size of one page of Koios's listing, past which the search stops at the next block. The first
+ * block it reads is read whole however many of them it holds, so that every call moves the search on; the ledger
+ * bounds what one block holds (its `maxBlockBodySize`, at most 122,880 bytes under the Cardano constitution's guardrail
+ * MBBS-01). A search with more to read answers `pending`, `search-incomplete`, with its position, and the next call
+ * resumes from it.
  */
 export const CARDANO_SEARCH_BOUND = 1000;
 
@@ -314,9 +317,10 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * position the caller gives, where the endpoint answers no such block the answer being `unreadable`, `history-gap`
  * (where the caller gives none, the genesis block shows the history the act would be in); the output the reference's
  * input names, with the payment credential that holds it, the payer's, and the transaction that spent it; the
- * transaction the reference names, by its id; the spending transaction; and the search for H: the transactions of the
- * payer's payment credential from the block after the position given, or after the position an earlier answer
- * returned, to the tip read first, each read whole, at most `CARDANO_SEARCH_BOUND` of them. Each transaction met is
+ * transaction the reference names, by its id; the spending transaction; where the input is unspent and the body has a
+ * TTL, the block the security parameter below the tip; and the search for H: the transactions of the payer's payment
+ * credential from the block after the position given, or after the position an earlier answer returned, to the tip
+ * read first, each read whole, at most `CARDANO_SEARCH_BOUND` of them past the first block. Each transaction met is
  * classified from what landed: it carries H where its label 674 holds the reference's H; it consumed the input where it
  * is valid and spends it, or is invalid and takes it as collateral; its signer is the option's payee where an input of
  * the payee's payment credential is among its inputs, the payer where one of the payer's is, and another account
@@ -342,9 +346,9 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * mark asked for. A listed transaction that does not decode is named, and the answer holds the search there, no item
  * past the position the search is held at; a search read to the tip gives no position. The reads before the search
  * (the security parameter, the tip, the block at the position given, the input's output, the transaction the reference
- * names, and the one that spent the input) and the block the security parameter below the tip, read after it, are
- * `unreadable` by their reason where they fail: a rejection by its kind, an answer out of the reader's form
- * `unparseable`, no block at the position given `history-gap`.
+ * names, the one that spent the input, and the block the security parameter below the tip) are `unreadable` by their
+ * reason where they fail: a rejection by its kind, an answer out of the reader's form `unparseable`, no block at the
+ * position given `history-gap`.
  */
 export async function cardanoStatus(ref: CardanoRef, reader: CardanoReader, query: CardanoQuery): Promise<CardanoStatus> {
   const unparseable = { state: "unreadable", reason: "unparseable", foreign: [] } as const;
@@ -511,6 +515,13 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     else seen.set(spentBy, spender);
   }
 
+  // The slot of the block the security parameter below the tip, read where the lapse turns on it (the input unspent
+  // and the body with a TTL): a read of the value, made before the search, so that a node that serves fewer calls a
+  // read than the search needs, as a rate limit makes it, fails no read after the search has moved on.
+  const ttl = r.ttlSlot === undefined ? undefined : BigInt(r.ttlSlot);
+  const lapses = valueRead && spentBy === undefined && ttl !== undefined && tipHeight >= k;
+  const atFinal = lapses ? await slotAt(tipHeight - k) : null;
+
   // The search for H over the payer's payment credential, from the position given to the tip read first. It is never
   // read whole until a run shows the listing whole; it is held where it stopped before the tip.
   let at: bigint | undefined;
@@ -525,7 +536,8 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     let offset = 0;
     let held = false;
     let lowest: bigint | undefined;
-    /** The height of the last transaction listed on the pages read. */
+    /** The heights of the first and the last transaction listed on the pages read. */
+    let firstListed: bigint | undefined;
     let lastListed: bigint | undefined;
     // A read inside the search that ends it, rejected, answered out of the reader's form, or answered as not held,
     // holds the search at `p`, the height before the block that read is in, from which the next call reads it again,
@@ -560,9 +572,12 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
           end(beforeLast(), "unparseable");
           break;
         }
+        firstListed ??= height;
         lastListed = height;
         if (seen.has(id)) continue;
-        if (reads >= CARDANO_SEARCH_BOUND + 3) {
+        // lcp's bound on one call's work stops the search only past the first block it reads, so that every call moves
+        // it on: one block's transactions are read whole, however many there are, the ledger bounding a block's body.
+        if (reads >= CARDANO_SEARCH_BOUND + 3 && height > firstListed) {
           held = true;
           done = height - 1n;
           break;
@@ -618,11 +633,9 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     const consumed = atHead && (spender === undefined || spender.mark >= k);
     let lapsed = false;
     let mark = k;
-    const ttl = r.ttlSlot === undefined ? undefined : BigInt(r.ttlSlot);
     if (!atHead && ttl !== undefined) {
       // The ledger takes a transaction only in a slot below its TTL: passed at the final mark where the block the
       // security parameter below the tip is at or past it, and below the final mark where only the tip is.
-      const atFinal = tipHeight >= k ? await slotAt(tipHeight - k) : null;
       if (atFinal !== null && atFinal >= ttl) lapsed = true;
       else if (tipSlot >= ttl) {
         lapsed = true;

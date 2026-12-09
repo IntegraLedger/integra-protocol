@@ -489,6 +489,30 @@ describe("status over a constructed ledger", () => {
         presented: "yes",
       });
     });
+    it("one call reads the first block's transactions whole, however many there are, so that the search moves on", async () => {
+      // lcp's bound of 1,000 transactions a call stopped the search inside the block, below it: every call from there
+      // read the same 1,000 again and never reached the act after them.
+      const crowd = Array.from({ length: 1003 }, (_, n) => pay({ inputs: [inputN(100 + n)], h: other }));
+      const w = world({
+        txs: new Map([...crowd, A].map((t) => [t.id, at(t, 1060n)] as const)),
+        listed: [...crowd, A].map((t) => ({ txId: t.id, blockHeight: 1060n })),
+      });
+      expect(await status(readerOf(w))).toMatchObject({ state: "settled", transaction: A.id, presented: "no" });
+    });
+    it("the value's read at the final block comes before the search, so a node that serves fewer calls fails no read after the search moved on", async () => {
+      // That read came after the search: a rate limit the search's pages used up failed it, and the read answered
+      // unreadable with the pages read discarded.
+      const reader = readerOf(ledger(N1, N2, N3));
+      let calls = 0;
+      for (const name of ["securityParam", "tip", "slotAt", "output", "transaction", "inputAddresses", "credentialTransactions"] as const) {
+        const f = (reader[name] as (...a: unknown[]) => Promise<unknown>).bind(reader);
+        (reader as unknown as Record<string, unknown>)[name] = async (...a: unknown[]) => {
+          if (++calls > 10) throw new ReaderError("transport", "rate limited");
+          return f(...a);
+        };
+      }
+      expect(await status(reader)).toEqual({ state: "pending", reason: "search-incomplete", search: "1060", foreign: [] });
+    });
   });
   it("an item the search could not decode never carries the search position past a range it did not read", async () => {
     const bad = `0x${"9b".repeat(32)}` as const;
