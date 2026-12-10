@@ -4,6 +4,72 @@ Every release of `@integraledger/profile-facilitator`, the settler, with what an
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The package is 0.x: a minor release may change the
 configuration, the answers or the storage.
 
+## [Unreleased]
+
+### Changed
+
+- The peer dependency is `@integraledger/lcp` `~0.8.0`, and every module answers through its reads. At coverage `full`
+  lcp answers `failed`, but for `before-position`, only where its search proves absence, and otherwise `pending`,
+  `absence-unproven`, which the settler holds live as it holds `search-incomplete`: the row stays open, and a repeat
+  reads the chain again. So on a pairing whose search proves no absence, a payment that lapsed unused is never answered
+  final.
+- `evm`: the `exact` EIP-3009 read takes the payer's act under any nonce as lcp's read takes it, with no
+  `byAuthorization`. A refused send where the payer's use of H on another token landed is final,
+  `invalid_transaction_state` naming that use, and nothing more is sent. Of several acts, lcp settles on the
+  transaction the row names, then on the payment presented, so a settle whose send the node took while its answer was
+  lost answers success naming its own transaction.
+- `erc7710`: a named redemption the node mined and reverted, at whatever depth below the finalized block, is never a
+  failure of the sale: it moved and consumed nothing, and the delegation is left usable. The module answers lcp's read
+  at both levels, composing nothing beside it, and the settle and every repeat answer `settlement_pending` naming the
+  redemption. The row stays live naming it and nothing more is sent for that sale, which stays `settlement_pending`
+  for as long as its row is kept.
+- `ton`: the read passes lcp's reference as it is; the payer's signed W5 request, found by its body hash, is `presented`
+  `yes`, which lcp settles on first.
+- `hedera`: the mirror reader gives lcp's search its witnesses: the account creations (`CRYPTOCREATEACCOUNT`, `success`,
+  newest first, 100 a page), the newest transaction at or before a timestamp, and each account page with `account.id`
+  given twice, the payer's and the witness's.
+- `polkadot`: the reader gives the runtime that executed a block, `state_getRuntimeVersion` at the parent hash its
+  `chain_getHeader` names, null where the node holds no block with that hash.
+- `xrpl`: the node reader gives `account_info`'s `TicketCount` at a ledger by its index (0 where the account holds
+  none), `account_tx`'s marker as rippled writes it, a channel entry's `PreviousTxnID` and `PreviousTxnLgrSeq`, and the
+  channels a transaction's metadata modified.
+- `tron`: the reader bounds an answer of one block by lcp's `TRON_BOUNDS.blockAnswerBytes`, and an answer of more blocks
+  by the node call bound; a call the node does not answer in time rejects as a `ReaderError` of kind `timeout`, so lcp
+  asks the range again at half its width. A receipt lookup gives `result` only where the node gives `receipt.result`,
+  none for a transaction that runs no contract code, and `failed` where the top-level `result` is `FAILED`. A block read
+  alone names no head.
+- `cardano`, `hedera`, `near`, `polkadot`, `stellar`, `sui`: the read takes back the search position an earlier live
+  answer returned as lcp gave it (`CardanoCursor`, `HederaCursor`, `NearCursor`, `PolkadotCursor`, `StellarCursor`,
+  `SuiCursor`).
+- `solana`: the reader reads no `getSlot` before a `getTransaction`.
+
+### Fixed
+
+- `near`: a relayed payment settles. The reader reads a key change a receipt caused back to its transaction with
+  `EXPERIMENTAL_receipt_to_tx` (nearcore 2.12.0 and later), the change's height as the hint; a node that does not read
+  it back names none, and lcp names the change by a transaction it read whose outcome lists the receipt. A transaction
+  named without its signer is read with each account that relays the seller's payments as `sender_account_id`.
+  `EXPERIMENTAL_tx_status` is read whole: the signed transaction, its `Delegate` or `DelegateV2` action wherever it
+  sits, each receipt's `SuccessValue` or `SuccessReceiptId` and `receipt_ids`, and from `receipts` each receipt's
+  actions, `input_data_ids` and `output_data_receivers`. A gas key's nonce update is read as a change of that key.
+- `near`: the range read of access-key changes stops after the block it read last once it holds a change and half its
+  time has passed, leaving the other half to the transaction reads after it. A height with no block is one NEAR skipped
+  where the node's status names its earliest block at or below it; a height above the node's latest block ends the
+  range there, and at the range's start is history the node does not hold.
+- `hedera`, the transfer executor: the record is looked up once, and lcp's read and x402's Phase 4 judge that one
+  answer, the entry lcp's read decides on (nonce 0, not scheduled, not a rejected duplicate or a node's due-diligence
+  failure). Phase 4 never passes a check on a read the mirror did not answer: a 404 on the contract result or on the
+  fee payer's account is `unreadable`, `history-gap`, and an answer out of form `unparseable`, the instrument left live.
+- `solana`: an `upto` claim is read as landed only where the instruction just before `settle_and_seal` is the ed25519
+  precompile's, its data exactly the check of this claim's voucher in the one layout the payment-channels program takes:
+  the authorized signer the payload names, the voucher signature presented, and the message over the channel, the
+  claim's amount and the payload's expiry. A positive claim whose payload lacks those members is `unparseable`.
+- `polkadot`: a submission the node refuses as `Already Imported`, `Temporarily banned` or `Outdated` is read through
+  lcp's read, never answered `invalid_transaction_state` unread.
+- `starknet`: the reader maps a trace one level past `STARKNET_MAX_TRACE_DEPTH`, so every level lcp walks reaches it
+  and a deeper trace reads as deeper than lcp's bound.
+- `stellar`: the read passes the stored search position back whole, so a search resumes from it.
+
 ## [0.6.0] - 2026-12-05
 
 ### Added

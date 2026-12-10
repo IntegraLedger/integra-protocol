@@ -6,80 +6,261 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 
 ## [Unreleased]
 
+### Changed
+
+- `failed` comes only from a search that proves absence (read-status rules 24 to 26). At coverage `full`, a `failed`
+  answer for any reason but `before-position` states, as of the latest head the read reached, that the instrument
+  presented can never pay and that no act asked about landed, under any single-use value, from the position given to
+  that head. A search proves absence only through reads an endpoint answers with what the ledger holds or refuses: a
+  read of state or of a block, the read of a value that is H's own carrier among them. A search through a listing that
+  an endpoint can answer short without saying so, as a node behind the head or an index that leaves an entry out does,
+  proves none however far it reads; nor does a search an index narrows to one asset, payee, token or single-use value,
+  nor the read of a pairing whose profile states no search. Read to its end, each answers the new `pending` reason
+  `absence-unproven` where it would answer `failed`: absence is not proven. `search-incomplete` states that the search
+  has range left, that an item it could not decode stands, or that the value reads consumed and the transaction that
+  consumed it is not found.
+- The searches that prove absence: those of `x402/exact/eip155/permit2` and `x402/upto/eip155/permit2`, by the payer's
+  Permit2 nonce bitmap read as state; of `x402/exact/starknet`, by the SNIP-9 nonce read as state and the one
+  transaction that consumed it; of the XRPL payment reads, `x402/exact/xrpl`, `mpp/charge/xrpl` and `mpp/session/xrpl`,
+  by the payer's account; and of `mpp/charge/usdc/stacks` where the caller gives no position. Every other search proves
+  none, and its read answers no `failed` but `before-position`: the EIP-3009 reads (x402, and the MPP authorization and
+  USDC charges), spend permissions, AP2's carried payment, the MPP Permit2 charge, the Tempo split-memo charge and
+  subscription, the EVM and Tempo session openings, auth-capture and the EVM batch settlement, Stacks from a position
+  given, and the reads of Solana, Algorand, Hedera, Sui, Cardano, Stellar, Casper, Polkadot, Tron, TON, Concordium and
+  NEAR. Each pairing's profile states which of its searches prove absence, and by what reads.
+- `instrument-live` comes only from a value a read proves unconsumed (rule 22), by a read of its state or of a value
+  that is H's own carrier. A value a read counts unconsumed only because its search found nothing that consumed it
+  answers `absence-unproven` where the search was read whole and `search-incomplete` where it was not: a Solana
+  blockhash message, the Algorand and Hedera transaction ids, the Sui digest, the Cardano input the indexer shows
+  unspent, the Tron transaction id and the TON W5 sequence number the index's `walletStates` gives. A Solana durable
+  nonce is read from its account. The Algorand, Hedera, Sui and Tron reads search for H wherever the id is not found,
+  its validity passed or not, and the Concordium read searches the sender's other numbers while the signed number is
+  open, so that the payer's act under another single-use value is found while the one presented is still valid.
+- Every act of the payer carrying H to the payee is the act, under whatever single-use value it spends (rule 7): one
+  that meets the tests of the act asked about under another value than the instrument presented, as the payer's retry
+  of a payment that did not land, is answered `settled`, `presented` `no`. The instrument presented tells the read only
+  whether the payment presented can still land. Such an act is the payer's use of H on another EIP-3009 token, the MPP
+  Permit2 charge's retry under another nonce, the Tempo split-memo retry under another nonce and the subscription's
+  activation of another key, a Stellar act under another of the buyer's entries, a TON run at another sequence number,
+  a Casper authorization under the act's nonce on another token package, whose `presented` compares the package, a
+  Concordium token update of several transfers and an encrypted or scheduled transfer with a memo (tags 23 and 24), and
+  the NEAR acts below.
+- One order among several acts, the same on every pairing (rule 15). Of the acts read at the finality asked for,
+  `decide` settles on the transaction the reference names (`Seen.referenced`), then on one whose `presented` is `yes`,
+  then on the first that landed by ledger position; with none at that finality, it answers `below-mark` naming the
+  first in the same order below it. Each read gives the acts it found by position and marks the transaction its
+  reference names, where it names one; none chooses among them itself.
+- A search across calls (rule 19). A call moves the search on where the position it answers is past the one it began
+  from; a lookup made before the search, by the id or hash the reference names, moves it nowhere, though an act it
+  finds is an act found. Whatever ends a search keeps what was read: a read the reader rejects, an answer out of the
+  reader's form or over a bound, and an answer that shows the endpoint does not hold what the read asked, as a page from
+  a node behind the range or a lookup of an item its own listing named, `history-gap`. Where the search moved on, the
+  answer is `pending`, `search-incomplete`, at the read that ended it, and an act found answers as found. Where that
+  read ended it at the position the call began from, the answer is `unreadable` by its reason, unless what was read
+  settles the act, names it `below-mark`, or answers `before-position`. A search position also carries what the next
+  call reads apart from the range, each with its own position: a transaction the search found, a read below the
+  position given, a walk to the transaction that consumed the value; a failed read of one of them, where the position
+  given holds it, ends the search where the call began. So a node that serves fewer reads a call than the search needs
+  moves it on, and a fault no call passes is `unreadable` at the call that begins at it.
+- An item a search cannot decode never holds its position (rules 5, 13 and 19). The search reads on past it, an act
+  found anywhere in the range answers as found, and the search position carries the item in `undecoded`
+  (`CarriesUndecoded`), so that each later call names it again without reading it; while one the caller did not give
+  stands, no answer states absence. A read of an item that fails, answers out of form, or that the endpoint does not
+  hold ends the search instead. A position whose `undecoded` is not a list of strings is `unreadable`, `unparseable`.
+- Every search position is an object of its pairing's type, extending `CarriesUndecoded`, which a `pending` answer
+  gives and the next call takes as it is; one out of its form is `unreadable`, `unparseable`. The EVM and Tempo, XRPL,
+  Stellar, Hedera, Sui, Cardano, Stacks and NEAR reads take and give the new types (below); `CasperCursor` gains `set`
+  and `skip`, `CcdSearch` `from` and `to`, `TronCursor` `skip` and `span`, `PolkadotCursor` `skip` and `instrument`,
+  `TvmSearch` `until` and `again`, its `next` optional, and `SvmCursor` `to`. Where its pairing's profile states it, a
+  search read to its end gives the position it reached, from which the next call reads what landed since and again
+  what the ledger can still change.
+- EVM and Tempo: a page the endpoint refuses or times out on is halved, and the position carries the span answered
+  (`EvmCursor.span`); a search read to the latest head gives the block after the final head; the transaction that
+  consumed the value is carried (`found`) and read again by its hash. On the eip155 reads a consumer at or before the
+  position given is found by the pairing's logs read down from it, resumed across calls (`below`). On
+  `x402/exact/eip155/permit2` and `x402/upto/eip155/permit2` an `UnorderedNonceInvalidation` is taken to have set the
+  bit only where the bit reads unset at the block before it, and then answers `absence-unproven`, never
+  `instrument-consumed`, since an earlier transaction of its block may have set it; the MPP Permit2 charge takes one
+  only where the bit reads unset at its parent block. A spend-permission revocation is the consumer only where
+  `isApproved` reads false after its block.
+- Tempo: on a 2D nonce lane the search also reads the nonce precompile's `NonceIncremented`, and the subscription's
+  search the keychain's `KeyAuthorizationWitnessBurned`; a consumer no log names is walked down from the block the
+  value reads consumed at, and the position carries the walk (`EvmCursor.walk`), so each call resumes it. A transaction
+  of that block whose signed bytes the node does not return ends the read, `history-gap`.
+- XRPL: the payment reads count what each listed transaction of the payer's took from its account (a `Sequence`, a
+  ticket, and a `TicketCreate`'s `TicketCount` more) and, where the answer would be `failed`, read the account's
+  `Sequence` and `TicketCount` at the ledger before the issue ledger and at the ledger the instrument was read at: where
+  both moved by exactly what was counted, the search proves absence, and otherwise the answer is `absence-unproven`.
+  The search reads to the ledger the instrument was read at, resumes inside a ledger at rippled's marker, and carries
+  the transaction that took the instrument (`XrplCursor`); a page that ends short of its range with no marker ends it,
+  `history-gap`. A channel's create is found along its `PreviousTxnID` thread, a step at or before the position
+  answering `before-position`. A payment presented by its hash alone is looked up by `tx` over ranges rippled serves,
+  16 a call, so it is shown absent at any age. `XrplReader.accountInfo` takes a ledger index (`XrplLedgerName`) and
+  gives `tickets`, `XrplChannelEntry` gives `previousTxn` and `previousLedger`, `XrplLanded` gives `modifiedChannels`,
+  and `XrplPage.marker` is `{ ledger, seq }`.
+- Stellar: the position is a `StellarCursor`, carrying the transaction that consumed the entry's nonce, which the next
+  call reads again by its hash once the search reads through; a failed read of it ends the search where the call began
+  (`history-gap` where the RPC answers `NOT_FOUND`). A search read through gives the last position of the latest closed
+  ledger it read. An RPC behind the ledger the search asks ends it, `history-gap`.
+- Solana: the single-use value is read first, and each page is asked with a `minContextSlot` at or past every slot the
+  value was read at. Each page after a range's first lists again the last signature of the page before it, and a
+  listing ends only where it lists a signature at or below the position given, so neither a node with less history nor
+  an empty page for an unknown `before` (Agave below 4.0.0) reads as the listing's end. A pass reads the range below
+  the handle first, and `SvmCursor.to` bounds the rest of the head range, so a node that serves one page a call moves
+  the search on. A lookup that finds nothing reads no value (`SvmReader.transaction` answers `{ notFound: true }`), and
+  at coverage `full` the read's history is its own listing, never `history-gap`. `SvmReader.signatures` takes no
+  `until`.
+- Algorand: a page from an Indexer whose current round is not past the round the search reads through ends the search,
+  `history-gap`; a position whose `top` is not past its `through` is `unparseable`.
+- Hedera: the search reads the payer's transactions to the mirror's latest consensus timestamp, each page naming beside
+  the payer a witness's account: the newest account creation at or before the head that credits the account it
+  creates, then an account the transaction at the head names. The position moves past the payer's own last entry,
+  across a window that lists none, and to the head only where a page lists a witness. `HederaReader` requires `created`,
+  `newest` and `accountTransactions`' `witness`; `MirrorEntry` has an optional `entity_id`. At coverage `none`,
+  `x402/exact/hedera/transfer-executor` reads no lapse from a lookup that finds nothing: `pending`, `not-found` where
+  the mirror holds records back to the id's valid start, and `unreadable`, `history-gap` otherwise.
+- Sui: the position is a `SuiCursor`, the checkpoint the search reads after and, inside a range, its head and the
+  `endCursor` of the last page read, of at most `MAX_SUI_CURSOR_LENGTH` (5,000) characters. A range for the sender
+  filter that ends before the checkpoint the search reads after, and a digest not found where the endpoint states no
+  such range, are `history-gap`.
+- Cardano: the position is a `CardanoCursor`, a block and the count of its listed transactions already read, so
+  `CARDANO_SEARCH_BOUND` stops a call at a transaction, inside a block too; the value at the block the security
+  parameter below the tip is read before the search. A search read to the tip gives the first block above the final
+  mark. An endpoint that names a height below the block the search resumes from ends it, `history-gap`. A payer whose
+  address holds no payment credential, whose read makes no search, is read whole once its lookup by id is answered at
+  the tip.
+- Casper and Starknet: a page over `CASPER_MAX_PAGE_CALLS` calls or `STARKNET_MAX_EVENTS` events is read in steps
+  across calls (`skip`), and Casper's bisection keeps the heights it read the item set and unset at. Casper's read of
+  one package's nonce, read to its end, answers `absence-unproven`. On Starknet a nonce read answered
+  `ENTRYPOINT_NOT_FOUND` reads no nonce, so past Execute Before the answer is `absence-unproven`.
+- Polkadot: who an act ran as is read from `System.Remarked`'s sender, whoever signed the extrinsic and whatever its
+  size. A call is decoded where the transaction extensions of the runtime that executed its block end
+  (`PolkadotReader.runtime`, `state_getRuntimeVersion` at its parent), for Polkadot Asset Hub's `statemint` at every
+  polkadot-fellows/runtimes release from v2.0.0 to v2.7.1 and eight Westend Asset Hub spec versions; under any other
+  runtime an act whose call would decide is an item the search could not decode. A destination other than `Id` names
+  no account. `PolkadotCursor.instrument` carries the signer's extrinsic at the signed nonce, and a stranger's
+  extrinsics holding the remark add nothing to the position. An endpoint that does not hold a block asked, answers no
+  record for an item, or does not locate the carried instrument, a search position past its head, and a record of
+  another item at or below the finalized height end the search, `history-gap`.
+- Tron: a range the node answers over the byte bound or not in the reader's time is asked again at half its width, the
+  width carried (`TronCursor.span`). A link that fails at or below the solidified head, a node that names its head
+  below what the read asks, and a range that begins above the block asked, as a pruned node answers, end the search,
+  `history-gap`; a block a range leaves out is read alone unless the node names its head below it. A transaction that
+  runs no contract code is read as java-tron answers it, with no receipt result (`TronInfo.result` optional,
+  `TronInfo.failed` for a top-level `FAILED`), and each contract's owner from its own `owner_address`, so a TRC-10
+  transfer carrying H is an act of another kind signed by the payer. `TronReader.block` gives `{ block }`.
+- TON: a run whose Jetton transfer is in flight is carried in `again` and read again each call; a transaction at TON
+  Center's finality 0 is out of the reader's form; a delivery the index never records, a page that answers another
+  transaction than the one named, and a transaction without the account's state end the search, `history-gap`. A
+  search read to its end gives its position, `top` the wallet's last transaction. An installed extension's plain
+  comment carrying H is a foreign item. The request the reference names, found by its body hash, is `presented` `yes`,
+  and rule 15's order settles on it first.
+- Concordium: a block the node's state places the sender's number in that does not list the sender's item, and a
+  search position past the node's next number, end the search, `history-gap`. `CcdSearch.from` and `to` carry the
+  range a number's bisection narrowed, so a call a probe ends keeps the probes it read.
+- NEAR: the act a transaction holds is its delegate action, `Delegate` or `DelegateV2`, where it holds one, and
+  otherwise the payer's own transaction, carrying H where one of its calls is an `ft_transfer` or `ft_transfer_call`
+  whose memo is H, whatever else it holds. An `ft_transfer_call` is read as moving what its chain resolved with,
+  `partial`, below the mark until that chain has run, through its own callback where it is not its receipt's last
+  action; a NEP-245 `mt_transfer` carrying H is an act of another kind. A transfer's `place` is the receipt that ran it
+  and the call's index. A key change a receipt caused (`NearKeyChange.receipt`) is named by a transaction whose outcome
+  lists that receipt, or ends the search, `history-gap`, as a node behind the search and a carried consumer whose
+  transaction the node no longer gives do. `NearOutcome` gives the signed `transaction`, and its `receipts` are
+  `NearReceipt`s, with `value`, `next`, `receiptIds`, `actions`, `inputDataIds` and `outputDataReceivers`. `recover`
+  reads H from every act `status` takes as carrying it; an act whose transfers carry two different hashes is
+  `near/ambiguous`.
+- Stacks: the search reads every nonce the origin took through the nonce the Stacks node holds at the tip block
+  (`StacksReader.accountNonce`, `/v2/accounts/<principal>?tip=<index block hash>`, a read of state; `tip()` gives
+  `indexBlockHash`, and `lastNonce` takes a height). From nonce 0, where the caller gives no position, it proves
+  absence; from a position given it proves none. `StacksCursor` carries, inside a nonce's fallback, the heights its
+  bisection narrowed to, the page reached and the transaction found, which the next call reads first; one a
+  reorganisation moved off the canonical chain starts that nonce's lookup again.
+- MPP: `MppCredential<C extends MppEchoedChallenge = MppEchoedChallenge>`, its `challenge` `C & { id: string }`. A
+  decoded credential, the default, may hold an object `opaque`; every `complete` returns `MppCredential<MppChallenge>`,
+  whose challenge passes as a `reference` option as it is. `issuedDigest` takes an `MppEchoedChallenge`.
+- MPP: every pairing's `reference` holds the echoed challenge, read in wire form, to the option one way (profile
+  `mpp/charge` rule 17): its `id` and each member MPP binds the id to, `realm`, `method`, `intent`, `request`,
+  `expires`, `digest`, `header` and `opaque`, `request` and `opaque` compared by their decoded members; `description`
+  is not compared. An option that is not a challenge is `mpp/challenge-malformed` on every pairing, and
+  `mpp/session/hedera/stock` takes the challenge with its id. `decodeCredential` and `credentialOf` refuse an object
+  `opaque` that is not a map of strings of at most 8 KiB, `mpp/opaque-malformed`, and `encodeCredential` writes an
+  object `opaque` as its base64url.
+- `mpp/charge/tempo/split-memo` and its push form: the search names its contracts, `currency`'s `TransferWithMemo` of
+  the payer with memo H and the receive-policy guard's `TransferBlocked` with `currency` as its token, so an endpoint
+  that refuses an `eth_getLogs` filter naming no address serves it. A transaction that carries H only in another
+  token's transfer is an act of another kind (`other-kind`).
+- `STARKNET_MAX_TRACE_DEPTH` is 50, Starknet's `max_recursion_depth`. `MAX_SUI_BALANCE_CHANGES` is 5,461 and
+  `MAX_SUI_COIN_TYPE_LENGTH` 42,112, Sui's own maxima. `TRON_BOUNDS.blockAnswerBytes`, 52,026,000, is the largest answer
+  of one block the network takes, derived from java-tron GreatVoyage-v4.8.2.4, which a `TronReader`'s bound on an
+  answer of one block admits. `POLKADOT_BOUNDS.extrinsic` bounds only the extrinsic presented, and `MAX_TVM_BOC_BYTES`,
+  `MAX_TVM_CELLS`, `MAX_TVM_DEPTH` and `MAX_FT_TRANSFER_ARGS_BYTES` only a payment presented.
+
 ### Added
 
 - `@integraledger/lcp/legal-context-return`, `@integraledger/lcp/bounds` and `@integraledger/lcp/registry`: entry points
   that import no pairing. They give the return after an agreement (`servesOf`, `toLegalContextHeader`,
   `fromLegalContextHeader`, `LEGAL_CONTEXT_META`, `LegalContextReturn`, …), the resource bounds (`MAX_JSON_DEPTH`, …)
-  and, as types alone, the registry's and the read's types (`Binding`, `Presented`, `Act`, …), each the name the root
-  exports, which it still does. `BINDINGS` stays on the root.
-- `MppEchoedChallenge` (`@integraledger/lcp/mpp`): a challenge as a credential may echo it, `MppChallenge` with `opaque`
-  the base64url string or the object of its members. `issuedDigest` takes it, as it read both forms already; a caller
-  holding an echoed challenge no longer casts it.
+  and, as types alone, the registry's and the read's types (`Binding`, `Presented`, `Act`, …), each under the name the
+  root exports it by. `BINDINGS` and `pairingOf` are on the root alone.
+- `absence-unproven`, a `PendingReason`, and `Seen.referenced` (`@integraledger/lcp/mpp`).
+- `CarriesUndecoded` (the root and `@integraledger/lcp/registry`), and the search positions `EvmCursor` and `EvmWalk`,
+  `XrplCursor`, `StellarCursor`, `HederaCursor` (also from `@integraledger/lcp/mpp`), `SuiCursor`, `CardanoCursor`,
+  `StacksCursor` and `NearCursor`, each from its family's entry point; `NearReceipt`; `MAX_SUI_CURSOR_LENGTH`;
+  `TRON_BOUNDS.blockAnswerBytes`.
+- Reader members, each required: `HederaReader.created` and `newest`, `PolkadotReader.runtime` and
+  `StacksReader.accountNonce`.
+- `MppEchoedChallenge` (`@integraledger/lcp/mpp`): a challenge as a credential may echo it, `MppChallenge` with
+  `opaque` the base64url string or the object of its members.
 - `opaqueMembers` (`@integraledger/lcp/mpp`): the members of a challenge's `opaque`, in either form, as the package
-  reads them. It was not exported, so a caller had no way to read the members of an echoed challenge's `opaque`.
+  reads them.
+- `MAX_CHALLENGE_MEMBER_BYTES` (`@integraledger/lcp/bounds`, the root): 8 KiB, the largest MPP `request` or `opaque`
+  lcp reads or writes.
+- The refusal code `near/ambiguous`.
+- `vectors/read-status.json` holds the cases of the payer's act under another single-use value, of a search narrowed to
+  one value read to its end, and of three `failed` reasons whose search, read whole through a listing, proves no
+  absence. A profile names the cases its read answers otherwise by that fact (rule 28).
 
-### Changed
+### Removed
 
-- Every Solana read that searches for H (the `status` of `x402/exact/solana`, `mpp/charge/solana`,
-  `mpp/charge/solana/unsponsored`, `mpp/charge/usdc/solana`, `mpp/subscription/solana`, `x402/upto/solana`,
-  `x402/batch-settlement/solana` and `mpp/session/solana/memo`, and `svmStatus` and `svmChannelStatus` of
-  `@integraledger/lcp/svm`) answers `failed` where a search read whole proves absence, and `SVM_SEARCH_SHOWN` is `true`.
-  `getSignaturesForAddress` lists every transaction the buyer signs, whoever pays the fee, writable or read-only, in a
-  legacy, version-0 or version-1 message, succeeded or failed, its top-level Memo v3 and v4 instructions rendered, as
-  solana-core 4.5.0-rc.1 lists them on Solana devnet (`test/fixtures/svm-search-devnet.json`). A lapsed blockhash is
-  `instrument-unused`, a durable nonce another transaction advanced `instrument-consumed`, and the payer's own
-  transaction landed with an error `transaction-failed`, where each answered `pending`, `search-incomplete`. The
-  profiles state it, and the read kit runs the cases they declared while the search proved no absence.
-- `x402/exact/algorand`'s `status` (`avmStatus`, `@integraledger/lcp/avm`) answers `failed` where a search read whole
-  proves absence: the Indexer holds every transaction of the payer's in the rounds after a header it answers and pages
-  them as the profile reads them, as Indexer 3.11.1-ndly2 and algod 5.1.1 answer on the Algorand TestNet
-  (`test/fixtures/avm-search-testnet.json`). A lapse is `instrument-unused`, and an id landed as another act
-  `instrument-consumed`, where each answered `pending`, `search-incomplete` (profile rule 16; the read kit runs them).
-- `x402/exact/hedera` and `mpp/charge/lcp/hedera` answer `failed` where their search for H, read to a witness, proves
-  absence. Each page names, beside the payer, an account whose creation, the newest at or before the mirror's latest
-  timestamp, credits it; a page that lists that creation was answered by a view holding it, whichever replica answered,
-  so the search no longer rests on a mirror answering every page from one view
-  (`test/fixtures/hedera-witness-testnet.json`; `test/fixtures/hedera-search-testnet.json` shows that `account.id`
-  selects a transfer in which the buyer appears only in `token_transfers`, and that a mirror holding a block holds every
-  transaction in it). New and optional: `HederaReader.created`, `accountTransactions`' `witness` and
-  `MirrorEntry.entity_id`; a reader without `created` is never read whole, as before. A deciding entry under the
-  presented id that the id's read did not see holds the search before it.
-- `MppCredential.challenge` (`@integraledger/lcp/mpp`) is `MppEchoedChallenge & { id: string }`: its `opaque` may be the
-  object of its members, as `credentialOf` and `decodeCredential` already took it. A caller that reads
-  `credential.challenge.opaque` as a string reads it with `opaqueMembers`; one that passes the echoed challenge where an
-  `MppChallenge` is taken, such as a pairing's `reference` option, passes the challenge as issued, or casts one it holds
-  in wire form.
-- `mpp/charge/tempo/split-memo` and its push form: the search names its contracts, `currency`'s `TransferWithMemo` of
-  the payer with memo H and the receive-policy guard's `TransferBlocked` with `currency` as its token, so an endpoint
-  that refuses an `eth_getLogs` filter naming no address serves it; `bound` takes only a transaction whose
-  `transferWithMemo` to `currency` carries H, so the search on `currency` is the whole search. A transaction that
-  carries H only in another token's transfer is an act of another kind (`other-kind`), where it was the payment; what
-  moved is still read from every log of the receipt. The MPP EVM charges, the EVM session's opening and the x402 EVM
-  reads keep a filter that names no address, since their profiles count an act on another token as the pairing's own.
+- `SVM_SEARCH_SHOWN` (`@integraledger/lcp/svm`).
+- `TvmByRequest` and the TON reference member `byRequest` (`@integraledger/lcp/tvm`).
+- `Eip3009Ref.byAuthorization` (`@integraledger/lcp/evm`).
+- `STARKNET_MAX_TRACE_INVOCATIONS` (`@integraledger/lcp/starknet`) and `MAX_APTOS_READ_ITEMS`
+  (`@integraledger/lcp/aptos`).
+- `NearReader.accessKeyChanges`, `PolkadotCursor.hits`, the `head` of `TronReader.block`'s answer, the `slot` of
+  `SvmReader.transaction`'s not-found answer, and `SvmReader.signatures`' `until`.
+- `vectors/x402-exact-algorand.json`'s `plant` section, which no test read.
 
 ### Fixed
 
-- The EVM and Tempo reads' log search, the Solana search's signature pages and the Algorand search's Indexer pages keep
-  each page as it is read. A page that failed after others were read answered `unreadable`, and a position was kept only
-  where the search reached its page bound, so a caller resuming read the same pages again and a node that serves fewer
-  pages a call than the search needs, as a rate limit makes it, never reached the act. Such a page now ends the search
-  there, `pending`, `search-incomplete`, its position where the next call resumes; a failure before any page was read is
-  `unreadable` by its reason, as before. The profiles state it.
-- The searches of the Sui, Starknet, Casper and Polkadot reads, the XRPL `account_tx` search, the TON wallet list, the
-  Tron block ranges, the Cardano credential listing, and the Stacks and Concordium searches over the payer's numbers
-  keep each page as it is read too: a page the node fails after a page before it was read ends the search there,
-  `pending`, `search-incomplete`, at the position the search's bound gives, where it answered `unreadable`. On Tron one
-  block over the byte bound is `too-large` only before any block was read. Aptos reads no pages, NEAR's one range call
-  already held, and Stellar's cursor already did.
-- `vectors/x402-exact-algorand.json` drops its `plant` section, which no test had read since the read moved to landed
-  data.
+- No bound of lcp's own stops a valid search or refuses a valid transaction where the chain admits more: a Starknet
+  trace of up to 50 levels and any number of invocations, and a receipt whatever its events; Sui balance changes and
+  coin types to Sui's maxima; Aptos events and write-set changes whatever their number; Cardano items nested deeper than
+  64 levels; a Concordium token update of many operations, read one operation at a time; a Polkadot item of any size,
+  its preamble read and its call decoded as far as its bytes go; TON message bodies to TON's own bound on a message,
+  8,192 cells below the root and a cell depth of 1,024, in `status` and `recover`; NEAR function-call arguments to the
+  protocol's 4,194,304 bytes, in the search and in `recover`; every page of a Stacks block, to the 41,943 transactions a
+  block holds.
+- A block holding more items than a node serves in a call, as a stranger can fill one, is read across calls, the
+  position standing inside it (`CardanoCursor.skip`, `TronCursor.skip`, `PolkadotCursor.skip`, `NearCursor.read`,
+  `StacksCursor.page`), and so is a Concordium number's bisection (`CcdSearch.from` and `to`). A TON body that opens
+  with W5's signed op and is shorter than a signed request is no request, so a stranger's transfer holds no search.
+- An XRPL `tx` answer validated outside the range asked is not found in that range, so no payment validated before the
+  issue ledger is settled on.
+- Every MPP `reference` takes a credential whose echoed `opaque` is the object of its members, as mppx releases before
+  0.6.4 write it.
 
 ### Documentation
 
-- The rails and MPP guides and the binding page said the payer of `mpp/charge/xrpl`, `mpp/session/xrpl` and
-  `x402/exact/xrpl` signs with a single key. Each read takes a single-signed or multisigned blob, as the sessions guide
-  and the profiles state; the guides now say so.
+- The rails, x402 and sessions guides state each read as the rules stand: a search through a listing proves no
+  absence, an endpoint shown behind what a read asks ends it with `history-gap`, and every act of the payer under H is
+  the act.
+- Read-status rule 4 and `StatusQuery.after` state what a position given commits the caller to: any position at or
+  below the chain as it stood when H was made is correct, and one above the act answers `failed`, `before-position`,
+  which the read cannot tell from a real one.
+- The upgrading guide is removed; the changelogs record each release.
+- The rails and MPP guides and the binding page say that the payer of `mpp/charge/xrpl`, `mpp/session/xrpl` and
+  `x402/exact/xrpl` signs a single-signed or multisigned blob.
 - The buyer gate page's declines table lists every code `@integraledger/terms` 0.6.0 declines with, each with its rule
   in the buyer-gate profile.
 
