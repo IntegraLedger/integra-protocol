@@ -7,7 +7,9 @@
 // none, in the block after the position given. Blocks are named by their number, the 8 bytes java-tron's `blockID`
 // begins with, and the bytes `ab` after it, each block's `parentHash` the one before it. The search reads to the head,
 // and its position, the solidified head, is the case's search position (42 where the case's search was read whole);
-// any other block is its number. Transactions are `raw_data` written with lcp's own protobuf writer, `encodeTronRaw`, or by hand for
+// any other block is its number. A search the case does not read whole, finding nothing above the final head, is one
+// whose node fails its read of the full node's latest block, after the blocks to the solidified head were read.
+// Transactions are `raw_data` written with lcp's own protobuf writer, `encodeTronRaw`, or by hand for
 // a contract of another kind (`TransferContract`, `Tron.proto`'s type 1).
 import { sha256 } from "@noble/hashes/sha2.js";
 import { createBase58check } from "@scure/base";
@@ -195,6 +197,10 @@ function make(c: ReadCase): Made {
     transaction: async () => null,
     now: async (l) => {
       if (fault === "unparseable") return { number: "x" } as never;
+      // A search the case does not read whole, finding nothing above the final head: the node fails its read of the full
+      // node's latest block, after the blocks to the solidified head were read, which holds the search at the
+      // solidified head (the profile, rule 8).
+      if (l === "head" && !f.search.whole && f.seen.every((s) => s.mark === "final")) throw new Error("transport");
       return { number: level(l), blockId: blockId(level(l)), timestamp: time };
     },
     blocks: async (start, end, l) => {
@@ -307,9 +313,10 @@ const DECLARED: readonly Inapplicable[] = [
   ...answeringFull(
     ["instrument-unused", "instrument-consumed", "transaction-failed"],
     ENTRY +
-      "until a run on a test network shows that a block's answer lists every transaction of its block, the cases at " +
-      "coverage `full` answering `instrument-unused`, `instrument-consumed` or `transaction-failed`: a complete search shows " +
-      "the chain of headers, not that an answer lists every transaction of its block, so it proves no absence" + PROFILE,
+      "while the search proves no absence, the cases at coverage `full` answering `instrument-unused`, " +
+      "`instrument-consumed` or `transaction-failed`, which this read answers `pending`, `absence-unproven`: a complete " +
+      "search shows the chain of headers, not that a block's answer lists every transaction of its block, a fact no run " +
+      "has shown, so it proves no absence (rule 8, What the search proves; read-status.md rules 25 and 28)" + PROFILE,
   ),
 ];
 

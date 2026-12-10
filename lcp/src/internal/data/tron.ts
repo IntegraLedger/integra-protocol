@@ -20,7 +20,9 @@ export const TRON = /* @__PURE__ */ freeze({
       endpoint: ["fullnode-http"],
       search:
         "A transaction's `data` equal to H's 77-byte LCP string, its hex digits in either case, over ranges of at most 100 blocks, each answer within the " +
-        "reader's byte bound, at most `TRON_BOUNDS.searchBlocks` blocks a call, each block linked to the one before it.",
+        "reader's byte bound, at most `TRON_BOUNDS.searchBlocks` blocks a call, each block linked to the one before it; " +
+        "that a block's answer lists every transaction of its block is not yet shown, so the search proves no absence: " +
+        "read whole, it answers `pending`, `absence-unproven` where it would answer `failed` (the profile, rule 8).",
       history: "the blocks from the position the caller gives to the solidified head, or a node the caller declares archival",
       contracts: [],
       lapse: "the signed `expiration` (milliseconds)",
