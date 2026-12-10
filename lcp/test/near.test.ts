@@ -372,7 +372,7 @@ describe("x402-exact-near.json", () => {
         expect.soft([row.case, act, got]).toEqual([row.case, act, row.expect[act]]);
       }
     }
-    for (const row of rowsOf(V.read.recover, "x402-exact-near.json read.recover", { exact: 6 })) {
+    for (const row of rowsOf(V.read.recover, "x402-exact-near.json read.recover", { exact: 7 })) {
       const got = await exactNear.recover({ ...recoverInput, tx: row.tx }, readerOf(row.ledger));
       expect([row.case, got]).toEqual([row.case, typeof got === "string" ? row.expect : { refused: true, code: row.expect }]);
     }
@@ -525,14 +525,22 @@ describe("x402-exact-near.json", () => {
     }
   });
 
-  // The two size bounds are lcp's own, exported once: a signed delegate action longer is near/sda-too-large before it
-  // is decoded, and ft_transfer arguments longer are near/args-malformed.
+  // The two size bounds are lcp's own, exported once, and hold a payment presented: a signed delegate action longer is
+  // near/sda-too-large before it is decoded, and ft_transfer arguments longer are near/args-malformed. A landed act's
+  // arguments are read, by status and by recover alike, to the protocol's own bound on a function call's, so recover
+  // reads H from arguments longer than lcp's (the profile, rule 5).
   it("the size bounds: MAX_SIGNED_DELEGATE_BASE64 and MAX_FT_TRANSFER_ARGS_BYTES", async () => {
     expect([MAX_SIGNED_DELEGATE_BASE64, MAX_FT_TRANSFER_ARGS_BYTES]).toEqual([8192, 4096]);
     expect(nearCarrier("A".repeat(MAX_SIGNED_DELEGATE_BASE64 + 4))).toEqual({ refused: true, code: "near/sda-too-large" });
     const long = Buffer.from(JSON.stringify({ receiver_id: "merchant.testnet", amount: "1", memo: `lcp:sha256:${H}`, pad: "x".repeat(MAX_FT_TRANSFER_ARGS_BYTES) }));
+    type Signed = { delegateAction: { actions: { functionCall: { args: Uint8Array } }[] } };
+    const signed = deserialize(SCHEMA.SignedDelegate, Buffer.from(V.V2.expectSignedDelegateAction, "base64")) as Signed;
+    signed.delegateAction.actions[0]!.functionCall.args = Uint8Array.from(long);
+    const sda = Buffer.from(serialize(SCHEMA.SignedDelegate, signed)).toString("base64");
+    expect(sda.length).toBeLessThanOrEqual(MAX_SIGNED_DELEGATE_BASE64);
+    expect(nearCarrier(sda)).toEqual({ refused: true, code: "near/args-malformed" });
     const ledger = JSON.parse(JSON.stringify(LANDED).replace(V.read.recover[0].ledger.txs.T1.delegate.actions[0].argsBase64, long.toString("base64")));
-    expect(await exactNear.recover(recoverInput, readerOf(ledger))).toEqual({ refused: true, code: "near/args-malformed" });
+    expect(await exactNear.recover(recoverInput, readerOf(ledger))).toBe(H);
   });
 
   // reference is given the option the payment answers: a presented accepted that is not that option is refused.
@@ -637,9 +645,9 @@ describe("x402-exact-near.json", () => {
         const bytes = new Uint8Array(row.signatureBytes);
         if (row.signatureLastByte !== undefined) bytes[bytes.length - 1] = row.signatureLastByte;
         expect([row.case, u.complete({ keyType: 0, bytes })]).toEqual([row.case, want]);
-      } else if (row.case.startsWith("recover of a transaction whose delegate holds two actions")) {
-        const two = (V.read.recover as { tx: string; ledger: LedgerJson }[]).find((r) => r.tx === "T9")!;
-        expect([row.case, await exactNear.recover({ ...recoverInput, tx: "T9" }, readerOf(two.ledger))]).toEqual([row.case, want]);
+      } else if (row.case.startsWith("recover of a transaction whose act's NEP-141 transfers carry two different hashes")) {
+        const two = (V.read.recover as { tx: string; ledger: LedgerJson }[]).find((r) => r.tx === "T10")!;
+        expect([row.case, await exactNear.recover({ ...recoverInput, tx: "T10" }, readerOf(two.ledger))]).toEqual([row.case, want]);
       } else if (row.case.startsWith("recover when the reader fails")) {
         const r: NearReader = { ...readerOf(LANDED), txStatus: async () => Promise.reject(new ReaderError("transport")) };
         expect(await exactNear.recover(recoverInput, r)).toEqual(want);

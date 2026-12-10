@@ -3361,7 +3361,7 @@
     "expect": "near/not-ft-transfer"
    },
    {
-    "case": "a delegate holding two actions",
+    "case": "a delegate holding two actions, its ft_transfer and an action of another kind: H, read from the act's NEP-141 transfer",
     "ledger": {
      "final": "200000050",
      "latest": "200000055",
@@ -3422,7 +3422,76 @@
      }
     },
     "tx": "T9",
-    "expect": "near/actions"
+    "expect": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+   },
+   {
+    "case": "a delegate whose two ft_transfers carry two different hashes, H and SHA-256 of the empty string: near/ambiguous",
+    "ledger": {
+     "final": "200000050",
+     "latest": "200000055",
+     "key": {
+      "final": {
+       "nonce": "101",
+       "blockHeight": "200000050"
+      },
+      "optimistic": {
+       "nonce": "101",
+       "blockHeight": "200000055"
+      }
+     },
+     "changes": [],
+     "txs": {
+      "T10": {
+       "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
+       "delegate": {
+        "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+        "nonce": "101",
+        "maxBlockHeight": "200000060",
+        "receiverId": "usdc.testnet",
+        "actions": [
+         {
+          "methodName": "ft_transfer",
+          "argsBase64": "eyJyZWNlaXZlcl9pZCI6Im1lcmNoYW50LnRlc3RuZXQiLCJhbW91bnQiOiIxMDAwMDAwIiwibWVtbyI6ImxjcDpzaGEyNTY6MHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFkIn0=",
+          "gas": "30000000000000",
+          "deposit": "1"
+         },
+         {
+          "methodName": "ft_transfer",
+          "argsBase64": "eyJyZWNlaXZlcl9pZCI6Im1lcmNoYW50LnRlc3RuZXQiLCJhbW91bnQiOiIxMDAwMDAwIiwibWVtbyI6ImxjcDpzaGEyNTY6MHhlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In0=",
+          "gas": "30000000000000",
+          "deposit": "1"
+         }
+        ]
+       },
+       "receipts": [
+        {
+         "id": "T10-delegate",
+         "executor": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+         "outcome": "success",
+         "height": "200000010"
+        },
+        {
+         "id": "T10-token",
+         "executor": "usdc.testnet",
+         "outcome": "success",
+         "height": "200000011"
+        }
+       ]
+      }
+     }
+    },
+    "tx": "T10",
+    "expect": "near/ambiguous"
    },
    {
     "case": "a delegate whose arguments are not base64",
@@ -3609,8 +3678,8 @@
     "expect": "near/unreadable"
    },
    {
-    "case": "recover of a transaction whose delegate holds two actions",
-    "expect": "near/actions"
+    "case": "recover of a transaction whose act's NEP-141 transfers carry two different hashes (read.recover's T10)",
+    "expect": "near/ambiguous"
    },
    {
     "case": "any near function that needs borsh when borsh is not installed",

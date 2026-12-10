@@ -304,6 +304,7 @@ export const REFUSAL_CODES: ReadonlySet<string> = new Set([
   "mpp/witness-taken",
   "mpp/zones-not-served",
   "near/actions",
+  "near/ambiguous",
   "near/args-malformed",
   "near/carrier-occupied",
   "near/fixed-members-differ",

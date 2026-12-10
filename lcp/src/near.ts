@@ -307,8 +307,8 @@ export const MAX_SIGNED_DELEGATE_BASE64 = 8192;
 /**
  * The longest `ft_transfer` arguments lcp reads in a payment presented to it, in bytes: lcp's own resource bound.
  * NEP-141 sets no size for a memo; the bound holds the arguments lcp's client writes, a NEAR account id, a 128-bit
- * amount and an LCP string, many times over, and bounds the JSON `bound`, `reference`, `nearCarrier`, `nearRequest` and
- * `recover` parse. `status` reads the arguments of a transaction on the chain up to the protocol's own bound instead.
+ * amount and an LCP string, many times over, and bounds the JSON `bound`, `reference`, `nearCarrier` and `nearRequest`
+ * parse. `status` and `recover` read the arguments of a transaction on the chain up to the protocol's own bound instead.
  */
 export const MAX_FT_TRANSFER_ARGS_BYTES = 4096;
 /**
@@ -476,7 +476,7 @@ export async function nearRequest(delegateAction: Uint8Array): Promise<{
  * `ft_transfer`'s arguments as a JSON object, read only as the token contract reads them: strict UTF-8 JSON text of at
  * most `max` bytes, `MAX_FT_TRANSFER_ARGS_BYTES` unless the read names another, whose value is an object that
  * `tokenReads` takes. Anything else is `near/args-malformed`. Every read of the arguments' content goes through here:
- * `nearCarrier`, and so `bound` and `reference`, `recover`, and `status`, which names the protocol's bound.
+ * `nearCarrier`, and so `bound` and `reference`; and `status` and `recover`, which name the protocol's bound.
  */
 function argsObject(args: Uint8Array, max: number = MAX_FT_TRANSFER_ARGS_BYTES): Record<string, unknown> | Refusal {
   if (args.length > max) return refusal("near/args-malformed");
@@ -1228,17 +1228,21 @@ function isHeight(v: unknown): v is bigint {
 }
 
 /**
- * Recovers the hash from a transaction: the `memo` in its delegate action's one `ft_transfer`. The input is
- * `{network, tx, option}`: the network, the transaction's hash, and the option the payment answers, an object, of which
- * the read needs no member; the transaction is read by its hash alone, its signer unknown. A transaction that carries no
- * delegate action, or whose delegate's one action is not a function call of `ft_transfer`, is `near/not-ft-transfer`,
- * and one with more than one action `near/actions`; one the reader does not know is `near/not-found`. A failed read, an
- * outcome that is not well formed, or a delegate whose arguments are not base64 in its canonical form (RFC 4648 §3.5) is
- * `near/unreadable`. An input that is not one, a reader for another network, a `tx` that is not a non-empty string, or
- * an option that is not an object, is `near/wrong-reader`, with nothing read. The arguments are read as `nearCarrier`
- * reads them, as the token contract reads them: arguments over the size bound, not UTF-8 JSON, not an object, or that
- * the contract refuses are `near/args-malformed`; then a `memo` that is not a string is `near/memo-missing`, and one
- * that is not an LCP string `near/memo-not-lcp`. The hash is recovered whatever the transfer's outcome.
+ * Recovers the hash from a transaction, from the act `status` reads it as holding, by the same rule: the transaction's
+ * delegate action, a `Delegate` or a `DelegateV2`, where it holds one, and otherwise the transaction itself; the act
+ * carries the hash in the `memo` of a NEP-141 transfer among its calls, an `ft_transfer` or an `ft_transfer_call`,
+ * whatever other actions it holds, and its arguments are read up to the protocol's own bound on a function call's,
+ * 4,194,304 bytes, as `status` reads them. The input is `{network, tx, option}`: the network, the transaction's hash,
+ * and the option the payment answers, an object, of which the read needs no member; the transaction is read by its hash
+ * alone, its signer unknown. An act none of whose calls is a NEP-141 transfer is `near/not-ft-transfer`; one whose
+ * NEP-141 transfers carry more than one hash, `near/ambiguous`; one the reader does not know is `near/not-found`. A
+ * failed read, an outcome that is not well formed, or an act whose arguments are not base64 in its canonical form (RFC
+ * 4648 §3.5) is `near/unreadable`. An input that is not one, a reader for another network, a `tx` that is not a
+ * non-empty string, or an option that is not an object, is `near/wrong-reader`, with nothing read. The arguments are
+ * read as the token contract reads them: arguments not UTF-8 JSON, not an object, or that the contract refuses are
+ * `near/args-malformed`; then a `memo` that is not a string is `near/memo-missing`, and one that is not an LCP string
+ * `near/memo-not-lcp`. Where no transfer carries a hash, the answer is the first transfer's, in the act's order. The
+ * hash is recovered whatever the transfer's outcome.
  */
 export async function nearRecover(
   input: RecoverInput<NearNetwork, PaymentRequirements | MppChallenge>,
@@ -1254,15 +1258,28 @@ export async function nearRecover(
   }
   if (o === null) return refusal("near/not-found");
   if (!isOutcome(o)) return refusal("near/unreadable");
-  const d = o.delegate;
-  if (d === null) return refusal("near/not-ft-transfer");
-  if (d.actions.length !== 1) return refusal("near/actions");
-  const call = d.actions[0];
-  if (call === null || call === undefined || call.methodName !== "ft_transfer") return refusal("near/not-ft-transfer");
-  const args = fromBase64(call.argsBase64);
-  if (args === null) return refusal("near/unreadable");
-  const parsed = argsObject(args);
-  return isRefusal(parsed) ? parsed : memoIn(parsed);
+  const act = actOf(o);
+  if (act === null) return refusal("near/not-ft-transfer");
+  // Every call's arguments are base64, as the RPC writes them, and `status` decodes none of an act with one that is
+  // not: such an answer is out of the reader's form.
+  const transfers: Uint8Array[] = [];
+  for (const call of act.calls) {
+    if (call === null) continue;
+    const args = fromBase64(call.argsBase64);
+    if (args === null) return refusal("near/unreadable");
+    if (NEP141.has(call.methodName)) transfers.push(args);
+  }
+  if (transfers.length === 0) return refusal("near/not-ft-transfer");
+  const carried = new Set<AtrHash>();
+  let first: Refusal | undefined;
+  for (const args of transfers) {
+    const parsed = argsObject(args, NEAR_MAX_ARGUMENTS_LENGTH);
+    const h = isRefusal(parsed) ? parsed : memoIn(parsed);
+    if (isRefusal(h)) first ??= h;
+    else carried.add(h);
+  }
+  if (carried.size > 1) return refusal("near/ambiguous");
+  return [...carried][0] ?? first!;
 }
 
 const RECEIPT_OUTCOMES: ReadonlySet<unknown> = new Set(["success", "failure", "pending"]);
