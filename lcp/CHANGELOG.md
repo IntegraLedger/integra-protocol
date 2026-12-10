@@ -4,6 +4,432 @@ Every release of `@integraledger/lcp`, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While the version is 0.x, a minor release may remove or
 rename exports and pairing ids and change a function's arguments or answers; a patch release does not.
 
+## [Unreleased]
+
+### Changed
+
+- A walk of the chain's blocks proves absence, beside 0.8.0's searches that do (read-status rule 25). Given a position
+  (`after`), the reads of `x402/exact/eip155/eip3009`, `ap2/checkout-mandate/x402`, `mpp/charge/evm/authorization`,
+  `mpp/charge/usdc/evm` and `mpp/charge/evm/permit2`; of `mpp/charge/tempo/split-memo`, its push form,
+  `mpp/session/tempo` and `mpp/subscription/tempo`; of Solana's transfers and channel openings (`svmStatus` and
+  `svmChannelStatus`: `x402/exact/solana`, the three MPP Solana charges, `mpp/subscription/solana`, `x402/upto/solana`,
+  `x402/batch-settlement/solana` and `mpp/session/solana/memo`); of `x402/exact/algorand`; and of `x402/exact/hedera`
+  and `mpp/charge/lcp/hedera` read every block from the position to the head, each checked as its profile states (an EVM
+  or Tempo block's receipts against its header's receipts root, an Algorand payset against its header's transaction
+  commitment, Solana's blocks linked by blockhash, a Hedera block's listing against its `count`), and, read whole, prove
+  absence as of the head they read: where 0.8.0 answered `pending`, `absence-unproven`, they answer `failed` as
+  read-status rules 24 and 25 state. A walk runs only from a position the caller gives, which read-status rule 4 asks to
+  be at or below the chain as it stood when H was made, and only through a reader that serves its reads. With no
+  position each read keeps its listing, which proves no absence, and answers `pending`, `absence-unproven` where it
+  would answer `failed` for any reason but `before-position`. Read-status rule 25 names, among the reads that prove
+  absence, a read the reader checks whole against a commitment of a block it read, as a block's receipts against its
+  header's receipts root, and a block's bloom where the network's consensus computes it over every log of the block;
+  rule 19 names a walk of the range's blocks among what a search position carries, and `chain-mismatch` among the
+  reasons a read that ends a search where the call began is `unreadable`.
+- The EVM block walk, profile `eip155-block-walk`. On a network `BLOCK_WALK_NETWORKS` lists, from a position given at or
+  above that network's first block (Ethereum from Byzantium, 4,370,000; OP Mainnet from Bedrock, 105,235,063; Arbitrum
+  One from its Nitro genesis, 22,207,817; Polygon PoS and Amoy from Madhugiri, 80,084,800 and 28,899,616; Sepolia,
+  Hoodi, Base, Base Sepolia, OP Sepolia, Unichain, Unichain Sepolia, Ink, Ink Sepolia, Arbitrum Sepolia, Arbitrum Nova,
+  Tempo and Tempo Moderato from block 0), through an `EvmReader` with `headers`, `blockReceipts` and `raw`, the five EVM
+  reads above walk the blocks where their listing, read whole to the latest head, would answer `pending`,
+  `absence-unproven` (rules 1 to 4). The walk reads every header from the block after the position to the latest head
+  the call read, each linked to the one before it by `parentHash`, and the receipts (`eth_getBlockReceipts`) of every
+  block whose header does not show it free of the search's logs, held whole to the header's `receiptsRoot` by their
+  consensus encodings: types 0 to 4, an OP Stack deposit (`0x7e`) before and after Canyon, Arbitrum's `0x6a`, Polygon's
+  `0x7f` and Tempo's `0x76` among them. A header shows a block free only where its bloom is 256 bytes, is not all zero
+  and admits no filter, or its receipts root is the empty trie's over a `gasUsed` of 0. A block the endpoint does not
+  hold, or a receipts answer short of the block, ends the walk `history-gap`; any other answer that does not reproduce
+  the root is `unparseable`, never a block without the act (rules 5 to 7). Once begun the walk is the search, and the
+  listing is no longer read; read whole, it proves absence (rule 13).
+- The walk keeps a receipt that holds an entry only once the transaction hash the endpoint names it by, which the root
+  does not commit to, is held to that transaction: the receipt read again by that hash names the same block, by its
+  number and hash, the same index and the same `status` and logs, and the signed bytes read by that hash
+  (`eth_getRawTransactionByHash`) hash to it by keccak-256. A receipt or signed bytes the endpoint does not hold
+  (`null`, or `0x`) ends the walk at the block, `history-gap`, and any other answer that does not hold ends it
+  `unparseable` (rule 8). A transaction the walk met is classified by what the walk read alone, never by an answer by
+  its hash: its root-held receipt, and the body its signed bytes hold, decoded from EIP-2718's types 0 to 4, its sender
+  the address its signature recovers. One of another type whose body its classification reads, an OP Stack deposit, an
+  Arbitrum or a Polygon state-sync transaction among them, is an item the search could not decode. The transaction the
+  reference names, and the one the position carries, are classified again where the walk meets them. Once the walk has
+  read a range, each transaction the listing met there is classified again by what the walk read where the walk met it,
+  and its row is dropped where the walk did not meet it, as one a stale backend's listing names and no block holds; one
+  the listing met above the blocks the walk read keeps its row. On the five EVM pairings a block's transactions are
+  classified as part of its read, before the walk reads the next block (rules 8 and 12).
+- The walk's position is `EvmCursor.proof`, an `EvmProof`: the block it began at (`from`), the keccak-256 of its network
+  and filters (`filters`), the next block it reads (`next`), the hash it read for the block before that (`parent`), and
+  the highest block it read at or below the final head, with its hash (`settled`). A position whose `from` is not the
+  block after the position given, or whose `filters` is not the read's own, is `unreadable`, `unparseable`, before
+  anything is read. Each call reads block `next − 1` again, and a reorganisation above `settled` restarts the walk from
+  the block after `settled`, or from the search's start. A walk that moves on moves the search on (`movedOn`,
+  read-status rule 19), a search position that gives no `below` being read as one that read nothing below the position
+  given (rules 9 to 11).
+- The EVM walk's cost, and its one condition of completing (`eip155-block-walk` rules 12, 14 and 16). One `status` call
+  makes at most `MAX_WALK_CALLS` (64) reader calls of the walk, header pages and receipts reads together, the two reads
+  that hold a kept receipt outside that count, and the position carries the rest. lcp sets no time bound, range bound or
+  count of blocks on the walk, and no bound on a receipts answer. The walk reaches the head only where the reader serves
+  headers, averaged over the caller's calls, faster than the chain makes blocks (Base made 5 a second on 2026-12-10);
+  below that rate it moves on in every call and never reaches the head, and the read answers `pending`,
+  `search-incomplete`. A reader that bounds a receipts answer, or the time it takes, ends the walk at a block over its
+  bound on every later call; one that starts no read past a deadline of its own, and does not finish past it the block
+  whose receipts it read, the reads that hold and classify its transactions included, never passes a block whose
+  receipts take its whole budget, and every call ends there. The walk reads one header, 1.6 to 2.0 KB, for each block of
+  the range, and one receipts read, 5 KB to 0.7 MB, for each block whose bloom admits a filter: measured on 2026-12-10
+  for the EIP-3009 search, per hour of range, Ethereum 0.5 MB of headers and at most about 47 MB of receipts, Base 32 MB
+  and about 20 MB, Arbitrum One 25 MB and almost none, Polygon PoS 3.7 MB and about 8.5 MB, and Tempo 12 MB and none. A
+  walk starts from the position given, never from block 0.
+- A walk widens no search an index narrows: `spend-permissions/eip155`, `x402/batch-settlement/eip155`,
+  `x402/auth-capture/eip155/eip3009`, `x402/auth-capture/eip155/permit2` and `mpp/session/evm` make no walk, and answer
+  `pending`, `absence-unproven` where they would answer `failed`; and on `mpp/charge/evm/permit2` an invalidation the
+  read shows took the bit only within its block proves no absence, walked or not (`eip155-block-walk` rule 15).
+- Tempo's reads walk the blocks (`mpp/charge/tempo/split-memo` rule 10, `mpp/session/evm-tempo` rules 6 and 7).
+  `mpp/charge/tempo/split-memo`, its push form, `mpp/session/tempo` and `mpp/subscription/tempo`, given a position, walk
+  as `eip155-block-walk` states, through a `TempoSearchReader` that also serves `headers` and `blockReceipts`, over
+  their searches' filters: `currency`'s `[TransferWithMemo, payer, any, H]`, the receive-policy guard's
+  `[TransferBlocked, currency]` and, on a 2D nonce lane, the nonce precompile's `[NonceIncremented, payer, nonce key]`;
+  the escrow's `[ChannelOpened, any, payer]`; and the account keychain's `[KeyAuthorizationWitness, any, H]` and
+  `[KeyAuthorizationWitnessBurned, payer, H]`. H is bound into the walk position's digest beside the filters, so a
+  position made for another sale is `unreadable`, `unparseable`. A transaction the walk met is classed by what the walk
+  read alone, its sender read from its signed bytes, and one of another type than Tempo's whose bytes do not decode is
+  an item the search could not decode. A transaction the walk did not meet is held by the one
+  rule the EVM walk states (`eip155-block-walk` rule 8; see Fixed). Read whole, the walk proves absence, and the read answers `failed` as read-status
+  rules 24 and 25 state; with no position, or through a reader without those members, it answers as its listing does,
+  `pending`, `absence-unproven`, where it would answer `failed` for any reason but `before-position`.
+- `mpp/session/tempo` finds an opening by the escrow's `ChannelOpened` whose payer topic is the payer, whatever its
+  channel id, where 0.8.0 searched by the channel id, and reads as an act or a foreign item only an opening whose salt
+  is H, or whose data holds no salt word. On Tempo the channel id commits to the payee, the token, the authorized signer
+  and, on v2, the expiring nonce hash of the transaction that opens it, so a search by it never met the payer's opening
+  carrying H under another token, payee or signer, nor its retry in another transaction (`mpp/session/evm-tempo`
+  rule 6).
+- `mpp/subscription/tempo`: a reverted activation is never `failed` but `before-position`. The account keychain
+  registers the key, and logs its `KeyAuthorizationWitness` and `KeyAuthorized`, before the transaction's calls run and
+  outside their checkpoint, so their revert keeps them. Where the walk held the activation's receipt whole to its
+  block's receipts root, that receipt keeps both logs, and the key reads in force in the state after the activation's
+  block (named, not revoked, its `expiry` after that block's timestamp), the key authorization is read as landed:
+  `settled` where it meets every test of the act asked about, the answer stating `reverted` (`Named.reverted`,
+  `Seen.reverted`), and a later expiry or revocation of the key changes no answer. Otherwise the read answers `pending`,
+  `absence-unproven` beside it (`mpp/session/evm-tempo` rule 7).
+- On the Tempo reads, a position given past the instrument's lapse, its block's timestamp at or past the presented
+  transaction's `validBefore` or, on `mpp/subscription/tempo`, the key authorization's `expiry`, answers `failed`,
+  `before-position`, naming no transaction, where the read would answer `failed` for any other reason, the position's
+  header read once to tell it (`mpp/charge/tempo/split-memo` rule 13, `mpp/session/evm-tempo` rule 7).
+- What a Tempo `failed` assumes, and what Tempo's walk costs (`mpp/charge/tempo/split-memo` rules 10 and 13). Tempo's
+  consensus, commonware's Simplex with BLS12-381 threshold certificates, finalizes a block by `2f+1` votes under
+  `n ≥ 3f + 1`, so a finalized block is never reverted while at most `f` of the validators are Byzantine: lcp takes that
+  bound as Tempo's safety assumption and does not prove it, and a `failed` answer on Tempo is final under it alone. A
+  block's timestamp in seconds never decreases from its parent's, which the read's halving to the last block below
+  `validBefore` rests on. Tempo makes a block about every 0.54 seconds, so the walk reads about 160,000 headers a day of
+  range; a read made soon after the stock client's `validBefore`, at most 25 seconds ahead, walks about 50 to 100
+  headers; one call makes at most 64 reads of headers and receipts. The walk runs only through a reader the caller
+  supplies: no shipped reader serves it, the settler serving no Tempo read, so through any other every Tempo read
+  answers as its listing does and proves no absence.
+- The Solana walk (`x402/exact/solana` rule 6, which the other Solana profiles cite). Given a position, where the
+  listing, read whole, leaves absence to state, the read walks the chain's finalized blocks (`SvmReader.block`:
+  `getBlock` at `finalized`, `transactionDetails` `full`, encoding `base64`): from a slot `getSlot` names at `finalized`
+  down to the first block above the position, each block's parent read by the slot and blockhash the block names and
+  held to that blockhash, until a pass has read a block at or past the `confirmed` slot named when it began; a later
+  pass reads down from a newer `finalized` slot to the walk's top. In each block it examines every transaction the buyer
+  signed and, under a durable nonce, every one that writes the nonce account. A slot the chain names that the node
+  answers holds no block is `history-gap`, never a skipped slot, and a block whose blockhash is not the one its child
+  named is `unparseable`. Read whole, the walk proves absence, and the read answers `failed` where its rules give it. An
+  item the search could not decode never holds the walk; it holds every answer of absence. A transaction another signed
+  that carries H and consumed nothing is named only by the call that meets it, and the handle's `met`, which carries the
+  transactions the answer rests on, has no bound, where 0.8.0 bounded it at `SVM_MAX_CANDIDATES`.
+- A Solana blockhash message's value is read from the walked blocks, never by `isBlockhashValid`, a slot count or
+  `lastValidBlockHeight`: it can land only in the 151 blocks after its blockhash's own block, and it is unused,
+  `failed`, `instrument-unused`, once the walk has read those 151 without it. While fewer are read it is `pending`,
+  `instrument-live`, only where the walk's pass, read whole, began in that call at the latest head, and
+  `search-incomplete` otherwise. Under a durable nonce no run has shown the rule by which a transaction consumes a
+  nonce, so there the walk proves no absence: where the read would answer `failed` for any reason but `before-position`,
+  it answers `pending`, `absence-unproven`, and a transaction that rule alone names as the consumer, at or before the
+  position, is no consumer, the nonce read spent answering `pending`, `search-incomplete` (`x402/exact/solana` rule 6).
+- A Solana search position that carries the walk carries `after`, the position given; `for`, the SHA-256 of the
+  reference's search keys; `anchor`, the first block above the position, with its parent's slot; `top`, `base` and
+  `walk`, the walk's progress; and `check`, the SHA-256 of its other members but `undecoded`. One whose `after` or `for`
+  is not the read's, whose anchor does not lie above the position with its parent at or below it, whose `top` lies below
+  its anchor, or whose `check` does not hold, is `unreadable`, `unparseable`. The check is no secret: a position a
+  writer edits and checks again is read as given. A root `getSlot` names at `finalized` that the node answers it holds
+  no block at, in the call that named it, holds the call, `pending`, `search-incomplete`; the same answer at the
+  position the next call begins from is `history-gap`.
+- Solana's trust model, limits and cost (`x402/exact/solana` rule 6). The proof rests on the endpoint serving the
+  chain's blocks as its node holds them: `getBlock` carries no commitment over a block's transactions that an RPC read
+  can check, so an endpoint, or an intermediary between the read and the node, that drops a transaction from both a
+  `getBlock` answer and the listing can make the walk prove absent a payment that landed, and no Solana RPC read catches
+  it. An operator that relies on `failed` reads through its own node, or through a provider it trusts not to edit what
+  it serves. `instrument-live` needs a pass that reads the head to begin and be read whole in one call, which under
+  TowerBFT, `finalized` trailing `confirmed` by about 32 slots, in practice never happens; while the window is open the
+  read answers `pending`, `search-incomplete`. The walk runs only once the listing has reached the position, so it
+  proves nothing for an account whose first transaction is after the position, and its first descent, across as many
+  calls as it needs, can outlive a pruning node's history, `history-gap`. An endpoint that does not serve `getBlock`, as
+  Firedancer's RPC answers HTTP 501, ends the walk at its first block read. One call makes at most `SVM_WALK_CALLS` (32)
+  reader calls of the walk, `getSlot` and `getBlock` together, each block read moving the search on; lcp sets no time
+  bound and no byte bound on it. The walk reads one `getBlock` for each block of the whole chain from the position to
+  the head, on mainnet, measured on 2026-12-10, about 4.7 blocks a second at 1.4 to 3.6 MB a block: about 0.35 GB for
+  the earliest `failed`, and about 37 GB for each hour between the position and the read. Under a durable nonce it reads
+  the same blocks and proves no absence.
+- A Solana read given no position makes no walk: it reads the listing to the end the node lists, which shows no history,
+  and answers `pending`, `absence-unproven` where it would answer `failed` for any reason but `before-position`, or
+  `instrument-live` on a blockhash message; a payment presented as a transaction alone that it finds nowhere answers
+  `unreadable`, `history-gap`, never `not-found` (`x402/exact/solana` rule 6). `SvmReader.slot` takes an optional
+  `minContextSlot`.
+- `x402/exact/algorand` walks algod's blocks (profile `x402/exact/algorand/note` rules 11 to 16). Given a position, the
+  search reads `AvmReader.head`, algod's `last-round` (`GET /v2/status`), then `AvmReader.block`
+  (`GET /v2/blocks/{round}?format=msgpack`, `null` for algod's 404), at most `AVM_WALK_BLOCKS` (64) blocks a call: every
+  round from one past the position to the head and, before them, the rounds of the id's validity at or below the
+  position, from its `firstValid` (`AvmRef.firstValid`). Each block is held to its round, to the genesis hash the
+  network names (else `chain-mismatch`) and to its header's transaction commitment, recomputed over its payset with
+  every entry's transaction id (Merkle from protocol v26, flat from v11 to v25), so an entry an endpoint drops, adds,
+  alters or reorders is refused, `unparseable`; a block algod does not hold at or below the head is `history-gap`. Read
+  whole, the walk proves absence: `failed`, `instrument-unused`, through `lastValid` with no act found; `failed`,
+  `instrument-consumed`, naming the entry that consumed the id; and `pending`, `instrument-live`, through a head below
+  `lastValid`. With a position, the Indexer's lookup by id decides nothing about a transaction that is not the act asked
+  about, which the walk reads under its block's commitment; a lookup the reader rejects, or answers out of its form, is
+  unread and the walk decides alone; and a lookup's find at or before the position answers `before-position` only where
+  algod's block of that round commits the presented entry. The walk's position is an `AvmWalk` (`walked`, `after`,
+  `consumer`, `wholeAt`); one the walk would not write for the reference and the position given is `unreadable`,
+  `unparseable`. `x402/exact/algorand`'s endpoints are `indexer-rest` and `algod-rest`.
+- Algorand's cost and limits (`x402/exact/algorand/note` rules 13, 16 and 20). lcp sets no time bound, no bound on an
+  answer's size and no bound on how deep it nests, so a reader that caps its answers must admit every block the network
+  makes, a payset alone reaching 5 MiB from protocol v33, or the walk ends `too-large` at that round on every call; a
+  node that is not archival keeps about the last 1,321 rounds, so a walk further behind its head reads through an
+  archival algod. A MainNet block's answer is 65 to 116 KB, and one call reads about 5.6 MB; proving a payment never
+  landed reads about 26 MB on MainNet for a validity of 300 rounds, 88 MB for 1,001 rounds, and about 112 MB for each
+  hour a read waits past it. At 64 blocks a call the walk gains on MainNet's head only where calls come more often than
+  every 182 seconds; slower, its position moves on and the read answers `pending`, `search-incomplete`. The walk trusts
+  its endpoint not to fabricate a header and a payset to match it, which no read can tell from the network's.
+- An Algorand read given no position keeps the Indexer's listing of the payer's transactions, from round 0, which proves
+  no absence: `pending`, `absence-unproven`, and never `instrument-live` (`x402/exact/algorand/note` rules 14 and 15).
+  `AvmStatus`'s search position is an `AvmCursor`, an `AvmWalk` or an `AvmSearch`, and a position of the one form given
+  to the search of the other is `unreadable`, `unparseable`.
+- `x402/exact/hedera` and `mpp/charge/lcp/hedera` walk the Mirror Node's blocks (profile `x402/exact/hedera` rule 13,
+  `mpp/method/lcp` rule 31). Given a position, the walk starts from the block after the one that ends at or before the
+  earlier of the position and the valid start (`HederaReader.blockEndingBy`; a mirror that lists none answers
+  `unreadable`, `history-gap`), reads below the position only the presented id's validity window, reads the blocks by
+  number, 100 a page (`blocks`), and every transaction in their range, oldest first (`transactionsIn`), and holds each
+  block's listing to its `count`, taken only from a page that also lists the block after it. A listing short of a
+  block's count, or a gap in the block numbers, is `history-gap`, and one past a count `unparseable`. The walk's head is
+  the end of the block before the newest block it read (`newestBlock`), and a call whose newest block is below the block
+  the walk carries holds where it is, since a head an earlier read served decides nothing. Read whole, it proves
+  absence: `failed`, `instrument-unused`, `transaction-failed` or `instrument-consumed`, and `pending`,
+  `instrument-live` while the valid start plus the valid duration is not strictly before that head. The search position
+  carries the walk (`HederaCursor.walk`, a `HederaWalk`); a position carrying `walk` given to a read with no position,
+  or one carrying none given to a read with one, is `unreadable`, `unparseable`. With no position, the read keeps the
+  listing of the payer's transactions, from the start of the chain, which proves no absence and never answers
+  `instrument-live`; a mirror whose records begin after the start of the chain, and that is not declared archival,
+  answers `history-gap`.
+- Hedera's cost and limits (`x402/exact/hedera` rule 13, `mpp/method/lcp` rule 31). One read makes at most 16 reader
+  calls of the walk, a pace and never a bound: one call for each 100 blocks and one for each 100 transactions the
+  network handled in them, the search position carrying the rest. The walk reaches the head only where the reader serves
+  the mirror's blocks and their transactions, averaged over the caller's calls, faster than the chain makes them (Hedera
+  mainnet made a block about every 2 seconds, with 4 to 6 transactions a second on 2026-12-10 and 1,310 a second on
+  2024-06-01); below that rate it moves on in every call and the read answers `pending`, `search-incomplete`, never
+  `failed`. No block's hash is read, since the REST interface serves no record file's bytes: the walk rests on each
+  block's `count`, which the mirror's importer writes in one database transaction with the block's rows.
+- Hedera, where the read proves absence (`x402/exact/hedera` rule 14): a crypto transfer carrying H whose rows a mirror
+  may have dropped (one run with `persist.cryptoTransferAmounts` or `persist.tokens` off), and a scheduled one whose
+  rows do not debit the payer alone, are held as entries the read cannot decode, which hold every answer of absence. The
+  cost, stated: anyone who knows H can hold a sale's absence, `pending`, `search-incomplete`, by landing for one fee a
+  crypto transfer carrying H that moves nothing.
+- Polkadot (profile `x402/exact/polkadot/lcp-assets-remark` rule 8): every item is decoded whole by the metadata of the
+  runtime that executed its block, under any runtime, where 0.8.0 decoded the call only under the `statemint` and
+  `westmint` runtimes it listed. `PolkadotReader.runtime` answers the runtime a state holds with the BLAKE2b-256 of its
+  code (`codeHash`), and `metadata` that runtime's SCALE `RuntimeMetadataPrefixed`: version 16, else 15 where its
+  `Metadata` API is at version 2 or later, else 14. Both take a `PolkadotState`: a block, for the runtime that executed
+  it, read in its parent's state, or `{ after: block }`, for the runtime in the block's own state. The search resolves
+  each height it reads to a hash once a call (`blockHash`) and reads that block's extrinsics, runtime and records by it.
+  lcp parses each runtime's metadata once for each reader, held to the runtime the reader named through the metadata's
+  own `System.Version`; metadata that does not parse, or names another runtime, is `unparseable`.
+- A Polkadot item is decoded by its types in the metadata, whatever their identifiers: the address, the signature and
+  each transaction extension of its extension version, then the call, by the runtime's call type, as deep as the runtime
+  decodes an extrinsic (256, `MAX_EXTRINSIC_DEPTH`), in work linear in the item's bytes. The call must end exactly where
+  the extrinsic ends, and no value is read from an item that does not decode so. The era, the nonce and the signer are
+  read only from `CheckMortality`, `CheckNonce`, and a v4 item's `MultiAddress::Id` or a v5 general item's
+  `VerifyMultiSignature`, each by its exact identifier and only where its type has the expected shape; the calls lcp
+  reads, and their arguments, are found by name. An item that does not decode whole, a slot listed twice or of another
+  shape, a type that reaches a cycle that takes no byte, and metadata of a version lcp does not decode make an item the
+  search could not decode. A v5 general item is read at any extension version its runtime's metadata lists, version 0
+  under V14 and V15; one whose `VerifyMultiSignature` is `Disabled`, or whose extension version lists none, names no
+  signer. A call holding an address other than `MultiAddress::Id` is not decoded, and an act of the payer's holding R
+  whose call holds one, where no event it holds names the payee, is an item the search could not decode. Before any
+  metadata is read, a v4 item that holds no R is read by its address's first byte and the 32 bytes after it, and passed
+  unread where it names another account or another address variant: an extrinsic of the signer's signed through another
+  variant is among them, and where it consumed the nonce the read finds no consumer and answers `pending`.
+- The Polkadot reference's signer, nonce and era are held to the chain's own decoding of the presented bytes: a landed
+  copy of the presented extrinsic as the runtime that executed its block decodes it, and, where an answer needs the
+  reference, the presented extrinsic as the runtime after the finalized block decodes it. A decoding that names another
+  value is `unreadable`, `unparseable`; while none confirms them, no extrinsic is the instrument's consumer by its
+  nonce, so none is answered `failed`, `before-position`, and the lapse is not answered. The era's longest life is the
+  `System.BlockHashCount` of the runtime after the finalized block, read from its metadata.
+- `polkadotRuntime(reader, block)` reads the runtime after `block`, a `PolkadotRuntime`, which `build`'s choice
+  (`runtime`), `encodeProfileCall` and `decodeProfileCall` take: the profile's call is built and decoded by the pallet
+  and call indices that runtime's metadata names. `bound` and `reference` read the profile's call by its shape. Metadata
+  lcp does not decode, or that names no `Utility.batch_all`, `Assets.transfer_keep_alive` and `System.remark_with_event`
+  with the arguments the profile's call encodes, is `polkadot/runtime-unsupported`.
+- Tempo's configurable account signature (`0x05`, Tempo T14) is verified as Tempo's node verifies it, where 0.8.0 read
+  it as the account it names, unverified: its config read as the node takes it and its owners' approvals reaching its
+  threshold, each secp256k1 approval recovered over the approval digest, as a transaction's sender and as a key
+  authorization's signer (`mpp/subscription/tempo`). A P256 or WebAuthn approval is not verified offline, and neither an
+  access key's authorization nor a configurable account's stored config is read: the chain checks both when it executes
+  the transaction (`mpp/charge/tempo/split-memo` rule 9, `mpp/session/evm-tempo` rules 6 and 7).
+- Every EVM pairing, x402's among them, refuses an address whose letters mix cases and are not its EIP-55 checksum,
+  wherever it takes one from a challenge, an option, a payment presented, a reference or a build input, with the code
+  that names the fault; an address in one case is taken, and one a node answers is read in any case. Such a spelling is
+  the mark of a corrupted or mistyped address, and paying the 20 bytes it spells can pay a stranger. MPP's Hedera stock
+  session, AP2's carried authorization and a credential's `did:pkh:eip155` source are held to the rule: a
+  `did:pkh:eip155` source that names no EVM address is `mpp/credential-malformed`, and a source that is no
+  `did:pkh:eip155` DID stays `mpp/source-required`. `permit2TypedData` refuses a witness member of type `address` that
+  is not an EVM address, `evm/field-malformed`.
+- Every x402 EVM pairing answers `x402/option-malformed` for an option whose scheme, network and asset transfer method
+  name it and whose `payTo` or `asset` is no EVM address, where the exact Permit2 and ERC-7710, `upto`, auth-capture and
+  EVM batch pairings answered `x402/option-not-this-pairing`. So does an `upto` option's `extra.facilitatorAddress` that
+  is present and no EVM address (absent, it stays `x402/facilitator-missing`), an `x402/exact/eip155/eip3009` option's
+  `extra.verifyingContract`, an EVM batch option's non-zero `extra.receiverAuthorizer`, and an auth-capture option's
+  `extra.authCaptureEscrow`, which 0.8.0 compared in any case and took as a deployment.
+- A `TvmReader` gives `inMsgHash`, the inbound message's hash, on each transaction `byInMessage` answers, and, on each
+  transaction `byInBody` answers, an `inBody` whose hash is the one asked; an answer without them, or naming another
+  message or body, is out of the reader's form (`x402/exact/tvm` rules 6 and 10).
+- The vectors of the Solana, Algorand, Hedera, Polkadot and Tempo reads hold the answers the reads above give. Addresses
+  that mixed cases off their EIP-55 checksum, from MPP's and AP2's own examples, are spelled checksummed, the same 20
+  bytes. The split-memo vectors are rebuilt from the stock client: a random expiring nonce and, where the payer pays, a
+  fee token.
+- lcp 0.9.0 is tested against `mppx` 0.22.10 and `viem` 2.58.10 (0.8.0: 0.17.6 and 2.57.4).
+
+### Added
+
+- The profile `eip155-block-walk`, among the documents that define no pairing.
+- `@integraledger/lcp/evm`: `EvmHeader`, `EvmBlockReceipt` and `EvmProof`; `MAX_WALK_CALLS` (64); and
+  `BLOCK_WALK_NETWORKS`, each network the walk reads with its first block.
+- `@integraledger/lcp/svm`: `SvmBlock` and `SVM_WALK_CALLS` (32). `@integraledger/lcp/avm`: `AvmWalk`, `AvmCursor` and
+  `AVM_WALK_BLOCKS` (64). `@integraledger/lcp/hedera`: `MirrorBlock`, `MirrorNftRow` and `HederaWalk`.
+  `@integraledger/lcp/polkadot`: `polkadotRuntime`, `PolkadotRuntime` and `PolkadotState`.
+- Reader members, each required: `SvmReader.block`; `AvmReader.head` and `block`; `HederaReader.newestBlock`,
+  `blockEndingBy`, `blocks` and `transactionsIn`; `PolkadotReader.metadata` and `blockHash`, and the `codeHash` of
+  `PolkadotReader.runtime`'s answer.
+- Reader members, each optional: `EvmReader.headers`, `blockReceipts` and `raw`, all three of which the walk needs;
+  `EvmReceipt.blockHash` and `transactionIndex`, which a receipt the walk reads by hash gives; `TonTx.inMsgHash`
+  (`@integraledger/lcp/tvm`), which each transaction `TvmReader.byInMessage` answers gives; and
+  `MirrorEntry.nft_transfers`.
+- `EvmCursor.proof`; `SvmCursor.after`, `for`, `anchor`, `check`, `top`, `base` and `walk`; `HederaCursor.walk`;
+  `AvmRef.firstValid`; the optional `timestamp` of `TempoLandedCredential`'s `FETCHED` (`@integraledger/lcp/mpp`);
+  `Named.reverted` (the root, `@integraledger/lcp/registry`) and `Seen.reverted` (`@integraledger/lcp/mpp`); and the
+  `EndpointKind` `"algod-rest"`.
+- The refusal code `polkadot/runtime-unsupported`.
+- `vectors/tempo-transactions.json`: real Tempo mainnet and Moderato transactions of every signature form as the node
+  served them, configurable access key rows, expiring nonces with `validAfter`, expiring nonces either side of T1 and
+  T1B (`byHardfork`) and keychain signatures either side of T1C (`keychainByHardfork`), with one-edit controls and a
+  `stock` configurable access key vector. `vectors/polkadot-runtime-metadata.json`: the metadata of Polkadot Asset Hub
+  and Westend Asset Hub runtimes with each one's recorded code hash, real items decoded by it, and a reader conformance
+  fixture. `vectors/algorand-blocks.json`: algod's recorded blocks and the reader's conformance rows, and
+  `x402-exact-algorand.json`'s V5, the walk over them. `mpp-session-tempo.json` and `mpp-subscription-tempo.json` gain
+  `stock`, what stock `mppx` 0.22.10 signs for a session opening and a subscription.
+
+### Removed
+
+- `CALL` and `POLKADOT_BOUNDS.blockHashCount` (`@integraledger/lcp/polkadot`).
+- `AvmReader.archival` and `AvmReader.header`; `HederaReader.latest`, whose place `newestBlock` takes;
+  `SvmReader.blockhashValid` and `SvmCursor.validAt`.
+
+### Fixed
+
+- A Tempo transaction signed by a configurable access key (TIP-1111), a keychain signature (`0x04`) whose approval is a
+  configurable account signature (`0x05`), is read as Tempo's node reads it: the approval's quorum verified over
+  keccak-256(`0x04` ‖ the transaction's `sig_hash` ‖ the account), the account the sender, the access key the signer.
+  0.8.0 refused it, `tempo/tx-malformed`. An `aa_authorization_list` entry a configurable account signs or wraps stays
+  refused, as the node refuses it.
+- A Tempo transaction a block before T1C includes, signed with a keychain V1 signature (`0x03`), is read as Tempo's node
+  read it: the account it names the sender, the access key the signer over `sig_hash`. 0.8.0 refused every one, so a
+  push naming one was refused, `status` named one an item it could not decode, and the consumer walks missed one. From
+  T1C, and with no including block (the pull form, the session opening `bound` reads), it stays `tempo/tx-malformed`, as
+  the node refuses it. A transaction is read by the hardfork in force at its including block's timestamp: on chains 4217
+  and 42431 by their schedules, and on any other chain as on one where T1, T1B and T1C are in force from its first
+  block. `fetchPresented` writes the including block's `timestamp` under `FETCHED` where the read of the named
+  transaction turns on it, and a push credential naming such a transaction without it is `tempo/read-first`.
+- An expiring nonce is read by the hardfork in force where its transaction can be included, its block's timestamp below
+  `validBefore` and, until T11, at most 30 seconds before it: the value's own slot in the nonce precompile from T1B, the
+  transaction hash's slot from T1 and before T1B, and before T1 the 2D lane's `getNonce(sender, 2^256 − 1)`, each mark
+  whose fork those 30 seconds straddle being read. A value a block before T1B can include is read only where the
+  reference carries its transaction's hash (`transaction`, or on push the transaction the credential names), and is
+  otherwise never read unconsumed. 0.8.0 read the value's own slot at every block, so a transaction before T1B read as
+  never consumed (`mpp/charge/tempo/split-memo` rule 8).
+- An expiring-nonce transaction that signs no `validBefore`, which Tempo has included none of since T1, is refused,
+  `tempo/tx-malformed`, by the split-memo charge's `bound` and `reference` and by the `mpp/session/tempo` opening, and a
+  reference naming that nonce key without `validBefore` is `unparseable`.
+- A split-memo push that a wallet landed in a legacy (with EIP-155's chain id), EIP-2930, EIP-1559 or EIP-7702
+  transaction the payer signed for the challenge's `chainId`, as an EIP-5792 `wallet_sendCalls` batch lands, is read: by
+  the H its signed bytes hold and its receipt's one transfer from that sender carrying H in `currency`, its value the
+  protocol nonce it signed, its sender the address its signature recovers. 0.8.0 refused it. One another account sent,
+  as a relayer or an ERC-4337 bundler does, is no transaction of the payer's and is not read as the pairing's act
+  (`mpp/charge/tempo/split-memo` rules 5, 7 and 11).
+- A Tempo charge challenge whose `methodDetails.feePayer` is `true` names no `mpp/charge/tempo/split-memo/push`: stock
+  `mppx` 0.22.10 never pays a sponsored charge by push, and its server refuses the `hash` credential for one. Such a
+  challenge without `supportedModes` names the pull form alone, and one naming push alone names no pairing. A push that
+  already moved under a sponsored challenge, or under one naming pull alone, is still read by the push form
+  (`mpp/charge/tempo/split-memo` rule 3).
+- A challenge's `header` is taken as `mppx` 0.22.10 takes it, `Payment-Authorization` in any ASCII case, written as
+  given, by `encodeChallenge`, `pairingsOf` and every read of a challenge; any other value stays
+  `mpp/challenge-malformed`.
+- `mpp/subscription/tempo`: `complete` writes a secp256k1 signature's `v` as 27 or 28, whatever the signer gave, as
+  Tempo's node writes it back, and the read compares the presented key authorization with the landed one so: a
+  credential's key authorization is byte for byte the one a landed transaction carries.
+- An empty answer (`0x`) for the signed bytes of a push's named transaction is read as none held, as `null` is, not as
+  `unparseable`.
+- `mpp/charge/evm/permit2` finds the payer's witness transfer carrying the value whatever amount its token logged:
+  `moved` names each transfer as its token logged it, and `presented` is `no` where that differs from what was
+  presented, as a fee-on-transfer token moves less. A decoded call it cannot show, its lists of tokens and transfers of
+  different lengths, a transfer its token logged nothing for, or a bit it did not take, makes its transaction an item
+  the search could not decode, never no act. Where the read meets an invalidation shown to take the bit only within its
+  block and a transaction of that block shown to have taken the bit itself, the act or another witness transfer of the
+  payer's under the nonce, in the invalidation's own transaction or wrapped in another call, it names that transaction,
+  where 0.8.0 named the invalidation (`mpp/charge` rule 15).
+- Hedera's rows (`x402/exact/hedera` rules 10 and 14): an entry's `nft_transfers` are read as transfers, each serial
+  `<token>/<serial>` with the amount 1, debiting its sender, spending an allowance where `is_approval` is true, and
+  crediting its receiver, in the x402 and lcp-method reads, the transfer executor's read and the lcp method's check of a
+  landed entry. A transaction a schedule executed, listed under the schedule's transaction id with `scheduled` true, is
+  read as the act it shows, its rows read with no fee added back, since the network charges its fee to the schedule's
+  payer. An entry that lists no HBAR row gets no reward or fee adjustment.
+- `polkadotRecover` reads a landed signed v4 item or v5 general item of any size, decoded whole by its runtime's
+  metadata, and finds the profile's call as the item's own call or the call its `proxy.proxy` and
+  `multisig.as_multi_threshold_1` wrappers hold; `polkadot/extrinsic-too-large` is a presented extrinsic's alone.
+- Signed bytes and envelopes read by a transaction's hash are held to that hash. Every Tempo read that fetches signed
+  bytes by hash (`eth_getRawTransactionByHash`), the session opening's, the subscription activation's, the split-memo
+  read's and the nonce and key-slot walks', refuses bytes whose keccak-256 is not that hash, another transaction's, as
+  out of the reader's form, `unparseable`, where 0.8.0 did not hold them. `x402/exact/stellar/precondition`'s read and
+  `stellarRecover` refuse an envelope `getTransaction` gives for a hash that holds another transaction (`unparseable`;
+  `stellar/unreadable`). `x402/exact/tvm`'s read refuses a transaction a lookup by body hash or by message hash gives
+  for another body or message (`unparseable`), and `tvmRecover` one whose hash is not the one asked (`tvm/unreadable`).
+- On the five EVM walk pairings and on Tempo's split-memo charge, session and subscription, a transaction that a
+  receipt read by its hash alone places, and that the walk did not meet, is held by one rule (`eip155-block-walk` rule
+  8), and a receipt that does not hold decides nothing. In a block the walk read in the call, the receipt must carry the
+  walk's block hash and hold no log the walk keeps; in a block an earlier call's walk read, that block's header and
+  receipts are read again, held to its receipts root, and the transaction is classed from the receipt the root holds at
+  its index; a receipt that places a take of the value at or below a block where the value reads unconsumed is set
+  aside; below the position or above the head, it stands only where the value reads consumed. Before, a stale or edited
+  receipt could answer `settled`, or `failed`, `instrument-consumed` or `before-position`, for a payment that never
+  landed and could still land. On Tempo, a receipt that contradicts the value's read is set aside, where it left the
+  search not read whole, so a stale listing row no longer keeps the walk from starting.
+
+### Documentation
+
+- The profiles cite Tempo's node at one release, `tempo/v1.19.3`, and the Tempo MPP drafts at tempoxyz/mpp-specs
+  79040523, and state Tempo and MPP as they run now: the expiring nonce's mark kept until Tempo's replay ring evicts it,
+  only once `validBefore` has passed; the stock client's `validBefore` at most 25 seconds ahead (pympp 0.31.0 at most
+  60), where Tempo admits 300 from T11; and the fee token stock `mppx` 0.22.10 signs (`mpp/charge/tempo/split-memo`
+  rules 5 and 8).
+- `mpp/charge` rule 18 states which MPP pairings stock `mppx` 0.22.10 pays, and that its Tempo session client draws its
+  opening's salt at random, so it never opens a channel whose salt is H. `mpp/session/evm-tempo` rule 2 states that
+  `mppx` implements no EVM session and no EVM `permit2`, `transaction` or `hash` funding, and the limit the TIP-20
+  channel reserve sets from T14 on a voucher signer that holds a configurable account's commitment, which cannot open a
+  channel whose salt is H and which `build` does not refuse.
+- `x402/exact/eip155/eip3009` rule 7 states that `mppx` 0.22.10's `tempoX402` payment carries no H and is not its act.
+- Each x402 EVM pairing's profile, the refusals reference and the rails guide state the rule for an EVM address, and
+  what each stock client does with a mis-checksummed one: `mppx` 0.22.10's Tempo charge, session and subscription
+  clients refuse it before they sign, and so does its EVM charge client for `currency`; its EVM charge client
+  re-checksums `recipient`, and its x402 `exact` client, as `@x402/evm` 2.31.0's `exact` and `upto` clients do,
+  re-checksums `payTo` and `asset` and pays; `@x402/evm`'s `batch-settlement` and `auth-capture` clients refuse them.
+- The rails guide states each reader's new reads and each walk: Solana's `getSlot` with `minContextSlot` and `getBlock`;
+  Hedera's blocks and their transactions by range; Algorand's algod status and blocks; and Polkadot's block hash,
+  runtime code hash and metadata. The sessions guide states how the Tempo signatures are read, and the MPP guide the
+  `header`'s case and a push that landed in a transaction of another type.
+
 ## [0.8.0] - 2026-12-10
 
 ### Changed

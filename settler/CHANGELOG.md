@@ -4,6 +4,67 @@ Every release of `@integraledger/profile-facilitator`, the settler, with what an
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The package is 0.x: a minor release may change the
 configuration, the answers or the storage.
 
+## [Unreleased]
+
+### Changed
+
+- The peer dependency is `@integraledger/lcp` `~0.9.0`. lcp 0.9.0's EVM, Tempo, Solana, Algorand and Hedera reads prove
+  absence by walking the chain's blocks, but only from a position the caller gives, at or below the chain as it stood
+  when H was made. No x402 call carries that position to the settler, and a position read at the claim can lie above an
+  act the payer landed under H before it, so the `evm`, `solana`, `algorand` and `hedera` modules give lcp's read no
+  position: no settler read walks, and a read whose search proves absence only by the walk answers `pending`,
+  `absence-unproven`, which the settler holds live, where the walk would answer `failed`. The settler serves no Tempo
+  read. The modules' readers serve the walk's reads all the same (below), for the walk to run once a position from H's
+  issue reaches them.
+- `viem` 2.58.10, the version lcp and `@x402/evm` 2.31.0 resolve, where the settler kept 2.57.4 beside it: every x402
+  EVM verify and settle runs on one viem, as a test holds.
+- The reads of what the chain sizes are each one request of the settler's transport (`requestWhileActive`), read whole
+  for as long as the node keeps sending: no total deadline and no bound on the answer's size, failing as `timeout` only
+  where no byte arrives for 5 seconds, before the answer begins or within it. They are the EVM reader's `headers`,
+  `blockReceipts` and `raw`, and its receipt and transaction by hash, whose answers are no longer capped at 4 MiB nor
+  asked again past the deadline; Solana's `getBlock`; and Algorand's algod reads. None starts once the read's deadline
+  has passed, so a read overruns it by at most the answer it was reading. The EVM reader finishes the block whose
+  receipts it read past the deadline: the receipt and signed bytes by hash of each of its transactions, which lcp's walk
+  holds each receipt by, and each `eth_call` at that block or the one before it, by which lcp classifies them (Permit2's
+  bitmap, an EIP-3009 token's domain, a payer's ERC-1271 answer), so a block whose receipts take the whole budget still
+  passes or fails the check and has its transactions classified. An error names the node by its origin, and a failed
+  connection by its error's code alone. The settler trusts its configured node for the size of what it answers. The
+  README states it.
+- `evm`: the reader serves lcp's block walk: `headers` by `eth_getBlockByNumber(n, false)`, 100 blocks a JSON-RPC batch;
+  `blockReceipts` by `eth_getBlockReceipts`; and `raw` by `eth_getRawTransactionByHash`. A node's JSON-RPC error
+  `-32601`, a method it does not serve, is a refusal of the call (`transport`), never history it lacks.
+- `algorand`: the configuration loses `archival` and gains `algod`, the seller's archival algod, whose blocks lcp's walk
+  reads (`GET /v2/status`, `GET /v2/blocks/{round}?format=msgpack`, the bytes as algod sent them, `null` for its 404),
+  and `algodToken`, its API token, sent as `X-Algo-API-Token` and named by no log and no error. The reader caps no algod
+  answer, a block's payset alone reaching 5 MiB; without `algod` its `head` and `block` reject.
+- `hedera`: the mirror reader serves lcp's walk: `newestBlock` (`GET /api/v1/blocks?order=desc&limit=1`),
+  `blockEndingBy`, `blocks`, 100 a page, and `transactionsIn`, 100 a page, oldest first. The module's validity reads the
+  mirror's head from `newestBlock`, its `timestamp.to`.
+- `polkadot`: the module keeps one reader for each node for the rail's life, so lcp parses each runtime's metadata once.
+  The reader reads the runtime a state holds, at a block's parent for the runtime that executed it and at the block
+  itself for `{ after: block }`: its version (`state_getRuntimeVersion`), its code hash (`state_getStorageHash` of
+  `:code`) and its metadata, by `Metadata_metadata_at_version` at 16, else 15, where the version's `apis` name the
+  `Metadata` API at version 2 or later, and otherwise by `state_getMetadata`, taking a metadata answer of up to 16 MiB;
+  and a block's hash by its height (`chain_getBlockHash`). A node that answers it no longer holds a state ("State
+  already discarded") answers null, which lcp reads `history-gap`; only the answer that a runtime has no
+  `Metadata_metadata_versions` (code 4003) is read as a runtime below the API's version 2, and any other error rejects.
+  `/verify` checks the transfer's asset, amount and `payTo` on the call as the network's metadata decodes it. The record
+  keeps a payment's instrument for its era's period, no longer at most 4,097 blocks (lcp 0.8.0's
+  `POLKADOT_BOUNDS.blockHashCount` plus one): lcp's read answers this pairing final only where the signer's nonce is
+  spent, so a longer keep holds only a final row longer.
+- `solana`: the reader reads a block (`getBlock` at `finalized`, `transactionDetails` `full`, encoding `base64`,
+  `maxSupportedTransactionVersion` 255), answering `{ noBlock: true }` where the node answers it holds no block at the
+  slot (-32001, -32004, -32007, -32009, -32014), and `getSlot` with a `minContextSlot`. The module's validity reads
+  `isBlockhashValid` itself.
+
+### Fixed
+
+- `solana`: the module gives lcp's read no position, where it gave the node's finalized slot read just before the claim.
+  That slot lies above any transaction an earlier settle sent under the same H, a client retry's first among them, and a
+  read given it answered a sale that transaction paid `failed`: `before-position` where its listing met the transaction,
+  and, through lcp 0.9.0's walk, `instrument-unused` where the listing left it out. With no position the read lists the
+  buyer's account to the end the node lists, settles on any act under H it finds, and walks no block.
+
 ## [0.7.0] - 2026-12-10
 
 ### Changed
