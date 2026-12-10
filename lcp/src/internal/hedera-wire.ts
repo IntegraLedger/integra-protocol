@@ -268,14 +268,17 @@ export type Change = { amount: bigint; approval: boolean };
 export type Net = Map<string, Map<string, Change>>;
 
 /**
- * The entries' net change per asset and account. The HBAR rows are each account's total change, so each account's
- * staking reward row is taken back out of it and returned to `0.0.800`, which paid it, and each entry's
- * `charged_tx_fee` is added back to the fee payer, the account its transaction id names; a row whose `is_approval` is
- * true spends an allowance. Each row of `nft_transfers` moves one serial, `<token>/<serial>`, from its sender, a debit
- * of 1, to its receiver, a credit of 1; a mint names no sender and a burn no receiver. Null where a row is not an
- * object with an entity `account`, a safe-integer `amount` and an `is_approval` that is a boolean where present, a
- * token row has no entity `token_id`, an NFT row has no entity `token_id`, no safe-integer `serial_number`, or a sender
- * or receiver that is neither null nor an entity, the user entry has no fee, or the rows pass the bound.
+ * The entries' net change per asset and account. The HBAR rows are each account's total change, so in an entry that
+ * lists any HBAR row each account's staking reward row is taken back out of it and returned to `0.0.800`, which paid
+ * it, and the user entry's `charged_tx_fee` is added back to the fee payer, the account its transaction id names; an
+ * entry that lists no HBAR row gets neither, the reward and the fee being parts of rows it does not list, as a mirror
+ * run with `persist.cryptoTransferAmounts` off lists none while it still lists the reward rows, from their own table. A
+ * row whose `is_approval` is true spends an allowance. Each row of `nft_transfers` moves one serial,
+ * `<token>/<serial>`, from its sender, a debit of 1, to its receiver, a credit of 1; a mint names no sender and a burn
+ * no receiver. Null where a row is not an object with an entity `account`, a safe-integer `amount` and an
+ * `is_approval` that is a boolean where present, a token row has no entity `token_id`, an NFT row has no entity
+ * `token_id`, no safe-integer `serial_number`, or a sender or receiver that is neither null nor an entity, the user
+ * entry has no fee, or the rows pass the bound.
  */
 export function netOf(entries: readonly MirrorEntry[], feePayer: string): Net | null {
   const net: Net = new Map();
@@ -324,6 +327,8 @@ export function netOf(entries: readonly MirrorEntry[], feePayer: string): Net | 
       if (r.sender_account_id !== null) add(nft, r.sender_account_id, -1n, r.is_approval === true);
       if (r.receiver_account_id !== null) add(nft, r.receiver_account_id, 1n, false);
     }
+    // The reward and the fee are parts of the HBAR rows: with none listed there is nothing to take them out of.
+    if (hbar.length === 0) continue;
     for (const r of rewards) {
       add("0.0.0", r.account, -BigInt(r.amount), false);
       add("0.0.0", STAKING_REWARD_ACCOUNT, BigInt(r.amount), false);

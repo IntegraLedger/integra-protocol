@@ -354,6 +354,98 @@ describe("X12 and X13: an entry whose rows a mirror may have dropped", () => {
   });
 });
 
+// A staking reward paid in a transaction is in the rewarded account's HBAR row, which `transfers` lists as the account's
+// total change, so the read takes each reward row back out and adds the fee back to the fee payer. A mirror run with
+// persist.cryptoTransferAmounts off lists no HBAR row and still lists the reward rows, from their own table: taking a
+// reward back out of an account no row lists then invented a debit of it, which made a second signer, or the payee one,
+// and the payment that landed read failed. Neither adjustment is made to an entry that lists no HBAR row.
+describe("a staking reward row beside a dropped HBAR table", () => {
+  const SETTLER = "0.0.11505931";
+  const R = 50_000_000;
+  // V1's payment where its fee payer, the settler, is staked and is paid a pending reward R in it (HIP-406): its HBAR
+  // row is its total change, the reward less the fee, and 0.0.800 pays the reward.
+  const REWARDED: MirrorEntry = {
+    ...ACT,
+    transfers: [
+      { account: "0.0.800", amount: -R, is_approval: false },
+      { account: "0.0.802", amount: ACT.charged_tx_fee!, is_approval: false },
+      { account: SETTLER, amount: R - ACT.charged_tx_fee!, is_approval: false },
+    ],
+    staking_reward_transfers: [{ account: SETTLER, amount: R }],
+  };
+
+  it("every table listed: the reward taken back out of the settler's row and the fee added back, the token rows decide: settled", async () => {
+    const listing = listingWith((e) => (e === ACT ? REWARDED : e));
+    const answers = await calls(x402, V1_REF, () => mirrorOf(with_(V1, { byId: NO_ID, listing })), ASKED);
+    expect(answers.at(-1)).toMatchObject({ state: "settled", transaction: PAYMENT, signer: "0.0.11505932", presented: "yes" });
+  });
+
+  it("the same entry with its transfers empty, its reward row kept: no debit of the settler is made up, the token rows decide: settled, by the lookup and by the walk", async () => {
+    const shorn = { ...REWARDED, transfers: [] };
+    const listing = listingWith((e) => (e === ACT ? shorn : e));
+    const byId = new Map([[PAYMENT, [shorn]]]);
+    const looked = await calls(x402, V1_REF, () => mirrorOf(with_(V1, { byId, listing })), ASKED);
+    expect(looked.at(-1)).toMatchObject({ state: "settled", transaction: PAYMENT, signer: "0.0.11505932" });
+    const walked = await calls(x402, V1_REF, () => mirrorOf(with_(V1, { byId: NO_ID, listing })), ASKED);
+    expect(walked.at(-1)).toMatchObject({ state: "settled", transaction: PAYMENT, signer: "0.0.11505932" });
+  });
+
+  // A real mainnet HBAR transfer, 0.0.1155594 to 0.0.10096910, which pays its receiver a staking reward: as the payment
+  // of a reference made for its id, its memo made H's LCP string.
+  describe("the payee staked: a real mainnet HBAR transfer that pays its receiver a reward", () => {
+    const M = recorded("mainnet");
+    const ID = "0.0.1155594-1764529386-040289007";
+    const real = M.listing.find((e) => e.transaction_id === ID)!;
+    const ref: HederaRef = {
+      network: "hedera:mainnet",
+      transactionId: ID,
+      validStart: "1764529386.040289007",
+      validDuration: 180,
+      expectMemo: B.expectMemo,
+      payer: "0.0.1155594",
+      payee: "0.0.10096910",
+      presented: {
+        nodes: ["0.0.13"],
+        maxFee: "100000000",
+        transfer: {
+          hbar: [
+            { account: "0.0.1155594", amount: "-2074401881", isApproval: false },
+            { account: "0.0.10096910", amount: "2074401881", isApproval: false },
+          ],
+          tokens: [],
+        },
+      },
+    };
+    const carrying = { ...real, memo_base64: Buffer.from(B.expectMemo, "utf8").toString("base64") };
+    const holdings = (entry: MirrorEntry, byId: Map<string, MirrorEntry[]>): Holdings => ({
+      network: "hedera:mainnet",
+      blocks: M.blocks,
+      listing: M.listing.map((e) => (e === real ? entry : e)),
+      byId,
+      newest: M.blocks.at(-1)!,
+    });
+    const asked = { act: "payment", finality: "consensus", after: ref.validStart };
+
+    it("the recorded entry: the receiver's row holds the reward, which 0.0.800 pays, and the fee is the sender's", () => {
+      expect(real).toMatchObject({ name: "CRYPTOTRANSFER", result: "SUCCESS", memo_base64: "", charged_tx_fee: 69605, token_transfers: [], nft_transfers: [] });
+      expect(real.staking_reward_transfers).toEqual([{ account: "0.0.10096910", amount: 137859192 }]);
+    });
+
+    it("every table listed: the reward taken back out of the payee's row: settled, the body presented", async () => {
+      const answers = await calls(x402, ref, () => mirrorOf(holdings(carrying, NO_ID)), asked);
+      expect(answers.at(-1)).toMatchObject({ state: "settled", transaction: ID, signer: "0.0.1155594", presented: "yes" });
+    });
+
+    it("its transfers empty, its reward row kept: no debit of the payee is made up, and the entry, which moves nothing a row shows, is held: never failed", async () => {
+      const shorn = { ...carrying, transfers: [] };
+      const walked = await calls(x402, ref, () => mirrorOf(holdings(shorn, NO_ID)), asked);
+      expect(walked.at(-1)).toMatchObject({ state: "pending", reason: "search-incomplete", undecoded: [ID] });
+      const byId = new Map([[ID, [shorn]]]);
+      expect(await x402(ref, mirrorOf(holdings(shorn, byId)), asked)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    });
+  });
+});
+
 // ── V2, mainnet: a real failed id, on the lcp method's Hedera rail ─────────────────────────────────────────────────────
 
 describe("V2, mainnet: the id's failed result, read on mpp/charge/lcp/hedera", () => {
