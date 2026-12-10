@@ -157,7 +157,7 @@ function readerOf(row: Row): PolkadotReader {
     accountNonce: async (_account, at) => (fail(), BigInt((at === "finalized" ? row.nonceFinal : row.nonceHead) ?? "0")),
     validate: async () => (fail(), row.valid === undefined || row.valid === "invalid" ? { valid: false, head: 0n } : { valid: true, head: BigInt(row.valid) }),
     // Every block was executed by Polkadot Asset Hub's runtime at spec 2005003 (polkadot-fellows/runtimes v2.5.3), whose
-    // real metadata the vector file's store holds; its code hash is constructed.
+    // real metadata and code hash the vector file's store holds.
     runtime: async () => (fail(), runtimeAnswer("statemint-2005003-v16")),
     metadata: async () => (fail(), metadataHex("statemint-2005003-v16")),
   };

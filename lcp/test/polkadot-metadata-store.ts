@@ -11,19 +11,27 @@ export type StoreName =
   | "westmint-1026002-v16"
   | "westmint-1025006-v16"
   | "statemint-2007000-v16"
+  | "statemint-2007000-v15"
   | "statemint-2007000-v14"
   | "statemint-2005003-v16"
   | "statemint-1002004-v14"
   | "statemint-1002005-v14";
 
+/** The runtime in a state: `state_getRuntimeVersion`'s spec, and the BLAKE2b-256 of `:code` there, as recorded. */
+export interface RecordedRuntime {
+  specName: string;
+  specVersion: number;
+  codeHash: `0x${string}`;
+}
+
 export interface StoreFile {
   name: StoreName;
   brotli: string;
   network: string;
-  specName: string;
-  specVersion: number;
   metadataVersion: number;
   readAt: { height: string; hash: `0x${string}` };
+  /** The runtime in the state the metadata was read in, recorded there. */
+  runtime: RecordedRuntime;
   bytes: number;
   blake2b256: `0x${string}`;
 }
@@ -50,18 +58,18 @@ export function metadataOf(name: StoreName): Uint8Array {
 export const metadataHex = (name: StoreName): `0x${string}` => `0x${Buffer.from(metadataOf(name)).toString("hex")}`;
 
 /**
- * A reader's `runtime` answer for a store file's runtime: its `specName` and `specVersion`, and a constructed
- * `codeHash`, the BLAKE2b-256 of the file's name, since no store file's code hash was recorded.
+ * A reader's `runtime` answer for a store file's runtime, as recorded in the state its metadata was read in: its
+ * `specName`, `specVersion` and `codeHash`. A fresh copy each call.
  */
-export function runtimeAnswer(name: StoreName): { specName: string; specVersion: number; codeHash: `0x${string}` } {
-  const f = STORE.find((s) => s.name === name)!;
-  const codeHash = `0x${Buffer.from(blake2b(new TextEncoder().encode(name), { dkLen: 32 })).toString("hex")}` as const;
-  return { specName: f.specName, specVersion: f.specVersion, codeHash };
+export function runtimeAnswer(name: StoreName): RecordedRuntime {
+  const f = STORE.find((s) => s.name === name);
+  if (f === undefined) throw new Error(`no store file ${name}`);
+  return { ...f.runtime };
 }
 
 /** The `runtime` and `metadata` members of a reader whose every block was executed by a store file's runtime. */
 export function runtimeMembers(name: StoreName): {
-  runtime: () => Promise<ReturnType<typeof runtimeAnswer>>;
+  runtime: () => Promise<RecordedRuntime>;
   metadata: () => Promise<`0x${string}`>;
 } {
   return { runtime: async () => runtimeAnswer(name), metadata: async () => metadataHex(name) };

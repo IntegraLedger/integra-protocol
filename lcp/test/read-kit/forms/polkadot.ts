@@ -99,8 +99,8 @@ function readerOf(l: Ledger): PolkadotReader {
     headHeight: async () => (await at(), l.head),
     accountNonce: async (_a, mark) => (await at(), mark === "finalized" ? l.nonce.finalized : l.nonce.head),
     validate: async () => (await at(), l.valid === undefined ? { valid: false, head: 0n } : { valid: true, head: l.valid }),
-    // Every block was executed by Polkadot Asset Hub's runtime at spec 2007000, whose real metadata the vector file's
-    // store holds; its code hash is constructed.
+    // Every block was executed by Polkadot Asset Hub's runtime at spec 2007000, whose real metadata and code hash the
+    // vector file's store holds.
     runtime: async () => (await at(), runtimeMembers("statemint-2007000-v16").runtime()),
     metadata: async () => (await at(), runtimeMembers("statemint-2007000-v16").metadata()),
   };

@@ -1,10 +1,15 @@
 // The metadata parse (rules P1 to P4) and the layout lcp keeps (P5's System.Version, D6's slots, D8's calls), over the
-// real metadata of the vector file's store, and the constructed controls that each rule refuses: each a one-byte edit
-// of a real metadata, labelled constructed.
+// real metadata of the vector file's store, held to the runtime recorded in the state each was read in; the real items
+// of the vector file's rows, each decoded by the metadata of the runtime in its block's parent's state to the preamble a
+// decoder apart from lcp's gives; a real V15; the reader conformance fixture; and the constructed controls that each
+// rule refuses: each a one-byte edit of a real metadata, labelled constructed.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { layoutOf, parseMetadata, preambleOf, Unparseable, type Layout } from "../src/internal/polkadot-metadata.js";
-import { metadataOf, STORE, type StoreName } from "./polkadot-metadata-store.js";
+import { compactAt, layoutOf, parseMetadata, preambleOf, skip, Unparseable, type Layout } from "../src/internal/polkadot-metadata.js";
+import { decodeProfileCall, extrinsicHash } from "../src/polkadot.js";
+import { metadataOf, STORE, type RecordedRuntime, type StoreName } from "./polkadot-metadata-store.js";
+import { bytesOf, rowOf, ROWS, type Row } from "./polkadot-rows.js";
+import { runtimeFor } from "./polkadot-runtime.js";
 import { rowsOf } from "./rows.js";
 
 const layout = (name: StoreName): Layout => {
@@ -48,10 +53,10 @@ const CALL_INDICES = {
 };
 
 describe("the metadata store", () => {
-  it("each file parses, and its own System.Version is the runtime the store names", () => {
-    for (const f of rowsOf(STORE, "polkadot-runtime-metadata.json files", { exact: 8 })) {
+  it("each file parses, and its own System.Version is the runtime recorded in the state it was read in", () => {
+    for (const f of rowsOf(STORE, "polkadot-runtime-metadata.json files", { exact: 9 })) {
       const l = layout(f.name);
-      expect([l.specName, l.specVersion, l.metadataVersion, l.blockHashCount], f.name).toEqual([f.specName, f.specVersion, f.metadataVersion, 4096n]);
+      expect([l.specName, l.specVersion, l.metadataVersion, l.blockHashCount], f.name).toEqual([f.runtime.specName, f.runtime.specVersion, f.metadataVersion, 4096n]);
       expect(Object.fromEntries(l.callIndex), f.name).toEqual(CALL_INDICES);
       expect(l.signed?.signer, f.name).toBe("address");
     }
@@ -120,36 +125,147 @@ describe("constructed: each a one-byte edit of a real metadata, which its rule r
   });
 });
 
-describe("real items by the real metadata of the runtime that executed them", () => {
-  it("P4: Polkadot Asset Hub block 23,351,613's item 2, a general transaction of extension version 1 under statemint 2005003", () => {
-    // Its signer, era and nonce as the vector file states them, from the chain's own reads (AccountNonceApi at the block's
-    // parent and at the block, its TransactionFeePaid event) and @polkadot/types. The offsets by hand: the two-byte
-    // length prefix, 0x45 and the version 0x01; VerifyMultiSignature's variant Signed at 4, its MultiSignature from 5 to
-    // 70 and the account to 102; AsPgas, AsDotnsGateway and RestrictOrigins a byte each, to 105; the era two bytes, the
-    // nonce 2961 a two-byte compact, the tip, the fee asset's None and the mode a byte each: the call at 112.
-    const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-polkadot-lcp-assets-remark.json", import.meta.url), "utf8"));
-    const row = V.V4.status.find((r: { signer?: string; nonce?: string }) => r.nonce === "2961");
-    const xt = Uint8Array.from(Buffer.from((row.raws[2] as string).slice(2), "hex"));
-    const p = preambleOf(xt, layout("statemint-2005003-v16"));
-    expect(p === null ? null : { ...p, signer: p.signer && `0x${Buffer.from(p.signer).toString("hex")}`, nonce: String(p.nonce) }).toEqual({
-      format: "general",
-      signer: row.signer,
-      era: { period: 64, phase: 52 },
-      nonce: "2961",
-      sigStart: 5,
-      sigEnd: 70,
-      call: 112,
+const hexOf = (b: Uint8Array): `0x${string}` => `0x${Buffer.from(b).toString("hex")}`;
+
+/**
+ * An item's preamble by lcp's own decoding under `l`: `preambleOf`, and each extension of the item's version skipped by
+ * lcp's `skip` from where its explicit bytes begin, those of each extension that has any, in order, by identifier.
+ */
+function decodedBy(xt: Uint8Array, l: Layout) {
+  const p = preambleOf(xt, l);
+  if (p === null) return null;
+  const prefix = compactAt(xt, 0, 4)!.next;
+  const extensionVersion = p.format === "signed" ? 0 : xt[prefix + 1]!;
+  const version = p.format === "signed" ? l.signed! : l.general.get(extensionVersion)!;
+  let at = p.format === "signed" ? p.sigEnd : prefix + 2;
+  const explicit: [string, `0x${string}`][] = [];
+  for (const e of version.extensions) {
+    const end = skip(xt, at, e.ty, l.types)!;
+    if (end > at) explicit.push([e.identifier, hexOf(xt.subarray(at, end))]);
+    at = end;
+  }
+  return {
+    format: p.format,
+    extensionVersion,
+    explicit,
+    signer: p.signer === null || p.signer === undefined ? p.signer : hexOf(p.signer),
+    era: p.era,
+    nonce: p.nonce === undefined ? undefined : String(p.nonce),
+    call: { at: p.call, pallet: xt[p.call], index: xt[p.call + 1], extensionsEnd: at },
+  };
+}
+const expected = (r: Row) => ({
+  ...r.expect,
+  explicit: Object.entries(r.expect.explicit),
+  call: { ...r.expect.call, extensionsEnd: r.expect.call.at },
+  profileCall: undefined,
+});
+
+describe("the real items of the rows, each by the metadata of the runtime in its block's parent's state", () => {
+  const rows = rowsOf(ROWS, "polkadot-runtime-metadata.json rows", { exact: 10 });
+
+  it("each row's runtime(parent) is its store file's, code hash included, and its hash the extrinsic's BLAKE2b-256", () => {
+    for (const r of rows) {
+      const f = STORE.find((s) => s.name === r.metadata.name)!;
+      expect([f.network, f.runtime, f.blake2b256], r.id).toEqual([r.network, r.runtime, r.metadata.blake2b256]);
+      expect([BigInt(r.parent.height) + 1n, extrinsicHash(bytesOf(r))], r.id).toEqual([BigInt(r.block.height), r.hash]);
+    }
+  });
+
+  it("lcp decodes each to the format, extension version, explicit bytes, signer, era, nonce and call offset the vectors give", () => {
+    for (const r of rows) {
+      const got = decodedBy(bytesOf(r), layout(r.metadata.name));
+      expect(got === null ? null : { ...got, profileCall: undefined }, r.id).toEqual(expected(r));
+    }
+  });
+
+  it("each profile payment's call is the profile's by the indices its runtime's metadata names (decodeProfileCall)", async () => {
+    const payments = rowsOf(ROWS, "polkadot-runtime-metadata.json rows", {
+      exact: 3,
+      keep: ["the profile payments W1, W1b and W2", (r) => r.expect.profileCall !== undefined],
+      leave: ["the rows whose call is not the profile's", (r) => r.expect.profileCall === undefined],
     });
-    // Its call is balances.transfer_keep_alive by the metadata's indices.
-    expect([xt[112], xt[113]]).toEqual(layout("statemint-2005003-v16").callIndex.get("balances.transfer_keep_alive"));
+    for (const r of payments) {
+      const xt = bytesOf(r);
+      const got = decodeProfileCall(xt.subarray(r.expect.call.at), await runtimeFor(r.metadata.name, r.network));
+      if ("refused" in got) throw new Error(`${r.id}: ${got.code}`);
+      const pc = r.expect.profileCall!;
+      expect([got.assetId, hexOf(got.dest), String(got.amount), new TextDecoder().decode(got.remark)], r.id).toEqual([pc.assetId, pc.dest, pc.amount, pc.remark]);
+    }
+  });
+
+  it("P4 is the general transaction of the pairing's V4 status rows, its signer and nonce those the chain's own reads give", () => {
+    // V4's row of the signer's own transaction takes the signer and nonce that AccountNonceApi answers for the account at
+    // the block's parent and at the block, and that its TransactionFeePaid event names (that file's about).
+    const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-polkadot-lcp-assets-remark.json", import.meta.url), "utf8"));
+    const p4 = rowOf("P4");
+    const own = V.V4.status.find((s: { signer?: string; raws?: string[] }) => s.signer !== undefined && s.raws?.includes(p4.extrinsic));
+    expect([own.raws[p4.index], own.signer, own.nonce]).toEqual([p4.extrinsic, p4.expect.signer, p4.expect.nonce]);
+  });
+
+  it("the parent-state rule: B1 and B2, either side of the upgrade that added CheckMetadataHash, each decode only by their own side's metadata", () => {
+    const sides = rowsOf(ROWS, "polkadot-runtime-metadata.json rows", {
+      exact: 2,
+      keep: ["B1 and B2, which name the other side's metadata", (r) => r.notDecodedBy !== undefined],
+      leave: ["the rows of one runtime alone", (r) => r.notDecodedBy === undefined],
+    });
+    expect(sides.map((r) => [r.id, r.metadata.name, r.notDecodedBy])).toEqual([
+      ["B1", "statemint-1002004-v14", "statemint-1002005-v14"],
+      ["B2", "statemint-1002005-v14", "statemint-1002004-v14"],
+    ]);
+    // B1 by 1002005's metadata: its call's pallet index 50 is read as CheckMetadataHash's mode, which has no variant 50.
+    expect(preambleOf(bytesOf(rowOf("B1")), layout("statemint-1002005-v14"))).toBeNull();
+    // B2 by 1002004's metadata, which has no mode: its call begins a byte early, at the mode, and names the pallet of
+    // index 0, System, and its call 50, which 1002004's call type does not hold.
+    const b2 = bytesOf(rowOf("B2"));
+    const p = preambleOf(b2, layout("statemint-1002004-v14"))!;
+    expect([p.call, b2[p.call], b2[p.call + 1]]).toEqual([rowOf("B2").expect.call.at - 1, 0x00, 50]);
+    const { types, extrinsic } = parseMetadata(metadataOf("statemint-1002004-v14")).body!;
+    const runtimeCall = types[extrinsic.call]!.def;
+    if (runtimeCall.k !== "variant") throw new Error("a RuntimeCall that is no variant");
+    const system = runtimeCall.variants.find((v) => v.index === b2[p.call])!;
+    const systemCalls = types[system.fields[0]!.ty]!.def;
+    expect([system.name, systemCalls.k === "variant" && systemCalls.variants.some((v) => v.index === b2[p.call + 1])]).toEqual(["System", false]);
+  });
+});
+
+describe("the V15 of statemint 2007000, a real answer", () => {
+  it("parses, and lays out extension version 0 and the calls as the same runtime's V16 does, which alone has version 1", () => {
+    const [v14, v15, v16] = [layout("statemint-2007000-v14"), layout("statemint-2007000-v15"), layout("statemint-2007000-v16")] as const;
+    expect([v15.metadataVersion, v15.specName, v15.specVersion, v15.blockHashCount]).toEqual([15, v16.specName, v16.specVersion, v16.blockHashCount]);
+    expect(v15.signed).toEqual(v16.signed);
+    expect(v15.general.get(0)).toEqual(v16.general.get(0));
+    for (const [id, t] of v15.types) expect(t, `type ${id}`).toEqual(v16.types.get(id));
+    expect([v15.calls, v15.callIndex]).toEqual([v16.calls, v16.callIndex]);
+    // V14 and V15 are built from the runtime's version-0 pipeline and declare its lowest format alone.
+    expect([[...v15.formats], [...v15.general.keys()], [...v16.formats], [...v16.general.keys()]]).toEqual([[4], [0], [4, 5], [0, 1]]);
+    // That runtime's real signed items decode by its V15 as by its V16 and its V14; its general transaction of extension
+    // version 1 by its V16 alone.
+    for (const id of ["P1", "P3"] as const) {
+      const xt = bytesOf(rowOf(id));
+      expect([decodedBy(xt, v15), decodedBy(xt, v14)], id).toEqual([decodedBy(xt, v16), decodedBy(xt, v16)]);
+    }
+    const p2 = bytesOf(rowOf("P2"));
+    expect([preambleOf(p2, v15), preambleOf(p2, v14), decodedBy(p2, v16)]).toEqual([null, null, expected(rowOf("P2"))]);
   });
 });
 
 describe("the reader conformance fixture", () => {
-  it("each row's metadata is the runtime the row names, and the upgrade between them added CheckMetadataHash", () => {
+  it("each row's runtime is the one recorded in its parent's state, where its store file was read, and the upgrade between them added CheckMetadataHash", () => {
     const S = JSON.parse(readFileSync(new URL("../vectors/polkadot-runtime-metadata.json", import.meta.url), "utf8"));
-    const rows = rowsOf(S.readerConformance.rows as { metadata: StoreName; runtime: { specName: string; specVersion: number } }[], "polkadot-runtime-metadata.json readerConformance", { exact: 2 });
-    for (const r of rows) expect([layout(r.metadata).specName, layout(r.metadata).specVersion]).toEqual([r.runtime.specName, r.runtime.specVersion]);
+    type Conformance = { case: string; block: { height: string; hash: string }; parent: { height: string; hash: string }; runtime: RecordedRuntime; metadata: StoreName };
+    const rows = rowsOf(S.readerConformance.rows as Conformance[], "polkadot-runtime-metadata.json readerConformance", { exact: 2 });
+    for (const r of rows) {
+      const f = STORE.find((s) => s.name === r.metadata)!;
+      expect([f.readAt, f.runtime, BigInt(r.parent.height) + 1n], r.case).toEqual([r.parent, r.runtime, BigInt(r.block.height)]);
+      expect([layout(r.metadata).specName, layout(r.metadata).specVersion], r.case).toEqual([r.runtime.specName, r.runtime.specVersion]);
+    }
+    // Block 6,593,079's parent is block 6,593,078: a reader that reads at a block's own hash names for 6,593,078 the
+    // runtime the second row names, code hash and all.
+    expect(rows[1]!.parent).toEqual(rows[0]!.block);
+    expect(rows[1]!.runtime).not.toEqual(rows[0]!.runtime);
+    // B1 and B2 were executed by the runtimes the two rows name.
+    expect([rowOf("B1").runtime, rowOf("B2").runtime]).toEqual([rows[0]!.runtime, rows[1]!.runtime]);
     expect(identifiers(layout(rows[1]!.metadata), 0)).toEqual([...identifiers(layout(rows[0]!.metadata), 0)!, "CheckMetadataHash"]);
   });
 });
