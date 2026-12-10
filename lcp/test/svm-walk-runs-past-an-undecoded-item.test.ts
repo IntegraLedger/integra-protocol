@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { svmStatus, type SvmBlock, type SvmCursor, type SvmReader, type SvmRef, type SvmStatus } from "../src/svm.js";
 import { decodeSvmTx, keyString } from "../src/internal/svm.js";
-import { RECORDED, blockOf, recordedBlock } from "./svm-devnet-blocks.js";
+import { RECORDED, blockOf, recordedAt, recordedBlock } from "./svm-devnet-blocks.js";
 import { F, at, readerFor, unnamed } from "./svm-devnet-replay.js";
 import { untilWalked } from "./svm-chain.js";
 
@@ -47,10 +47,11 @@ const oddName = (() => {
   return keyString(tx.signatures[0]!);
 })();
 
+/** The reference of a wire, stating the position at issue, the recorded block at the position. */
 async function refOf(w: Uint8Array): Promise<SvmRef> {
   const tx = decodeSvmTx(w);
   if ("code" in tx) throw new Error(tx.code);
-  return unnamed(tx, PAYMENT.payee);
+  return { ...(await unnamed(tx, PAYMENT.payee)), position: recordedAt(POSITION) };
 }
 /** The recorded node at head 531,155,986, block 980 holding the payer's transaction answered with no `meta`, its listing leaving the payment out. */
 const reader: SvmReader = (() => {
@@ -65,7 +66,7 @@ const reader: SvmReader = (() => {
     },
   };
 })();
-const query = { act: "payment" as const, finality: "finalized" as const, after: POSITION };
+const query = { act: "payment" as const, finality: "finalized" as const };
 const walked = (ref: SvmRef) =>
   untilWalked<SvmStatus>((search) => svmStatus(ref, reader, search === undefined ? query : { ...query, search: search as never }), undefined, 24);
 

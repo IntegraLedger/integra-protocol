@@ -18,7 +18,7 @@ import { describe, expect, it } from "vitest";
 import type { AtrHash } from "../src/core.js";
 import { svmStatus, type SvmCursor, type SvmLanded, type SvmReader, type SvmRef, type SvmSignature, type SvmStatus } from "../src/internal/svm-read.js";
 import { decodeSvmTx, svmDigest } from "../src/internal/svm.js";
-import { chainOf, slotsFrom } from "./svm-chain.js";
+import { chainOf, issuedAt, slotsFrom } from "./svm-chain.js";
 
 const NETWORK = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
 const H = `0x${"5a".repeat(32)}` as AtrHash;
@@ -130,14 +130,16 @@ function node(listing: SvmSignature[], ledger: { finalized: bigint; confirmed: b
 }
 
 /**
- * Reads the payment across calls, each call given the handle the last one answered, until one answers otherwise than
- * search-incomplete; `between` runs after each call, before the next.
+ * Reads the payment across calls, its reference stating the position at issue, the block at 1,000, each call given the
+ * handle the last one answered, until one answers otherwise than search-incomplete; `between` runs after each call,
+ * before the next.
  */
 async function across(ref: SvmRef, n: ReturnType<typeof node>, first: SvmCursor | undefined, between?: (call: number) => void): Promise<SvmStatus[]> {
   const answers: SvmStatus[] = [];
+  const stated: SvmRef = { ...ref, position: issuedAt(POSITION, BLOCKHASH) };
   let search = first;
   for (let i = 0; i < 24; i++) {
-    const a = await svmStatus(ref, n.reader(), { act: "payment", finality: "finalized", after: POSITION, ...(search === undefined ? {} : { search }) });
+    const a = await svmStatus(stated, n.reader(), { act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) });
     answers.push(a);
     if (a.state !== "pending" || a.reason !== "search-incomplete") break;
     search = a.search as SvmCursor;

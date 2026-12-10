@@ -10,7 +10,7 @@
 import { describe, expect, it } from "vitest";
 import { svmStatus, type SvmReader, type SvmRef, type SvmStatus } from "../src/svm.js";
 import { keyString } from "../src/internal/svm.js";
-import { recordedBlock } from "./svm-devnet-blocks.js";
+import { recordedAt, recordedBlock } from "./svm-devnet-blocks.js";
 import { F, at, readerFor } from "./svm-devnet-replay.js";
 import { untilWalked } from "./svm-chain.js";
 
@@ -22,7 +22,7 @@ const reader: SvmReader = (() => {
 })();
 
 describe("a payment presented as a transaction alone, found nowhere", () => {
-  it("given no position: the listing read to its end proves no absence, so pending, absence-unproven, never history-gap or not-found", async () => {
+  it("its reference stating no position: the listing read to its end proves no absence, so pending, absence-unproven, never history-gap or not-found", async () => {
     expect(await svmStatus(ref, reader, { act: "payment", finality: "finalized" })).toEqual({
       state: "pending",
       reason: "absence-unproven",
@@ -31,9 +31,10 @@ describe("a payment presented as a transaction alone, found nowhere", () => {
     });
   });
 
-  it("given a position: the listing reaches it and the walk, read whole, shows the history, so pending, not-found", async () => {
-    const query = { act: "payment" as const, finality: "finalized" as const, after: 531_155_834n };
-    const answers = await untilWalked<SvmStatus>((search) => svmStatus(ref, reader, search === undefined ? query : { ...query, search: search as never }));
+  it("its reference stating a position: the listing reaches it and the walk, read whole, shows the history, so pending, not-found", async () => {
+    const query = { act: "payment" as const, finality: "finalized" as const };
+    const stated: SvmRef = { ...ref, position: recordedAt(531_155_834n) };
+    const answers = await untilWalked<SvmStatus>((search) => svmStatus(stated, reader, search === undefined ? query : { ...query, search: search as never }));
     expect(answers.at(-1)).toMatchObject({ state: "pending", reason: "not-found" });
   });
 });

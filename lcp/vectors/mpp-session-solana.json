@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/session/solana/memo and mpp/session/solana/stock, @solana/mpp 0.7.0's session (src/Methods.ts:203-302), as the profile mpp-session-hedera-solana-xrpl.md, clause 2, states them. Fixtures: mpp-charge-solana.json's H, L, realm, expires, MV1, MV3opaque and blockhash; seed 01 as the payer, seed 02 as the operator, seed 03's address as the authorizedSigner, devnet USDC as the mint, x402's payTo as the payee, the payment-channels program CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX (src/client/PaymentChannels.ts:43). Requests are base64url without padding of Python 3 json.dumps(sort_keys=True, separators=(',',':')). The memo opening is computed from the profile with @solana/kit 8.4.0, never by this package's builder: the stock open (src/client/PaymentChannels.ts:96-186; src/generated/payment-channels/instructions/open.ts:209-273, types/openArgs.ts, types/distributionEntry.ts), its fee payer and rent payer the operator, then one Memo instruction carrying L; signed by the payer alone, the operator's slot zero. The stock opening is that open without the Memo, signed by both, as a landed transaction the payer broadcast and named by its first signature.",
+ "about": "Vectors for mpp/session/solana/memo and mpp/session/solana/stock, @solana/mpp 0.7.0's session (src/Methods.ts:203-302), as the profile mpp-session-hedera-solana-xrpl.md, clause 2, states them. Fixtures: mpp-charge-solana.json's H, L, realm, expires, MV1, MV3opaque and blockhash; seed 01 as the payer, seed 02 as the operator, seed 03's address as the authorizedSigner, devnet USDC as the mint, x402's payTo as the payee, the payment-channels program CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX (src/client/PaymentChannels.ts:43). Requests are base64url without padding of Python 3 json.dumps(sort_keys=True, separators=(',',':')). The memo opening is computed from the profile with @solana/kit 8.4.0, never by this package's builder: the stock open (src/client/PaymentChannels.ts:96-186; src/generated/payment-channels/instructions/open.ts:209-273, types/openArgs.ts, types/distributionEntry.ts), its fee payer and rent payer the operator, then one Memo instruction carrying L; signed by the payer alone, the operator's slot zero. The stock opening is that open without the Memo, signed by both, as a landed transaction the payer broadcast and named by its first signature. positionAtIssue holds reference's rows on a challenge stating the position at issue in opaque.legalContextPosition, which reference gives as the reference's position, read from the challenge as issued.",
  "fixed": {
   "program": "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX",
   "payee": "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4",
@@ -421,6 +421,109 @@
      "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9"
     },
     "expect": "mpp/not-this-pairing"
+   }
+  ]
+ },
+ "positionAtIssue": {
+  "about": "reference on memo's opening under its placed challenge, and stock's opening read back under its credential's challenge, the challenge stating the position at issue in opaque.legalContextPosition, one string holding the JSON text of the object, written into the opaque the challenge carries, its other members kept (read-status rule 4): positions names each value written there, the hashes constructed, the SHA-256 of the slot's decimal digits in base58, which no read holds to a chain; each row's option is the challenge the payment answers and echoed the challenge its credential echoes, each with the position the row names, none where it names null. A row's expect is reference's refusal, or the position its answer states, the answer being otherwise the one reference gives where neither states a position. The position is read from the challenge as issued, never from the echoed one, which must equal it in its opaque as in every member MPP binds the id to.",
+  "positions": {
+   "stated": {
+    "number": "1000",
+    "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+   },
+   "changed": {
+    "number": "1001",
+    "hash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A"
+   },
+   "malformed": {
+    "number": "01000",
+    "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+   }
+  },
+  "rows": [
+   {
+    "case": "the challenge states a position, and the credential echoes it: reference gives it, the slot and its blockhash (mpp/session/solana/memo)",
+    "pairing": "mpp/session/solana/memo",
+    "option": "stated",
+    "echoed": "stated",
+    "expect": {
+     "position": {
+      "number": "1000",
+      "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+     }
+    }
+   },
+   {
+    "case": "the echoed challenge states another position than the challenge: mpp/challenge-not-option (mpp/session/solana/memo)",
+    "pairing": "mpp/session/solana/memo",
+    "option": "stated",
+    "echoed": "changed",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge states a position where the challenge states none: mpp/challenge-not-option (mpp/session/solana/memo)",
+    "pairing": "mpp/session/solana/memo",
+    "option": null,
+    "echoed": "stated",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the challenge and the echoed challenge state a position whose number has a leading zero: mpp/position-malformed (mpp/session/solana/memo)",
+    "pairing": "mpp/session/solana/memo",
+    "option": "malformed",
+    "echoed": "malformed",
+    "expect": {
+     "refused": true,
+     "code": "mpp/position-malformed"
+    }
+   },
+   {
+    "case": "the challenge states a position, and the credential echoes it: reference gives it, the slot and its blockhash (mpp/session/solana/stock)",
+    "pairing": "mpp/session/solana/stock",
+    "option": "stated",
+    "echoed": "stated",
+    "expect": {
+     "position": {
+      "number": "1000",
+      "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+     }
+    }
+   },
+   {
+    "case": "the echoed challenge states another position than the challenge: mpp/challenge-not-option (mpp/session/solana/stock)",
+    "pairing": "mpp/session/solana/stock",
+    "option": "stated",
+    "echoed": "changed",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge states a position where the challenge states none: mpp/challenge-not-option (mpp/session/solana/stock)",
+    "pairing": "mpp/session/solana/stock",
+    "option": null,
+    "echoed": "stated",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the challenge and the echoed challenge state a position whose number has a leading zero: mpp/position-malformed (mpp/session/solana/stock)",
+    "pairing": "mpp/session/solana/stock",
+    "option": "malformed",
+    "echoed": "malformed",
+    "expect": {
+     "refused": true,
+     "code": "mpp/position-malformed"
+    }
    }
   ]
  }

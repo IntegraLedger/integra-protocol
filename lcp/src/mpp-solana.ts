@@ -207,8 +207,9 @@ async function bound(spec: SolanaCharge<ChargeId>, input: unknown): Promise<AtrH
 }
 
 /**
- * The read keys of the signed transaction (for a bundle, its last), on the request's network, and the payee of
- * `option`, the challenge the payment answers (`mppPayee`).
+ * The read keys of the signed transaction (for a bundle, its last), on the request's network, the payee of `option`,
+ * the challenge the payment answers (`mppPayee`), and the position at issue `option` states, read from it
+ * (`mppSvmReference`).
  */
 async function reference(
   spec: SolanaCharge<ChargeId>,

@@ -297,9 +297,10 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
 const MAY_DIFFER: readonly string[] = Object.freeze(["recentBlockhash", "lastValidBlockHeight", "recentSlot"]);
 
 /**
- * The opening's read keys: digest, fee payer, blockhash, and the transaction id once the fee payer has signed; and the
- * payee of `option`, the option the payment answers (`x402Payee`). The presented `accepted` must be `option`, except for
- * `extra.recentBlockhash`, `extra.lastValidBlockHeight` and `extra.recentSlot`, else `x402/accepted-not-option`.
+ * The opening's read keys: digest, fee payer, blockhash, and the transaction id once the fee payer has signed; the payee
+ * of `option`, the option the payment answers (`x402Payee`); and the position at issue `option` states, read from it
+ * (`x402SvmReference`). The presented `accepted` must be `option`, except for `extra.recentBlockhash`,
+ * `extra.lastValidBlockHeight` and `extra.recentSlot`, else `x402/accepted-not-option`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<SvmRef | Refusal> {
   const p = openingOf(presented);

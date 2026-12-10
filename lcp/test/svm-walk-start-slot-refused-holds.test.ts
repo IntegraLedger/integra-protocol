@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { svmStatus, type SvmBlock, type SvmCursor, type SvmReader, type SvmRef, type SvmStatus } from "../src/svm.js";
 import { decodeSvmTx, keyString } from "../src/internal/svm.js";
-import { RECORDED, blockOf, recordedBlock } from "./svm-devnet-blocks.js";
+import { RECORDED, blockOf, recordedAt, recordedBlock } from "./svm-devnet-blocks.js";
 import { F, at, readerFor, unnamed } from "./svm-devnet-replay.js";
 import { untilWalked } from "./svm-chain.js";
 
@@ -28,10 +28,11 @@ const memoAt = Buffer.from(wire).indexOf(Buffer.from("lcp:sha256:0x")) + 13;
 const hPrime = Uint8Array.from(wire);
 hPrime[memoAt] = hPrime[memoAt] === 0x37 ? 0x38 : 0x37;
 
+/** The reference of the message under H′, stating the position at issue, the recorded block at 531,155,834. */
 async function hRef(): Promise<SvmRef> {
   const tx = decodeSvmTx(hPrime);
   if ("code" in tx) throw new Error(tx.code);
-  return unnamed(tx, PAYMENT.payee);
+  return { ...(await unnamed(tx, PAYMENT.payee)), position: recordedAt(531_155_834n) };
 }
 /** The recorded node at the head, refusing the head's block `refusals` times, as a node whose status writer is behind. */
 function node(refusals: number): SvmReader {
@@ -47,7 +48,7 @@ function node(refusals: number): SvmReader {
     },
   };
 }
-const query = { act: "payment" as const, finality: "finalized" as const, after: 531_155_834n };
+const query = { act: "payment" as const, finality: "finalized" as const };
 
 describe("a root getSlot named, answered with no block in the call that named it, holds the call", () => {
   it("refused once: the call holds, pending, search-incomplete, its position naming the slot, and the next call reads it and the walk goes on to failed, instrument-unused", async () => {

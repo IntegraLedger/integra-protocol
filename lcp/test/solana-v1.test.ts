@@ -55,17 +55,25 @@ interface V1 {
   expectReference: { network: string; digest: string; feePayer: string; blockhash: string; payee: string; payer: string; h: string };
   landedWireBase64: string;
   txid: string;
-  statusRows: { case: string; at: "finalized" | "confirmed"; err: unknown; query: QueryJson; expect: unknown }[];
+  statusRows: { case: string; at: "finalized" | "confirmed"; err: unknown; position?: PositionJson; query: Query; expect: unknown }[];
   expectRecover: string;
   changed: { case: string; wireBase64: string; expect: unknown; kit?: Kit }[];
-  landedChanged: { case: string; landedWireBase64: string; query: QueryJson; expect: unknown };
+  landedChanged: { case: string; landedWireBase64: string; position?: PositionJson; query: Query; expect: unknown };
   build: { input: Record<string, string | number> };
+  positionAtIssue: PositionAtIssue;
 }
-/** A status read's query: the act, the finality asked for, the one Solana mark, and the position given. */
-type Query = { act: "payment" | "agreement"; finality: "finalized"; after?: bigint };
-/** A row's query as its vector file writes it, its position a number. */
-type QueryJson = { act: "payment" | "agreement"; finality: "finalized"; after?: number };
-const queryOf = ({ after, ...q }: QueryJson): Query => (after === undefined ? q : { ...q, after: BigInt(after) });
+/** A positionAtIssue section: the positions written into `extra.legalContextPosition`, and reference's rows on them. */
+interface PositionAtIssue {
+  positions: Record<string, PositionJson>;
+  rows: { case: string; option: string | null; accepted: string | null; expect: { position: PositionJson } | { refused: true; code: string } }[];
+}
+/** A status read's query: the act, and the finality asked for, the one Solana mark. */
+type Query = { act: "payment" | "agreement"; finality: "finalized" };
+/** The position at issue a status row's reference states, as its vector file writes it: the slot and its blockhash. */
+type PositionJson = { number: string; hash: string };
+/** The reference a status row reads by: the section's, with the row's position at issue where it states one. */
+const statedRef = (ref: SvmRef, p: PositionJson | undefined): SvmRef =>
+  p === undefined ? ref : { ...ref, position: { number: BigInt(p.number), hash: p.hash } };
 /** @solana/kit 8.4.0's verdict on a changed row's wire. */
 type Kit =
   | { check: "isTransactionWithinSizeLimit"; expect: boolean }
@@ -126,9 +134,9 @@ const OLDER = base58.encode(new Uint8Array(64).fill(7));
 
 /**
  * A reader for the read back of a landed version-1 wire, a constructed one: the buyer's account lists the transaction,
- * its memo rendered as `getSignaturesForAddress` renders it (`[length] text`), at `confirmed`, and, where the row gives
- * a position, an older transaction of the buyer's with no memo at slot 999, below it, which shows the listing's end;
- * `getTransaction` holds it
+ * its memo rendered as `getSignaturesForAddress` renders it (`[length] text`), at `confirmed`, and, where the row's
+ * reference states a position, an older transaction of the buyer's with no memo at slot 999, below it, which shows the
+ * listing's end; `getTransaction` holds it
  * at `finalized` where `at` is `finalized`, else only at `confirmed`, with the token balances `getTransaction` gives
  * (`meta.postTokenBalances`): each token account a `TransferChecked` of the message names, its owner the payer for the
  * source and the option's payee for the destination; the finalized slot 1,100, the confirmed one 1,120, the blockhash
@@ -153,7 +161,7 @@ function readBackReader(
     post.push({ account: source!, mint: base58.encode(tx.keys[mint!]!), owner: owners.payer });
     post.push({ account: destination!, mint: base58.encode(tx.keys[mint!]!), owner: owners.payee });
   }
-  // Where a position is given, the lookup names the slot of its block, as `getTransaction` does.
+  // Where the reference states a position, the lookup names the slot of its block, as `getTransaction` does.
   const held: SvmLanded = { ...l, post, ...(older ? { slot: 1050n } : {}) };
   return {
     network: network as SvmReader["network"],
@@ -166,9 +174,9 @@ function readBackReader(
             ...(older ? [{ signature: OLDER, slot: 999n, memo: null }] : []),
           ]
         : [],
-    // Where a position is given, the chain's finalized blocks from 990 to 1,151, the block at 1,000 having the message's
-    // blockhash, so that its window of 151 blocks ends at the head, and the landed wire in block 1,050 where it is held at
-    // finalized; `getSlot` names 1,151 at both commitments, so that the walk reads to the head.
+    // Where the reference states a position, the chain's finalized blocks from 990 to 1,151, the block at 1,000 having
+    // the message's blockhash, so that its window of 151 blocks ends at the head, and the landed wire in block 1,050
+    // where it is held at finalized; `getSlot` names 1,151 at both commitments, so that the walk reads to the head.
     block: older
       ? chainOf(slotsFrom(990n, 1151n), at === "finalized" ? new Map([[1050n, [held]]]) : new Map(), new Map(blockhash === undefined ? [] : [[1000n, blockhash]]))
       : noBlocks,
@@ -355,6 +363,23 @@ describe.each(cases)("$file transactionV1", ({ v, changedRows, codec, wireOf, wi
     expect(await codec.recover(input, readerFor(net, "finalized", landed(lw), v.txid))).toBe(v.expectRecover);
   });
 
+  it("positionAtIssue: reference gives the position at issue the option states, read from the option, and refuses an accepted that differs from the option in it", async () => {
+    const P = v.positionAtIssue;
+    /** An option or accepted with `extra.legalContextPosition` the position named, none where the name is null. */
+    const stating = (o: V1["presented"]["accepted"], name: string | null) => {
+      const { legalContextPosition: _, ...extra } = o.extra as typeof o.extra & { legalContextPosition?: unknown };
+      return { ...o, extra: name === null ? extra : { ...extra, legalContextPosition: P.positions[name]! } };
+    };
+    const plainRef = await codec.reference(presented, presented.accepted);
+    expect(plainRef).toEqual(v.expectReference);
+    for (const row of rowsOf(P.rows, "transactionV1.positionAtIssue.rows", { exact: 5 })) {
+      const answer = await codec.reference({ ...presented, accepted: stating(presented.accepted, row.accepted) }, stating(presented.accepted, row.option));
+      const expected =
+        "refused" in row.expect ? row.expect : { ...v.expectReference, position: { number: BigInt(row.expect.position.number), hash: row.expect.position.hash } };
+      expect([row.case, answer]).toEqual([row.case, expected]);
+    }
+  });
+
   it("status reads the landed version-1 wire back: each statusRows row, and the landed wire with its memo changed under the same id", async () => {
     const lw = b64(v.landedWireBase64);
     const ref = { ...v.expectReference, transaction: v.txid } as unknown as SvmRef;
@@ -362,8 +387,8 @@ describe.each(cases)("$file transactionV1", ({ v, changedRows, codec, wireOf, wi
     const memo = v.presented.accepted.extra.memo;
     const net = v.expectReference.network;
     for (const row of rowsOf(v.statusRows, "transactionV1.statusRows", { exact: 3 })) {
-      const reader = readBackReader(net, row.at, landed(lw, row.err), v.txid, memo, owners, row.query.after !== undefined, v.expectReference.blockhash);
-      expect([row.case, plain(await readOn(codec, ref, reader, queryOf(row.query)))]).toEqual([row.case, row.expect]);
+      const reader = readBackReader(net, row.at, landed(lw, row.err), v.txid, memo, owners, row.position !== undefined, v.expectReference.blockhash);
+      expect([row.case, plain(await readOn(codec, statedRef(ref, row.position), reader, row.query))]).toEqual([row.case, row.expect]);
     }
     const changed = v.landedChanged;
     const reader = readBackReader(
@@ -373,9 +398,9 @@ describe.each(cases)("$file transactionV1", ({ v, changedRows, codec, wireOf, wi
       v.txid,
       "lcp:sha256:0x" + "00".repeat(32),
       owners,
-      changed.query.after !== undefined,
+      changed.position !== undefined,
       v.expectReference.blockhash,
     );
-    expect(plain(await readOn(codec, ref, reader, queryOf(changed.query)))).toEqual(changed.expect);
+    expect(plain(await readOn(codec, statedRef(ref, changed.position), reader, changed.query))).toEqual(changed.expect);
   });
 });

@@ -5,6 +5,7 @@ import { getBase64EncodedWireTransaction, getCompiledTransactionMessageDecoder, 
 import type { AtrHash } from "../src/index.js";
 import { issuedDigest, network, pairingsOf, subscriptionSolana, type MppChallenge, type MppCredential } from "../src/mpp.js";
 import { rowsOf } from "./rows.js";
+import { positionRows } from "./svm-mpp-position.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/mpp-subscription-solana.json", import.meta.url), "utf8"));
 const H: AtrHash = V.fixed.H;
@@ -54,6 +55,10 @@ describe("mpp-subscription-solana.json", () => {
     expect(await subscriptionSolana.channel.ref(presented)).toEqual({ network: "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1", channel: V.activation.expectChannel });
     expect(await subscriptionSolana.channel.boundWithin(presented)).toEqual(refused("mpp/not-bound-within"));
     expect(subscriptionSolana.channel.until(presented)).toBeUndefined();
+  });
+
+  it("positionAtIssue: reference gives the position at issue the challenge states, read from the challenge as issued, and refuses an echoed challenge that differs from it in it", async () => {
+    await positionRows(V.positionAtIssue, "mpp/subscription/solana", subscriptionSolana.reference, presented, V.place.expect, 4);
   });
 
   it("live: a devnet activation in the program's layout, under @solana/pay-kit's request, read by bound, reference and the channel", async () => {

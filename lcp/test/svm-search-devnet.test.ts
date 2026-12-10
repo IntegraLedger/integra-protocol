@@ -17,6 +17,8 @@ import { toLcpString } from "../src/index.js";
 import { MEMO_V3, MEMO_V4, svmStatus } from "../src/svm.js";
 import { keyString } from "../src/internal/svm.js";
 import { F, at, MINT, answer, asked, decoded, landedAt, listing, readerFor, rendering, roles, unnamed, type Block } from "./svm-devnet-replay.js";
+import { issuedAt } from "./svm-chain.js";
+import { recordedAt } from "./svm-devnet-blocks.js";
 
 it("the recording is Solana devnet's, served by solana-core 4.5.0-rc.1", () => {
   expect(F.network.startsWith("solana:")).toBe(true);
@@ -46,7 +48,8 @@ it.each(F.reads.filter((r) => r.name === "sponsored"))(
       slot: landed.slot,
     });
     const looked: string[] = [];
-    const status = await svmStatus(ref, readerFor(looked), { act: "payment", finality: "finalized", after: BigInt(r.after) });
+    // The reference states the read's position at issue, its blockhash constructed: no block at that slot is read.
+    const status = await svmStatus({ ...ref, position: issuedAt(BigInt(r.after)) }, readerFor(looked), { act: "payment", finality: "finalized" });
     expect(status).toEqual({
       state: "settled",
       transaction: r.transaction,
@@ -83,7 +86,8 @@ it("the buyer's failed payment is listed under its account with its memo, and th
   // the failed payment, the one candidate it names, and the walk reads the block above the position, which holds it and
   // no other act of the buyer's carrying H, a retry under another blockhash among them (read-status rules 7, 24, 25).
   const looked: string[] = [];
-  const status = await svmStatus(ref, at(readerFor(looked), 530_741_893n), { act: "payment", finality: "finalized", after: 530_741_892n });
+  const stated = { ...ref, position: recordedAt(530_741_892n) };
+  const status = await svmStatus(stated, at(readerFor(looked), 530_741_893n), { act: "payment", finality: "finalized" });
   expect(looked).toEqual([r.transaction]);
   expect(status).toMatchObject({ state: "failed", reason: "transaction-failed", transaction: r.transaction, position: 530_741_893n, moved: [], foreign: [] });
 });

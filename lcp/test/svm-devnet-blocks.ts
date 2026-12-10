@@ -84,6 +84,18 @@ export function blockOf(r: Recorded): SvmBlock | { noBlock: true } {
   };
 }
 
+/**
+ * The position at issue at `slot` on the recorded chain: the slot, and its block's blockhash, as the recording gives it,
+ * or as the recorded block whose parent it is names it (`previousBlockhash`); a slot the recording shows no block at is
+ * refused.
+ */
+export function recordedAt(slot: bigint): { readonly number: bigint; readonly hash: string } {
+  const own = RECORDED.get(slot);
+  if (own !== undefined && !("error" in own)) return { number: slot, hash: own.blockhash };
+  for (const r of RECORDED.values()) if (!("error" in r) && BigInt(r.parentSlot) === slot) return { number: slot, hash: r.previousBlockhash };
+  throw new Error(`no recorded block at ${slot}`);
+}
+
 /** `getBlock` over the recording, refusing a slot it does not hold. */
 export async function recordedBlock(slot: bigint): Promise<SvmBlock | { noBlock: true }> {
   const r = RECORDED.get(slot);

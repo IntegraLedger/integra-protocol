@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/solana pairing: the svm and x402/exact/solana entry points of @integraledger/lcp. Expected values: H is SHA-256(\"abc\") from FIPS 180-2; keys from Ed25519 seeds 01x32 and 02x32; x402's example payTo and blockhash; devnet USDC, computed with solders 0.26.0 on Python 3.12.3. The transaction fixtures (V3's variants, V4's landed wire, the plant) were built with solders 0.26.0 on Python 3.11 from the same seeds; the same script reproduces the V2 wire and V4 txid. plant.ownDigest and plant.v1Digest expect status's answer on the act payment, at finalized, for the reference svmReference builds from the plant's wire, with H from its memo, the payee V2's payTo and that digest, through a reader holding it at finalized at slot 1,010 and listing it under the payer with its memo rendered, the finalized slot 1,100, the confirmed 1,120, the blockhash valid at slot 1,000 and the first available block 0, with after 1,000; no test reads them: under its own digest the plant consumed the value and names no account, instrument-consumed, which the search, read whole and proving no absence, answers pending, absence-unproven, the plant a foreign item, other-account; under the other the message presented is counted unconsumed only from that search, so never instrument-live but pending, absence-unproven, the plant a foreign item, other-account (read-status rules 22 and 25). V3's row 4 is V2's wire with a bit set past the last byte in its last base64 character before the padding. Byte strings are hex unless named base64. carrierSpelling and durableNonce were built with solders 0.26.0 on Python 3.12.3 from the same seeds and inputs (the nonce account from seed 04x32, its authority the payer); durableNonce's messages were sent to the LiteSVM bundled with solders 0.26.0, whose outcomes and nonce account bytes the section records. The read's own cases, the search for H by the buyer's account, its handle, the blockhash's bound, the party facts and presented, are in svm-read.json; transactionV1's statusRows read the stock version-1 payment back; each reference names the option's payee. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
+ "about": "Vectors for the x402/exact/solana pairing: the svm and x402/exact/solana entry points of @integraledger/lcp. Expected values: H is SHA-256(\"abc\") from FIPS 180-2; keys from Ed25519 seeds 01x32 and 02x32; x402's example payTo and blockhash; devnet USDC, computed with solders 0.26.0 on Python 3.12.3. The transaction fixtures (V3's variants, V4's landed wire, the plant) were built with solders 0.26.0 on Python 3.11 from the same seeds; the same script reproduces the V2 wire and V4 txid. plant.ownDigest and plant.v1Digest expect status's answer on the act payment, at finalized, for the reference svmReference builds from the plant's wire, with H from its memo, the payee V2's payTo and that digest, through a reader holding it at finalized at slot 1,010 and listing it under the payer with its memo rendered, the finalized slot 1,100, the confirmed 1,120, the blockhash valid at slot 1,000 and the first available block 0, its reference stating the position at issue 1,000; no test reads them: under its own digest the plant consumed the value and names no account, instrument-consumed, which the search, read whole and proving no absence, answers pending, absence-unproven, the plant a foreign item, other-account; under the other the message presented is counted unconsumed only from that search, so never instrument-live but pending, absence-unproven, the plant a foreign item, other-account (read-status rules 22 and 25). V3's row 4 is V2's wire with a bit set past the last byte in its last base64 character before the padding. Byte strings are hex unless named base64. carrierSpelling and durableNonce were built with solders 0.26.0 on Python 3.12.3 from the same seeds and inputs (the nonce account from seed 04x32, its authority the payer); durableNonce's messages were sent to the LiteSVM bundled with solders 0.26.0, whose outcomes and nonce account bytes the section records. The read's own cases, the search for H by the buyer's account, its handle, the blockhash's bound, the party facts and presented, are in svm-read.json; transactionV1's statusRows read the stock version-1 payment back; each reference names the option's payee. transactionV1's statusRows give, where they read from one, the position at issue the reference states (position: the slot and that slot's blockhash, the message's, at 1,000 on the read-back chain), which the option states in extra.legalContextPosition and reference gives; no row gives a position in its query. transactionV1.positionAtIssue holds reference's rows on an option stating it. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "L": "lcp:sha256:0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -378,10 +378,13 @@
       }
      ]
     },
+    "position": {
+     "number": "1000",
+     "hash": "EZ3rST5dvHmbanh75jc4PuLfV96vp9fEYBVeNk4FfM1k"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": 1000
+     "finality": "finalized"
     },
     "expect": {
      "state": "failed",
@@ -637,10 +640,13 @@
     "finality": "finalized",
     "foreign": []
    },
+   "position": {
+    "number": "1000",
+    "hash": "EZ3rST5dvHmbanh75jc4PuLfV96vp9fEYBVeNk4FfM1k"
+   },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    }
   },
   "build": {
@@ -653,6 +659,72 @@
     "computeUnitLimit": 20000,
     "computeUnitPrice": "1"
    }
+  },
+  "positionAtIssue": {
+   "about": "reference on transactionV1's presented payment, the option stating the position at issue in extra.legalContextPosition (read-status rule 4): positions names each value written there, the hashes constructed, the SHA-256 of the slot's decimal digits in base58, which no read holds to a chain; each row's option is the payment's option and its accepted the payment's, each with extra.legalContextPosition set to the position the row names, none where it names null. A row's expect is reference's refusal, or the position its answer states, the answer being otherwise the one reference gives where neither states a position: the number is the slot the read starts from, and the hash is as the option states it. The position is read from the option, never from accepted, which must equal it in that member as in every other.",
+   "positions": {
+    "stated": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    },
+    "changed": {
+     "number": "1001",
+     "hash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A"
+    },
+    "malformed": {
+     "number": "01000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
+   },
+   "rows": [
+    {
+     "case": "the option and accepted state the same position: reference gives it, the slot and its blockhash",
+     "option": "stated",
+     "accepted": "stated",
+     "expect": {
+      "position": {
+       "number": "1000",
+       "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+      }
+     }
+    },
+    {
+     "case": "accepted states another position than the option: the payment answers another option, x402/accepted-not-option",
+     "option": "stated",
+     "accepted": "changed",
+     "expect": {
+      "refused": true,
+      "code": "x402/accepted-not-option"
+     }
+    },
+    {
+     "case": "accepted states a position where the option states none: x402/accepted-not-option, never a position the buyer chose",
+     "option": null,
+     "accepted": "stated",
+     "expect": {
+      "refused": true,
+      "code": "x402/accepted-not-option"
+     }
+    },
+    {
+     "case": "accepted states none where the option states one: x402/accepted-not-option",
+     "option": "stated",
+     "accepted": null,
+     "expect": {
+      "refused": true,
+      "code": "x402/accepted-not-option"
+     }
+    },
+    {
+     "case": "the option and accepted state a position whose number has a leading zero: x402/position-malformed",
+     "option": "malformed",
+     "accepted": "malformed",
+     "expect": {
+      "refused": true,
+      "code": "x402/position-malformed"
+     }
+    }
+   ]
   }
  },
  "transactionVersions": {

@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/subscription/solana, MPP's subscription intent under the stock solana method, as @solana/pay-kit 0.13.1 defines it (dist/chunk-SSATEZ72.js:1988-2064), on the subscriptions program De1egAFMkMWZSN5rYXRj9CAdheBamobVNubTsi9avR44, whose instructions @solana/subscriptions 0.5.0, which pay-kit bundles, lays out. H rides as the activation's Memo instruction, which the stock client writes from the request's externalId after transfer_subscription (dist/chunk-SSATEZ72.js:2444-2447); the stock server does not read it, so bound checks it. Fixtures: mpp-charge-solana.json's H, L, realm, expires, link, MV1 and MV3opaque, seed 01 as the subscriber, seed 02 as the challenge's puller, seed 03's address as planAddress, devnet USDC as currency and mint, x402's payTo as recipient and its blockhash. Requests are base64url without padding of Python 3 json.dumps(sort_keys=True, separators=(',',':')). activation's transaction is a synthetic activation computed with @solana/kit 8.4.0, not by this package: SetComputeUnitPrice 1 and SetComputeUnitLimit 400000 prepended, init_subscription_authority, subscribe with the subscriber first and the subscription fourth, as the program's subscribe names them, its data the discriminator 11 alone, transfer_subscription with the puller as its signer, then the Memo; fee payer the subscriber; signed by the subscriber alone, the puller's signature slot zero. bound, reference and the channel read only the Memo and subscribe's discriminator and accounts 0 and 3, so it holds the members they read; live is an activation the chain ran, in the program's layout. Each reference names the payee of the challenge the payment answers, its request's recipient.",
+ "about": "Vectors for mpp/subscription/solana, MPP's subscription intent under the stock solana method, as @solana/pay-kit 0.13.1 defines it (dist/chunk-SSATEZ72.js:1988-2064), on the subscriptions program De1egAFMkMWZSN5rYXRj9CAdheBamobVNubTsi9avR44, whose instructions @solana/subscriptions 0.5.0, which pay-kit bundles, lays out. H rides as the activation's Memo instruction, which the stock client writes from the request's externalId after transfer_subscription (dist/chunk-SSATEZ72.js:2444-2447); the stock server does not read it, so bound checks it. Fixtures: mpp-charge-solana.json's H, L, realm, expires, link, MV1 and MV3opaque, seed 01 as the subscriber, seed 02 as the challenge's puller, seed 03's address as planAddress, devnet USDC as currency and mint, x402's payTo as recipient and its blockhash. Requests are base64url without padding of Python 3 json.dumps(sort_keys=True, separators=(',',':')). activation's transaction is a synthetic activation computed with @solana/kit 8.4.0, not by this package: SetComputeUnitPrice 1 and SetComputeUnitLimit 400000 prepended, init_subscription_authority, subscribe with the subscriber first and the subscription fourth, as the program's subscribe names them, its data the discriminator 11 alone, transfer_subscription with the puller as its signer, then the Memo; fee payer the subscriber; signed by the subscriber alone, the puller's signature slot zero. bound, reference and the channel read only the Memo and subscribe's discriminator and accounts 0 and 3, so it holds the members they read; live is an activation the chain ran, in the program's layout. Each reference names the payee of the challenge the payment answers, its request's recipient. positionAtIssue holds reference's rows on a challenge stating the position at issue in opaque.legalContextPosition, which reference gives as the reference's position, read from the challenge as issued.",
  "fixed": {
   "puller": "9hSR6S7WPtxmTojgo6GG3k4yDPecgJY292j7xrsUGWBu",
   "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
@@ -308,5 +308,66 @@
   "expectReferenceFeePayer": "CighYgbVhMNY1UQ91joUg4yLhoYxcGh8ijxTW6FENnjJ",
   "expectReferencePayee": "HKYFoPTxnKr9JdFFjL3DQpbbXU1K9GVpnuusmuQAKomV",
   "expectChannel": "5uyJ2sqZHNQDJXhiquhdipmsJ9CzW8dm2qiPK5hRdKdq"
+ },
+ "positionAtIssue": {
+  "about": "reference on the activation under place's challenge, the challenge stating the position at issue in opaque.legalContextPosition, one string holding the JSON text of the object, written into the opaque the challenge carries, its other members kept (read-status rule 4): positions names each value written there, the hashes constructed, the SHA-256 of the slot's decimal digits in base58, which no read holds to a chain; each row's option is the challenge the payment answers and echoed the challenge its credential echoes, each with the position the row names, none where it names null. A row's expect is reference's refusal, or the position its answer states, the answer being otherwise the one reference gives where neither states a position. The position is read from the challenge as issued, never from the echoed one, which must equal it in its opaque as in every member MPP binds the id to.",
+  "positions": {
+   "stated": {
+    "number": "1000",
+    "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+   },
+   "changed": {
+    "number": "1001",
+    "hash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A"
+   },
+   "malformed": {
+    "number": "01000",
+    "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+   }
+  },
+  "rows": [
+   {
+    "case": "the challenge states a position, and the credential echoes it: reference gives it, the slot and its blockhash",
+    "pairing": "mpp/subscription/solana",
+    "option": "stated",
+    "echoed": "stated",
+    "expect": {
+     "position": {
+      "number": "1000",
+      "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+     }
+    }
+   },
+   {
+    "case": "the echoed challenge states another position than the challenge: mpp/challenge-not-option",
+    "pairing": "mpp/subscription/solana",
+    "option": "stated",
+    "echoed": "changed",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge states a position where the challenge states none: mpp/challenge-not-option",
+    "pairing": "mpp/subscription/solana",
+    "option": null,
+    "echoed": "stated",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the challenge and the echoed challenge state a position whose number has a leading zero: mpp/position-malformed",
+    "pairing": "mpp/subscription/solana",
+    "option": "malformed",
+    "echoed": "malformed",
+    "expect": {
+     "refused": true,
+     "code": "mpp/position-malformed"
+    }
+   }
+  ]
  }
 }

@@ -45,6 +45,7 @@ import { readsOnlyFetched } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
 import { MPP_SOURCE_TAG } from "../src/mpp-xrpl.js";
 import { noBlocks } from "./svm-chain.js";
+import { positionRows } from "./svm-mpp-position.js";
 
 const load = (n: string) => JSON.parse(readFileSync(new URL(`../vectors/${n}`, import.meta.url), "utf8"));
 const SO = load("mpp-charge-solana.json");
@@ -124,6 +125,10 @@ describe("mpp-charge-solana.json", () => {
     const ref = await chargeSolana.reference(cr, placed);
     expect(ref).toEqual(V.V2.expectReference);
     expect(roundTrip(ref)).toEqual(ref);
+  });
+
+  it("positionAtIssue: reference gives the position at issue the challenge states, read from the challenge as issued, and refuses an echoed challenge that differs from it in it", async () => {
+    await positionRows(V.positionAtIssue, "mpp/charge/solana", chargeSolana.reference, credential(placed, { type: "transaction", transaction: V.V2.wireBase64 }), placed, 4);
   });
 
   it("defaultComputeBudget: build without a compute unit limit or price writes the default prefix, the message byte for byte as @solana/kit compiles it", async () => {

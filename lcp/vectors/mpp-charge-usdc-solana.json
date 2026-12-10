@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/charge/usdc/solana: the Solana charge with method usdc, its details read from methodDetails.solana, whose network is required (draft-usdc-charge-00, Solana profile). The request, the wire and the expected reference are mpp-charge-solana.json's, so the expected values are that file's. The usdc profile rule is the draft's: methodDetails.type names exactly one profile details object. Each reference names the payee of the challenge the payment answers, its request's recipient. patternAs names the pairing whose record this one's is, and profile the one profile it names apart, profiles/mpp-charge-usdc-solana.md.",
+ "about": "Vectors for mpp/charge/usdc/solana: the Solana charge with method usdc, its details read from methodDetails.solana, whose network is required (draft-usdc-charge-00, Solana profile). The request, the wire and the expected reference are mpp-charge-solana.json's, so the expected values are that file's. The usdc profile rule is the draft's: methodDetails.type names exactly one profile details object. Each reference names the payee of the challenge the payment answers, its request's recipient. positionAtIssue holds reference's rows on a challenge stating the position at issue in opaque.legalContextPosition, which reference gives as the reference's position, read from the challenge as issued. patternAs names the pairing whose record this one's is, and profile the one profile it names apart, profiles/mpp-charge-usdc-solana.md.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "L": "lcp:sha256:0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -327,6 +327,67 @@
     "expect": {
      "refused": true,
      "code": "svm/input-malformed"
+    }
+   }
+  ]
+ },
+ "positionAtIssue": {
+  "about": "reference on V2's wire under the placed usdc challenge, the challenge stating the position at issue in opaque.legalContextPosition, one string holding the JSON text of the object, written into the opaque the challenge carries, its other members kept (read-status rule 4): positions names each value written there, the hashes constructed, the SHA-256 of the slot's decimal digits in base58, which no read holds to a chain; each row's option is the challenge the payment answers and echoed the challenge its credential echoes, each with the position the row names, none where it names null. A row's expect is reference's refusal, or the position its answer states, the answer being otherwise the one reference gives where neither states a position. The position is read from the challenge as issued, never from the echoed one, which must equal it in its opaque as in every member MPP binds the id to.",
+  "positions": {
+   "stated": {
+    "number": "1000",
+    "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+   },
+   "changed": {
+    "number": "1001",
+    "hash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A"
+   },
+   "malformed": {
+    "number": "01000",
+    "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+   }
+  },
+  "rows": [
+   {
+    "case": "the challenge states a position, and the credential echoes it: reference gives it, the slot and its blockhash",
+    "pairing": "mpp/charge/usdc/solana",
+    "option": "stated",
+    "echoed": "stated",
+    "expect": {
+     "position": {
+      "number": "1000",
+      "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+     }
+    }
+   },
+   {
+    "case": "the echoed challenge states another position than the challenge: mpp/challenge-not-option",
+    "pairing": "mpp/charge/usdc/solana",
+    "option": "stated",
+    "echoed": "changed",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge states a position where the challenge states none: mpp/challenge-not-option",
+    "pairing": "mpp/charge/usdc/solana",
+    "option": null,
+    "echoed": "stated",
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the challenge and the echoed challenge state a position whose number has a leading zero: mpp/position-malformed",
+    "pairing": "mpp/charge/usdc/solana",
+    "option": "malformed",
+    "echoed": "malformed",
+    "expect": {
+     "refused": true,
+     "code": "mpp/position-malformed"
     }
    }
   ]

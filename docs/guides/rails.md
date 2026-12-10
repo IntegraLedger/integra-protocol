@@ -451,19 +451,20 @@ durable message names its nonce account as a static key (SIMD-0242), so `bound` 
 A Solana `status` (`svmStatus`, `svmChannelStatus`, and each Solana pairing's `status`) reads one mark, `finalized`. It
 reads a durable nonce's account at `finalized` and at the latest head first; a blockhash message's value it reads from
 the blocks it walks (below), never from `isBlockhashValid` or a slot count: a skipped slot adds no block. It then searches for H in the memo-carrying signatures of the buyer's own account, which
-every transaction the buyer signs loads, never the fee payer's, from the position given to the latest head
+every transaction the buyer signs loads, never the fee payer's, from the position at issue, the slot the option (or
+challenge) states as issued, which `reference` gives with that slot's blockhash, to the latest head
 (`confirmed`, which is no mark), 10 pages of 1,000 and 50 candidates a pass, each page asked with `minContextSlot` at or
 past every slot the value was read at, so a node that has not reached each slot at which a blockhash message can still
 land refuses the page. Each
 page after a range's first is asked below the signature listed before the last one and must list that one first: a
 node that does not hold the signature a page is asked below answers an error from Agave 4.0.0 and an empty page before
-it, and neither ends the search. A listing ends only where it lists a signature at or below the position given, which
+it, and neither ends the search. A listing ends only where it lists a signature at or below the position at issue, which
 shows that the listing reached the position, since a node with no long-term storage lists nothing below its first
 available block; one that stops short of it is not read whole, so an account whose first transaction is after
-the position is never read whole. A read given no position reads the listing to the end the node lists, which shows no
-history, and makes no walk. A search read whole is so the read
-at the position that shows the history, and with a position given the read never answers `history-gap` for absence; with
-none, a payment presented as a transaction alone, whose value the read cannot read, that the read finds nowhere answers
+the position is never read whole. A read whose option states no position reads the listing to the end the node lists,
+which shows no history, and makes no walk. A search read whole is so the read
+at the position that shows the history, and with a position at issue the read never answers `history-gap` for absence;
+with none, a payment presented as a transaction alone, whose value the read cannot read, that the read finds nowhere answers
 `pending`, `absence-unproven`, since with no position a read proves absence only by reads of state. A pass not read
 whole answers `pending`, `search-incomplete`, with the handle (`search`) the next call takes. Each call reads the
 range its handle has left first, then the range from the head down to the newest signature an earlier call read, so a
@@ -480,7 +481,7 @@ or failed, each with its top-level Memo instructions rendered, as a recorded dev
 reached the `minContextSlot` asked can still list less than the ledger holds and say nothing of it: Agave lists the
 address index its transaction-status service writes behind replay, through 4.4 with no check that the index holds each
 slot it lists; it passes over the slots a ledger that jumped to a newer snapshot lacks; and below its own ledger an
-endpoint lists from long-term storage that its upload fills behind it. So where a position is given and what the
+endpoint lists from long-term storage that its upload fills behind it. So where the option states a position and what the
 listing found leaves absence to state, the read walks the chain's blocks: `getBlock` at `finalized` from the first block
 above the position to a block at or past the latest head named when the walk's pass began, each block's parent read by
 the slot and blockhash the block names, every transaction the buyer signed examined, and under a durable nonce every one
@@ -488,13 +489,14 @@ that writes the nonce account. A block is served whole or refused and the walk a
 it proves absence, and the read answers `failed` where the ledger gives it: a blockhash message is unused once the walk
 has read the 151 blocks after its blockhash's own block with no landing. Under a durable nonce, no run having shown the
 rule by which a transaction consumes a nonce, the walk proves none, and the read answers `pending`, `absence-unproven`,
-where it would answer `failed`, `before-position` included; so does a read given no position. A transaction that the
+where it would answer `failed`, `before-position` included; so does a read whose option states no position. A
+transaction that the
 nonce rule alone names as the consumer, at or before the position, so answers `pending`, `absence-unproven`, never
 `failed`, `before-position`. The walk reads one `getBlock` for each
 block of the whole chain from the position to the head, at most 32 reader calls a call, each moving the search on: on
 mainnet about 0.35 GB for the earliest `failed` and about 37 GB for each hour between the position and the read. The
-search position that carries the walk is bound to the read it was made for, its position and its reference, and one that
-is not is `unreadable`, `unparseable`; it is the read's own state, so keep it as the read gave it. The proof rests on the
+search position that carries the walk is bound to the read it was made for, its reference and the position at issue
+among its keys, and one that is not is `unreadable`, `unparseable`; it is the read's own state, so keep it as the read gave it. The proof rests on the
 endpoint serving the chain's blocks as its node holds them: `getBlock` carries no commitment an RPC read can check, so an
 endpoint, or an intermediary, that drops a transaction from both a `getBlock` answer and the listing can make the walk
 prove absent a payment that landed. Where you rely on `failed`, read through your own node or a provider you trust.

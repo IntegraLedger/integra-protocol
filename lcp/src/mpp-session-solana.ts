@@ -138,8 +138,8 @@ async function memoBound(input: unknown): Promise<AtrHash | Refusal> {
 
 /**
  * The opening's read keys on the request's network (`mppSvmReference`): H, the buyer, the `open`'s payer, which funds
- * the deposit, the fee payer and what bounds the message's life, and the payee of `option`; a credential whose echoed
- * challenge is not `option` is `mpp/challenge-not-option`.
+ * the deposit, the fee payer and what bounds the message's life, the payee of `option`, and the position at issue
+ * `option` states, read from it; a credential whose echoed challenge is not `option` is `mpp/challenge-not-option`.
  */
 async function memoReference(input: unknown, option: MppChallenge): Promise<SvmRef | Refusal> {
   const credential = credentialOf(input);
@@ -422,8 +422,9 @@ function stockOpening(
 
 /**
  * The named opening's read keys: its transaction, the `open`'s payer (account 0), the account the agreement is held to,
- * the challenge's H, which the opening does not carry, and the payee of `option`; a credential whose echoed challenge
- * is not `option` is `mpp/challenge-not-option`.
+ * the challenge's H, which the opening does not carry, the payee of `option`, and the position at issue `option`
+ * states, read from it (`mppSvmReference`); a credential whose echoed challenge is not `option` is
+ * `mpp/challenge-not-option`.
  */
 async function stockReference(input: unknown, option: MppChallenge): Promise<SvmRef | Refusal> {
   const credential = credentialOf(input);

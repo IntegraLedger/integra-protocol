@@ -34,6 +34,7 @@ import {
 import { TRANSFER_TOPIC, type EvmLog, type EvmRef } from "../src/evm.js";
 import { b64u, fromB64u, load, readerFor, topicOf, withBigints, wordOf } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
+import { positionRows } from "./svm-mpp-position.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 
 const EVM = load("mpp-charge-usdc-evm.json");
@@ -297,6 +298,12 @@ describe("mpp/charge/usdc/solana", () => {
     if ("refused" in cred) throw new Error(cred.code);
     const wire = Buffer.from(cred.payload["transaction"] as string, "base64");
     expect(createHash("sha256").update(wire).digest("hex")).toBe(CS.build.buildWireSha256);
+  });
+
+  it("positionAtIssue: reference gives the position at issue the challenge states, read from the challenge as issued, and refuses an echoed challenge that differs from it in it", async () => {
+    const p = placedWith(chargeUsdcSolana, c);
+    const cred = { challenge: p, payload: { type: "transaction", transaction: SOL.V2.wireBase64 } };
+    await positionRows(SOL.positionAtIssue, "mpp/charge/usdc/solana", chargeUsdcSolana.reference, cred, p, 4);
   });
 
   it("bound and reference of the Solana charge's V2 wire are that file's", async () => {
