@@ -522,12 +522,16 @@ describe("mpp/subscription/tempo: the block walk proves absence", () => {
     expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
   });
 
-  it("the same reverted activation whose key no longer reads in force at the final mark, revoked: pending, absence-unproven, never failed", async () => {
+  it("the same reverted activation whose key the payer revoked after it: still settled, the key read in force after the activation's block; one revoked in that block itself: pending, absence-unproven", async () => {
     const a = await authorization(ACCESS_KEY, T0 + 500n);
     const raw = await activationTx(DEV_KEY, a.ka.item, 300_000n);
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 0, from: PAYER, to: null, input: "0x", logs: revertedActivationLogs(PAYER, ACCESS_KEY, T0 + 500n), raw };
-    const walking = tempoWalking(ledger([t], heads(100n), { keys: [{ account: PAYER, keyId: ACCESS_KEY, from: 20n, revoked: 50n }] }));
-    expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    // Revoked at block 50, after the activation and below the final head: a settled answer states a historical act.
+    const later = tempoWalking(ledger([t], heads(100n), { keys: [{ account: PAYER, keyId: ACCESS_KEY, from: 20n, revoked: 50n }] }));
+    expect(await subscriptionTempo.status(a.ref as never, later as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "yes", reverted: true });
+    // Revoked in block 20 itself: the state after the activation's block shows the key not in force.
+    const same = tempoWalking(ledger([t], heads(100n), { keys: [{ account: PAYER, keyId: ACCESS_KEY, from: 20n, revoked: 20n }] }));
+    expect(await subscriptionTempo.status(a.ref as never, same as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
   });
 
   it("a reverted activation of another key, carrying H for the payee, held to the root by the walk, its key in force: the act under another key, settled, reverted, never failed", async () => {

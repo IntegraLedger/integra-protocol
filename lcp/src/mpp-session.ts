@@ -1446,8 +1446,9 @@ async function tempoOpeningFacts(
  * (`found`), the next call reading it again by its hash. A reverted activation never answers `failed`: the keychain
  * keeps its key, limits, scopes and logs through the revert. Where the walk held its receipt to the root and the receipt
  * keeps the keychain's `KeyAuthorizationWitness` of the account and H and its `KeyAuthorized` of the account and the key
- * the carried authorization names, and the key reads in force at the final mark (`keyInForceAt`), it is read as the
- * authorization landed, the act where it meets every test of it (`settled`, `reverted`). Otherwise, the keychain keeping
+ * the carried authorization names, and the key reads in force in the state after the activation's block, at that block's
+ * timestamp (`keyInForceAt`), so that a later expiry or revocation changes no answer, it is read as the authorization
+ * landed, the act where it meets every test of it (`settled`, `reverted`). Otherwise, the keychain keeping
  * no witness in state for a key it authorizes, the act asked about but for its result proves no absence beside it
  * (`pending`, `absence-unproven`). A position given past the key authorization's `expiry` answers `failed`,
  * `before-position`, naming no transaction, where the read would answer `failed` (`pastLapse`).
@@ -1572,11 +1573,8 @@ async function activationFacts(
     history = false;
   }
   let read: SlotRead;
-  // The final head, its number and timestamp, at which a key reads in force.
-  let finalHead: { readonly number: bigint; readonly timestamp: bigint };
   try {
-    finalHead = await reader.block("finalized");
-    read = await readSlot(slot, reader, finalHead, await reader.block("latest"));
+    read = await readSlot(slot, reader, await reader.block("finalized"), await reader.block("latest"));
   } catch (e) {
     return { unreadable: e instanceof ReaderError && e.kind === "malformed" ? "unparseable" : !history ? "history-gap" : rejected(e) };
   }
@@ -1668,9 +1666,11 @@ async function activationFacts(
     // A reverted activation whose key authorization stands as the chain holds it (mpp-session-evm-tempo.md rule 7): the
     // walk held its receipt whole to its block's receipts root (`verified`); the receipt keeps the keychain's
     // `KeyAuthorizationWitness` of the account and H and its `KeyAuthorized` of the account and the key the carried
-    // authorization names, both written before the calls ran and kept by their revert; and the key reads in force at
-    // the final mark (`keyInForceAt`). It is read as the authorization it carries landed, `reverted` stating that its
-    // calls did not. Where H is in a receipt read by hash alone, which the walk did not hold to a root, it is not.
+    // authorization names, both written before the calls ran and kept by their revert; and the key reads in force in the
+    // state after the activation's block, at that block's timestamp (`keyInForceAt`): the act is historical, so a later
+    // expiry or revocation of the key changes no answer. It is read as the authorization it carries landed, `reverted`
+    // stating that its calls did not. Where H is in a receipt read by hash alone, which the walk did not hold to a root,
+    // it is not.
     let stood = false;
     if (
       receipt.status === 0 &&
@@ -1687,7 +1687,9 @@ async function activationFacts(
       )
     ) {
       try {
-        stood = await keyInForceAt(account, landed.keyId, reader as TempoSearchReader, finalHead);
+        const block = await reader.block(receipt.blockNumber);
+        if (!isObject(block) || block.number !== receipt.blockNumber || typeof block.timestamp !== "bigint") return hold("unparseable", at);
+        stood = await keyInForceAt(account, landed.keyId, reader as TempoSearchReader, block);
       } catch (e) {
         return hold(rejected(e), at);
       }

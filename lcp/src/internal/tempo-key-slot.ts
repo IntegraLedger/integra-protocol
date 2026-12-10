@@ -88,8 +88,8 @@ export async function slotConsumedAt(slot: KeySlot, reader: Pick<EvmReader, "cal
 }
 
 /**
- * Whether the account's key `keyId` is in force at the head `head`, as the keychain holds a key it lets sign: `getKey`
- * read in the state after that block names it, not revoked, and its `expiry` is after the head's timestamp (the
+ * Whether the account's key `keyId` is in force at the block `head`, as the keychain holds a key it lets sign: `getKey`
+ * read in the state after that block names it, not revoked, and its `expiry` is after the block's timestamp (the
  * keychain's own test of an active key, tempoxyz/tempo `tempo/v1.19.3`
  * `crates/precompiles/src/account_keychain/mod.rs:1258-1289`; `getKey` names a held key whatever its expiry and blanks a
  * revoked one, `:553-574`). An answer out of form rejects `malformed`.
