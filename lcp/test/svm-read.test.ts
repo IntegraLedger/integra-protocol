@@ -412,6 +412,19 @@ describe("the Solana read: a listing that ends above the position given (read-st
   });
 });
 
+describe("the Solana read: a failed answer states the walk's top as through (read-status rule 25)", () => {
+  // The walk proves absence up to its top, the highest block it has read whole, linked down to the first block above the
+  // position. A later call ends a pass an earlier call began, while `confirmed`, the latest head, runs ahead of
+  // `finalized`, as it does on a live node by about 32 slots. Every row read the walk with the two heads equal, so a read
+  // that stated as `through` the latest head named in the call, a head the walk never read to, answered them all alike.
+  it("states the walk's top, not the latest head the call that ends the pass names", async () => {
+    const row = (V.rows as Row[]).find((r) => r.case.startsWith("a walk the handle carries reads on from its next block"))!;
+    const ahead = { ...row, reader: { ...row.reader, confirmed: row.reader.finalized + 20 } };
+    expect((await run(ahead)).answer).toEqual(row.expect);
+    expect(row.expect).toMatchObject({ state: "failed", through: String(row.reader.finalized) });
+  });
+});
+
 describe("the Solana read: a candidate's lookup answered out of the reader's form ends the pass (read-status rule 19)", () => {
   // Such a lookup was taken as an item the search could not decode: the pass read on past it and its handle carried it,
   // so no later call read it again, and an act whose lookup a node once answered out of form was never settled on.
