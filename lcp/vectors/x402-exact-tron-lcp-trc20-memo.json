@@ -227,12 +227,13 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
    {
-    "case": "a SUCCESS receipt with no Transfer log and a signed amount that is not zero: it names no account, so on the act payment it is not the payment and is named as a foreign item, other-account; with no position given the search has no range",
+    "case": "a SUCCESS receipt with no Transfer log and a signed amount that is not zero: it names no account, so on the act payment it is not the payment and is named as a foreign item, other-account; with no position given the read makes no search, and answers absence-unproven (read-status rule 18)",
     "solid": {
      "blockNumber": "86542790",
      "result": "SUCCESS",
@@ -245,7 +246,8 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xbc5ef82919472351c4e4640798f5d8e87a43c93edc9d867b5f9d40b5077c73f1",
@@ -279,6 +281,7 @@
       "number": "86542800",
       "blockId": "0x00000000052889d0abababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": []
     },
     "after": "86542799"
@@ -304,6 +307,7 @@
       "number": "86542801",
       "blockId": "0x00000000052889d1abababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": []
     },
     "after": "86542800"
@@ -382,6 +386,7 @@
       "number": "86542801",
       "blockId": "0x00000000052889d1abababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": []
     },
     "after": "86542800"
@@ -407,12 +412,13 @@
       "number": "86542801",
       "blockId": "0x00000000052889d1abababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": []
     },
     "after": "86542800"
    },
    {
-    "case": "nowhere at both lookups, each at the solid head, and no position given on a node not declared archival: history-gap",
+    "case": "nowhere at both lookups, each at the solid head, and no position given on a node not declared archival: the read makes no search and needs no history, absence-unproven, never history-gap (read-status rule 18)",
     "solid": {
      "notFound": true,
      "timestamp": "1790300729999"
@@ -426,13 +432,14 @@
      "timestamp": "1790300729999"
     },
     "expect": {
-     "state": "unreadable",
-     "reason": "history-gap",
+     "state": "pending",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
    {
-    "case": "the same on a node declared archival, before the lapse: with no position given the search has no range, search-incomplete, never instrument-live",
+    "case": "the same on a node declared archival, before the lapse: with no position given the read makes no search, archival or not, absence-unproven, never instrument-live",
     "archival": true,
     "solid": {
      "notFound": true,
@@ -448,12 +455,13 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
    {
-    "case": "the same past the lapse on a node declared archival: the search has no range, search-incomplete",
+    "case": "the same past the lapse on a node declared archival: no search, absence-unproven",
     "archival": true,
     "solid": {
      "notFound": true,
@@ -469,7 +477,8 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -547,7 +556,8 @@
   },
   "expect": {
    "state": "pending",
-   "reason": "search-incomplete",
+   "reason": "absence-unproven",
+   "rangeLeft": false,
    "foreign": [
     {
      "transaction": "0xbc5ef82919472351c4e4640798f5d8e87a43c93edc9d867b5f9d40b5077c73f1",
@@ -1098,6 +1108,7 @@
       "number": "86542795",
       "blockId": "0x00000000052889cbabababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1255,6 +1266,7 @@
       "number": "86542795",
       "blockId": "0x00000000052889cbabababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1296,6 +1308,7 @@
       "number": "86542795",
       "blockId": "0x00000000052889cbabababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0x34bfe9a22fd6879336629420e051c02d2c189112ece62ab9fc6444e051163c1f",
@@ -1354,6 +1367,7 @@
       "number": "86542795",
       "blockId": "0x00000000052889cbabababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0x9f9506d1aa40d619bbde052e06da319af44c5efb8bba7c839d97c957d396ebc0",
@@ -1390,6 +1404,7 @@
       "number": "86542792",
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1429,6 +1444,7 @@
       "number": "86542792",
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1449,6 +1465,7 @@
       "number": "86542792",
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1504,6 +1521,7 @@
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab",
       "span": 1
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1523,6 +1541,7 @@
       "number": "86542890",
       "blockId": "0x0000000005288a2aabababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1544,6 +1563,7 @@
       "number": "86542792",
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1570,6 +1590,7 @@
       "number": "86542792",
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1728,6 +1749,7 @@
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab",
       "skip": 1
      },
+     "rangeLeft": true,
      "foreign": [
       {
        "transaction": "0xe231b459a27c9a4357904459aa973546c2c803f7d53b64e42d745a45fe736435",
@@ -1827,6 +1849,7 @@
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab",
       "skip": 2
      },
+     "rangeLeft": true,
      "foreign": [
       {
        "transaction": "0x34bfe9a22fd6879336629420e051c02d2c189112ece62ab9fc6444e051163c1f",
@@ -1954,6 +1977,7 @@
       "number": "86542795",
       "blockId": "0x00000000052889cbabababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1973,6 +1997,7 @@
       "number": "86542795",
       "blockId": "0x00000000052889cbabababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2066,6 +2091,7 @@
       "number": "86542792",
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2148,6 +2174,7 @@
       "number": "86542792",
       "blockId": "0x00000000052889c8abababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2282,6 +2309,7 @@
        "0x96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
       ]
      },
+     "rangeLeft": false,
      "undecoded": [
       "0x96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7"
      ],
@@ -2309,6 +2337,7 @@
       "number": "86542795",
       "blockId": "0x00000000052889cbabababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -2327,6 +2356,7 @@
       "number": "86542990",
       "blockId": "0x0000000005288a8eabababababababababababababababababababababababab"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2399,6 +2429,7 @@
       "blockId": "0x0000000005288a8eabababababababababababababababababababababababab",
       "span": 3
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2424,6 +2455,7 @@
       "blockId": "0x0000000005288a8eabababababababababababababababababababababababab",
       "span": 4
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2469,6 +2501,7 @@
       "number": "86542795",
       "blockId": "0x00000000052889cbabababababababababababababababababababababababab"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -2579,7 +2612,7 @@
     }
    },
    {
-    "case": "transfer(another account, 0) with no Transfer log: it names another account than payTo, so it is not the payment and is named a foreign item, other-account; with no range to search, search-incomplete",
+    "case": "transfer(another account, 0) with no Transfer log: it names another account than payTo, so it is not the payment and is named a foreign item, other-account; with no position given the read makes no search: absence-unproven (read-status rule 18)",
     "raw": "other",
     "solid": {
      "blockNumber": "86542790",
@@ -2593,7 +2626,8 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xa9a23cb82ce9a82e539dbcdf357c4299c5dd3aef0e12cfa9fc7a2d75151e8d87",
@@ -2630,7 +2664,7 @@
   "case": "Receipts whose Transfer logs come from the owner and from another account: what moved is each log whose sender is the owner, at its own place among the receipt's logs, and a signed transfer(to, 0) is a transfer of zero only where the receipt holds no Transfer log at all.",
   "rows": [
    {
-    "case": "a log from another account to payTo and the owner's log to a third account: the owner's alone moved, at place 1; it names another account than payTo, so it is not the payment: a foreign item, other-account, with no range to search search-incomplete",
+    "case": "a log from another account to payTo and the owner's log to a third account: the owner's alone moved, at place 1; it names another account than payTo, so it is not the payment: a foreign item, other-account; with no position given the read makes no search: absence-unproven (read-status rule 18)",
     "raw": "V4",
     "solid": {
      "blockNumber": "86542790",
@@ -2663,7 +2697,8 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xbc5ef82919472351c4e4640798f5d8e87a43c93edc9d867b5f9d40b5077c73f1",
@@ -2737,7 +2772,7 @@
     }
    },
    {
-    "case": "transfer(payTo, 0) whose receipt holds a Transfer log from another account to payTo: no transfer of zero is read, the receipt holding a Transfer log, and nothing from the owner moved, so it names no account and is not the payment: a foreign item, other-account, with no range to search search-incomplete",
+    "case": "transfer(payTo, 0) whose receipt holds a Transfer log from another account to payTo: no transfer of zero is read, the receipt holding a Transfer log, and nothing from the owner moved, so it names no account and is not the payment: a foreign item, other-account; with no position given the read makes no search: absence-unproven (read-status rule 18)",
     "raw": "zero",
     "solid": {
      "blockNumber": "86542790",
@@ -2761,7 +2796,8 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0x4336ce73c18b5d7c053064c87431eae9430dbab7827213772b5f29aa4492ae13",

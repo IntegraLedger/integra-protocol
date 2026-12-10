@@ -61,7 +61,7 @@ describe("a record of another item than the block lists, at or below the finaliz
     expect(answers).toEqual([
       // The first call began at block 98 and read 98 and 99 before the record of block 100's item 0 ended it there: it
       // moved the search on, and gives the position of that read, from which the next call makes it again.
-      { state: "pending", reason: "search-incomplete", search: { next: "100" }, foreign: [] },
+      { state: "pending", reason: "search-incomplete", rangeLeft: true, search: { next: "100" }, foreign: [] },
       // Every later call begins at block 100, at or below the finalized height, and the read that ends it is the
       // first of the search: nothing read decides, so the answer is unreadable by that read's reason.
       gap,

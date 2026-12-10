@@ -122,6 +122,7 @@ describe("the payer's TRC-10 transfer carrying H, in the Tron search's range", (
     expect(plain(whole)).toEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       search: { number: SOLID.toString(), blockId: blockId(SOLID) },
       foreign: [item],
     });

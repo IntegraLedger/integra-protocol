@@ -42,7 +42,7 @@ async function first(ref: PolkadotLanded): Promise<PolkadotQuery> {
   const a = await polkadotStatus(ref, readerOf(ledger(100n, 102n), asked), { act: "payment", finality: "finalized", after: 99n });
   expect(asked).toContain("extrinsic 100 0");
   // The consumer carries no H: instrument-consumed, which the search, proving no absence, answers absence-unproven.
-  expect(plain(a)).toEqual({ state: "pending", reason: "absence-unproven", search: { next: "101", instrument: T, validated: "98" }, foreign: [] });
+  expect(plain(a)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { next: "101", instrument: T, validated: "98" }, foreign: [] });
   if (a.state !== "pending" || a.search === undefined) throw new Error("no search position");
   return { act: "payment", finality: "finalized", after: 99n, search: a.search };
 }
@@ -65,7 +65,7 @@ describe("the instrument's extrinsic a search position carries, which the endpoi
       GAP,
       GAP,
       // An endpoint that holds block 100 reads the consumer again, and the search reads on to the head.
-      { state: "pending", reason: "absence-unproven", search: { next: "116", instrument: T, validated: "98" }, foreign: [] },
+      { state: "pending", reason: "absence-unproven", rangeLeft: false, search: { next: "116", instrument: T, validated: "98" }, foreign: [] },
     ]);
     // The exercise: each call read the carried extrinsic's block; where the endpoint did not hold it, the read ended
     // there, the search not made, and nothing it read needed the reference held to the presented extrinsic, so no

@@ -68,7 +68,7 @@ describe("a block a Tron range leaves out, from a node that names no head, is re
       // Read to the head, the search proves no absence (the profile's rule 8, What the search proves).
       expect.soft([search?.number, plain(got)]).toEqual([
         search?.number,
-        { state: "pending", reason: "absence-unproven", search: { number: SOLID.toString(), blockId: blockId(SOLID) }, foreign: [] },
+        { state: "pending", reason: "absence-unproven", rangeLeft: false, search: { number: SOLID.toString(), blockId: blockId(SOLID) }, foreign: [] },
       ]);
     }
   });
@@ -83,6 +83,7 @@ describe("a block a Tron range leaves out, from a node that names no head, is re
     expect.soft(plain(first)).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: true,
       search: { number: AT_92.number.toString(), blockId: AT_92.blockId },
       foreign: [],
     });

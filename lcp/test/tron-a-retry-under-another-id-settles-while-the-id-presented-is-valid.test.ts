@@ -31,9 +31,10 @@ const RETRY_LOGS: TronInfo["logs"] = V.V5.status[1].receipts.resigned.logs;
 /**
  * A node whose blocks after the position given hold the retry, where `retry` is set, and the payment presented at the
  * head, where `presentedAt` is; whose lookup of the id presented finds nothing at the solidified level, naming its
- * latest block's time, or none where `solidTime` is null; and that records each range asked.
+ * latest block's time, or none where `solidTime` is null, or, where `revertedAt` is, finds it there in that block with
+ * the receipt result `REVERT`; and that records each range asked.
  */
-function node(o: { retry: boolean; solidTime?: bigint | null; presentedAt?: bigint }): { reader: TronReader; asked: string[]; retryId: Promise<string> } {
+function node(o: { retry: boolean; solidTime?: bigint | null; presentedAt?: bigint; revertedAt?: bigint }): { reader: TronReader; asked: string[]; retryId: Promise<string> } {
   const retryId = hash(bytes(RETRY));
   const blocks = new Map<bigint, string[]>();
   if (o.retry) blocks.set(RETRY_AT, [RETRY]);
@@ -45,6 +46,7 @@ function node(o: { retry: boolean; solidTime?: bigint | null; presentedAt?: bigi
     network: REF.network,
     info: async (txid, level) => {
       if (txid === REF.txid) {
+        if (o.revertedAt !== undefined) return { blockNumber: o.revertedAt, result: "REVERT", logs: [] };
         if (o.presentedAt !== undefined && level === "head") return { blockNumber: o.presentedAt, result: "SUCCESS", logs: PRESENTED_LOGS };
         return { notFound: true, timestamp: level === "solid" && o.solidTime !== undefined ? o.solidTime : NOW };
       }
@@ -98,6 +100,7 @@ describe("the payer's retry under another Tron transaction id, while the id pres
     expect(plain(got)).toEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       search: { number: SOLID.toString(), blockId: blockId(SOLID) },
       foreign: [],
     });
@@ -105,6 +108,16 @@ describe("the payer's retry under another Tron transaction id, while the id pres
 
   it("is found by the search where the solidified lookup names no time and reads no value", async () => {
     const { reader, asked, retryId } = node({ retry: true, solidTime: null });
+    const got = await exactTronMemo.status(REF, reader, Q);
+    expect(asked[0]).toBe(`solid ${AFTER + 1n}`);
+    expect(plain(got)).toEqual(await settledOnRetry(await retryId));
+  });
+
+  // The read ran no search where the transaction under the id presented lay at or before the position given, relying on
+  // before-position being decided first; an act the search finds now decides first, wherever the transaction under the
+  // id lies (read-status rule 16).
+  it("is found by the search where the id presented is found at the position given with a failed result, and settles the read", async () => {
+    const { reader, asked, retryId } = node({ retry: true, revertedAt: AFTER });
     const got = await exactTronMemo.status(REF, reader, Q);
     expect(asked[0]).toBe(`solid ${AFTER + 1n}`);
     expect(plain(got)).toEqual(await settledOnRetry(await retryId));

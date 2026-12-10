@@ -87,7 +87,8 @@ function readerFor(a: { inBodyHex?: string; byHash?: "reader-error" }): TvmReade
 }
 const REF: TvmRef = V.V4.ref;
 const Q = { act: "payment", finality: "finalized" } as const;
-const SEARCH = { state: "pending", reason: "search-incomplete", foreign: [] };
+/** A search with range left, which the next call reads on from (read-status rule 13). */
+const SEARCH = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
 const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 /** The W5 wallet's transaction that took the request, settled at `finalized`. */
 
@@ -1546,8 +1547,8 @@ describe("x402-exact-tvm.json", () => {
 // The read on a constructed ledger (tvm-ledger.ts): the read kit's x402/exact/tvm form runs every case of
 // read-status.json through it; these hold what is TON's own. VU is the request's validUntil; the expiry read decides once
 // the stated finalized block is more than 60 seconds past it, and, until a run shows that the index lists whole, its
-// list read to its end proves no absence, so no answer but before-position is failed, and where one would be the answer
-// is absence-unproven (profile x402-exact-tvm, rule 6).
+// list read to its end proves no absence, so no answer is failed, before-position among them, and where one would be
+// the answer is absence-unproven (profile x402-exact-tvm, rule 6).
 describe("x402/exact/tvm status on a constructed ledger", () => {
   const VU = REF.validUntil;
   const W5: LedgerSpec["wallet"] = { status: "active", code: "w5", seqno: REF.seqno + 1 };
@@ -1583,21 +1584,22 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     ]);
   });
 
-  it("answers no failed but before-position while the index is not shown to list whole: absence-unproven where the list was read to its end, through any reader", async () => {
+  it("answers no failed while the index is not shown to list whole, before-position among them: absence-unproven where the list was read to its end, through any reader", async () => {
     // The lapse, the number unconsumed, the list read to its end finding nothing: the search proves no absence
     // (profile x402-exact-tvm, rule 6, *Not yet shown*; read-status rule 25).
     const expired = { head: VU + 100, indexed: statedAt(VU + 100), wallet: { ...W5, seqno: REF.seqno } };
-    expect(await settledOn(expired, [])).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+    expect(await settledOn(expired, [])).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
     // A reader that states it lists whole is taken at nothing: the read reads no such statement.
     const stating = { ...ledgerReader({ head: VU + 100, indexed: statedAt(VU + 100), wallet: { ...W5, seqno: REF.seqno }, txs: [] }), listsWhole: true };
-    expect(await exactTvm.status(REF, stating as TvmReader, Q)).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+    expect(await exactTvm.status(REF, stating as TvmReader, Q)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
     // An undeployed wallet is W5 by the code hash of the state init its payment carries; without one it gets no
-    // expiry read, and the lookup by the request's body hash, read whole, answers not-found.
+    // expiry read, and the lookup by the request's body hash, read whole, finds nothing: with no position given, the
+    // absence it would state as not-found is unproven (read-status rule 18).
     const uninit = { ...expired, wallet: { status: "uninit" as const, code: null, seqno: null } };
-    expect(await settledOn(uninit, [])).toEqual({ state: "pending", reason: "not-found", foreign: [] });
+    expect(await settledOn(uninit, [])).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
     const deploying: TvmRef = { ...REF, codeHash: W5R1 as NonNullable<TvmRef["codeHash"]> };
     const reader = ledgerReader({ ...uninit, ref: deploying, txs: [] });
-    expect(await exactTvm.status(deploying, reader, Q)).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+    expect(await exactTvm.status(deploying, reader, Q)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
   });
 
   it("reads past the run whose transfer is not yet taken, the search not whole, and reads an aborted request as one not seen", async () => {
@@ -1606,20 +1608,26 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     // the position it reached, the wallet's last transaction; the request found by its body hash is found again by that
     // lookup, so `again` holds nothing.
     const at = { hash: "w5", lt: "1000" };
-    expect(await settledOn({}, [{ hash: "w5", form: "request", delivery: "untaken", mc: 12n }])).toEqual({ ...SEARCH, search: { top: at } });
+    // Read to its end, the list leaves no range: the run in flight holds every absence until the index records the
+    // delivery, a later state of the index, so the answer states no range left (read-status rules 13 and 19). With the
+    // list held at its bound, a run in flight it read first leaves range left.
+    expect(await settledOn({}, [{ hash: "w5", form: "request", delivery: "untaken", mc: 12n }])).toEqual({ ...SEARCH, rangeLeft: false, search: { top: at } });
+    const bounded = Array.from({ length: MAX_TVM_LISTED + 1 }, (_, i): LedgerTx => ({ hash: `in${i}`, form: "incoming", mc: BigInt(400 - i) }));
+    const flying: LedgerTx = { hash: "r", form: "run", seqno: REF.seqno, delivery: "untaken", mc: 500n };
+    expect(await settledOn({}, [flying, ...bounded])).toMatchObject({ ...SEARCH, rangeLeft: true });
     // The aborted request consumed nothing, and the number reads unconsumed only on the index's word, which proves no
     // absence: the list read to its end answers absence-unproven, never instrument-live (profile x402-exact-tvm, rule 6;
     // read-status rules 22 and 25).
-    expect(await settledOn({ wallet: { ...W5, seqno: REF.seqno } }, [{ hash: "w5", form: "aborted" }])).toEqual({ state: "pending", reason: "absence-unproven", search: { top: at }, foreign: [] });
+    expect(await settledOn({ wallet: { ...W5, seqno: REF.seqno } }, [{ hash: "w5", form: "aborted" }])).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { top: at }, foreign: [] });
   });
 
   it("reads a frozen account's number as not passed, and is unreadable on a rejection of kind too-large and a reader for another network", async () => {
     // A frozen account runs no request until a message restores its state (profile x402-exact-tvm, rule 6); its number,
     // not passed, is read so only on the index's word, which proves no absence: absence-unproven, never instrument-live.
     const frozen = { status: "frozen" as const, code: "w5" as const, seqno: null };
-    expect(await settledOn({ wallet: frozen }, [])).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+    expect(await settledOn({ wallet: frozen }, [])).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
     const expired = { head: VU + 100, indexed: statedAt(VU + 100), wallet: frozen };
-    expect(await settledOn(expired, [])).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+    expect(await settledOn(expired, [])).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
     expect(await settledOn({ head: "too-large" }, [])).toEqual({ state: "unreadable", reason: "too-large", foreign: [] });
     expect(await settledOn({ head: "reject" }, [])).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
     expect(await settledOn({ network: "tvm:-3" }, [])).toEqual({ state: "unreadable", reason: "chain-mismatch", foreign: [] });
@@ -1641,7 +1649,8 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     // The request's body, which the index's run on another account took, as the run on the payer's wallet would.
     const body = (await ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs: [{ hash: "w5", form: "request" }] }).byInBody(REF.requestBodyHash))[0]!.inBody;
     const moved: TvmReader = { ...reader, byInBody: async () => [{ hash: "elsewhere", account: `0:${"77".repeat(32)}`, aborted: false, finality: 2, inBody: body, outMsgs: [{ hash: "j", opcode: 0x0f8a7ea5 }] }] };
-    expect(await exactTvm.status(REF, moved, Q)).toEqual(SEARCH);
+    // The number read consumed, its consumer not found, the list read to its end: no range left (read-status rule 23).
+    expect(await exactTvm.status(REF, moved, Q)).toEqual({ ...SEARCH, rangeLeft: false });
   });
 
   // An other act given by a reference that holds no signedHash is matched by its request's body hash, so its run is never
@@ -1869,7 +1878,7 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     };
     const gap = { state: "unreadable", reason: "history-gap", foreign: [] };
     const first = await exactTvm.status(REF, failing, Q);
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { top: w5b, next: x1, again: [w5b] }, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { top: w5b, next: x1, again: [w5b] }, foreign: [] });
     const search = (first as { search: TvmSearch }).search;
     expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(gap);
     expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(gap);

@@ -177,8 +177,8 @@ export interface PolkadotCursor extends CarriesUndecoded {
   /**
    * The timepoint of the signer's extrinsic at the signed nonce, the one item that consumed the single-use value where
    * the reference is confirmed (`polkadotStatus`), where the search found it at or below the finalized height, confirmed
-   * or not: the next call reads it again, the search being past it, since
-   * `failed`, but `before-position` and `instrument-unused`, is answered on it alone. A read of it that fails ends that
+   * or not: the next call reads it again, the search being past it, since `failed`, `transaction-failed` or
+   * `instrument-consumed`, is answered on it alone. A read of it that fails ends that
    * call at the position it began from, this one standing: one the endpoint rejects or answers out of its shape, and
    * one that does not locate it, which the finalized chain holds, `history-gap` (read-status rule 19). No other item
    * the search met is carried but those it could not decode (`undecoded`): each is named in the answer of the call that
@@ -950,27 +950,28 @@ class Stop {
 }
 
 /**
- * Answers the read of the act the query asks about as the profile `read-status` gives it, by the pairing's profile, rule
- * 8: the payment is read by the signer's account nonce, never by the extrinsic's hash. The read takes the finalized
- * height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the hint, and the
- * instrument's extrinsic an earlier call's search found (the search position's `instrument`), the one item a search
- * position carries that the read reads again; then searches every block after the position the caller gave up to the
- * latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, each height resolved to
- * the hash of the block the endpoint holds there once (the reader's `blockHash`) and that block read by it, decoding
- * each signed v4 and v5 general item whole, whatever its size, by the metadata of the runtime that executed its block
- * (the reader's `runtime` and `metadata`, the runtime its parent's state holds): every explicit type before the call
- * skipped by its type, then the call by the runtime's call type, which must end where the item ends before any value of
- * it is read, and the signer, era and nonce read only from the extensions and the address whose identifier and shape the
- * metadata gives (`CheckMortality`, `CheckNonce`, a v4 item's `MultiAddress::Id`, a v5 item's `VerifyMultiSignature`);
- * a v4 item whose first address byte is `MultiAddress::Id`'s and names another account, holding no remark of H, is
- * passed by that address before any metadata is read, and so is a v4 item whose address is another variant. The signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose
- * bytes hold the remark of H is read for the search for H. An item whose preamble the read does not decode, which could
- * be the signer's, is named among the items the search could not decode, and the search reads on past it, its position
+ * Answers the read of the act the query asks about as the profile `read-status` gives it, by the pairing's profile,
+ * rule 8: the payment is read by the signer's account nonce, never by the extrinsic's hash. The read takes the
+ * finalized height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the
+ * hint, and the instrument's extrinsic an earlier call's search found (the search position's `instrument`), the one
+ * item a search position carries that the read reads again; then searches every block after the position the caller
+ * gave up to the latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, each
+ * height resolved to the hash of the block the endpoint holds there once (the reader's `blockHash`) and that block read
+ * by it, decoding each signed v4 and v5 general item whole, whatever its size, by the metadata of the runtime that
+ * executed its block (the reader's `runtime` and `metadata`, the runtime its parent's state holds): every explicit type
+ * before the call skipped by its type, then the call by the runtime's call type, which must end where the item ends
+ * before any value of it is read, and the signer, era and nonce read only from the extensions and the address whose
+ * identifier and shape the metadata gives (`CheckMortality`, `CheckNonce`, a v4 item's `MultiAddress::Id`, a v5 item's
+ * `VerifyMultiSignature`); a v4 item whose first address byte is `MultiAddress::Id`'s and names another account,
+ * holding no remark of H, is passed by that address before any metadata is read, and so is a v4 item whose address is
+ * another variant. The signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose bytes hold
+ * the remark of H is read for the search for H. An item whose preamble the read does not decode, which could be the
+ * signer's, is named among the items the search could not decode, and the search reads on past it, its position
  * carrying it (read-status rule 19). An extrinsic meets the profile's success where it dispatched (`success`) with
  * `Remarked` for the remark, and it is the payer's act where the payer signed it or a `Remarked` for the remark names
  * the payer as its sender, whoever signed it; on the act `payment` it names the payee's account where a transfer it
- * made reaches `payTo`'s 32-byte account, a transfer of zero being read from its call. The call begins where the
- * item's extensions end and must end where the extrinsic ends; its pallet and call indices and argument shapes are the
+ * made reaches `payTo`'s 32-byte account, a transfer of zero being read from its call. The call begins where the item's
+ * extensions end and must end where the extrinsic ends; its pallet and call indices and argument shapes are the
  * metadata's, by name; a destination or a `proxy.proxy`'s `real` other than `MultiAddress::Id` leaves the call unread,
  * since the runtime's address lookup is not in its metadata. An act of the payer's whose call it does not decode,
  * holding a call it does not read, and whose events name no transfer to the payee, is named among the items the search
@@ -978,36 +979,41 @@ class Stop {
  * signer's own, whose nonce, that metadata gives no single slot of the expected shape for, or that a runtime executed
  * whose metadata is of a version lcp does not decode. The reference's signer, era and nonce, read from the presented
  * bytes with no metadata, are held to the chain's own decoding of those bytes: a landed copy of the presented
- * extrinsic, its signed body the presented one's, as the runtime that executed its block decodes it whole; and, where an
- * answer needs the reference, where the search met the signer's item at the signed nonce or the lapse is asked, the
+ * extrinsic, its signed body the presented one's, as the runtime that executed its block decodes it whole; and, where
+ * an answer needs the reference, where the search met the signer's item at the signed nonce or the lapse is asked, the
  * presented extrinsic as the runtime after the finalized block decodes it whole (the reader's `runtime` and `metadata`
  * of `{ after }` that block). A decoding that names another signer, era or nonce is unreadable `unparseable`; while
  * none names all three as the reference does, which a decoding that names none of them, a presented extrinsic that does
  * not decode whole, and a read of that runtime that fails leave so, no item is the instrument's consumer by the
- * reference's nonce, so none answers `failed`, `before-position`, and the lapse is not answered. The search, read
- * whole, proves no absence (the profile's rule 8): an act of the payer can land through an XCM alias with no extrinsic
- * whose bytes hold the remark, so where the read would answer a `failed` but `before-position` it answers `pending`,
- * `absence-unproven`. The era's last block is proven only by the chain's validation of the presented extrinsic
- * answering valid, at the head it names (the search position's `validated`), and is no later than
- * `System.BlockHashCount` + 1 blocks after its birth, that of the runtime after the finalized block; the lapse is the
- * finalized height past it with the account nonce not past the signed one and the reference confirmed. A ref, a reader or a query that is not one is unreadable
- * `unparseable`, with nothing read; a reader for another network `chain-mismatch`; a read that rejects `transport`, and
- * an answer out of the endpoint's documented shape `unparseable`. A lookup before the search, of the hint or of the
- * position's `instrument`, that fails so ends the read at the position the call began from, the search not made: it is
- * unreadable by its reason unless what was read answers the act found, `settled` or `below-mark`, or `failed`,
- * `before-position`; so does a read of the position's `instrument` that does not locate it, an extrinsic the search
- * found at or below the finalized height, which the endpoint shows it does not hold, `history-gap`, and so does a
- * position past the block after the latest head the endpoint serves, `history-gap`. A hint the endpoint does not
- * locate is passed over, and one that names the position's `instrument` is read as that. In the search, a read that
- * ends it, one the endpoint rejects, one out of its documented shape, or a block, or the record of an item of a block
- * it served, or the runtime of such a block or its metadata, that the endpoint answers it does not hold, `history-gap`, metadata
- * that does not parse or whose own `System.Version` is not the runtime the reader named, `unparseable`, and so a
- * record of an item of a block at or below the finalized height that is of another item, or that the finalized chain
- * at its height does not hold, the block being one the chain never gives up, keeps what was read and holds the search
- * at that block, which the next call reads again, and, where the block is at or below the finalized height, at the
- * items of it read before that read, which the next call passes over; it is unreadable by its reason only where that
- * is not past the position the search started from and what was read answers neither the act found, `settled` or
- * `below-mark`, nor `failed`, `before-position`. A record of another item above the finalized height, as a
+ * reference's nonce, so none is answered as the transaction that consumed it, and the lapse is not answered. The
+ * search, read whole, proves no absence (the profile's rule 8): an act of the payer can land through an XCM alias with
+ * no extrinsic whose bytes hold the remark, so where the read would answer any `failed`, `before-position` among them,
+ * it answers `pending`, `absence-unproven`. A position given above the finalized height the endpoint serves is a range
+ * it has not reached: the read makes no search from it, and answers `pending`, `search-incomplete`, with range left, an
+ * act a lookup found standing. With no position and no search position given, the read makes no search, the account
+ * nonce, the validation and the hint being its reads, read whole, and where it would state an absence that no read of
+ * state proves it answers `pending`, `absence-unproven` (read-status rule 18). The head the read reaches is the latest
+ * the endpoint serves, to which the search reads, which a `failed` answer states as `through`. The era's last block is
+ * proven only by the chain's validation of the presented extrinsic answering valid, at the head it names (the search
+ * position's `validated`), and is no later than `System.BlockHashCount` + 1 blocks after its birth, that of the runtime
+ * after the finalized block; the lapse is the finalized height past it with the account nonce not past the signed one
+ * and the reference confirmed. A ref, a reader or a query that is not one is unreadable `unparseable`, with nothing
+ * read; a reader for another network `chain-mismatch`; a read that rejects `transport`, and an answer out of the
+ * endpoint's documented shape `unparseable`. A lookup before the search, of the hint or of the position's `instrument`,
+ * that fails so ends the read at the position the call began from, the search not made: it is unreadable by its reason
+ * unless what was read answers the act found, `settled` or `below-mark`; so does a read of the position's `instrument`
+ * that does not locate it, an extrinsic the search found at or below the finalized height, which the endpoint shows it
+ * does not hold, `history-gap`, and so does a search position past the block after the latest head the endpoint serves,
+ * `history-gap`. A hint the endpoint does not locate is passed over, and one that names the position's `instrument` is
+ * read as that. In the search, a read that ends it, one the endpoint rejects, one out of its documented shape, or a
+ * block, or the record of an item of a block it served, or the runtime of such a block or its metadata, that the
+ * endpoint answers it does not hold, `history-gap`, metadata that does not parse or whose own `System.Version` is not
+ * the runtime the reader named, `unparseable`, and so a record of an item of a block at or below the finalized height
+ * that is of another item, or that the finalized chain at its height does not hold, the block being one the chain never
+ * gives up, keeps what was read and holds the search at that block, which the next call reads again, and, where the
+ * block is at or below the finalized height, at the items of it read before that read, which the next call passes over;
+ * it is unreadable by its reason only where that is not past the position the search started from and what was read
+ * does not answer the act found, `settled` or `below-mark`. A record of another item above the finalized height, as a
  * reorganisation of the head between the read of the block and that of the record answers, holds the search at that
  * item with no reason, the search not read whole, and the search reads on: the position, never above the finalized
  * height's next, has a later call read the block again, and once the finalized height reaches it, a record of another
@@ -1266,16 +1272,24 @@ async function readPolkadot(
     looked = e.reason;
   }
 
-  // A position past the block after the head the endpoint serves names blocks it does not hold: the endpoint is behind
-  // what the read asks, which ends the read at the position the call began from, the search not made (read-status
-  // rule 19).
-  const from = query.search?.next ?? (query.after === undefined ? undefined : query.after + 1n);
+  // The position at issue (read-status rules 4 and 18). One above the finalized height the endpoint serves, its final
+  // head, is a range it has not reached: no search is made from it, and the answer is `pending`, `search-incomplete`,
+  // with range left, an act a lookup found standing. With no position and no search position given, the read has no
+  // start for a search: it makes none, reads the nonce and the lookups whole, and states the absence of an act it
+  // would otherwise answer as unproven.
+  const position: Facts<bigint, PolkadotMark, PolkadotCursor>["start"] =
+    query.after !== undefined && query.after > finalized ? "above-head" : query.after === undefined && query.search === undefined ? "none" : undefined;
+  // A search position past the block after the head the endpoint serves names blocks it does not hold: the endpoint is
+  // behind what an earlier call read, which ends the read at the position the call began from, the search not made
+  // (read-status rule 19).
+  const from = position !== undefined ? undefined : (query.search?.next ?? (query.after === undefined ? undefined : query.after + 1n));
   if (looked === undefined && from !== undefined && from > head + 1n) looked = "history-gap";
   const start = looked !== undefined ? undefined : from;
   // The items of block `start` an earlier call read, which this call passes over where that block is at or below
   // finalized, the only blocks a position names items of.
   const startSkip = query.search?.skip ?? 0;
-  let whole = start !== undefined;
+  // With no position, the lookups and the reads of the nonce are the read, read whole once they are made.
+  let whole = start !== undefined || position === "none";
   /** The earliest position the search is held at: a block, and the items of it read before. */
   let held: { block: bigint; read: number } | undefined;
   let next = start;
@@ -1429,6 +1443,9 @@ async function readPolkadot(
     value,
     search,
     history: query.after !== undefined,
+    // The latest head the endpoint served, to which the search reads and at which the nonce was read last.
+    through: head,
+    ...(position === undefined ? {} : { start: position }),
     ...(undecoded.length === 0 ? {} : { undecoded }),
     ...(why === undefined ? {} : { ended: why }),
   };

@@ -17,14 +17,17 @@ export const TVM = /* @__PURE__ */ freeze({
       note: "with its `runGetMethod`",
       search:
         "The signed request's body hash on the payer's W5 wallet, and the wallet's own transactions from its latest to the " +
-        "position, for a run at the signed sequence number and, as the search for H, a run at another number carrying H; " +
+        "position, or with none to its first, for a run at the signed sequence number and, as the search for H, a run at " +
+        "another number carrying H; " +
         "that the index lists the wallet's transactions whole is not yet shown, so the search proves no absence: read " +
         "whole, it answers `pending`, `absence-unproven` where it would answer `failed`. The sequence number, the " +
         "index's record of the wallet's latest state, is read unconsumed only on the index's word, so the read never " +
         "answers `instrument-live`. Read to its end, it gives the position it reached, from which the next call reads, " +
         "by their links, the transactions the answer rests on or whose reading can still change, a run whose transfer " +
         "is in flight among them, and then what landed since; a read of one of those that fails, or finds its run still " +
-        "in flight, ends that call where it began (the profile, rule 6).",
+        "in flight, ends that call where it began (the profile, rule 6). A position above the last block the index " +
+        "states is a range it has not reached, `pending`, `search-incomplete`, with range left; with no position, an " +
+        "absence the read would state is `pending`, `absence-unproven`.",
       history: "from the position, and the index's statement of the blocks it holds",
       contracts: ["the two Jetton wallets and the master, read from the messages (none from the option)"],
       lapse: "`validUntil` with no run at the signed number",

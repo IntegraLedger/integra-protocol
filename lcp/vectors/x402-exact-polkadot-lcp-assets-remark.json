@@ -218,6 +218,7 @@
     "expect": {
      "state": "pending",
      "reason": "below-mark",
+     "rangeLeft": false,
      "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
      "position": "100",
      "finality": "head",
@@ -276,6 +277,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -318,6 +320,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -400,11 +403,12 @@
      "search": {
       "next": "100",
       "skip": 2
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
-    "case": "the timepoint a settler named, at the position given: before-position",
+    "case": "the timepoint a settler named, at the position given, the payer's act carrying the remark to payTo: settled, an act found deciding wherever it lies, at or before the position given included (read-status rule 16)",
     "after": "100",
     "hint": true,
     "finalized": "100",
@@ -413,11 +417,11 @@
     "nonceHead": "1",
     "valid": "invalid",
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
      "position": "100",
      "finality": "finalized",
+     "presented": "yes",
      "foreign": [],
      "signer": "0xf0a9102f0c58b6b1616671d59b86bfe96ab7211ce9f3eec1a3f6b43e24cc957e",
      "moved": [
@@ -475,6 +479,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -496,7 +501,8 @@
      "search": {
       "next": "111",
       "validated": "50"
-     }
+     },
+     "rangeLeft": false
     }
    },
    {
@@ -517,7 +523,8 @@
      "search": {
       "next": "105",
       "validated": "50"
-     }
+     },
+     "rangeLeft": false
     }
    },
    {
@@ -534,6 +541,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -562,7 +570,8 @@
      "foreign": [],
      "search": {
       "next": "98"
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -581,7 +590,8 @@
      "search": {
       "next": "100",
       "skip": 2
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -632,6 +642,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": [],
      "undecoded": [
       "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2"
@@ -664,6 +675,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": [],
      "undecoded": [
       "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2"
@@ -704,7 +716,8 @@
      "search": {
       "next": "100",
       "skip": 2
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -759,7 +772,8 @@
      "foreign": [],
      "search": {
       "next": "98"
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -780,7 +794,8 @@
      "search": {
       "next": "100",
       "skip": 2
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -826,7 +841,8 @@
      "foreign": [],
      "search": {
       "next": "98"
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -1032,7 +1048,8 @@
      "search": {
       "next": "101",
       "instrument": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2"
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -1082,6 +1099,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1113,7 +1131,8 @@
      "search": {
       "next": "98",
       "skip": 2
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -1148,7 +1167,8 @@
      "search": {
       "next": "98",
       "skip": 3
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -1183,7 +1203,8 @@
      "search": {
       "next": "100",
       "skip": 2
-     }
+     },
+     "rangeLeft": true
     }
    },
    {
@@ -1235,6 +1256,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1286,6 +1308,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1410,6 +1433,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
@@ -1560,6 +1584,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
@@ -2088,6 +2113,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
@@ -2352,6 +2378,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
@@ -2510,6 +2537,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-2",
@@ -2632,7 +2660,8 @@
      "search": {
       "next": "111",
       "validated": "50"
-     }
+     },
+     "rangeLeft": false
     }
    },
    {
@@ -2730,6 +2759,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     },
     "presented": "0x95038400fc06d74bd9d7de6456da760f0084d08b5b6b0715bdd1ac579ff04fba71af161500f89553773fab874dbdeb508f55b2e87ec93fc489a4ab8b65bf47898ca18824669391a63ca8dbf3de605b18c531ed224c0fdbaebbaa0a7ecd7ece6acf9c3bd400a502452e0000002802083209e51400d43593c715fdd31c61141abd04a99fd6822c8558854ccde39a5684e7a56da27d419c000735016c63703a7368613235363a307862613738313662663866303163666561343134313430646535646165323232336230303336316133393631373761396362343130666636316632303031356164"
@@ -3051,6 +3081,7 @@
   "expect": {
    "state": "pending",
    "reason": "absence-unproven",
+   "rangeLeft": false,
    "foreign": []
   }
  },

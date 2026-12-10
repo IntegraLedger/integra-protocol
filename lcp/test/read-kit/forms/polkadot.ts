@@ -4,6 +4,9 @@
 // v4 extrinsic is its length, 0x84, `MultiAddress::Id` and the signer, an Ed25519 signature of zeros (the read verifies
 // no signature), the era (period 4, phase 0), the compact nonce, a zero tip, no fee asset and the metadata-hash mode 0,
 // then the call: the profile call, or `system.remark_with_event` of the remark alone for an act that names no account.
+// A case whose facts give no position runs with none given, and one whose position is above the final head the reader
+// serves runs through an endpoint whose finalized height is the block before it (read-status rule 28); every other case
+// is read from the position given, or from block 1.
 import { blake2b } from "@noble/hashes/blake2.js";
 import { toLcpString, type AtrHash } from "../../../src/core.js";
 import type { Act, Moved } from "../../../src/internal/read.js";
@@ -167,8 +170,11 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
   let finalized = nonFinals.length > 0 ? nonFinals.reduce((a, b) => (a < b ? a : b)) - 1n : 20n;
   if (f.value?.lapsed && f.value.mark !== "final") finalized = 6n;
   for (const p of finals) if (p > finalized) finalized = p;
+  // A position above the final head the reader serves: the finalized height, and the head with it, the block before the
+  // position given.
+  if (f.start === "above-head") finalized = after - 1n;
   const top = [finalized, ...finals, ...nonFinals].reduce((a, b) => (a > b ? a : b));
-  const head = f.search.whole ? (f.value?.lapsed && f.value.mark !== "final" ? 8n : top + 1n) : 200n;
+  const head = f.start === "above-head" ? finalized : f.search.whole ? (f.value?.lapsed && f.value.mark !== "final" ? 8n : top + 1n) : 200n;
 
   const blocks = new Map<bigint, Item[]>();
   const names = new Map<string, string>();
@@ -287,10 +293,16 @@ const PLACED =
 
 const UNPROVEN =
   ENTRY +
-  "the cases at coverage full whose answer is `instrument-unused`, `instrument-consumed` or `transaction-failed`, since the " +
-  "search proves no absence, a call that runs as the payer and holds the remark landing through an XCM alias the payer " +
-  "authorized with no extrinsic whose bytes hold it, so the read answers them pending, absence-unproven" +
+  "the cases at coverage full whose answer is `instrument-unused`, `instrument-consumed`, `transaction-failed` or " +
+  "`before-position`, since the search proves no absence, a call that runs as the payer and holds the remark landing " +
+  "through an XCM alias the payer authorized with no extrinsic whose bytes hold it, so the read answers them pending, " +
+  "absence-unproven" +
   PROFILE;
+const OWN_NONCE =
+  "*a transaction that consumed the value at or before the position given, the search for H* (its two cases), whose " +
+  "transaction another account signed, since the read takes as the nonce's consumer only the signer's own extrinsic at " +
+  "the signed nonce, the instrument's, and reads no extrinsic another account signed as one that consumed it: with the " +
+  "nonce read consumed and no consumer found, it answers by read-status rule 23, pending, search-incomplete";
 
 /** The cases of `reason` at coverage full. */
 function byReasonAtFull(reason: string, stated: string): Inapplicable[] {
@@ -341,6 +353,8 @@ const DECLARED: readonly Inapplicable[] = once([
   ...byReasonAtFull("instrument-unused", UNPROVEN),
   ...byReasonAtFull("instrument-consumed", UNPROVEN),
   ...byReasonAtFull("transaction-failed", UNPROVEN),
+  ...byReasonAtFull("before-position", UNPROVEN),
+  ...opening("a transaction that consumed the value at or before the position given, the search for H", ENTRY + OWN_NONCE + PROFILE),
 ]);
 
 export const forms: readonly DeclaredForm[] = [
@@ -358,7 +372,8 @@ export const forms: readonly DeclaredForm[] = [
             const answer = await polkadotStatus({ ...refOf(m.presented), h: H, ...(m.hint === undefined ? {} : { transaction: m.hint }) }, readerOf(m.ledger), {
               act,
               finality: c.query.finality === "final" ? "finalized" : "head",
-              after: m.after,
+              // A case whose facts give no position runs with none given (read-status rule 28).
+              ...(c.facts.start === "none" ? {} : { after: m.after }),
               ...(others.length === 0 ? {} : { others: others as never }),
             });
             return back(answer, m, c);

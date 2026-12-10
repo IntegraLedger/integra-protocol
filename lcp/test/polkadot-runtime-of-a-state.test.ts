@@ -46,7 +46,7 @@ describe("the runtime after a block, read in that block's own state", () => {
     const asked: Asked = [];
     const presented = signed(PAYER, NONCE, PROFILE);
     const answer = plain(await polkadotStatus({ ...refOf(presented), era: { period: 4, phase: 0 } }, readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 108n }));
-    expect(answer).toEqual({ state: "pending", reason: "absence-unproven", search: { next: "111", validated: "50" }, foreign: [] });
+    expect(answer).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { next: "111", validated: "50" }, foreign: [] });
     expect(asked.filter((a) => /^(hash|runtime|metadata)/.test(a))).toEqual(["hash 109", "hash 110", "runtime after 110", "metadata after 110"]);
   });
 
@@ -83,7 +83,7 @@ describe("each block decoded by the runtime its parent's state holds, across a r
       const { ref, ledger } = ledgerOf(fromHex(rowOf(id).expect.signer!));
       const asked: Asked = [];
       const answer = plain(await polkadotStatus(ref, readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 99n }));
-      expect(answer, id).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+      expect(answer, id).toEqual({ state: "pending", reason: "instrument-live", rangeLeft: false, foreign: [] });
       expect(asked, id).toContain(id === "B1" ? "runtime 100" : "runtime 101");
     }
   });

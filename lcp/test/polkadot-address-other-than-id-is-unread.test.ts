@@ -11,7 +11,7 @@ import { ASSET, blockHash, call, compact, ev, NONCE, PAYEE, PAYER, plain, reader
 
 const PRESENTED = signed(PAYER, NONCE, call.batchAll([call.transferKeepAlive(PAYEE, 99_999), call.remarkWithEvent()]));
 const CONSUMED = { finalized: BigInt(NONCE + 1), head: BigInt(NONCE + 1) };
-const UNREAD = { state: "pending", reason: "search-incomplete", undecoded: [`${blockHash(100n)}-0`], foreign: [] };
+const UNREAD = { state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [`${blockHash(100n)}-0`], foreign: [] };
 
 /** `assets.transfer_keep_alive(ASSET, MultiAddress::Index(()), 0)`: the variant byte 0x01 and no index. */
 const TO_INDEX = [50, 9, ...compact(ASSET), 0x01, ...compact(0)];
