@@ -850,7 +850,14 @@ async function chargeFacts<R extends ChargeRefBase>(
       facts: {
         seen,
         value,
-        search: { whole: searchWhole, at: position, ...(proven ? { proven } : {}) },
+        search: {
+          whole: searchWhole,
+          at: position,
+          ...(proven ? { proven } : {}),
+          // The read below the position given, begun and not yet down to the consumer or to block 0, has range of its own
+          // left, which the next call reads on (read-status rule 19).
+          ...(searchWhole && below !== undefined && below > 0n && !seen.some((a) => a.consumed) ? { rangeLeft: true } : {}),
+        },
         ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
         ...(stop === undefined ? {} : { ended: stop }),
         history: true,

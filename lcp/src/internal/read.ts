@@ -283,14 +283,15 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * answer `failed` at coverage `full`, `before-position` included. With no position at issue (`start` `none`), only a
    * search whose reads are all reads of state (read-status rule 26) proves absence.
    *
-   * `rangeLeft`: false where the search is read to the head it reads to, though the read states it not `whole` because
-   * something it met there holds every answer of absence until a later head resolves it, as a transaction still in
-   * flight at that head, or a value the read can read at neither of its heads: the answer is then `search-incomplete`
-   * with no range left (read-status rules 13 and 19), so that a caller does not read again at once a search that waits
-   * at the head. Absent where it is `!whole`, as on every search that does not set it; `true` is never given where the
-   * search is read whole.
+   * `rangeLeft`: whether the search has range left to read, where `whole` alone does not say it (read-status rules 13
+   * and 19); absent where it is `!whole`, as on every search that does not set it. `false` where the search is read to
+   * the head it reads to, though the read states it not `whole` because something it met there holds every answer of
+   * absence until a later head resolves it, as a transaction still in flight at that head, or a value the read can read
+   * at neither of its heads, so that a caller does not read again at once a search that waits at the head. `true` where
+   * the range is read to that head but a read the search position carries apart from it, as the read below the position
+   * given for the transaction that consumed the value, has range of its own left, which the next call reads on.
    */
-  readonly search: { readonly whole: boolean; readonly at?: Cursor; readonly proven?: boolean; readonly rangeLeft?: false };
+  readonly search: { readonly whole: boolean; readonly at?: Cursor; readonly proven?: boolean; readonly rangeLeft?: boolean };
   /**
    * The items the search met in this call and could not decode, however it found them, in the order it met them. With
    * those the search position given carries (`CarriesUndecoded`), each one the caller did not give by its transaction

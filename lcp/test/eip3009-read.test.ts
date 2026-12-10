@@ -207,6 +207,23 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     expect(await r.status(r.ref(PAYER), recent, query)).toMatchObject({ state: "settled", transaction: T1, position: BASE - 5n });
   });
 
+  it("states range left while its read below the position given has range left, the value consumed and no use found", async () => {
+    // The value reads consumed from below the position given and the logs from the position up hold no use: the read goes
+    // below the position for the transaction that consumed it, and the endpoint fails that read's first page. The next
+    // call reads on below, so the search has range left, a backlog a caller reads again at once (read-status rule 19).
+    const chain = chainWith([], undefined, false, BASE - 5n);
+    const reader = readerOf(chain);
+    const logs = reader.logs!;
+    reader.logs = async (f) => {
+      if (f.toBlock <= BASE) throw new ReaderError("transport", "the endpoint fails below the position");
+      return logs(f);
+    };
+    const status = (ref: object, q: EvmQuery<unknown>) =>
+      r.id === "x402/exact/eip155/eip3009" ? exactEip3009.status(ref as never, reader, q) : evmAuthorization.status(ref as never, reader as never, q);
+    const a = await status(r.ref(PAYER), query);
+    expect(a).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { below: BASE + 1n } });
+  });
+
   it("takes the act in a transaction that another act's reference names as that act, whatever its members", async () => {
     const use: ChainTx = { hash: T1, block: BASE + 10n, status: 1, logs: useLogs(ASSET), to: ASSET };
     const given = { ...r.ref(PAYER), transaction: T1, presented: { ...presented(PAYER), value: "1" } };

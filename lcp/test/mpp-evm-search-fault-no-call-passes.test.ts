@@ -95,7 +95,7 @@ describe.each(READS)("$id: a read below the position given that fails where it b
     // its position marking the read below begun at the block after the position given. Every later call begins there,
     // and the read below fails where it began: unreadable by its reason, though the head moved on.
     expect(answers).toEqual([
-      { state: "pending", reason: "search-incomplete", search: { block: 41n, below: AFTER + 1n }, rangeLeft: false, foreign: [] },
+      { state: "pending", reason: "search-incomplete", search: { block: 41n, below: AFTER + 1n }, rangeLeft: true, foreign: [] },
       { state: "unreadable", reason: "transport", foreign: [] },
       { state: "unreadable", reason: "transport", foreign: [] },
     ]);

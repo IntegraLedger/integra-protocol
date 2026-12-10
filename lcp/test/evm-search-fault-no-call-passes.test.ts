@@ -74,8 +74,9 @@ describe("x402/exact/eip155/eip3009: a fault no call passes", () => {
     };
     const query = { act: "payment", finality: "finalized", after: 900n } as const;
     const first = await exactEip3009.status(ref as never, pruned(chain([use(500n, PAYEE)], 1040n, 500n)), query as never);
-    // The read below began at the position given and read nothing there; the position marks it begun.
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { block: 1041n, below: 901n }, foreign: [] });
+    // The read below began at the position given and read nothing there; the position marks it begun, and its range is
+    // left for the next call (read-status rule 19).
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { block: 1041n, below: 901n }, foreign: [] });
     const search = (first as { search: EvmCursor }).search;
     // The next call, the head moved on by five blocks: the search after the position reads them, and the read below
     // fails again at block 901.
