@@ -542,8 +542,11 @@ Each member, one entry per network unless it says otherwise:
   pruning node discards the state of older blocks, and a block that holds the extrinsic and whose state is discarded
   keeps the answer `settlement_pending`. The runtime metadata is loaded on the first payment for the network, and again
   whenever the node's runtime version changes. lcp's read decodes each block's extrinsics by the metadata of the
-  runtime that executed it, which the module reads at the block's parent (`Metadata_metadata_at_version`, else
-  `state_getMetadata`), with that runtime's version and code hash. A success names `<block hash>-<extrinsic index>`; a pending answer
+  runtime that executed it, which the module reads at the block's parent (`Metadata_metadata_at_version` where the
+  runtime's `apis` name version 2 or later of its `Metadata` API, else `state_getMetadata`), with that runtime's version
+  and code hash; a refusal of that read, a rate limit's among them, holds lcp's search at the block for the next read,
+  and a node that answers it no longer holds that state answers `history-gap`. The module keeps one reader for each
+  node, so lcp parses each runtime's metadata once for the settler's life. A success names `<block hash>-<extrinsic index>`; a pending answer
   names the extrinsic's hash. The kind's `extra.acceptsZero` is `[]`: lcp's option filter takes a positive amount only
   (its profile's rule 1), and a `transfer_keep_alive` of 0, dry-run on Westend Asset Hub at block 19635446, dispatches
   and emits no event.

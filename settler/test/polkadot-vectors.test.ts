@@ -7,12 +7,14 @@
 // vector's events, an account's nonce as `System.Account` at a block, and the validation by `state_call`.
 import { ApiPromise } from "@polkadot/api";
 import { readFileSync } from "node:fs";
+import { brotliDecompressSync } from "node:zlib";
 import type { Network, PaymentPayload, PaymentRequirements } from "@x402/core/types";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { OperatorEntry } from "../src/answers.js";
 import { serveProfileFacilitator } from "../src/index.js";
 import type { Module, X402Payment } from "../src/module.js";
 import { createPolkadot, polkadotModules } from "../src/modules/polkadot/index.js";
+import { nodeReader } from "../src/modules/polkadot/rail.js";
 import { fixture, freshDatabase, onLockedPort, post, stub, type Stub } from "./support.js";
 
 /** The vector file, read as lcp ships it; a plant points this at a changed copy. */
@@ -78,6 +80,26 @@ const SIGNER = V.V3.expectReference.signer;
 const PAYER = V.V4.extrinsicAt.events.find((e) => e.method === "Transferred")!.data[1] as string;
 
 const init = (fixture("polkadot-asset-hub-2005000.json.gz") as { calls: { method: string; params: unknown[]; result: unknown }[] }).calls;
+
+/** lcp's store of real runtime metadata, and its reader conformance fixture (lcp/vectors/polkadot-runtime-metadata.json). */
+const STORE = JSON.parse(readFileSync(new URL("../../lcp/vectors/polkadot-runtime-metadata.json", import.meta.url), "utf8")) as {
+  files: { name: string; brotli: string; runtime: { specName: string; specVersion: number; codeHash: string } }[];
+  readerConformance: { rows: { case: string; block: { hash: string }; parent: { hash: string }; runtime: { specName: string; specVersion: number; codeHash: string }; metadata: string }[] };
+};
+/** A store file: its runtime as recorded, and its metadata as hex. */
+const stored = (name: string) => {
+  const f = STORE.files.find((x) => x.name === name)!;
+  return { runtime: f.runtime, hex: `0x${brotliDecompressSync(Buffer.from(f.brotli, "base64")).toString("hex")}` };
+};
+/** `Metadata_metadata_at_version`'s answer for metadata `hex`: `Some`, its SCALE `Compact<u32>` length, the bytes. */
+const atVersion = (hex: string) => {
+  const n = (hex.length - 2) / 2;
+  const length = Buffer.alloc(4);
+  length.writeUInt32LE(((n << 2) | 2) >>> 0);
+  return `0x01${length.toString("hex")}${hex.slice(2)}`;
+};
+/** The recorded node's runtime version answer, Polkadot Asset Hub's at spec 2005000, with its `apis`. */
+const RECORDED_VERSION = init.find((c) => c.method === "state_getRuntimeVersion")!.result as Record<string, unknown>;
 const BEST_HASH = `0x${"bb".repeat(32)}`;
 const FINALIZED_HASH = `0x${"cc".repeat(32)}`;
 /** `Ok(ValidTransaction { priority: 0, requires: [], provides: [], longevity: 64, propagate: true })` */
@@ -149,6 +171,8 @@ const heightOfHash = (h: unknown): number | undefined => {
  * checks it.
  */
 const CODE_HASH = `0x${"c0de".repeat(16)}`;
+/** statemint 2005003, the runtime of every state but block 99's, from lcp's store. */
+const LATER = stored("statemint-2005003-v16");
 /** The account of the stranger who signs the extrinsics a row's `strangers` names. */
 const STRANGER = `0x${"33".repeat(32)}`;
 /**
@@ -170,8 +194,11 @@ const strangerAt = (i: number): string => {
  * record makes, as lcp's own fixture rejects those reads, and for those after its `records`; where it names
  * `unshapedFrom`, a block at or past that height whose extrinsics are no list, which the module's reader rejects and
  * lcp's search holds as it holds lcp's own fixture's answer out of shape; and where it names `gapAt`, no block at that
- * height read by its height. Every block's runtime, read at its parent, is the recorded node's, with its V16 metadata
- * and a constructed code hash.
+ * height read by its height. The runtime each state holds: block 99's, the state V4's block 100 is executed in, the
+ * recorded node's, statemint at spec 2005000, its V16 metadata as recorded and its code hash constructed; every other
+ * state's, statemint 2005003, whose real metadata and code hash lcp's store holds, its version answer the recorded one's
+ * with that spec (constructed). Both decode V4's items alike; a reader that reads block 100's runtime at the block's own
+ * hash reads 2005003's, and the state it asked shows it.
  */
 function rowNode(row: StatusRow) {
   const height = Number(V.V4.extrinsicAt.at.height);
@@ -191,13 +218,13 @@ function rowNode(row: StatusRow) {
     if (known !== undefined) return { result: known.result };
     if (row.readerError) return { error: { code: -32000, message: "unavailable" } };
     const p = JSON.stringify(params);
-    // The runtime at a block's parent, the one that executed the block: the recorded node's, Polkadot Asset Hub's at
-    // spec 2005000, its metadata the recorded V16 and its code hash constructed.
+    // The runtime a state holds: block 99's, 2005000, and every other state's, 2005003.
+    const recorded = heightOfHash(params[params.length - 1]) === height - 1;
     if (method === "state_call" && params[0] === "Metadata_metadata_versions") return { result: init.find((c) => c.method === method && c.params[0] === params[0])!.result };
     if (method === "state_call" && params[0] === "Metadata_metadata_at_version" && params[1] === "0x10000000") {
-      return { result: init.find((c) => c.method === method && c.params[0] === params[0])!.result };
+      return { result: recorded ? init.find((c) => c.method === method && c.params[0] === params[0])!.result : atVersion(LATER.hex) };
     }
-    if (method === "state_getStorageHash" && params[0] === "0x3a636f6465") return { result: CODE_HASH };
+    if (method === "state_getStorageHash" && params[0] === "0x3a636f6465") return { result: recorded ? CODE_HASH : LATER.runtime.codeHash };
     if (method === "chain_getFinalizedHead") return { result: FINALIZED_HASH };
     if (method === "chain_getBlockHash" && p === "[]") return { result: BEST_HASH };
     if (method === "chain_getHeader" && p === JSON.stringify([FINALIZED_HASH])) return { result: { number: hex(Number(row.finalized ?? 0)) } };
@@ -209,7 +236,7 @@ function rowNode(row: StatusRow) {
       const n = heightOfHash(params[0]);
       return { result: n === undefined || n < 1 ? null : { number: hex(n), parentHash: hashAt(n - 1) } };
     }
-    if (method === "state_getRuntimeVersion") return { result: init.find((c) => c.method === "state_getRuntimeVersion")!.result };
+    if (method === "state_getRuntimeVersion") return { result: recorded ? RECORDED_VERSION : { ...RECORDED_VERSION, specVersion: LATER.runtime.specVersion } };
     // Every height has a hash; a block, by its hash, only from 90 to 120. A read of a block's extrinsics that asked its
     // hash by its height fails at or past `failFrom`, and finds no block at `gapAt`, as lcp's own fixture answers a read
     // of a block by its height; a read of the runtime at that height is answered.
@@ -356,6 +383,12 @@ describe("lcp's read of the payment, through the module's reader over the node",
       const from = row.after === undefined ? undefined : { after: BigInt(row.after), search };
       const read = await m.record.read(payment(), { deadline: performance.now() + 10_000, ...(from === undefined ? {} : { from }) });
       expect([row.case, plain(read.answer)]).toEqual([row.case, row.expect]);
+      // Block 100's runtime is read in its parent's state, block 99's: the asked hash shows it, whatever both runtimes
+      // decode alike.
+      const bodies = node!.calls.map((c) => c.body as { method: string; params: unknown[] });
+      const asked = bodies.flatMap(({ method, params }) => (method === "state_getRuntimeVersion" && params.length === 1 ? [heightOfHash(params[0])] : []));
+      const decoded = bodies.some(({ method, params }) => method === "chain_getBlock" && params[0] === V.V4.block) && (row.raws ?? V.V4.raw).some((r) => r.length > 10);
+      if (decoded) expect([row.case, asked.includes(99)]).toEqual([row.case, true]);
       await node!.close();
     }
   });
@@ -509,5 +542,108 @@ describe("lcp's V3 payment through the settler's /supported, /verify and /settle
     now = rowNode(landed);
     expect(await settle(base)).toEqual(SUCCESS);
     expect(submits()).toBe(1);
+  });
+});
+
+describe("the module's node reader against lcp's reader conformance fixture", () => {
+  // Blocks 6,593,078 and 6,593,079 of Polkadot Asset Hub, either side of its upgrade from statemint 1002004 to 1002005,
+  // which added CheckMetadataHash: the state of block 6,593,077 holds 1002004 and that of 6,593,078 1002005, each with
+  // its recorded code hash, and its V14 metadata from lcp's store. The node answers each header with its parent, and the
+  // runtime, code hash and metadata of each state; the runtimes' `apis` were not recorded, so it names version 1 of the
+  // Metadata API, constructed, and the reader reads `state_getMetadata`, whose answers the store holds.
+  const [first, second] = STORE.readerConformance.rows;
+  const states = new Map([
+    [first!.parent.hash, first!],
+    [first!.block.hash, second!],
+  ]);
+  const headers = new Map([
+    [first!.block.hash, first!.parent.hash],
+    [second!.block.hash, second!.parent.hash],
+  ]);
+  const answer = (method: string, params: unknown[]): unknown => {
+    const at = params[params.length - 1] as string;
+    const held = states.get(at);
+    if (method === "chain_getHeader" && headers.has(at)) return { result: { number: "0x1", parentHash: headers.get(at) } };
+    if (held === undefined) return { error: { code: -32601, message: `no stub for ${method} ${JSON.stringify(params)}` } };
+    if (method === "state_getRuntimeVersion") return { result: { specName: held.runtime.specName, specVersion: held.runtime.specVersion, apis: [["0x37e397fc7c91f5e4", 1]] } };
+    if (method === "state_getStorageHash" && params[0] === "0x3a636f6465") return { result: held.runtime.codeHash };
+    if (method === "state_getMetadata") return { result: stored(held.metadata).hex };
+    return { error: { code: -32601, message: `no stub for ${method} ${JSON.stringify(params)}` } };
+  };
+
+  it("names for each block the runtime its parent's state holds, and its metadata; for the runtime after a block, its own state's", async () => {
+    node = await rpcNode(answer);
+    const reader = nodeReader({ network: NETWORK as never, rpc: node.url }, () => ({ deadline: performance.now() + 10_000 }));
+    for (const r of [first!, second!]) {
+      expect([r.case, await reader.runtime(r.block.hash as `0x${string}`)]).toEqual([r.case, r.runtime]);
+      expect([r.case, await reader.metadata(r.block.hash as `0x${string}`)]).toEqual([r.case, stored(r.metadata).hex]);
+    }
+    expect(await reader.runtime({ after: first!.block.hash as `0x${string}` })).toEqual(second!.runtime);
+    // Each state was read at the hash of the block's parent: never at the block's own hash for the block.
+    const at = node.calls.flatMap((c) => {
+      const { method, params } = c.body as { method: string; params: unknown[] };
+      return method.startsWith("state_") ? [params[params.length - 1]] : [];
+    });
+    expect(new Set(at)).toEqual(new Set([first!.parent.hash, first!.block.hash]));
+  });
+});
+
+describe("the module's reads of a runtime's metadata", () => {
+  const rowOf = (start: string) => V.V4.status.find((r) => r.case.startsWith(start))!;
+  const methodsOf = (from: number) =>
+    node!.calls.slice(from).map((c) => {
+      const { method, params } = c.body as { method: string; params: unknown[] };
+      return method === "state_call" ? `${method} ${String(params[0])}` : method;
+    });
+
+  it("a refusal of Metadata_metadata_versions that is no answer, a rate limit, is a read that failed: the search holds at the block, never reading it by V14", async () => {
+    // V4's row of a v5 general transaction another account signed in block 100 (P4, of extension version 1), every
+    // state holding statemint 2007000, whose version's apis name the Metadata API at version 2; the node refuses
+    // Metadata_metadata_versions at each state as a rate limit does, and would serve the runtime's V14, which describes
+    // extension version 0 alone, by state_getMetadata.
+    const row = rowOf("validation answered valid at 50, finalized 110, the nonce not past the signed one; block 100 holds a v5 general transaction");
+    const at2007000 = stored("statemint-2007000-v14");
+    const base = rowNode(row);
+    const m = await polkadotOn((method, params) => {
+      if (params.length === 0 || (method === "state_call" && params.length < 3)) return base(method, params);
+      if (method === "state_getRuntimeVersion") return { result: { ...RECORDED_VERSION, specVersion: 2007000 } };
+      if (method === "state_getStorageHash") return { result: at2007000.runtime.codeHash };
+      if (method === "state_call" && params[0] === "Metadata_metadata_versions") return { error: { code: -32000, message: "rate limited" } };
+      if (method === "state_getMetadata") return { result: at2007000.hex };
+      return base(method, params);
+    });
+    const from = { after: BigInt(row.after!), search: { next: BigInt(row.after!) + 1n } };
+    const read = await m.record.read(payment(), { deadline: performance.now() + 10_000, from });
+    // The search holds at block 100, after its bare item, and the next read reads it again; the lapse, whose reference the
+    // same refusal leaves unconfirmed, is not answered.
+    expect(plain(read.answer)).toEqual({ state: "pending", reason: "instrument-live", search: { next: "100", skip: 1, validated: "50" }, foreign: [] });
+    expect(methodsOf(0)).not.toContain("state_getMetadata");
+  });
+
+  it("a second read of a payment through the module parses no metadata again: one reader for the node, whose cache holds each runtime's", async () => {
+    const row = rowOf("the signer's extrinsic at the signed nonce, found by the search at block 100, finalized");
+    const m = await polkadotOn(rowNode(row));
+    const from = { after: BigInt(row.after!), search: { next: BigInt(row.after!) + 1n } };
+    const first = await m.record.read(payment(), { deadline: performance.now() + 10_000, from });
+    const before = node!.calls.length;
+    const second = await m.record.read(payment(), { deadline: performance.now() + 10_000, from });
+    expect([plain(first.answer), plain(second.answer)]).toEqual([row.expect, row.expect]);
+    const again = methodsOf(before);
+    expect(again.filter((x) => x.startsWith("state_call Metadata_") || x === "state_getMetadata")).toEqual([]);
+  });
+
+  it("a node that answers it no longer holds the state a block was executed in: history-gap, never transport", async () => {
+    // The node's refusal of a read of pruned state, `sc-client-db`'s "State already discarded for" the block (its
+    // wording, not observed from a public endpoint, every one of which is an archive), for block 99's state, the state
+    // V4's block 100, holding the signer's extrinsic alone, was executed in.
+    const row: StatusRow = { case: "pruned", after: "99", finalized: "100", head: "100", nonceFinal: "0", nonceHead: "0", raws: [V.V4.raw[V.V4.index]!] };
+    const base = rowNode(row);
+    const m = await polkadotOn((method, params) =>
+      method.startsWith("state_") && params.length > 0 && heightOfHash(params[params.length - 1]) === 99
+        ? { error: { code: 4003, message: `Client error: UnknownBlock: State already discarded for ${hashAt(99)}` } }
+        : base(method, params),
+    );
+    const read = await m.record.read(payment(), { deadline: performance.now() + 10_000, from: { after: 99n, search: { next: 100n } } });
+    expect(plain(read.answer)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 });
