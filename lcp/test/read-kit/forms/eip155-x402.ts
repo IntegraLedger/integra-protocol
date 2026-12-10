@@ -1189,25 +1189,16 @@ const ONE_EVENT = opening(
   `${MARKS}: on both auth-capture pairings and batch-settlement, each transfer of what moved is named by its transaction and its place, since the escrow records each act as one event naming one amount and one receiver, and the channel contract each opening as one Deposited naming one amount`,
 );
 
-const NO_SEARCH = `${MARKS}: instrument-unused and instrument-consumed on auth-capture and batch-settlement, whose single-use value is a digest over H and the offer's other members (the escrow's payment hash; a digest over the channel id), so its read is no search for H, and the read defines none: each answers search-incomplete where it would answer failed`;
-/** The cases a read with no search for H answers otherwise: on auth-capture and batch-settlement, which define none. */
-const NO_SEARCH_FOR_H = [
-  ...answering("instrument-unused", NO_SEARCH),
-  ...answering("instrument-consumed", NO_SEARCH),
-  ...giving(
-    "a search read whole that proves no absence",
-    `${MARKS}: on auth-capture and batch-settlement, the cases whose search for H, read whole, proves no absence, since each defines no search for H, so that it answers search-incomplete where it would answer failed (read-status rule 26)`,
-  ),
-];
+const NARROWED = `${MARKS}: instrument-unused and instrument-consumed on auth-capture and batch-settlement, whose search is a listing narrowed to the deployment's escrow or the channel contract, which proves no absence, the read taking no read of its single-use value as its search: each answers pending, absence-unproven where it would answer failed (read-status rules 25 and 26)`;
+/** The failed cases a read whose search proves no absence answers otherwise: on auth-capture and batch-settlement. */
+const NARROWED_SEARCH = [...answering("instrument-unused", NARROWED), ...answering("instrument-consumed", NARROWED)];
 
 /**
- * The declarations of both `auth-capture` pairings and of `x402/batch-settlement/eip155`. Each states no search for H
- * and answers no `failed` but `before-position`, so it meets the two cases of a read with no value.
+ * The declarations of both `auth-capture` pairings and of `x402/batch-settlement/eip155`. Each holds its single-use
+ * value and reads it at a finalized block and at the latest block, and its search, a listing narrowed to one escrow or
+ * channel contract, proves no absence: the cases of a whole search that proves none run through its read.
  */
-export const NO_SEARCH_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NO_SEARCH_FOR_H, NOPOS, HELD_HEAD, ONE_EVENT), [
-  ["a read with no means to read the single-use value", BOTH],
-  ["search-incomplete is answered before not-found", BOTH],
-]);
+export const NARROWED_DECLARED: readonly Inapplicable[] = once(TX_FAILED, NOT_FOUND, NARROWED_SEARCH, NOPOS, HELD_HEAD, ONE_EVENT);
 
 const SPEND = `${MARKS}: on spend-permissions/eip155, read for the act agreement alone`;
 const SPEND_UNUSED = answering("instrument-unused", `${MARKS}: instrument-unused on spend-permissions/eip155, which has no lapse by time`);
@@ -1277,9 +1268,9 @@ export const forms: readonly DeclaredForm[] = [
   formOf("x402/exact/eip155/erc7710-salt", ERC7710_SALT_DECLARED, arrangeErc7710Salt),
   formOf("x402/exact/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("exact")),
   formOf("x402/upto/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("upto")),
-  formOf("x402/auth-capture/eip155/eip3009", NO_SEARCH_DECLARED, arrangeAuthCapture("eip3009")),
-  formOf("x402/auth-capture/eip155/permit2", NO_SEARCH_DECLARED, arrangeAuthCapture("permit2")),
-  formOf("x402/batch-settlement/eip155", NO_SEARCH_DECLARED, arrangeBatch()),
+  formOf("x402/auth-capture/eip155/eip3009", NARROWED_DECLARED, arrangeAuthCapture("eip3009")),
+  formOf("x402/auth-capture/eip155/permit2", NARROWED_DECLARED, arrangeAuthCapture("permit2")),
+  formOf("x402/batch-settlement/eip155", NARROWED_DECLARED, arrangeBatch()),
   formOf("ap2/checkout-mandate/x402", AP2_X402_DECLARED, (c, act) => arrangeEip3009(c, act, AP2_X402)),
   formOf("spend-permissions/eip155", SPEND_DECLARED, arrangeSpend),
 ];
@@ -1290,10 +1281,10 @@ export const forms: readonly DeclaredForm[] = [
  * authorization's salt or the permit's nonce; the other acts carrying H are other channels' openings whose salt is H.
  */
 export const batchByMethod: readonly { readonly method: "eip3009" | "permit2"; readonly mode: "salt" | "refund-authorizer"; readonly declared: DeclaredForm }[] = [
-  { method: "eip3009", mode: "salt", declared: formOf("x402/batch-settlement/eip155", NO_SEARCH_DECLARED, arrangeBatch("eip3009")) },
-  { method: "permit2", mode: "salt", declared: formOf("x402/batch-settlement/eip155", NO_SEARCH_DECLARED, arrangeBatch("permit2")) },
-  { method: "eip3009", mode: "refund-authorizer", declared: formOf("x402/batch-settlement/eip155", NO_SEARCH_DECLARED, arrangeBatch("eip3009", true)) },
-  { method: "permit2", mode: "refund-authorizer", declared: formOf("x402/batch-settlement/eip155", NO_SEARCH_DECLARED, arrangeBatch("permit2", true)) },
+  { method: "eip3009", mode: "salt", declared: formOf("x402/batch-settlement/eip155", NARROWED_DECLARED, arrangeBatch("eip3009")) },
+  { method: "permit2", mode: "salt", declared: formOf("x402/batch-settlement/eip155", NARROWED_DECLARED, arrangeBatch("permit2")) },
+  { method: "eip3009", mode: "refund-authorizer", declared: formOf("x402/batch-settlement/eip155", NARROWED_DECLARED, arrangeBatch("eip3009", true)) },
+  { method: "permit2", mode: "refund-authorizer", declared: formOf("x402/batch-settlement/eip155", NARROWED_DECLARED, arrangeBatch("permit2", true)) },
 ];
 
 void PERMIT2;

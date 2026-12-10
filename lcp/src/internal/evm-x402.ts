@@ -135,8 +135,8 @@ export interface ReadSpec<R> {
    * search (read-status rule 26), the logs read only to find the act that consumed it, and the search proves absence
    * (rule 25) where the value reads unconsumed at both, or where the transaction that consumed it is found and shown to
    * have consumed it itself; `logs`, the logs read whole to the latest head, a listing an endpoint can answer short
-   * without saying so, which proves no absence; `open`, no search for H is defined, or the search runs to the end of the
-   * caller's hold, so it is never whole.
+   * without saying so, which proves no absence; `open`, the search runs for as long as the caller asks, the read holding no
+   * single-use value that could end it, so it is never whole.
    */
   readonly search: "value" | "logs" | "open";
   /** The log filters of the search. */

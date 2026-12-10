@@ -212,7 +212,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       lapse:
         "the funding's value, `authorizationState(payer, nonce)` on the currency or the payer's Permit2 bit at the nonce " +
         "it signed, read at the `finalized` block and at the latest block, against the `authorization`'s `validBefore` or " +
-        "the `permit2`'s `deadline`; no `failed` but `before-position` is answered, no search for H being made",
+        "the `permit2`'s `deadline`; answered `pending`, `absence-unproven`, never `failed`, the search proving no absence",
     },
     destination: "the escrow's channel `payee`, recorded as the beneficiary and compared with the challenge's `recipient`",
     asset: "the channel's token, recorded and compared with nothing",
@@ -320,7 +320,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       chains: { "the nonce precompile": TEMPO },
       lapse:
         "the opening's signed `validBefore`; its value, the opening transaction's nonce, is read by its nonce key at " +
-        "`finalized` and at `latest`; no `failed` is answered while no search for H is defined",
+        "`finalized` and at `latest`; answered `pending`, `absence-unproven`, never `failed`, the search proving no absence",
     },
     destination: "the escrow's channel `payee`, recorded as the beneficiary and compared with the challenge's `recipient`",
     asset: "the channel's token, recorded and compared with nothing",

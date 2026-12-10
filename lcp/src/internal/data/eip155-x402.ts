@@ -5,9 +5,9 @@ const PERMIT2_NOTE =
   "receipt, logs, a transaction (the hit's input), `eth_call` (`nonceBitmap`), a block by mark with its timestamp; the " +
   "archival fallback for Permit2 state the node no longer holds";
 
-const NO_SEARCH_FOR_H =
-  "This is no search for H, and none is defined: every answer that would be `failed`, but `before-position`, is " +
-  "`pending`, `search-incomplete`.";
+const NARROWED_SEARCH =
+  "The search is a listing narrowed to one contract, which proves no absence: read to the latest head, it is read " +
+  "whole, and every answer that would be `failed`, but `before-position`, is `pending`, `absence-unproven`.";
 
 /**
  * How a read that holds its single-use value finds, below the position recorded at issue, the transaction that consumed
@@ -20,7 +20,8 @@ const belowPosition = (logs: string): string =>
   "`pending`, `search-incomplete`.";
 
 const ESCROW_LAPSE =
-  "`preApprovalExpiry`: the value unconsumed at a final block past it; no `failed` is answered while no search for H is defined";
+  "`preApprovalExpiry`: the value unconsumed at a final block past it; answered `pending`, `absence-unproven`, never `failed`, " +
+  "the search proving no absence";
 
 /** The networks of the reference DelegationManager's deployments, `DELEGATION_MANAGER_CHAINS` as CAIP-2 ids. */
 const DELEGATION_MANAGER_NETWORKS = [
@@ -178,7 +179,7 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "The escrow's `PaymentAuthorized` and `PaymentCharged` logs, each tested by its `PaymentInfo.salt` before its " +
         "transaction's receipt is read, the act the option's flow's event through the deployment's EIP-3009 collector; the value, the escrow's payment hash with payer " +
         "zero as the token's authorization nonce, read by `authorizationState` on the asset. " +
-        NO_SEARCH_FOR_H +
+        NARROWED_SEARCH +
         belowPosition("the escrow's `PaymentAuthorized` and `PaymentCharged` logs whose topic 1 is the payment hash"),
       contracts: ["the escrow (v1.1 or v1.0 deployment)", "the deployment's EIP-3009 collector", "the asset"],
       lapse: ESCROW_LAPSE,
@@ -214,7 +215,7 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "The escrow's `PaymentAuthorized` and `PaymentCharged` logs, each tested by its `PaymentInfo.salt` before its " +
         "transaction's receipt is read, the act the option's flow's event through the deployment's Permit2 collector; the value, the escrow's payment hash with payer " +
         "zero as the Permit2 nonce, read by the payer's `nonceBitmap` bit. " +
-        NO_SEARCH_FOR_H +
+        NARROWED_SEARCH +
         belowPosition("the escrow's `PaymentAuthorized` and `PaymentCharged` logs whose topic 1 is the payment hash"),
       contracts: ["the escrow (v1.1 or v1.0 deployment)", "the deployment's Permit2 collector", "Permit2"],
       lapse: ESCROW_LAPSE,
@@ -253,12 +254,12 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "authSalt)` on the token, or the Permit2 nonce), any other deposit a later credential of the channel; another " +
         "channel's opening is its payer's only with the payer's transfer of its amount. In the refund-authorizer mode " +
         "the reference's channel salt carries no H, and the nonce is `keccak256(channelId, H)` or H. " +
-        NO_SEARCH_FOR_H +
+        NARROWED_SEARCH +
         belowPosition("the channel contract's `ChannelCreated` and `Deposited` logs whose topic 1 is the channel id"),
       contracts: ["the channel contract", "the token or Permit2 (the deposit collector)"],
       lapse:
-        "the deposit's `validBefore` or `deadline`: the value unconsumed at a final block past it; no `failed` is answered " +
-        "while no search for H is defined",
+        "the deposit's `validBefore` or `deadline`: the value unconsumed at a final block past it; answered `pending`, " +
+        "`absence-unproven`, never `failed`, the search proving no absence",
     },
     destination: "the channel's `receiver`, compared with the option's `payTo`",
     asset: "the payer's transfer into the channel, its token recorded as observed and compared with nothing",

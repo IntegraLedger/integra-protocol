@@ -521,9 +521,11 @@ function paymentInfoBefore(input: Uint8Array, salt: Hex): { payer: Hex; receiver
 
 /**
  * The read of both `auth-capture` forms: the value is the signed nonce, a digest over H and the offer's members, so
- * its read is no search for H. The escrow's two events are read whole by the search, each
- * tested by its salt, so the acts carrying H that the escrow recorded are named; the search is never whole, since no
- * search for H is defined.
+ * its read is no search for H. The escrow's two events are read by the search, each tested by its salt, so the acts
+ * carrying H that the escrow recorded are named. That listing is narrowed to the deployment's escrow and proves no
+ * absence (read-status rules 25 and 26): read to the latest head, with every transaction it met read, it is read whole,
+ * never `proven`, and where the read would answer `failed` but `before-position` it answers `pending`,
+ * `absence-unproven`.
  */
 export const AUTH_CAPTURE_READ: ReadSpec<AuthCaptureRef> = {
   coverage: "full",
@@ -532,7 +534,7 @@ export const AUTH_CAPTURE_READ: ReadSpec<AuthCaptureRef> = {
   paymentValue: (ref) => ref.signatureNonce,
   value: async (ref, v, reader, block) => nonceUsed(ref.scheme, ref.asset, ref.payer, v, block, reader),
   deadline: (ref) => ({ at: BigInt(ref.expiry), inclusive: ref.scheme === "eip3009" }),
-  search: "open",
+  search: "logs",
   filters: (ref) => escrowEvents(ref).map((e) => ({ address: ref.escrow, topics: [e] })),
   entry: (ref, _values, e) => saltIs(e, ref.salt),
   // The escrow's `PaymentAuthorized` or `PaymentCharged` whose topic 1 is the presented payment's hash.

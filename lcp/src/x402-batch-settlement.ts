@@ -1040,9 +1040,11 @@ async function consumedIn(ref: BatchEvmRef, view: TxView, reader: EvmReader): Pr
 
 /**
  * The read of `x402/batch-settlement/eip155`: the single-use value is the deposit authorization's nonce, a digest over
- * the channel id, so its read is no search for H. The channel contract's `ChannelCreated`
- * logs are read whole, each tested by its salt, with the `Deposited` logs of the reference's channel, so every opening
- * carrying H the contract recorded is named; the search is never whole, since no search for H is defined.
+ * the channel id, so its read is no search for H. The channel contract's `ChannelCreated` logs are read, each tested by
+ * its salt, with the `Deposited` logs of the reference's channel, so every opening carrying H the contract recorded is
+ * named. That listing is narrowed to the one channel contract and proves no absence (read-status rules 25 and 26): read
+ * to the latest head, with every transaction it met read, it is read whole, never `proven`, and where the read would
+ * answer `failed` but `before-position` it answers `pending`, `absence-unproven`.
  */
 const BATCH_EVM_READ: ReadSpec<BatchEvmRef> = {
   coverage: EIP155_X402[EVM_ID].coverage,
@@ -1051,7 +1053,7 @@ const BATCH_EVM_READ: ReadSpec<BatchEvmRef> = {
   paymentValue: (ref) => ref.nonce,
   value: async (ref, v, reader, block) => nonceUsed(ref.scheme, ref.asset, ref.payer, v, block, reader),
   deadline: (ref) => ({ at: BigInt(ref.settleBy), inclusive: ref.scheme === "eip3009" }),
-  search: "open",
+  search: "logs",
   filters: (ref) => [
     { address: BATCH_SETTLEMENT, topics: [CHANNEL_CREATED_TOPIC] },
     { address: BATCH_SETTLEMENT, topics: [DEPOSITED_TOPIC, ref.channel] },
