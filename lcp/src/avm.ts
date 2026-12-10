@@ -107,7 +107,7 @@ export interface AvmPage {
 /**
  * Bounded, read-only calls against one network's Indexer and algod. Every failure rejects. lcp sets no time bound and
  * no bound on an answer's size: a reader that caps its answers must admit every block the network makes, or the walk
- * ends `too-large` at the first block over its cap (the profile's rule 15).
+ * ends `too-large` at the first block over its cap (the profile's rule 20).
  */
 export interface AvmReader {
   readonly network: AlgorandNetwork;
