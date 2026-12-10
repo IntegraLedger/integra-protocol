@@ -242,7 +242,6 @@ export const POLKADOT_BOUNDS = Object.freeze({
 } as const);
 const MAX_EXTRINSIC = POLKADOT_BOUNDS.extrinsic;
 const REMARK_LENGTH = POLKADOT_BOUNDS.remark;
-const MAX_CALL = POLKADOT_BOUNDS.call;
 const U32_LIMIT = 1n << 32n;
 const U128_LIMIT = 1n << 128n;
 const DECIMAL = /^(0|[1-9][0-9]*)$/;
@@ -1442,14 +1441,15 @@ async function readPolkadot(
  * `dest` the account it names; `System.remark` and `remark_with_event`, which transfer nothing; and, holding these,
  * `Utility.batch`, `batch_all` and `force_batch`, `Proxy.proxy` over a `MultiAddress::Id`, and
  * `Multisig.as_multi_threshold_1`. Each pallet and call index is the metadata's, found by name, and each call's arguments
- * have the shape the metadata gives them; any other call is not read.
+ * have the shape the metadata gives them; any other call is not read. `at` is where the call's bytes begin.
  */
-type Call =
+type Call = { at: number } & (
   | { kind: "batch" | "batch_all" | "force_batch"; calls: Call[] }
   | { kind: "proxy"; real: Uint8Array; call: Call }
   | { kind: "multisig"; others: Uint8Array[]; call: Call }
   | { kind: "transfer"; assetId: bigint | undefined; dest: Uint8Array; amount: bigint }
-  | { kind: "remark" };
+  | { kind: "remark" }
+);
 
 const BATCH_KINDS = { "utility.batch": "batch", "utility.batch_all": "batch_all", "utility.force_batch": "force_batch" } as const;
 
@@ -1492,7 +1492,7 @@ function callAt(b: Uint8Array, at: number, layout: Layout, depth = 0): { call: C
         calls.push(inner.call);
         next = inner.next;
       }
-      return { call: { kind: BATCH_KINDS[entry.kind], calls }, next };
+      return { call: { at, kind: BATCH_KINDS[entry.kind], calls }, next };
     }
     case "proxy.proxy": {
       const real = idAt(b, args);
@@ -1501,7 +1501,7 @@ function callAt(b: Uint8Array, at: number, layout: Layout, depth = 0): { call: C
       const option = b[real.next];
       if (option !== 0x00 && !(option === 0x01 && entry.proxyTypes!.has(b[real.next + 1] ?? -1))) return null;
       const inner = callAt(b, real.next + 1 + option, layout, depth + 1);
-      return inner === null ? null : { call: { kind: "proxy", real: real.account, call: inner.call }, next: inner.next };
+      return inner === null ? null : { call: { at, kind: "proxy", real: real.account, call: inner.call }, next: inner.next };
     }
     case "multisig.as_multi_threshold_1": {
       const count = compactAt(b, args, 4);
@@ -1509,7 +1509,7 @@ function callAt(b: Uint8Array, at: number, layout: Layout, depth = 0): { call: C
       const others: Uint8Array[] = [];
       for (let i = 0; i < Number(count.value); i++) others.push(b.subarray(count.next + 32 * i, count.next + 32 * (i + 1)));
       const inner = callAt(b, count.next + 32 * Number(count.value), layout, depth + 1);
-      return inner === null ? null : { call: { kind: "multisig", others, call: inner.call }, next: inner.next };
+      return inner === null ? null : { call: { at, kind: "multisig", others, call: inner.call }, next: inner.next };
     }
     case "assets.transfer":
     case "assets.transfer_keep_alive": {
@@ -1518,19 +1518,19 @@ function callAt(b: Uint8Array, at: number, layout: Layout, depth = 0): { call: C
       const amount = dest === null ? null : compactAt(b, dest.next);
       return asset === null || dest === null || amount === null
         ? null
-        : { call: { kind: "transfer", assetId: asset.value, dest: dest.account, amount: amount.value }, next: amount.next };
+        : { call: { at, kind: "transfer", assetId: asset.value, dest: dest.account, amount: amount.value }, next: amount.next };
     }
     case "balances.transfer_allow_death":
     case "balances.transfer_keep_alive": {
       const dest = idAt(b, args);
       const amount = dest === null ? null : compactAt(b, dest.next);
-      return dest === null || amount === null ? null : { call: { kind: "transfer", assetId: undefined, dest: dest.account, amount: amount.value }, next: amount.next };
+      return dest === null || amount === null ? null : { call: { at, kind: "transfer", assetId: undefined, dest: dest.account, amount: amount.value }, next: amount.next };
     }
     case "system.remark":
     case "system.remark_with_event": {
       const length = compactAt(b, args, 4);
       if (length === null || length.value > BigInt(b.length - length.next)) return null;
-      return { call: { kind: "remark" }, next: length.next + Number(length.value) };
+      return { call: { at, kind: "remark" }, next: length.next + Number(length.value) };
     }
   }
 }
@@ -1690,37 +1690,28 @@ function zeroCallsRun(root: Call, signer: Uint8Array, payer: Uint8Array, events:
 }
 
 /**
- * The profile call an extrinsic ends with, by `layout`'s indices, starting at or after `from`: the longest such suffix,
- * or null.
- */
-function endingProfileCall(xt: Uint8Array, from: number, layout: Layout): ProfileCall | null {
-  for (let start = Math.max(from, xt.length - MAX_CALL); start < xt.length; start++) {
-    const call = profileCallBy(xt.subarray(start), layout);
-    if (call !== null) return call;
-  }
-  return null;
-}
-
-/**
  * The hash from the landed extrinsic alone, for anyone holding its timepoint. It reads the block's raw extrinsics, then
  * the chain's record of the extrinsic at the index, and ties the two before anything else: the raw bytes' BLAKE2b-256
  * must be the record's hash. A block or a record the reader does not have is `polkadot/not-found`, and a block whose
  * extrinsics hold no entry at the index is `polkadot/not-located`. Extrinsics that are not an array, an entry that is
  * not a hex string, a record that is not an extrinsic's, or raw bytes whose hash is not the record's are
- * `polkadot/unreadable`. The bytes so tied must be a signed v4 extrinsic (`splitSigned`'s refusals), decoded by the
- * metadata of the runtime that executed the block (the reader's `runtime` and `metadata`): a read of either that
- * rejects, an answer out of its shape, metadata that does not parse or names another runtime, or bytes whose preamble
- * does not decode by it, are `polkadot/unreadable`; a runtime or metadata the reader does not hold is
- * `polkadot/not-found`; metadata of a version lcp does not decode, or no decoding of the item's extension version,
- * `polkadot/runtime-unsupported`. The extrinsic must end, where its extensions end or after, with the profile call by
- * that metadata's indices, whose remark is the hash's LCP string with lowercase hex. The record read is then chosen as
- * `polkadotStatus` chooses it, and a named block that the finalized chain does not hold, with no copy of the extrinsic at
- * that index of the canonical block at its height, is `polkadot/not-located`. That record must show the extrinsic
- * dispatched with the `Remarked` event for the remark, whatever it moved: one that does not is `polkadot/no-remark` once
- * the finalized chain holds its block, and `polkadot/not-final` while the block is above the finalized height, since
- * that block can be replaced. The input's `tx` is the timepoint, and its `option` the option the payment answers, an
- * object, of which the read needs no member. An input whose `tx` is not a `<block hash>-<index>` timepoint, or whose
- * option is not an object, is `polkadot/wrong-reader`, with nothing read. At most six calls.
+ * `polkadot/unreadable`. The bytes so tied, whatever their size, must be a signed v4 extrinsic or a version 5 general
+ * transaction under their length prefix (`polkadot/extrinsic-malformed`, `polkadot/not-signed-v4`), decoded whole by the
+ * metadata of the runtime that executed the block (the reader's `runtime` and `metadata`), its call ending where it
+ * ends: a read of either that rejects, an answer out of its shape, metadata that does not parse or names another
+ * runtime, or bytes that do not decode whole by it, are `polkadot/unreadable`; a runtime or metadata the reader does
+ * not hold is `polkadot/not-found`; metadata of a version lcp does not decode, or no decoding of the item's format, its
+ * extension version or the runtime's call type, `polkadot/runtime-unsupported`. Its call, read by that metadata's
+ * calls through every `proxy.proxy` and `multisig.as_multi_threshold_1` wrapper it holds, must end with the profile call
+ * by that metadata's indices, the call the last wrapper holds or the extrinsic's own call, exactly
+ * (`polkadot/call-not-profile`), whose remark is the hash's LCP string with lowercase hex. The record read is then
+ * chosen as `polkadotStatus` chooses it, and a named block that the finalized chain does not hold, with no copy of the
+ * extrinsic at that index of the canonical block at its height, is `polkadot/not-located`. That record must show the
+ * extrinsic dispatched with the `Remarked` event for the remark, whatever it moved: one that does not is
+ * `polkadot/no-remark` once the finalized chain holds its block, and `polkadot/not-final` while the block is above the
+ * finalized height, since that block can be replaced. The input's `tx` is the timepoint, and its `option` the option
+ * the payment answers, an object, of which the read needs no member. An input whose `tx` is not a `<block hash>-<index>`
+ * timepoint, or whose option is not an object, is `polkadot/wrong-reader`, with nothing read. At most six calls.
  */
 export async function polkadotRecover(
   input: RecoverInput<PolkadotNetwork, PaymentRequirements | MppChallenge>,
@@ -1745,15 +1736,20 @@ export async function polkadotRecover(
   const xt = fromHex(raw);
   const xtHash = extrinsicHash(xt);
   if (!hashEquals(x.ok.hash, xtHash)) return refusal("polkadot/unreadable");
-  const split = splitSigned(xt);
-  if (isRefusal(split)) return split;
+  const length = compactAt(xt, 0, 4);
+  if (length === null || length.value !== BigInt(xt.length - length.next)) return refusal("polkadot/extrinsic-malformed");
+  if (xt[length.next] !== 0x84 && xt[length.next] !== 0x45) return refusal("polkadot/not-signed-v4");
   const got = await runtimeLayout(reader, block);
   if (got === "transport" || got === "unparseable") return refusal("polkadot/unreadable");
   if (got === "history-gap") return refusal("polkadot/not-found");
-  if (got.layout === "none" || got.layout.signed === null || !got.layout.formats.has(4)) return refusal("polkadot/runtime-unsupported");
-  const pre = preambleOf(xt, got.layout);
+  const layout = got.layout;
+  if (layout === "none" || layout.call === null || !decodable(xt, length.next, layout)) return refusal("polkadot/runtime-unsupported");
+  const pre = preambleOf(xt, layout);
   if (pre === null) return refusal("polkadot/unreadable");
-  const call = endingProfileCall(xt, pre.call, got.layout);
+  const decoded = callAt(xt, pre.call, layout);
+  let tail = decoded === null || decoded.next !== xt.length ? null : decoded.call;
+  while (tail !== null && (tail.kind === "proxy" || tail.kind === "multisig")) tail = tail.call;
+  const call = tail === null ? null : profileCallBy(xt.subarray(tail.at), layout);
   if (call === null) return refusal("polkadot/call-not-profile");
   const h = remarkCarrier(call.remark);
   if (h === null) return refusal("polkadot/remark-not-lcp");
@@ -1762,6 +1758,17 @@ export async function polkadotRecover(
   if (at === "not-located") return refusal("polkadot/not-located");
   if (at.read.success && remarked(at.read, call.remark)) return h;
   return at.finality === "finalized" ? refusal("polkadot/no-remark") : refusal("polkadot/not-final");
+}
+
+/**
+ * Whether `layout` has a decoding for the format and extension version of the item `xt` whose format byte is at `at`: a
+ * signed v4 item's, the runtime declaring format 4; a v5 general item's extension version, a V16 metadata declaring
+ * format 5.
+ */
+function decodable(xt: Uint8Array, at: number, layout: Layout): boolean {
+  if (xt[at] === 0x84) return layout.formats.has(4) && layout.signed !== null;
+  const version = xt[at + 1];
+  return (layout.metadataVersion !== 16 || layout.formats.has(5)) && version !== undefined && (layout.general.get(version) ?? null) !== null;
 }
 
 /**

@@ -289,10 +289,10 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
   // a raw extrinsic only when the chain's record of it has its BLAKE2b-256 as its hash (the Polkadot SDK hashes an
   // extrinsic's SCALE bytes with BlakeTwo256), so the record here carries the raw's hash; Sidecar answers each raw
   // extrinsic as hex, so raw text that is not hex, or bytes whose hash is not the record's, is the reader's answer out
-  // of its documented form. recover decodes a landed extrinsic whole by its runtime's metadata: the zero bytes these
-  // carry between their extensions and their call are no call, so no runtime executed either, and the one at the bound
-  // does not decode whole.
-  it("V3 resized: over 4,096 bytes is polkadot/extrinsic-too-large at bound, reference, complete and recover; recover reads the one at the bound as an item that does not decode whole", async () => {
+  // of its documented form. recover bounds no landed extrinsic's size, and decodes it whole by its runtime's metadata:
+  // the zero bytes these carry between their extensions and their call are no call, so no runtime executed either, and
+  // neither decodes whole.
+  it("V3 resized: over 4,096 bytes is polkadot/extrinsic-too-large at bound, reference and complete; recover reads either as an item that does not decode whole", async () => {
     const v3 = fromHex(V.V3.extrinsic);
     expect(v3[0]! & 3).toBe(1);
     const body = v3.subarray(2);
@@ -331,8 +331,8 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
     };
     const unreadable = { refused: true, code: "polkadot/unreadable" };
     const b2 = (b: Uint8Array) => toHex(blake2b(b, { dkLen: 32 }));
-    expect(await recoverWith(toHex(over), b2(over))).toEqual(tooLarge);
-    expect(await recoverWith(toHex(over).toUpperCase().replace("0X", "0x"), b2(over))).toEqual(tooLarge);
+    expect(await recoverWith(toHex(over), b2(over))).toEqual(unreadable);
+    expect(await recoverWith(toHex(over).toUpperCase().replace("0X", "0x"), b2(over))).toEqual(unreadable);
     expect(await recoverWith(`0x${"zz".repeat(4097)}`)).toEqual(unreadable);
     expect(await recoverWith(toHex(at), b2(at))).toEqual(unreadable);
     expect(await recoverWith(toHex(over))).toEqual(unreadable);
