@@ -313,10 +313,12 @@ describe("decide on a search a read ended at the position the call began from", 
       reason: "before-position",
       through: 9,
     });
-    // At coverage full, before-position comes only from a search read whole, which one a read ended is not.
+    // At coverage full, before-position comes only from a search read whole, which one a read ended is not: a read that
+    // states its search whole and proven beside the read that ended it still answers by that read's reason.
     const other = { ...tx, party: "other" as const, account: "other" as const };
     const value = { consumed: true, lapsed: false, mark: 1, head: { consumed: true } };
-    expect(decide({ ...ended, seen: [other], value, through: 9 }, { act: "payment", finality: 1, after: 5 }, ledger)).toEqual({
+    const provenEnded = { ...ended, search: { whole: true, proven: true } };
+    expect(decide({ ...provenEnded, seen: [other], value, through: 9 }, { act: "payment", finality: 1, after: 5 }, ledger)).toEqual({
       state: "unreadable",
       reason: "transport",
       foreign: [],

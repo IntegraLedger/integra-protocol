@@ -319,7 +319,7 @@ function holdTo(answer: CaseAnswer, c: ReadCase, act: Act, arranged: Arranged, w
   expect(answer, where).toMatchObject(want);
   expect(foreign(answer), where).toEqual(foreign(want));
   for (const key of ["transaction", "carries", "undecoded"] as const) expect(key in answer, `${where}: ${key} in the answer`).toBe(key in want);
-  const reached = arranged.searched !== false && want.state === "pending" && c.facts.search.whole;
+  const reached = arranged.searched !== false && want.state === "pending" && c.facts.search.whole && c.facts.start !== "above-head";
   expect("search" in answer, `${where}: search in the answer`).toBe("search" in want || reached);
 }
 

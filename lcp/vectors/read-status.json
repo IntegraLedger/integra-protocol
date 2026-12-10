@@ -1725,7 +1725,8 @@
    "facts": {
     "seen": [],
     "search": {
-     "whole": false
+     "whole": true,
+     "proven": true
     },
     "history": true,
     "value": {
@@ -3407,7 +3408,8 @@
      }
     ],
     "search": {
-     "whole": false
+     "whole": true,
+     "proven": true
     },
     "history": true,
     "value": {
