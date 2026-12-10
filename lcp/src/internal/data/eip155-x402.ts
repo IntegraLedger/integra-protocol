@@ -300,8 +300,8 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
       note: "receipt, logs, a block by mark",
       search:
         "The manager's `RedeemedDelegation` by root delegator (topic 1), each hit tested for a delegation whose salt is H, " +
-        "the leaf's (its delegate the redeemer or the wildcard) the act; searched for as long as the caller asks, never " +
-        "read whole, so never `failed`.",
+        "the leaf's (its delegate the redeemer or the wildcard) the act; searched for as long as the caller asks, read " +
+        "whole to the latest head, a listing that proves no absence, so never `failed`: `not-found` with nothing found.",
       contracts: ["the reference delegation manager"],
       chains: { "the reference delegation manager": DELEGATION_MANAGER_NETWORKS },
       lapse: "none: a delegation signs no bound, so it is searched for as long as the caller asks and is never `failed`",

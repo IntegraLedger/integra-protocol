@@ -1079,7 +1079,7 @@ const TX_FAILED = [
     `${MARKS}: on every pairing, the cases opening the payer's own transaction with a failed result that consumed the value, since a reverted transaction consumes no authorization nonce, Permit2 bit or approval`,
   ),
 ];
-const NOT_FOUND = answering("not-found", `${MARKS}: not-found on every pairing but x402/exact/eip155/erc7710, since each other read holds its single-use value or, on erc7710-salt, searches for as long as the caller asks`);
+const NOT_FOUND = answering("not-found", `${MARKS}: not-found on every pairing but the two ERC-7710 levels, since each other read holds its single-use value`);
 const NOPOS = [
   ...opening("an act the read cannot place against the position given", `${MARKS}: on every pairing, an act the read cannot place against the position given (its three cases), since every log and receipt the read meets names its block`),
   ...opening("an item the search could not decode that gives no position", `${MARKS}: on every pairing, an item the search could not decode that gives no position, since every log and receipt the read meets names its block`),
@@ -1146,12 +1146,18 @@ const OTHER_ROOT = opening(
   `${MARKS}: on erc7710-salt, an act carrying H under another account's signature, since its search reads the redemptions whose root delegator, RedeemedDelegation's topic 1, is the payer, and a redemption under another root carries H only in its leaf delegation's salt, a member the event does not index, so the search would meet one only by reading and decoding every redemption the manager records on the network, which it does not; the cost: a redemption carrying H under another account's root is named in no answer, and, being a foreign item, it would decide nothing`,
 );
 
+const NO_FAILED_RESULT = opening(
+  "a read with no means to read the single-use value",
+  `${MARKS}: on erc7710-salt, the cases opening a read with no means to read the single-use value, each of which meets the payer's transaction with a failed result, since a reverted transaction holds no act there and the level holds no single-use value it could have taken (its profile's rules 9 and 10): its search, read to the latest head, finds nothing, and answers not-found`,
+);
+
+const HISTORY_AT_POSITION = opening(
+  "not-found, where the read was whole, the reader showed its history",
+  `${MARKS}: on erc7710-salt, not-found where the reader showed its history and the caller gives no position, since the read shows its history only by the block at the position the caller gives (read-status rule 18; its profile's rule 9): with no position given, its search read whole answers unreadable, history-gap`,
+);
+
 /** The declarations of `x402/exact/eip155/erc7710-salt`. */
-export const ERC7710_SALT_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, UNUSED_CONSUMED_7710, NOPOS, VALUE_7710, BELOW_POSITION_SALT, OTHER_ROOT), [
-  ["a read that did not read the value at the latest head", PAYMENT],
-  ["a value read consumed whose transaction the search has not found", PAYMENT],
-  ["a value unconsumed at the final mark and consumed at the latest head", PAYMENT],
-  ["a value whose validity passed, unconsumed at the final mark and consumed", PAYMENT],
+export const ERC7710_SALT_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NO_FAILED_RESULT, HISTORY_AT_POSITION, UNUSED_CONSUMED_7710, NOPOS, VALUE_7710, BELOW_POSITION_SALT, OTHER_ROOT), [
   ["an item the caller gave that the read cannot decode, beside one", PAYMENT],
   ["an item the search could not decode holds a failed answer", PAYMENT],
   ["at coverage full, instrument-consumed waits for the search for H", PAYMENT],

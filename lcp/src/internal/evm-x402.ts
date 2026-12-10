@@ -136,7 +136,9 @@ export interface ReadSpec<R> {
    * (rule 25) where the value reads unconsumed at both, or where the transaction that consumed it is found and shown to
    * have consumed it itself; `logs`, the logs read whole to the latest head, a listing an endpoint can answer short
    * without saying so, which proves no absence; `open`, the search runs for as long as the caller asks, the read holding no
-   * single-use value that could end it, so it is never whole.
+   * single-use value that could end it: read to the latest head, it is read whole, a listing that proves no absence
+   * (read-status rules 25 and 26), and it answers from the block after the final head on, so that the next call reads on
+   * from there.
    */
   readonly search: "value" | "logs" | "open";
   /** The log filters of the search. */
@@ -261,8 +263,8 @@ async function factsOf<R extends EvmReadRefBase>(
   // On a pairing whose value is H's own carrier, the value's two reads are the search (read-status rule 26): the logs
   // are read only to find the act that consumed it, and the search is whole by those reads.
   const valueIsSearch = spec.search === "value" && value !== undefined && value.head !== undefined;
-  // A read whose search is read whole carries in its position the transaction a page met that consumed the value; one
-  // whose search is never whole carries none, since nothing it answers but `before-position` rests on the search.
+  // A read whose search can end at the value carries in its position the transaction a page met that consumed the
+  // value; one whose search runs for as long as the caller asks holds no value and carries none.
   const carries = spec.search !== "open";
 
   const others = (query.others ?? []) as readonly Record<string, unknown>[];
@@ -417,8 +419,9 @@ async function factsOf<R extends EvmReadRefBase>(
     } else {
       entries = s.entries;
       // On a value that is H's carrier, read consumed, the logs are the search for the act that consumed it: whole where
-      // read to its end, and otherwise held at its position, as every search with range left is.
-      whole = s.whole && spec.search !== "open";
+      // read to its end, and otherwise held at its position, as every search with range left is. A search that runs for
+      // as long as the caller asks is whole where read to the latest head, as any listing is (read-status rule 25).
+      whole = s.whole;
       toHead = s.whole;
       at = s.at;
       pages = s.pages;
