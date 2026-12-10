@@ -140,6 +140,7 @@ describe("lcp's read through the settler's reader, over the recorded Testnet his
     expect(await xrplStatus({ ...signed, fromLedger: r.fromLedger }, reader, { act: "payment", finality: "validated" })).toStrictEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       foreign: [],
     });
   });

@@ -615,9 +615,9 @@ describe("the module's reads of a runtime's metadata", () => {
     });
     const from = { after: BigInt(row.after!), search: { next: BigInt(row.after!) + 1n } };
     const read = await m.record.read(payment(), { deadline: performance.now() + 10_000, from });
-    // The search holds at block 100, after its bare item, and the next read reads it again; the lapse, whose reference the
-    // same refusal leaves unconfirmed, is not answered.
-    expect(plain(read.answer)).toEqual({ state: "pending", reason: "instrument-live", search: { next: "100", skip: 1, validated: "50" }, foreign: [] });
+    // The search holds at block 100, after its bare item, and the next read reads it again, with range left (read-status
+    // rule 13); the lapse, whose reference the same refusal leaves unconfirmed, is not answered.
+    expect(plain(read.answer)).toEqual({ state: "pending", reason: "instrument-live", search: { next: "100", skip: 1, validated: "50" }, rangeLeft: true, foreign: [] });
     expect(methodsOf(0)).not.toContain("state_getMetadata");
   });
 
