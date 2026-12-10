@@ -472,7 +472,7 @@
     {
       "unit": "Polkadot",
       "exports": {
-        "./polkadot": ["LCP_ASSETS_REMARK", "POLKADOT_BOUNDS", "PolkadotCursor", "PolkadotEra", "PolkadotExtrinsic", "PolkadotLanded", "PolkadotNetwork", "PolkadotQuery", "PolkadotReader", "PolkadotRef", "PolkadotRuntime", "PolkadotStatus", "PolkadotUnsigned", "ProfileCall", "decodeProfileCall", "encodeProfileCall", "exactPolkadotRemark", "extrinsicHash", "polkadotRecover", "polkadotRuntime", "polkadotStatus", "splitSigned", "ss58Decode", "PolkadotMark", "PolkadotPayload", "PolkadotPaymentPayload", "X402Payment", "X402Read"]
+        "./polkadot": ["LCP_ASSETS_REMARK", "POLKADOT_BOUNDS", "PolkadotCursor", "PolkadotEra", "PolkadotExtrinsic", "PolkadotLanded", "PolkadotNetwork", "PolkadotQuery", "PolkadotReader", "PolkadotRef", "PolkadotRuntime", "PolkadotState", "PolkadotStatus", "PolkadotUnsigned", "ProfileCall", "decodeProfileCall", "encodeProfileCall", "exactPolkadotRemark", "extrinsicHash", "polkadotRecover", "polkadotRuntime", "polkadotStatus", "splitSigned", "ss58Decode", "PolkadotMark", "PolkadotPayload", "PolkadotPaymentPayload", "X402Payment", "X402Read"]
       },
       "use": "Any Polkadot Asset Hub buyer's client builds, by the metadata of the runtime it builds for, and signs one extrinsic that transfers the asset and remarks H, any server checks it, and anyone reads it back, each extrinsic decoded by the metadata of the runtime that executed its block.",
       "fixedBy": "x402-exact-polkadot-lcp-assets-remark.md."
