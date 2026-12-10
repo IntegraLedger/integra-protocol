@@ -48,7 +48,7 @@ import type { EvmLogEntry, EvmSearchReader } from "./evm-search.js";
 import { decide, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./read.js";
 import { EIP3009_PRESENTED, eip3009CallsIn, eip3009Spec } from "./evm-eip3009.js";
 import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, statusOf, walkedBody, type Filter } from "./evm-x402.js";
-import { memoCalls, searchDigest, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type Walked, type WalkMet } from "./evm-block-walk.js";
+import { memoCalls, notMet, placeByHash, searchDigest, setAside, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type NotMet, type ValueAt, type Walked, type WalkMet } from "./evm-block-walk.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)"), EIP-3009's cancellation of a nonce. */
 export const AUTHORIZATION_CANCELED_TOPIC = keccakHex("AuthorizationCanceled(address,bytes32)");
@@ -379,6 +379,24 @@ async function chargeFacts<R extends ChargeRefBase>(
   // The reader the classification reads through, each `call` made once (`memoCalls`): a transaction the walk met is
   // classified as part of its block's read, and again after the walk, which then reads nothing again.
   const classing = memoCalls(reader);
+  // Each receipt read by its transaction's hash that a transaction was classed by, by that hash in lowercase; one classed
+  // by the receipt the walk held whole to its block's header is not in it (`placeByHash`, `notMet`).
+  const placed = new Map<string, EvmReceipt>();
+  // The value as read at the final mark and at the latest head, to which such a receipt is held.
+  const valueAt: ValueAt = { final: { block: heads.final.number, consumed: atFinal }, latest: { block: heads.latest.number, consumed: atLatest } };
+  /**
+   * On a charge the walk serves, each transaction classed by its receipt read by its hash, which the walk did not meet,
+   * held to what the call read of the chain, with or without the walk (`notMet`, the profile `eip155-block-walk` rule
+   * 8), the walk's range running from the block after the position given to the latest head: one that does not hold is
+   * set aside (`setAside`) and decides nothing; what it does to the search is the caller's.
+   */
+  const aside: SeenEvm[] = [];
+  const notHeld = async (walk?: { readonly walked: Walked; readonly carried?: EvmProof; readonly reader?: EvmBlockReader }): Promise<NotMet[]> => {
+    if (spec.walks !== true) return [];
+    const off = await notMet(placed, seen, { start: query.after !== undefined ? query.after + 1n : 0n, latest: heads.latest.number, value: valueAt, ...walk });
+    setAside(seen, off, aside);
+    return off;
+  };
   /** The transaction `hash`'s classification by its receipt and its body (`TxView`), as `read` makes it. */
   const classifiedBy = (hash: Hex, receipt: EvmReceipt, below: boolean, met?: WalkMet) => {
     let body: EvmTransaction | { unreadable: UnreadableReason } | { undecodable: true } | undefined;
@@ -423,6 +441,7 @@ async function chargeFacts<R extends ChargeRefBase>(
     }
     if (receipt === null) return { missing: true };
     if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
+    placeByHash(placed, hash, receipt, met);
     const c = await classifiedBy(hash, receipt, below, met);
     if ("unreadable" in c) return { failed: c.unreadable };
     if ("undecodable" in c) {
@@ -476,6 +495,7 @@ async function chargeFacts<R extends ChargeRefBase>(
     // the position given carries does.
     const r = carriedKey !== named ? await read(carriedKey!, carried) : namedMissing ? { missing: true as const } : undefined;
     if (r !== undefined) {
+      await notHeld();
       inOrder();
       return {
         facts: {
@@ -498,6 +518,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   // search asks: it ends the search where the call began, `history-gap`, never a range read whole with nothing in it
   // (read-status rule 19).
   if (start > heads.latest.number + 1n) {
+    await notHeld();
     inOrder();
     return {
       facts: {
@@ -693,6 +714,22 @@ async function chargeFacts<R extends ChargeRefBase>(
   // `unreadable` by that read's reason unless what was read decides it.
   const belowEnded = belowStop !== undefined && query.search?.below !== undefined && below === query.search.below ? belowStop : undefined;
 
+  // Each transaction classed by its receipt read by its hash, which the walk did not meet, held to what the call read of
+  // the chain (`notMet`, the profile `eip155-block-walk` rule 8): one that does not hold is set aside and decides nothing.
+  // One out of form at a block the walk read in the call also holds the walk at that block (read-status rule 19), and one
+  // that does not hold to a block an earlier call's walk read ends the search where the call began, a fault no call
+  // passes by moving the search on (`stale`).
+  let stale: UnreadableReason | undefined;
+  const judge = async (): Promise<void> => {
+    const walk = walked === undefined ? undefined : { walked, ...(carriedProof === undefined ? {} : { carried: carriedProof }), ...(walker === undefined ? {} : { reader: walker }) };
+    for (const o of await notHeld(walk)) {
+      if (o.by === "walk") {
+        stops.push({ block: o.block, why: o.why, key: o.transaction });
+        if (unread === undefined || o.block < unread) unread = o.block;
+      } else if (o.by === "earlier") stale ??= o.why;
+    }
+  };
+
   /** The facts of what was read: composed once, and again where the walk begins after the listing. */
   const compose = (): { facts: Facts<bigint, EvmMark, EvmCursor> & { seen: readonly SeenEvm[] } } => {
     inOrder();
@@ -749,7 +786,8 @@ async function chargeFacts<R extends ChargeRefBase>(
     // read on from `settled` after a reorganisation read nothing that failed at the position it began from.
     const moved = movedOn(position, began);
     const stop =
-      belowEnded !== undefined
+      stale ??
+      (belowEnded !== undefined
         ? belowEnded
         : walked !== undefined
           ? walked.restarted || moved
@@ -757,13 +795,13 @@ async function chargeFacts<R extends ChargeRefBase>(
             : (stops.find((x) => x.block === proof!.next)?.why ?? walked.failed ?? stops[0]?.why)
           : moved
             ? undefined
-            : (stops.find((x) => x.block === at) ?? stops[0])?.why;
+            : (stops.find((x) => x.block === at) ?? stops[0])?.why);
     // The search is the block walk once begun, whole where it read every block to the latest head and every
     // transaction it met was read, and so read whole it proves absence (read-status rule 25). A listing of logs proves
     // none.
     // The block walk, read whole, proves absence (read-status rule 25), but not of a transaction that took the value
     // within its block where the read shows only that the value was unset when the block began.
-    const searchWhole = (walked === undefined ? s.whole : walked.whole) && unread === undefined;
+    const searchWhole = (walked === undefined ? s.whole : walked.whole) && unread === undefined && stale === undefined;
     const proven = walked !== undefined && searchWhole && consumer?.takenIn !== "block";
     return {
       facts: {
@@ -777,6 +815,7 @@ async function chargeFacts<R extends ChargeRefBase>(
     };
   };
 
+  await judge();
   const facts = compose();
   // The walk begins where the read would otherwise answer `absence-unproven`: the listing read whole, and found nothing
   // that decides the answer. It reads from the search's start to the latest head, within the calls one call may make,
@@ -786,6 +825,8 @@ async function chargeFacts<R extends ChargeRefBase>(
   const answer = decide(facts.facts, query, evmLedger("full"));
   if (answer.state !== "pending" || answer.reason !== "absence-unproven") return facts;
   walked = await walkBlocks(walker, filters, walkFrom);
+  // What the rule set aside before the walk is put back and held again once the walk has read (`setAside`).
+  seen.push(...aside.splice(0));
   // The walk is the search for the blocks it read (the profile eip155-block-walk, rule 8): every transaction the listing
   // met in them is read again by the walk's receipt where the walk met it, and its rows are dropped where the walk did
   // not, the listing's answer by hash, or its row of a transaction no block holds, set aside; one the walk met wherever
@@ -794,6 +835,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   const over = walked;
   for (const [key, at] of [...metAt]) if (walkCovers(over, key, at)) forget(key);
   await classify(meet(walked.entries));
+  await judge();
   return compose();
 }
 

@@ -529,14 +529,20 @@ describe("mpp/subscription/tempo: the block walk proves absence", () => {
     expect(walking.members.asked).toContain("receipts 20");
   });
 
-  it("the same reverted activation where H is in its receipt read by hash alone, the walk not holding it to a root: pending, absence-unproven, never failed", async () => {
+  it("the same reverted activation where H is in its receipt read by hash alone, the walk not holding it to a root: pending, never failed", async () => {
     const a = await authorization(ACCESS_KEY, T0 + 500n);
     const raw = await activationTx(DEV_KEY, a.ka.item, 300_000n);
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 0, from: PAYER, to: null, input: "0x", logs: revertedActivationLogs(PAYER, ACCESS_KEY, T0 + 500n), raw };
     // An endpoint whose block receipts give a failed receipt no log: the walk does not meet it; the slot's read finds it,
-    // and its receipt by hash keeps the logs.
+    // and its receipt by hash keeps the logs. With no walk, H is in that receipt alone: absence-unproven.
     const walking = readers(ledger([t])).walking;
-    expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await subscriptionTempo.status(a.ref as never, walking as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    // Through the walk, which read block 20 whole by its receipts root, a receipt by hash that keeps the witness log the
+    // walk keeps is one the walk would have met there: out of the reader's form (eip155-block-walk rule 8), the walk held
+    // at block 20, and the call that begins there unreadable, unparseable.
+    const first = await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 20n } } });
+    expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n, search: searchOf(first) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("the same reverted activation whose key the payer revoked after it: still settled, the key read in force after the activation's block; one revoked in that block itself: pending, absence-unproven", async () => {
@@ -588,6 +594,9 @@ function serving<R extends { raw(t: Hex): Promise<Hex | null> }>(r: R, tx: Hex, 
 const replaced = (n: bigint): Hex => `0xdead${n.toString(16).padStart(60, "0")}` as Hex;
 
 describe("a transaction read by its hash that the walk did not meet: held to the value's state and to the blocks the walk read", () => {
+  // A receipt by hash that places a take of the value at or below a block the value reads unconsumed at is shown not to
+  // have taken it (eip155-block-walk rule 8): set aside, it decides nothing, and the value, read unconsumed at the final
+  // mark and at the latest head, its bound not passed, answers instrument-live.
   it("split-memo pull: a receipt by hash stating a revert at a final block for the payment presented, which never landed and can still land: pending, never failed", async () => {
     const pay = await pulled();
     // The final head's timestamp is below validBefore: the payment presented can still land.
@@ -597,7 +606,7 @@ describe("a transaction read by its hash that the walk did not meet: held to the
     expect(await tempoSplitMemo.status(ref, walking, split({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
     // The value reads unconsumed at the final head, below which the receipt places the transaction's consumption.
     const stale = staleReceipt(walking, pay.hash, { status: 0, blockNumber: 12n, logs: [] });
-    expect(await tempoSplitMemo.status(ref, stale, split({ after: 10n }))).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(await tempoSplitMemo.status(ref, stale, split({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 
   it("split-memo push: the transaction the credential names, by a receipt stating a revert at a final block, never landed and can still land: pending, never failed", async () => {
@@ -612,7 +621,7 @@ describe("a transaction read by its hash that the walk did not meet: held to the
     const named = serving(walking, f.fetched.transaction as Hex, f.fetched.raw as Hex);
     expect(await tempoSplitMemoPush.status(ref, named, split({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
     const stale = staleReceipt(named, f.fetched.transaction as Hex, { status: 0, blockNumber: 12n, logs: [] });
-    expect(await tempoSplitMemoPush.status(ref, stale, split({ after: 10n }))).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(await tempoSplitMemoPush.status(ref, stale, split({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 
   it("session v2: the opening the reference names, by a receipt stating a revert at a final block, never landed and can still land: pending, never failed", async () => {
@@ -621,7 +630,7 @@ describe("a transaction read by its hash that the walk did not meet: held to the
     const ref = { ...(o.ref as object), transaction: o.hash } as unknown as SessionRef;
     expect(await sessionTempo.status(ref as never, walking as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
     const stale = staleReceipt(walking, o.hash, { status: 0, blockNumber: 12n, logs: [] });
-    expect(await sessionTempo.status(ref as never, stale as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(await sessionTempo.status(ref as never, stale as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 
   it("subscription: a receipt by hash stating a reverted activation at a final block that registered the key, which the slot reads unregistered: pending, never failed", async () => {
@@ -635,7 +644,7 @@ describe("a transaction read by its hash that the walk did not meet: held to the
     const ref = { ...(a.ref as object), transaction: hash } as unknown as SessionRef;
     expect(await subscriptionTempo.status(ref as never, withRaw as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
     const stale = staleReceipt(withRaw, hash, { status: 0, blockNumber: 12n, logs: [witnessLog(PAYER)] });
-    expect(await subscriptionTempo.status(ref as never, stale as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(await subscriptionTempo.status(ref as never, stale as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 
   it("split-memo pull: the payment presented reverted at block 13, its receipt by hash naming block 12 of a replaced chain, a block the walk read: not read as it states, never failed at block 12", async () => {

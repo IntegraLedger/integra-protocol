@@ -669,8 +669,8 @@ async function activationLedger(c: ReadCase, act: Act) {
     if (byCall) keys.push({ account: ADDRESS.payer, keyId: ACCESS_KEY, from: block });
     const raw = await activationTx(KEYS[party], s.kind === "same" ? ka.item : undefined, 200_000n + BigInt(i), calls);
     // A reverted activation's receipt holds its witness log, as the recorded Moderato receipt in
-    // test/fixtures/tempo-access-key.json does; the ledger's log search returns no reverted receipt's logs, so the read
-    // meets a reverted activation by the key slot alone.
+    // test/fixtures/tempo-access-key.json does, in its block's receipts as by its hash; the ledger's log search returns no
+    // reverted receipt's logs, so the listing meets a reverted activation by the key slot alone, and the walk in its block.
     txs.push({ hash: m.names.add(s.transaction, raw), block, status: s.result === "succeeded" ? 1 : 0, from: ADDRESS[party], to: null, input: "0x", logs, raw });
   }
   // The slot's state where no transaction of the case registers it: registered by a transaction the read cannot find.
@@ -718,7 +718,7 @@ async function activationLedger(c: ReadCase, act: Act) {
       return base.call(to, data, block);
     },
   };
-  const reader = walks(c) ? walkingReader(listing, { txs, latest }) : listing;
+  const reader = walks(c) ? walkingReader(listing, { txs, latest, keepsFailedLogs: true }) : listing;
   const ref: SessionRef = {
     network: NETWORK as SessionRef["network"],
     payee: ADDRESS.payee,
@@ -750,14 +750,20 @@ const SUBSCRIPTION: Inapplicable[] = [
   ),
   ...opening("an act the read cannot place against the position given", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
   ...opening("an item the search could not decode that gives no position", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
-  ...opening(
+  ...[
     "the payer's own transaction with a failed result that consumed the value: transaction-failed",
-    STATED(
-      "on `subscription/tempo`, since a reverted activation is never answered `failed`: the kit's reader gives a failed " +
-        "receipt no log in a block's receipts, so the walk holds none to a root, and the read answers the act asked about " +
-        "but for its result `pending`, `absence-unproven`; it reads one as landed, `settled`, only where the walk holds its " +
-        "witness and key logs to a root and its key reads in force",
-      "mpp-session-evm-tempo.md, rule 8",
+    "a failed result that left the value unconsumed, its validity passed and the search read whole: instrument-unused",
+  ].flatMap((words) =>
+    opening(
+      words,
+      STATED(
+        "on `subscription/tempo`, since a reverted activation is never answered `failed`: the kit's reader gives a reverted " +
+          "activation's receipt the keychain's witness log in its block's receipts, as Tempo keeps it, and no key log, so " +
+          "the walk holds the witness to a root, and the read answers the act asked about but for its result `pending`, " +
+          "`absence-unproven`, beside which the walk proves no absence; it reads one as landed, `settled`, only where the " +
+          "walk holds its witness and key logs to a root and its key reads in force",
+        "mpp-session-evm-tempo.md, rule 8",
+      ),
     ),
   ),
 ];

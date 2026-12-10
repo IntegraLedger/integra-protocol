@@ -477,6 +477,12 @@ export interface Walked {
    * transactions the next call must meet again; `parent` and `settled` as read below it.
    */
   readonly at: (hold?: bigint) => EvmProof;
+  /**
+   * Whether the walk keeps a receipt that holds these logs in a block whose receipts it reads: one of them a log a filter
+   * matches that the read keeps (`WalkAt.entry`), whatever the receipt's status. A receipt that holds one, in a block the
+   * walk read in the call from `from` to below `next`, is one the walk met there.
+   */
+  readonly keeps: (receipt: { readonly transactionHash: string; readonly blockNumber: bigint; readonly logs: readonly unknown[] }) => boolean;
 }
 
 /**
@@ -511,6 +517,143 @@ export function walkMet(walked: Walked | undefined, hash: string): WalkMet | und
  */
 export function walkCovers(walked: Walked, hash: string, at: bigint): boolean {
   return walked.receipts.has(hash.toLowerCase()) || (at >= walked.from && at < walked.next);
+}
+
+/**
+ * Records in `placed`, by the transaction's hash in lowercase, the receipt a read classed the transaction `hash` by where
+ * it read that receipt by the hash (`eth_getTransactionReceipt`), for `notMet`; a transaction classed by what the walk
+ * met of it (`met`, `walkMet`) is taken out of it, its receipt by hash, where a read before the search placed it, set
+ * aside.
+ */
+export function placeByHash(placed: Map<string, EvmReceipt>, hash: string, receipt: EvmReceipt, met: WalkMet | undefined): void {
+  if (met !== undefined) placed.delete(hash.toLowerCase());
+  else placed.set(hash.toLowerCase(), receipt);
+}
+
+/**
+ * The single-use value as a read read it, to which `notMet` holds a receipt read by hash: whether it reads consumed in
+ * the state after the block it was read at, at the final mark and, where the read read it there, at the latest head.
+ */
+export interface ValueAt {
+  readonly final: { readonly block: bigint; readonly consumed: boolean };
+  readonly latest?: { readonly block: bigint; readonly consumed: boolean };
+}
+
+/**
+ * A transaction a read classed by a receipt it read by its hash that does not stand (`notMet`), the block that receipt
+ * places it in, and why: `walk`, a receipt out of the reader's form at a block the walk read in the call, which also
+ * holds the walk at that block by `why`; `earlier`, one that does not hold to a block an earlier call's walk read, which
+ * also ends the search where the call began by `why`; `value`, one that contradicts the value's read; `outside`, one below
+ * the position given or above the latest head that the value's read does not hold. Each is set aside and decides
+ * nothing.
+ */
+export type NotMet = { readonly transaction: string; readonly block: bigint } & (
+  | { readonly by: "walk" | "earlier"; readonly why: UnreadableReason }
+  | { readonly by: "value" | "outside" }
+);
+
+/**
+ * The one rule, on every pairing the walk serves (the profile `eip155-block-walk`, rule 8), for a transaction a read
+ * classed by its receipt read by its hash, the walk not having met it (`placed`, `placeByHash`): the transaction the
+ * reference names, the one the search position carries, and one a listing or a read of state found. Such a receipt comes
+ * from an index that can keep the receipt of a block a reorganisation replaced, or answer an edited one, so it is held to
+ * what the call read of the chain, and each transaction of `seen` whose receipt does not hold is answered here, the lowest
+ * block first; the read sets its rows aside, and they decide nothing, neither an answer nor the walk's beginning:
+ * - **In a block the walk read in the call** (`walked.hashes`): the walk read that block linked to the chain, and, from
+ *   `walked.from` to below `walked.next`, its receipts whole by the header's root. A receipt that names it under another
+ *   hash than the walk read, or under none, is not of that chain, and one that holds a log the walk keeps
+ *   (`Walked.keeps`), in a block whose receipts the walk read, is one the walk would have met there: either is out of the
+ *   reader's form, `walk`, `unparseable`. A receipt that holds no such log, as a reverted transaction's that keeps none,
+ *   is one the walk does not meet, and stands where its block hash is the walk's.
+ * - **In a block an earlier call's walk read**, from the start of the walk position given (`carried.from`) to below the
+ *   block it carries next, and not in the call: that block's header is read again by its number, once in the call
+ *   (`reader.headers(n, n)`), and a receipt that names it under another hash, or under none, is `earlier`, `unparseable`;
+ *   a header the endpoint does not hold `history-gap`, a read that fails by its reason, one out of form `unparseable`. The
+ *   position keeps no list of the hashes or the transactions it read, so a receipt that holds no log the walk keeps is not
+ *   told there from one the earlier walk met.
+ * - **Against the value's read** (`value`), with or without the walk: a transaction `seen` classes as taking the value
+ *   (`consumed`) at a block at or below one the value was read at, while the value reads unconsumed there, is shown not to
+ *   have taken it, the value keeping every take on every pairing the walk serves (an EIP-3009 nonce's and a Permit2 bit's
+ *   state, a Tempo nonce's mark and count, a key slot and a burn mark are never cleared): `value`. The read of state
+ *   stands, and the receipt that contradicts it is the one set aside.
+ * - **Outside the walk's range**, below `start`, the block after the position given, or above `latest`, the latest head
+ *   the call read: no block the call reads holds it, so it stands only where the value's read holds it, the transaction
+ *   classed as taking the value at a block at or below one the value was read at, and the value read consumed there;
+ *   otherwise `outside`.
+ *
+ * Every other such receipt stands, in a block of the range the walk has not read, or in a call that makes no walk, as a
+ * listing's reads by hash do.
+ */
+export async function notMet(
+  placed: ReadonlyMap<string, EvmReceipt>,
+  seen: readonly { readonly transaction: string; readonly consumed: boolean }[],
+  at: {
+    readonly start: bigint;
+    readonly latest?: bigint;
+    readonly value?: ValueAt;
+    readonly walked?: Walked;
+    readonly carried?: EvmProof;
+    readonly reader?: EvmBlockReader;
+  },
+): Promise<NotMet[]> {
+  const out: NotMet[] = [];
+  const headers = new Map<bigint, Hex | UnreadableReason>();
+  const { walked, carried, reader, value } = at;
+  // Whether the value reads at or above block `n`, and reads consumed there or not.
+  const reads = (m: { readonly block: bigint; readonly consumed: boolean } | undefined, n: bigint, consumed: boolean): boolean =>
+    m !== undefined && m.block >= n && m.consumed === consumed;
+  for (const key of new Set(seen.map((s) => s.transaction.toLowerCase()))) {
+    const r = placed.get(key);
+    if (r === undefined) continue;
+    const n = r.blockNumber;
+    const named = isWord(r.blockHash) ? r.blockHash : undefined;
+    const read = walked?.hashes.get(n);
+    if (read !== undefined) {
+      if (named === undefined || !sameHex(named, read) || (n >= walked!.from && n < walked!.next && walked!.keeps(r))) {
+        out.push({ transaction: key, block: n, by: "walk", why: "unparseable" });
+        continue;
+      }
+    } else if (walked !== undefined && carried !== undefined && reader !== undefined && n >= carried.from && n < carried.next) {
+      let got = headers.get(n);
+      if (got === undefined) {
+        try {
+          const page: unknown = await reader.headers(n, n);
+          const h: unknown = Array.isArray(page) ? page[0] : undefined;
+          got = h === null ? "history-gap" : isObject(h) && h["number"] === n && isWord(h["hash"]) ? h["hash"] : "unparseable";
+        } catch (e) {
+          got = rejected(e);
+        }
+        headers.set(n, got);
+      }
+      if (!isWord(got)) {
+        out.push({ transaction: key, block: n, by: "earlier", why: got as UnreadableReason });
+        continue;
+      }
+      if (named === undefined || !sameHex(named, got)) {
+        out.push({ transaction: key, block: n, by: "earlier", why: "unparseable" });
+        continue;
+      }
+    }
+    const takes = seen.some((s) => s.consumed && s.transaction.toLowerCase() === key);
+    if (takes && (reads(value?.final, n, false) || reads(value?.latest, n, false))) {
+      out.push({ transaction: key, block: n, by: "value" });
+      continue;
+    }
+    const outside = n < at.start || (at.latest !== undefined && n > at.latest);
+    if (outside && !(takes && (reads(value?.final, n, true) || reads(value?.latest, n, true)))) out.push({ transaction: key, block: n, by: "outside" });
+  }
+  return out.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
+}
+
+/**
+ * Moves each row of `seen` whose transaction `notMet` answered (`off`) into `aside`, so that it decides nothing. A read
+ * that begins the walk after its listing puts the rows back once the walk has read (`seen.push(...aside.splice(0))`) and
+ * holds them again, now to the walk's blocks as well, so that one receipt is answered alike whether the walk began in
+ * the call or was carried into it.
+ */
+export function setAside<S extends { readonly transaction: string }>(seen: S[], off: readonly NotMet[], aside: S[]): void {
+  const keys = new Set(off.map((o) => o.transaction));
+  for (let i = seen.length - 1; i >= 0; i--) if (keys.has(seen[i]!.transaction.toLowerCase())) aside.push(...seen.splice(i, 1));
 }
 
 /**
@@ -706,6 +849,13 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
     }
   }
 
+  const keeps = (r: { readonly transactionHash: string; readonly blockNumber: bigint; readonly logs: readonly unknown[] }): boolean =>
+    r.logs.some(
+      (l, logIndex) =>
+        isWalkLog(l) &&
+        filters.some((f) => filterMatches(f, l)) &&
+        (at.entry?.({ address: l.address, topics: l.topics, data: l.data, transactionHash: r.transactionHash as Hex, blockNumber: r.blockNumber, logIndex }) ?? true),
+    );
   const reached = { from: at.start, filters: at.digest, next, ...(parent === undefined ? {} : { parent }), ...(settled === undefined ? {} : { settled }) };
   const position = (hold?: bigint): EvmProof => {
     if (hold === undefined || hold >= next) return reached;
@@ -726,5 +876,6 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
     ...(failed === undefined ? {} : { failed }),
     calls,
     at: position,
+    keeps,
   };
 }

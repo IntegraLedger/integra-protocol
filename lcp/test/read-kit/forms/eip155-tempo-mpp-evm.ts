@@ -5,7 +5,8 @@
 // its marks by the three heads; each act of the payer is a use of the reference's nonce, on the asset where it consumes
 // the value and on another token, whose authorization the payer signed in that token's domain, where it does not; a
 // transaction another account signed is that account's cancellation of the nonce on the asset; an item the search
-// cannot decode is a use on another token whose call is not in the input; the value is answered as the case reads it.
+// cannot decode is a use on another token whose call is not in the input; the value is answered as the case reads it,
+// and, on EIP-3009, used from the block of a use or cancellation on the asset, as the token keeps it.
 // On Permit2, an act of the payer that consumed nothing is a permit under another nonce carrying the presented witness.
 // The answer is put back in the case's terms: transaction names, block numbers as integers, marks, and a search
 // position left at the page bound as the case's.
@@ -321,6 +322,12 @@ function eip3009Ledger(c: ReadCase, plan: Plan): LedgerSpec {
   const value = valueOf(c);
   const below = belowConsumer(c);
   const fault = faultOf(c);
+  // The asset keeps the payer's nonce used from the block of the first transaction that succeeded and logs its use or
+  // cancellation there, as the token sets it, whatever the case reads of the value.
+  const takes = (l: EvmLog): boolean =>
+    l.address === CURRENCY && (l.topics[0] === AUTHORIZATION_USED_TOPIC || l.topics[0] === AUTHORIZATION_CANCELED_TOPIC) && l.topics[1] === topic(PAYER) && l.topics[2] === NONCE;
+  const taken = txs.filter((t) => t.status === 1 && t.logs.some(takes)).map((t) => t.block);
+  const takenAt = taken.length === 0 ? undefined : taken.reduce((a, b) => (a < b ? a : b));
   return {
     network: NETWORK,
     heads: plan.heads,
@@ -329,6 +336,7 @@ function eip3009Ledger(c: ReadCase, plan: Plan): LedgerSpec {
       if (data === "0x06fdde03") return abiString("Token");
       if (data === "0x54fd4d50") return abiString("1");
       if (c.facts.unreadable === "unparseable") return "0x1234";
+      if (takenAt !== undefined && block >= takenAt) return word(1n);
       if (below !== undefined) return word(block >= below ? 1n : 0n);
       return word((block >= plan.heads.latest ? value.head : value.final) ? 1n : 0n);
     },

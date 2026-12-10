@@ -376,18 +376,19 @@ describe("evm", () => {
   // The answer for a receipt holding a log of another shape is evmStatus's and redeemedLeafRecover's.
   /** The index of the log in `logs` that uses `h`: `AuthorizationUsed`'s topic 2 is the nonce. */
   const useOf = (logs: Record<string, unknown>[], h: string) => logs.findIndex((l) => (l.topics as string[])[2] === h);
-  const receiptReader = (v: { reader: Record<string, string> }, receipt: { status: number; blockNumber: string }) =>
+  const receiptReader = (v: { reader: Record<string, string> }, receipt: { status: number; blockNumber: string }, used = false) =>
     (logs: unknown[]) => ({
       network: v.reader.network,
       receipt: async (tx: string) => ({ transactionHash: tx, status: receipt.status, blockNumber: BigInt(receipt.blockNumber), logs }),
       blockNumber: async (tag: "safe" | "finalized") => BigInt(v.reader[tag]!),
-      // The token's record of the authorization, which eip3009Status reads: unused.
-      call: async () => `0x${"00".repeat(32)}`,
+      // The token's record of the authorization, which eip3009Status reads: as the row states it (V6's `about`), used
+      // where its receipt holds the payer's use of H on the asset.
+      call: async () => `0x${"00".repeat(31)}${used ? "01" : "00"}`,
     });
   it("eip3009Status reads a receipt holding a log that is not an object with a string address, an array of string topics and a string data as unreadable unparseable, as evmStatus does", async () => {
     const v = load(evm).V6;
     const row = v.status[1];
-    const reader = receiptReader(v, row.receipt);
+    const reader = receiptReader(v, row.receipt, row.authorizationState === true);
     const evmRef = { network: v.ref.network, transaction: v.ref.transaction, transferLog: v.ref.transferLog };
     const plain = (a: unknown) => JSON.parse(JSON.stringify(a, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
     const query = { ...Q, finality: row.expect.finality };

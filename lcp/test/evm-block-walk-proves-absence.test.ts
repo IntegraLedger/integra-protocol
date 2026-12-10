@@ -14,7 +14,7 @@ import { ReaderError, type Hex } from "../src/evm.js";
 import { BINDINGS } from "../src/index.js";
 import type { EvmCursor, EvmQuery, EvmReader } from "../src/internal/evm.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
-import { signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
+import { blockHash, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
 
 const ABI = parseAbi([
   "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
@@ -299,9 +299,10 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
 
   it("carries as found no transaction that consumed the value above the final head: one the walk did not meet is not read again as the position's", async () => {
     // The transaction the reference names, a cancellation of H by the payer, which the endpoint answers by its hash at
-    // block 45, above the final head, in the second call only, and which no block the walk reads holds. The walk, carried
-    // past block 45, does not carry it as found; once the endpoint no longer answers it, the walk, read whole, proves
-    // that nothing took the value.
+    // block 45, above the final head, in the second call only, and which no block the walk reads holds. The value reads
+    // unconsumed at the latest head, so that receipt is set aside (eip155-block-walk rule 8): the walk, carried past
+    // block 45, does not carry it as found, and once the endpoint no longer answers it, the walk, read whole, proves that
+    // nothing took the value.
     const c = cancellation(45n);
     const heads = { finalized: 40n, safe: 45n, latest: 200n };
     const spec: LedgerSpec = { network: NETWORK, heads, txs: [], call: eip3009Calls() };
@@ -310,7 +311,8 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     let answered = false;
     const lookup = {
       ...reader,
-      receipt: async (h: Hex) => (h.toLowerCase() === c.hash && answered ? { transactionHash: c.hash, status: 1 as const, blockNumber: 45n, logs: c.logs } : reader.receipt(h)),
+      receipt: async (h: Hex) =>
+        h.toLowerCase() === c.hash && answered ? { transactionHash: c.hash, status: 1 as const, blockNumber: 45n, blockHash: blockHash({ txs: [], latest: 200n }, 45n), transactionIndex: 0, logs: c.logs } : reader.receipt(h),
       transaction: async (h: Hex) => (h.toLowerCase() === c.hash && answered ? { hash: c.hash, from: PAYER, to: ASSET, input: "0x" as Hex } : reader.transaction(h)),
     };
     const named = { ...ref, transaction: c.hash };
@@ -318,7 +320,8 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 75n } } });
     answered = true;
     const second = await status(named, lookup, query(10n, first.search));
-    expect(second).toMatchObject({ state: "pending", reason: "below-mark", transaction: c.hash });
+    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(second).not.toHaveProperty("transaction");
     expect(second.search?.proof?.next).toBe(138n);
     expect(second.search?.found).toBeUndefined();
     answered = false;

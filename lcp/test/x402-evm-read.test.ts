@@ -113,9 +113,15 @@ function useLogs(contract: Hex, from: Hex = payer.address) {
   ];
 }
 
+/** `AuthorizationUsed(address,bytes32)` and `AuthorizationCanceled(address,bytes32)`: the logs of a token's use of a nonce. */
+const NONCE_TAKEN = ["AuthorizationUsed", "AuthorizationCanceled"].map((e) => encodeEventTopics({ abi: EIP3009_ABI, eventName: e as "AuthorizationUsed" })[0]!.toLowerCase());
+
 /**
- * A ledger: the payer's nonce unconsumed on the asset throughout, the heads at BASE+40/45/50, and each block's time
- * before `validBefore`, or past it where `lapsed`, so that only a hold keeps a lapsed authorization from `failed`.
+ * A ledger: the heads at BASE+40/45/50, and each block's time before `validBefore`, or past it where `lapsed`, so that
+ * only a hold keeps a lapsed authorization from `failed`. A token's `authorizationState(authorizer, nonce)` reads used in
+ * the state after the block of a transaction that succeeded and logs that token's use or cancellation of that nonce by
+ * that authorizer, as the token sets it, and unused before; so the payer's nonce is unconsumed on the asset where no
+ * transaction of the ledger uses it there.
  */
 function chainWith(txs: ChainTx[], call?: Chain["call"], lapsed = false): Chain {
   return {
@@ -124,7 +130,13 @@ function chainWith(txs: ChainTx[], call?: Chain["call"], lapsed = false): Chain 
     time: (b) => (lapsed ? VALID_BEFORE : 1_700_000_000n) + b,
     txs,
     call: async (to, data, block) => {
-      if (data.startsWith("0xe94a0102")) return wordOf(0n); // authorizationState: unused on the asset
+      if (data.startsWith("0xe94a0102")) {
+        const authorizer = `0x${data.slice(10, 74)}`.toLowerCase();
+        const nonce = `0x${data.slice(74, 138)}`.toLowerCase();
+        const taken = (l: ChainTx["logs"][number]): boolean =>
+          l.address.toLowerCase() === to.toLowerCase() && NONCE_TAKEN.includes(l.topics[0]!.toLowerCase()) && l.topics[1]?.toLowerCase() === authorizer && l.topics[2]?.toLowerCase() === nonce;
+        return wordOf(txs.some((t) => t.status === 1 && t.block <= block && t.logs.some(taken)) ? 1n : 0n);
+      }
       if (call !== undefined) return call(to, data, block);
       throw new Error("execution reverted");
     },
@@ -615,7 +627,7 @@ describe("x402/exact/eip155/eip3009: a search adapts to what the endpoint serves
   it("answers, where it read to the latest head, the block after the final head, and the next call reads on from there", async () => {
     // A search read whole gave no position, so the next call read again from the position given, its cost growing with
     // the sale's age, and an endpoint that serves fewer blocks a call than the chain makes never reached the head again.
-    const chain: Chain = { ...(await ledger({})), txs: [] };
+    const chain: Chain = { ...chainWith([]), heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n } };
     const a = await exactEip3009.status(ref as never, readerOf(chain), query as never);
     expect(a).toEqual({ state: "pending", reason: "instrument-live", search: { block: 25_001n }, foreign: [] });
     const later: Chain = { ...chain, heads: { finalized: 25_100n, safe: 25_100n, latest: 25_200n } };

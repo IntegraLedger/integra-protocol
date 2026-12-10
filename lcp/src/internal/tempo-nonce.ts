@@ -236,6 +236,8 @@ export interface ValueRead {
   };
   /** The block read consumed at, the final head's read first; absent where neither read shows it consumed. */
   readonly consumedAt?: bigint;
+  /** The blocks the value was read at for the final mark and for the latest head (`readValue`). */
+  readonly at: { readonly final: bigint; readonly latest: bigint };
 }
 
 /**
@@ -263,7 +265,8 @@ export async function readValue(v: TempoValue, reader: TempoSearchReader, final:
     head: { consumed: consumedHead },
   };
   const first = consumedFinal ? finalAt : consumedHead ? latestAt : undefined;
-  return first === undefined ? { value } : { value, consumedAt: first };
+  const readAt = { final: finalAt, latest: latestAt };
+  return first === undefined ? { value, at: readAt } : { value, consumedAt: first, at: readAt };
 }
 
 /** Whether a value is consumed in the state after a block, or the reason a read of it did not complete. */

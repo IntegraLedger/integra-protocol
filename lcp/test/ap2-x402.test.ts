@@ -81,8 +81,8 @@ describe("ap2/checkout-mandate/x402", () => {
       receipt: async (tx) => ({ transactionHash: tx, status: 1, blockNumber: 100n, logs }),
       blockNumber: async () => 100n,
       transaction: async () => null,
-      // authorizationState: the nonce read unused, as the read reads it before it classifies what landed.
-      call: async () => ("0x" + "00".repeat(32)) as Hex,
+      // authorizationState at the final mark, block 100: used, as the token's use of the nonce at block 100 set it.
+      call: async () => ("0x" + "00".repeat(31) + "01") as Hex,
     };
     const answer = await exactEip3009.status({ ...ref, transaction: TX, h: ref.bindingLog.value } as never, reader, {
       act: "payment",
