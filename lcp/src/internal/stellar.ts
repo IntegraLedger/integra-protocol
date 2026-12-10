@@ -1279,8 +1279,9 @@ function hex0x(b: Uint8Array): string {
  * `before-position` is `pending`, `absence-unproven`. `presented` is `yes` where the landed entry's digest and payload
  * are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id. Every act of the
  * payer the search finds is the act asked about, whichever of the buyer's entries it consumed (read-status rules 7 and
- * 15): where the reference names the transaction the caller submitted (`transaction`), the answer settles on it where
- * it is one, and otherwise on the first act found, the others named in no answer; a candidate for which a foreign
+ * 15), and the answer settles on one by rule 15's one order: the transaction the caller submitted, where the reference
+ * names it (`transaction`), then the payment presented, then the first that landed, the others named in no answer; a
+ * candidate for which a foreign
  * reason holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one is
  * `unparseable`, with nothing read.
  */
@@ -1328,9 +1329,10 @@ export async function stellarStatus(
     if (s === "undecodable") undecoded.push({ transaction: c.transaction, position: c.position });
     else if (s !== undefined) seen.push(s);
   }
-  // Every act of the payer the search found is the act, under whichever of the buyer's entries it consumed (read-status
-  // rule 15): the transaction the caller names, where it is one, is settled on first.
-  if (r.transaction !== undefined) seen.sort((a, b) => Number(b.transaction === r.transaction) - Number(a.transaction === r.transaction));
+  // Every act of the payer the search found is the act, under whichever of the buyer's entries it consumed, and `decide`
+  // settles on one by read-status rule 15's one order, which the read does not choose for: it marks the transaction the
+  // caller names (`referenced`).
+  for (let i = 0; i < seen.length; i++) if (r.transaction !== undefined && seen[i]!.transaction === r.transaction) seen[i] = { ...seen[i]!, referenced: true };
   // In the order the search met them, that of their positions; the search reads on past each (read-status rule 19).
   undecoded.sort((a, b) => bigintOrder(BigInt(a.position), BigInt(b.position)));
   // An item an earlier call could not decode, which the position given carries and this call did not read again, stands

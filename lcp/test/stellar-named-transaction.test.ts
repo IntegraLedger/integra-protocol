@@ -39,8 +39,11 @@ describe("x402/exact/stellar/precondition read by the transaction the caller nam
   });
 
   it("twin: a second act of the payer that meets every test of the act is named in no answer", async () => {
+    // Unnamed, the read settles on the payment presented, though the other landed first (read-status rule 15).
     const unnamed = await read([FIRST, OWN]);
-    expect(unnamed).toMatchObject({ state: "settled", transaction: hashOf("first"), foreign: [] });
+    expect(unnamed).toMatchObject({ state: "settled", transaction: hashOf("own"), presented: "yes", foreign: [] });
+    // Named, it settles on the transaction the caller names, the payment presented or not.
+    expect(await read([FIRST, OWN], hashOf("first"))).toMatchObject({ state: "settled", transaction: hashOf("first"), presented: "no", foreign: [] });
     const named = await read([FIRST, OWN], hashOf("own"));
     expect(named).toMatchObject({ state: "settled", transaction: hashOf("own"), presented: "yes", foreign: [] });
   });

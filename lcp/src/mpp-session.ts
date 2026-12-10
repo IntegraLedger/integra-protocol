@@ -1108,17 +1108,19 @@ async function tempoOpeningFacts(
   // call met that took the value (`found`), which the range this call resumes from no longer lists, so that every call
   // resuming from that position reads it first. One that fails ends the search where the call began.
   const own = ref.transaction?.toLowerCase();
-  // The transaction the reference names first, then the others by position, the lowest first: where the read finds more
-  // than one act asked about, under whatever single-use value, `decide` settles on the first at the finality asked for
-  // (read-status rule 15), the one the reference names where it is one, and otherwise the first that landed.
+  // Where the read finds more than one act asked about, under whatever single-use value, `decide` settles on one of them
+  // by read-status rule 15's one order, which the read does not choose for: before it answers, the read marks the
+  // transaction the reference names (`referenced`), and keeps the transactions by position, the lowest first.
   const isOwn = (x: Seen<bigint, EvmMark>): boolean => own !== undefined && x.transaction.toLowerCase() === own;
-  const inOrder = (x: Seen<bigint, EvmMark>, y: Seen<bigint, EvmMark>): number =>
-    isOwn(x) !== isOwn(y) ? (isOwn(x) ? -1 : 1) : x.position! < y.position! ? -1 : x.position! > y.position! ? 1 : 0;
+  const inOrder = (): void => {
+    for (let i = 0; i < seen.length; i++) if (isOwn(seen[i]!)) seen[i] = { ...seen[i]!, referenced: true };
+    seen.sort((x, y) => (x.position! < y.position! ? -1 : x.position! > y.position! ? 1 : 0));
+  };
   if (ref.transaction !== undefined) await readOne({ hash: ref.transaction, own: true });
   const carried = query.search?.found;
   if (carried !== undefined && carried.toLowerCase() !== own && byHash === undefined) await readOne({ hash: carried });
   if (byHash !== undefined) {
-    seen.sort(inOrder);
+    inOrder();
     return {
       facts: {
         seen,
@@ -1187,7 +1189,7 @@ async function tempoOpeningFacts(
   } else if (walks) walkAt = beganWalk;
   const reach = s.whole ? (heads.final + 1n > start ? heads.final + 1n : start) : s.at!;
   const at = held !== undefined && held.block < reach ? held.block : reach;
-  seen.sort(inOrder);
+  inOrder();
   undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
   // The position carries the transaction that took the value where it lies below it, so the next call reads it again.
   const consumer = seen.find((x) => x.consumed && x.position! < at)?.transaction as Hex | undefined;
@@ -1495,19 +1497,21 @@ async function activationFacts(
   // call resuming from that position reads it first: a burn where its receipt holds one, and otherwise the payer's, read
   // as the slot's read found it. One that fails ends the search where the call began.
   const own = ref.transaction?.toLowerCase();
-  // The transaction the reference names first, then the others by position, the lowest first: where the read finds more
-  // than one act asked about, under whatever single-use value, `decide` settles on the first at the finality asked for
-  // (read-status rule 15), the one the reference names where it is one, and otherwise the first that landed.
+  // Where the read finds more than one act asked about, under whatever single-use value, `decide` settles on one of them
+  // by read-status rule 15's one order, which the read does not choose for: before it answers, the read marks the
+  // transaction the reference names (`referenced`), and keeps the transactions by position, the lowest first.
   const isOwn = (x: Seen<bigint, EvmMark>): boolean => own !== undefined && x.transaction.toLowerCase() === own;
-  const inOrder = (x: Seen<bigint, EvmMark>, y: Seen<bigint, EvmMark>): number =>
-    isOwn(x) !== isOwn(y) ? (isOwn(x) ? -1 : 1) : x.position! < y.position! ? -1 : x.position! > y.position! ? 1 : 0;
+  const inOrder = (): void => {
+    for (let i = 0; i < seen.length; i++) if (isOwn(seen[i]!)) seen[i] = { ...seen[i]!, referenced: true };
+    seen.sort((x, y) => (x.position! < y.position! ? -1 : x.position! > y.position! ? 1 : 0));
+  };
   if (ref.transaction !== undefined) await readOne({ hash: ref.transaction, own: true });
   const carried = query.search?.found;
   if (carried !== undefined && carried.toLowerCase() !== own && byHash === undefined && (await readBurn({ hash: carried }, true)) === "no-burn") {
     await readOne({ hash: carried, sender: slot.account.toLowerCase() as Hex });
   }
   if (byHash !== undefined) {
-    seen.sort(inOrder);
+    inOrder();
     return {
       facts: {
         seen,
@@ -1607,7 +1611,7 @@ async function activationFacts(
   const whole = s.whole && held === undefined && byHash === undefined && walkFault === undefined;
   const reach = s.whole ? (heads.final + 1n > start ? heads.final + 1n : start) : s.at!;
   const at = held !== undefined && held.block < reach ? held.block : reach;
-  seen.sort(inOrder);
+  inOrder();
   undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
   // The position carries the transaction that consumed the value where it lies below it, so the next call reads it again.
   const consumer = seen.find((x) => x.consumed && x.position! < at)?.transaction as Hex | undefined;

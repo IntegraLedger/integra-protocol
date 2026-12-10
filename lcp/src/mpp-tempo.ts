@@ -422,7 +422,8 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * the payment presented; whether it is an act the caller gave by its reference. A transaction of another type than
  * Tempo's is of another kind, and so is one that carries H in no transfer of `currency`, which `bound` never takes.
  * Every act of the payer that meets every test of the act asked about is that act, under whatever nonce it spends
- * (read-status rules 7 and 15), and the answer is `decide`'s, which settles on the first that landed. The search is a
+ * (read-status rules 7 and 15), and the answer is `decide`'s, which settles on one by rule 15's one order: the
+ * transaction the credential or the caller names, then the payment presented, then the first that landed. The search is a
  * log listing and proves no absence (read-status rule 25): it gives no `proven`, so where the read would answer `failed`
  * for any reason but `before-position` it answers `pending`, `absence-unproven`.
  */
@@ -642,13 +643,12 @@ async function splitFacts(
   const whole = found.whole && held === undefined && walk === undefined;
   const at = held !== undefined && held.block < reach ? held.block : reach;
   undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
-  // The act's own transaction first, then the others by position, the lowest first: where the read finds more than one
-  // act asked about, under whatever nonce, `decide` settles on the first at the finality asked for (read-status rule
-  // 15), the one the credential or the caller names where it is one, and otherwise the first that landed.
+  // Where the read finds more than one act asked about, under whatever nonce, `decide` settles on one of them by
+  // read-status rule 15's one order, which the read does not choose for: it marks the transaction the credential or the
+  // caller names (`referenced`), and keeps the transactions by position, the lowest first.
   const isOwn = (x: Seen<bigint, EvmMark>): boolean => own.some((t) => sameBytes(t, x.transaction));
-  seen.sort((a, b) =>
-    isOwn(a) !== isOwn(b) ? (isOwn(a) ? -1 : 1) : a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0,
-  );
+  for (let i = 0; i < seen.length; i++) if (isOwn(seen[i]!)) seen[i] = { ...seen[i]!, referenced: true };
+  seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
   // The position carries the transaction that took the value where it lies below it, so the next call reads it again.
   const consumer = seen.find((s) => s.consumed && s.position! < at)?.transaction as Hex | undefined;
   const cursor = (block: bigint): EvmCursor => ({

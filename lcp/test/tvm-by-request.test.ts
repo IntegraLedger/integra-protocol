@@ -75,8 +75,8 @@ describe("x402/exact/tvm status read by the request the reference names", () => 
     expect(got).toMatchObject({ state: "settled", transaction: unsent.first, presented: "no" });
   });
 
-  it("without byRequest, settles on the first act under H, which is not the payment presented", async () => {
-    expect(await exactTvm.status(landed.ref, replay(landed), Q)).toMatchObject({ state: "settled", transaction: landed.first, presented: "no" });
+  it("without byRequest, settles as with it: on the payment presented where it landed, beside the first act under H (read-status rule 15)", async () => {
+    expect(await exactTvm.status(landed.ref, replay(landed), Q)).toMatchObject({ state: "settled", transaction: landed.second, presented: "yes" });
     expect(await exactTvm.status(unsent.ref, replay(unsent), Q)).toMatchObject({ state: "settled", transaction: unsent.first, presented: "no" });
   });
 

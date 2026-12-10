@@ -1,6 +1,7 @@
 // The profile read-status's vectors, the read kit's common cases, run on both acts through every form of
 // read-kit/forms/: the shared machinery every pairing's `status` answers with, and each pairing's own read.
 import { describe, expect, it } from "vitest";
+import type { Seen } from "../src/internal/read.js";
 import type { CaseAnswer, DeclaredForm, ReadCase, ReadKitForm } from "./read-kit/form.js";
 import { formModules, loadForms, pairingsWithRead, pairingsWithoutForm, subjectFaults } from "./read-kit/forms.js";
 import { ACTS, READ_STATUS, answering, declarationFaults, giving, opening, readKit, runCase } from "./read-kit/harness.js";
@@ -383,7 +384,7 @@ describe("decide on more than one act asked about", () => {
     const later = { ...act, transaction: "a", position: 20, mark: 1, consumed: false, presented: "no" as const };
     const earlier = { ...act, transaction: "b", position: 15, mark: 1, consumed: false, presented: "no" as const };
     const own = { ...act, transaction: "c", position: 30, mark: 1, consumed: true, presented: "yes" as const };
-    const at = (seen: readonly (typeof later)[], finality = 1) =>
+    const at = (seen: readonly Seen<number, number>[], finality = 1) =>
       decide({ seen, search: { whole: true, proven: true }, history: true }, { act: "payment", finality }, ledger);
     // The first that landed, whatever order the read met them in.
     expect(at([later, earlier])).toMatchObject({ state: "settled", transaction: "b", position: 15 });

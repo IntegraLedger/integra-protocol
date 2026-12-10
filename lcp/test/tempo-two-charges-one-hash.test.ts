@@ -1,10 +1,10 @@
 // The Tempo split-memo charge's `status` (profile `mpp/charge/tempo/split-memo`, rule 10) where the payer paid two
 // charges under one H: each stock `mppx` 0.17.6 transaction signs its own expiring nonce, so both can land. Every act of
 // the payer that meets every test of the act asked about is that act, under whatever nonce it spends (read-status rules 7
-// and 15): where the read finds more than one it settles on the one the credential or the caller names, and otherwise
-// on the first that landed, `presented` `no` where it is not the payment presented, and it never leaves the payer's
-// landed act unanswered for want of the presented one; an act the caller gives as another act under the same H is never
-// settled on. On a constructed ledger
+// and 15): where the read finds more than one it settles on one by rule 15's one order, the transaction the credential
+// or the caller names, then the payment presented, then the first that landed, `presented` `no` where it is not the
+// payment presented, and it never leaves the payer's landed act unanswered for want of the presented one; an act the
+// caller gives as another act under the same H is never settled on. On a constructed ledger
 // (test/eip155-tempo-mpp-ledger.ts); the transactions are signed through the vectors' oracle
 // (test/eip155-tempo-mpp-split-oracle.ts) with Anvil's published development keys, #0 the payer and #2 the payee,
 // under a challenge lcp's `advertise` placed; their receipts carry the `Transfer` and `TransferWithMemo` logs a TIP-20
@@ -89,34 +89,37 @@ async function twoCharges() {
 }
 
 describe("mpp/charge/tempo/split-memo: two charges of the payer under one H, read by the second (pull)", () => {
-  it("settles on the first that landed, presented no, where both landed; the second is named in no answer", async () => {
+  it("settles on the payment presented, though the first landed before it, where both landed; the first is named in no answer", async () => {
     const { first, second, ref } = await twoCharges();
     const both = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)]);
     expect(await tempoSplitMemo.status(ref, ledgerReader(both), query())).toMatchObject({
       state: "settled",
-      transaction: txHashOf("first"),
-      position: 10n,
-      presented: "no",
+      transaction: txHashOf("second"),
+      position: 12n,
+      presented: "yes",
       foreign: [],
     });
   });
 
-  it("settles on the second where the caller gives its transaction, and on the first where it reads from a position below both", async () => {
-    // Where the read finds more than one act, it settles on the one the caller names, and otherwise on the first that
-    // landed (read-status rule 15).
+  it("settles on the transaction the caller gives, though it is not the payment presented, and otherwise on the payment presented, from a position below both", async () => {
+    // Where the read finds more than one act, it settles on the one the caller names, then on the payment presented, then
+    // on the first that landed (read-status rule 15).
     const { first, second, ref } = await twoCharges();
     const both = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)]);
+    const namedFirst = { ...ref, transaction: txHashOf("first") };
+    expect(await tempoSplitMemo.status(namedFirst, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("first"), presented: "no" });
     const named = { ...ref, transaction: txHashOf("second") };
     expect(await tempoSplitMemo.status(named, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
-    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query({ after: 5n }))).toMatchObject({ state: "settled", transaction: txHashOf("first"), presented: "no" });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query({ after: 5n }))).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
   });
 
   it("settles on the first, presented no, where the second was signed and never sent: the payer's landed act carrying H to the payee is the act", async () => {
     const { first, second, ref } = await twoCharges();
     const unsent = ledger([tx("first", 10n, first.raw)]);
     expect(await tempoSplitMemo.status(ref, ledgerReader(unsent), query())).toMatchObject({ state: "settled", transaction: txHashOf("first"), presented: "no", foreign: [] });
+    // Once the second lands as well, the read settles on it, the payment presented (rule 15).
     const late = ledger([tx("first", 10n, first.raw), tx("second", 25n, second.raw)]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(late), query())).toMatchObject({ state: "settled", transaction: txHashOf("first"), presented: "no" });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(late), query())).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
   });
 
   // A node one block behind at the call that matters: the second is mined at the latest head and its finalized block is

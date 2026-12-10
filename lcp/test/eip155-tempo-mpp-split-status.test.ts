@@ -151,10 +151,14 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     const own = ledger([tx("pay", 20n, pay.raw, paidLogs(pay.raw))]);
     expect(await tempoSplitMemo.status(ref, ledgerReader(own), query())).toMatchObject({ state: "settled", transaction: txHashOf("pay"), presented: "yes" });
 
-    // An act of the payer that meets every test under another nonce, landed first, is the act all the same (read-status
-    // rules 7 and 15): the read settles on the first that landed, presented no, and names the other in no answer.
+    // An act of the payer that meets every test under another nonce is the act all the same (read-status rules 7 and 15):
+    // where the payment presented never landed, the read settles on it, presented no.
+    const retry = ledger([tx("again", 10n, again.raw, paidLogs(again.raw))]);
+    expect(await tempoSplitMemo.status(ref, ledgerReader(retry), query())).toMatchObject({ state: "settled", transaction: txHashOf("again"), presented: "no", foreign: [] });
+    // Beside the payment presented, though it landed first, the read settles on the payment presented by rule 15's one
+    // order, and names the other in no answer.
     const both = ledger([tx("again", 10n, again.raw, paidLogs(again.raw)), tx("pay", 20n, pay.raw, paidLogs(pay.raw))]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("again"), presented: "no", foreign: [] });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("pay"), presented: "yes", foreign: [] });
 
     // Given by its reference, that act is never settled on, and is a foreign item, given.
     const given = await tempoSplitMemo.status(ref, ledgerReader(both), query({ others: [{ ref: againRef }] }));

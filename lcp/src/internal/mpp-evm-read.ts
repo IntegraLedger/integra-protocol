@@ -387,13 +387,15 @@ async function chargeFacts<R extends ChargeRefBase>(
   // and an act it finds is an act found. A failure to read it ends the read where the call began: `unreadable` by its
   // reason.
   const named = ref.transaction === undefined ? undefined : lower(ref.transaction);
-  // The transaction the reference names first, then the others by position, the lowest first: where the read finds more
-  // than one act asked about, under whatever single-use value, `decide` settles on the first at the finality asked for
-  // (read-status rule 15), the one the caller named where it is one, as a settler names the transaction it sent, and
-  // otherwise the first that landed.
+  // Where the read finds more than one act asked about, under whatever single-use value, `decide` settles on one of them
+  // by read-status rule 15's one order, which the read does not choose for: before it answers, the read marks the
+  // transaction the reference names, as a settler names the one it sent (`referenced`), and keeps the transactions by
+  // position, the lowest first.
   const isNamed = (x: SeenEvm): boolean => named !== undefined && lower(x.transaction) === named;
-  const inOrder = (x: SeenEvm, y: SeenEvm): number =>
-    isNamed(x) !== isNamed(y) ? (isNamed(x) ? -1 : 1) : x.position! < y.position! ? -1 : x.position! > y.position! ? 1 : 0;
+  const inOrder = (): void => {
+    for (let i = 0; i < seen.length; i++) if (isNamed(seen[i]!)) seen[i] = { ...seen[i]!, referenced: true };
+    seen.sort((x, y) => (x.position! < y.position! ? -1 : x.position! > y.position! ? 1 : 0));
+  };
   let namedMissing = false;
   if (ref.transaction !== undefined) {
     const r = await read(named!, ref.transaction);
@@ -413,7 +415,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   if (carried !== undefined && carriedKey !== named) {
     const r = await read(carriedKey!, carried);
     if (r !== undefined) {
-      seen.sort(inOrder);
+      inOrder();
       return {
         facts: {
           seen,
@@ -435,7 +437,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   // search asks: it ends the search where the call began, `history-gap`, never a range read whole with nothing in it
   // (read-status rule 19).
   if (start > heads.latest.number + 1n) {
-    seen.sort(inOrder);
+    inOrder();
     return {
       facts: {
         seen,
@@ -540,7 +542,7 @@ async function chargeFacts<R extends ChargeRefBase>(
       if (down.ended !== undefined || down.pages === 0) break;
     }
   }
-  seen.sort(inOrder);
+  inOrder();
   undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
   // The position the search answers is never past a transaction it met and could not read, and is that transaction's
   // block where the search read its range to the end: the next call, resuming from the position, meets it again. (One
