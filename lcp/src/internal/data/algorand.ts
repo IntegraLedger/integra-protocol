@@ -13,14 +13,17 @@ export const ALGORAND = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["indexer-rest"],
       search:
-        "Found by the transaction id. At a lapse or a consumed id, the search for H over the payer's (`snd`) transactions " +
+        "Found by the transaction id. Wherever the id is not found, and at an id consumed by another transaction, the " +
+        "search for H over the payer's (`snd`) transactions " +
         "from one past the issue position to the Indexer's latest round, each note compared with H, bounded and resumed at " +
         "the position its answer carries.",
       history: "from the position recorded at issue (the Indexer's last round; every round is final)",
       contracts: [],
       lapse:
         "the transaction id absent past `lastValid` at a round the Indexer holds, with the search for H read whole and no " +
-        "payer act for H found",
+        "payer act for H found; the id is counted unconsumed only by its lookup and that search, which prove no absence, " +
+        "so before `lastValid` the read answers `pending`, `absence-unproven`, the search read whole, and never " +
+        "`instrument-live`",
       life: {
         value: 1000,
         unit: "rounds",

@@ -641,7 +641,7 @@
  },
  "V4": {
   "case": "status and recover on Indexer fixtures",
-  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the recorded answers the profile's rule 16 cites are lcp/test/fixtures/avm-search-testnet.json. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; header is GET /v2/blocks/{round}?header-only=true, true where the Indexer answers the header; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask; a page answered \"reader-error\" is one the reader rejects, and one answered \"out-of-form\" one the reader answers out of its form, an object holding none of a page's members. The query asks the act payment at the one mark, final, unless the row says otherwise. expect is status's answer as the read gives it: a search read to its end proves no absence, and answers pending, absence-unproven, where the ledger would give failed (the profile's rules 14 and 16). Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
+  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the recorded answers the profile's rule 16 cites are lcp/test/fixtures/avm-search-testnet.json. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; header is GET /v2/blocks/{round}?header-only=true, true where the Indexer answers the header; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask; a page answered \"reader-error\" is one the reader rejects, and one answered \"out-of-form\" one the reader answers out of its form, an object holding none of a page's members. The query asks the act payment at the one mark, final, unless the row says otherwise. expect is status's answer as the read gives it: a search read to its end proves no absence, and answers pending, absence-unproven, where the ledger would give failed, or where an id not found before lastValid, which the read counts unconsumed only by its lookup and that search, would give instrument-live (the profile's rules 14 and 16). Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
   "reference": {
    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
    "txid": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
@@ -1011,20 +1011,34 @@
     }
    },
    {
-    "case": "the id not found before lastValid, the Indexer declared archival: instrument-live",
+    "case": "the id not found before lastValid, the Indexer declared archival: counted unconsumed only by the lookup and the search for H, read whole, which prove no absence, so absence-unproven, never instrument-live",
     "archival": true,
     "lookup": {
      "currentRound": "67634741",
      "found": null
     },
+    "pages": [
+     {
+      "asks": {
+       "minRound": "0"
+      },
+      "answer": {
+       "currentRound": "67634741",
+       "transactions": []
+      }
+     }
+    ],
     "expect": {
      "state": "pending",
-     "reason": "instrument-live",
-     "foreign": []
+     "reason": "absence-unproven",
+     "foreign": [],
+     "search": {
+      "through": "67634741"
+     }
     }
    },
    {
-    "case": "the id not found before lastValid, the header answered at the position given: instrument-live",
+    "case": "the id not found before lastValid, the header answered at the position given: counted unconsumed only by the lookup and the search for H, read whole, which prove no absence, so absence-unproven, never instrument-live",
     "query": {
      "after": "67634700"
     },
@@ -1035,10 +1049,24 @@
      "currentRound": "67634741",
      "found": null
     },
+    "pages": [
+     {
+      "asks": {
+       "minRound": "67634701"
+      },
+      "answer": {
+       "currentRound": "67634741",
+       "transactions": []
+      }
+     }
+    ],
     "expect": {
      "state": "pending",
-     "reason": "instrument-live",
-     "foreign": []
+     "reason": "absence-unproven",
+     "foreign": [],
+     "search": {
+      "through": "67634741"
+     }
     }
    },
    {
@@ -1438,7 +1466,7 @@
     }
    },
    {
-    "case": "on a charge, the search finds the payer's act carrying H that moved another asset, and one of zero, to the payee: settled on the first found",
+    "case": "on a charge, the search finds the payer's act carrying H that moved another asset, and one of zero, to the payee: settled on the first that landed, by round, the listing's newest-first order deciding nothing (read-status rule 15)",
     "query": {
      "after": "67634700"
     },
@@ -1511,16 +1539,16 @@
     ],
     "expect": {
      "state": "settled",
-     "transaction": "6U5D5VFUXM4TYJUJHYEUVY4DYYBWSGSXTSQ2LARBHZ3N2W2L6CGA",
-     "position": "67634790",
+     "transaction": "X7QV2JEUBEZ3NXIEBSMWRJ4BPEYTBEJOLZGIPH5DAHNCQQ632LUA",
+     "position": "67634780",
      "finality": "final",
      "foreign": [],
      "moved": [
       {
-       "asset": "31566704",
-       "amount": "10000",
+       "asset": "10458941",
+       "amount": "0",
        "to": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
-       "transaction": "6U5D5VFUXM4TYJUJHYEUVY4DYYBWSGSXTSQ2LARBHZ3N2W2L6CGA",
+       "transaction": "X7QV2JEUBEZ3NXIEBSMWRJ4BPEYTBEJOLZGIPH5DAHNCQQ632LUA",
        "place": "arcv"
       }
      ],

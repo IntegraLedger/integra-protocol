@@ -45,6 +45,18 @@ const UNPROVEN =
   "Indexer can answer short without saying so, and proves no absence, so a case answering `instrument-unused` or " +
   "`instrument-consumed` on its search read whole is answered `pending`, `absence-unproven`";
 
+/**
+ * The cases whose answer is `instrument-live`, which the read answers otherwise by a rule of its own (read-status.md rule
+ * 28): it counts the transaction id unconsumed only by its lookup and its search, which prove no absence, so it never
+ * reads the id unconsumed, and answers `pending`, `absence-unproven` where the search is read whole, and `pending`,
+ * `search-incomplete` where it is not or an item it could not decode stands (read-status rule 22).
+ */
+const COUNTED =
+  "x402-exact-algorand-note.md, rules 14, 16 and 18: the read counts the transaction id unconsumed only by its lookup " +
+  "and the search for H, which an Indexer can answer short without saying so and which prove no absence, so a case " +
+  "answering `instrument-live` is answered `pending`, `absence-unproven` where its search is read whole, and `pending`, " +
+  "`search-incomplete` where it is not or an item it could not decode stands";
+
 /** Every case whose expected answer on an act carries `reason`, on those acts. */
 const byReason = (reason: string, why: string): Inapplicable[] =>
   READ_STATUS.cases.flatMap((c) => {
@@ -75,7 +87,7 @@ const inapplicable: Inapplicable[] = once([
   ...byReason(
     "not-found",
     "since the read holds the single-use value, the transaction id within its validity rounds, and answers its absence " +
-      "`pending`, `instrument-live`, or `unreadable`, `history-gap`",
+      "`pending`, `absence-unproven` or `search-incomplete`, never `not-found`, or `unreadable`, `history-gap`",
   ),
   ...byReason("transaction-failed", "since Algorand includes no failed transaction"),
   ...byWords("an act read at the finality asked for, below the final mark", ONE_ROUND),
@@ -92,6 +104,7 @@ const inapplicable: Inapplicable[] = once([
   ...byWords("an item the search could not decode that gives no position", PLACED),
   ...answering("instrument-unused", UNPROVEN),
   ...answering("instrument-consumed", UNPROVEN),
+  ...answering("instrument-live", COUNTED),
 ]);
 const declared = (c: ReadCase, act: Act): Inapplicable | undefined =>
   inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
@@ -185,17 +198,6 @@ function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
   } else if (pages[pages.length - 1]!.next !== undefined) {
     pages.push({ currentRound: current, transactions: [] });
   }
-  // Where the value is live, the read runs no search: the case's search position is the one an earlier answer gave,
-  // where the case's search reached (the lookup's round where it was read whole), carrying each item it could not
-  // decode.
-  const carried = (f.undecoded ?? []).map((u) => id(u.transaction));
-  let given: AvmSearch | undefined;
-  if (!lands && !lapsed && (f.search.at !== undefined || carried.length > 0)) {
-    const reached = f.search.at ?? Number(current - BASE);
-    given = { through: round(reached), ...(carried.length === 0 ? {} : { undecoded: carried }) };
-    cursors.set(key(given), reached);
-  }
-
   const reader: AvmReader = {
     network: f.unreadable === "chain-mismatch" ? "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k" : NETWORK,
     ...(f.history ? { archival: true } : {}),
@@ -218,7 +220,6 @@ function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
     act,
     finality: "final" as const,
     ...(after === undefined ? {} : { after }),
-    ...(given === undefined ? {} : { search: given }),
     ...(othersGiven.length === 0 ? {} : { others: othersGiven }),
   };
 

@@ -491,7 +491,10 @@ function carriedOf(presented: unknown): ReturnType<typeof avmCarrier> {
  * `read-status` and `x402/exact/algorand/note` answer it. The search pages the payer's transactions on the Indexer, an
  * index's listing that it can answer short without saying so, so a search read whole proves no absence: where the read
  * would answer `failed`, `instrument-unused` or `instrument-consumed`, it answers `pending`, `absence-unproven` (the
- * profile's rule 16). A page the Indexer answers from behind the round it asks ends the search at that page, and is
+ * profile's rule 16). The transaction id is counted unconsumed only by its lookup and by that search, neither a read of
+ * its state, so the search runs wherever the id is not found, and the read never answers `instrument-live`: where it
+ * would, it answers `pending`, `absence-unproven`, the search read whole, and `pending`, `search-incomplete`, before
+ * (read-status rule 22; the profile's rule 14). A page the Indexer answers from behind the round it asks ends the search at that page, and is
  * `unreadable`, `history-gap`, where it ends it at the position the call began from.
  */
 export async function avmStatus(ref: AvmRef, reader: AvmReader, query: StatusQuery<AvmRef, bigint, "final", AvmSearch>): Promise<AvmStatus> {

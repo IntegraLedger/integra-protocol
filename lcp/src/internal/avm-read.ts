@@ -46,9 +46,12 @@ const unreadable = (reason: UnreadableReason): AvmStatus => ({ state: "unreadabl
 
 /**
  * The read of the payment, as the profiles `read-status` and `x402/exact/algorand/note` answer it. The transaction id
- * is the single-use value: a transaction confirmed under it is the act asked about, or consumed it as another; an id
- * the Indexer holds none of, before `lastValid`, is live. Past `lastValid`, or under an id landed as another act, the
- * search for H decides. Absence is read only where the Indexer is declared archival or answers the header at the
+ * is the single-use value: a transaction confirmed under it is the act asked about, or consumed it as another. An id
+ * the Indexer holds none of is counted unconsumed only by that lookup and by the search for H, which an Indexer behind
+ * the round the id landed in, or one that left it out, answers alike (`fromSearch`): so wherever the id is not found,
+ * before `lastValid` as past it, and wherever it landed as another act, the search for H decides, and the read never
+ * answers `instrument-live`, which `decide` answers `absence-unproven` where the search is read whole and
+ * `search-incomplete` where it is not (read-status rule 22; the profile's rule 14). Absence is read only where the Indexer is declared archival or answers the header at the
  * position the caller gives, and `history-gap` otherwise. A page that ends the search keeps what was read: `pending`,
  * `search-incomplete`, at that page where the search moved on from the position the call began from, and otherwise
  * `unreadable` by the read's reason unless what was read decides, `history-gap` for a page the Indexer answers from
@@ -90,16 +93,21 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   const seen: Seen[] = [];
   if (found !== null) seen.push({ ...seenOf(found), carries: sameBytes(found.note, carrier) });
   // The Indexer serves confirmed rounds alone, so its round is both the final mark and the latest head: one read gives
-  // the value at both.
+  // the value at both. No read shows the id's state: an id not found is counted unconsumed only by that lookup and the
+  // search for H, which an Indexer behind the round it landed in, or one that left it out, answers alike, so the value
+  // is counted from the search (`fromSearch`), and is read unconsumed only where that search proves absence, which it
+  // never does here (read-status rules 22 and 25).
   const consumed = found !== null;
-  const value = { consumed, lapsed: !consumed && look.currentRound > lastValid, mark: "final", head: { consumed } } as const;
+  const value = { consumed, lapsed: !consumed && look.currentRound > lastValid, mark: "final", head: { consumed }, fromSearch: true } as const;
   const asked = query.act === "agreement" ? "agreement" : "payment";
   const isAct = (x: Seen): boolean =>
     x.carries && x.party === "payer" && x.kind === "same" && x.given !== true && (asked === "agreement" || x.account === "payee");
   const before = found !== null && after !== undefined && found.confirmedRound <= after;
-  const needSearch = found === null ? value.lapsed : !before && !isAct(seen[0]!);
+  // The search runs wherever the id is not found, its validity passed or not, since nothing else reads the id
+  // unconsumed; and where it landed as a transaction that is not the act asked about.
+  const needSearch = found === null || (!before && !isAct(seen[0]!));
 
-  if (found === null || needSearch) {
+  if (needSearch) {
     let history = reader.archival === true;
     if (!history && after !== undefined) {
       try {
