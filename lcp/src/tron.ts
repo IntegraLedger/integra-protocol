@@ -177,7 +177,20 @@ export interface TronReader {
    * node's latest block at that level, read from that same node before the call, or null where the reader cannot. A
    * block the answer leaves out ends the search, `history-gap`, where `head` is below it, the node's own statement
    * that it is behind; where `head` is at or past it, or null, which shows nothing of where the node stands, the block
-   * is read alone by `block`.
+   * is read alone by `block`. java-tron answers the first `end - start` blocks its block store holds whose key is at or
+   * above `start`'s, a key being the block's number, eight bytes big-endian, then its hash, so in the order of their
+   * numbers: for a `start` below the lowest block a node holds above the genesis block, as a lite full node keeps the
+   * genesis block and only its latest blocks, 65,536 by default, the answer begins at that lowest block, above the one
+   * asked, and is never empty (java-tron at `4e8389f1`:
+   * `framework/src/main/java/org/tron/core/services/http/GetBlockByLimitNextServlet.java:45-46`,
+   * `framework/src/main/java/org/tron/core/Wallet.java:1848-1855`,
+   * `chainbase/src/main/java/org/tron/core/db/BlockStore.java:41-44`,
+   * `chainbase/src/main/java/org/tron/core/db2/core/Chainbase.java:172-205`,
+   * `chainbase/src/main/java/org/tron/common/storage/leveldb/LevelDbDataSourceImpl.java:345-363`,
+   * `chainbase/src/main/java/org/tron/common/storage/rocksdb/RocksDbDataSourceImpl.java:362-378`,
+   * `common/src/main/java/org/tron/common/utils/Sha256Hash.java:252-258`,
+   * `plugins/src/main/java/common/org/tron/plugins/DbLite.java:47`, `:460-485`). A block above the one asked at its
+   * place so shows the node holds none from that one up to it, and ends the search, `history-gap`.
    */
   blocks(start: bigint, end: bigint, level: TronLevel): Promise<{ head: bigint | null; blocks: readonly TronBlock[] }>;
   /**
@@ -672,7 +685,9 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * one block the node answers over the reader's byte bound, or not in time, is asked again at half its width, the
  * narrower width kept for the read's later ranges and carried by the search position as `span`, from which the next
  * call's first range asks twice it. A block a range leaves out is read alone by `getblockbynum`, unless the head the
- * node names for that range is below it: a node that names none is no node shown behind. A search that rests on a
+ * node names for that range is below it: a node that names none is no node shown behind. A range whose answer gives, at
+ * a block's place, a block above it, as java-tron answers for a range that starts below the lowest block a pruned node
+ * holds, shows the node holds no block from that one up to it (`TronReader`), `history-gap`. A search that rests on a
  * solidified head the read could not read ends where the call began, by that read's reason. Each transaction whose
  * `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
  * in either case as `bound` reads it, is read by its id: one of the form whose owner is the payer and that meets the act's tests is the act asked about; any other is
@@ -690,7 +705,8 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * another network `chain-mismatch`; a read that rejects `transport`, one block over the reader's byte bound
  * `too-large`, an answer out of the reader's documented shape `unparseable`, and absence where the node does not hold
  * the history, or is shown behind it, `history-gap`. In the search, such a read, and an answer that shows the node does not hold what the read
- * asked, `history-gap`: `{}` for a block, a block a range leaves out from a node that names its head below it, a part
+ * asked, `history-gap`: `{}` for a block, a block a range leaves out from a node that names its head below it, a range
+ * that gives a block above the one asked at its place, a part
  * whose head the node names below the last block linked, and a lookup that does not return a transaction a block
  * lists, keeps what was read and holds the search at the last block linked before it, from which the next call
  * reads it again, and, where that read is of a transaction of a block at or below the solidified head, at the
@@ -954,8 +970,10 @@ async function blockAt(reader: TronReader, num: bigint, level: TronLevel): Promi
  * more than one block over the reader's byte bound, or not in time (`refusedAs`), which the search asks again at half
  * its width; `lags` (the head the node names is below it, the node's own statement that it is behind), `gap` (read
  * alone, the node answered `{}`, java-tron's answer for a block it does not hold at that level, whatever head it named
- * or where it named none), `unparsed` (an answer or a block of no documented shape, a head that is neither a number nor
- * null among them), or the node's rejection, a range refused at one block among them, as the `Stop` it reads as.
+ * or where it named none; or the range answered, at the block's place, a block above it, java-tron's answer where its
+ * store holds no block from that one up to the one it gives), `unparsed` (an answer or a block of no documented shape,
+ * a block below the one asked at its place and a head that is neither a number nor null among them), or the node's
+ * rejection, a range refused at one block among them, as the `Stop` it reads as.
  * `answered` where the node answered the range in its documented shape, at the width asked.
  */
 async function rangeOf(
@@ -994,6 +1012,13 @@ async function rangeOf(
     }
     const b = blockOf(raw);
     if (b === null) return { blocks: out, stop: "unparsed" };
+    // A block above the one asked at its place: java-tron answers the first blocks its block store holds at or above
+    // `start`, in the order of their keys, which begin with the block's number, so the node holds no block from `n` up
+    // to it, as a node pruned below the range does (`blocks`, `TronReader`). It does not hold what the read asked:
+    // `history-gap`, never a block of another number taken as the one asked. A block below the one asked is out of the
+    // documented shape.
+    if (b.number > n) return { blocks: out, stop: "gap", answered: true };
+    if (b.number < n) return { blocks: out, stop: "unparsed" };
     out.push(b);
   }
   return { blocks: out, answered: true };
@@ -1039,13 +1064,15 @@ function refusedAs(e: unknown): boolean {
  * was read, each block's number is the one asked and its `parentHash` the `blockID` of the one before it, and the last
  * block of each part is that part's head. A link that fails above the solidified head, a fork the node has not yet
  * resolved, holds the search at the last block linked at or below the solidified head; one at or below it, which
- * java-tron never leaves for another fork, ends the search as a failed read does, `history-gap`, and a block of another
- * number than the one asked `unparseable`. The end of the call's blocks holds the search at the last block linked, at
- * or below the solidified head. A read that ends the search, one the node rejects, one it answers out of its documented
- * shape, a block over the reader's byte bound, or one that shows the node does not hold what it asked, `history-gap`
- * (`{}` for a block, one read alone where a range left it out among them, a block left out of a range by a node that
- * names its head below it, a part whose head the node names below the last block linked, a position given above the
- * node's own solidified head among them, or a lookup that does not return a found transaction), keeps what was read and
+ * java-tron never leaves for another fork, ends the search as a failed read does, `history-gap`; a range that gives, at
+ * a block's place, a block above it, a node that holds no block from that one up to it, `history-gap`; and a block
+ * below the one asked, or a block read alone of another number, `unparseable`. The end of the call's blocks holds the
+ * search at the last block linked, at or below the solidified head. A read that ends the search, one the node rejects,
+ * one it answers out of its documented shape, a block over the reader's byte bound, or one that shows the node does not
+ * hold what it asked, `history-gap` (`{}` for a block, one read alone where a range left it out among them, a block
+ * left out of a range by a node that names its head below it, a range that gives a block above the one asked at its
+ * place, a part whose head the node names below the last block linked, a position given above the node's own solidified
+ * head among them, or a lookup that does not return a found transaction), keeps what was read and
  * holds the search at the last block linked before it, from which the next call reads it again (the profile
  * `read-status`), and where that read is of a transaction of a block at or below the solidified head, at the
  * transactions of that block read before it, which the next call passes over, so that a block holding more transactions
