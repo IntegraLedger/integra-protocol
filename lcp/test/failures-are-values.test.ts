@@ -182,11 +182,17 @@ function evmStatusReads(rows: readonly [string, Read, string, Reason][]): void {
         expect(await call(structuredClone(ref), quiet, bad), `query ${String(bad)}`).toEqual(unreadable("unparseable"));
         expect(quiet.reads(), `query ${String(bad)}`).toBe(0);
       }
-      for (const bad of [{ act: "payment" }, { ...Q, finality: "final" }, { ...Q, act: "charge" }, { ...Q, after: 100 }]) {
+      for (const bad of [{ act: "payment" }, { ...Q, finality: "final" }, { ...Q, act: "charge" }]) {
         const quiet = quietReader(ref.network);
         expect(await call(structuredClone(ref), quiet, bad), JSON.stringify(bad)).toEqual(unreadable("unparseable"));
         expect(quiet.reads(), JSON.stringify(bad)).toBe(0);
       }
+      // The position the read starts from is the reference's: one out of form, its block a number and no bigint, is
+      // refused as a query out of form is, with nothing read.
+      const quiet = quietReader(ref.network);
+      const misplaced = { ...structuredClone(ref), position: { number: 100, hash: `0x${"00".repeat(32)}` } };
+      expect(await call(misplaced, quiet, Q), "position").toEqual(unreadable("unparseable"));
+      expect(quiet.reads(), "position").toBe(0);
     });
   }
 }

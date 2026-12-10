@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/session/evm. Expected values were computed with eth-abi 6.0.0, eth-account 0.14.0, eth-hash 0.8.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4 and its ox 0.14.54 on Node 26.10.0, and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0. The session request's amount is a price per unit and enters no expected value. Under the profile read-status, ES9's rows that were failed open-call-not-found (the open calls of another channel, presentedForH2) are pending search-incomplete: at coverage full no failed is answered until the search for H is read whole (rule 24).",
+ "about": "Vectors for mpp/session/evm. Expected values were computed with eth-abi 6.0.0, eth-account 0.14.0, eth-hash 0.8.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4 and its ox 0.14.54 on Node 26.10.0, and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0. The session request's amount is a price per unit and enters no expected value. Under the profile read-status, ES9's rows that were failed open-call-not-found (the open calls of another channel, presentedForH2) are pending search-incomplete: at coverage full no failed is answered until the search for H is read whole (rule 24). The position at issue rides in the challenge's opaque as legalContextPosition, and reference carries it (positionAtIssue).",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "H2": "0x88d4266fd4e6338d13b845fcf289579d209c897823b9217da3e161936f031589",
@@ -719,7 +719,7 @@
   ]
  },
  "ES10": {
-  "about": "The opening's read by its funding (mpp-session-evm-tempo.md rule 6), on the ledger each case states: the heads, each block's time (base + perBlock × block), the transactions with their receipts' logs, and the block from which the funding's value reads used (authorizationState(payer, nonce) on the currency for an authorization, ES3's nonce; the payer's Permit2 bit at the nonce it signed for a permit2, H as a uint256, on the canonical Permit2), null where it never does. The reference is sessionEvm.reference of the authorization or Permit2 opening of the channel for H (ES1's channel; validBefore and deadline 1790000060), with `named`, where a case gives it, as the transaction the caller names, and the query reads the payment at finalized, after `after` where given. The search reads the currency's AuthorizationUsed of the payer and the nonce, whose nonce is over the token, or every contract's Transfer from the payer to the escrow, since the payer's Permit2 bit is one across its tokens and the read compares no asset; the channel id and the authorization's nonce are digests over the payee and the token as well as H, and a permit's nonce any unused value (draft-evm-session-00, openWithAuthorization's nonce recomputation and openWithPermit2's table), so an index narrows each search to one token and payee, and neither proves absence (read-status rule 25): read to the latest head it is read whole, and no answer is failed, before-position included, absence-unproven being answered where the read would answer failed. Each input is viem 2.57.4's encodeFunctionData of draft-evm-session-00's open, openWithAuthorization and openWithPermit2, or of ERC-20 transfer; each log viem's encodeEventTopics and encodeAbiParameters of the token's AuthorizationUsed (EIP-3009) and Transfer (ERC-20), in the order FiatToken's receiveWithAuthorization emits them. The draft's escrow emits no event (draft-evm-session-00, its contract functions), so an open call counts only where the receipt shows the escrow ran it: an openWithAuthorization by its token's AuthorizationUsed of its from and the nonce the escrow recomputes, keccak256(abi.encode(from, payee, token, salt, authorizedSigner)), an openWithPermit2 or an open only as the transaction's own call to the escrow; a call carrying H or the funding's nonce that the receipt does not show so makes its transaction an item the read cannot decode, which the answer names, the search reading on past it and its position carrying it (read-status rule 19). Where the value reads used and no transaction the search read to the latest head took it, the funding's own logs are read downward from the position given, and an act found there decides wherever it lies (read-status rule 16). Signatures are 65 bytes of 0x11; no read checks one. moved names the channel's payee as the deposit's beneficiary, at the Transfer's place among the receipt's logs.",
+  "about": "The opening's read by its funding (mpp-session-evm-tempo.md rule 6), on the ledger each case states: the heads, each block's time (base + perBlock × block), the transactions with their receipts' logs, and the block from which the funding's value reads used (authorizationState(payer, nonce) on the currency for an authorization, ES3's nonce; the payer's Permit2 bit at the nonce it signed for a permit2, H as a uint256, on the canonical Permit2), null where it never does. The reference is sessionEvm.reference of the authorization or Permit2 opening of the channel for H (ES1's channel; validBefore and deadline 1790000060), with `named`, where a case gives it, as the transaction the caller names, and the position at issue `position`, where a case gives it, as the challenge states it in its opaque legalContextPosition and the reference carries it; the query reads the payment at finalized. The search reads the currency's AuthorizationUsed of the payer and the nonce, whose nonce is over the token, or every contract's Transfer from the payer to the escrow, since the payer's Permit2 bit is one across its tokens and the read compares no asset; the channel id and the authorization's nonce are digests over the payee and the token as well as H, and a permit's nonce any unused value (draft-evm-session-00, openWithAuthorization's nonce recomputation and openWithPermit2's table), so an index narrows each search to one token and payee, and neither proves absence (read-status rule 25): read to the latest head it is read whole, and no answer is failed, before-position included, absence-unproven being answered where the read would answer failed. Each input is viem 2.57.4's encodeFunctionData of draft-evm-session-00's open, openWithAuthorization and openWithPermit2, or of ERC-20 transfer; each log viem's encodeEventTopics and encodeAbiParameters of the token's AuthorizationUsed (EIP-3009) and Transfer (ERC-20), in the order FiatToken's receiveWithAuthorization emits them. The draft's escrow emits no event (draft-evm-session-00, its contract functions), so an open call counts only where the receipt shows the escrow ran it: an openWithAuthorization by its token's AuthorizationUsed of its from and the nonce the escrow recomputes, keccak256(abi.encode(from, payee, token, salt, authorizedSigner)), an openWithPermit2 or an open only as the transaction's own call to the escrow; a call carrying H or the funding's nonce that the receipt does not show so makes its transaction an item the read cannot decode, which the answer names, the search reading on past it and its position carrying it (read-status rule 19). Where the value reads used and no transaction the search read to the latest head took it, the funding's own logs are read downward from the position at issue, and an act found there decides wherever it lies (read-status rule 16). Signatures are 65 bytes of 0x11; no read checks one. moved names the channel's payee as the deposit's beneficiary, at the Transfer's place among the receipt's logs.",
   "cases": [
    {
     "case": "the escrow's openWithAuthorization, sent by a relayer: the token's AuthorizationUsed of the payer and the nonce, then its Transfer of the deposit from the payer to the escrow",
@@ -926,7 +926,7 @@
     }
    },
    {
-    "case": "the opening at block 90 named by the caller, the position given 95: settled, the act deciding wherever it lies (read-status rule 16)",
+    "case": "the opening at block 90 named by the caller, the position the challenge states 95: settled, the act deciding wherever it lies (read-status rule 16)",
     "funding": "authorization",
     "heads": {
      "finalized": "100",
@@ -939,7 +939,10 @@
     },
     "usedFrom": "90",
     "named": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x00b100000000000000000000000000000000000000000000000000000000005f"
+    },
     "transactions": [
      {
       "hash": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -992,7 +995,7 @@
     }
    },
    {
-    "case": "the opening at block 90 the caller does not name, the position given 95: the authorization reads used, the search above the position meets no act that took it, and the funding's logs read downward from the position find the opening: settled, the act deciding wherever it lies (read-status rule 16)",
+    "case": "the opening at block 90 the caller does not name, the position the challenge states 95: the authorization reads used, the search above the position meets no act that took it, and the funding's logs read downward from the position find the opening: settled, the act deciding wherever it lies (read-status rule 16)",
     "funding": "authorization",
     "heads": {
      "finalized": "100",
@@ -1004,7 +1007,10 @@
      "perBlock": "12"
     },
     "usedFrom": "90",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x00b100000000000000000000000000000000000000000000000000000000005f"
+    },
     "transactions": [
      {
       "hash": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
@@ -1470,6 +1476,76 @@
      },
      "rangeLeft": false,
      "foreign": []
+    }
+   }
+  ]
+ },
+ "positionAtIssue": {
+  "about": "The position at issue (read-status rule 4) rides in the issued challenge's opaque as legalContextPosition, one string holding the JSON text of an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the challenge it is given as the one the payment answers, the seller's, never from the challenge the credential echoes, and gives it as position, the number a bigint, from which status reads; a credential whose echoed challenge is not that challenge, a position the buyer changed, dropped or added among its opaque members, is mpp/challenge-not-option, and a malformed position mpp/position-malformed. Each row's credential is buyer B6's presented with its echoed challenge stating echoed, and reference is given B6's challenge stating option: an object written by withPosition, null for none, a string for the member's text as it stands. expect is the reference's position, its number as a decimal string, or the refusal.",
+  "rows": [
+   {
+    "case": "the challenge states the position, and the credential echoes it: the reference carries it",
+    "option": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "echoed": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "expect": {
+     "position": {
+      "number": "23904051",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   {
+    "case": "the echoed challenge states a later position than the challenge: mpp/challenge-not-option",
+    "option": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "echoed": {
+     "number": "23904052",
+     "hash": "0x7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c"
+    },
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge drops the position the challenge states: mpp/challenge-not-option",
+    "option": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "echoed": null,
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge adds a position the challenge does not state: mpp/challenge-not-option",
+    "option": null,
+    "echoed": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the challenge states a number with a leading zero, the credential echoing it: mpp/position-malformed",
+    "option": "{\"number\":\"023904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}",
+    "echoed": "{\"number\":\"023904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}",
+    "expect": {
+     "refused": true,
+     "code": "mpp/position-malformed"
     }
    }
   ]

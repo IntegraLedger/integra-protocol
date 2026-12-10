@@ -1,5 +1,5 @@
 {
-  "about": "Vectors for spend-permissions/eip155, the Spend Permission exchange of the profile spend-permissions-eip155.md: the entry point spend-permissions of @integraledger/lcp. H = SHA-256(\"abc\") (FIPS 180-2 B.1) and L a link from a random token. The manager is the SpendPermissionManager's address @coinbase/cdp-sdk 1.60.0 names (src/spend-permissions/constants.ts:1), on Base Sepolia (eip155:84532), the token Base Sepolia's USDC, the account and the spender Hardhat's published development keys #0 and #1, which hold nothing. Every hash, selector, topic, call and event encoding is viem 2.57.4's: hashTypedData over the domain {name \"Spend Permission Manager\", version \"1\", chainId, verifyingContract} with the type SpendPermission as SpendPermissionManager.sol states it (coinbase/spend-permissions e0004e63, :92-94, :561-578, :772-775), toFunctionSelector, encodeFunctionData, encodeEventTopics and encodeAbiParameters over the ABI written from that file's lines :29-48, :132, :138, :277, :293, :397, :406, :476 and :485; the signature is viem's signTypedData of key #0. The header values are Node's Buffer base64url (RFC 4648 §5, no padding) of JSON.stringify's UTF-8. A refusal row's expected code is lcp's own, from the profile's rules; no outside oracle gives a code: each row changes one member of the good input the file holds and names the code the profile gives it. The approval's receipts in `approvedIn` are constructed from the encodings above; the manager's own getHash read on a deployment is not in this file, which holds no chain read. The issued digests in `issuedDigest` are Python 3.12.3's json and hashlib over rule 9's members, as its about states. The manager is written in its EIP-55 spelling, 0xf85210B21cC50302F477BA56686d2019dC9b67Ad: the rows first wrote it 0xF85210B2…, a mixed case whose checksum fails, which lcp refuses.",
+  "about": "Vectors for spend-permissions/eip155, the Spend Permission exchange of the profile spend-permissions-eip155.md: the entry point spend-permissions of @integraledger/lcp. H = SHA-256(\"abc\") (FIPS 180-2 B.1) and L a link from a random token. The manager is the SpendPermissionManager's address @coinbase/cdp-sdk 1.60.0 names (src/spend-permissions/constants.ts:1), on Base Sepolia (eip155:84532), the token Base Sepolia's USDC, the account and the spender Hardhat's published development keys #0 and #1, which hold nothing. Every hash, selector, topic, call and event encoding is viem 2.57.4's: hashTypedData over the domain {name \"Spend Permission Manager\", version \"1\", chainId, verifyingContract} with the type SpendPermission as SpendPermissionManager.sol states it (coinbase/spend-permissions e0004e63, :92-94, :561-578, :772-775), toFunctionSelector, encodeFunctionData, encodeEventTopics and encodeAbiParameters over the ABI written from that file's lines :29-48, :132, :138, :277, :293, :397, :406, :476 and :485; the signature is viem's signTypedData of key #0. The header values are Node's Buffer base64url (RFC 4648 §5, no padding) of JSON.stringify's UTF-8. A refusal row's expected code is lcp's own, from the profile's rules; no outside oracle gives a code: each row changes one member of the good input the file holds and names the code the profile gives it. The approval's receipts in `approvedIn` are constructed from the encodings above; the manager's own getHash read on a deployment is not in this file, which holds no chain read. The issued digests in `issuedDigest` are Python 3.12.3's json and hashlib over rule 9's members, as its about states. The manager is written in its EIP-55 spelling, 0xf85210B21cC50302F477BA56686d2019dC9b67Ad: the rows first wrote it 0xF85210B2…, a mixed case whose checksum fails, which lcp refuses. The position at issue rides in the offer as its top-level member legalContextPosition, and reference carries it (positionAtIssue).",
   "fixed": {
     "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
     "L": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f",
@@ -1511,6 +1511,81 @@
           }
         ],
         "expect": "spend-permissions/option-malformed"
+      }
+    ]
+  },
+  "positionAtIssue": {
+    "about": "The position at issue (read-status rule 4) rides in the offer as its top-level member legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the offer it is given and gives it as position, the number a bigint, from which status reads; a malformed one is spend-permissions/position-malformed. The return carries no position, so no buyer can change it. Each row's return is header.signature.return, and reference is given the row's offer. expect is the reference's position, its number as a decimal string, or the refusal.",
+    "rows": [
+      {
+        "case": "the offer states the position: the reference carries it",
+        "offer": {
+          "network": "eip155:84532",
+          "manager": "0xf85210b21cc50302f477ba56686d2019dc9b67ad",
+          "permission": {
+            "spender": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+            "token": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+            "allowance": "1000000",
+            "period": "86400",
+            "start": "1790000000",
+            "end": "1800000000",
+            "salt": "84342368487090800366523834928142263660104883695016514377462985829716817089965",
+            "extraData": "0x"
+          },
+          "accepts": [
+            "signature",
+            "transaction"
+          ],
+          "legalContext": {
+            "type": "sha256",
+            "value": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "legalContextUrl": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f"
+          },
+          "legalContextPosition": {
+            "number": "23904051",
+            "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+          }
+        },
+        "expect": {
+          "position": {
+            "number": "23904051",
+            "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+          }
+        }
+      },
+      {
+        "case": "the offer states its block's hash in upper case: spend-permissions/position-malformed",
+        "offer": {
+          "network": "eip155:84532",
+          "manager": "0xf85210b21cc50302f477ba56686d2019dc9b67ad",
+          "permission": {
+            "spender": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+            "token": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+            "allowance": "1000000",
+            "period": "86400",
+            "start": "1790000000",
+            "end": "1800000000",
+            "salt": "84342368487090800366523834928142263660104883695016514377462985829716817089965",
+            "extraData": "0x"
+          },
+          "accepts": [
+            "signature",
+            "transaction"
+          ],
+          "legalContext": {
+            "type": "sha256",
+            "value": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "legalContextUrl": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f"
+          },
+          "legalContextPosition": {
+            "number": "23904051",
+            "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+          }
+        },
+        "expect": {
+          "refused": true,
+          "code": "spend-permissions/position-malformed"
+        }
       }
     ]
   }

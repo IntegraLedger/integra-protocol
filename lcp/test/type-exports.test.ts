@@ -8,7 +8,7 @@ import { describe, expectTypeOf, it } from "vitest";
 import { exactAptos, type AptosPaymentPayload, type AptosRef, type AptosUnsigned, type AtIssue as AptosAtIssue, type X402Read } from "../src/aptos.js";
 import { casperStatus, exactCasper, type AtIssue as CasperAtIssue, type CasperRefRead, type X402Advertise } from "../src/casper.js";
 import type { AtIssue as CcdAtIssue, CcdRef } from "../src/ccd.js";
-import type { EvmMark, EvmQuery } from "../src/evm.js";
+import type { AtIssue as EvmAtIssue, Eip3009Ref, EvmMark, EvmQuery, Hex } from "../src/evm.js";
 import type { Presented, PresentedOn, Surface } from "../src/index.js";
 import {
   chargeSolana,
@@ -39,6 +39,7 @@ describe("the types public signatures name", () => {
     expectTypeOf<HederaSessionUnsigned>().toMatchTypeOf<RailSessionUnsigned>();
     expectTypeOf<Presented>().toEqualTypeOf<PresentedOn[Surface]>();
     expectTypeOf<EvmQuery<unknown>["finality"]>().toEqualTypeOf<EvmMark>();
+    expectTypeOf<Eip3009Ref["position"]>().toEqualTypeOf<EvmAtIssue<bigint, Hex> | undefined>();
     expectTypeOf<SvmPaymentPayload>().toMatchTypeOf<Presented>();
     expectTypeOf<XrplPaymentPayload>().toMatchTypeOf<Presented>();
     expectTypeOf<AptosRef["position"]>().toEqualTypeOf<AptosAtIssue<bigint, `0x${string}`> | undefined>();

@@ -16,7 +16,7 @@ import { ReaderError, type Hex } from "../src/evm.js";
 import { BINDINGS } from "../src/index.js";
 import type { EvmCursor, EvmQuery, EvmReader, EvmReceipt } from "../src/internal/evm.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
-import { blockHash, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
+import { blockHash, issuedAt, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
 
 const ABI = parseAbi([
   "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
@@ -44,8 +44,9 @@ const HEADS = { finalized: 40n, safe: 45n, latest: 50n };
 /** Blocks are 1,000 + 12 s apart: the bound LIVE is past every head, so the payment can still land; LAPSED passed by block 34. */
 const LIVE = "100000";
 const LAPSED = "1400";
-const query = (after: bigint, search?: EvmCursor, finality = "finalized"): EvmQuery<unknown> =>
-  ({ act: "payment", finality, after, ...(search === undefined ? {} : { search }) }) as EvmQuery<unknown>;
+/** The query of a read; the position it starts from is its reference's (`issuedAt`). */
+const query = (search?: EvmCursor, finality = "finalized"): EvmQuery<unknown> =>
+  ({ act: "payment", finality, ...(search === undefined ? {} : { search }) }) as EvmQuery<unknown>;
 const signed = (tag: string, t: Omit<LedgerTx, "hash" | "raw">): LedgerTx => ({ ...signedTx(tag, t), ...t });
 /** The hash of block `n` as the walk reads it, and one of a block a reorganisation replaced. */
 const canonical = (n: bigint): Hex => blockHash({ txs: [], latest: 0n }, n);
@@ -185,20 +186,20 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a transaction its re
 
   it("the act never landed and can still land; by hash, reverted at block 30, below the final head: pending, instrument-live", async () => {
     const act = await p.act(LIVE);
-    const a = await status({ ...p.ref(LIVE), transaction: act.hash }, stale(act, () => at(act, 30n, canonical(30n), 0)) as never, query(10n));
+    const a = await status(issuedAt({ ...p.ref(LIVE), transaction: act.hash }, 10n), stale(act, () => at(act, 30n, canonical(30n), 0)) as never, query());
     expect(a).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 
   it("the act never landed and can still land; by hash, succeeded at block 30, below the final head, the value unconsumed there: pending, instrument-live, never settled", async () => {
     const act = await p.act(LIVE);
-    const a = await status({ ...p.ref(LIVE), transaction: act.hash }, stale(act, () => at(act, 30n, canonical(30n))) as never, query(10n));
+    const a = await status(issuedAt({ ...p.ref(LIVE), transaction: act.hash }, 10n), stale(act, () => at(act, 30n, canonical(30n))) as never, query());
     expect(a).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 
   it("the payer's cancellation of the value, named by the reference, by hash at block 30, the value unconsumed: never failed, instrument-consumed", async () => {
     const c = await p.consumer();
     // The payment can still land: the value, read unconsumed, shows the receipt false, and it decides nothing.
-    expect(await status({ ...p.ref(LIVE), transaction: c.hash }, stale(c, () => at(c, 30n, canonical(30n))) as never, query(10n))).toMatchObject({
+    expect(await status(issuedAt({ ...p.ref(LIVE), transaction: c.hash }, 10n), stale(c, () => at(c, 30n, canonical(30n))) as never, query())).toMatchObject({
       state: "pending",
       reason: "instrument-live",
     });
@@ -206,9 +207,9 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a transaction its re
     // holds a log the walk keeps is out of the reader's form: the walk is held at block 30, and the call that begins
     // there is unreadable, unparseable.
     const reader = stale(c, () => at(c, 30n, canonical(30n)));
-    const first = await status({ ...p.ref(LAPSED), transaction: c.hash }, reader as never, query(10n));
+    const first = await status(issuedAt({ ...p.ref(LAPSED), transaction: c.hash }, 10n), reader as never, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 30n } } });
-    expect(await status({ ...p.ref(LAPSED), transaction: c.hash }, reader as never, query(10n, first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await status(issuedAt({ ...p.ref(LAPSED), transaction: c.hash }, 10n), reader as never, query(first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it.each(["walk's", "replaced"] as const)("the bound passed; by hash, succeeded at block 30, which the walk carried into the call reads, under the %s block hash: never settled", async (which) => {
@@ -219,15 +220,15 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a transaction its re
     const base = stale(act, () => (answer ? at(act, 30n, which === "replaced" ? replaced(30n) : canonical(30n)) : null), blocks);
     const reader = { ...base, headers: async (from: bigint, to: bigint) => (from === 11n ? (await base.headers(from, to)).slice(0, 9) : base.headers(from, to)) };
     const ref = { ...p.ref(LAPSED), transaction: act.hash };
-    const first = await status(ref, reader as never, query(10n));
+    const first = await status(issuedAt(ref, 10n), reader as never, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 20n } } });
     delete blocks.headersFault;
     answer = true;
-    const second = await status(ref, reader as never, query(10n, first.search));
+    const second = await status(issuedAt(ref, 10n), reader as never, query(first.search));
     expect(second).toMatchObject({ state: "pending", reason: "search-incomplete" });
     if (!p.eip3009) return; // Permit2's read shows the bit unset after block 30 and reads the transaction as an item it cannot decode.
     expect(second.search?.proof?.next).toBe(30n);
-    expect(await status(ref, reader as never, query(10n, second.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await status(issuedAt(ref, 10n), reader as never, query(second.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it.each(["walk's", "replaced"] as const)("the bound passed; by hash, succeeded at block 20, which an earlier call's walk read, under the %s block hash: never settled", async (which) => {
@@ -236,10 +237,10 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a transaction its re
     const heads = { finalized: 190n, safe: 195n, latest: 200n };
     const reader = stale(act, () => (answer ? at(act, 20n, which === "replaced" ? replaced(20n) : canonical(20n)) : null), { page: 1 }, heads);
     const ref = { ...p.ref(LAPSED), transaction: act.hash };
-    const first = await status(ref, reader as never, query(10n));
+    const first = await status(issuedAt(ref, 10n), reader as never, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 75n } } });
     answer = true;
-    const second = await status(ref, reader as never, query(10n, first.search));
+    const second = await status(issuedAt(ref, 10n), reader as never, query(first.search));
     // Under a replaced block's hash the receipt does not hold to block 20's header, read again: a fault no call passes.
     if (which === "replaced" && p.eip3009) expect(second).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     // Under the walk's hash it holds there, and the value, read unconsumed at the final head, shows it false.
@@ -251,7 +252,7 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a transaction its re
     ["its bound passed", LAPSED],
   ] as const)("the act, %s; by hash, succeeded at block 5, below the position given, the value unconsumed: never failed, before-position", async (_, bound) => {
     const act = await p.act(bound);
-    const a = await status({ ...p.ref(bound), transaction: act.hash }, stale(act, () => at(act, 5n, canonical(5n))) as never, query(10n));
+    const a = await status(issuedAt({ ...p.ref(bound), transaction: act.hash }, 10n), stale(act, () => at(act, 5n, canonical(5n))) as never, query());
     expect(a.reason).not.toBe("before-position");
     if (bound === LIVE) expect(a).toMatchObject({ state: "pending", reason: "instrument-live" });
     // The walk proves no act from the position to the head, and the value that the bound passed unconsumed.
@@ -264,14 +265,14 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a transaction its re
     ["its bound passed", LAPSED],
   ] as const)("the value, %s; the payer's cancellation, by hash at block 5, below the position given, the value unconsumed: never failed, before-position", async (_, bound) => {
     const c = await p.consumer();
-    const a = await status({ ...p.ref(bound), transaction: c.hash }, stale(c, () => at(c, 5n, canonical(5n))) as never, query(10n));
+    const a = await status(issuedAt({ ...p.ref(bound), transaction: c.hash }, 10n), stale(c, () => at(c, 5n, canonical(5n))) as never, query());
     expect(a).toMatchObject(bound === LIVE ? { state: "pending", reason: "instrument-live" } : { state: "failed", reason: "instrument-unused" });
   });
 
   it.each(["finalized", "latest"] as const)("by hash, succeeded at block 60, above the latest head, 50: decides nothing, at finality %s", async (finality) => {
     for (const bound of [LIVE, LAPSED]) {
       const act = await p.act(bound);
-      const a = await status({ ...p.ref(bound), transaction: act.hash }, stale(act, () => at(act, 60n, replaced(60n))) as never, query(10n, undefined, finality));
+      const a = await status(issuedAt({ ...p.ref(bound), transaction: act.hash }, 10n), stale(act, () => at(act, 60n, replaced(60n))) as never, query(undefined, finality));
       expect(a).not.toHaveProperty("transaction");
       if (bound === LIVE) expect(a).toMatchObject({ state: "pending", reason: "instrument-live" });
       // No block from the lapse on can include the act: the walk, read whole, and the value prove it unused.
@@ -282,7 +283,7 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a transaction its re
 
   it("the bound passed; by hash, reverted at block 30, below the final head: the walk proves the value unused, failed, instrument-unused", async () => {
     const act = await p.act(LAPSED);
-    const a = await status({ ...p.ref(LAPSED), transaction: act.hash }, stale(act, () => at(act, 30n, canonical(30n), 0)) as never, query(10n));
+    const a = await status(issuedAt({ ...p.ref(LAPSED), transaction: act.hash }, 10n), stale(act, () => at(act, 30n, canonical(30n), 0)) as never, query());
     expect(a).toMatchObject({ state: "failed", reason: "instrument-unused" });
   });
 });
@@ -368,11 +369,11 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: an act that takes no
       raw: async (h: Hex) => (is(h) ? t.raw! : base.raw(h)),
     };
     const ref = { ...p.ref(LAPSED), transaction: t.hash };
-    const first = await status(ref, reader as never, query(10n));
+    const first = await status(issuedAt(ref, 10n), reader as never, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 75n } } });
     answer = true;
     const asked = base.members.asked.length;
-    const second = await status(ref, reader as never, query(10n, first.search));
+    const second = await status(issuedAt(ref, 10n), reader as never, query(first.search));
     expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 138n } } });
     expect(second).not.toHaveProperty("transaction");
     // The exercise: block 20's header and receipts read again in the second call, beside the walk's own pages.
@@ -385,12 +386,12 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: an act that takes no
     const reader = walkingReader(ledgerReader(spec), { txs: [t], latest: heads.latest, page: 1 });
     const ref = { ...p.ref(LAPSED), transaction: t.hash };
     // The first call: the caller gives the act, so it is no act asked about, and the walk reads on past block 20.
-    const first = await status(ref, reader as never, { ...query(10n), others: [{ transaction: t.hash }] } as never);
+    const first = await status(issuedAt(ref, 10n), reader as never, { ...query(), others: [{ transaction: t.hash }] } as never);
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(first.search!.proof!.next).toBeGreaterThan(20n);
     const asked = reader.members.asked.length;
     // The second call gives it no more: its receipt by hash names block 20, which the first call's walk read.
-    const second = await status(ref, reader as never, query(10n, first.search));
+    const second = await status(issuedAt(ref, 10n), reader as never, query(first.search));
     expect(second).toMatchObject({ state: "settled", transaction: t.hash, position: 20n });
     expect(reader.members.asked.slice(asked)).toEqual(expect.arrayContaining(["headers 20-20", "receipts 20"]));
   });

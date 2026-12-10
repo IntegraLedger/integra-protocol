@@ -52,13 +52,13 @@ export interface EvmBlockReceipt {
 
 /**
  * The block walk's position, carried in `EvmCursor.proof`: `from`, the block it began at, the block after the position
- * the caller gave; `filters`, the digest of the network, the search's filters and the values the read binds the search
- * to, where it binds any (`searchDigest`); `next`, the next block it reads; `parent`, the hash of block `next − 1` as it
- * read it, absent where it has read nothing; and `settled`, the highest block it read at or below the final head of the
- * call that read it, with its hash, absent where it has read none. Every block from `from` to `next − 1` has been read,
- * each linked to the one before it, and every log a filter matches in it was found. A read refuses a position whose
- * `from` or `filters` is not its own (`unparseable`), so that a position carried from another sale's search, or given
- * with another position, is never read as this search's.
+ * at issue the read's reference states; `filters`, the digest of the network, the search's filters and the values the
+ * read binds the search to, where it binds any (`searchDigest`); `next`, the next block it reads; `parent`, the hash of
+ * block `next − 1` as it read it, absent where it has read nothing; and `settled`, the highest block it read at or
+ * below the final head of the call that read it, with its hash, absent where it has read none. Every block from `from`
+ * to `next − 1` has been read, each linked to the one before it, and every log a filter matches in it was found. A read
+ * refuses a position whose `from` or `filters` is not its own (`unparseable`), so that a position carried from another
+ * sale's search, or made under another stated position, is never read as this search's.
  */
 export interface EvmProof {
   readonly from: bigint;
@@ -409,7 +409,7 @@ async function labelHeld(reader: EvmBlockReader, h: EvmHeader, index: number, r:
 
 /** Where a walk starts in a call, and what it reads. */
 export interface WalkAt {
-  /** The search's start: the block after the position the caller gives. */
+  /** The search's start: the block after the position at issue the read's reference states. */
   readonly start: bigint;
   /**
    * The digest of the network, the filters and the values the read binds the search to (`searchDigest`), which the
@@ -449,8 +449,8 @@ export interface Walked {
   readonly signed: ReadonlyMap<string, Uint8Array>;
   /**
    * The blocks the walk read in this call, from `from` to `next − 1`, each linked to the one before it, every log a
-   * filter matches in them among `entries`: from the position given, or the search's start, or, after a reorganisation,
-   * from where the walk read on. Empty where `next` is `from`.
+   * filter matches in them among `entries`: from the walk position given, or the search's start, or, after a
+   * reorganisation, from where the walk read on. Empty where `next` is `from`.
    */
   readonly from: bigint;
   /** The block after the last the walk read in this call (`from`). */
@@ -464,7 +464,7 @@ export interface Walked {
   /** True where the walk read every block to the latest head, each linked to the one before it. */
   readonly whole: boolean;
   /**
-   * True where the block before the position given no longer had the hash the walk read for it, a reorganisation
+   * True where the block before the walk position given no longer had the hash the walk read for it, a reorganisation
    * having replaced it, so that the walk read on from the block after `settled`, or from its start.
    */
   readonly restarted: boolean;
@@ -542,12 +542,12 @@ export interface ValueAt {
 /**
  * A transaction a read classed by a receipt it read by its hash that does not stand (`notMet`), the block that receipt
  * places it in, and why: `walk`, a receipt out of the reader's form at a block the walk read in the call, which also
- * holds the walk at that block by `why`; `earlier`, one that does not hold to a block an earlier call's walk read, which
- * also ends the search where the call began by `why`; `absent`, one whose transaction that block, its receipts held whole
- * to its root, does not hold at the index the receipt names; `value`, one that contradicts the value's read; `outside`,
- * one below the position given or above the latest head that the value's read does not hold. Each is set aside and
- * decides nothing. `held`: one that a block an earlier call's walk read holds at its index, held whole to the block's
- * root, which the read classes again by what that read gives (`met`), as it classes a transaction the walk met
+ * holds the walk at that block by `why`; `earlier`, one that does not hold to a block an earlier call's walk read,
+ * which also ends the search where the call began by `why`; `absent`, one whose transaction that block, its receipts
+ * held whole to its root, does not hold at the index the receipt names; `value`, one that contradicts the value's read;
+ * `outside`, one below the position at issue or above the latest head that the value's read does not hold. Each is set
+ * aside and decides nothing. `held`: one that a block an earlier call's walk read holds at its index, held whole to the
+ * block's root, which the read classes again by what that read gives (`met`), as it classes a transaction the walk met
  * (`walkMet`).
  */
 export type NotMet = { readonly transaction: string; readonly block: bigint } & (
@@ -610,10 +610,10 @@ async function blockRead(reader: EvmBlockReader, n: bigint): Promise<{ readonly 
  *   have taken it, the value keeping every take on every pairing the walk serves (an EIP-3009 nonce's and a Permit2 bit's
  *   state, a Tempo nonce's mark and count, a key slot and a burn mark are never cleared): `value`. The read of state
  *   stands, and the receipt that contradicts it is the one set aside.
- * - **Outside the walk's range**, below `start`, the block after the position given, or above `latest`, the latest head
- *   the call read: no block the call reads holds it, so it stands only where the value's read holds it, the transaction
- *   classed as taking the value at a block at or below one the value was read at, and the value read consumed there;
- *   otherwise `outside`.
+ * - **Outside the walk's range**, below `start`, the block after the position at issue, or above `latest`, the latest
+ *   head the call read: no block the call reads holds it, so it stands only where the value's read holds it, the
+ *   transaction classed as taking the value at a block at or below one the value was read at, and the value read
+ *   consumed there; otherwise `outside`.
  *
  * Every other such receipt stands, in a block of the range the walk has not read, or in a call that makes no walk, as a
  * listing's reads by hash do.

@@ -3,9 +3,10 @@
  * of the EVM session's opening (`mpp/session/evm`, the profile `mpp/session/evm-tempo`). The EIP-3009 charges
  * (`mpp/charge/evm/authorization`, `mpp/charge/usdc/evm`) make the EIP-3009 read of `evm-eip3009.ts` over `statusOf`.
  * The Permit2 charge reads the single-use value at the final mark and at the latest head, and searches for the payer's
- * acts carrying the nonce or the challenge's witness word, from the position the caller gives to the latest head, in
- * the pages, with the position carrying the transaction that consumed the value and with the look-back below the
- * position given, that the EIP-3009 read makes (`evm-x402.ts` `search` and `searchDown`); each transaction met is
+ * acts carrying the nonce or the challenge's witness word, from the position at issue the reference states (`startOf`),
+ * which its `reference` takes from the challenge the payment answers, to the latest head, in the pages, with the
+ * position carrying the transaction that consumed the value and with the look-back below the position at issue, that
+ * the EIP-3009 read makes (`evm-x402.ts` `search` and `searchDown`); each transaction met is
  * classified from what landed against the reference's payer and the option's payee. The session's opening is read
  * alike, by its funding, its search being no search for H. The `transaction` and `hash` charges, at coverage `none`,
  * read the transaction the credential names. `decide` composes every answer.
@@ -37,6 +38,8 @@ import {
   namesAsked,
   readerFault,
   rejected,
+  startOf,
+  type EvmDecideQuery,
   type EvmLog,
   type EvmCursor,
   type EvmMark,
@@ -45,7 +48,8 @@ import {
   type EvmTransaction,
 } from "./evm.js";
 import type { EvmLogEntry, EvmSearchReader } from "./evm-search.js";
-import { decide, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./read.js";
+import { decide, fromReference, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./read.js";
+import type { AtIssue } from "./position.js";
 import { EIP3009_PRESENTED, eip3009CallsIn, eip3009Spec } from "./evm-eip3009.js";
 import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, statusOf, walkedBody, type Filter } from "./evm-x402.js";
 import { memoCalls, notMet, placeByHash, searchDigest, setAside, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type NotMet, type ValueAt, type Walked, type WalkMet } from "./evm-block-walk.js";
@@ -240,6 +244,12 @@ export interface ChargeRefBase {
   readonly network: `eip155:${string}`;
   readonly payee: string;
   readonly payer: Hex;
+  /**
+   * The position at issue the challenge the payment answers states, as the seller issued it (read-status rule 4): a
+   * block number and that block's hash. The pairing's `reference` takes it from that challenge alone, and `status`
+   * starts its read from it (`startOf`); absent where the challenge states none.
+   */
+  readonly position?: AtIssue<bigint, Hex>;
   /** A transaction a settler or the caller named, read beside the search, as the landed form gives it; never needed. */
   readonly transaction?: Hex;
 }
@@ -261,7 +271,7 @@ interface ChargeSpec<R extends ChargeRefBase> {
    */
   readonly walks?: true;
   /**
-   * The logs that find the transaction that consumed the value, read downward from the position given (`searchDown`)
+   * The logs that find the transaction that consumed the value, read downward from the position at issue (`searchDown`)
    * where the search read to the latest head found none above it; absent where no indexed log finds it.
    */
   readonly consumers?: (ref: R) => readonly Filter[];
@@ -281,10 +291,13 @@ function chargeStatus<R extends ChargeRefBase>(
   spec: ChargeSpec<R>,
 ): (ref: R, reader: MppEvmReader, query: EvmQuery<unknown>) => Promise<MppEvmStatus> {
   return async (ref, reader, query) => {
-    if (!isEvmQuery(query)) return QUERY_UNPARSEABLE;
-    const read = await chargeFacts(spec, ref, reader, query);
+    // The read starts from the position at issue the reference states, and from nothing the caller's query holds.
+    const start = startOf(ref);
+    if (!isEvmQuery(query) || start === null) return QUERY_UNPARSEABLE;
+    const q = fromReference(query, start);
+    const read = await chargeFacts(spec, ref, reader, q);
     if ("unreadable" in read) return { state: "unreadable", reason: read.unreadable, foreign: [] };
-    return decide(read.facts, query, evmLedger("full"));
+    return decide(read.facts, q, evmLedger("full"));
   };
 }
 
@@ -322,21 +335,24 @@ function othersOf(query: EvmQuery<unknown>): { byTx: Map<string, string>; byRef:
   return { byTx, byRef };
 }
 
-/** What a logs-searching read observed, for `decide`, or the reason it established nothing. */
+/**
+ * What a logs-searching read observed, for `decide`, or the reason it established nothing. `query.after` is the block
+ * of the position at issue the reference states (`startOf`), where it states one.
+ */
 async function chargeFacts<R extends ChargeRefBase>(
   spec: ChargeSpec<R>,
   ref: R,
   reader: MppEvmReader,
-  query: EvmQuery<unknown>,
+  query: EvmDecideQuery,
 ): Promise<{ facts: Facts<bigint, EvmMark, EvmCursor> & { seen: readonly SeenEvm[] } } | { unreadable: UnreadableReason }> {
   if (!isObject(ref)) return { unreadable: "unparseable" };
   const fault = readerFault(ref, reader);
   if (fault !== undefined) return { unreadable: fault };
   if (!spec.check(ref)) return { unreadable: "unparseable" };
   if (ref.transaction !== undefined && normalHash(ref.transaction) === null) return { unreadable: "unparseable" };
-  // A walk position given is this search's only where it began at this search's start and walks its network and filters
-  // (`EvmProof`): one carried from another sale's search, or given with another position, is refused before anything is
-  // read, as a position out of form is.
+  // A walk position given is this search's only where it began at this search's start, the block after the reference's
+  // position at issue, and walks its network and filters (`EvmProof`): one carried from another sale's search, or made
+  // under another stated position, is refused before anything is read, as a position out of form is.
   const digest = searchDigest(ref.network, spec.filters(ref));
   const givenProof = query.search?.proof;
   if (givenProof !== undefined && (givenProof.from !== (query.after !== undefined ? query.after + 1n : 0n) || givenProof.filters.toLowerCase() !== digest)) {
@@ -350,10 +366,10 @@ async function chargeFacts<R extends ChargeRefBase>(
   // The head the read reaches: the latest head, to which its search reads and at which it reads the value. Every
   // `failed` answer states it as `through` (read-status rule 25).
   const through = heads.latest.number;
-  // A position given above the final head the reader serves is a range the reader has not reached (read-status rules 4,
-  // 18 and 19): the read makes no search from it, and an act carrying H that the lookup by hash finds stands. With no
-  // position given, the read has no start for a search to prove absence from (rule 18): its listing from block 0 finds
-  // the act where it can, and it makes no walk.
+  // A position at issue above the final head the reader serves is a range the reader has not reached (read-status rules
+  // 4, 18 and 19): the read makes no search from it, and an act carrying H that the lookup by hash finds stands. Where
+  // the reference states no position, the read has no start for a search to prove absence from (rule 18): its listing
+  // from block 0 finds the act where it can, and it makes no walk.
   const aboveHead = query.after !== undefined && query.after > heads.final.number;
   const startFact = query.after === undefined ? { start: "none" as const } : aboveHead ? { start: "above-head" as const } : {};
 
@@ -378,15 +394,15 @@ async function chargeFacts<R extends ChargeRefBase>(
   // Whatever ends the search keeps what was read (read-status rule 19): a call the endpoint fails, a rate limit among
   // them, an answer out of the reader's form, or a classification that cannot be completed holds the search at the read
   // that ended it. Where that read ended the search at the position the call began from, the answer is `unreadable` by
-  // its reason unless what was read decides it (`Facts.ended`). One transaction read and classified: `missing` where the endpoint holds no receipt for it, and `failed` where a read
-  // of it did not complete: its receipt, its body or a call its classification makes failed or answered out of its
-  // form. Below the position given (`below`), only the acts that consumed the value are kept, and an item the read
-  // cannot decode there is no item of the search.
-  // A transaction the block walk met is read by its receipt as the walk read it, held whole to its block's header, which
+  // its reason unless what was read decides it (`Facts.ended`). One transaction read and classified: `missing` where
+  // the endpoint holds no receipt for it, and `failed` where a read of it did not complete: its receipt, its body or a
+  // call its classification makes failed or answered out of its form. Below the position at issue (`below`), only the
+  // acts that consumed the value are kept, and an item the read cannot decode there is no item of the search. A
+  // transaction the block walk met is read by its receipt as the walk read it, held whole to its block's header, which
   // stands for the receipt read by its hash, and by the body its signed bytes hold, which the walk held to its hash,
-  // never by an answer by its hash.
-  // The reader the classification reads through, each `call` made once (`memoCalls`): a transaction the walk met is
-  // classified as part of its block's read, and again after the walk, which then reads nothing again.
+  // never by an answer by its hash. The reader the classification reads through, each `call` made once (`memoCalls`): a
+  // transaction the walk met is classified as part of its block's read, and again after the walk, which then reads
+  // nothing again.
   const classing = memoCalls(reader);
   // Each receipt read by its transaction's hash that a transaction was classed by, by that hash in lowercase; one classed
   // by the receipt the walk held whole to its block's header is not in it (`placeByHash`, `notMet`).
@@ -396,8 +412,8 @@ async function chargeFacts<R extends ChargeRefBase>(
   /**
    * On a charge the walk serves, each transaction classed by its receipt read by its hash, which the walk did not meet,
    * held to what the call read of the chain, with or without the walk (`notMet`, the profile `eip155-block-walk` rule
-   * 8), the walk's range running from the block after the position given to the latest head: one that does not hold is
-   * set aside (`setAside`) and decides nothing; what it does to the search is the caller's.
+   * 8), the walk's range running from the block after the position at issue to the latest head: one that does not hold
+   * is set aside (`setAside`) and decides nothing; what it does to the search is the caller's.
    */
   const aside: SeenEvm[] = [];
   const notHeld = async (walk?: { readonly walked: Walked; readonly carried?: EvmProof; readonly reader?: EvmBlockReader }): Promise<NotMet[]> => {
@@ -492,7 +508,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   }
 
   // Above the final head the reader serves, the lookup of the transaction the reference names is the whole read: no
-  // search from the position given, no read of what the search position given carries, and that search position
+  // search from the position at issue, no read of what the search position given carries, and that search position
   // answered as given, so that no progress is lost (read-status rules 18 and 19).
   if (aboveHead) {
     await notHeld();
@@ -540,14 +556,14 @@ async function chargeFacts<R extends ChargeRefBase>(
     }
   }
 
-  // The search, from the position an earlier answer returned, else just after the position the caller gives. A first
+  // The search, from the position an earlier answer returned, else just after the position at issue. A first
   // page that fails ends the search where the call began: what the named transaction's lookup read stands only where it
   // decides the answer (`Facts.ended`).
   const start = query.search?.block ?? (query.after !== undefined ? query.after + 1n : 0n);
-  // An endpoint whose latest head is below the block before the search position an earlier answer returned, the position
-  // the caller gives, where it gives one, being one its final head has reached, shows that it does not hold what the
-  // search asks: it is behind the search's own position, and ends the search where the call began, `history-gap`, never a
-  // range read whole with nothing in it (read-status rule 19).
+  // An endpoint whose latest head is below the block before the search position an earlier answer returned, the
+  // position at issue, where the reference states one, being one its final head has reached, shows that it does not
+  // hold what the search asks: it is behind the search's own position, and ends the search where the call began,
+  // `history-gap`, never a range read whole with nothing in it (read-status rule 19).
   if (start > heads.latest.number + 1n) {
     await notHeld();
     inOrder();
@@ -566,11 +582,11 @@ async function chargeFacts<R extends ChargeRefBase>(
   }
   const filters = spec.filters(ref);
   // The block walk (the profile `eip155-block-walk`): on a charge whose search reaches every act carrying H, from a
-  // position the caller gives, on a network that profile lists from a block at or below the search's start, through a
-  // reader with `headers`, `blockReceipts` and `raw`; with no position given, no walk, and the listing answers. It
-  // begins only where the read would otherwise answer `absence-unproven` (below), and once begun, as the position given
-  // carries it (`EvmCursor.proof`), it is the search for the range it covers, from the search's start to the latest
-  // head, and the listing is no longer read.
+  // position at issue, on a network that profile lists from a block at or below the search's start, through a reader
+  // with `headers`, `blockReceipts` and `raw`; where the reference states no position, no walk, and the listing
+  // answers. It begins only where the read would otherwise answer `absence-unproven` (below), and once begun, as the
+  // position given carries it (`EvmCursor.proof`), it is the search for the range it covers, from the search's start to
+  // the latest head, and the listing is no longer read.
   const from = query.after !== undefined ? query.after + 1n : 0n;
   const floor = spec.walks === true ? walkFloor(ref.network) : undefined;
   const walker: EvmBlockReader | undefined =
@@ -596,12 +612,14 @@ async function chargeFacts<R extends ChargeRefBase>(
     }
   };
   const walkFrom = { start: from, digest, final: heads.final.number, latest: heads.latest.number, finish };
-  // The position the call began from (read-status rule 19): `block` and how far below the position given the read has
-  // read, nothing where no position was given (`below` the block after that position), and the block walk's position.
+  // The position the call began from (read-status rule 19): `block` and how far below the position at issue the read
+  // has read, nothing where the reference states none (`below` the block after that position), and the block walk's
+  // position.
   const below0 = query.search?.below ?? (query.after !== undefined ? query.after + 1n : undefined);
   const began = { block: start, ...(below0 === undefined ? {} : { below: below0 }), ...(carriedProof === undefined ? {} : { proof: carriedProof }) };
-  // Each read of the pages above the position given that ended the search, with its reason and the block it holds the
-  // search at; with the transaction, by its lowercase hash, where it is the read of a transaction the search met (`hold`).
+  // Each read of the pages above the position at issue that ended the search, with its reason and the block it holds
+  // the search at; with the transaction, by its lowercase hash, where it is the read of a transaction the search met
+  // (`hold`).
   const stops: { block: bigint; why: UnreadableReason; key?: string }[] = [];
   let span = query.search?.span;
   let walked: Walked | undefined;
@@ -684,19 +702,19 @@ async function chargeFacts<R extends ChargeRefBase>(
     }
   };
   await classify(meet(s.entries));
-  // Below the position given. Where the value reads consumed, the logs were read from the search's start to the latest
-  // head with every transaction they met read, and no act read took the value, the transaction that consumed it lies at
-  // or before the position given. The pairing's indexed logs that name it are read downward from that position
-  // (`searchDown`), from below the lowest block an earlier call read (`EvmCursor.below`), until an act that took the
-  // value is found: logs, which a node that keeps recent state only serves, never the value's state at old blocks. A
-  // read there that does not complete, or a receipt the node does not hold for a log it listed there, holds the search
-  // below at the blocks read (`belowStop`).
+  // Below the position at issue. Where the value reads consumed, the logs were read from the search's start to the
+  // latest head with every transaction they met read, and no act read took the value, the transaction that consumed it
+  // lies at or before the position at issue. The pairing's indexed logs that name it are read downward from that
+  // position (`searchDown`), from below the lowest block an earlier call read (`EvmCursor.below`), until an act that
+  // took the value is found: logs, which a node that keeps recent state only serves, never the value's state at old
+  // blocks. A read there that does not complete, or a receipt the node does not hold for a log it listed there, holds
+  // the search below at the blocks read (`belowStop`).
   let below = query.search?.below;
   let belowStop: UnreadableReason | undefined;
-  // Whether this call reads below the position given. Only then has the read below range a call reads on, from the
+  // Whether this call reads below the position at issue. Only then has the read below range a call reads on, from the
   // `below` it reached above block 0, or, where the pages above spent the call's budget before it began, from the
-  // position given (read-status rule 19): a `below` the position given carries where the value reads unconsumed is read
-  // by no call while that holds.
+  // position at issue (read-status rule 19): a `below` the search position given carries where the value reads
+  // unconsumed is read by no call while that holds.
   const readsBelow =
     spec.consumers !== undefined &&
     query.after !== undefined &&
@@ -708,7 +726,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   if (readsBelow) {
     const consumers = spec.consumers(ref);
     let budget = MAX_SEARCH_PAGES - s.pages;
-    // The position marks the read below begun, at the block after the position given where it has read nothing there
+    // The position marks the read below begun, at the block after the position at issue where it has read nothing there
     // yet (`EvmCursor.below`), so that the read below has its own position.
     if (budget > 0) below ??= query.after + 1n;
     while (budget > 0 && below !== undefined && below > 0n && !seen.some((a) => a.consumed)) {
@@ -745,7 +763,7 @@ async function chargeFacts<R extends ChargeRefBase>(
       if (down.ended !== undefined || down.pages === 0) break;
     }
   }
-  // The read below the position given is judged by its own position, `below`: where a read there ended it at the
+  // The read below the position at issue is judged by its own position, `below`: where a read there ended it at the
   // `below` the position given carries, the read below having begun in an earlier call, the next call would make that
   // read again and end where this one did, however far the pages above moved on with the head, so the answer is
   // `unreadable` by that read's reason unless what was read decides it.
@@ -812,7 +830,7 @@ async function chargeFacts<R extends ChargeRefBase>(
     }
     // Each position the read answers carries the transaction that consumed the value where it lies below the position,
     // met by this call or an earlier one, since the next call's pages, or its walk, do not meet it again; the span the
-    // endpoint last answered; how far below the position given the read has read; and the walk's position. `decide`
+    // endpoint last answered; how far below the position at issue the read has read; and the walk's position. `decide`
     // writes on it the items the search could not decode, those the position given carries and those this call met
     // (read-status rule 19).
     const consumer = seen.find((a) => a.consumed);
@@ -858,7 +876,7 @@ async function chargeFacts<R extends ChargeRefBase>(
           whole: searchWhole,
           at: position,
           ...(proven ? { proven } : {}),
-          // The read below the position given, made in this call and not yet down to the consumer or to block 0, has
+          // The read below the position at issue, made in this call and not yet down to the consumer or to block 0, has
           // range of its own left, which the next call reads on, whether it has begun or the pages above spent the
           // call's budget before it could (read-status rule 19).
           ...(readsBelow && searchWhole && (below === undefined || below > 0n) && !seen.some((a) => a.consumed) ? { rangeLeft: true } : {}),
@@ -940,15 +958,17 @@ function isEip3009Ref(r: unknown): r is MppEip3009Ref {
  * nonce the challenge's digest the reference holds: the value, `authorizationState(payer, nonce)` on the challenge's
  * `currency`, at the `finalized` block and at the latest block, lapsed where a head's time is at or past `validBefore`;
  * the search `[AuthorizationUsed, payer, nonce]` on every contract and `[AuthorizationCanceled, null, nonce]` on
- * `currency`; where the value reads used and no transaction the search read to the latest head took it, `currency`'s use
- * or cancellation of the payer's nonce, read downward from the position given; `presented` on `settled`, from the token's two
- * paired logs. The search, a listing of logs, proves no absence; through a reader with `headers`, `blockReceipts` and
- * `raw`, from a position the caller gives, on a network the profile `eip155-block-walk` lists, the read walks the blocks
- * where it would otherwise answer `absence-unproven`, and the walk, read whole, proves absence. With no position given,
- * the listing reads from block 0 and the read makes no walk (read-status rule 18). Every `failed` answer states as
- * `through` the latest block, to which the search reads. A position given above the reader's `finalized` block is one
- * the reader has not reached: the read makes no search from it, and, unless the lookup of the transaction the reference
- * names finds the act, answers `pending`, `search-incomplete`, with range left.
+ * `currency`; where the value reads used and no transaction the search read to the latest head took it, `currency`'s
+ * use or cancellation of the payer's nonce, read downward from the position at issue; `presented` on `settled`, from
+ * the token's two paired logs. The read starts from the position at issue the reference states (`position`), which
+ * `reference` takes from the challenge the payment answers. The search, a listing of logs, proves no absence; through a
+ * reader with `headers`, `blockReceipts` and `raw`, from that position, on a network the profile `eip155-block-walk`
+ * lists, the read walks the blocks where it would otherwise answer `absence-unproven`, and the walk, read whole, proves
+ * absence. Where the reference states no position, the listing reads from block 0 and the read makes no walk
+ * (read-status rule 18). Every `failed` answer states as `through` the latest block, to which the search reads. A
+ * position at issue above the reader's `finalized` block is one the reader has not reached: the read makes no search
+ * from it, and, unless the lookup of the transaction the reference names finds the act, answers `pending`,
+ * `search-incomplete`, with range left.
  */
 export const mppEip3009Status = statusOf(
   eip3009Spec<MppEip3009Ref>({
@@ -1105,25 +1125,25 @@ async function bitSet(at: Hex, owner: Hex, nonce: Hex, block: bigint, reader: Mp
 
 /**
  * The acts a transaction holds over Permit2 that carry H: the reference's nonce, or the witness word of a challenge of
- * the issue it names (the presented `witness` and `witnesses`, each the EIP-712 hash of
- * `PaymentWitness{challengeHash, externalId}`, draft-evm-charge-00 at tempoxyz/mpp-specs 08e7dd87, lines 449-483). Each witness transfer found at any byte offset of the input whose owner
- * is the payer and that carries the nonce or the witness word, in a transaction that succeeded, is an act where the
- * receipt holds, for each transfer it names, a `Transfer` of its token from the owner to its recipient, of whatever
- * amount (the one of the amount it names where there is one), and the owner's bit for the call's own nonce is set at the
- * receipt's block and unset at the block before; what moved is those transfers as the token logged them, a
- * fee-on-transfer token's less than the amount named, and `landed` the recipients with those amounts, so that an act
- * whose token moved another amount than presented is found and is not the payment presented; it consumed the value where
- * its nonce is the reference's. The asset and the amount never make such a call disappear: one whose lists of tokens and
- * transfers differ in length, which Permit2 reverts, one with a transfer its token logged nothing for, or one whose own
- * bit the read shows it did not take (unset after its block, or set before it), makes the transaction an item the search
- * could not decode. An input that carries the nonce or the witness word with no such call decoded makes the transaction
- * an item the search could not decode, unless it holds another pairing's act over the nonce, an EIP-3009 use the token
- * logged (`eip3009Uses`). Each Permit2 `UnorderedNonceInvalidation` that covers the
- * nonce, an act of another kind naming no account, which consumed the value only where its owner is the payer and the
- * payer's bit for the nonce reads unset at the block before the invalidation's (`invalidateUnorderedNonces` does not
- * revert on a bit already set); met below the position given (`below`), one whose owner is the payer consumed it with
- * no read of state, the bit being set at or before the position whichever transaction set it first. In a reverted
- * transaction, each such call.
+ * the issue it names (the presented `witness` and `witnesses`, each the EIP-712 hash of `PaymentWitness{challengeHash,
+ * externalId}`, draft-evm-charge-00 at tempoxyz/mpp-specs 08e7dd87, lines 449-483). Each witness transfer found at any
+ * byte offset of the input whose owner is the payer and that carries the nonce or the witness word, in a transaction
+ * that succeeded, is an act where the receipt holds, for each transfer it names, a `Transfer` of its token from the
+ * owner to its recipient, of whatever amount (the one of the amount it names where there is one), and the owner's bit
+ * for the call's own nonce is set at the receipt's block and unset at the block before; what moved is those transfers
+ * as the token logged them, a fee-on-transfer token's less than the amount named, and `landed` the recipients with
+ * those amounts, so that an act whose token moved another amount than presented is found and is not the payment
+ * presented; it consumed the value where its nonce is the reference's. The asset and the amount never make such a call
+ * disappear: one whose lists of tokens and transfers differ in length, which Permit2 reverts, one with a transfer its
+ * token logged nothing for, or one whose own bit the read shows it did not take (unset after its block, or set before
+ * it), makes the transaction an item the search could not decode. An input that carries the nonce or the witness word
+ * with no such call decoded makes the transaction an item the search could not decode, unless it holds another
+ * pairing's act over the nonce, an EIP-3009 use the token logged (`eip3009Uses`). Each Permit2
+ * `UnorderedNonceInvalidation` that covers the nonce, an act of another kind naming no account, which consumed the
+ * value only where its owner is the payer and the payer's bit for the nonce reads unset at the block before the
+ * invalidation's (`invalidateUnorderedNonces` does not revert on a bit already set); met below the position at issue
+ * (`below`), one whose owner is the payer consumed it with no read of state, the bit being set at or before the
+ * position whichever transaction set it first. In a reverted transaction, each such call.
  */
 async function permit2Classify(ref: MppPermit2Ref, view: TxView, reader: MppEvmReader, below: boolean): Promise<Classified> {
   const nonce = lower(ref.authorization.nonce) as Hex;
@@ -1141,7 +1161,7 @@ async function permit2Classify(ref: MppPermit2Ref, view: TxView, reader: MppEvmR
     if (word !== n >> 8n || ((mask >> (n & 0xffn)) & 1n) === 0n) continue;
     // Permit2's `invalidateUnorderedNonces` ORs the mask into the word and does not revert on a bit already set, so an
     // invalidation consumed the payer's nonce only where its bit was unset before it: read at the block before the
-    // invalidation's, a state the endpoint answers or refuses, never answers short. Below the position given no such
+    // invalidation's, a state the endpoint answers or refuses, never answers short. Below the position at issue no such
     // read is made: the bit set by the invalidation's block places the nonce's use at or before the position, whichever
     // transaction set it first, so the answer is `before-position` either way, and the invalidation is its transaction.
     let consumed = false;
@@ -1288,20 +1308,22 @@ const PERMIT2_SPEC: ChargeSpec<MppPermit2Ref> = {
 
 /**
  * The `status` of the MPP Permit2 charge: the value, the owner's bit for the nonce on the Permit2 deployment, at the
- * `finalized` block and at the latest block, lapsed where a head's time is past `deadline`; the search, every contract's
- * `Transfer` from the payer and Permit2's `UnorderedNonceInvalidation` of the payer; each transaction met classified as
- * `permit2Classify` states; `presented` on `settled`, from the decoded call where it is the transaction's own. The search
- * is a log listing and proves no absence (read-status rule 25), so where the read would answer `failed`, `before-position`
- * included, it answers `pending`, `absence-unproven`; through a reader with `headers`, `blockReceipts` and `raw`, from a
- * position the caller gives, on a network the profile `eip155-block-walk` lists, the read then walks the blocks, and the
- * walk, read whole, proves absence, but of an invalidation shown to have taken the bit only within its block. With no
- * position given, the listing reads from block 0 and the read makes no walk (read-status rule 18). Every `failed` answer
- * states as `through` the latest block, to which the search reads. A position given above the reader's `finalized` block
- * is one the reader has not reached: the read makes no search from it, and, unless the lookup of the transaction the
- * reference names finds the act, answers `pending`, `search-incomplete`, with range left, the search position given
- * answered as given. The transaction the position carries is read by its hash before the pages; a read below the
- * position given is judged by its own position (`below`); and an endpoint whose latest head is below the block before
- * the search position given ends the search where the call began, `history-gap` (read-status rule 19).
+ * `finalized` block and at the latest block, lapsed where a head's time is past `deadline`; the search, every
+ * contract's `Transfer` from the payer and Permit2's `UnorderedNonceInvalidation` of the payer; each transaction met
+ * classified as `permit2Classify` states; `presented` on `settled`, from the decoded call where it is the transaction's
+ * own. The search is a log listing and proves no absence (read-status rule 25), so where the read would answer
+ * `failed`, `before-position` included, it answers `pending`, `absence-unproven`; through a reader with `headers`,
+ * `blockReceipts` and `raw`, from the position at issue the reference states (`position`, which `reference` takes from
+ * the challenge the payment answers), on a network the profile `eip155-block-walk` lists, the read then walks the
+ * blocks, and the walk, read whole, proves absence, but of an invalidation shown to have taken the bit only within its
+ * block. Where the reference states no position, the listing reads from block 0 and the read makes no walk (read-status
+ * rule 18). Every `failed` answer states as `through` the latest block, to which the search reads. A position at issue
+ * above the reader's `finalized` block is one the reader has not reached: the read makes no search from it, and, unless
+ * the lookup of the transaction the reference names finds the act, answers `pending`, `search-incomplete`, with range
+ * left, the search position given answered as given. The transaction the position carries is read by its hash before
+ * the pages; a read below the position at issue is judged by its own position (`below`); and an endpoint whose latest
+ * head is below the block before the search position given ends the search where the call began, `history-gap`
+ * (read-status rule 19).
  */
 export const mppPermit2Status = chargeStatus(PERMIT2_SPEC);
 
@@ -1590,23 +1612,25 @@ const OPENING_SPEC: ChargeSpec<MppSessionOpeningRef> = {
  * funding's: `authorizationState(payer, nonce)` on the challenge's `currency` for an `authorization`, lapsed at a head
  * whose time is at or past `validBefore`, and the payer's Permit2 bit at the nonce it signed for a `permit2`, lapsed
  * past `deadline`; each read at the `finalized` block and at the latest block. The search: the currency's
- * `AuthorizationUsed` of the payer and the nonce, whose nonce is over the token; or every contract's `Transfer` from the
- * payer to the escrow, by a filter that names no address, since the payer's Permit2 bit is one across its tokens and the
- * read compares no asset; each transaction met classified as `openingClassify` states, an opening counted only where
- * the receipt shows the escrow ran it; where the value reads used and no transaction the search read to the latest head
- * took it, the search's logs read downward from the position given (`searchDown`), the acts there that used it kept. The
- * nonce of an `authorization` is a digest over the recipient and the token as well as H, and a `permit2`'s any unused
- * value, so an index narrows each search to one token and payee, and an opening of the payer's under H through another
- * token or escrow is one it does not meet: the search proves no absence (read-status rule 25). Read to the latest head,
- * with every transaction it met read, it is read whole, never `proven`, so where the read would answer `failed`,
- * `before-position` included, it answers `pending`, `absence-unproven`; the position carries the transaction that took
- * the value where it lies below it (`found`), read again first by the next call, as on the charges. With no position
- * given, the search reads from block 0 (read-status rule 18). A position given above the reader's `finalized` block is
- * one the reader has not reached: the read makes no search from it, and, unless the lookup of the transaction the
- * reference names finds the act, answers `pending`, `search-incomplete`, with range left, the search position given
- * answered as given. `presented` on `settled`, from what `openingClassify` reads. A read below the position given is
- * judged by its own position (`below`), and an endpoint whose latest head is below the block before the search position
- * given ends the search where the call began, `history-gap` (read-status rule 19).
+ * `AuthorizationUsed` of the payer and the nonce, whose nonce is over the token; or every contract's `Transfer` from
+ * the payer to the escrow, by a filter that names no address, since the payer's Permit2 bit is one across its tokens
+ * and the read compares no asset; each transaction met classified as `openingClassify` states, an opening counted only
+ * where the receipt shows the escrow ran it; where the value reads used and no transaction the search read to the
+ * latest head took it, the search's logs read downward from the position at issue (`searchDown`), the acts there that
+ * used it kept. The nonce of an `authorization` is a digest over the recipient and the token as well as H, and a
+ * `permit2`'s any unused value, so an index narrows each search to one token and payee, and an opening of the payer's
+ * under H through another token or escrow is one it does not meet: the search proves no absence (read-status rule 25).
+ * Read to the latest head, with every transaction it met read, it is read whole, never `proven`, so where the read
+ * would answer `failed`, `before-position` included, it answers `pending`, `absence-unproven`; the position carries the
+ * transaction that took the value where it lies below it (`found`), read again first by the next call, as on the
+ * charges. The search starts from the position at issue the reference states (`position`), which `reference` takes from
+ * the challenge the payment answers; where it states none, the search reads from block 0 (read-status rule 18). A
+ * position at issue above the reader's `finalized` block is one the reader has not reached: the read makes no search
+ * from it, and, unless the lookup of the transaction the reference names finds the act, answers `pending`,
+ * `search-incomplete`, with range left, the search position given answered as given. `presented` on `settled`, from
+ * what `openingClassify` reads. A read below the position at issue is judged by its own position (`below`), and an
+ * endpoint whose latest head is below the block before the search position given ends the search where the call began,
+ * `history-gap` (read-status rule 19).
  */
 export const mppSessionOpeningStatus = chargeStatus(OPENING_SPEC);
 
@@ -1617,6 +1641,12 @@ export interface MppNamedRef {
   readonly network: `eip155:${string}`;
   readonly payee: string;
   readonly payer: Hex;
+  /**
+   * The position at issue the challenge the payment answers states, as the seller issued it (read-status rule 4): a
+   * block number and that block's hash. The pairing's `reference` takes it from that challenge alone, and `status`
+   * reads from it (`startOf`); absent where the challenge states none.
+   */
+  readonly position?: AtIssue<bigint, Hex>;
   /** The transaction the credential names (`hash`) or carries (`transaction`, by the hash of its signed bytes). */
   readonly transaction: Hex;
 }
@@ -1639,26 +1669,33 @@ function isNamedRef(r: unknown): r is MppNamedRef {
  * transfer to the payee, or, where it reverted and moved nothing, the recipient of the `transfer` call that is the
  * transaction's own; its result; and the payer's account nonce it consumed by its inclusion, whatever its result. Not
  * found, the lookup was read whole, and the reader shows the history it would be in where the seller declares the
- * endpoint archival or it answers a read at the position the caller gives: `pending`, `not-found`, and otherwise
- * `unreadable`, `history-gap`. With no position given, a transaction not found is `pending`, `absence-unproven`, never
- * `not-found` or `history-gap` (read-status rule 18). A position given above the reader's `finalized` block is one the
- * reader has not reached: the lookup places nothing against it, and the answer is `pending`, `search-incomplete`, with
- * range left (`rangeLeft`). Every `failed` answer states as `through` the latest block at the read. A transaction whose
- * receipt the endpoint returns and whose body it does not is the node not holding a transaction its own receipt names,
- * `unreadable`, `history-gap`, never one not found. `presented` on `settled` is `yes`, the act being the transaction the
- * credential names.
+ * endpoint archival or it answers a read at the block of the position at issue the reference states (`position`, which
+ * `reference` takes from the challenge the payment answers): `pending`, `not-found`, and otherwise `unreadable`,
+ * `history-gap`. Where the reference states no position, a transaction not found is `pending`, `absence-unproven`,
+ * never `not-found` or `history-gap` (read-status rule 18). A position at issue above the reader's `finalized` block is
+ * one the reader has not reached: the lookup places nothing against it, and the answer is `pending`,
+ * `search-incomplete`, with range left (`rangeLeft`). Every `failed` answer states as `through` the latest block at the
+ * read. A transaction whose receipt the endpoint returns and whose body it does not is the node not holding a
+ * transaction its own receipt names, `unreadable`, `history-gap`, never one not found. `presented` on `settled` is
+ * `yes`, the act being the transaction the credential names.
  */
 export async function mppNamedStatus(ref: MppNamedRef, reader: MppEvmReader, query: EvmQuery<unknown>): Promise<MppEvmStatus> {
-  if (!isEvmQuery(query)) return QUERY_UNPARSEABLE;
-  const read = await namedFacts(ref, reader, query);
+  // The read starts from the position at issue the reference states, and from nothing the caller's query holds.
+  const start = startOf(ref);
+  if (!isEvmQuery(query) || start === null) return QUERY_UNPARSEABLE;
+  const q = fromReference(query, start);
+  const read = await namedFacts(ref, reader, q);
   if ("unreadable" in read) return { state: "unreadable", reason: read.unreadable, foreign: [] };
-  return decide(read, query, evmLedger("none"));
+  return decide(read, q, evmLedger("none"));
 }
 
+/**
+ * What the named read observed; `query.after` is the block of the position at issue the reference states (`startOf`).
+ */
 async function namedFacts(
   ref: MppNamedRef,
   reader: MppEvmReader,
-  query: EvmQuery<unknown>,
+  query: EvmDecideQuery,
 ): Promise<Facts<bigint, EvmMark, EvmCursor> | { unreadable: UnreadableReason }> {
   if (!isObject(ref)) return { unreadable: "unparseable" };
   const fault = readerFault(ref, reader);
@@ -1669,9 +1706,9 @@ async function namedFacts(
   // The head the read reached, the latest head, at which it read the transaction it names: every `failed` answer states
   // it as `through` (read-status rule 25).
   const through = heads.latest.number;
-  // A position given above the final head the reader serves is one the reader has not reached: the lookup stands, and
-  // places nothing against the position (read-status rules 16 and 18). With no position given, a lookup that does not
-  // find the transaction states no absence (rule 18).
+  // A position at issue above the final head the reader serves is one the reader has not reached: the lookup stands,
+  // and places nothing against the position (read-status rules 16 and 18). Where the reference states no position, a
+  // lookup that does not find the transaction states no absence (rule 18).
   const aboveHead = query.after !== undefined && query.after > heads.final.number;
   const startFact = query.after === undefined ? { start: "none" as const } : aboveHead ? { start: "above-head" as const } : {};
   let receipt: EvmReceipt | null;

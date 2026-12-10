@@ -45,10 +45,11 @@ import {
   type ChannelConfig,
 } from "../src/x402-batch-settlement.js";
 import * as batchSettlement from "../src/x402-batch-settlement.js";
-import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
+import { withPosition, type PaymentRequired, type PaymentRequirements } from "../src/x402.js";
 import { DURABLE, durableWire } from "./fixtures/svm-durable-nonce.js";
 import { rowsOf } from "./rows.js";
 import { noBlocks } from "./svm-chain.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-batch-settlement.json", import.meta.url), "utf8"));
 const E = V.fixed.evm;
@@ -295,6 +296,20 @@ describe("x402-batch-settlement.json: EVM", () => {
     expect(await batchEvm.reference({ x402Version: 1 }, noPayee as PaymentRequirements)).toEqual(refused("x402/not-v2"));
   });
 
+  // The position at issue is a member of the opening's option like any other (read-status rule 4): `reference` takes it
+  // from the option it is given, the seller's, and an accepted whose position the buyer changed or dropped is another
+  // option.
+  it("EB7: reference gives the position at issue the opening's option states, and refuses an accepted whose position the buyer changed", async () => {
+    const { payment } = await evmOpening();
+    const stated = { number: "23904051", hash: "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b" };
+    const option = withPosition(acceptedOf(payment), stated) as PaymentRequirements;
+    const issued = { ...(payment as object), accepted: option };
+    expect(unwrap(await batchEvm.reference(issued, option)).position).toEqual({ number: 23904051n, hash: stated.hash });
+    const changed = withPosition(acceptedOf(payment), { ...stated, number: "23904052" }) as PaymentRequirements;
+    expect(await batchEvm.reference({ ...(payment as object), accepted: changed }, option)).toEqual(refused("x402/accepted-not-option"));
+    expect(await batchEvm.reference(payment, option)).toEqual(refused("x402/accepted-not-option"));
+  });
+
   it("EB7: reference refuses an opening whose accepted is not the option it is given, after the payment and the payee", async () => {
     const { payment } = await evmOpening();
     const other = { ...E.option, amount: "1001" } as PaymentRequirements;
@@ -350,7 +365,7 @@ describe("x402-batch-settlement.json: EVM", () => {
         return { transactionHash: e.transactionHash, status: 1, blockNumber: e.blockNumber, logs: [{ address: e.address, topics: e.topics, data: e.data }] };
       },
     };
-    const answer = await batchEvm.status(ref, reader, { ...Q, after: 99n });
+    const answer = await batchEvm.status(issuedAt(ref, 99n), reader, Q);
     expect(asked.sort()).toEqual([tx("02"), tx("03")]);
     expect(answer).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
@@ -381,11 +396,11 @@ describe("x402-batch-settlement.json: EVM", () => {
     expect(await read([transfer(E.payer), created, deposited])).toMatchObject({ state: "settled", presented: "no", signer: E.payer.toLowerCase() });
   });
 
-  it("EB7: the settled deposit is settled at or before the position the caller gives, as after it: an act decides wherever it lies", async () => {
+  it("EB7: the settled deposit is settled at or before the position at issue, as after it: an act decides wherever it lies", async () => {
     const { payment } = await evmOpening();
     const ref = { ...unwrap(await evmReference(payment)), transaction: ("0x" + "ab".repeat(32)) as Hex };
-    const read = (after: bigint) => batchEvm.status(ref, evmReaderFor(V.EB7.fullCall.receipt, BigInt(V.EB7.reader.used)), { ...Q, after });
-    // The opening carries H, bound in what the payer signed: it is answered settled at or before the position given
+    const read = (after: bigint) => batchEvm.status(issuedAt(ref, after), evmReaderFor(V.EB7.fullCall.receipt, BigInt(V.EB7.reader.used)), Q);
+    // The opening carries H, bound in what the payer signed: it is answered settled at or before the position at issue
     // included, the position bounding the search, never the act (read-status rule 16).
     const settled = { state: "settled", transaction: ref.transaction, position: 100n, finality: "finalized", foreign: [] };
     expect(await read(100n)).toMatchObject(settled);

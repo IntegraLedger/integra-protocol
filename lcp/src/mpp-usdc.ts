@@ -19,7 +19,7 @@ import {
 } from "./evm.js";
 import { UINT256_LIMIT, isAddress, normalHash, uint256Of } from "./fields.js";
 import { c32Address } from "./internal/c32.js";
-import { withPayee, type EvmQuery } from "./internal/evm.js";
+import { evmPosition, withPayee, type EvmQuery } from "./internal/evm.js";
 import {
   eip3009Presented,
   mppEip3009Status,
@@ -304,13 +304,17 @@ async function evmBound(input: unknown): Promise<AtrHash | Refusal> {
  * The authorization's read keys: its `AuthorizationUsed` nonce, its transfer's digest, `validBefore`, the
  * authorization as the token records its use, the payer (its `from`) and the members of the payment presented; and the
  * payee of `option`, the issued challenge the payment answers (`mppPayee`), whose refusal comes after the payment's,
- * then `mpp/challenge-not-option` where `option` is not the challenge the credential echoes (`echoesOption`).
+ * then `mpp/challenge-not-option` where `option` is not the challenge the credential echoes (`echoesOption`); and the
+ * position at issue `option` states, where it states one, from its `opaque.legalContextPosition` (`positionOf`), a
+ * block number and that block's hash, from which `status` reads, a malformed one `mpp/position-malformed`.
  */
 async function evmReference(input: unknown, option: MppChallenge): Promise<(EvmRef & MppEip3009Ref) | Refusal> {
   const ref = withPayee(await evmKeys(input), mppPayee(option));
   if (isRefusal(ref)) return ref;
   const held = echoesOption((input as MppCredential).challenge, option);
-  return held === true ? ref : held;
+  if (held !== true) return held;
+  const position = evmPosition(positionOf(option));
+  return isRefusal(position) ? position : { ...ref, ...position };
 }
 
 async function evmKeys(input: unknown): Promise<(Omit<EvmRef, "payee"> & Omit<MppEip3009Ref, "payee">) | Refusal> {

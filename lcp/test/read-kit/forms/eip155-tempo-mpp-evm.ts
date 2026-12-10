@@ -45,7 +45,7 @@ import type { Act, StatusAnswer } from "../../../src/internal/read.js";
 import { CASE_MARK_OF, ledgerReader, txHashOf, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, READ_STATUS, answering } from "../harness.js";
-import { signedTx, walkingReader } from "../../evm-blocks.js";
+import { atIssue, signedTx, walkingReader } from "../../evm-blocks.js";
 
 /**
  * A case's transaction name as a 32-byte hash fixed by the name, by which a case's ledger is laid out; and back. A ledger
@@ -248,16 +248,17 @@ function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", Evm
 }
 
 /**
- * The query of a case on this ledger: its block numbers, and the other acts it gives by their hashes. A case whose facts
- * give no position (`start` `none`) is read with none (read-status rule 28). The EIP-3009 and Permit2 charges' reads
- * walk the blocks (the profile eip155-block-walk) only from a position the caller gives, as MPP records the `finalized`
- * block at issue: a case whose search, read whole, proves absence is read with the position it gives, or, where it gives
- * none, block 0, below every block a case places (no case places a position below 3), the chain as it stood when H was
- * made; every other case at coverage `full` as it is given, a case that gives no position read through the listing
- * alone, which proves no absence. The `transaction` and `hash` charges' read, at coverage `none`, is given the position
- * recorded when the agreement settled: a case that gives none, but has a position at issue, is read at block 1.
+ * The position at issue a case's reference states, as the challenge the payment answers states it: a block of this
+ * ledger and that block's hash as the ledger writes it (`atIssue`). A case whose facts give no position (`start`
+ * `none`) is read with none (read-status rule 28). The EIP-3009 and Permit2 charges' reads walk the blocks (the profile
+ * eip155-block-walk) only from the position at issue, as MPP states the `finalized` block at issue: a case whose
+ * search, read whole, proves absence is read with the position it gives, or, where it gives none, block 0, below every
+ * block a case places (no case places a position below 3), the chain as it stood when H was made; every other case at
+ * coverage `full` as it is given, a case that gives no position read through the listing alone, which proves no
+ * absence. The `transaction` and `hash` charges' read, at coverage `none`, reads from the position at issue: a case that
+ * gives none, but has a position at issue, is read at block 1.
  */
-function queryOf(c: ReadCase, act: Act, rename: (h: Hex) => Hex = (h) => h) {
+function positionOf(c: ReadCase): { position?: { number: bigint; hash: Hex } } {
   const after =
     c.position !== undefined
       ? BigInt(c.position)
@@ -268,10 +269,14 @@ function queryOf(c: ReadCase, act: Act, rename: (h: Hex) => Hex = (h) => h) {
           : c.facts.search.proven === true
             ? 0n
             : undefined;
+  return after === undefined ? {} : { position: atIssue(after) };
+}
+
+/** The query of a case on this ledger: its mark, its search position, and the other acts it gives by their hashes. */
+function queryOf(c: ReadCase, act: Act, rename: (h: Hex) => Hex = (h) => h) {
   return {
     act,
     finality: ({ included: "latest", safe: "safe", final: "finalized" } as const)[c.query.finality],
-    ...(after === undefined ? {} : { after }),
     ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
     ...(c.query.others === undefined
       ? {}
@@ -415,10 +420,10 @@ function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): Dec
         const plan = planOf(c);
         const spec = eip3009Ledger(c, plan);
         const walked = walking(spec);
-        const reader = { ...walked.reader, ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}) };
+        const reader = { ...listingWhereUnproven(c, walked.reader), ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}) };
         return {
           run: async () =>
-            caseAnswer(await entry.status(eip3009Ref(c, plan), reader, queryOf(c, act, walked.rename) as never), plan, c),
+            caseAnswer(await entry.status({ ...eip3009Ref(c, plan), ...positionOf(c) }, reader, queryOf(c, act, walked.rename) as never), plan, c),
         };
       },
     },
@@ -625,10 +630,10 @@ function permit2Form(): DeclaredForm {
         const plan = planOf(c);
         const walked = walking(permit2Ledger(c, plan));
         const reader = {
-          ...walked.reader,
+          ...listingWhereUnproven(c, walked.reader),
           ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}),
         };
-        return { run: async () => caseAnswer(await evmPermit2.status(permit2Ref(c, plan), reader, queryOf(c, act, walked.rename) as never), plan, c) };
+        return { run: async () => caseAnswer(await evmPermit2.status({ ...permit2Ref(c, plan), ...positionOf(c) }, reader, queryOf(c, act, walked.rename) as never), plan, c) };
       },
     },
     inapplicable,
@@ -818,7 +823,7 @@ function sessionForm(): DeclaredForm {
           ...ledgerReader(sessionLedger(c, plan)),
           ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}),
         };
-        return { run: async () => caseAnswer((await sessionEvm.status(sessionRef(c, plan) as never, reader as never, queryOf(c, act) as never)) as never, plan, c) };
+        return { run: async () => caseAnswer((await sessionEvm.status({ ...sessionRef(c, plan), ...positionOf(c) } as never, reader as never, queryOf(c, act) as never)) as never, plan, c) };
       },
     },
     inapplicable,
@@ -869,7 +874,7 @@ function namedForm(entry: typeof evmTransaction | typeof evmHash): DeclaredForm 
                 },
               }),
         };
-        return { run: async () => caseAnswer(await entry.status(NAMED_REF(c), reader, queryOf(c, act) as never), plan, c) };
+        return { run: async () => caseAnswer(await entry.status({ ...NAMED_REF(c), ...positionOf(c) }, reader, queryOf(c, act) as never), plan, c) };
       },
     },
     inapplicable: NAMED_DECLARED,
@@ -942,6 +947,15 @@ const CHARGE_DECLARED: readonly Inapplicable[] = [
  * Each transaction is signed with its recipient and call data (`signedTx`) and named, as a node names it, by the hash of
  * those bytes, which gives its case name back; `rename` gives that hash for the hash the case laid it out by.
  */
+/**
+ * The reader a case is read through: the walking reader where the case's search proves absence, and otherwise the same
+ * reader without the walk's `headers` and `blockReceipts`, its listing alone, so that a case that gives the position at
+ * issue and a search that proves no absence is read so.
+ */
+function listingWhereUnproven(c: ReadCase, reader: ReturnType<typeof ledgerReader>): ReturnType<typeof ledgerReader> {
+  return c.facts.search.proven === true ? reader : ({ ...reader, headers: undefined, blockReceipts: undefined } as unknown as ReturnType<typeof ledgerReader>);
+}
+
 function walking(spec: LedgerSpec): { reader: ReturnType<typeof ledgerReader>; rename: (h: Hex) => Hex } {
   const renamed = new Map<string, Hex>();
   const txs = spec.txs.map((t): LedgerTx => {

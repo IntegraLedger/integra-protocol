@@ -12,6 +12,7 @@ import { ReaderError, type Hex } from "../src/evm.js";
 import { mppPermit2Status, mppSessionOpeningStatus, type MppEvmStatus } from "../src/internal/mpp-evm-read.js";
 import type { EvmCursor, EvmQuery } from "../src/internal/evm.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import { atIssue } from "./evm-blocks.js";
 
 const EIP3009_ABI = parseAbi([
   "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
@@ -28,7 +29,7 @@ const PAYEE = "0x209693bc6afc0c5328ba36faf03c514ef312287c" as Hex;
 const ESCROW = "0x1234567890abcdef1234567890abcdef12345678" as Hex;
 const NONCE = `0x${"ab".repeat(31)}05` as Hex;
 const DEADLINE = "99999999999";
-/** The position given: the search reads from the block after it. */
+/** The position at issue the references state: the search reads from the block after it. */
 const AFTER = 10n;
 /** The block at which the payer's Permit2 bit for the nonce first reads set. */
 const USED_AT = 5n;
@@ -40,6 +41,7 @@ const permit2Ref = {
   payer: PAYER,
   authorization: { at: PERMIT2, nonce: NONCE, deadline: DEADLINE },
   presented: { permitted: `${CURRENCY}:1000`, nonce: NONCE, deadline: DEADLINE, owner: PAYER, transfers: `${PAYEE}:1000`, witness: `0x${"77".repeat(32)}` },
+  position: atIssue(AFTER),
 };
 const openingRef = {
   network: NETWORK,
@@ -57,14 +59,27 @@ const openingRef = {
     owner: PAYER,
     witness: `${PAYEE}:0x${"e1".repeat(32)}:0x0000000000000000000000000000000000000000`,
   },
+  position: atIssue(AFTER),
 };
 
+/** The reference `ref` stating the position at issue at block `at`, `AFTER` where a test gives none; none for `null`. */
+const stating = (ref: object, at: bigint | null): object => {
+  const { position: _, ...none } = ref as { position?: unknown };
+  return at === null ? none : { ...none, position: atIssue(at) };
+};
 const READS = [
-  { id: "mpp/charge/evm/permit2", status: (spec: LedgerSpec, q: EvmQuery<unknown>) => mppPermit2Status(permit2Ref as never, ledgerReader(spec), q) },
-  { id: "mpp/session/evm", status: (spec: LedgerSpec, q: EvmQuery<unknown>) => mppSessionOpeningStatus(openingRef as never, ledgerReader(spec), q) },
+  {
+    id: "mpp/charge/evm/permit2",
+    status: (spec: LedgerSpec, q: EvmQuery<unknown>, at: bigint | null = AFTER) => mppPermit2Status(stating(permit2Ref, at) as never, ledgerReader(spec), q),
+  },
+  {
+    id: "mpp/session/evm",
+    status: (spec: LedgerSpec, q: EvmQuery<unknown>, at: bigint | null = AFTER) => mppSessionOpeningStatus(stating(openingRef, at) as never, ledgerReader(spec), q),
+  },
 ] as const;
 
-const query: EvmQuery<unknown> = { act: "payment", finality: "finalized", after: AFTER };
+/** The query; the position the read starts from is the reference's, `AFTER`. */
+const query: EvmQuery<unknown> = { act: "payment", finality: "finalized" };
 
 /** `nonceBitmap(payer, nonce >> 8)`: the nonce's bit set from block `from`, else no bit. */
 function bitmap(from: bigint | undefined): NonNullable<LedgerSpec["call"]> {
@@ -74,6 +89,22 @@ function bitmap(from: bigint | undefined): NonNullable<LedgerSpec["call"]> {
     return `0x${(set ? 1n << (BigInt(NONCE) & 0xffn) : 0n).toString(16).padStart(64, "0")}` as Hex;
   };
 }
+
+describe.each(READS)("$id: the position the read starts from", (r) => {
+  // The position is the one the challenge states as issued, which `reference` puts in the reference (read-status rule
+  // 4): a caller that still writes `after` into its query at run time changes nothing. Above the final head, 40, the read
+  // makes no search; from the position at issue, 10, or with none, from block 0, it searches to the head.
+  it("is the reference's, never an after the caller writes into the query", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: bitmap(undefined) };
+    const withAfter = (after: bigint) => ({ ...query, after }) as never;
+    const above = await r.status(spec, query, 1_000n);
+    expect(above).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
+    expect(await r.status(spec, withAfter(AFTER), 1_000n)).toEqual(above);
+    const none = await r.status(spec, query, null);
+    expect(none).toMatchObject({ state: "pending", search: { block: 41n } });
+    expect(await r.status(spec, withAfter(1_000n), null)).toEqual(none);
+  });
+});
 
 describe.each(READS)("$id: the shared paging and look-back", (r) => {
   it("halves a page only for a range the endpoint refuses: a malformed answer to a page is unparseable", async () => {
@@ -100,7 +131,7 @@ describe.each(READS)("$id: the shared paging and look-back", (r) => {
   });
 
   it("states range left where the pages above spend the call's budget before the read below begins", async () => {
-    // The position given at block 10 and the latest head at 80,010: the pages from block 11 up are eight of 10,000
+    // The position at issue at block 10 and the latest head at 80,010: the pages from block 11 up are eight of 10,000
     // blocks, every page one call reads, so the read below the position has not begun; its range is unread, and the
     // next call, whose pages above are few, reads it (read-status rules 13 and 19).
     const heads = { finalized: 80_000n, safe: 80_005n, latest: 80_010n };
@@ -113,7 +144,7 @@ describe.each(READS)("$id: the shared paging and look-back", (r) => {
     });
   });
 
-  it("states no range left for a below the position given carries where the value reads unconsumed", async () => {
+  it("states no range left for a below the search position given carries where the value reads unconsumed", async () => {
     // A `below` from an earlier call, the bit since read unset at both heads, as where the act that set it above the
     // final head was reorganised away: no read below is made, so no call moves one on (read-status rules 13 and 19).
     const carried = { block: HEADS.finalized + 1n, below: 7n };

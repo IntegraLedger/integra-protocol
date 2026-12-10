@@ -12,6 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { Hex } from "../src/evm.js";
 import { spendPermissionsEip155 as pairing } from "../src/spend-permissions.js";
 import { readerOf, type ChainTx } from "./evm-chain.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/spend-permissions-eip155.json", import.meta.url), "utf8"));
 const F = V.fixed;
@@ -23,7 +24,7 @@ const revokedLog = { address: F.manager as Hex, topics: E.revokedTopics as Hex[]
 const approvedLog = { address: F.manager as Hex, topics: E.approvedTopics as Hex[], data: E.eventData as Hex };
 const APPROVAL = `0x${"0a".repeat(32)}` as Hex;
 const REVOCATION = `0x${"0b".repeat(32)}` as Hex;
-const query = { act: "agreement", finality: "finalized", after: 100n } as const;
+const query = { act: "agreement", finality: "finalized" } as const;
 
 /** The manager's ledger: `isApproved` and `isRevoked` true from the block of the approval and the revocation, each read recorded. */
 function ledger(txs: ChainTx[], reads: string[], omit: Hex[] = []) {
@@ -51,12 +52,12 @@ const revocation: ChainTx = { hash: REVOCATION, block: 1200n, status: 1, logs: [
 describe("spend-permissions/eip155: a revocation, read against the manager's approval state", () => {
   it("control, a whole listing: settled on the approval, the revocation after it named as of another kind", async () => {
     const reads: string[] = [];
-    expect(await pairing.status(V.expectReference, ledger([approval, revocation], reads), query)).toMatchObject({ state: "settled", transaction: APPROVAL });
+    expect(await pairing.status(issuedAt(V.expectReference, 100n), ledger([approval, revocation], reads), query)).toMatchObject({ state: "settled", transaction: APPROVAL });
   });
 
   it("after an approval the listing leaves out took nothing: search-incomplete, never failed naming the revocation", async () => {
     const reads: string[] = [];
-    const a = await pairing.status(V.expectReference, ledger([approval, revocation], reads, [APPROVAL]), query);
+    const a = await pairing.status(issuedAt(V.expectReference, 100n), ledger([approval, revocation], reads, [APPROVAL]), query);
     // The exercise: the approval read in the state after the revocation's block.
     expect(reads).toContain("isApproved 1200");
     // The value reads consumed and the search has not found what consumed it (read-status rule 23).
@@ -65,7 +66,7 @@ describe("spend-permissions/eip155: a revocation, read against the manager's app
 
   it("before any approval consumed the permission, but an approval of another permission carrying H is met by no read: absence-unproven", async () => {
     const reads: string[] = [];
-    const a = await pairing.status(V.expectReference, ledger([revocation], reads), query);
+    const a = await pairing.status(issuedAt(V.expectReference, 100n), ledger([revocation], reads), query);
     expect(reads).toContain("isApproved 1200");
     expect(a).toEqual({
       state: "pending",

@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import type { Hex } from "../src/evm.js";
 import { exactEip3009 } from "../src/x402.js";
 import { abiStringOf, readerOf, wordOf, type Chain, type ChainTx } from "./evm-chain.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const EIP3009_ABI = parseAbi([
   "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
@@ -60,7 +61,7 @@ const ref = {
   validBefore: VALID_BEFORE.toString(),
   presented: { token: ASSET, from: PAYER, to: PAYEE, value: VALUE.toString(), nonce: H },
 };
-const query = { act: "payment", finality: "finalized", after: BASE } as const;
+const query = { act: "payment", finality: "finalized" } as const;
 
 /** The authorization from `from` under H, signed by `signer` in the domain of `contract` ("USDC", "2"). */
 async function useCall(signer: typeof payer, contract: Hex, from: Hex = PAYER): Promise<Hex> {
@@ -117,7 +118,7 @@ describe("x402/exact/eip155/eip3009: two payments of the payer under one H on tw
   it("settles on the other token's use, presented no, where the payment presented was never sent", async () => {
     const chain = chainWith([await first()]);
     const reader = readerOf(chain);
-    expect(await exactEip3009.status(ref as never, reader, query)).toMatchObject({ state: "settled", transaction: FIRST, finality: "finalized", presented: "no" });
+    expect(await exactEip3009.status(issuedAt(ref as never, BASE), reader, query)).toMatchObject({ state: "settled", transaction: FIRST, finality: "finalized", presented: "no" });
     // The exercise: the search listed the payer's uses of H on every contract.
     expect(reader.asked.some((x) => x.startsWith("logs *"))).toBe(true);
   });
@@ -127,13 +128,13 @@ describe("x402/exact/eip155/eip3009: two payments of the payer under one H on tw
   // member is read no more: such a reference is read as any other.
   it("reads a reference that names byAuthorization, as a relaying caller once wrote it, as any other: settled on the other token's use", async () => {
     const chain = chainWith([await first()]);
-    expect(await exactEip3009.status({ ...ref, byAuthorization: true } as never, readerOf(chain), query)).toMatchObject({ state: "settled", transaction: FIRST, presented: "no" });
+    expect(await exactEip3009.status(issuedAt({ ...ref, byAuthorization: true } as never, BASE), readerOf(chain), query)).toMatchObject({ state: "settled", transaction: FIRST, presented: "no" });
   });
 
   it("settles on the payment presented, presented yes, where both landed and the caller names neither, the other token's use landing first", async () => {
     const both = chainWith([await first(), await second(BASE + 20n)], BASE + 20n);
     const reader = readerOf(both);
-    expect(await exactEip3009.status(ref as never, reader, query)).toEqual(
+    expect(await exactEip3009.status(issuedAt(ref as never, BASE), reader, query)).toEqual(
       expect.objectContaining({ state: "settled", transaction: SECOND, finality: "finalized", presented: "yes", foreign: [] }),
     );
     // The exercise: both uses were read, the other token's by its receipt.
@@ -144,19 +145,19 @@ describe("x402/exact/eip155/eip3009: two payments of the payer under one H on tw
     // The reference presents a third authorization, never sent, whose value differs from both uses' value.
     const both = chainWith([await first(), await second(BASE + 20n)], BASE + 20n);
     const other = { ...ref, presented: { ...ref.presented, value: (VALUE + 1n).toString() } };
-    expect(await exactEip3009.status(other as never, readerOf(both), query)).toMatchObject({ state: "settled", transaction: FIRST, presented: "no" });
+    expect(await exactEip3009.status(issuedAt(other as never, BASE), readerOf(both), query)).toMatchObject({ state: "settled", transaction: FIRST, presented: "no" });
   });
 
   it("settles on the payment presented, presented yes, where both landed and the caller names its transaction", async () => {
     const both = chainWith([await first(), await second(BASE + 20n)], BASE + 20n);
-    expect(await exactEip3009.status({ ...ref, transaction: SECOND } as never, readerOf(both), query)).toEqual(
+    expect(await exactEip3009.status(issuedAt({ ...ref, transaction: SECOND } as never, BASE), readerOf(both), query)).toEqual(
       expect.objectContaining({ state: "settled", transaction: SECOND, finality: "finalized", presented: "yes", foreign: [] }),
     );
   });
 
   it("names another token's use of H that the caller gave, as given, and answers the payment presented by its own value", async () => {
     const chain = chainWith([await first()]);
-    const a = await exactEip3009.status(ref as never, readerOf(chain), { ...query, others: [{ transaction: FIRST }] } as never);
+    const a = await exactEip3009.status(issuedAt(ref as never, BASE), readerOf(chain), { ...query, others: [{ transaction: FIRST }] } as never);
     expect(a).toEqual({
       state: "pending",
       reason: "instrument-live",

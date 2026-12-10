@@ -14,7 +14,7 @@ import { ReaderError, type Hex } from "../src/evm.js";
 import { BINDINGS } from "../src/index.js";
 import type { EvmCursor, EvmQuery, EvmReader } from "../src/internal/evm.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
-import { blockHash, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
+import { blockHash, issuedAt, signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
 
 const ABI = parseAbi([
   "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
@@ -45,7 +45,8 @@ const RETRY_NONCE = `0x${"ab".repeat(31)}06` as Hex;
 /** Blocks are 1,000 + 12 s apart (the ledger's time), so every final head here is past the bound, 1,400. */
 const BOUND = "1400";
 const word = (s: string): Hex => encodeAbiParameters([{ type: "string" }], [s]);
-const query = (after: bigint, search?: EvmCursor): EvmQuery<unknown> => ({ act: "payment", finality: "finalized", after, ...(search === undefined ? {} : { search }) });
+/** The query of a read; the position it starts from is its reference's (`issuedAt`). */
+const query = (search?: EvmCursor): EvmQuery<unknown> => ({ act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) });
 /** A transaction of the ledger, named by the hash of its signed bytes, which hold its recipient and call data (`signedTx`). */
 const signed = (tag: string, t: Omit<LedgerTx, "hash" | "raw">): LedgerTx => ({ ...signedTx(tag, t), ...t });
 
@@ -209,25 +210,40 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s, through a reader tha
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls(undefined, 20n) };
     // Without the walk's members, as in 0.8.0: the listing leaves the act out, and its absence is unproven.
     const holedOnly = { ...ledgerReader(spec), logs: walking(spec, {}, retry.hash).reader.logs };
-    expect(await status(p.ref(NETWORK), holedOnly, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), holedOnly, query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     const { reader, members } = walking(spec, {}, retry.hash);
-    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query())).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
     // The exercise: the walk read the headers from the block after the position, and the act's block's receipts alone.
     expect(members.asked).toEqual(["headers 11-50", "receipts 20"]);
   });
 
   it("answers failed, instrument-unused, where nothing landed and the bound passed: the walk, read whole, proves the absence", async () => {
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
-    expect(await status(p.ref(NETWORK), ledgerReader(spec), query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), ledgerReader(spec), query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     const { reader, members } = walking(spec);
-    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
     expect(members.asked).toEqual(["headers 11-50"]);
+  });
+
+  it("starts from the position at issue the reference states, never from an after the caller writes into the query", async () => {
+    // From the reference's position, block 10, the walk proves nothing landed; with no position, the listing, which
+    // proves no absence, is the search. A query that carries `after` at run time is read as one without it.
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    const withAfter = (after: bigint) => ({ ...query(), after }) as never;
+    const asIssued = await status(issuedAt(p.ref(NETWORK), 10n), walking(spec).reader, query());
+    expect(asIssued).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), walking(spec).reader, withAfter(100n))).toEqual(asIssued);
+    const none = await status(p.ref(NETWORK), walking(spec).reader, query());
+    expect(none).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { reader, members } = walking(spec);
+    expect(await status(p.ref(NETWORK), reader, withAfter(10n))).toEqual(none);
+    expect(members.asked).toEqual([]);
   });
 
   it("answers as 0.8.0 did, absence-unproven, on a network the profile does not list, and through a reader without the members", async () => {
     const spec: LedgerSpec = { network: "eip155:56", heads: HEADS, txs: [], call: p.calls() };
     const { reader, members } = walking(spec);
-    expect(await status(p.ref("eip155:56"), reader, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(issuedAt(p.ref("eip155:56"), 10n), reader, query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(members.asked).toEqual([]);
   });
 });
@@ -239,8 +255,8 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
   it("answers failed, instrument-consumed, where the payer cancelled H on the asset: the walk proves no act asked about landed", async () => {
     const cancelled = cancellation(20n);
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [cancelled], call: eip3009Calls(20n) };
-    expect(await status(ref, ledgerReader(spec), query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
-    expect(await status(ref, walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: cancelled.hash });
+    expect(await status(issuedAt(ref, 10n), ledgerReader(spec), query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(issuedAt(ref, 10n), walking(spec).reader, query())).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: cancelled.hash });
   });
 
   it("moves on in every call through a reader that serves one header a call, carries its position, and ends failed", async () => {
@@ -250,7 +266,7 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     let search: EvmCursor | undefined;
     const nexts: bigint[] = [];
     for (let call = 0; call < 10; call++) {
-      const a = await status(ref, reader, query(10n, search));
+      const a = await status(issuedAt(ref, 10n), reader, query(search));
       if (a.state !== "pending") {
         expect(a).toMatchObject({ state: "failed", reason: "instrument-unused" });
         break;
@@ -268,12 +284,12 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 40n, safe: 45n, latest: 200n }, txs: [], call: eip3009Calls() };
     const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
     const { reader } = walking(spec, blocks);
-    const first = await status(ref, reader, query(10n));
+    const first = await status(issuedAt(ref, 10n), reader, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(first.search!.proof).toMatchObject({ next: 75n, settled: { block: 40n } });
     // Blocks 50 on are replaced: the block before the position, 74, no longer has the hash the walk read.
     blocks.fork = { from: 50n, tag: 1 };
-    const second = await status(ref, reader, query(10n, first.search));
+    const second = await status(issuedAt(ref, 10n), reader, query(first.search));
     expect(second).toMatchObject({ state: "pending", reason: "search-incomplete" });
     // The block before the position, 74, read and found replaced (one call); block 40, the settled one, read and found
     // standing (one call); and on from 41, one block a call, to 102.
@@ -282,7 +298,7 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     // read failed at that position, so the answer is pending, never unreadable.
     (blocks as { headersFault?: Blocks["headersFault"] }).headersFault = { from: 60n, error: () => new ReaderError("transport", "rate limited") };
     blocks.fork = { from: 50n, tag: 2 };
-    const third = await status(ref, reader, query(10n, second.search));
+    const third = await status(issuedAt(ref, 10n), reader, query(second.search));
     expect(third).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(third.search!.proof).toMatchObject({ next: 60n, settled: { block: 40n } });
   });
@@ -290,11 +306,11 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
   it("refuses a position whose settled block is not one the walk read, below its next: unparseable", async () => {
     const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 40n, safe: 45n, latest: 200n }, txs: [], call: eip3009Calls() };
     const { reader } = walking(spec, { page: 1 });
-    const first = await status(ref, reader, query(10n));
+    const first = await status(issuedAt(ref, 10n), reader, query());
     const proof = first.search!.proof!;
     expect(proof).toMatchObject({ next: 75n, settled: { block: 40n } });
     const edited = { ...first.search!, proof: { ...proof, settled: { ...proof.settled!, block: proof.next } } };
-    expect(await status(ref, reader, query(10n, edited))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await status(issuedAt(ref, 10n), reader, query(edited))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("carries as found no transaction that consumed the value above the final head: one the walk did not meet is not read again as the position's", async () => {
@@ -316,17 +332,17 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
       transaction: async (h: Hex) => (h.toLowerCase() === c.hash && answered ? { hash: c.hash, from: PAYER, to: ASSET, input: "0x" as Hex } : reader.transaction(h)),
     };
     const named = { ...ref, transaction: c.hash };
-    const first = await status(named, lookup, query(10n));
+    const first = await status(issuedAt(named, 10n), lookup, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 75n } } });
     answered = true;
-    const second = await status(named, lookup, query(10n, first.search));
+    const second = await status(issuedAt(named, 10n), lookup, query(first.search));
     expect(second).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(second).not.toHaveProperty("transaction");
     expect(second.search?.proof?.next).toBe(138n);
     expect(second.search?.found).toBeUndefined();
     answered = false;
     let a = second;
-    for (let i = 0; i < 5 && a.state === "pending"; i++) a = await status(named, lookup, query(10n, a.search));
+    for (let i = 0; i < 5 && a.state === "pending"; i++) a = await status(issuedAt(named, 10n), lookup, query(a.search));
     expect(a).toMatchObject({ state: "failed", reason: "instrument-unused" });
   });
 
@@ -334,19 +350,19 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: eip3009Calls() };
     const failing: Omit<Blocks, "txs" | "latest"> = { headersFault: { from: 11n, error: () => new ReaderError("transport", "rate limited") } };
     const { reader } = walking(spec, failing);
-    const begun = await status(ref, reader, query(10n));
+    const begun = await status(issuedAt(ref, 10n), reader, query());
     expect(begun).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 11n } } });
-    expect(await status(ref, reader, query(10n, begun.search))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(await status(issuedAt(ref, 10n), reader, query(begun.search))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 
   it("makes no walk from below the network's first block: Polygon PoS from Madhugiri, 80,084,800", async () => {
     const heads = { finalized: 80_084_840n, safe: 80_084_845n, latest: 80_084_850n };
     const spec: LedgerSpec = { network: "eip155:137", heads, txs: [], call: eip3009Calls() };
     const below = walking(spec);
-    expect(await status(PAIRINGS[0].ref("eip155:137"), below.reader, query(80_084_798n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(issuedAt(PAIRINGS[0].ref("eip155:137"), 80_084_798n), below.reader, query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(below.members.asked).toEqual([]);
     const from = walking(spec);
-    expect(await status(PAIRINGS[0].ref("eip155:137"), from.reader, query(80_084_799n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(await status(issuedAt(PAIRINGS[0].ref("eip155:137"), 80_084_799n), from.reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused" });
     expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
   });
 
@@ -355,10 +371,10 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     const spec: LedgerSpec = { network: "eip155:137", heads, txs: [], call: PERMIT2_CHARGE.calls() };
     const status2 = statusOf(PERMIT2_CHARGE.id);
     const below = walking(spec);
-    expect(await status2(PERMIT2_CHARGE.ref("eip155:137"), below.reader, query(80_084_798n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status2(issuedAt(PERMIT2_CHARGE.ref("eip155:137"), 80_084_798n), below.reader, query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(below.members.asked).toEqual([]);
     const from = walking(spec);
-    expect(await status2(PERMIT2_CHARGE.ref("eip155:137"), from.reader, query(80_084_799n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(await status2(issuedAt(PERMIT2_CHARGE.ref("eip155:137"), 80_084_799n), from.reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused" });
     expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
   });
 });
@@ -395,7 +411,7 @@ describe("the walk under a reader that refuses the twentieth call of every statu
     const answers: string[] = [];
     for (let call = 0; call < 40; call++) {
       limited.next();
-      const a = await status(p.ref(NETWORK), limited.reader, query(10n, search));
+      const a = await status(issuedAt(p.ref(NETWORK), 10n), limited.reader, query(search));
       answers.push(`${a.state}/${a.reason}/${a.search?.proof?.next ?? "-"}`);
       if (a.state !== "pending") break;
       search = a.search;
@@ -426,7 +442,7 @@ describe("the transaction the reference names, met by the walk above the final h
     let reads = 0;
     const lagging = { ...reader, receipt: async (h: Hex) => (h.toLowerCase() === retry.hash && reads++ === 0 ? null : reader.receipt(h)) };
     const ref = { ...p.ref(NETWORK), transaction: retry.hash };
-    const first = await status(ref, lagging, query(10n));
+    const first = await status(issuedAt(ref, 10n), lagging, query());
     expect(first).toMatchObject({ state: "pending", reason: "below-mark", transaction: retry.hash });
     // The chain moves on: block 45 is final.
     heads.finalized = 50n;
@@ -434,7 +450,7 @@ describe("the transaction the reference names, met by the walk above the final h
     heads.latest = 60n;
     (blocks as { latest?: bigint }).latest = 60n;
     reads = 0;
-    expect(await status(ref, lagging, query(10n, first.search))).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized" });
+    expect(await status(issuedAt(ref, 10n), lagging, query(first.search))).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized" });
     // The walk's position held at the transaction's block, 45, above the final head, 40.
     expect(first.search?.proof?.next).toBe(45n);
   });
@@ -452,16 +468,16 @@ describe("mpp/charge/evm/permit2: a receipt the endpoint names by another transa
     const unrelated: LedgerTx = signed("someone else's transaction", { block: 25n, status: 1, from: `0x${"fe".repeat(20)}` as Hex, to: OTHER, input: "0x", logs: [] });
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry, unrelated], call: p.calls(undefined, 20n) };
     // Named honestly, the walk finds the retry, which the listing leaves out: settled.
-    expect(await status(p.ref(NETWORK), walking(spec, {}, retry.hash).reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), walking(spec, {}, retry.hash).reader, query())).toMatchObject({ state: "settled", transaction: retry.hash });
     const { reader } = walking(spec, {}, retry.hash);
     const relabelled = {
       ...reader,
       blockReceipts: async (h: Parameters<typeof reader.blockReceipts>[0]) =>
         (await reader.blockReceipts(h))?.map((r) => (r.transactionHash === retry.hash ? { ...r, transactionHash: unrelated.hash } : r)) ?? null,
     };
-    const first = await status(p.ref(NETWORK), relabelled, query(10n));
+    const first = await status(issuedAt(p.ref(NETWORK), 10n), relabelled, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 20n } } });
-    expect(await status(p.ref(NETWORK), relabelled, query(10n, first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), relabelled, query(first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
 
@@ -485,8 +501,8 @@ describe("mpp/charge/evm/permit2: the payer's witness transfer carrying H, whose
     const fee = await feeTaken();
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [fee], call: p.calls(undefined, 20n) };
     const settled = { state: "settled", transaction: fee.hash, finality: "finalized", presented: "no", moved: [{ asset: ASSET, amount: "990", to: PAYEE }] };
-    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject(settled);
-    expect(await status(p.ref(NETWORK), ledgerReader(spec), query(10n))).toMatchObject(settled);
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), walking(spec).reader, query())).toMatchObject(settled);
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), ledgerReader(spec), query())).toMatchObject(settled);
   });
 
   it("a witness transfer whose own nonce's bit the read shows it did not take (unset after its block, or set before it) is an item the read cannot decode, never dropped", async () => {
@@ -497,7 +513,7 @@ describe("mpp/charge/evm/permit2: the payer's witness transfer carrying H, whose
     ] as const) {
       const retry = { ...fee, logs: (await p.retry(20n, 84532)).logs };
       const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: bits };
-      expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n)), what).toMatchObject({ state: "pending", reason: "search-incomplete", undecoded: [retry.hash] });
+      expect(await status(issuedAt(p.ref(NETWORK), 10n), walking(spec).reader, query()), what).toMatchObject({ state: "pending", reason: "search-incomplete", undecoded: [retry.hash] });
     }
   });
 });
@@ -512,42 +528,42 @@ describe("x402/exact/eip155/eip3009: a walk position that is not this search's",
   const saleA = { ...p.ref(NETWORK), h: `0x${"a2".repeat(32)}`, presented: { ...p.ref(NETWORK).presented, nonce: `0x${"a2".repeat(32)}` } };
   /** Calls from `search` until an answer is not pending, at most ten. */
   const toEnd = async (ref: unknown, reader: EvmReader, after: bigint, search: EvmCursor | undefined) => {
-    let a = await status(ref, reader, query(after, search));
-    for (let i = 0; i < 10 && a.state === "pending"; i++) a = await status(ref, reader, query(after, a.search));
+    let a = await status(issuedAt(ref, after), reader, query(search));
+    for (let i = 0; i < 10 && a.state === "pending"; i++) a = await status(issuedAt(ref, after), reader, query(a.search));
     return a;
   };
 
   it("one that names no digest of its search: unparseable, as a position out of form", async () => {
     const spec: LedgerSpec = { network: NETWORK, heads, txs: [], call: p.calls() };
     const reader = walking(spec, { page: 1 }).reader;
-    const a = await status(p.ref(NETWORK), reader, query(10n));
+    const a = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
     const { filters: _, ...unnamed } = a.search!.proof!;
-    expect(await status(p.ref(NETWORK), reader, query(10n, { ...a.search!, proof: unnamed as never }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query({ ...a.search!, proof: unnamed as never }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("one whose next was edited past the act asked about: unparseable", async () => {
     const retry = await p.retry(20n, 84532);
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls() };
-    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash });
-    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n, { block: 41n, proof: { next: 30n } } as never))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), walking(spec).reader, query())).toMatchObject({ state: "settled", transaction: retry.hash });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), walking(spec).reader, query({ block: 41n, proof: { next: 30n } } as never))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("another sale's position, given with this sale's reference: unparseable, where read on it skipped the act", async () => {
     const retry = await p.retry(20n, 84532);
     const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls() };
     const reader = walking(spec, { page: 1 }).reader;
-    const a = await status(saleA, reader, query(10n));
+    const a = await status(issuedAt(saleA, 10n), reader, query());
     expect(a).toMatchObject({ state: "pending", search: { proof: { next: 75n } } });
     expect(await toEnd(p.ref(NETWORK), reader, 10n, a.search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     // Read on its own position, this sale's walk finds the act at block 20.
     expect(await toEnd(p.ref(NETWORK), reader, 10n, undefined)).toMatchObject({ state: "settled", transaction: retry.hash });
   });
 
-  it("this sale's position given with a lower position than the one it began from: unparseable", async () => {
+  it("this sale's position, carried to a reference stating a lower position than the one it began from: unparseable", async () => {
     const retry = await p.retry(8n, 84532);
     const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls() };
     const reader = walking(spec, { page: 1 }, retry.hash).reader;
-    const a = await status(p.ref(NETWORK), reader, query(10n));
+    const a = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
     expect(a).toMatchObject({ state: "pending", search: { proof: { next: 75n } } });
     expect(await toEnd(p.ref(NETWORK), reader, 5n, a.search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
@@ -567,9 +583,9 @@ describe("x402/exact/eip155/eip3009: a header at the walk's position that never 
       headers: async (from: bigint, to: bigint) =>
         (await reader.headers(from, to)).map((h) => (h !== null && h.number === 30n ? { ...h, parentHash: `0x${"ee".repeat(32)}` as Hex } : h)),
     };
-    const first = await status(p.ref(NETWORK), broken, query(10n));
+    const first = await status(issuedAt(p.ref(NETWORK), 10n), broken, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 30n } } });
-    expect(await status(p.ref(NETWORK), broken, query(10n, first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), broken, query(first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("a reorganisation that replaced the block before the position still restarts the walk, pending", async () => {
@@ -578,11 +594,11 @@ describe("x402/exact/eip155/eip3009: a header at the walk's position that never 
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
     const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
     const { reader } = walking(spec, blocks);
-    const first = await status(p.ref(NETWORK), rateLimited(reader, 25).reader, query(10n));
+    const first = await status(issuedAt(p.ref(NETWORK), 10n), rateLimited(reader, 25).reader, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete" });
     const next = first.search!.proof!.next;
     blocks.fork = { from: next - 1n, tag: 1 };
-    expect(await status(p.ref(NETWORK), reader, query(10n, first.search))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query(first.search))).toMatchObject({ state: "failed", reason: "instrument-unused" });
   });
 });
 
@@ -597,13 +613,13 @@ describe("mpp/charge/evm/permit2: an invalidation of the nonce's bit, shown to t
   it("alone in its block: no absence proven, absence-unproven, through the walk read whole", async () => {
     const tx: LedgerTx = signed("the payer's lone invalidation", { block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] });
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [tx], call: bitmap([[NONCE, 20n]]) };
-    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), walking(spec).reader, query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
   });
 
   it("in the transaction that holds the payer's witness transfer under the nonce, after it: the transfer is named, failed, instrument-consumed, other-account", async () => {
     const tx: LedgerTx = signed("transfer elsewhere, then invalidation", { block: 20n, status: 1, from: PAYER, to: PERMIT2, input: permit2Call(NONCE, OTHER), logs: [paid(OTHER), invalidation(NONCE)] });
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [tx], call: bitmap([[NONCE, 20n]]) };
-    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: tx.hash, carries: "other-account" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), walking(spec).reader, query())).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: tx.hash, carries: "other-account" });
   });
 
   it("after it in its block, a wrapped witness transfer that swallowed Permit2's revert and moved the tokens itself: the wrapped call is named, failed, instrument-consumed, other-account", async () => {
@@ -617,7 +633,7 @@ describe("mpp/charge/evm/permit2: an invalidation of the nonce's bit, shown to t
       logs: [paid(OTHER)],
     });
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [inv, wrapped], call: bitmap([[NONCE, 20n]]) };
-    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: wrapped.hash, carries: "other-account" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), walking(spec).reader, query())).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: wrapped.hash, carries: "other-account" });
   });
 });
 
@@ -638,10 +654,10 @@ describe("a read given no position makes no walk, on any network", () => {
     const heads = { finalized: 4_370_040n, safe: 4_370_045n, latest: 4_370_050n };
     const spec: LedgerSpec = { network: "eip155:1", heads, txs: [], call: EXACT.calls() };
     const below = walking(spec);
-    expect(await status(EXACT.ref("eip155:1"), below.reader, query(4_369_998n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(issuedAt(EXACT.ref("eip155:1"), 4_369_998n), below.reader, query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(below.members.asked).toEqual([]);
     const from = walking(spec);
-    expect(await status(EXACT.ref("eip155:1"), from.reader, query(4_369_999n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(await status(issuedAt(EXACT.ref("eip155:1"), 4_369_999n), from.reader, query())).toMatchObject({ state: "failed", reason: "instrument-unused" });
     expect(from.members.asked).toEqual(["headers 4370000-4370050"]);
   });
 });
@@ -670,14 +686,14 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a receipt by hash wi
 
   it("named by the reference, its receipt by hash always status 0: the label check refuses the endpoint, never failed", async () => {
     const { act, reader } = await lying(() => true);
-    const a = await status({ ...p.ref(NETWORK), transaction: act.hash }, reader, query(10n));
+    const a = await status(issuedAt({ ...p.ref(NETWORK), transaction: act.hash }, 10n), reader, query());
     expect(a.state).not.toBe("failed");
     expect(a).toMatchObject({ state: "pending", reason: "search-incomplete" });
   });
 
   it("named by the reference, its receipt by hash status 0 at the lookup alone: classified by the walk's receipt, settled", async () => {
     const { act, reader } = await lying((call) => call === 0);
-    const a = await status({ ...p.ref(NETWORK), transaction: act.hash }, reader, query(10n));
+    const a = await status(issuedAt({ ...p.ref(NETWORK), transaction: act.hash }, 10n), reader, query());
     expect(a).toMatchObject({ state: "settled", transaction: act.hash, finality: "finalized" });
   });
 
@@ -687,7 +703,7 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a receipt by hash wi
   // fix the listing's classification stood, and the walk, read whole, proved it: failed, instrument-unused.
   it("named by no reference, met by the listing, its receipt by hash status 0 at the listing's read alone: classified by the walk's receipt, settled", async () => {
     const { act, reader } = await lying((call) => call === 0);
-    const a = await status(p.ref(NETWORK), reader, query(10n));
+    const a = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
     expect(a).toMatchObject({ state: "settled", transaction: act.hash, finality: "finalized" });
   });
 });
@@ -705,9 +721,9 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: the listing's row of
         ? signed("a cancellation no block holds", { block: 25n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] })
         : cancellation(25n);
     const listed: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [phantom], call: p.calls() };
-    expect(await status(p.ref(NETWORK), ledgerReader(listed), query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), ledgerReader(listed), query())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     const reader = walkingReader(ledgerReader(listed), { txs: [], latest: HEADS.latest });
-    const a = await status(p.ref(NETWORK), reader, query(10n));
+    const a = await status(issuedAt(p.ref(NETWORK), 10n), reader, query());
     expect(a).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
     expect(JSON.stringify(a, (_k, v) => (typeof v === "bigint" ? v.toString() : v))).not.toContain(phantom.hash);
   });
@@ -730,7 +746,7 @@ describe("mpp/charge/evm/permit2: a transaction the walk met, its body by hash a
       const t = await body(h);
       return t !== null && h.toLowerCase() === act.hash.toLowerCase() ? { ...t, input: "0x" as Hex } : t;
     };
-    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "settled", transaction: act.hash, finality: "finalized" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query())).toMatchObject({ state: "settled", transaction: act.hash, finality: "finalized" });
   });
 });
 
@@ -783,7 +799,7 @@ describe("mpp/charge/evm/permit2: the block in hand, its classification reads fi
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls(undefined, 20n) };
     // Ten headers a page: the walk asks for block 21's header page after block 20.
     const { reader, asked } = spent(walking(spec, { page: 10 }, retry.hash).reader, retry.hash);
-    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
+    expect(await status(issuedAt(p.ref(NETWORK), 10n), reader, query())).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
     expect(asked).toEqual(["call 20", "call 19"]);
   });
 });

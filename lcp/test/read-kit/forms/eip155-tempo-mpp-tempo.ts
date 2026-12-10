@@ -19,7 +19,7 @@ import { tempoValueOf } from "../../../src/internal/tempo-nonce.js";
 import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitRef } from "../../../src/mpp-tempo.js";
 import { evmChannelId, sessionTempo, subscriptionTempo, type SessionRef } from "../../../src/mpp.js";
 import { CHANNEL_OPENED_V1_TOPIC, KEY_AUTHORIZATION_WITNESS_TOPIC, OPEN_V1_SELECTOR, TRANSFER_WITH_MEMO_SELECTOR, TRANSFER_WITH_MEMO_TOPIC } from "../../../src/tempo.js";
-import { walkingReader } from "../../evm-blocks.js";
+import { atIssue, walkingReader } from "../../evm-blocks.js";
 import { TxNames, txHashOf, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "../../eip155-tempo-mpp-tempo-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
@@ -171,7 +171,8 @@ class Mapping {
 /**
  * Whether a case is read through a reader with the block walk's members (the profile `eip155-block-walk`; NETWORK is one
  * it lists) and from a position: a case at coverage `full` whose search, read whole, proves absence. The walk runs only
- * from a position the caller gives, as MPP records the `finalized` block at issue, so such a case that gives none is read
+ * from the position at issue the reference states, as MPP states the `finalized` block at issue, so such a case that
+ * gives none is read
  * from block 0, below every block a case places (no case places a transaction below block 10), the chain as it stood
  * when H was made. Every other case is read as it is given, one that gives no position through the listing alone, which
  * proves no absence; and a case whose facts give no position (`start` `none`) is read with none (read-status rule 28).
@@ -179,17 +180,22 @@ class Mapping {
 const walks = (c: ReadCase): boolean => c.coverage === "full" && c.facts.search.proven === true && c.facts.start !== "none";
 
 /**
- * The query of a case: its act, the final mark, its position (block 0 where it walks and gives none), and its search. A
- * case whose facts give the position above the final head the reader serves (`start` `above-head`) gives it that far
- * above the ledger's final head, so that the reader has not reached it (read-status rule 28).
+ * The position at issue a case's reference states, as the challenge the payment answers states it: its block (block 0
+ * where it walks and gives none) and that block's hash as the ledger writes it (`atIssue`). A case whose facts give
+ * the position above the final head the reader serves (`start` `above-head`) gives it that far above the ledger's final
+ * head, so that the reader has not reached it (read-status rule 28).
  */
-function queryOf(c: ReadCase, act: Act, others: readonly unknown[]) {
+function positionOf(c: ReadCase): { position?: { number: bigint; hash: Hex } } {
   const given = c.position === undefined || c.facts.start === "none" ? undefined : BigInt(c.position);
   const after = given !== undefined ? (c.facts.start === "above-head" ? FINAL + given : given) : walks(c) ? 0n : undefined;
+  return after === undefined ? {} : { position: atIssue(after) };
+}
+
+/** The query of a case: its act, the final mark, and its search; its position is the reference's (`positionOf`). */
+function queryOf(c: ReadCase, act: Act, others: readonly unknown[]) {
   return {
     act,
     finality: "finalized" as const,
-    ...(after === undefined ? {} : { after }),
     ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
     ...(others.length === 0 ? {} : { others }),
   };
@@ -339,6 +345,7 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     nonce: { key: LANE.toString(), value: "0" },
     signed: value.signed,
     ...(named === undefined ? {} : { named }),
+    ...positionOf(c),
   };
   const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: m.names.hashOf(o.transaction) } : o));
   const query = queryOf(c, act, others);
@@ -576,6 +583,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     ...(unread ? {} : { nonce: { key: LANE.toString(), value: "0" } }),
     validBefore: validBefore.toString(),
     ...(named === undefined ? {} : { transaction: named }),
+    ...positionOf(c),
   };
   const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: m.names.hashOf(o.transaction) } : o));
   const query = queryOf(c, act, others);
@@ -794,6 +802,7 @@ async function activationLedger(c: ReadCase, act: Act) {
     payer: ADDRESS.payer,
     signed,
     ...(named === undefined ? {} : { transaction: named }),
+    ...positionOf(c),
   };
   const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: m.names.hashOf(o.transaction) } : o));
   const query = queryOf(c, act, others);

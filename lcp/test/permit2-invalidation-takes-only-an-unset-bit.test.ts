@@ -10,6 +10,7 @@ import { ReaderError, type Hex } from "../src/evm.js";
 import type { EvmQuery } from "../src/internal/evm.js";
 import { permit2ExactRead } from "../src/internal/evm-x402-reads.js";
 import { ledgerReader, type LedgerSpec } from "./eip155-tempo-mpp-ledger.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const ABI = parseAbi(["event Transfer(address indexed from, address indexed to, uint256 value)"]);
 const NETWORK = "eip155:84532" as const;
@@ -25,7 +26,7 @@ const DEADLINE = 1400n;
 const HEADS = { finalized: 40n, safe: 45n, latest: 50n };
 const INVALIDATION_TOPIC = keccak256(toHex("UnorderedNonceInvalidation(address,uint256,uint256)"));
 const w = (x: bigint | Hex): Hex => (typeof x === "bigint" ? pad(toHex(x), { size: 32 }) : pad(x, { size: 32 }));
-const query: EvmQuery<unknown> = { act: "payment", finality: "finalized", after: 10n };
+const query: EvmQuery<unknown> = { act: "payment", finality: "finalized" };
 const ref = {
   network: NETWORK,
   payee: PAYEE,
@@ -82,14 +83,14 @@ describe("x402/exact/eip155/permit2: an invalidation of the word holding H's bit
   it("control, a whole listing: settled on the act, the invalidation after it named as of another kind", async () => {
     const read: bigint[] = [];
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [ACT, invalidation(30n)], call: bitmap(20n, read) };
-    expect(await permit2ExactRead(ref as never, ledgerReader(spec), query)).toMatchObject({ state: "settled", transaction: ACT.hash });
+    expect(await permit2ExactRead(issuedAt(ref as never, 10n), ledgerReader(spec), query)).toMatchObject({ state: "settled", transaction: ACT.hash });
   });
 
   it("after the act, which the listing leaves out, took nothing: the bit read set before its block, search-incomplete", async () => {
     const read: bigint[] = [];
     const inv = invalidation(30n);
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [ACT, inv], call: bitmap(20n, read) };
-    const a = await permit2ExactRead(ref as never, holed(spec, [ACT.hash]), query);
+    const a = await permit2ExactRead(issuedAt(ref as never, 10n), holed(spec, [ACT.hash]), query);
     // The exercise: the bit was read at the block before the invalidation's.
     expect(read).toContain(29n);
     // The value reads consumed and the search has not found what consumed it (read-status rule 23).
@@ -100,7 +101,7 @@ describe("x402/exact/eip155/permit2: an invalidation of the word holding H's bit
     const read: bigint[] = [];
     const inv = invalidation(30n);
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [inv], call: bitmap(30n, read) };
-    const a = await permit2ExactRead(ref as never, ledgerReader(spec), query);
+    const a = await permit2ExactRead(issuedAt(ref as never, 10n), ledgerReader(spec), query);
     expect(read).toContain(29n);
     // A transaction before it in block 30, the act among them, may have taken the bit: no `failed` (read-status rule 25).
     expect(a).toMatchObject({ state: "pending", reason: "absence-unproven" });
@@ -110,7 +111,7 @@ describe("x402/exact/eip155/permit2: an invalidation of the word holding H's bit
     const read: bigint[] = [];
     const other = settle(`0x${"b7".repeat(32)}`, 20n, ELSEWHERE);
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [other], call: bitmap(20n, read) };
-    const a = await permit2ExactRead(ref as never, ledgerReader(spec), query);
+    const a = await permit2ExactRead(issuedAt(ref as never, 10n), ledgerReader(spec), query);
     expect(read).toEqual(expect.arrayContaining([19n, 20n]));
     expect(a).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: other.hash, carries: "other-account" });
   });
@@ -118,7 +119,7 @@ describe("x402/exact/eip155/permit2: an invalidation of the word holding H's bit
   it("control: the bit unset at the final mark and at the latest head, the deadline passed, proves absence: instrument-unused", async () => {
     const read: bigint[] = [];
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: bitmap(1_000n, read) };
-    const a = await permit2ExactRead(ref as never, ledgerReader(spec), query);
+    const a = await permit2ExactRead(issuedAt(ref as never, 10n), ledgerReader(spec), query);
     expect(read).toEqual([HEADS.finalized, HEADS.latest]);
     expect(a).toMatchObject({ state: "failed", reason: "instrument-unused" });
   });

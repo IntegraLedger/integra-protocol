@@ -17,6 +17,7 @@ import { TRANSFER_WITH_MEMO_TOPIC } from "../src/tempo.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
 import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
+import { issuedAt } from "./evm-blocks.js";
 
 describe("mpp/session/tempo: the named opening read by its hash, the first page failing", () => {
   const T = JSON.parse(readFileSync(new URL("../vectors/mpp-session-tempo.json", import.meta.url), "utf8"));
@@ -48,7 +49,7 @@ describe("mpp/session/tempo: the named opening read by its hash, the first page 
         throw new ReaderError("transport", "rate limited");
       },
     };
-    const answer = await sessionTempo.status(ref as never, reader as never, { act: "payment", finality: "finalized", after: BLOCK - 1n });
+    const answer = await sessionTempo.status(issuedAt(ref as never, BLOCK - 1n), reader as never, { act: "payment", finality: "finalized" });
     expect(pages).toBeGreaterThan(0);
     expect(answer).toMatchObject({ state: "settled", transaction: hash });
   });

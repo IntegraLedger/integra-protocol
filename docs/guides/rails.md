@@ -230,8 +230,9 @@ settles the payment:
   `x402/batch-settlement/eip155`, `mpp/charge/evm/authorization` and `mpp/charge/usdc/evm`, whose `reference` always
   names the log carrying H or its commitment: a reference without a well-formed log of that event, since the hash
   cannot be checked.
-- On the EVM rails: a reference whose transaction is not a 32-byte hash, or whose binding log or transfer log is not of
-  the form its pairing writes. `x402/exact/eip155/eip3009` reads H and the token from the reference's `h` and `asset`
+- On the EVM rails and Tempo: a reference whose transaction is not a 32-byte hash, whose binding log or transfer log is
+  not of the form its pairing writes, or whose `position`, the position at issue its `reference` takes from the option
+  or challenge, is not a block number (a bigint at or above 0) and a 32-byte hash. `x402/exact/eip155/eip3009` reads H and the token from the reference's `h` and `asset`
   rather than its binding log, so an `h` that is not a 32-byte hash or an `asset` that is not an address reads the same;
   `mpp/charge/evm/transaction` and `mpp/charge/evm/hash` read the token from the reference's `asset`, which their
   transfer log names, so an `asset` that is not an address reads the same.

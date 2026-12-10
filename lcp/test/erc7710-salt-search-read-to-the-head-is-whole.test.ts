@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 import type { EvmCursor, EvmReader } from "../src/evm.js";
 import { exactErc7710Salt } from "../src/x402.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const NETWORK = "eip155:8453";
 const PAYER = "0x1111111111111111111111111111111111111111";
@@ -46,11 +47,11 @@ function chainOf(): { reader: EvmReader; ranges: [bigint, bigint][] } {
 describe("x402/exact/eip155/erc7710-salt: a search read to the latest head that found nothing", () => {
   it("at a position given whose block the reader holds: not-found, read on from the block after the final head", async () => {
     const { reader, ranges } = chainOf();
-    const first = await exactErc7710Salt.status!(REF as never, reader, { act: "payment", finality: "finalized", after: AFTER });
+    const first = await exactErc7710Salt.status!(issuedAt(REF as never, AFTER), reader, { act: "payment", finality: "finalized" });
     expect(first).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, search: { block: 1001n }, foreign: [] });
     expect(ranges.at(-1)).toStrictEqual([AFTER + 1n, 1050n]);
     const search = (first as { search: EvmCursor }).search;
-    const next = await exactErc7710Salt.status!(REF as never, reader, { act: "payment", finality: "finalized", after: AFTER, search });
+    const next = await exactErc7710Salt.status!(issuedAt(REF as never, AFTER), reader, { act: "payment", finality: "finalized", search });
     expect(next).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, search: { block: 1001n }, foreign: [] });
     expect(ranges.at(-1)).toStrictEqual([1001n, 1050n]);
   });

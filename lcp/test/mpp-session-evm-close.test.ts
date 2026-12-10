@@ -13,6 +13,7 @@ import { ReaderError, type EvmReader, type EvmTransaction } from "../src/evm.js"
 import { sessionEvm, sessionStatus, type SessionRef } from "../src/mpp.js";
 import { EVM_CLOSE_SELECTORS } from "../src/mpp-session.js";
 import { challenge } from "./mpp-fixtures.js";
+import { atIssue } from "./evm-blocks.js";
 
 const E = JSON.parse(readFileSync(new URL("../vectors/mpp-session-evm.json", import.meta.url), "utf8"));
 const f = E.fixed;
@@ -60,9 +61,9 @@ describe("the EVM session's close read", () => {
   // The sender is the payer; the close read does not read it.
   const read = (tx: Omit<EvmTransaction, "from" | "hash"> | null | "error", status: 0 | 1 = 1, after?: bigint) =>
     sessionStatus(
-      { ...ref, transaction: TX },
+      { ...ref, transaction: TX, ...(after === undefined ? {} : { position: atIssue(after) }) },
       reader({ status, tx: tx === null || tx === "error" ? tx : { from: f.payer, ...tx } }),
-      { act: "payment", finality: "finalized", ...(after === undefined ? {} : { after }) },
+      { act: "payment", finality: "finalized" },
     );
   const escrow = f.escrow as Hex;
   // No search for H is made, and no call makes one: no call moves the read on, so the answer states no range left

@@ -10,23 +10,25 @@ const NARROWED_SEARCH =
   "whole, and every answer that would be `failed`, `before-position` included, is `pending`, `absence-unproven`.";
 
 /**
- * What a read over the search of the x402 EVM reads answers of the position recorded at issue: one above the reader's
- * final head, and none, and the head a `failed` answer states.
+ * What a read over the search of the x402 EVM reads answers of the position at issue the option or offer states: one
+ * above the reader's final head, and none, and the head a `failed` answer states.
  */
 const POSITION =
-  " A position recorded at issue above the final head the reader serves is a range the reader has not reached: no " +
-  "search from it, `pending`, `search-incomplete`, with range left. With no position, the search reads from block 0 to " +
+  " A position at issue, as the option or offer states it, above the final head the reader serves is a range the " +
+  "reader has not reached: no search from it, `pending`, `search-incomplete`, with range left. Where it states none, " +
+  "the search reads from block 0 to " +
   "the latest head, makes no walk, and proves absence only by reads of the value's own state where the value is H's own " +
   "carrier; otherwise, read whole, it answers `pending`, `absence-unproven`, where it would state an absence. A " +
   "`failed` answer states as `through` the latest head the read reached.";
 
 /**
- * How a read that holds its single-use value finds, below the position recorded at issue, the transaction that consumed
+ * How a read that holds its single-use value finds, below the position the option states, the transaction that consumed
  * it, by `logs`, the indexed logs that name it, read downward from that position.
  */
 const belowPosition = (logs: string): string =>
   " Where the value reads consumed and the search, read to the latest head, has found no transaction that consumed it, " +
-  logs + " are read downward from the position recorded at issue, in pages, resumed across calls, with no state read " +
+  logs + " are read downward from the position the option states, as issued, in pages, resumed across calls, with no " +
+  "state read " +
   "below the latest head: the act asked about found there is answered as found, wherever it lies; another transaction " +
   "that consumed the value answers `failed`, `before-position`, naming it, only where the search proves absence, and " +
   "`pending`, `absence-unproven` otherwise; until one is found, `pending`, `search-incomplete`." +
@@ -38,10 +40,10 @@ const belowPosition = (logs: string): string =>
  */
 const BLOCK_WALK =
   " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, where the " +
-  "search read whole from a position the caller gives would answer `absence-unproven`, the read walks the blocks from " +
-  "the block after the position to the latest head: every header, linked, and the receipts of each block whose bloom " +
-  "may hold a log of the search, held whole to its receipts root; read whole, the walk proves absence. With no position " +
-  "given, no walk.";
+  "search read whole from the position the option states, as issued, would answer `absence-unproven`, the read walks " +
+  "the blocks from the block after the position to the latest head: every header, linked, and the receipts of each " +
+  "block whose bloom may hold a log of the search, held whole to its receipts root; read whole, the walk proves " +
+  "absence. Where the option states no position, no walk.";
 
 const ESCROW_LAPSE =
   "`preApprovalExpiry`: the value unconsumed at a final block past it; answered `pending`, `absence-unproven`, never `failed`, " +
@@ -80,7 +82,7 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "`[AuthorizationCanceled, null, H]`." +
         belowPosition("the asset's `[AuthorizationUsed, payer, H]` and `[AuthorizationCanceled, payer, H]` logs") +
         BLOCK_WALK,
-      history: "the log search from the position recorded at issue to the latest head",
+      history: "the log search from the position the option states, as issued, to the latest head",
       contracts: ["the asset (the EIP-3009 token)"],
       lapse:
         "`validBefore`: `authorizationState(from, H)` false at a `finalized` block whose timestamp is at or past it, and at " +
@@ -121,7 +123,8 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
       fallback: "json-rpc",
       note: PERMIT2_NOTE,
       search:
-        "Every contract's `Transfer` from the payer from the block after the position recorded at issue, each hit counted " +
+        "Every contract's `Transfer` from the payer from the block after the position the option states, as issued, each " +
+        "hit counted " +
         "only where its transaction's input carries H in the proxy call whose owner is the payer, the bit set at the hit's " +
         "block and unset at the block before; read to a `finalized` block past `deadline`, and whole to the latest head " +
         "before any `failed`. A cancellation is Permit2's `UnorderedNonceInvalidation` with the payer as owner." +
@@ -327,7 +330,7 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "The manager's `RedeemedDelegation` by root delegator (topic 1), each hit tested for a delegation whose salt is H, " +
         "the leaf's (its delegate the redeemer or the wildcard) the act; searched for as long as the caller asks, read " +
         "whole to the latest head, a listing that proves no absence, so never `failed`: `not-found` with nothing found " +
-        "where the reader holds the block at the position recorded at issue." +
+        "where the reader holds the block at the position the option states, as issued." +
         POSITION,
       contracts: ["the reference delegation manager"],
       chains: { "the reference delegation manager": DELEGATION_MANAGER_NETWORKS },
@@ -419,15 +422,17 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
       note: "receipt, logs, a transaction (a revocation's input), `eth_call` (`isApproved` and `isRevoked` of the permission), a block by mark",
       search:
         "The manager's `[SpendPermissionApproved, hash]` and `[SpendPermissionRevoked, hash]` logs, `hash` the " +
-        "permission's, from the block after the position the caller gives to the latest head, in pages; the act the " +
+        "permission's, from the block after the position the offer states, as issued, to the latest head, in pages; the " +
+        "act the " +
         "approval, the permission decoding whole with `salt` H, signed by its `account`." +
         " Where the value reads consumed and the search, read to the latest head, has found no transaction that consumed " +
-        "it, the same two logs are read downward from the position the caller gives, in pages, resumed across calls, with " +
+        "it, the same two logs are read downward from the position the offer states, as issued, in pages, resumed across " +
+        "calls, with " +
         "no state read below the latest head: the approval, the act, is answered as found wherever it lies, and a " +
         "revocation, the search proving no absence, `pending`, `absence-unproven`, never `failed`, `before-position`; " +
         "until one is found, `pending`, `search-incomplete`." +
         POSITION,
-      history: "the log search from the position the caller gives to the latest head",
+      history: "the log search from the position the offer states, as issued, to the latest head",
       contracts: ["the SpendPermissionManager"],
       lapse:
         "none: the manager approves at any time, so an unapproved permission is `pending`, `instrument-live`, for as " +

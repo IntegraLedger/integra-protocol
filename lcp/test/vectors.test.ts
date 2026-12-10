@@ -31,6 +31,7 @@ import {
   type PaymentRequirements,
 } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"));
 const P = load("x402-exact-eip155-eip3009.json");
@@ -179,10 +180,19 @@ describe("x402-exact-eip155-eip3009.json", () => {
     const asAgreement = withBigints(await exactEip3009.status(P.V6.ref, reader, agreement));
     expect(asAgreement).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(asAgreement.foreign.map((f: { transaction: string; reason: string }) => [f.transaction, f.reason])).toEqual([[row.expect.transaction, "other-kind"]]);
-    // The act carrying H decides first, wherever it lies, at or before the position given included (read-status rule 16):
-    // the position given at its own block bounds the search, never the act, which is answered as the row answers it.
+    // The act carrying H decides first, wherever it lies, at or before the position at issue included (read-status rule
+    // 16): a reference stating the position at its own block bounds the search, never the act, which is answered as the
+    // row answers it.
     const at = BigInt(row.expect.position);
-    expect(withBigints(await exactEip3009.status(P.V6.ref, reader, { ...agreement, act: "payment", after: at }))).toEqual(row.expect);
+    expect(withBigints(await exactEip3009.status(issuedAt(P.V6.ref, at), reader, { ...agreement, act: "payment" }))).toEqual(row.expect);
+  });
+
+  it("positionAtIssue: reference carries the position the option states, and refuses an accepted whose position the buyer changed, dropped or added", async () => {
+    for (const row of rowsOf(P.positionAtIssue.rows, "x402-exact-eip155-eip3009.json positionAtIssue.rows", { exact: 5 })) {
+      const ref = await exactEip3009.reference({ ...P.V2.expectPayload, accepted: row.accepted }, row.option);
+      const want = "position" in row.expect ? { number: BigInt(row.expect.position.number), hash: row.expect.position.hash } : undefined;
+      expect("refused" in ref ? ref : ref.position, row.case).toEqual(want ?? row.expect);
+    }
   });
 
   it("V6: a named transaction that is not this payment is no act", async () => {

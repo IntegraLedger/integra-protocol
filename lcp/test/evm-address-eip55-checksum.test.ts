@@ -23,6 +23,7 @@ import { exactEip3009, LEGAL_CONTEXT_SCHEMA, uptoPermit2, type PaymentRequiremen
 import { evmPermit2 } from "../src/mpp.js";
 import { rowsOf } from "./rows.js";
 import { docOf, OPTIONS, offeredBy, vector, X402 } from "./x402-presentations.js";
+import { issuedAt } from "./evm-blocks.js";
 
 /** USDC on Base Sepolia, as Circle publishes it: EIP-55 checksummed. */
 const CHECKSUMMED = "0x036CbD53842c5426634e7929541eC2318f3dCF7e" as Hex;
@@ -249,10 +250,10 @@ describe("a reference, and a credential's source", () => {
         throw new Error("no node");
       }),
     });
-    const query = { act: "payment", finality: "finalized", after: 0n } as const;
-    expect(await exactEip3009.status(ref(FLIPPED) as never, reader as never, query as never)).toMatchObject({ state: "unreadable", reason: "unparseable" });
+    const query = { act: "payment", finality: "finalized" } as const;
+    expect(await exactEip3009.status(issuedAt(ref(FLIPPED) as never, 0n), reader as never, query as never)).toMatchObject({ state: "unreadable", reason: "unparseable" });
     expect(asked).toBe(0);
-    expect(await exactEip3009.status(ref(LOWER) as never, reader as never, query as never)).not.toMatchObject({ reason: "unparseable" });
+    expect(await exactEip3009.status(issuedAt(ref(LOWER) as never, 0n), reader as never, query as never)).not.toMatchObject({ reason: "unparseable" });
     expect(asked).toBeGreaterThan(0);
   });
 

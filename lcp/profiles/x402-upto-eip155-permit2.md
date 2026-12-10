@@ -13,7 +13,7 @@ This pairing serves x402's `upto` scheme on an EVM chain through Permit2 and x40
 
 **The reference**
 
-7. `reference` gives the network, the asset, the payer (the permit's owner), the signed `deadline`, H, the members of the payment presented (the permit's `token`, `amount`, `nonce` and `deadline`, its `spender`, the owner, and the witness's `to`, `facilitator` and `validAfter`), the option's payee, and the transaction a settler names, a hint. It refuses a payment whose `accepted` is not the option it is given, compared by RFC 8785 form (`x402/accepted-not-option`).
+7. `reference` gives the network, the asset, the payer (the permit's owner), the signed `deadline`, H, the members of the payment presented (the permit's `token`, `amount`, `nonce` and `deadline`, its `spender`, the owner, and the witness's `to`, `facilitator` and `validAfter`), the option's payee, the position at issue the option states, where it states one (`read-status.md` rule 4), from its `extra.legalContextPosition`, its block number a bigint and that block's hash, `0x` and 64 hex digits in lower case, from which `status` reads, and the transaction a settler names, a hint. It refuses a payment whose `accepted` is not the option it is given, compared by RFC 8785 form, a position at issue the buyer changed, dropped or added among its members (`x402/accepted-not-option`), and then an option whose position at issue is malformed (`x402/position-malformed`). The option is the seller's requirements, with the amount the payment accepted where a settler hands them so, never the payment's `accepted`.
 
 **The read**
 

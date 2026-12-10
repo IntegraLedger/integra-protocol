@@ -15,6 +15,7 @@ import { exactEip3009 } from "../src/x402.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 import { readerOf, wordOf, type Chain, type ChainTx } from "./evm-chain.js";
 import { challenge } from "./mpp-fixtures.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const NETWORK = "eip155:84532" as const;
 const PAYER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" as Hex;
@@ -83,14 +84,14 @@ describe("x402/exact/eip155/eip3009: the receipt of the transaction the referenc
       throw new Error("execution reverted");
     },
   };
-  const query = { ...FINAL, after: 900n };
+  const query = FINAL;
 
   it("is unparseable, never settled on the other transaction's logs as the one named", async () => {
     // The endpoint that answers each transaction's own receipt: the payment settles under its own hash.
-    expect(await exactEip3009.status(ref as never, readerOf(chain), query as never)).toMatchObject({ state: "settled", transaction: T2 });
+    expect(await exactEip3009.status(issuedAt(ref as never, 900n), readerOf(chain), query as never)).toMatchObject({ state: "settled", transaction: T2 });
     const seen: string[] = [];
     const reader = answeringFor(readerOf(chain), T1, T2, seen);
-    expect(await exactEip3009.status(ref as never, reader, query as never)).toEqual(unparseable);
+    expect(await exactEip3009.status(issuedAt(ref as never, 900n), reader, query as never)).toEqual(unparseable);
     expect(seen).toContain(`receipt ${T1}`);
   });
 

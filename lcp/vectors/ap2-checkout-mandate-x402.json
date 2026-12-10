@@ -1,5 +1,5 @@
 {
-  "about": "Vectors for ap2/checkout-mandate/x402. The checkout mandate and checkout JWT are ap2-checkout-mandate.json's built M and J, whose bound H is that file's fixed H; M's checkout_hash is the SHA-256 of J, base64url (fixed.checkoutHash). The x402 credential is AP2's bundle as its reference credential provider writes it (google-agentic-commerce/AP2 e1ea56d, code/samples/python/src/roles/x402_credentials_provider_mcp/server.py:162-163 and :205-219): the authorization's nonce is keccak-256 of the payment mandate chain's UTF-8 text, here computed by js-sha3 0.13.0's keccak256, the check AP2's payment processor makes (x402_psp_mcp/server.py:147-157). The payment mandate chain is AP2's published open Payment Mandate (the open hop of docs/ap2/payment_mandate.md line 534 at e1ea56d, whose SHA-256 is fixed.publishedSha256) chained with a closed Payment Mandate written as AP2's SDK writes it, by node:crypto and the JSON text of Python's json.dumps: a kb+sd-jwt whose delegate_payload references one disclosure of mandate.payment.1, its transaction_id the checkout's hash (AP2 specification.md:154-155; payment_mandate.json's transaction_id; shopping_agent_v2/shopping_agent/mandate_tools.py:809-814), its nonce the payment nonce, its sd_hash the open hop's digest as AP2's published closed hop has it. fixed.published is AP2's published chain whole: its transaction_id is the hash of AP2's published checkout, another checkout than this one. The signatures are placeholders, since nothing here verifies one. Accounts and amounts are AP2's sample's shapes. The merchant's account, AP2's sample's 0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1, a mixed case whose checksum fails, which lcp refuses, is written in its EIP-55 spelling, 0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1, in the method and the authorization; the closed Payment Mandate's payee_address, which lcp does not read, keeps the sample's spelling.",
+  "about": "Vectors for ap2/checkout-mandate/x402. The checkout mandate and checkout JWT are ap2-checkout-mandate.json's built M and J, whose bound H is that file's fixed H; M's checkout_hash is the SHA-256 of J, base64url (fixed.checkoutHash). The x402 credential is AP2's bundle as its reference credential provider writes it (google-agentic-commerce/AP2 e1ea56d, code/samples/python/src/roles/x402_credentials_provider_mcp/server.py:162-163 and :205-219): the authorization's nonce is keccak-256 of the payment mandate chain's UTF-8 text, here computed by js-sha3 0.13.0's keccak256, the check AP2's payment processor makes (x402_psp_mcp/server.py:147-157). The payment mandate chain is AP2's published open Payment Mandate (the open hop of docs/ap2/payment_mandate.md line 534 at e1ea56d, whose SHA-256 is fixed.publishedSha256) chained with a closed Payment Mandate written as AP2's SDK writes it, by node:crypto and the JSON text of Python's json.dumps: a kb+sd-jwt whose delegate_payload references one disclosure of mandate.payment.1, its transaction_id the checkout's hash (AP2 specification.md:154-155; payment_mandate.json's transaction_id; shopping_agent_v2/shopping_agent/mandate_tools.py:809-814), its nonce the payment nonce, its sd_hash the open hop's digest as AP2's published closed hop has it. fixed.published is AP2's published chain whole: its transaction_id is the hash of AP2's published checkout, another checkout than this one. The signatures are placeholders, since nothing here verifies one. Accounts and amounts are AP2's sample's shapes. The merchant's account, AP2's sample's 0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1, a mixed case whose checksum fails, which lcp refuses, is written in its EIP-55 spelling, 0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1, in the method and the authorization; the closed Payment Mandate's payee_address, which lcp does not read, keeps the sample's spelling. The position at issue rides in the x402 payment method as legalContextPosition, and reference carries it (positionAtIssue).",
   "fixed": {
     "H": "0xa1675ca24ac6d8b4be5e46a0a3eda2d21c662667b20923c3a9e820828e9a82af",
     "checkoutHash": "uRRzMMcjQPGd8b52irmpUA3hnPwEIrVv1leSC7Oy0rw",
@@ -477,6 +477,49 @@
           }
         ],
         "note": "presented is ap2-checkout-mandate.json's built M and J with this file's fixed bundle; no signature was made for this row."
+      }
+    ]
+  },
+  "positionAtIssue": {
+    "about": "The position at issue (read-status rule 4) rides in the merchant's x402 payment method as legalContextPosition, an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the method it is given and gives it as position, the number a bigint, from which status reads; a malformed one is ap2/position-malformed. The credential carries no method, so no buyer can change the position. Each row's credential is fixed.bundle's, and reference is given the row's method. expect is the reference's position, its number as a decimal string, or the refusal.",
+    "rows": [
+      {
+        "case": "the method states the position: the reference carries it",
+        "method": {
+          "type": "x402",
+          "address": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
+          "network": "base-sepolia",
+          "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "legalContextPosition": {
+            "number": "23904051",
+            "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+          }
+        },
+        "expect": {
+          "position": {
+            "number": "23904051",
+            "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+          }
+        }
+      },
+      {
+        "case": "the method states its block's hash in upper case: ap2/position-malformed",
+        "method": {
+          "type": "x402",
+          "address": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
+          "network": "base-sepolia",
+          "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+          "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          "legalContextPosition": {
+            "number": "23904051",
+            "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+          }
+        },
+        "expect": {
+          "refused": true,
+          "code": "ap2/position-malformed"
+        }
       }
     ]
   }

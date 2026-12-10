@@ -36,6 +36,7 @@ import { b64u, fromB64u, load, readerFor, topicOf, withBigints, wordOf } from ".
 import { rowsOf } from "./rows.js";
 import { positionRows } from "./svm-mpp-position.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
+import { atIssue } from "./evm-blocks.js";
 
 const EVM = load("mpp-charge-usdc-evm.json");
 const SOL = load("mpp-charge-usdc-solana.json");
@@ -203,15 +204,15 @@ describe("mpp/charge/usdc/evm (M3)", () => {
       txs: [{ hash: tx, block: 100n, status: 1, from: p.from as `0x${string}`, to: currency, input: "0x", logs }],
       call: () => `0x${"0".repeat(63)}1`,
     });
-    const status = async (query: Parameters<typeof chargeUsdcEvm.status>[2]) =>
-      withBigints(await chargeUsdcEvm.status({ ...ref, transaction: tx }, reader, query));
+    const status = async (query: Parameters<typeof chargeUsdcEvm.status>[2], issued?: bigint) =>
+      withBigints(await chargeUsdcEvm.status({ ...ref, transaction: tx, ...(issued === undefined ? {} : { position: atIssue(issued) }) }, reader, query));
     const settled = { state: "settled", transaction: tx, position: "100", finality: "finalized", foreign: [], presented: "yes" };
     expect(await status({ act: "payment", finality: "finalized" })).toMatchObject(settled);
     expect(chargeUsdcEvm.data.agreement).toBeDefined();
     expect(await status({ act: "agreement", finality: "finalized" })).toMatchObject(settled);
-    // An act decides wherever it lies, at or before the position given included (read-status rule 16).
-    expect(await status({ act: "payment", finality: "finalized", after: 100n })).toMatchObject(settled);
-    expect(await status({ act: "payment", finality: "finalized", after: 99n })).toMatchObject(settled);
+    // An act decides wherever it lies, at or before the position at issue included (read-status rule 16).
+    expect(await status({ act: "payment", finality: "finalized" }, 100n)).toMatchObject(settled);
+    expect(await status({ act: "payment", finality: "finalized" }, 99n)).toMatchObject(settled);
   });
 
   it("A.1: the draft's request, id and realm give the nonce the draft prints", async () => {
