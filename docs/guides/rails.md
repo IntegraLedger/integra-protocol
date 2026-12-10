@@ -447,7 +447,9 @@ shows that the listing reached the position, since a node with no long-term stor
 available block; one that stops short of it is not read whole, so an account whose first transaction is after
 the position is never read whole. A read given no position reads the listing to the end the node lists, which shows no
 history, and makes no walk. A search read whole is so the read
-at the position that shows the history, and the read never answers `history-gap` for absence. A pass not read whole answers
+at the position that shows the history, and with a position given the read never answers `history-gap` for absence; with
+none, a payment presented as a transaction alone, whose value the read cannot read, that the read finds nowhere answers
+`unreadable`, `history-gap`, since the listing's end shows no history. A pass not read whole answers
 `pending`, `search-incomplete`, with the handle (`search`) the next call takes. Each call reads the range its handle has
 left first, then the range from the head down to the newest signature an earlier call read, so a node that serves fewer
 pages a call than the search needs, as a rate limit makes it, still moves the search on at each call. A page or a lookup the node fails, or one
@@ -470,10 +472,19 @@ that writes the nonce account. A block is served whole or refused and the walk a
 it proves absence, and the read answers `failed` where the ledger gives it: a blockhash message is unused once the walk
 has read the 151 blocks after its blockhash's own block with no landing. Under a durable nonce, no run having shown the
 rule by which a transaction consumes a nonce, the walk proves none, and the read answers `pending`, `absence-unproven`,
-where it would answer `failed` for any reason but `before-position`; so does a read given no position. The walk reads
-one `getBlock` for each block of the whole chain from the position to the head, at most 32 reader calls a call, each
-moving the search on: on mainnet about 0.35 GB for the earliest `failed` and about 37 GB for each hour between the
-position and the read. The profiles
+where it would answer `failed` for any reason but `before-position`; so does a read given no position. A transaction
+that the nonce rule alone names as the consumer, placed at or before the position, is read as no consumer: the nonce read
+spent answers `pending`, `search-incomplete`, never `failed`, `before-position`. The walk reads one `getBlock` for each
+block of the whole chain from the position to the head, at most 32 reader calls a call, each moving the search on: on
+mainnet about 0.35 GB for the earliest `failed` and about 37 GB for each hour between the position and the read. The
+search position that carries the walk is bound to the read it was made for, its position and its reference, and one that
+is not is `unreadable`, `unparseable`; it is the read's own state, so keep it as the read gave it. The proof rests on the
+endpoint serving the chain's blocks as its node holds them: `getBlock` carries no commitment an RPC read can check, so an
+endpoint, or an intermediary, that drops a transaction from both a `getBlock` answer and the listing can make the walk
+prove absent a payment that landed. Where you rely on `failed`, read through your own node or a provider you trust.
+`instrument-live` needs `finalized` to reach, within one call, the `confirmed` slot the walk's pass began at, which under
+TowerBFT in practice never happens: while the window is open the read then answers `pending`, `search-incomplete`. The
+profiles
 `x402-exact-solana` and `read-status` state the read
 whole.
 
