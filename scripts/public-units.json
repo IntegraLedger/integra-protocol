@@ -253,7 +253,7 @@
     {
       "unit": "Reading an EVM payment back",
       "exports": {
-        "./evm": ["EvmReader", "EvmLog", "EvmReceipt", "EvmTransaction", "ReaderError", "EvmRef", "Eip3009Ref", "EvmTxRef", "PullAuthorization", "authorizationUsed", "eip3009Recover", "eip3009Status", "evmStatus", "EvmStatus", "EvmBreadthStatus", "EvmLogEntry", "Permit2Ref", "AuthCaptureRef", "BatchEvmRef", "Erc7710Ref", "AUTHORIZATION_CANCELED_TOPIC", "UNORDERED_NONCE_INVALIDATION_TOPIC", "SEARCH_PAGE_BLOCKS", "MAX_SEARCH_PAGES", "EvmMark", "EvmQuery", "EvmReadRefBase", "HederaNetwork", "Signed", "X402EvmRefBase"]
+        "./evm": ["EvmReader", "EvmLog", "EvmReceipt", "EvmCursor", "EvmWalk", "EvmTransaction", "ReaderError", "EvmRef", "Eip3009Ref", "EvmTxRef", "PullAuthorization", "authorizationUsed", "eip3009Recover", "eip3009Status", "evmStatus", "EvmStatus", "EvmBreadthStatus", "EvmLogEntry", "Permit2Ref", "AuthCaptureRef", "BatchEvmRef", "Erc7710Ref", "AUTHORIZATION_CANCELED_TOPIC", "UNORDERED_NONCE_INVALIDATION_TOPIC", "SEARCH_PAGE_BLOCKS", "MAX_SEARCH_PAGES", "EvmMark", "EvmQuery", "EvmReadRefBase", "HederaNetwork", "Signed", "X402EvmRefBase"]
       },
       "use": "Anyone reading an EVM payment back finds it, learns whether it landed, can still land or can no longer land, and reads H back from the settlement transaction alone.",
       "fixedBy": "EIP-3009; Permit2; Ethereum JSON-RPC; the x402 eip155 profiles."
@@ -367,7 +367,7 @@
     {
       "unit": "XRP Ledger",
       "exports": {
-        "./xrpl": ["XRPL_MAX_BLOB_BYTES", "XRPL_MAX_DEPTH", "XRPL_MAX_PAGES", "XrplAmount", "XrplChannelEntry", "XrplChannelRef", "XrplCloseRef", "XrplCloseStatus", "XrplLanded", "XrplLedgerName", "XrplMark", "XrplNetwork", "XrplPage", "XrplReached", "XrplReader", "XrplRef", "XrplServer", "XrplSigned", "XrplStatus", "XrplTxJson", "XrplUnsigned", "decodeBlob", "mppInvoiceId", "x402InvoiceId", "xrplChannelId", "xrplChannelStatus", "xrplChargeStatus", "xrplClaim", "xrplOpenStatus", "xrplStatus", "XrplQuery"],
+        "./xrpl": ["XRPL_MAX_BLOB_BYTES", "XRPL_MAX_DEPTH", "XRPL_MAX_PAGES", "XrplAmount", "XrplCursor", "XrplChannelEntry", "XrplChannelRef", "XrplCloseRef", "XrplCloseStatus", "XrplLanded", "XrplLedgerName", "XrplMark", "XrplNetwork", "XrplPage", "XrplReached", "XrplReader", "XrplRef", "XrplServer", "XrplSigned", "XrplStatus", "XrplTxJson", "XrplUnsigned", "decodeBlob", "mppInvoiceId", "x402InvoiceId", "xrplChannelId", "xrplChannelStatus", "xrplChargeStatus", "xrplClaim", "xrplOpenStatus", "xrplStatus", "XrplQuery"],
         "./x402-exact-xrpl": ["exactXrpl", "X402Read", "XrplChoice", "XrplPaymentPayload", "XrplQuery"]
       },
       "use": "Any XRPL buyer's client signs a Payment whose InvoiceID carries H, any server checks the signed blob, and anyone reads the payment, or a payment channel's opening, claim and close, back.",
