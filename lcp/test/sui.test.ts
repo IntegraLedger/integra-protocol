@@ -43,7 +43,7 @@ const settledAt = (digest: string, checkpoint: string) => ({
 });
 const GAP = { state: "unreadable", reason: "history-gap", foreign: [] };
 /** An absent digest, counted unconsumed only by its lookup and the search for H read whole to checkpoint 9 (rules 12, 15). */
-const UNPROVEN_AT_9 = { state: "pending", reason: "absence-unproven", search: { checkpoint: "9" }, foreign: [] };
+const UNPROVEN_AT_9 = { state: "pending", reason: "absence-unproven", search: { checkpoint: "9" }, rangeLeft: false, foreign: [] };
 /** The recover input for a digest. */
 const input = (network: string, digest: unknown) => ({ network, tx: digest, option: O }) as never;
 
@@ -399,8 +399,10 @@ describe("V4 · status and recover", () => {
     expect(r.searches).toEqual([]);
   });
   // SuiReader: the answer's firstCheckpoint is a bigint or null; anything else is a malformed answer, and status takes
-  // a non-negative bigint position as `after`. Unreadable `unparseable` is the answer to a malformed read or query; a
-  // query with no position shows no history, so an absent transaction past its bound is never expired.
+  // a non-negative bigint position as `after`. Unreadable `unparseable` is the answer to a malformed read or query. A
+  // query with no position has no start for the search: the read reads the digest alone and makes no search, so an
+  // absent transaction past its bound is never expired, and the absence it would state is unproven: `pending`,
+  // `absence-unproven`, its search read to its end, never `history-gap` (read-status rule 18; the profile, rule 14).
   it("status: a firstCheckpoint that is neither a bigint nor null, or a position that is not a non-negative bigint", async () => {
     const ref = refOf(V.V4.ref);
     for (const firstCheckpoint of [undefined, "5", 5]) {
@@ -419,7 +421,9 @@ describe("V4 · status and recover", () => {
     for (const position of [undefined, 5, "5", -1n]) {
       const r = reader(V.V4.ref.network, null, "1235", "0");
       const got = await exactSui.status(ref, r, { ...Q, after: position } as never);
-      expect([position, got, r.calls]).toEqual(position === undefined ? [position, GAP, 1] : [position, UNPARSEABLE, 0]);
+      expect([position, plain(got), r.calls, r.searches]).toEqual(
+        position === undefined ? [position, { state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] }, 1, []] : [position, UNPARSEABLE, 0, []],
+      );
     }
   });
   // Sui's `TransactionExpiration::None` sets no epoch after which validators refuse the transaction, so an absent one
@@ -598,17 +602,9 @@ describe("plant", () => {
     const settled = V.V4.status[0].expect;
     expect(plain(await exactSui.status(refOf(V.V4.ref), r(), { ...Q, act: "agreement" }))).toEqual(settled);
     expect(plain(await exactSui.status(refOf(V.V4.ref), r(), { act: "payment", finality: "final" }))).toEqual(settled);
-    // The settled transaction at its own checkpoint is at the position given: before-position (read-status rule 16).
-    expect(plain(await exactSui.status(refOf(V.V4.ref), r(), { ...Q, after: 7n }))).toEqual({
-      state: "failed",
-      reason: "before-position",
-      transaction: V.V4.ref.digest,
-      position: "7",
-      finality: "final",
-      foreign: [],
-      moved: settled.moved,
-      signer: settled.signer,
-    });
+    // The settled transaction at its own checkpoint is at the position given: the act found decides wherever it lies,
+    // settled, never before-position (read-status rule 16).
+    expect(plain(await exactSui.status(refOf(V.V4.ref), r(), { ...Q, after: 7n }))).toEqual(settled);
     for (const option of [undefined, null, "option"]) {
       const got = await exactSui.recover({ network: V.V4.ref.network, tx: V.V4.ref.digest, option } as never, r());
       expect(got).toEqual({ refused: true, code: "sui/wrong-reader" });

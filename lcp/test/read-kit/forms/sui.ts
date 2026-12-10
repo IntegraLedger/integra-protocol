@@ -6,7 +6,9 @@
 // checkpoints, and a search position that carries a page's cursor stands for the checkpoint before the last one that
 // page lists; a case that gives no position reads after checkpoint 0; where no transaction consumed the digest and the
 // case reads no value, the digest's epoch has passed so that the read searches, from the position the case gives, for the
-// reference's sender, to one past the head. The form skips exactly the cases the profile's rule 18 declares.
+// reference's sender, to one past the head. A case whose position is above the final head the reader serves has the
+// endpoint state the sender filter's range to the case's `through`, below that position. The form skips exactly the
+// cases the profile's rule 18 declares.
 import { readFileSync } from "node:fs";
 import { Transaction, TransactionDataBuilder } from "@mysten/sui/transactions";
 import { exactSui, type SuiReader, type SuiRef } from "../../../src/sui.js";
@@ -101,6 +103,7 @@ export const DECLARED: readonly Inapplicable[] = once([
   ...byReasonAtFull("instrument-unused", UNPROVEN),
   ...byReasonAtFull("instrument-consumed", UNPROVEN),
   ...byReasonAtFull("transaction-failed", UNPROVEN),
+  ...byReasonAtFull("before-position", UNPROVEN),
   ...answering("instrument-live", `${RULE} (${COUNTED})`),
 ]);
 
@@ -192,7 +195,9 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
         tx,
         epoch,
         firstCheckpoint: f.history ? 0n : after + 1n,
-        searchRange: { first: 0n, last: 50n, epoch },
+        // The last checkpoint the endpoint states for the sender filter, its final head: below the position given where
+        // the case places it above the head.
+        searchRange: { first: 0n, last: f.start === "above-head" ? BigInt(f.through!) : 50n, epoch },
       };
     },
     async search(sender, afterCheckpoint, beforeCheckpoint, cursor) {
