@@ -2,6 +2,8 @@
 // (lcp/test/fixtures/tvm-two-payments-one-hash.json, the stock @x402/tvm client's requests run by @ton/sandbox, the
 // index answers written from the sandbox's record, not a TON Center node) replayed call by call through the module's
 // `record.read`, the read `/settle` makes where the class's answer is lost and a repeat makes before anything is sent.
+// lcp settles among the payer's acts under H by read-status rule 15's one order: the payment presented, found by its
+// body hash, first; the first that landed where it is not read.
 import { readFileSync } from "node:fs";
 import type { TonTx, TvmReader, TvmNetwork } from "@integraledger/lcp/tvm";
 import type { FacilitatorTvmSigner } from "@x402/tvm";

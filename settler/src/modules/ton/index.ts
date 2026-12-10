@@ -57,17 +57,15 @@ export function tonModule(c: TonConfig): Module {
         };
       },
       /**
-       * lcp's read, made by the request the payment presents (`byRequest`): the payer's signed W5 request names it before
-       * anything is sent, by its body hash, so the read answers that request first where it landed, and another act of
-       * the payer under H, presented `no`, only where it did not.
+       * lcp's read of the payment presented: the payer's signed W5 request, found by its body hash, which names it before
+       * anything is sent, is `presented` `yes`, so lcp settles on it first among the payer's acts under H read finalized,
+       * and on another, presented `no`, only where it is not read so (lcp's read-status rule 15).
        */
       async read(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const search = at.search as Parameters<typeof exactTvm.status>[2]["search"];
-        return outcomeOf(
-          await exactTvm.status({ ...ref, byRequest: true }, c.reader, { act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) }),
-        );
+        return outcomeOf(await exactTvm.status(ref, c.reader, { act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) }));
       },
     },
     fees: {
