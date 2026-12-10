@@ -28,6 +28,12 @@ const VALIDATED = (INFO["info"] as { validated_ledger: { seq: number } }).valida
 const [XRP, INVOICE] = F.payments as [(typeof F.payments)[number], (typeof F.payments)[number]];
 const INVOICE_ACCOUNT = INVOICE.account;
 const PARTIAL = "6002C4D4E166669C9C759DC0A85B0433BC111A6B54FCC2CD17905CF68B6E558C";
+/**
+ * The position at issue a reference states, as lcp's `reference` takes it from the option: the issue ledger the read
+ * searches from, that ledger included, the recording's `fromLedger` for a recorded payment, and a `ledger_hash`, which no
+ * XRPL read holds to the ledger.
+ */
+const issuedAt = (ledger: number) => ({ number: ledger, hash: "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97" });
 const NEVER = "AB".repeat(32);
 
 /**
@@ -95,7 +101,7 @@ describe("a payment presented by its hash, read more than 1,000 ledgers after it
 
   it("settles a real MPP charge on the transaction that carries H, what it delivered named, with no ranged `tx` rippled refuses", async () => {
     const reader = await server();
-    const ref = { network: "xrpl:0", transaction: INVOICE.hash, h: `0x${INVOICE.invoice!.toLowerCase()}` as AtrHash, payee: INVOICE.destination, fromLedger: INVOICE.fromLedger };
+    const ref = { network: "xrpl:0", transaction: INVOICE.hash, h: `0x${INVOICE.invoice!.toLowerCase()}` as AtrHash, payee: INVOICE.destination, position: issuedAt(INVOICE.fromLedger) };
     const s = await xrplChargeStatus(ref as never, reader, { act: "payment", finality: "validated" });
     expect(s).toMatchObject({ state: "settled", transaction: INVOICE.hash, position: INVOICE.ledger, presented: "yes" });
     expect((s as { moved?: unknown }).moved).toEqual([{ ...moved(INVOICE.hash), to: INVOICE.destination, transaction: INVOICE.hash }]);
@@ -104,7 +110,7 @@ describe("a payment presented by its hash, read more than 1,000 ledgers after it
 
   it("an unknown hash read from 1,001 ledgers back is pending, never a final answer: a `tx` with no range searched no range whole", async () => {
     const reader = await server();
-    const ref = { network: "xrpl:0", transaction: NEVER, h: `0x${"44".repeat(32)}` as AtrHash, payee: INVOICE.destination, fromLedger: VALIDATED - 1001 };
+    const ref = { network: "xrpl:0", transaction: NEVER, h: `0x${"44".repeat(32)}` as AtrHash, payee: INVOICE.destination, position: issuedAt(VALIDATED - 1001) };
     const s = await xrplStatus(ref as never, reader, { act: "payment", finality: "validated" });
     expect(s.state).toBe("pending");
     expect(tooWide()).toEqual([]);
@@ -112,14 +118,14 @@ describe("a payment presented by its hash, read more than 1,000 ledgers after it
 
   it("an unknown hash read from 1,000 ledgers back keeps the ranged ask, which rippled answers searched whole", async () => {
     const reader = await server();
-    const ref = { network: "xrpl:0", transaction: NEVER, h: `0x${"44".repeat(32)}` as AtrHash, payee: INVOICE.destination, fromLedger: VALIDATED - 1000 };
+    const ref = { network: "xrpl:0", transaction: NEVER, h: `0x${"44".repeat(32)}` as AtrHash, payee: INVOICE.destination, position: issuedAt(VALIDATED - 1000) };
     await xrplStatus(ref as never, reader, { act: "payment", finality: "validated" });
     expect(sent.filter((c) => c.method === "tx")).toEqual([{ method: "tx", params: { transaction: NEVER, binary: true, min_ledger: VALIDATED - 1000, max_ledger: VALIDATED } }]);
   });
 });
 
 describe("a stale node at the by-hash ask: the transaction counts only on the positive facts of its own answer", () => {
-  const ref = (fromLedger: number) => ({ network: "xrpl:0", transaction: INVOICE.hash, h: `0x${INVOICE.invoice!.toLowerCase()}` as AtrHash, payee: INVOICE.destination, fromLedger });
+  const ref = (issued: number) => ({ network: "xrpl:0", transaction: INVOICE.hash, h: `0x${INVOICE.invoice!.toLowerCase()}` as AtrHash, payee: INVOICE.destination, position: issuedAt(issued) });
 
   it("a server_info one ledger behind the payment's ledger: the transaction is past the validated ledger the read holds, so pending", async () => {
     const behind = INVOICE.ledger - 1;

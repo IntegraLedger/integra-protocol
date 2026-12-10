@@ -20,7 +20,9 @@ interface Case {
   variant: "consumed" | "lapsed" | "pending";
   submitted: string;
   hash: string;
-  ref: XrplRef;
+  /** The reference the recorded read took, with `fromLedger`, the issue ledger its search read from. */
+  ref: Omit<XrplRef, "position"> & { fromLedger: number };
+  /** The recorded query, whose `after`, the ledger before the issue ledger, the read no longer takes. */
   query: { act: "payment"; finality: "validated"; after: number };
   tx: Record<string, unknown>;
   reads: { label: string; calls: Call[] }[];
@@ -44,9 +46,16 @@ async function serverOf(calls: readonly Call[]) {
   return xrplReader("xrpl:1", node.url, performance.now() + 10_000);
 }
 
+/**
+ * The recorded read: its reference stating the recording's issue ledger as the position at issue, as lcp's `reference`
+ * takes it from the option, with a `ledger_hash` no XRPL read holds to the ledger, so that the read searches from that
+ * ledger and makes the calls the recording holds.
+ */
 const read = async (c: Case, label: string) => {
   const reader = await serverOf(c.reads.find((r) => r.label === label)!.calls);
-  const answer = await xrplChargeStatus(c.ref, reader, c.query);
+  const { fromLedger, ...keys } = c.ref;
+  const position = { number: fromLedger, hash: "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97" };
+  const answer = await xrplChargeStatus({ ...keys, position }, reader, { act: c.query.act, finality: c.query.finality });
   await node!.close();
   node = undefined;
   return answer;
