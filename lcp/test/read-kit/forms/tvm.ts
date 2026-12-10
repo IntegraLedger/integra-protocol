@@ -4,7 +4,8 @@
 // request of the wallet's key, at the signed sequence number where it consumed the value and at another where it did
 // not; one signed by the payee or another account is an installed extension's actions from that account; an act of
 // another kind sends a plain comment carrying H. A case whose transactions are all the payee's is read for a wallet
-// that is the option's payee. The value is the W5 wallet's sequence number, read from its state; a case with no value
+// that is the option's payee. The value is the W5 wallet's sequence number, read from its state, which the read counts
+// unconsumed only on the index's word, so no case answers `instrument-live` (profile rule 9); a case with no value
 // is read for a wallet that is not W5, which gets no expiry read and makes no search beyond the request's body hash,
 // except where the case names a transaction or an item only the search meets, or holds its search at a position, which
 // a W5 wallet whose number has moved with no consumer found is read for (the answer is the same: a value consumed with
@@ -26,7 +27,7 @@ import { isObject } from "../../../src/fields.js";
 import type { Act } from "../../../src/internal/read.js";
 import { ELSEWHERE, MASTERS, STRANGER, TVM_REF, ledgerReader, type LedgerSpec, type LedgerTx } from "../../tvm-ledger.js";
 import type { Arranged, CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, READ_STATUS } from "../harness.js";
+import { ACTS, answering, READ_STATUS } from "../harness.js";
 
 const VU = TVM_REF.validUntil;
 const STATED =
@@ -36,11 +37,19 @@ const STATED =
   "`absence-unproven`";
 /** The failed answers whose search rests on the expiry read, at coverage full: the cases it proves no absence for. */
 const UNPROVEN = new Set(["instrument-unused", "instrument-consumed", "transaction-failed"]);
-const DECLARED: readonly Inapplicable[] = READ_STATUS.cases.flatMap((c): Inapplicable[] => {
-  if (c.coverage !== "full") return [];
-  const acts = ACTS.filter((a) => c.expect[a].state === "failed" && "reason" in c.expect[a] && UNPROVEN.has(c.expect[a].reason));
-  return acts.length === 0 ? [] : [{ case: c.case, acts, stated: STATED }];
-});
+const COUNTED =
+  "x402-exact-tvm.md, rule 9, declared inapplicable to the read kit: each case whose answer is `instrument-live`, the " +
+  "number being read unconsumed only on the index's word (rule 6, *The expiry read*; read-status.md rules 22 and 25), " +
+  "which this read answers `pending`, `absence-unproven` where its search is read whole, and `pending`, " +
+  "`search-incomplete` where it is not or an item it could not decode stands";
+const DECLARED: readonly Inapplicable[] = [
+  ...READ_STATUS.cases.flatMap((c): Inapplicable[] => {
+    if (c.coverage !== "full") return [];
+    const acts = ACTS.filter((a) => c.expect[a].state === "failed" && "reason" in c.expect[a] && UNPROVEN.has(c.expect[a].reason));
+    return acts.length === 0 ? [] : [{ case: c.case, acts, stated: STATED }];
+  }),
+  ...answering("instrument-live", COUNTED),
+];
 
 const tonMark = (m: CaseMark): "confirmed" | "finalized" => (m === "final" ? "finalized" : "confirmed");
 

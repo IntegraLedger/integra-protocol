@@ -1607,13 +1607,17 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     // lookup, so `again` holds nothing.
     const at = { hash: "w5", lt: "1000" };
     expect(await settledOn({}, [{ hash: "w5", form: "request", delivery: "untaken", mc: 12n }])).toEqual({ ...SEARCH, search: { top: at } });
-    expect(await settledOn({ wallet: { ...W5, seqno: REF.seqno } }, [{ hash: "w5", form: "aborted" }])).toEqual({ state: "pending", reason: "instrument-live", search: { top: at }, foreign: [] });
+    // The aborted request consumed nothing, and the number reads unconsumed only on the index's word, which proves no
+    // absence: the list read to its end answers absence-unproven, never instrument-live (profile x402-exact-tvm, rule 6;
+    // read-status rules 22 and 25).
+    expect(await settledOn({ wallet: { ...W5, seqno: REF.seqno } }, [{ hash: "w5", form: "aborted" }])).toEqual({ state: "pending", reason: "absence-unproven", search: { top: at }, foreign: [] });
   });
 
   it("reads a frozen account's number as not passed, and is unreadable on a rejection of kind too-large and a reader for another network", async () => {
-    // A frozen account runs no request until a message restores its state (profile x402-exact-tvm, rule 6).
+    // A frozen account runs no request until a message restores its state (profile x402-exact-tvm, rule 6); its number,
+    // not passed, is read so only on the index's word, which proves no absence: absence-unproven, never instrument-live.
     const frozen = { status: "frozen" as const, code: "w5" as const, seqno: null };
-    expect(await settledOn({ wallet: frozen }, [])).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    expect(await settledOn({ wallet: frozen }, [])).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
     const expired = { head: VU + 100, indexed: statedAt(VU + 100), wallet: frozen };
     expect(await settledOn(expired, [])).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
     expect(await settledOn({ head: "too-large" }, [])).toEqual({ state: "unreadable", reason: "too-large", foreign: [] });
@@ -1845,7 +1849,8 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     // not yet taken, before a lookup the index failed on every call answered `pending` at the position the call started
     // from, call after call, the fault never surfacing. The run no longer holds the list: the call reads past it, which
     // the position carries in `again`, to the lookup that fails, where the search ends having moved on; the call that
-    // begins there is unreadable, on every call alike (read-status rule 19).
+    // begins there is unreadable, on every call alike (read-status rule 19), by the first read that ended it in the order
+    // it made them: the run, read again first by its link and still in flight, history-gap.
     const w5b = { hash: "w5b", lt: "5000" };
     const x1 = { hash: "x1", lt: "4000" };
     const txs: LedgerTx[] = [
@@ -1860,12 +1865,12 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
         return reader.byInMessage(msgHash);
       },
     };
-    const transport = { state: "unreadable", reason: "transport", foreign: [] };
+    const gap = { state: "unreadable", reason: "history-gap", foreign: [] };
     const first = await exactTvm.status(REF, failing, Q);
     expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { top: w5b, next: x1, again: [w5b] }, foreign: [] });
     const search = (first as { search: TvmSearch }).search;
-    expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(transport);
-    expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(transport);
+    expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(gap);
+    expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(gap);
     // The lookup answered, the list is read to its end, and the run in flight alone keeps the search from being whole,
     // the call having moved on.
     expect(await exactTvm.status(REF, reader, Q)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { top: w5b, again: [w5b] } });

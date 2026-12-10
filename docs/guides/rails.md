@@ -385,10 +385,10 @@ signature before it sends anything; an equal transfer body executed any other wa
 extension's Jetton transfer or plain comment carrying H, and a run's plain comment carrying H, are named as foreign
 items. TON delivers every internal message, so a run whose Jetton transfer the index gives as taken by no transaction
 has not shown that the index holds the history its result is in: the search reads past it and its position carries
-it, so each call reads it again, and it ends the search, `history-gap`. A call that moved the search on answers
-`pending`, `search-incomplete`; a call that begins at the run answers `unreadable`, `history-gap` until the index
-records the delivery, and you read again later, or through another index, from the position of the last `pending`
-answer. Its lapse is the
+it, so each call reads it again, and it ends the search, `history-gap`. The call whose list meets the run answers
+`pending`, `search-incomplete`, where it moved the search on; every later call reads the run again before its list and
+answers `unreadable`, `history-gap`, whatever landed since, until the index records the delivery, and you read again
+later, or through another index, from the position of the last `pending` answer. Its lapse is the
 expiry read of the profile [`x402-exact-tvm`](../../lcp/profiles/x402-exact-tvm.md) (rule 6): the wallet's state, its
 transactions linked back to the position, and the index's statement of the blocks it holds. A listed transaction
 missing a member the read takes, or a link that does not hold, ends the search, `unreadable` at the call that begins

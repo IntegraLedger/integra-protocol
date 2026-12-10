@@ -47,11 +47,11 @@ describe("a TON search read to its end", () => {
     expect(await exactTvm.status(REF, third.reader, { ...Q, search: searchOf(second) })).toEqual(second);
     expect(third.asked).toEqual(["c"]);
 
-    // A retry under H landed above the top: it is the act, read with one page above the top.
+    // A retry under H landed above the top: it is the act, read with one page above the top, after the run by its link.
     const retry: LedgerTx = { hash: "a1", form: "run", seqno: REF.seqno + 1, mc: 500n, lt: "6000" };
     const fourth = reading(list([retry], 300));
     expect(await exactTvm.status(REF, fourth.reader, { ...Q, search: searchOf(second) })).toMatchObject({ state: "settled", transaction: "a1", presented: "no" });
-    expect(fourth.asked).toEqual(["a1", "c"]);
+    expect(fourth.asked).toEqual(["c", "a1"]);
   });
 
   it("moves on where more transactions land above its top than one call lists, the run still kept", async () => {
@@ -70,7 +70,7 @@ describe("a TON search read to its end", () => {
     const got = await exactTvm.status(REF, second.reader, { ...Q, search: searchOf(first) });
     expect(got).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(searchOf(got)).toEqual({ top: link("new0", "7000"), again: [link("c", "4000")] });
-    // The part below the newest, then the run by its link: none of the transactions read before is read again.
-    expect(second.asked).toEqual([`new${MAX_TVM_LISTED}`, "c"]);
+    // The run by its link, then the part below the newest: none of the transactions read before is read again.
+    expect(second.asked).toEqual(["c", `new${MAX_TVM_LISTED}`]);
   });
 });

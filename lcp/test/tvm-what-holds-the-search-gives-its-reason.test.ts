@@ -3,12 +3,13 @@
 // without a member the read takes, and a list link that did not hold. Held at the position the call began from, each
 // answered `pending` at that same position on every call. None holds the list now (read-status rule 19):
 // - a run in flight (its transfer taken by no transaction the index gives, or only by a pending one): the search reads
-//   past it, the position carries it in `again`, and each call reads it again; it ends the search after the list,
-//   `history-gap` (tvm-a-delivery-the-index-never-records-is-history-gap.test.ts);
+//   past it, the position carries it in `again`, and each call reads it again; met in the call's list, it ends the
+//   search after the list, `history-gap` (tvm-a-delivery-the-index-never-records-is-history-gap.test.ts);
 // - a fault no call passes (the index's answer out of the reader's form, or one that shows the index does not hold what
 //   it named): it ends the search there.
 // Either is `pending`, `search-incomplete` where the call moved the search on, and `unreadable` by its reason at the call
-// that begins there.
+// that begins there; a read of `again` that fails, or finds its run still in flight, ends the call where it began,
+// however far the list moved on (tvm-a-carried-read-that-fails-ends-where-the-call-began.test.ts).
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { exactTvm, type TonTx, type TvmReader, type TvmSearch } from "../src/tvm.js";
@@ -37,15 +38,15 @@ const edited = (reader: TvmReader, edit: (t: TonTx) => TonTx): TvmReader => ({
 describe("a run whose Jetton transfer is in flight", () => {
   // TON delivers every internal message to its destination, exactly once (The TON Blockchain, section 1.3.3, and
   // chapter 2): the run's transfer is taken in a later block, which the index records.
-  const txs: LedgerTx[] = [
-    { hash: "r9", form: "run", seqno: 9, delivery: "untaken", mc: 95n, lt: "5000" },
+  const txs = (delivery: NonNullable<LedgerTx["delivery"]>): LedgerTx[] => [
+    { hash: "r9", form: "run", seqno: 9, delivery, mc: 95n, lt: "5000" },
     { hash: "in1", form: "incoming", mc: 94n, lt: "4999" },
     { hash: "in2", form: "incoming", mc: 93n, lt: "4998" },
     { hash: "w5b", form: "run", seqno: REF.seqno, mc: 90n, lt: "4997" },
   ];
   /** An index that serves one page of two transactions a call, and fails every other page of the call. */
-  const onePage = (): { reader: TvmReader; asked: string[] } => {
-    const inner = ledger(txs);
+  const onePage = (delivery: NonNullable<LedgerTx["delivery"]> = "untaken"): { reader: TvmReader; asked: string[] } => {
+    const inner = ledger(txs(delivery));
     let served = false;
     const reader: TvmReader = {
       ...inner,
@@ -70,11 +71,27 @@ describe("a run whose Jetton transfer is in flight", () => {
       search: { top: link("r9", "5000"), next: link("in2", "4998"), again: [link("r9", "5000")] },
       foreign: [],
     });
+    // The next call reads the run again first, by its link: still in flight, it ends that call where it began, however
+    // far the list could move on (read-status rule 19), and the one page the index serves went to it.
     const second = onePage();
     const search = (got as { search: TvmSearch }).search;
-    expect(await exactTvm.status(REF, second.reader, { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
-    // The second call read on from where the first ended.
-    expect(second.asked[0]).toBe("in2");
+    expect(await exactTvm.status(REF, second.reader, { ...Q, search })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(second.asked).toEqual(["r9", "in2"]);
+    // The index records the delivery, to another account: the call reads the run, which the next call need not read
+    // again, and so moves the search on though the list's page is refused; the call after it reads on from where the
+    // first ended, and reaches the act below.
+    const third = onePage("elsewhere");
+    const dropped = await exactTvm.status(REF, third.reader, { ...Q, search });
+    expect(third.asked).toEqual(["r9", "in2"]);
+    expect(dropped).toMatchObject({ state: "pending", reason: "search-incomplete", search: { top: link("r9", "5000"), next: link("in2", "4998") } });
+    expect((dropped as { search: TvmSearch }).search.again).toBeUndefined();
+    const fourth = onePage("elsewhere");
+    expect(await exactTvm.status(REF, fourth.reader, { ...Q, search: (dropped as { search: TvmSearch }).search })).toMatchObject({
+      state: "settled",
+      transaction: "w5b",
+      presented: "no",
+    });
+    expect(fourth.asked).toEqual(["in2"]);
   });
 
   it("answers pending, search-incomplete, where the call moved on past the run in flight, and settles once it is taken", async () => {
@@ -97,11 +114,13 @@ describe("a transaction at TON Center's finality 0, pending", () => {
   // a transaction its emulator predicts for a message not yet in a block, served by `pendingTransactions` and
   // `pendingTraces` (`index/models/types.go`, `FinalityStatePending`; `index/crud/pending.go`). No such transaction is
   // on the ledger.
-  it("is not on the ledger: the request found by its body hash at finality 0 has not run, and the signed act can still land", async () => {
+  it("is not on the ledger: the request found by its body hash at finality 0 has not run, and the number is not passed", async () => {
     // The read took the pending request as run, consuming the number, and held the search: search-incomplete for as
-    // long as the index gave it so.
+    // long as the index gave it so. The number is read unconsumed only on the index's word, which proves no absence, so
+    // the list read to its end answers absence-unproven, never instrument-live (profile x402-exact-tvm, rule 6;
+    // read-status rules 22 and 25).
     const reader = ledger([{ hash: "w5", form: "request", finality: 0, unlisted: true }], { wallet: { ...W5, seqno: REF.seqno } });
-    expect(await exactTvm.status(REF, reader, Q)).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    expect(await exactTvm.status(REF, reader, Q)).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
   });
 
   it("taken by a pending transaction, the run's transfer is still in flight: the position carries the run", async () => {

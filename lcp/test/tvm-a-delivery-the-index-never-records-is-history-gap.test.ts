@@ -3,10 +3,11 @@
 // call for as long as the index gave the transfer as not taken. TON delivers every internal message to its destination
 // (TON docs, messages-and-transactions, "cannot be lost in transit"; The TON Blockchain, section 1.3.3), so an index that
 // answers that no transaction took a message a run sent does not show that it holds the history the act's result would
-// be in: `history-gap` (read-status rule 12). A run met in flight now ends the search after the list, as a failed read of
-// `again` does (read-status rule 19): where the call moved the search on, the answer stays `pending`,
-// `search-incomplete`, carrying the run; where it did not, the call that begins at it is `unreadable`, `history-gap`,
-// until the index records the delivery.
+// be in: `history-gap` (read-status rule 12). A run met in flight in the call's own list ends the search after the list:
+// where the call moved the search on, the answer stays `pending`, `search-incomplete`, carrying the run. Every later
+// call reads it again apart from the list, by its link (`again`), or, for the request found by its body hash, by that
+// lookup, and it ends that call at the position it began from, however far the list moved on (read-status rule 19):
+// `unreadable`, `history-gap`, until the index records the delivery.
 import { describe, expect, it } from "vitest";
 import { exactTvm, type TvmReader, type TvmSearch, type TvmStatus } from "../src/tvm.js";
 import { ledgerReader, TVM_REF, type LedgerSpec, type LedgerTx } from "./tvm-ledger.js";
@@ -53,15 +54,11 @@ describe("a run whose Jetton transfer the index never records as taken", () => {
     expect(second.pages).toEqual(["r"]);
     expect(second.lookups).toEqual(["r:t0"]);
 
-    // A transaction landed above the top: the call moves the search on, and the run, still not taken, is carried on.
+    // A transaction landed above the top: the list moves on past it, but the run, read again first by its link and still
+    // not taken, ends the call where it began, as every call that makes that read does: unreadable, history-gap.
     const third = reading([landed, run]);
-    expect(await exactTvm.status(REF, third.reader, { ...Q, search: searchOf(met) })).toEqual({
-      state: "pending",
-      reason: "search-incomplete",
-      search: { top: link("in1", "5001"), again: [link("r", "5000")] },
-      foreign: [],
-    });
-    expect(third.pages).toEqual(["in1", "r"]);
+    expect(await exactTvm.status(REF, third.reader, { ...Q, search: searchOf(met) })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(third.pages).toEqual(["r", "in1"]);
     expect(third.lookups).toEqual(["r:t0"]);
 
     // The index records the delivery: the run is the act, read again by its link.
