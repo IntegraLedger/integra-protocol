@@ -555,3 +555,23 @@ describe("decide on the position given as the read held it to the ledger", () =>
     expect(decide({ ...unplaced, search: { whole: false, at: 3 } }, q, ledger)).toEqual({ state: "pending", reason: "search-incomplete", search: 3, rangeLeft: true, foreign: [] });
   });
 });
+
+describe("decide on a search read to its head whose answer something there holds", () => {
+  it("answers search-incomplete with no range left where the read says so, and with range left otherwise", async () => {
+    // A transaction still in flight at the head the search read to, or a value read at neither head: the search is not
+    // whole, since what it met holds every absence, but only a later head gives it more to read (read-status rule 19).
+    const { decide } = await import("../src/internal/read.js");
+    const ledger = { coverage: "full" as const, final: 1, markOrder: (a: number, b: number) => a - b, positionOrder: (a: number, b: number) => a - b };
+    const lapsed = { consumed: false, lapsed: true, mark: 1, head: { consumed: false } };
+    const facts = { seen: [], value: lapsed, history: true, through: 9 };
+    const query = { act: "payment" as const, finality: 1 };
+    expect(decide({ ...facts, search: { whole: false, at: 9, rangeLeft: false as const } }, query, ledger)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: 9,
+      rangeLeft: false,
+      foreign: [],
+    });
+    expect(decide({ ...facts, search: { whole: false, at: 4 } }, query, ledger)).toMatchObject({ reason: "search-incomplete", rangeLeft: true });
+  });
+});
