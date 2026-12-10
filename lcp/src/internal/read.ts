@@ -374,7 +374,7 @@ export interface Facts<Position, Mark, Cursor = Position> {
   /**
    * The bound its pairing's profile states, where that bound is a transaction the read read, as the agreement's own
    * transaction on the same network is at coverage `none`: its position and its index there (`Place`). It takes the
-   * place of the position at issue (`StatusQuery.after`) as the bound every transaction is placed against
+   * place of the position at issue (`DecideQuery.after`, the reference's) as the bound every transaction is placed against
    * (read-status rules 7 and 16, `placeAgainst`): one at an earlier position, or at its position at or before its
    * index, is at or before it; one at a later position, or at its position past its index, is after it; one the read
    * gives no position, or at its position no index, cannot be placed against it. A read whose bound is a transaction has
