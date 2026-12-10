@@ -11,11 +11,16 @@
 // no consumer found decides nothing a case without a value would not). A transaction another account signed that
 // consumed the value is the payer's own run at the signed number, since only a run of a request the wallet's key signed
 // consumes it; rule 16 decides before-position before it asks who signed (read-status rule 28: the ledger's own
-// spelling). A search held at a position is a list held at a transaction the index gives without the account's states,
-// and an item it could not decode that gives no position is the request itself, found by its body alone, whose
-// delivery the read cannot decode. Marks: `included` and `safe` are `confirmed`, `final` is `finalized`, and each comes
-// back as the case's own; positions are masterchain block sequence numbers, and a search position, a `TvmSearch`, comes
-// back as the case's number of the transaction it reads next.
+// spelling). A search held at a position is a list that ends, after a transaction it read, at a transaction the index
+// gives without the account's states, which shows it does not hold them (`history-gap`), so that the search moved on
+// and holds there (profile rule 6, *The search position*); and an item it could not decode that gives no position is the
+// request itself, found by its body alone, whose delivery the read cannot decode. A W5 wallet's list holds a transaction
+// that runs nothing where the case gives none before the one that holds it, so that a search read to its end has a
+// transaction to give as the position it reached. Marks: `included` and `safe` are `confirmed`, `final` is `finalized`,
+// and each comes back as the case's own; positions are masterchain block sequence numbers, and a search position, a
+// `TvmSearch`, comes back as the case's number of the transaction it reads next, or, read to its end, as the case's own
+// position where it gives one. A wallet that is not W5 makes no search beyond the request's body hash, and gives no
+// position.
 import { exactTvm, type TvmRef, type TvmStatus } from "../../../src/tvm.js";
 import { isObject } from "../../../src/fields.js";
 import type { Act } from "../../../src/internal/read.js";
@@ -95,6 +100,9 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const movedAbove = v !== undefined && !v.consumed && v.head?.consumed === true;
   if (movedAbove) txs.push({ hash: "above", form: "incoming", mc: 60n });
   txs.sort((a, b) => Number((b.mc ?? 1000n) - (a.mc ?? 1000n)));
+  // A W5 wallet's list with no transaction of the case: one that runs nothing, at the stated block, so that the search
+  // has a transaction to give as the position it reached, and moves on before any transaction that holds it.
+  if (w5 && txs.every((t) => t.unlisted === true)) txs.push({ hash: "lead", form: "incoming", mc: BigInt(heldAt ?? 50) });
   // A search held at a position: the list ends at a transaction the index gives without its states.
   if (heldAt !== undefined) txs.push({ hash: "hold", form: "incoming", mc: BigInt(heldAt), unlinked: true });
   /** The case's number of the transaction a search position reads next; an item the search could not decode is none. */
@@ -136,6 +144,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
       ...(x.place === undefined ? {} : { place: placeOf(x.place) }),
     }));
   return {
+    ...(w5 ? {} : { searched: false as const }),
     run: async () => {
       const query = {
         act,
@@ -149,8 +158,11 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
       if (typeof a["finality"] === "string") out["finality"] = back(a["finality"], a["transaction"] as string | undefined);
       if (typeof a["position"] === "bigint") out["position"] = Number(a["position"]);
       if (isObject(a["search"])) {
-        const at = a["search"] as { next: { hash: string }; undecoded?: readonly string[] };
-        out["search"] = (JSON.stringify(at.undecoded ?? []) === carried ? numbers.get(at.next.hash) : undefined) ?? a["search"];
+        const at = a["search"] as { next?: { hash: string }; undecoded?: readonly string[] };
+        const same = JSON.stringify(at.undecoded ?? []) === carried;
+        // Held, the transaction it reads next; read to its end, the case's own position where the case's search is whole.
+        const back = at.next !== undefined ? numbers.get(at.next.hash) : f.search.whole ? f.search.at : undefined;
+        out["search"] = (same ? back : undefined) ?? a["search"];
       }
       if (Array.isArray(a["undecoded"])) out["undecoded"] = a["undecoded"];
       if (Array.isArray(a["moved"])) out["moved"] = movedBack(a["moved"] as never);
@@ -166,5 +178,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
 }
 
 export const forms: readonly DeclaredForm[] = [
-  { form: { subject: "x402/exact/tvm", arrange }, inapplicable: DECLARED },
+  // A search read to its end answers the position it reached, the wallet's last transaction (profile rule 6, *The
+  // search position*).
+  { form: { subject: "x402/exact/tvm", arrange, reached: true }, inapplicable: DECLARED },
 ];

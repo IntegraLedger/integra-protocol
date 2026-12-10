@@ -904,8 +904,11 @@ export function tvmStatusRows(): StatusRow[] {
   const settled = { state: "settled", transaction: "w5", position: 10n, finality: "finalized", moved, signer: ref.wallet, foreign: [], presented: "yes" };
   const rows: [string, TonRow, unknown, number][] = [
     ["the request's run, its transfer delivered to the payee's Jetton wallet, finalized", { head: VU - 100, seqno: 6, run: { finality: 2, delivery: "payee" } }, settled, 9],
-    ["the same, confirmed", { head: VU - 100, seqno: 6, run: { finality: 1, delivery: "payee" } }, { ...settled, state: "pending", reason: "below-mark", finality: "confirmed", presented: undefined }, 9],
-    ["the request's run, its transfer not yet taken", { head: VU - 100, seqno: 6, run: { finality: 2, delivery: "untaken" } }, { state: "pending", reason: "search-incomplete", search: { top: { hash: "w5", lt: "2" }, next: { hash: "w5", lt: "2" } }, foreign: [] }, 6],
+    // A list read to its end gives the position it reached, the wallet's last transaction (read-status rule 19); the
+    // request found by its body hash is found again by that lookup, so the position reads nothing again by its link.
+    ["the same, confirmed", { head: VU - 100, seqno: 6, run: { finality: 1, delivery: "payee" } }, { ...settled, state: "pending", reason: "below-mark", finality: "confirmed", presented: undefined, search: { top: { hash: "w5", lt: "2" } } }, 9],
+    // The run's transfer is in flight, which TON's delivery of every internal message ends: the search is not whole.
+    ["the request's run, its transfer not yet taken", { head: VU - 100, seqno: 6, run: { finality: 2, delivery: "untaken" } }, { state: "pending", reason: "search-incomplete", search: { top: { hash: "w5", lt: "2" } }, foreign: [] }, 6],
     ["no run, the number not passed, before the validity", { head: VU - 100, seqno: 5 }, { state: "pending", reason: "instrument-live", foreign: [] }, 4],
     // The expiry read proves no absence until a run shows the index lists whole, so no failed but before-position: its
     // list read to its end answers absence-unproven where it would answer failed (read-status rule 25).

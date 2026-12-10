@@ -1600,10 +1600,13 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     expect(await exactTvm.status(deploying, reader, Q)).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
   });
 
-  it("holds the search at the run whose transfer is not yet taken, and reads an aborted request as one not seen", async () => {
+  it("reads past the run whose transfer is not yet taken, the search not whole, and reads an aborted request as one not seen", async () => {
+    // The run's transfer is in flight, which TON's delivery of every internal message ends: the search is not whole
+    // while it is (read-status rule 19), and the list, read to its end, gives the position it reached, the wallet's last
+    // transaction; the request found by its body hash is found again by that lookup, so `again` holds nothing.
     const at = { hash: "w5", lt: "1000" };
-    expect(await settledOn({}, [{ hash: "w5", form: "request", delivery: "untaken", mc: 12n }])).toEqual({ ...SEARCH, search: { top: at, next: at } });
-    expect(await settledOn({ wallet: { ...W5, seqno: REF.seqno } }, [{ hash: "w5", form: "aborted" }])).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    expect(await settledOn({}, [{ hash: "w5", form: "request", delivery: "untaken", mc: 12n }])).toEqual({ ...SEARCH, search: { top: at } });
+    expect(await settledOn({ wallet: { ...W5, seqno: REF.seqno } }, [{ hash: "w5", form: "aborted" }])).toEqual({ state: "pending", reason: "instrument-live", search: { top: at }, foreign: [] });
   });
 
   it("reads a frozen account's number as not passed, and is unreadable on a rejection of kind too-large and a reader for another network", async () => {
@@ -1836,11 +1839,14 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     expect(await exactTvm.status(REF, failing, { ...Q, search: { top: w5b, next: w5b } })).toEqual(transport);
   });
 
-  it("is unreadable where a run held at the first place read stands before a lookup that fails later, which no call would pass", async () => {
+  it("is unreadable where a lookup fails at the place a call begins, a run whose transfer is in flight read past before it", async () => {
     // The read gave a reason only for a read that failed at the first place it read, so a run held there, its transfer
     // not yet taken, before a lookup the index failed on every call answered `pending` at the position the call started
-    // from, call after call, the fault never surfacing; with that position given, the same.
+    // from, call after call, the fault never surfacing. The run no longer holds the list: the call reads past it, which
+    // the position carries in `again`, to the lookup that fails, where the search ends having moved on; the call that
+    // begins there is unreadable, on every call alike (read-status rule 19).
     const w5b = { hash: "w5b", lt: "5000" };
+    const x1 = { hash: "x1", lt: "4000" };
     const txs: LedgerTx[] = [
       { hash: "w5b", form: "run", seqno: REF.seqno, delivery: "untaken", mc: 95n, lt: "5000" },
       { hash: "x1", form: "extension", source: STRANGER, mc: 90n, lt: "4000" },
@@ -1854,10 +1860,14 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
       },
     };
     const transport = { state: "unreadable", reason: "transport", foreign: [] };
-    expect(await exactTvm.status(REF, failing, Q)).toEqual(transport);
-    expect(await exactTvm.status(REF, failing, { ...Q, search: { top: w5b, next: w5b } })).toEqual(transport);
-    // The lookup answered, the run alone holds the search there, which a transfer taken later clears.
-    expect(await exactTvm.status(REF, reader, Q)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { top: w5b, next: w5b } });
+    const first = await exactTvm.status(REF, failing, Q);
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { top: w5b, next: x1, again: [w5b] }, foreign: [] });
+    const search = (first as { search: TvmSearch }).search;
+    expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(transport);
+    expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(transport);
+    // The lookup answered, the list is read to its end, and the run alone keeps the search from being whole, which a
+    // transfer taken later clears.
+    expect(await exactTvm.status(REF, reader, Q)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { top: w5b, again: [w5b] } });
   });
 
   it("reads the request found by its body hash before the search: its lookups are not the search, and its act answers", async () => {
@@ -1931,9 +1941,17 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     const reader = ledgerReader({ head: VU, indexed: null, wallet: W5, txs: [] });
     expect(await exactTvm.status(REF, reader, { ...Q, search: 5 } as never)).toEqual(UNPARSEABLE);
     const link = { hash: "in0", lt: "1000" };
-    for (const search of [{ top: link }, { top: link, next: { hash: "x", lt: "01" } }, { top: { hash: "", lt: "1" }, next: link }]) {
-      expect(await exactTvm.status(REF, reader, { ...Q, search } as never)).toEqual(UNPARSEABLE);
-    }
+    const malformed = [
+      { top: link, next: { hash: "x", lt: "01" } },
+      { top: { hash: "", lt: "1" }, next: link },
+      { top: link, until: link },
+      { top: link, again: link },
+      { top: link, again: [{ hash: "x", lt: "1.5" }] },
+    ];
+    for (const search of malformed) expect(await exactTvm.status(REF, reader, { ...Q, search } as never)).toEqual(UNPARSEABLE);
+    // A position read to its end names its top: an index whose wallet has no transaction does not hold it (read-status
+    // rule 19).
+    expect(await exactTvm.status(REF, reader, { ...Q, search: { top: link } })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     expect(await exactTvm.status(REF, reader, { ...Q, after: 5 } as never)).toEqual(UNPARSEABLE);
   });
 
