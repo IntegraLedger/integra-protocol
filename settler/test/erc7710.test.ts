@@ -1331,7 +1331,10 @@ describe("x402/exact/eip155/erc7710: a repeat sends its kept bytes again only un
 describe("x402/exact/eip155/erc7710: a named redemption that mined and reverted", () => {
   const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
 
-  it("answers final invalid_transaction_state naming it, once the node shows its receipt reverted at the finalized block, and from the row on every repeat, sending nothing more", async () => {
+  // A revert moved nothing and consumed nothing, the delegation left usable, and the level holds no single-use value:
+  // lcp's lookup of the named redemption answers it `pending`, `search-incomplete` (the profile, rule 8; read-status rules
+  // 12, 20 and 23), at whatever depth below the finalized block, so the sale is never answered failed by it.
+  it("answers settlement_pending naming it on every repeat, its receipt reverted above the finalized block, at it and 3,000 blocks below it, the row left live and nothing sent again", async () => {
     const { settler } = await erc7710On(payment);
     // The simulation shows the transfer; the redemption the node mines reverts.
     chain.simulate = (to, input) => ({ ok: true, logs: redemptionLogs(to, input) ?? [] });
@@ -1339,29 +1342,25 @@ describe("x402/exact/eip155/erc7710: a named redemption that mined and reverted"
     chain.withhold = true;
     const first = await settler.settle(payment);
     const tx = chain.sent[0]!.hash;
-    expect(first).toEqual({ success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK });
+    const pending = { success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK };
+    expect(first).toEqual(pending);
     chain.withhold = false;
-    // Mined above the node's finalized block: still pending, naming it.
+    // Mined above the node's finalized block.
     chain.finalized = 1000n;
     vi.setSystemTime(Date.now() + 60_000);
-    expect(await settler.settle(payment)).toEqual({ success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK });
+    expect(await settler.settle(payment)).toEqual(pending);
+    // At the finalized block.
     chain.finalized = undefined;
-    // The receipt answered from a node on another fork, its block not the finalized chain's at that number: not final.
-    chain.forked = new Set([tx]);
     vi.setSystemTime(Date.now() + 60_000);
-    expect(await settler.settle(payment)).toEqual({ success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK });
-    chain.forked = undefined;
-    // 3,000 blocks below the finalized one, on a node without EIP-2935: final within a few repeats, each walking on.
+    expect(await settler.settle(payment)).toEqual(pending);
+    // 3,000 blocks below it.
     chain.deeper = 3_000n;
-    let final = { errorReason: "settlement_pending" } as Record<string, unknown>;
-    for (let i = 0; i < 4 && final["errorReason"] === "settlement_pending"; i++) {
+    for (let i = 0; i < 2; i++) {
       vi.setSystemTime(Date.now() + 60_000);
-      final = (await settler.settle(payment)) as Record<string, unknown>;
+      expect(await settler.settle(payment)).toEqual(pending);
     }
-    expect(final).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: tx, network: NETWORK });
-    expect(await settler.settle(payment)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: tx, network: NETWORK });
     expect(chain.sent).toHaveLength(1);
-    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[true, tx]]);
+    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[false, tx]]);
   });
 
   it("leaves a reverted named redemption of the salt level settlement_pending, whose search for H can still meet another redemption carrying H", async () => {
@@ -1377,16 +1376,17 @@ describe("x402/exact/eip155/erc7710: a named redemption that mined and reverted"
     expect(chain.sent).toHaveLength(1);
   });
 
-  it("answers its own settle invalid_transaction_state naming it where the receipt it waits for is reverted at or below the finalized block", async () => {
+  it("answers its own settle settlement_pending naming it where the receipt it waits for is reverted at the finalized block, and a repeat the same, the row left live and nothing sent again", async () => {
     const { settler } = await erc7710On(payment);
     chain.simulate = (to, input) => ({ ok: true, logs: redemptionLogs(to, input) ?? [] });
     chain.logsOf = () => undefined;
     const first = await settler.settle(payment);
     const tx = chain.sent[0]!.hash;
-    expect(first).toMatchObject({ success: false, errorReason: "invalid_transaction_state", transaction: tx, network: NETWORK });
-    expect(await settler.settle(payment)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: tx, network: NETWORK });
+    expect(first).toEqual({ success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK });
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(await settler.settle(payment)).toEqual({ success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK });
     expect(chain.sent).toHaveLength(1);
-    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[true, tx]]);
+    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[false, tx]]);
   });
 });
 

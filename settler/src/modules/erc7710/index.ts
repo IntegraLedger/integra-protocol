@@ -17,11 +17,10 @@
  */
 import { decodePermissionContext, type Eip155, type Hex } from "@integraledger/lcp/evm";
 import { digestJson, isRefusal } from "@integraledger/lcp";
-import { exactErc7710 } from "@integraledger/lcp/x402";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator, SettleResponse, VerifyResponse } from "@x402/core/types";
 import type { FacilitatorEvmSigner } from "@x402/evm";
 import { encodeFunctionData, encodePacked, getAddress, isAddress, isHex, keccak256, parseTransaction, recoverTransactionAddress, type Log } from "viem";
-import { outcomeOf, type Core, type Handoff, type ModuleStarter, type RecordNeeds } from "../../module.js";
+import type { Core, Handoff, ModuleStarter, RecordNeeds } from "../../module.js";
 import { admit, delegationOf, ERC7710_PAIRINGS, instrumentOf, readOf } from "../evm/forms.js";
 import { chargedFrom, evmReader, rpcCall } from "../evm/node.js";
 import { anchorsIn, finalizedReceipt, nonceProof, passedAtFinalized, registerAnchors } from "../evm/nonce-proof.js";
@@ -1260,8 +1259,10 @@ function facilitatorOf(
       // shows the redemption (`prune`). Its owner record stays too: a receipt does not stop a signer answered by a
       // node behind from signing the same bytes for another sale. It goes once the floor is above its nonce (`prune`).
       await free(keys, sent.flight, network);
-      // Mined and reverted: the claim's failure, naming it, once the record's read shows it at the finalized block.
-      if (receipt.status !== "success") return { success: false, errorReason: "invalid_transaction_state", transaction, network, payer };
+      // Mined and reverted: it moved nothing and consumed nothing, the delegation left usable, so the revert fails nothing
+      // (`transaction-failed` needs a failed result that consumed a single-use value: read-status rule 12), and a receipt
+      // at the head is not final either. Pending, naming it, as the record's read answers it at any depth (`record.read`).
+      if (receipt.status !== "success") return { success: false, errorReason: "settlement_pending", transaction, network, payer };
       if (!transfers(receipt.logs, r)) return { success: false, errorReason: "invalid_transaction", transaction, network, payer };
       return { success: true, transaction, network, payer };
     },
@@ -1285,28 +1286,21 @@ export function erc7710Handoff(c: Erc7710Config, core: Pick<Core, "naming" | "st
       const a = await admit("erc7710", p, ERC7710_PAIRINGS);
       return "refused" in a ? a : instrumentOf(network, p, a);
     },
-    // The level that signs no H is found only by the transaction the record holds, the one this module's settle named.
-    // lcp reads a named redemption that mined and reverted as pending (its profile, rule 8), and on that level nothing
-    // else can show the sale paid: the module reads that receipt itself, and one reverted at or below the finalized
-    // block is the claim's failure, naming it, as nothing was paid by it and nothing named will be sent again. On the
-    // salt level lcp's search for H, which is never read whole, can still meet another redemption carrying H, so its
-    // answer stands.
+    // lcp's read of the payment, at either level, and nothing composed beside it. The level that signs no H is found
+    // only by the transaction the record holds, the one this module's settle named (its profile, rule 6). A named
+    // redemption that mined and reverted, at whatever depth below the finalized block, moved nothing and consumed
+    // nothing: the delegation is left usable, and the level holds no single-use value, so no read of state shows the sale
+    // unpaid or the delegation unconsumed (a simulation of the redemption at a block shows only that one would execute,
+    // as it would through a delegation that already paid this sale by another transaction). lcp reads it `pending`,
+    // `search-incomplete` (its profile, rule 8; read-status rules 12, 20 and 23), which is the answer, never `failed`. The
+    // core then holds the sale pending, `settlement_pending` naming that redemption on every repeat, and sends nothing
+    // more for it: `resend` keeps a mined redemption named, and a claim keyed by its digest whose module names what it
+    // sends is submitted again only where the row names nothing. On the salt level a reverted redemption holds no act,
+    // and lcp's search for H, never read whole, answers as it reads.
     async read(p, at) {
       const a = await admit("erc7710", p, ERC7710_PAIRINGS);
       if ("refused" in a) return { outcome: "live", answer: { state: "unreadable", reason: "unparseable", foreign: [] } };
-      const reader = evmReader(c.network as Eip155, c.rpc, at.deadline);
-      const read = await readOf(reader, a, at);
-      if (a.pairing !== exactErc7710.id || read.outcome !== "live" || read.answer.state !== "pending" || at.transaction === undefined) return read;
-      const transaction = at.transaction.toLowerCase() as Hex;
-      try {
-        // Final only on the finalized chain: the receipt's block, by its hash, shown below the finalized block's own hash.
-        const receipt = await finalizedReceipt(c.rpc, transaction, at.deadline);
-        if (receipt === undefined || receipt.status !== 0) return read;
-      } catch (e) {
-        core.log({ event: "read-failed", network, transaction }, e);
-        return read;
-      }
-      return outcomeOf({ state: "failed", reason: "transaction-failed", transaction, finality: "finalized", foreign: [] });
+      return readOf(evmReader(c.network as Eip155, c.rpc, at.deadline), a, at);
     },
     resend: own.resend,
   };
