@@ -730,3 +730,57 @@ describe("mpp/charge/evm/permit2: a transaction the walk met, its body by hash a
     expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "settled", transaction: act.hash, finality: "finalized" });
   });
 });
+
+// A reader that starts no read past a deadline of its own finishes the block in hand, as the settler's does (the profile
+// eip155-block-walk, rule 14): here the deadline passes while block 20's receipts are read, and the reader then answers
+// only that block's reads, the label reads of its transaction and the calls at it and at the block before it, until the
+// walk asks for another header page or block; every other read it refuses. The payer's Permit2 transfer under another
+// nonce lands at block 20, and the read classifies it by Permit2's bitmap at block 20 and block 19. Before lcp 0.9.0's
+// fix those reads came after the walk, once block 21's read had been asked for, and were refused: the walk was held at
+// block 20, and every call that read block 20's receipts at its deadline ended there. They are now part of block 20's
+// read.
+describe("mpp/charge/evm/permit2: the block in hand, its classification reads finished with it", () => {
+  const p = PERMIT2_CHARGE;
+  const status = statusOf(p.id);
+  /** `reader`, its deadline passing while block 20's receipts are read, as above; `asked` the reads it answered past it. */
+  function spent(reader: ReturnType<typeof walking>["reader"], hash: Hex) {
+    let past = false;
+    let inHand = false;
+    const asked: string[] = [];
+    const refused = (): Promise<never> => Promise.reject(new ReaderError("timeout", "past the deadline"));
+    const own = (t: Hex): boolean => inHand && t.toLowerCase() === hash.toLowerCase();
+    const spentReader = {
+      ...reader,
+      logs: (f: Parameters<typeof reader.logs>[0]) => (past ? refused() : reader.logs(f)),
+      headers: (a: bigint, b: bigint) => {
+        inHand = false;
+        return past ? refused() : reader.headers(a, b);
+      },
+      blockReceipts: async (h: Parameters<typeof reader.blockReceipts>[0]) => {
+        inHand = false;
+        if (past) return refused();
+        const rs = await reader.blockReceipts(h);
+        if (h.number === 20n) past = inHand = true;
+        return rs;
+      },
+      receipt: (t: Hex) => (past && !own(t) ? refused() : reader.receipt(t)),
+      raw: (t: Hex) => (past && !own(t) ? refused() : reader.raw(t)),
+      call: (to: Hex, data: Hex, block: bigint) => {
+        if (!past) return reader.call(to, data, block);
+        if (!inHand || (block !== 20n && block !== 19n)) return refused();
+        asked.push(`call ${block}`);
+        return reader.call(to, data, block);
+      },
+    };
+    return { reader: spentReader, asked };
+  }
+
+  it("settles on the transfer the walk met there in the call that read the block, its bitmap read with the block", async () => {
+    const retry = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls(undefined, 20n) };
+    // Ten headers a page: the walk asks for block 21's header page after block 20.
+    const { reader, asked } = spent(walking(spec, { page: 10 }, retry.hash).reader, retry.hash);
+    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
+    expect(asked).toEqual(["call 20", "call 19"]);
+  });
+});

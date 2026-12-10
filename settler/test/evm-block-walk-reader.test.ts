@@ -264,6 +264,54 @@ describe("the block in hand, finished past the deadline", () => {
   });
 });
 
+describe("the block in hand, its classification calls finished with it", () => {
+  // lcp classifies the transactions the walk met in a block as part of that block's read, before the walk reads the next:
+  // Permit2's bitmap at the block and at the block before it, an EIP-3009 token's domain and a payer's ERC-1271 answer
+  // at the block. Before lcp 0.9.0's fix those calls were new requests, refused once the deadline had passed: a Permit2
+  // transaction in a block whose receipts took the call's budget was never classified, and every call ended at it. They
+  // are now part of that block's read.
+  it("sends the calls at the block in hand and the block before it past the deadline, and no other call", async () => {
+    const header: EvmHeader = { number: 7n, hash: word(0xb1, 7n), parentHash: word(0xb1, 6n), logsBloom: BLOOM, receiptsRoot: word(0x5e, 7n), gasUsed: 21_000n };
+    const TX = word(0x7a, 1n);
+    const receipt = { transactionHash: TX, blockHash: header.hash, blockNumber: "0x7", transactionIndex: "0x0", type: "0x2", status: "0x1", cumulativeGasUsed: "0x5208", logs: [] };
+    const BITMAP = word(0x00, 1n);
+    open = await node((body, res) => {
+      const c = body as Call;
+      if (c.method === "eth_call") return { jsonrpc: "2.0", id: c.id, result: BITMAP };
+      // The block's receipts, sent in six parts 100 ms apart: past the deadline of the reader that asks for them.
+      const text = JSON.stringify({ jsonrpc: "2.0", id: c.id, result: [receipt] });
+      res.writeHead(200, { "content-type": "application/json" });
+      const size = Math.ceil(text.length / 6);
+      let at = 0;
+      const next = (): void => {
+        res.write(text.slice(at, at + size));
+        at += size;
+        if (at >= text.length) res.end();
+        else setTimeout(next, 100);
+      };
+      next();
+      return undefined;
+    });
+    const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3" as const;
+    const DATA = "0x4fe02b44" as const;
+    const reader = evmReader("eip155:8453", open.url, performance.now() + 100, 300);
+    expect(await reader.blockReceipts!(header)).toHaveLength(1);
+    expect(await reader.call(PERMIT2, DATA, 7n)).toBe(BITMAP);
+    expect(await reader.call(PERMIT2, DATA, 6n)).toBe(BITMAP);
+    // A call at another block, and the next block, are new reads: none starts once the deadline has passed.
+    for (const read of [() => reader.call(PERMIT2, DATA, 8n), () => reader.call(PERMIT2, DATA, 5n), () => reader.headers!(8n, 9n)]) {
+      expect(await read().catch((x: unknown) => x)).toBeInstanceOf(ReaderError);
+    }
+    // Once the next block is begun, the block before is no longer in hand.
+    expect(await reader.call(PERMIT2, DATA, 7n).catch((x: unknown) => x)).toBeInstanceOf(ReaderError);
+    expect(open.bodies.map((b) => [(b as Call).method, ((b as Call).params as unknown[])[1] ?? null])).toEqual([
+      ["eth_getBlockReceipts", null],
+      ["eth_call", "0x7"],
+      ["eth_call", "0x6"],
+    ]);
+  });
+});
+
 describe("the deadline, the point after which no read starts", () => {
   it("no walk read, nor the receipt by hash, is sent once the reader's deadline has passed", async () => {
     open = await node(chain(1_000n));

@@ -1346,8 +1346,10 @@ CREATE TABLE IF NOT EXISTS module_state (
   fail every read at a busier block. The settler trusts its configured node, the operator's own, for the size of what
   it answers. None starts once the read's deadline has passed, so a read overruns it by at most the answer it was
   reading; but the EVM reader finishes the block whose receipts it read: the receipt and signed bytes by hash of its
-  transactions, which lcp's label check reads, are read past the deadline, as Solana's `getBlock` finishes its block, so
-  that a block whose receipts take the whole budget still passes, or fails, the check, and no call stalls at it. A
+  transactions, which lcp's label check reads, and the `eth_call`s at that block and the one before it, by which lcp
+  classifies them before it reads the next block (Permit2's bitmap, an EIP-3009 token's domain and a payer's ERC-1271
+  answer), are read past the deadline, as Solana's `getBlock` finishes its block, so that a block whose receipts take the
+  whole budget still passes, or fails, the check, has its transactions classified, and no call stalls at it. A
   published class's calls are bounded by the class, and its settle takes no deadline: `settleWaitMs` bounds the
   settler's own reads and store calls, and a class's settle runs on its own bounds. x402's EVM signer waits up to
   180 s for a receipt unless `toFacilitatorEvmSigner`'s `confirmationTimeoutMs` is set: set it below `settleWaitMs`,

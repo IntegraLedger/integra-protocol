@@ -42,7 +42,7 @@ import {
   type UnreadableReason,
 } from "./read.js";
 import type { Coverage } from "./registry.js";
-import { searchDigest, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type Walked, type WalkMet } from "./evm-block-walk.js";
+import { memoCalls, searchDigest, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type Walked, type WalkMet } from "./evm-block-walk.js";
 import { signedBody } from "./evm-transaction.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)") */
@@ -317,6 +317,9 @@ async function factsOf<R extends EvmReadRefBase>(
   // A transaction the block walk met is classified by its receipt as the walk read it, held whole to its block's header,
   // which stands for the receipt read by its hash, and by the body its signed bytes hold, which the walk held to its
   // hash, never by an answer by its hash.
+  // The reader the classification reads through, each `call` made once (`memoCalls`): a transaction the walk met is
+  // classified as part of its block's read, and again after the walk, which then reads nothing again.
+  const classing = memoCalls(reader);
   const classified = async (
     key: string,
     hash: Hex,
@@ -354,7 +357,7 @@ async function factsOf<R extends EvmReadRefBase>(
         return body;
       },
     };
-    const c = await spec.classify(ref, values, view, reader);
+    const c = await spec.classify(ref, values, view, classing);
     if ("unreadable" in c) return { failed: c.unreadable };
     if ("undecodable" in c) return { undecodable: receipt.blockNumber };
     const at = receipt.blockNumber;
@@ -436,7 +439,16 @@ async function factsOf<R extends EvmReadRefBase>(
       ? { headers: (a, b) => reader.headers!(a, b), blockReceipts: (h) => reader.blockReceipts!(h), receipt: (t) => reader.receipt(t), raw: (t) => reader.raw!(t) }
       : undefined;
   const carriedProof = walker === undefined ? undefined : query.search?.proof;
-  const walkFrom = { start: from, digest, final: heads.final.number, latest: heads.latest?.number ?? heads.final.number, entry: (e: EvmLogEntry) => spec.entry?.(ref, values, e) ?? true };
+  // lcp's read order (the profile `eip155-block-walk`, rules 12 and 14): the transactions the walk met in a block are
+  // classified as part of that block's read, before the walk reads the next, so that a reader that finishes the block in
+  // hand past its deadline finishes their classification reads too; the classification after the walk reads them again
+  // through `classing`, which answers what they answered.
+  const finish = async (es: readonly EvmLogEntry[], met: (hash: string) => WalkMet | undefined): Promise<void> => {
+    const keys = new Map<string, Hex>();
+    for (const e of es) keys.set(e.transactionHash.toLowerCase(), e.transactionHash);
+    for (const [key, hash] of keys) await classified(key, hash, met(key));
+  };
+  const walkFrom = { start: from, digest, final: heads.final.number, latest: heads.latest?.number ?? heads.final.number, entry: (e: EvmLogEntry) => spec.entry?.(ref, values, e) ?? true, finish };
   // The position the call began from (read-status rule 19): `block` and how far below the position given the read has
   // read, nothing where no position was given (`below` the block after that position), and the block walk's position.
   const below0 = query.search?.below ?? (query.after !== undefined ? query.after + 1n : undefined);

@@ -48,7 +48,7 @@ import type { EvmLogEntry, EvmSearchReader } from "./evm-search.js";
 import { decide, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./read.js";
 import { EIP3009_PRESENTED, eip3009CallsIn, eip3009Spec } from "./evm-eip3009.js";
 import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, statusOf, walkedBody, type Filter } from "./evm-x402.js";
-import { searchDigest, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type Walked, type WalkMet } from "./evm-block-walk.js";
+import { memoCalls, searchDigest, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type Walked, type WalkMet } from "./evm-block-walk.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)"), EIP-3009's cancellation of a nonce. */
 export const AUTHORIZATION_CANCELED_TOPIC = keccakHex("AuthorizationCanceled(address,bytes32)");
@@ -376,20 +376,11 @@ async function chargeFacts<R extends ChargeRefBase>(
   // A transaction the block walk met is read by its receipt as the walk read it, held whole to its block's header, which
   // stands for the receipt read by its hash, and by the body its signed bytes hold, which the walk held to its hash,
   // never by an answer by its hash.
-  const read = async (
-    key: string,
-    hash: Hex,
-    below = false,
-    met?: WalkMet,
-  ): Promise<{ missing: true } | { failed: UnreadableReason } | undefined> => {
-    let receipt: EvmReceipt | null;
-    try {
-      receipt = met?.receipt ?? (await reader.receipt(hash));
-    } catch (e) {
-      return { failed: whyRejected(e) };
-    }
-    if (receipt === null) return { missing: true };
-    if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
+  // The reader the classification reads through, each `call` made once (`memoCalls`): a transaction the walk met is
+  // classified as part of its block's read, and again after the walk, which then reads nothing again.
+  const classing = memoCalls(reader);
+  /** The transaction `hash`'s classification by its receipt and its body (`TxView`), as `read` makes it. */
+  const classifiedBy = (hash: Hex, receipt: EvmReceipt, below: boolean, met?: WalkMet) => {
     let body: EvmTransaction | { unreadable: UnreadableReason } | { undecodable: true } | undefined;
     const view: TxView = {
       hash,
@@ -416,7 +407,23 @@ async function chargeFacts<R extends ChargeRefBase>(
         return body;
       },
     };
-    const c = await spec.classify(ref, view, reader, below);
+    return spec.classify(ref, view, classing, below);
+  };
+  const read = async (
+    key: string,
+    hash: Hex,
+    below = false,
+    met?: WalkMet,
+  ): Promise<{ missing: true } | { failed: UnreadableReason } | undefined> => {
+    let receipt: EvmReceipt | null;
+    try {
+      receipt = met?.receipt ?? (await reader.receipt(hash));
+    } catch (e) {
+      return { failed: whyRejected(e) };
+    }
+    if (receipt === null) return { missing: true };
+    if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
+    const c = await classifiedBy(hash, receipt, below, met);
     if ("unreadable" in c) return { failed: c.unreadable };
     if ("undecodable" in c) {
       if (!below) undecoded.push({ transaction: name(hash), block: receipt.blockNumber });
@@ -517,7 +524,24 @@ async function chargeFacts<R extends ChargeRefBase>(
       ? { headers: (a, b) => reader.headers!(a, b), blockReceipts: (h) => reader.blockReceipts!(h), receipt: (t) => reader.receipt(t), raw: (t) => reader.raw!(t) }
       : undefined;
   const carriedProof = walker === undefined ? undefined : query.search?.proof;
-  const walkFrom = { start: from, digest, final: heads.final.number, latest: heads.latest.number };
+  // lcp's read order (the profile `eip155-block-walk`, rules 12 and 14): the transactions the walk met in a block are
+  // classified as part of that block's read, before the walk reads the next, so that a reader that finishes the block in
+  // hand past its deadline finishes their classification reads too; the classification after the walk reads them again
+  // through `classing`, which answers what they answered.
+  const finish = async (es: readonly EvmLogEntry[], met: (hash: string) => WalkMet | undefined): Promise<void> => {
+    const keys = new Map<string, Hex>();
+    for (const e of es) keys.set(e.transactionHash.toLowerCase(), e.transactionHash);
+    for (const [key, hash] of keys) {
+      const m = met(key);
+      if (m === undefined) continue;
+      try {
+        await classifiedBy(hash, m.receipt, false, m);
+      } catch {
+        // The classification after the walk makes this read again through `classing`, and answers its failure.
+      }
+    }
+  };
+  const walkFrom = { start: from, digest, final: heads.final.number, latest: heads.latest.number, finish };
   // The position the call began from (read-status rule 19): `block` and how far below the position given the read has
   // read, nothing where no position was given (`below` the block after that position), and the block walk's position.
   const below0 = query.search?.below ?? (query.after !== undefined ? query.after + 1n : undefined);

@@ -426,6 +426,14 @@ export interface WalkAt {
   readonly entry?: (e: EvmLogEntry) => boolean;
   /** The reader calls the walk may make; absent, `MAX_WALK_CALLS`. */
   readonly calls?: number;
+  /**
+   * The read's classification of the transactions the walk met in a block, given the block's entries and what the walk
+   * met of each (`walkMet`), made once the block's receipts and labels hold and before the walk reads the next block: the
+   * classification reads are part of the block's read (the profile `eip155-block-walk`, rules 12 and 14), so that a
+   * reader that finishes the block in hand past a deadline of its own finishes them too. It never rejects: a read it
+   * makes that fails is the read's to answer, as one made after the walk is.
+   */
+  readonly finish?: (entries: readonly EvmLogEntry[], met: (hash: string) => WalkMet | undefined) => Promise<void>;
 }
 
 /** What a walk read in one call. */
@@ -503,6 +511,33 @@ export function walkMet(walked: Walked | undefined, hash: string): WalkMet | und
  */
 export function walkCovers(walked: Walked, hash: string, at: bigint): boolean {
   return walked.receipts.has(hash.toLowerCase()) || (at >= walked.from && at < walked.next);
+}
+
+/**
+ * `reader`, each of its `call` reads made once in its lifetime: a call to the same contract with the same input at the
+ * same block answers what the first answered, its failure included. A read classifies the transactions the walk met in
+ * a block as part of that block's read (`WalkAt.finish`) through it, and again after the walk, which then reads nothing
+ * again: a reader that finishes the block in hand past its deadline has answered them, and refuses a read started after
+ * (the profile `eip155-block-walk`, rule 14). Every other member is the reader's own.
+ */
+export function memoCalls<R extends { call(to: Hex, input: Hex, at: bigint): Promise<Hex> }>(reader: R): R {
+  const answers = new Map<string, Promise<Hex>>();
+  const call = (to: Hex, input: Hex, at: bigint): Promise<Hex> => {
+    const key = `${to.toLowerCase()} ${input.toLowerCase()} ${at}`;
+    let answer = answers.get(key);
+    if (answer === undefined) {
+      answer = reader.call(to, input, at);
+      answers.set(key, answer);
+    }
+    return answer;
+  };
+  return new Proxy(reader, {
+    get(target, member) {
+      if (member === "call") return call;
+      const v: unknown = Reflect.get(target, member, target);
+      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+    },
+  });
 }
 
 /**
@@ -647,6 +682,18 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
           receipts.set(key, { transactionHash: r.transactionHash, status: r.status ?? 1, blockNumber: b, logs: r.logs });
           signed.set(key, bytes[i]!);
         });
+        // The block's transactions are classified as part of its read, before the next block's (lcp's read order).
+        if (at.finish !== undefined && kept.length > 0) {
+          await at.finish(
+            kept.flatMap((k) => k.entries),
+            (hash) => {
+              const key = hash.toLowerCase();
+              const receipt = receipts.get(key);
+              const bytes = signed.get(key);
+              return receipt === undefined || bytes === undefined ? undefined : { receipt, signed: bytes };
+            },
+          );
+        }
       }
       hashes.set(b, h.hash);
       parent = h.hash;
