@@ -94,9 +94,10 @@ export interface DecideQuery<Ref, Position, Mark, Cursor = Position> extends Sta
    * The position at issue the reference states, in the pairing's spelling of a position, where it states one: the
    * seller's statement, written into the option before H was made, that no act asked about can precede it. At coverage
    * `full`, any position at or below the chain as it stood when H was made is correct, and a lower one costs only the
-   * search's length; an act carrying H is answered as found wherever it lies, at or before this position included, and
-   * only a transaction that consumed the instrument presented, or answers `transaction-failed`, at or before it answers
-   * `failed`, `before-position`, and only where every other `failed` could be answered (read-status rules 4 and 16). At
+   * search's length; an act carrying H that the read finds is answered as found wherever it lies, at or before this
+   * position included, the read searching only from it on, and only a transaction that consumed the instrument
+   * presented, or answers `transaction-failed`, at or before it answers `failed`, `before-position`, and only where every
+   * other `failed` could be answered (read-status rules 4 and 16). At
    * coverage `none` it is the bound the pairing's profile states, and a transaction the reference names at or before it
    * answers `failed`, `before-position`.
    */
