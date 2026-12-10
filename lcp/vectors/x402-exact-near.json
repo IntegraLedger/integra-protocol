@@ -581,7 +581,7 @@
     }
    },
    {
-    "case": "the key deleted before max_block_height, its nonce unread at both reads, the search read to the latest head finding nothing: a read with no means to read the value, not-found (read-status rule 23; the profile, rule 8)",
+    "case": "the key deleted before max_block_height, its nonce unread, the search read to the latest head: search-incomplete, never not-found, with no range left",
     "ledger": {
      "final": "200000050",
      "latest": "200000055",
@@ -616,7 +616,7 @@
     "expect": {
      "payment": {
       "state": "pending",
-      "reason": "not-found",
+      "reason": "search-incomplete",
       "search": {
        "height": "200000050"
       },
@@ -625,7 +625,7 @@
      },
      "agreement": {
       "state": "pending",
-      "reason": "not-found",
+      "reason": "search-incomplete",
       "search": {
        "height": "200000050"
       },

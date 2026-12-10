@@ -376,6 +376,11 @@ export function onNear(c: ReadCase, act: Act): {
 }
 
 /** The cases the read cannot meet, each with its reason, as the profile `x402-exact-near-memo` (rule 12) states them. */
+export const NOT_FOUND =
+  "On `x402/exact/near`, `not-found`: the read holds the single-use value, the access key's nonce, where the key is " +
+  "present at both reads, and a key absent at either read, as one the payer deleted is, leaves the value unread and is " +
+  "answered `pending`, `search-incomplete`, never `not-found`, whatever the search shows: the value may have been " +
+  "taken before the key went, and no state in which it may have been taken is answered `not-found`";
 export const OWN_KEY =
   "only the payer's own key moves its access key's nonce (rule 7), so no transaction another account signed consumes " +
   "the value: the payer's own transaction that consumed it is the act on an agreement, which is held to no account, and " +
@@ -403,6 +408,7 @@ export const DECLARED: readonly Inapplicable[] = (() => {
     return found;
   };
   const all: Inapplicable[] = [
+    ...answering("not-found", NOT_FOUND),
     ...byWords(
       OWN_KEY,
       "a transaction at the position given counts as before it",
