@@ -277,7 +277,8 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     carrier: {
       signed:
         "the `memo` of the one `transferWithMemo` call to `currency` whose memo is H, in the Tempo transaction the payer signed " +
-        "and broadcast; all of H",
+        "and broadcast; or, where the payer's wallet landed the calls in a transaction of another type it signed and sent, " +
+        "H in its signed bytes and the one transfer from the payer carrying H in `currency` its receipt shows; all of H",
       member: ["methodDetails", "splits"],
     },
     source: "stock `mppx` 0.22.10 and pympp 0.31.0, copying each split's `memo` from the challenge's `methodDetails.splits` into its transfer",
@@ -297,7 +298,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       "every token transfer the transaction's calls make from the payer, each by its `Transfer` log; a charge pays where one " +
       "of them goes to the challenge's `recipient`",
     asset: "each of those transfers' token, compared with nothing",
-    payer: "the landed transaction's sender, read from its signed bytes: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn signature carries; the account a configurable account (`0x05`) signature approves the transaction for, its owners' quorum verified as Tempo's node verifies it; or the account a keychain (`0x04`) signature names, its approval, a primitive signature or a configurable access key's `0x05` signature, verified so. A P256 or WebAuthn signature, an owner's approval among them, is not verified offline, and neither an access key's authorization nor a configurable account's stored config is read",
+    payer: "the landed transaction's sender, read from its signed bytes: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn signature carries; the account a configurable account (`0x05`) signature approves the transaction for, its owners' quorum verified as Tempo's node verifies it; or the account a keychain (`0x04`) signature names, its approval, a primitive signature or a configurable access key's `0x05` signature, verified so. A P256 or WebAuthn signature, an owner's approval among them, is not verified offline, and neither an access key's authorization nor a configurable account's stored config is read; for a transaction of another type than Tempo's, legacy, EIP-2930, EIP-1559 or EIP-7702, the account its signature recovers",
     confirmed: "yes",
     proves: TEMPO_SPLIT_PROVES,
   },
