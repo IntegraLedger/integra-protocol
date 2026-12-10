@@ -1608,7 +1608,13 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     // the position it reached, the wallet's last transaction; the request found by its body hash is found again by that
     // lookup, so `again` holds nothing.
     const at = { hash: "w5", lt: "1000" };
-    expect(await settledOn({}, [{ hash: "w5", form: "request", delivery: "untaken", mc: 12n }])).toEqual({ ...SEARCH, search: { top: at } });
+    // Read to its end, the list leaves no range: the run in flight holds every absence until the index records the
+    // delivery, a later state of the index, so the answer states no range left (read-status rules 13 and 19). With the
+    // list held at its bound, a run in flight it read first leaves range left.
+    expect(await settledOn({}, [{ hash: "w5", form: "request", delivery: "untaken", mc: 12n }])).toEqual({ ...SEARCH, rangeLeft: false, search: { top: at } });
+    const bounded = Array.from({ length: MAX_TVM_LISTED + 1 }, (_, i): LedgerTx => ({ hash: `in${i}`, form: "incoming", mc: BigInt(400 - i) }));
+    const flying: LedgerTx = { hash: "r", form: "run", seqno: REF.seqno, delivery: "untaken", mc: 500n };
+    expect(await settledOn({}, [flying, ...bounded])).toMatchObject({ ...SEARCH, rangeLeft: true });
     // The aborted request consumed nothing, and the number reads unconsumed only on the index's word, which proves no
     // absence: the list read to its end answers absence-unproven, never instrument-live (profile x402-exact-tvm, rule 6;
     // read-status rules 22 and 25).

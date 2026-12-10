@@ -41,11 +41,12 @@ describe("a run whose Jetton transfer the index never records as taken", () => {
   const landed: LedgerTx = { hash: "in1", form: "incoming", mc: 96n, lt: "5001" };
 
   it("is search-incomplete where the call moved the search on, history-gap at the call that begins at it, and settles once recorded", async () => {
-    // The first call lists the run and moves on past it: the run is carried in `again`.
+    // The first call lists the run and moves on past it: the run is carried in `again`. The list is read to its end, so
+    // no range is left: only the index recording the delivery moves the search on (read-status rule 19).
     const first = reading([run]);
     const met = await exactTvm.status(REF, first.reader, Q);
     expect(first.lookups).toEqual(["r:t0"]);
-    expect(met).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { top: link("r", "5000"), again: [link("r", "5000")] }, foreign: [] });
+    expect(met).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { top: link("r", "5000"), again: [link("r", "5000")] }, foreign: [] });
 
     // Nothing landed above the top: the call lists nothing past the position given and reads the run again by its link,
     // whose transfer the index still gives as not taken. It ends the search where the call began: unreadable, history-gap.
@@ -73,8 +74,8 @@ describe("a run whose Jetton transfer the index never records as taken", () => {
     const request: LedgerTx = { hash: "w5", form: "request", delivery: "untaken", mc: 95n, lt: "5000" };
     const first = reading([request]);
     const met = await exactTvm.status(REF, first.reader, Q);
-    // Found again by its body hash, the request holds no place in `again`.
-    expect(met).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { top: link("w5", "5000") }, foreign: [] });
+    // Found again by its body hash, the request holds no place in `again`; the list read to its end, no range is left.
+    expect(met).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { top: link("w5", "5000") }, foreign: [] });
     const second = reading([request]);
     expect(await exactTvm.status(REF, second.reader, { ...Q, search: searchOf(met) })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     expect(second.pages).toEqual([]);

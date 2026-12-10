@@ -99,8 +99,8 @@ describe("a run whose Jetton transfer is in flight", () => {
     const run: LedgerTx[] = [{ hash: "w5b", form: "run", seqno: REF.seqno, delivery: "untaken", mc: 90n, lt: "4997" }];
     const got = await exactTvm.status(REF, ledger(run), Q);
     // The run consumed the number and its result is not yet on the ledger: no transaction found that the read can name
-    // as the act or the consumer (read-status rules 12 and 23).
-    expect(got).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { top: link("w5b", "4997"), again: [link("w5b", "4997")] }, foreign: [] });
+    // as the act or the consumer (read-status rules 12 and 23). The list is read to its end: no range left.
+    expect(got).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { top: link("w5b", "4997"), again: [link("w5b", "4997")] }, foreign: [] });
     const { reader, asked } = asking(ledger([{ ...run[0]!, delivery: "payee" }]));
     const search = (got as { search: TvmSearch }).search;
     expect(await exactTvm.status(REF, reader, { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
@@ -130,7 +130,7 @@ describe("a transaction at TON Center's finality 0, pending", () => {
     expect(await exactTvm.status(REF, pending, Q)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      rangeLeft: true,
+      rangeLeft: false,
       search: { top: link("w5b", "4997"), again: [link("w5b", "4997")] },
       foreign: [],
     });

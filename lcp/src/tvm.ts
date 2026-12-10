@@ -1286,7 +1286,9 @@ const TEXT_COMMENT = 0;
  * index has not shown that it holds the history the run's result is in (`read-status` rule 12, `history-gap`). The
  * search reads on past it, and `again` carries it, the request found by its body hash being found again by that lookup.
  * One met in the call's own list ends the search after the list: where the call moved the search on, the answer is
- * `pending`, `search-incomplete`. One the call reads apart from its list, a transaction of `again`, or the request
+ * `pending`, `search-incomplete`. Where such runs are all that hold the search and the list is read to its end, the
+ * answer states no range left (`rangeLeft` false): only the index recording the delivery moves it on. One the call
+ * reads apart from its list, a transaction of `again`, or the request
  * found by its body hash where the call's list did not read it, ends the search at the position the call began from
  * however far the list moved on, the next call making that read again (`read-status` rule 19): `unreadable`,
  * `history-gap` until the index records the delivery, unless what was read decides it. A transaction at TON Center's
@@ -1557,6 +1559,12 @@ async function factsOf(
   const seen: TvmSeen[] = [];
   /** Whether a read ended the search, or a run met in flight holds it, so that the search is not read whole. */
   let held = false;
+  /**
+   * Whether the search has range left: the list held before its end, at its bound or at a read that ended it, or a
+   * transaction of `again` the call could not read. A run met in flight alone leaves none: the list is read to its end,
+   * and only a later state of the index, which records the delivery, moves the search on (read-status rule 19).
+   */
+  let range = false;
   /** The transactions, by hash, that the next call reads again by their links. */
   const readAgain = new Set<string>();
   /**
@@ -1580,6 +1588,7 @@ async function factsOf(
       if (typeof got !== "string") againRead.push(got);
       else {
         held = true;
+        range = true;
         againLeft.push(linkOf(l));
         apart.push(got);
       }
@@ -1630,6 +1639,7 @@ async function factsOf(
    */
   const fault = (t: TonTx, reason: UnreadableReason): void => {
     held = true;
+    range = true;
     const i = placeOf.get(t.hash);
     if (i === undefined) {
       readAgain.add(t.hash);
@@ -1761,7 +1771,7 @@ async function factsOf(
   // The transactions of `again`, then the list, each classified in the order the call read it.
   for (const t of againRead) await classify(t);
   if (w5 && !above) listing = await walk(reader, ref, state, query.after, given);
-  if (!listing.end) held = true;
+  if (!listing.end) held = range = true;
   /** The transactions listed, newest first: those read from the wallet's last, above the given `top`, then the rest. */
   const listed = [...listing.fromLast, ...listing.fromNext];
   inRead = [...listing.fromNext, ...listing.fromLast];
@@ -1890,8 +1900,13 @@ async function factsOf(
   return {
     seen,
     ...(value === undefined ? {} : { value }),
-    // Above the index's final head, the range is left whole.
-    search: at === undefined ? { whole: whole && !above } : { whole, at },
+    // Above the index's final head, the range is left whole. A W5 wallet's list read to its end, held only by a run met
+    // in flight, has no range left: it waits for the index to record the delivery (read-status rules 13 and 19).
+    search: {
+      whole: whole && !above,
+      ...(at === undefined ? {} : { at }),
+      ...(w5 && !above && held && !range ? { rangeLeft: false as const } : {}),
+    },
     ...(undecoded.length === 0 ? {} : { undecoded }),
     ...(ended === undefined ? {} : { ended }),
     history,
