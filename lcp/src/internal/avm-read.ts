@@ -290,11 +290,12 @@ interface Walked {
  * asked about under the id presented, which nothing it could read later outranks (read-status rule 15).
  *
  * The position is the round through which the walk is read, and, where the walk met the id as a transaction that is
- * not the act asked about, `consumer`, its round, which each later call reads again, so that what consumed it is never
- * lost, whatever the lookup finds; a failed read of it ends the walk where the call began. A walk read
- * through the head is whole, and its position is that round, from which the next call reads on. A read that ends the
- * walk keeps what was read: where the walk moved on, the position is that of the last block read; where it did not,
- * `ended` gives the read's reason. A position past the head, or a position given past it, is `history-gap`.
+ * not the act asked about, `consumer`, its round, so that what consumed it is never lost, whatever the lookup finds. A
+ * later call reads that block again only where it begins with the range read whole, before anything else; a failed
+ * read of it there ends the walk where the call began. A walk read through the head is whole, and its position is that
+ * round, from which the next call reads on. A read that ends the walk keeps what was read: where the walk moved on, the
+ * position is that of the last block read; where it did not, `ended` gives the read's reason. A position past the head,
+ * or a position given past it, is `history-gap`.
  */
 async function walkFor(
   ref: AvmRef,
@@ -335,8 +336,11 @@ async function walkFor(
   const seen: Seen[] = [];
   const undecoded: Undecoded[] = [];
   const presentedSeen = (t: AvmIndexed, carries: boolean): Seen => ({ ...classify(t, ref, given), carries });
-  // The id's block, carried from an earlier call, read again.
-  if (carried !== undefined) {
+  // The id's block, carried from an earlier call, read again only in a call that begins with the range read whole, so
+  // that a reader serving fewer reads a call than the walk needs spends them on the range, which moves the walk on; a
+  // failed read of it there ends the walk where the call began, as the next call would make the same read (read-status
+  // rule 19). Unread, the id counts consumed and names no transaction: `pending`, `search-incomplete` (rule 23).
+  if (carried !== undefined && span.next(begun) > head) {
     const read = await blockAt(reader, carried, network);
     if (typeof read === "string") return endedAt(read);
     const entry = read.entries.find((e) => e.txid === ref.txid);

@@ -219,7 +219,9 @@ it("given as another act under its H, the payment sends the read through the wal
     calls++;
   }
   // It found no act asked about, the id consumed by the payment the caller gave, never settled on (read-status rule 21).
-  expect(calls).toBe(Math.ceil(Number(WINDOW.last - WINDOW.first + 1n) / 64));
+  // The walk met the payment in its first call and read on; the call that read it whole began short of the head, so one
+  // call more, beginning with the range read whole, reads the payment's block again and names it.
+  expect(calls).toBe(Math.ceil(Number(WINDOW.last - WINDOW.first + 1n) / 64) + 1);
   expect(a).toEqual({
     state: "failed",
     reason: "instrument-consumed",

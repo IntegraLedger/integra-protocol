@@ -209,8 +209,8 @@ describe("the read walks the recorded blocks", () => {
 
   // The walk met the id in one call and read on in the next, where the Indexer's lookup did not find it: the call that
   // read the walk whole knew nothing of the transaction that consumed it, and answered the id unconsumed, `pending`,
-  // `instrument-live`, though it can never land. The position carries the round it was met in, which each later call
-  // reads again.
+  // `instrument-live`, though it can never land. The position carries the round it was met in, which a call that
+  // begins with the range read whole reads again.
   it("C9 across calls, the lookup finding nothing: the id's round carried, and read again, to failed, instrument-consumed", async () => {
     const answers: unknown[] = [];
     let search: AvmWalk | undefined;
@@ -233,8 +233,10 @@ describe("the read walks the recorded blocks", () => {
       ["search-incomplete", { walked: "70043017" }],
       ["search-incomplete", { walked: "70043019" }],
       ["search-incomplete", { walked: "70043021", consumer: "70043020" }],
-      // Each later call reads the carried block again, then the walk's next.
-      ["search-incomplete", { walked: "70043022", consumer: "70043020" }],
+      // The range read whole in a call that began short of it: the carried block is not read, and the id, read consumed,
+      // names no transaction (read-status rule 23).
+      ["search-incomplete", { walked: "70043023", consumer: "70043020" }],
+      // The call that begins with the range read whole reads the carried block.
       ["failed", "instrument-consumed", PAYMENT.txid],
     ]);
   });

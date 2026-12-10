@@ -172,11 +172,11 @@ export interface AvmSearch extends CarriesUndecoded {
 /**
  * The position of the walk of algod's blocks, made where the caller gives a position: `walked`, the round through which
  * the walk has read every block it reads; and `consumer`, the round of the block in which it met the transaction id
- * presented as a transaction that is not the act asked about, which a later call reads again, whatever the Indexer's
- * lookup finds. A position given in any other form, with no position, or at a round the walk does not
- * stand at for the reference and position given, is `unreadable`, `unparseable`, with nothing read. A call moves the
- * walk on where `walked` is past the one it began from (read-status rule 19). `undecoded` holds the entries the walk
- * could not read, by their ids, as `AvmSearch`'s does.
+ * presented as a transaction that is not the act asked about, which a later call that begins with the range read whole
+ * reads again before any other block, whatever the Indexer's lookup finds. A position given in any other form, with no
+ * position, or at a round the walk does not stand at for the reference and position given, is `unreadable`,
+ * `unparseable`, with nothing read. A call moves the walk on where `walked` is past the one it began from (read-status
+ * rule 19). `undecoded` holds the entries the walk could not read, by their ids, as `AvmSearch`'s does.
  */
 export interface AvmWalk extends CarriesUndecoded {
   walked: bigint;
