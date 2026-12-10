@@ -12,9 +12,10 @@
 // no consumer found decides nothing a case without a value would not). A transaction another account signed that
 // consumed the value cannot arise, since only a run of a request the wallet's key signed consumes it (profile rule 9),
 // and the cases that give one are stated, those answering `before-position` by their reason. A case whose facts give no
-// position runs with none given, and one whose position is above the final head the reader serves runs through an
-// index whose stated last block is the one before it (read-status rule 28); every other case is read from the position
-// given, or from block 1. A search held at a position is a list that ends, after a transaction it read, at a transaction the index
+// position runs with a reference that states none, and one whose position is above the final head the reader serves
+// runs through an index whose stated last block is the one before it (read-status rule 28); every other case is read
+// from the position at issue its reference states, the case's, or block 1, with a hash as the offer would state it (no
+// read holds it yet). A search held at a position is a list that ends, after a transaction it read, at a transaction the index
 // gives without the account's states, which shows it does not hold them (`history-gap`), so that the search moved on
 // and holds there (profile rule 6, *The search position*); and an item it could not decode that gives no position is the
 // request itself, found by its body alone, whose delivery the read cannot decode. A W5 wallet's list holds a transaction
@@ -32,6 +33,8 @@ import type { Arranged, CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicab
 import { ACTS, answering, opening, READ_STATUS } from "../harness.js";
 
 const VU = TVM_REF.validUntil;
+/** The hash a case's position at issue states: a masterchain block's `root_hash` as TON Center v3 writes it, constructed. */
+const ROOT_HASH = "ERERERERERERERERERERERERERERERERERERERERERE=";
 const STATED =
   "x402-exact-tvm.md, rule 9, declared inapplicable to the read kit: while the expiry read proves no absence (rule 6, " +
   "*Not yet shown, and what the search proves*; read-status.md rules 25 and 28), each case at coverage `full` whose " +
@@ -129,8 +132,8 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const head = lapsed ? VU + 100 : VU - 100;
   const whole = f.search.whole;
   const statedUtime = lapsed ? (final ? head : VU) : w5 || whole ? head : head - 1;
-  // A case whose facts give no position runs with none given (read-status rule 28); every other is read from the
-  // position it gives, or from block 1, below every transaction of the cases.
+  // A case whose facts give no position runs with a reference that states none (read-status rule 28); every other is
+  // read from the position at issue its reference states, the case's, or block 1, below every transaction of the cases.
   const after = f.start === "none" ? undefined : (c.position ?? 1);
   const spec: LedgerSpec = {
     ref,
@@ -167,10 +170,10 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
       const query = {
         act,
         finality: tonMark(c.query.finality),
-        ...(after === undefined ? {} : { after: BigInt(after) }),
         ...(c.query.others === undefined ? {} : { others: c.query.others }),
       };
-      const a = (await exactTvm.status(ref, ledgerReader(spec), query as never)) as TvmStatus & Record<string, unknown>;
+      const issued: TvmRef = after === undefined ? ref : { ...ref, position: { number: BigInt(after), hash: ROOT_HASH } };
+      const a = (await exactTvm.status(issued, ledgerReader(spec), query as never)) as TvmStatus & Record<string, unknown>;
       const { signer: _s, ...rest } = a as Record<string, unknown>;
       const out: Record<string, unknown> = { ...rest };
       if (typeof a["finality"] === "string") out["finality"] = back(a["finality"], a["transaction"] as string | undefined);
