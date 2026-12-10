@@ -471,6 +471,9 @@ async function factsOf<R extends EvmReadRefBase>(
   // the transaction, by its lowercase hash, where it is the read of a transaction the search met (`hold`).
   const stops: { block?: bigint; why: UnreadableReason; key?: string }[] = [];
   const searches = heads.latest !== undefined && reader.logs !== undefined && filters.length > 0;
+  // A read that makes no search: its pairing searches for nothing, or its reader serves no log query or no block, and
+  // no block walk the position given carries is its search. No call moves it on (read-status rules 13 and 19).
+  const noSearch = !searches && carriedProof === undefined && !aboveHead;
   let whole = false;
   let at: bigint | undefined;
   // Whether the logs were read from the search's start to the latest head, and the pages read and the span reached.
@@ -616,7 +619,10 @@ async function factsOf<R extends EvmReadRefBase>(
   // after the position moving on with the head does not move it (read-status rule 19).
   let below = query.search?.below;
   let belowStop: UnreadableReason | undefined;
-  if (
+  // Whether this call reads below the position given. Only then does its `below` above block 0 leave range a call reads
+  // on (read-status rule 19): a `below` the position given carries where the value reads unconsumed, or where no
+  // position is given, is read by no call while that holds.
+  const readsBelow =
     value !== undefined &&
     consumedLatest &&
     query.after !== undefined &&
@@ -625,8 +631,8 @@ async function factsOf<R extends EvmReadRefBase>(
     toHead &&
     unread === undefined &&
     !seen.some((s) => s.consumed) &&
-    (below === undefined || below > 0n)
-  ) {
+    (below === undefined || below > 0n);
+  if (readsBelow) {
     const consumers = spec.consumers(ref, values);
     let budget = MAX_SEARCH_PAGES - pages;
     below ??= query.after + 1n;
@@ -822,9 +828,15 @@ async function factsOf<R extends EvmReadRefBase>(
           whole: searchWhole,
           ...(position === undefined ? {} : { at: position }),
           ...(proven ? { proven } : {}),
-          // The read below the position given, begun and not yet down to the consumer or to block 0, has range of its own
-          // left, which the next call reads on (read-status rule 19).
-          ...(searchWhole && below !== undefined && below > 0n && !seen.some((s) => s.consumed) ? { rangeLeft: true } : {}),
+          // A read that makes no search, its pairing searching for nothing, as ERC-7710's lookup, or its reader serving
+          // no log query or no block, has no range a later call reads; and the read below the position given, made in
+          // this call, begun and not yet down to the consumer or to block 0, has range of its own left, which the next
+          // call reads on (read-status rules 13 and 19).
+          ...(noSearch
+            ? { rangeLeft: false }
+            : readsBelow && searchWhole && below !== undefined && below > 0n && !seen.some((s) => s.consumed)
+              ? { rangeLeft: true }
+              : {}),
         },
         ...(undecoded.length === 0
           ? {}

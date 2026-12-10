@@ -693,15 +693,19 @@ async function chargeFacts<R extends ChargeRefBase>(
   // below at the blocks read (`belowStop`).
   let below = query.search?.below;
   let belowStop: UnreadableReason | undefined;
-  if (
+  // Whether this call reads below the position given. Only then has the read below range a call reads on, from the
+  // `below` it reached above block 0, or, where the pages above spent the call's budget before it began, from the
+  // position given (read-status rule 19): a `below` the position given carries where the value reads unconsumed is read
+  // by no call while that holds.
+  const readsBelow =
     spec.consumers !== undefined &&
     query.after !== undefined &&
     (atFinal || atLatest) &&
     s.whole &&
     unread === undefined &&
     !seen.some((a) => a.consumed) &&
-    (below === undefined || below > 0n)
-  ) {
+    (below === undefined || below > 0n);
+  if (readsBelow) {
     const consumers = spec.consumers(ref);
     let budget = MAX_SEARCH_PAGES - s.pages;
     // The position marks the read below begun, at the block after the position given where it has read nothing there
@@ -854,9 +858,10 @@ async function chargeFacts<R extends ChargeRefBase>(
           whole: searchWhole,
           at: position,
           ...(proven ? { proven } : {}),
-          // The read below the position given, begun and not yet down to the consumer or to block 0, has range of its own
-          // left, which the next call reads on (read-status rule 19).
-          ...(searchWhole && below !== undefined && below > 0n && !seen.some((a) => a.consumed) ? { rangeLeft: true } : {}),
+          // The read below the position given, made in this call and not yet down to the consumer or to block 0, has
+          // range of its own left, which the next call reads on, whether it has begun or the pages above spent the
+          // call's budget before it could (read-status rule 19).
+          ...(readsBelow && searchWhole && (below === undefined || below > 0n) && !seen.some((a) => a.consumed) ? { rangeLeft: true } : {}),
         },
         ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
         ...(stop === undefined ? {} : { ended: stop }),

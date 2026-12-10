@@ -620,7 +620,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
-     "rangeLeft": true,
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -744,7 +744,7 @@
      "expect": {
       "state": "pending",
       "reason": "search-incomplete",
-      "rangeLeft": true,
+      "rangeLeft": false,
       "foreign": [
        {
         "transaction": "0x1111111111111111111111111111111111111111111111111111111111111111",
@@ -797,7 +797,7 @@
      "expect": {
       "state": "pending",
       "reason": "search-incomplete",
-      "rangeLeft": true,
+      "rangeLeft": false,
       "foreign": [
        {
         "transaction": "0x1111111111111111111111111111111111111111111111111111111111111111",
@@ -883,7 +883,7 @@
      "expect": {
       "state": "pending",
       "reason": "search-incomplete",
-      "rangeLeft": true,
+      "rangeLeft": false,
       "foreign": []
      }
     }
@@ -952,7 +952,7 @@
      "expect": {
       "state": "pending",
       "reason": "search-incomplete",
-      "rangeLeft": true,
+      "rangeLeft": false,
       "foreign": [
        {
         "transaction": "0x1111111111111111111111111111111111111111111111111111111111111111",
@@ -1021,7 +1021,7 @@
      "expect": {
       "state": "pending",
       "reason": "search-incomplete",
-      "rangeLeft": true,
+      "rangeLeft": false,
       "foreign": [
        {
         "transaction": "0x1111111111111111111111111111111111111111111111111111111111111111",

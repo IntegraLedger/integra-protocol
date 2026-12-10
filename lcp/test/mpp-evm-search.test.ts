@@ -98,6 +98,33 @@ describe.each(READS)("$id: the shared paging and look-back", (r) => {
       foreign: [],
     });
   });
+
+  it("states range left where the pages above spend the call's budget before the read below begins", async () => {
+    // The position given at block 10 and the latest head at 80,010: the pages from block 11 up are eight of 10,000
+    // blocks, every page one call reads, so the read below the position has not begun; its range is unread, and the
+    // next call, whose pages above are few, reads it (read-status rules 13 and 19).
+    const heads = { finalized: 80_000n, safe: 80_005n, latest: 80_010n };
+    expect(await r.status({ network: NETWORK, heads, txs: [], call: bitmap(USED_AT) }, query)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: heads.finalized + 1n },
+      rangeLeft: true,
+      foreign: [],
+    });
+  });
+
+  it("states no range left for a below the position given carries where the value reads unconsumed", async () => {
+    // A `below` from an earlier call, the bit since read unset at both heads, as where the act that set it above the
+    // final head was reorganised away: no read below is made, so no call moves one on (read-status rules 13 and 19).
+    const carried = { block: HEADS.finalized + 1n, below: 7n };
+    expect(await r.status({ network: NETWORK, heads: HEADS, txs: [], call: bitmap(undefined) }, { ...query, search: carried })).toEqual({
+      state: "pending",
+      reason: "instrument-live",
+      search: carried,
+      rangeLeft: false,
+      foreign: [],
+    });
+  });
 });
 
 describe("mpp/charge/evm/permit2: the look-back below the position", () => {

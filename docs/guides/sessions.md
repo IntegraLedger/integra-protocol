@@ -361,7 +361,8 @@ search is whole, on a pairing at coverage `full` ([Reading settlement](./rails.m
 
 On the EVM and Tempo sessions and the Tempo subscription, a named transaction that is not the act (an open call for
 another channel, a call that is not the close, a transaction sent through an ERC-4337 EntryPoint, a missing log) is no
-act, and with no search for H read whole the answer is pending `search-incomplete`. On `mpp/subscription/tempo`, the
+act, and with no search for H read whole the answer is pending `search-incomplete`, with no range left (`rangeLeft`
+false): the read of a named transaction makes no search, so no call moves it on. On `mpp/subscription/tempo`, the
 close is the account keychain's `KeyRevoked` naming the payer's account and the access key, so
 `closeRef(challenge, channel, account)` takes the account the activation registered the key for, which `keySearch`
 reads from the activation's receipt as `accessKey.account`; without it, `closeRef` refuses `mpp/input-malformed`.

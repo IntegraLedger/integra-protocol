@@ -117,8 +117,9 @@ describe("evmStatus", () => {
   };
   const final = { act: "payment" as const, finality: "finalized" as const };
   // No search for H is defined yet, so a read that finds no act answers pending search-incomplete (read-status rule 24).
-  // No search for H is made: its range is unread, so the answer has range left (read-status rule 13).
-  const searching = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
+  // No search for H is made, and no call makes one: no call moves the read on, so the answer states no range left
+  // (read-status rules 13 and 19).
+  const searching = { state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] };
   it("a failed read and a reader for another network are unreadable, and no receipt is pending search-incomplete", async () => {
     expect(await evmStatus({ ...ref, transaction: TX }, reader("error"), final)).toEqual({
       state: "unreadable",
@@ -169,6 +170,17 @@ describe("evmStatus", () => {
     const named = { transaction: TX, position: 100n, finality: "finalized", foreign: [] };
     expect(await evmStatus(r, reader(paid), final)).toEqual({ state: "settled", ...named, presented: "unshown" });
     expect(await evmStatus(r, reader(paid), { ...final, after: 100n })).toEqual({ state: "settled", ...named, presented: "unshown" });
+    // At block 103, above the `finalized` block 100 and at or below `safe` 105: below the mark asked, and with no
+    // search made, no range left; only a later final head settles it (read-status rules 13 and 17).
+    expect(await evmStatus(r, reader({ ...paid, blockNumber: 103n }), final)).toEqual({
+      state: "pending",
+      reason: "below-mark",
+      transaction: TX,
+      position: 103n,
+      finality: "safe",
+      rangeLeft: false,
+      foreign: [],
+    });
   });
 });
 
