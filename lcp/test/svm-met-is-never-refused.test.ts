@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { svmStatus, type SvmBlock, type SvmCursor, type SvmReader, type SvmRef, type SvmStatus } from "../src/svm.js";
 import { decodeSvmTx, keyString } from "../src/internal/svm.js";
-import { RECORDED, blockOf, recordedBlock } from "./svm-devnet-blocks.js";
+import { RECORDED, blockOf, recordedAt, recordedBlock } from "./svm-devnet-blocks.js";
 import { F, at, readerFor, unnamed } from "./svm-devnet-replay.js";
 import { untilWalked } from "./svm-chain.js";
 
@@ -45,7 +45,7 @@ describe("the read takes every position it writes, however many transactions met
   it("51 failed retries by the payer carrying H′ in the walked blocks: each call's position is taken, and the walk ends failed, instrument-unused", async () => {
     const tx = decodeSvmTx(hPrime);
     if ("code" in tx) throw new Error(tx.code);
-    const ref: SvmRef = await unnamed(tx, PAYMENT.payee);
+    const ref: SvmRef = { ...(await unnamed(tx, PAYMENT.payee)), position: recordedAt(POSITION) };
     const failure = { InstructionError: [2, "Custom"] };
     const retries = new Map<bigint, Uint8Array>();
     for (let i = 0; i < 51; i++) retries.set(531_155_900n + BigInt(i), variant(hPrime, i + 1));
@@ -68,7 +68,7 @@ describe("the read takes every position it writes, however many transactions met
         return r === undefined ? inner.transaction(signature, commitment) : { ...landing.transactions[index]!, wire: r.wire, err: failure, slot: r.slot };
       },
     };
-    const query = { act: "payment" as const, finality: "finalized" as const, after: POSITION };
+    const query = { act: "payment" as const, finality: "finalized" as const };
     const answers = await untilWalked<SvmStatus>((search) => svmStatus(ref, reader, search === undefined ? query : { ...query, search: search as never }));
     const carried = answers.map((a) => ((a as { search?: SvmCursor }).search?.met ?? []).length);
     expect(Math.max(...carried)).toBe(51);

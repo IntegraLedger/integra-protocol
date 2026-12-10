@@ -62,6 +62,7 @@ export type {
   SvmStatus,
   SvmTokenBalance,
 } from "./internal/svm-read.js";
+export type { AtIssue } from "./internal/position.js";
 export {
   OPEN_DISCRIMINATOR,
   SEAL_DISCRIMINATOR,

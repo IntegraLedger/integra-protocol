@@ -38,6 +38,14 @@ export function chainOf(
   };
 }
 
+/**
+ * The position at issue a reference carries, as `reference` gives it from the option: the slot, and that slot's block's
+ * blockhash, by default the constructed one (`blockhashAt`).
+ */
+export function issuedAt(slot: bigint, hash: string = blockhashAt(slot)): { readonly number: bigint; readonly hash: string } {
+  return { number: slot, hash };
+}
+
 /** The slots `from` to `to`, both included. */
 export function slotsFrom(from: bigint, to: bigint): bigint[] {
   const out: bigint[] = [];

@@ -16,7 +16,7 @@ import { describe, expect, it } from "vitest";
 import { svmStatus } from "../src/svm.js";
 import type { SvmLanded, SvmReader } from "../src/internal/svm-read.js";
 import { F, at, bytes, decoded, landedAt, landedOf, listing, readerFor, unnamed, type RpcTransaction } from "./svm-devnet-replay.js";
-import { recordedBlock } from "./svm-devnet-blocks.js";
+import { recordedAt, recordedBlock } from "./svm-devnet-blocks.js";
 import { untilWalked } from "./svm-chain.js";
 import type { SvmStatus } from "../src/svm.js";
 
@@ -90,8 +90,8 @@ describe("the buyer's retry under another message", () => {
     async (_short, r) => {
       const landed = landedAt(r.transaction);
       // The message presented: another digest, the same buyer, H, payee and blockhash bound.
-      const ref = { ...(await unnamed(decoded(landed), r.payee)), digest: `0x${"00".repeat(31)}01` as const };
-      const query = { act: "payment" as const, finality: "finalized" as const, after: 531_155_834n };
+      const ref = { ...(await unnamed(decoded(landed), r.payee)), digest: `0x${"00".repeat(31)}01` as const, position: recordedAt(531_155_834n) };
+      const query = { act: "payment" as const, finality: "finalized" as const };
       const looked: string[] = [];
       expect(await svmStatus(ref, at(readerFor(looked), 531_155_986n), query)).toMatchObject({ state: "settled", transaction: r.transaction, presented: "no" });
       expect(looked).toContain(r.transaction);
@@ -104,10 +104,10 @@ describe("the buyer's retry under another message", () => {
 
   it("the buyer's failed payment presented, and its retry that landed: settled on the retry, never transaction-failed, through a listing that leaves it out as through one that names it", async () => {
     const landed = landedAt(FAILED.transaction);
-    const ref = await unnamed(decoded(landed), FAILED.payee);
+    const ref = { ...(await unnamed(decoded(landed), FAILED.payee)), position: recordedAt(530_741_892n) };
     const memo = listing(ref.payer).find((e) => e.signature === FAILED.transaction)!.memo;
     const retry = retryOf(landed);
-    const query = { act: "payment" as const, finality: "finalized" as const, after: 530_741_892n };
+    const query = { act: "payment" as const, finality: "finalized" as const };
     const head = 530_741_895n;
     const looked: string[] = [];
     expect(await svmStatus(ref, at(withRetry(retry, memo, looked), head), query)).toMatchObject({

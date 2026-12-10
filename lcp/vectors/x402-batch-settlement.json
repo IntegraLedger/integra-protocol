@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402 batch-settlement pairings (the x402-batch-settlement entry point of @integraledger/lcp). H is SHA-256(\"abc\") and H' SHA-256(\"abd\"); EVM keys are the published Anvil development accounts 0, 1 and 3, and EB10's refund authorizer account 2's address; the EVM values were computed with eth-account 0.14.0, eth-abi 6.0.0, eth-utils 6.0.0 and viem 2.57.4 and read them on Base Sepolia; the SVM values with solders 0.26.0, PyNaCl 1.6.2 and @noble/curves 2.4.0. The SVM fixtures (ES4's top_up, request_close and nonce-memo wires, ES5's landed wire, the no-channel transaction) were built with solders 0.26.0 on Python 3.11; the same script reproduces ES1, ES2, ES3 and ES5's txid. The receiver authorizer is the key of seed 03x32. An SVM opening carries two Memo instructions, the seller memo (extra.memo, L) and then x402's receiver-authorizer binding memo, whose UTF-8 data is x402:batch-settlement:svm:rcvauth:v1: and the base58 key (x402-foundation/x402 751590a2, specs/schemes/batch-settlement/scheme_batch_settlement_svm.md L121-127 and L1320-1325; the order is the steward SDK's, typescript/packages/mechanisms/svm/src/payment-channels/open.ts:464-467, and the text its batch-settlement/receiverBinding.ts:19 and test/unit/batch.receiverAuthorizer.test.ts, \"round-trips the binding memo and rejects anything else\", at the same commit). ES5 is a landed opening read by recover, landedErr the error it is read landed with; transactionV1's statusRows read the stock version-1 opening back, and the read's own cases are in svm-read.json. EB7's laterDeposit, laterDepositByPayer and plantOtherContract, each a transaction that is not this deposit, answer pending search-incomplete, with range left (rangeLeft true): the reader serves no log query, so the read's search for H reads nothing of its range, and at coverage full failed comes only from a search read whole (read-status rules 13 and 24). EB10 is the scheme's refund-authorizer mode, its values from the stock @x402/evm 2.31.0 client as its case states. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
+ "about": "Vectors for the x402 batch-settlement pairings (the x402-batch-settlement entry point of @integraledger/lcp). H is SHA-256(\"abc\") and H' SHA-256(\"abd\"); EVM keys are the published Anvil development accounts 0, 1 and 3, and EB10's refund authorizer account 2's address; the EVM values were computed with eth-account 0.14.0, eth-abi 6.0.0, eth-utils 6.0.0 and viem 2.57.4 and read them on Base Sepolia; the SVM values with solders 0.26.0, PyNaCl 1.6.2 and @noble/curves 2.4.0. The SVM fixtures (ES4's top_up, request_close and nonce-memo wires, ES5's landed wire, the no-channel transaction) were built with solders 0.26.0 on Python 3.11; the same script reproduces ES1, ES2, ES3 and ES5's txid. The receiver authorizer is the key of seed 03x32. An SVM opening carries two Memo instructions, the seller memo (extra.memo, L) and then x402's receiver-authorizer binding memo, whose UTF-8 data is x402:batch-settlement:svm:rcvauth:v1: and the base58 key (x402-foundation/x402 751590a2, specs/schemes/batch-settlement/scheme_batch_settlement_svm.md L121-127 and L1320-1325; the order is the steward SDK's, typescript/packages/mechanisms/svm/src/payment-channels/open.ts:464-467, and the text its batch-settlement/receiverBinding.ts:19 and test/unit/batch.receiverAuthorizer.test.ts, \"round-trips the binding memo and rejects anything else\", at the same commit). ES5 is a landed opening read by recover, landedErr the error it is read landed with; transactionV1's statusRows read the stock version-1 opening back, and the read's own cases are in svm-read.json. transactionV1's statusRows give, where they read from one, the position at issue the reference states (position: the slot and that slot's blockhash, the message's, at 1,000 on the read-back chain), which the option states in extra.legalContextPosition and reference gives; no row gives a position in its query. transactionV1.positionAtIssue holds reference's rows on an option stating it. EB7's laterDeposit, laterDepositByPayer and plantOtherContract, each a transaction that is not this deposit, answer pending search-incomplete, with range left (rangeLeft true): the reader serves no log query, so the read's search for H reads nothing of its range, and at coverage full failed comes only from a search read whole (read-status rules 13 and 24). EB10 is the scheme's refund-authorizer mode, its values from the stock @x402/evm 2.31.0 client as its case states. transactionV1 is the version-1 transaction (SIMD-0385) the stock @x402/svm 2.31.0 client writes, run offline as its case states; its landed wire adds the fee payer's signature made with @noble/curves 2.4.0.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "Hprime": "0xa52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9",
@@ -1550,10 +1550,13 @@
       }
      ]
     },
+    "position": {
+     "number": "1000",
+     "hash": "EZ3rST5dvHmbanh75jc4PuLfV96vp9fEYBVeNk4FfM1k"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": 1000
+     "finality": "finalized"
     },
     "expect": {
      "state": "failed",
@@ -1605,10 +1608,13 @@
     "finality": "finalized",
     "foreign": []
    },
+   "position": {
+    "number": "1000",
+    "hash": "EZ3rST5dvHmbanh75jc4PuLfV96vp9fEYBVeNk4FfM1k"
+   },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    }
   },
   "build": {
@@ -1622,6 +1628,72 @@
     "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
     "recentBlockhash": "EZ3rST5dvHmbanh75jc4PuLfV96vp9fEYBVeNk4FfM1k"
    }
+  },
+  "positionAtIssue": {
+   "about": "reference on transactionV1's presented SVM opening, the option stating the position at issue in extra.legalContextPosition (read-status rule 4): positions names each value written there, the hashes constructed, the SHA-256 of the slot's decimal digits in base58, which no read holds to a chain; each row's option is the payment's option and its accepted the payment's, each with extra.legalContextPosition set to the position the row names, none where it names null. A row's expect is reference's refusal, or the position its answer states, the answer being otherwise the one reference gives where neither states a position: the number is the slot the read starts from, and the hash is as the option states it. The position is read from the option, never from accepted, which must equal it in that member as in every other.",
+   "positions": {
+    "stated": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    },
+    "changed": {
+     "number": "1001",
+     "hash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A"
+    },
+    "malformed": {
+     "number": "01000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
+   },
+   "rows": [
+    {
+     "case": "the option and accepted state the same position: reference gives it, the slot and its blockhash",
+     "option": "stated",
+     "accepted": "stated",
+     "expect": {
+      "position": {
+       "number": "1000",
+       "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+      }
+     }
+    },
+    {
+     "case": "accepted states another position than the option: the payment answers another option, x402/accepted-not-option",
+     "option": "stated",
+     "accepted": "changed",
+     "expect": {
+      "refused": true,
+      "code": "x402/accepted-not-option"
+     }
+    },
+    {
+     "case": "accepted states a position where the option states none: x402/accepted-not-option, never a position the buyer chose",
+     "option": null,
+     "accepted": "stated",
+     "expect": {
+      "refused": true,
+      "code": "x402/accepted-not-option"
+     }
+    },
+    {
+     "case": "accepted states none where the option states one: x402/accepted-not-option",
+     "option": "stated",
+     "accepted": null,
+     "expect": {
+      "refused": true,
+      "code": "x402/accepted-not-option"
+     }
+    },
+    {
+     "case": "the option and accepted state a position whose number has a leading zero: x402/position-malformed",
+     "option": "malformed",
+     "accepted": "malformed",
+     "expect": {
+      "refused": true,
+      "code": "x402/position-malformed"
+     }
+    }
+   ]
   }
  },
  "transactionVersions": {

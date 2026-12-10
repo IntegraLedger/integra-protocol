@@ -1509,8 +1509,9 @@ const SVM_MAY_DIFFER: readonly string[] = Object.freeze(["recentBlockhash", "rec
 
 /**
  * The opening's read keys (`svmReference`), with the payee of `option`, the issued option the payment answers
- * (`x402Payee`), whose refusal comes after the payment's. The presented `accepted` must be `option`, except for
- * `extra.recentBlockhash` and `extra.recentSlot`, else `x402/accepted-not-option`.
+ * (`x402Payee`), whose refusal comes after the payment's, and the position at issue `option` states, read from it
+ * (`x402SvmReference`). The presented `accepted` must be `option`, except for `extra.recentBlockhash` and
+ * `extra.recentSlot`, else `x402/accepted-not-option`.
  */
 async function svmReferenceOf(presented: unknown, option: PaymentRequirements): Promise<SvmRef | Refusal> {
   const o = await svmOpening(presented);

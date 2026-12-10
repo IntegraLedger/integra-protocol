@@ -16,7 +16,7 @@ import { base58 } from "@scure/base";
 import { describe, expect, it } from "vitest";
 import { svmStatus, type SvmBlock, type SvmCursor, type SvmReader, type SvmRef, type SvmStatus } from "../src/svm.js";
 import { decodeSvmTx, keyString } from "../src/internal/svm.js";
-import { RECORDED, blockOf, recordedBlock } from "./svm-devnet-blocks.js";
+import { RECORDED, blockOf, recordedAt, recordedBlock } from "./svm-devnet-blocks.js";
 import { F, at, readerFor, unnamed } from "./svm-devnet-replay.js";
 import { untilWalked } from "./svm-chain.js";
 
@@ -38,14 +38,15 @@ const memoAt = Buffer.from(wire).indexOf(Buffer.from("lcp:sha256:0x")) + 13;
 const hPrime = Uint8Array.from(wire);
 hPrime[memoAt] = hPrime[memoAt] === 0x37 ? 0x38 : 0x37;
 
+/** The reference of the message under H′, stating the position at issue, the recorded block at the position. */
 async function hRef(): Promise<SvmRef> {
   const tx = decodeSvmTx(hPrime);
   if ("code" in tx) throw new Error(tx.code);
-  return unnamed(tx, PAYMENT.payee);
+  return { ...(await unnamed(tx, PAYMENT.payee)), position: recordedAt(POSITION) };
 }
 /** The recorded node at `head`, its blocks as `blocks` gives them. */
 const node = (head: bigint, blocks: SvmReader["block"] = recordedBlock): SvmReader => ({ ...at(readerFor([]), head), block: blocks });
-const query = { act: "payment" as const, finality: "finalized" as const, after: POSITION };
+const query = { act: "payment" as const, finality: "finalized" as const };
 const walked = (ref: SvmRef, reader: SvmReader, first?: unknown) =>
   untilWalked<SvmStatus>((search) => svmStatus(ref, reader, search === undefined ? query : { ...query, search: search as never }), first);
 const positionOf = (a: SvmStatus | undefined): SvmCursor => {

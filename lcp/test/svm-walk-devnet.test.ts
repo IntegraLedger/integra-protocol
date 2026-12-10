@@ -9,7 +9,7 @@
 import { describe, expect, it } from "vitest";
 import { svmStatus, type SvmBlock, type SvmReader, type SvmRef, type SvmStatus } from "../src/svm.js";
 import { decodeSvmTx, keyString } from "../src/internal/svm.js";
-import { RECORDED, blockOf, recordedBlock } from "./svm-devnet-blocks.js";
+import { RECORDED, blockOf, recordedAt, recordedBlock } from "./svm-devnet-blocks.js";
 import { F, at, readerFor, unnamed } from "./svm-devnet-replay.js";
 import { untilWalked } from "./svm-chain.js";
 
@@ -44,10 +44,11 @@ const memoAt = Buffer.from(wire).indexOf(Buffer.from("lcp:sha256:0x")) + 13;
 const hPrime = Uint8Array.from(wire);
 hPrime[memoAt] = hPrime[memoAt] === 0x37 ? 0x38 : 0x37;
 
-async function refOf(w: Uint8Array): Promise<SvmRef> {
+/** The reference of a wire, stating the position at issue `at` (POSITION, by default), the recorded block at that slot. */
+async function refOf(w: Uint8Array, at: bigint = POSITION): Promise<SvmRef> {
   const tx = decodeSvmTx(w);
   if ("code" in tx) throw new Error(tx.code);
-  return unnamed(tx, PAYMENT.payee);
+  return { ...(await unnamed(tx, PAYMENT.payee)), position: recordedAt(at) };
 }
 
 /** The recorded node at `head`, its blocks as `blocks` gives them, keeping each `getBlock` slot asked in `asked`. */
@@ -56,7 +57,7 @@ function node(head: bigint, asked: bigint[], blocks: (slot: bigint) => Promise<S
 }
 
 type Query = Parameters<typeof svmStatus>[2];
-const query: Query = { act: "payment", finality: "finalized", after: POSITION };
+const query: Query = { act: "payment", finality: "finalized" };
 const walked = (ref: SvmRef, reader: SvmReader, q: Query = query, most = 64) =>
   untilWalked<SvmStatus>((search) => svmStatus(ref, reader, search === undefined ? q : { ...q, search: search as never }), undefined, most);
 const last = <T>(a: T[]): T => a[a.length - 1]!;
@@ -144,7 +145,7 @@ describe("the walk over devnet's recorded blocks", () => {
 
   it("C7 (constructed, H′): the position 531,155,840, above the blockhash's block: the walk reads on below the first block above it, to the block that names the blockhash, and no further: failed, instrument-unused", async () => {
     const asked: bigint[] = [];
-    const answers = await walked(await refOf(hPrime), node(531_155_986n, asked), { ...query, after: 531_155_840n });
+    const answers = await walked(await refOf(hPrime, 531_155_840n), node(531_155_986n, asked));
     expect(last(answers)).toMatchObject({ state: "failed", reason: "instrument-unused" });
     expect(asked).toContain(531_155_836n);
     expect(asked).not.toContain(BASE);
@@ -154,10 +155,7 @@ describe("the walk over devnet's recorded blocks", () => {
     const tx = decodeSvmTx(hPrime);
     if ("code" in tx) throw new Error(tx.code);
     const asked: bigint[] = [];
-    const answers = await walked(await refOf(edited(hPrime, tx.blockhash, new Uint8Array(32).fill(0x5a))), node(531_155_992n, asked), {
-      ...query,
-      after: 531_155_985n,
-    });
+    const answers = await walked(await refOf(edited(hPrime, tx.blockhash, new Uint8Array(32).fill(0x5a)), 531_155_985n), node(531_155_992n, asked));
     expect(last(answers)).toMatchObject({ state: "pending", reason: "not-found" });
     expect(answers.some((a) => a.state === "failed")).toBe(false);
     expect(asked).toContain(531_155_836n);

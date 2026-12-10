@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { svmStatus, type SvmBlock, type SvmCursor, type SvmReader, type SvmRef, type SvmStatus } from "../src/svm.js";
 import { checkOf, forOf } from "../src/internal/svm-read.js";
 import { decodeSvmTx, keyString } from "../src/internal/svm.js";
-import { RECORDED, blockOf, recordedBlock } from "./svm-devnet-blocks.js";
+import { RECORDED, blockOf, recordedAt, recordedBlock } from "./svm-devnet-blocks.js";
 import { F, at, readerFor, unnamed } from "./svm-devnet-replay.js";
 import { untilWalked } from "./svm-chain.js";
 
@@ -33,10 +33,12 @@ const memoAt = Buffer.from(wire).indexOf(Buffer.from("lcp:sha256:0x")) + 13;
 const hPrime = Uint8Array.from(wire);
 hPrime[memoAt] = hPrime[memoAt] === 0x37 ? 0x38 : 0x37;
 
-async function refOf(w: Uint8Array): Promise<SvmRef> {
+/** The reference of a wire, stating the position at issue `at` (POSITION, by default), as the option states it. */
+async function refOf(w: Uint8Array, at: bigint | null = POSITION): Promise<SvmRef> {
   const tx = decodeSvmTx(w);
   if ("code" in tx) throw new Error(tx.code);
-  return unnamed(tx, PAYMENT.payee);
+  const ref = await unnamed(tx, PAYMENT.payee);
+  return at === null ? ref : { ...ref, position: recordedAt(at) };
 }
 /** The recorded node read at `head`. */
 const node = (head: bigint): SvmReader => ({ ...at(readerFor([]), head), block: recordedBlock });
@@ -46,7 +48,7 @@ const leaving = (inner: SvmReader): SvmReader => ({
   signatures: async (a, p) => (await inner.signatures(a, p)).filter((e) => e.signature !== PAYMENT.transaction),
 });
 type Query = Parameters<typeof svmStatus>[2];
-const query: Query = { act: "payment", finality: "finalized", after: POSITION };
+const query: Query = { act: "payment", finality: "finalized" };
 const walked = (ref: SvmRef, reader: SvmReader, q: Query = query, first?: unknown) =>
   untilWalked<SvmStatus>((search) => svmStatus(ref, reader, search === undefined ? q : { ...q, search: search as never }), first);
 const last = <T>(a: T[]): T => a[a.length - 1]!;
@@ -109,12 +111,14 @@ describe("the walk's position is bound to the read it was made for", () => {
     expect(await svmStatus(ref, leaving(node(531_155_986n)), { ...query, search: forged as never })).toEqual(UNPARSEABLE);
   });
 
-  it("a position the read gave, given with another position, is refused, so the range between the two is never skipped", async () => {
+  it("a position the read gave, given with a reference that states another position at issue, or none, is refused, so the range between the two is never skipped", async () => {
     const ref = await refOf(hPrime);
     const p = positionOf(await svmStatus(ref, node(531_155_900n), query));
-    expect(await svmStatus(ref, node(531_155_900n), { ...query, after: POSITION + 5n, search: p })).toEqual(UNPARSEABLE);
-    const { after: _after, ...noPosition } = query;
-    expect(await svmStatus(ref, node(531_155_900n), { ...noPosition, search: p })).toEqual(UNPARSEABLE);
+    expect(await svmStatus(await refOf(hPrime, POSITION + 5n), node(531_155_900n), { ...query, search: p })).toEqual(UNPARSEABLE);
+    expect(await svmStatus(await refOf(hPrime, null), node(531_155_900n), { ...query, search: p })).toEqual(UNPARSEABLE);
+    // The same slot under another hash is another stated position: `for` binds the hash too.
+    const otherHash = { ...ref, position: { number: POSITION, hash: recordedAt(POSITION + 6n).hash } };
+    expect(await svmStatus(otherHash, node(531_155_900n), { ...query, search: p })).toEqual(UNPARSEABLE);
   });
 
   it("each member of each position the read gave, in the first descent, below the first block above the position, and in a later pass, edited alone, is refused, never failed", async () => {
@@ -126,8 +130,8 @@ describe("the walk's position is bound to the read it was made for", () => {
     // The first descent in progress, at head 531,155,900.
     keep(hRef, node(531_155_900n), query, [await svmStatus(hRef, node(531_155_900n), query)]);
     // Below the first block above the position 531,155,985, looking for the blockhash's own block: walk.below.
-    const belowQuery = { ...query, after: 531_155_985n };
-    keep(hRef, node(531_155_992n), belowQuery, await walked(hRef, node(531_155_992n), belowQuery));
+    const belowRef = await refOf(hPrime, 531_155_985n);
+    keep(belowRef, node(531_155_992n), query, await walked(belowRef, node(531_155_992n), query));
     // A later pass: the pass read whole at head 531,155,940, then a pass from head 531,155,986 down to it.
     const whole = last(await walked(hRef, node(531_155_940n)));
     const later = await svmStatus(hRef, node(531_155_986n), { ...query, search: positionOf(whole) });
@@ -142,7 +146,6 @@ describe("the walk's position is bound to the read it was made for", () => {
       }
     }
     for (const member of [
-      "after",
       "for",
       "check",
       "anchor.slot",

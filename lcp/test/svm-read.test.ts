@@ -18,7 +18,7 @@ import { BINDINGS, type AtrHash } from "../src/index.js";
 import { checkOf, forOf, type SvmCursor, type SvmLanded, type SvmReader, type SvmRef, type SvmSignature, type SvmStatus } from "../src/internal/svm-read.js";
 import { decodeSvmTx, svmDigest } from "../src/internal/svm.js";
 import { rowsOf } from "./rows.js";
-import { chainOf, slotsFrom, untilWalked } from "./svm-chain.js";
+import { blockhashAt, chainOf, slotsFrom, untilWalked } from "./svm-chain.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/svm-read.json", import.meta.url), "utf8"));
 
@@ -55,10 +55,11 @@ interface Row {
   /**
    * `message`: the message presented, its id and its blockhash; `unsigned`: the same with its fee payer's signature slot
    * empty, as a buyer presents an x402 Solana payment its settler signs as fee payer, so the reference names no
-   * transaction; `transaction`: a transaction alone; `nonce`: a durable-nonce message.
+   * transaction; `transaction`: a transaction alone; `nonce`: a durable-nonce message. `position`: the position at issue
+   * the option states, as the reference carries it, its slot as a decimal string and that slot's blockhash.
    */
-  ref: { holds: "message" | "unsigned" | "transaction" | "nonce"; tx: string; digestOf?: string };
-  query: { act: "payment" | "agreement"; finality: string; after?: number; search?: Record<string, unknown>; others?: string[] };
+  ref: { holds: "message" | "unsigned" | "transaction" | "nonce"; tx: string; digestOf?: string; position?: { number: string; hash: string } };
+  query: { act: "payment" | "agreement"; finality: string; search?: Record<string, unknown>; others?: string[] };
   txs: Tx[];
   reader: {
     firstAvailableBlock: number;
@@ -116,6 +117,8 @@ const KEYS: Record<Role, string> = {
   nonceAccount: key(10),
 };
 const NONCE_VALUE = key(11);
+/** The position at issue at slot 1,000, with that slot's constructed blockhash (`blockhashAt`). */
+const AT_1000 = { number: "1000", hash: blockhashAt(1000n) };
 /** A program of the signer's whose call runs a transfer as an inner instruction. */
 const WRAPPER = key(20);
 const BLOCKHASH = key(12);
@@ -335,14 +338,16 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
     if ("refused" in tx) throw new Error(tx.code);
     return svmDigest(tx);
   };
+  const at = row.ref.position;
+  const stated = { ...base, ...(at === undefined ? {} : { position: { number: BigInt(at.number), hash: at.hash } }) };
   const ref: SvmRef =
     row.ref.holds === "transaction"
-      ? { ...base, transaction: sigOf(row.ref.tx) }
+      ? { ...stated, transaction: sigOf(row.ref.tx) }
       : row.ref.holds === "nonce"
-        ? { ...base, digest: await digestOf(own), nonce: { account: KEYS.nonceAccount, value: NONCE_VALUE } }
+        ? { ...stated, digest: await digestOf(own), nonce: { account: KEYS.nonceAccount, value: NONCE_VALUE } }
         : row.ref.holds === "unsigned"
-          ? { ...base, digest: await digestOf(own), blockhash: BLOCKHASH }
-          : { ...base, transaction: sigOf(row.ref.tx), digest: await digestOf(own), blockhash: BLOCKHASH };
+          ? { ...stated, digest: await digestOf(own), blockhash: BLOCKHASH }
+          : { ...stated, transaction: sigOf(row.ref.tx), digest: await digestOf(own), blockhash: BLOCKHASH };
   const entry = BINDINGS.find((e) => e.id === row.pairing)!;
   const status = (entry as unknown as { status: (r: SvmRef, rd: SvmReader, q: unknown) => Promise<SvmStatus> }).status;
   const given =
@@ -358,7 +363,6 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
   const search = given !== undefined && given["check"] === "sealed" ? { ...given, check: checkOf(given as SvmCursor) } : given;
   const query = {
     ...row.query,
-    ...(row.query.after === undefined ? {} : { after: BigInt(row.query.after) }),
     ...(search === undefined ? {} : { search }),
     ...(row.query.others === undefined ? {} : { others: row.query.others.map((id) => ({ transaction: sigOf(id) })) }),
   };
@@ -428,8 +432,8 @@ describe("the Solana read: the named transaction's lookup, made before the searc
     case: "the named transaction, then the search's first page the node fails",
     rules: "the Solana read's search; read-status 19",
     pairing: "x402/exact/solana",
-    ref: { holds: "transaction", tx },
-    query: { act: "payment", finality: "finalized", after: 1000 },
+    ref: { holds: "transaction", tx, position: AT_1000 },
+    query: { act: "payment", finality: "finalized" },
     txs,
     reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, failFrom: 1 },
     expect: undefined,
@@ -469,8 +473,8 @@ describe("the Solana read: a node that does not hold what a listing named (read-
     case: "a candidate the node lists, and that neither lookup finds",
     rules: "the Solana read's search; read-status 19",
     pairing: "x402/exact/solana",
-    ref: { holds: "transaction", tx: "p0" },
-    query: { act: "payment", finality: "finalized", after: 1000, ...(search === undefined ? {} : { search }) },
+    ref: { holds: "transaction", tx: "p0", position: AT_1000 },
+    query: { act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) },
     txs: [
       { id: "t1", at: "dropped", slot: 1010 },
       { id: "o0", memo: "none", to: "none", at: "finalized", slot: 900 },

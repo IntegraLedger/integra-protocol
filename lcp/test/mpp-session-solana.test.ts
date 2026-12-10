@@ -6,7 +6,8 @@ import type { AtrHash } from "../src/index.js";
 import { FETCHED, pairingsOf, sessionResume, sessionSolanaMemo, sessionSolanaStock, type MppChallenge, type MppCredential } from "../src/mpp.js";
 import type { SvmReader } from "../src/svm.js";
 import { rowsOf } from "./rows.js";
-import { noBlocks } from "./svm-chain.js";
+import { issuedAt, noBlocks } from "./svm-chain.js";
+import { positionRows } from "./svm-mpp-position.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/mpp-session-solana.json", import.meta.url), "utf8"));
 const H: AtrHash = V.fixed.H;
@@ -48,6 +49,19 @@ describe("mpp-session-solana.json", () => {
     expect(sessionSolanaMemo.channel.kind(memoCredential)).toBe("open");
     expect(await sessionSolanaMemo.channel.ref(memoCredential)).toEqual({ network: DEVNET, channel: V.memo.expectChannel });
     expect(sessionResume(placedMemo)).toBeNull();
+  });
+
+  it("positionAtIssue: each session's reference gives the position at issue the challenge states, read from the challenge as issued, and refuses an echoed challenge that differs from it in it", async () => {
+    await positionRows(V.positionAtIssue, "mpp/session/solana/memo", sessionSolanaMemo.reference, memoCredential, placedMemo, 4);
+    const S = V.stock;
+    const reader = {
+      network: DEVNET,
+      transaction: async (signature: string, commitment: string) =>
+        signature === S.expectTransaction && commitment === "finalized" ? { slot: "1", err: null, wire: Uint8Array.from(Buffer.from(S.landedWireBase64, "base64")) } : null,
+    } as unknown as SvmReader;
+    const held = await sessionSolanaStock.fetchPresented(S.credential, reader);
+    if ("refused" in held) throw new Error(held.code);
+    await positionRows(V.positionAtIssue, "mpp/session/solana/stock", sessionSolanaStock.reference, held, S.credential.challenge, 4);
   });
 
   it("memo refusals: no transaction, no memo, not an opening", async () => {
@@ -97,11 +111,13 @@ describe("mpp-session-solana.json", () => {
       block: noBlocks,
       firstAvailableBlock: async () => 0n,
     }) as unknown as SvmReader;
-  const Q = { act: "payment", finality: "finalized", after: 100n } as const;
+  const Q = { act: "payment", finality: "finalized" } as const;
+  /** The position at issue each reference here states: slot 100, below the slot 120 the opening landed in. */
+  const AT = issuedAt(100n);
 
   it("stock: an opening that also holds a request_close is no opening, failed, instrument-consumed; the opening alone is settled", async () => {
     const R = OPEN_AND_REQUEST_CLOSE;
-    const a = await sessionSolanaStock.status(R.ref as never, landedAt(R.wire, R.ref.transaction, R.ref.network), Q);
+    const a = await sessionSolanaStock.status({ ...R.ref, position: AT } as never, landedAt(R.wire, R.ref.transaction, R.ref.network), Q);
     expect([a.state, (a as { reason?: string }).reason, (a as { transaction?: string }).transaction]).toEqual(["failed", "instrument-consumed", R.ref.transaction]);
     const S = V.stock;
     const reader = landedAt(S.landedWireBase64, S.expectTransaction, DEVNET);
@@ -109,7 +125,7 @@ describe("mpp-session-solana.json", () => {
     if ("refused" in held) throw new Error(held.code);
     const ref = await sessionSolanaStock.reference(held, S.credential.challenge);
     if ("refused" in ref) throw new Error(ref.code);
-    const b = await sessionSolanaStock.status({ ...ref, h: H } as never, reader, Q);
+    const b = await sessionSolanaStock.status({ ...ref, h: H, position: AT } as never, reader, Q);
     expect([b.state, (b as { presented?: string }).presented]).toEqual(["settled", "yes"]);
   });
 });

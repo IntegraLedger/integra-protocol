@@ -14,6 +14,7 @@ import { svmStatus } from "../src/svm.js";
 import type { SvmReader, SvmStatus } from "../src/internal/svm-read.js";
 import { F, at, decoded, landedAt, listing, readerFor, unnamed } from "./svm-devnet-replay.js";
 import { untilWalked } from "./svm-chain.js";
+import { recordedAt } from "./svm-devnet-blocks.js";
 
 const PAYMENT = F.reads[0]!;
 const HEAD = 531_155_986n;
@@ -70,8 +71,8 @@ function expected(how: How, payment: string): Pick<SvmStatus, "state"> & { reaso
 
 describe("a landed, final Solana payment read through a node whose listing is short", () => {
   it.each(HOWS)("through a node whose %s: never failed", async (how) => {
-    const ref = await unnamed(decoded(landedAt(PAYMENT.transaction)), PAYMENT.payee);
-    const query = { act: "payment" as const, finality: "finalized" as const, after: POSITION };
+    const ref = { ...(await unnamed(decoded(landedAt(PAYMENT.transaction)), PAYMENT.payee)), position: recordedAt(POSITION) };
+    const query = { act: "payment" as const, finality: "finalized" as const };
     const read = (reader: SvmReader) =>
       untilWalked<SvmStatus>((search) => svmStatus(ref, reader, search === undefined ? query : { ...query, search: search as never }));
     // Through the whole node the same read settles.

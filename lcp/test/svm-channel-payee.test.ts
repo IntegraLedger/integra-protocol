@@ -9,7 +9,7 @@ import type { AtrHash } from "../src/index.js";
 import { svmChannelStatus, svmOpeningStatus } from "../src/svm.js";
 import { svmReference, type SvmLanded, type SvmReader } from "../src/internal/svm-read.js";
 import { decodeSvmTx, keyString, type SolanaNetwork } from "../src/internal/svm.js";
-import { noBlocks } from "./svm-chain.js";
+import { issuedAt, noBlocks } from "./svm-chain.js";
 
 interface Call {
   request: { method: string; params: unknown[] };
@@ -96,7 +96,7 @@ it.each(F.reads)("an open naming the payee as its payee account, with no distrib
   if ("code" in tx) throw new Error(tx.code);
   const keys = await svmReference(F.network, tx);
   if ("code" in keys) throw new Error(keys.code);
-  const status = await READS[r.read]({ ...keys, h: r.h, payee: F.payee }, reader, { act: "payment", finality: "finalized", after: BigInt(r.after) });
+  const status = await READS[r.read]({ ...keys, h: r.h, payee: F.payee, position: issuedAt(BigInt(r.after)) }, reader, { act: "payment", finality: "finalized" });
   expect(status).toMatchObject({
     state: "settled",
     transaction: r.transaction,
@@ -211,7 +211,7 @@ async function readAs(r: (typeof F.reads)[number], v: Variant) {
   if ("code" in tx) throw new Error(tx.code);
   const keys = await svmReference(F.network, tx);
   if ("code" in keys) throw new Error(keys.code);
-  const status = await READS[r.read]({ ...keys, h: r.h, payee: F.payee }, rewritten, { act: "payment", finality: "finalized", after: BigInt(r.after) });
+  const status = await READS[r.read]({ ...keys, h: r.h, payee: F.payee, position: issuedAt(BigInt(r.after)) }, rewritten, { act: "payment", finality: "finalized" });
   const buyer = keyString(tx.keys[tx.instructions.find((ix) => ix.data[0] === 1)!.accounts[0]!]!);
   return { status, buyer, keys };
 }

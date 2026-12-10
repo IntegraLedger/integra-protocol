@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the listing ending only at a signature at or below the position given, the walk of the chain's blocks and the blockhash's window of 151 blocks, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; getBlock at finalized with parentSlot, previousBlockhash and blockhash; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and in chain the chain of finalized blocks the walk reads: one block at each slot from its from to the finalized slot but those skipped, each naming the one below it as its parent, its blockhash SHA-256 of the slot's decimal digits in base58 but at base, the block whose blockhash is the presented message's, each transaction the node holds at finalized in the block at its slot, and no block where a row gives no chain; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; and floor, the first slot the node that lists the signatures holds, with no long-term storage, below which it lists none; a row whose search reads whole gives a position and lists a transaction of the buyer's below it (o0, with no memo); asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. A position that carries the walk is bound to the read (profiles/x402-exact-solana.md, 6): it carries after, the position given, for, the digest of the reference's search keys, written ref where it is the reference's, anchor, the first block above the position, and check, the digest of its other members but undecoded, written sealed where it is the position's own; the test puts each in for a position a row gives. Each expect is status's answer in those names, slots as decimal strings, after the read is called again with the position each answer gives while the walk's pass is in progress. The listing read whole proves no absence (read-status rule 25): a node that has reached the minContextSlot a page is asked with can still list less than the ledger holds, and says nothing of it (profiles/x402-exact-solana.md, 6). Where a position is given and what the listing found leaves absence to state, the read walks the chain's finalized blocks from the first above the position, each linked to its child by the parent's slot and blockhash the child names, and that walk read whole proves absence; a lookup of the reference's transaction that finds nothing reads no value.",
+ "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the listing ending only at a signature at or below the position at issue, the walk of the chain's blocks and the blockhash's window of 151 blocks, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; getBlock at finalized with parentSlot, previousBlockhash and blockhash; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce, and, where the row gives one, position, the position at issue the option states, as its reference carries it (read-status rule 4): the slot, number, as a decimal string, and that slot's blockhash, hash, the block of the row's chain at that slot, the presented blockhash where the slot is the chain's base; a ref with no position is a read with no position at issue (read-status rule 18), and no row gives a position in its query; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and in chain the chain of finalized blocks the walk reads: one block at each slot from its from to the finalized slot but those skipped, each naming the one below it as its parent, its blockhash SHA-256 of the slot's decimal digits in base58 but at base, the block whose blockhash is the presented message's, each transaction the node holds at finalized in the block at its slot, and no block where a row gives no chain; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; and floor, the first slot the node that lists the signatures holds, with no long-term storage, below which it lists none; a row whose search reads whole gives its ref a position and lists a transaction of the buyer's below it (o0, with no memo); asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. A position that carries the walk is bound to the read (profiles/x402-exact-solana.md, 6): it carries for, the digest of the reference's search keys, the position at issue among them, written ref where it is the reference's, anchor, the first block above the position, and check, the digest of its other members but undecoded, written sealed where it is the position's own; the test puts each in for a position a row gives. Each expect is status's answer in those names, slots as decimal strings, after the read is called again with the position each answer gives while the walk's pass is in progress. The listing read whole proves no absence (read-status rule 25): a node that has reached the minContextSlot a page is asked with can still list less than the ledger holds, and says nothing of it (profiles/x402-exact-solana.md, 6). Where the reference states a position and what the listing found leaves absence to state, the read walks the chain's finalized blocks from the first above the position, each linked to its child by the parent's slot and blockhash the child names, and that walk read whole proves absence; a lookup of the reference's transaction that finds nothing reads no value.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
@@ -59,12 +59,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -319,12 +322,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -375,7 +381,6 @@
      "met": [
       "t1"
      ],
-     "after": "1000",
      "for": "ref",
      "anchor": {
       "slot": "1001",
@@ -431,12 +436,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -485,7 +493,6 @@
     ],
     "search": {
      "head": "t1",
-     "after": "1000",
      "for": "ref",
      "anchor": {
       "slot": "1001",
@@ -594,12 +601,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1005",
+     "hash": "9aoPGeyB3RLPeDwF116xDhNd85PUxqqJoZeZyjxK625o"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1005
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -642,12 +652,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -677,7 +690,6 @@
     "rangeLeft": false,
     "search": {
      "head": "o0",
-     "after": "1000",
      "for": "ref",
      "anchor": {
       "slot": "1001",
@@ -699,12 +711,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "p2Yicb86aZig616Eav2VWG9vuXR5mEqhtzshZYBxzsV"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -743,14 +758,16 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "p2Yicb86aZig616Eav2VWG9vuXR5mEqhtzshZYBxzsV"
+    }
    },
    "query": {
     "act": "payment",
     "finality": "finalized",
-    "after": 1000,
     "search": {
-     "after": "1000",
      "for": "ref",
      "anchor": {
       "slot": "1001",
@@ -797,7 +814,6 @@
     "rangeLeft": false,
     "search": {
      "head": "o0",
-     "after": "1000",
      "for": "ref",
      "anchor": {
       "slot": "1001",
@@ -828,14 +844,16 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "p2Yicb86aZig616Eav2VWG9vuXR5mEqhtzshZYBxzsV"
+    }
    },
    "query": {
     "act": "payment",
     "finality": "finalized",
-    "after": 1000,
     "search": {
-     "after": "1000",
      "for": "ref",
      "walk": {
       "until": "1151",
@@ -895,12 +913,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "p2Yicb86aZig616Eav2VWG9vuXR5mEqhtzshZYBxzsV"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -987,12 +1008,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "p2Yicb86aZig616Eav2VWG9vuXR5mEqhtzshZYBxzsV"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -1023,7 +1047,6 @@
     "rangeLeft": true,
     "search": {
      "head": "o0",
-     "after": "1000",
      "for": "ref",
      "anchor": {
       "slot": "1001",
@@ -1052,12 +1075,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [],
    "reader": {
@@ -1083,12 +1109,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [],
    "reader": {
@@ -1115,12 +1144,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [],
    "reader": {
@@ -1147,12 +1179,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -1193,12 +1228,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
     "finality": "finalized",
-    "after": 1000,
     "search": {
      "met": [
       "t1",
@@ -1326,12 +1364,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "unsigned",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1005",
+     "hash": "9aoPGeyB3RLPeDwF116xDhNd85PUxqqJoZeZyjxK625o"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1005
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -2164,7 +2205,11 @@
    "ref": {
     "holds": "message",
     "tx": "p0",
-    "digestOf": "t1"
+    "digestOf": "t1",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
@@ -2173,8 +2218,7 @@
      "met": [
       "t1"
      ]
-    },
-    "after": 1000
+    }
    },
    "txs": [
     {
@@ -2221,12 +2265,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1005",
+     "hash": "9aoPGeyB3RLPeDwF116xDhNd85PUxqqJoZeZyjxK625o"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1005
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -2252,7 +2299,6 @@
     "foreign": [],
     "search": {
      "head": "o0",
-     "after": "1005",
      "for": "ref",
      "anchor": {
       "slot": "1006",
@@ -2377,12 +2423,15 @@
    "pairing": "mpp/session/solana/stock",
    "ref": {
     "holds": "transaction",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [],
    "reader": {
@@ -2408,12 +2457,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1000",
+     "hash": "p2Yicb86aZig616Eav2VWG9vuXR5mEqhtzshZYBxzsV"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -2462,7 +2514,6 @@
     ],
     "search": {
      "head": "t1",
-     "after": "1000",
      "for": "ref",
      "anchor": {
       "slot": "1001",
@@ -2487,12 +2538,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "nonce",
-    "tx": "q0"
+    "tx": "q0",
+    "position": {
+     "number": "1000",
+     "hash": "5L4jbtK5vhuRtTebACTqA8ZU76zvdCKQ496at4siJbg3"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1000
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -2537,7 +2591,6 @@
       "slot": "1100",
       "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
      },
-     "after": "1000",
      "for": "ref",
      "check": "sealed"
     },
@@ -2597,12 +2650,15 @@
    "pairing": "mpp/session/solana/stock",
    "ref": {
     "holds": "message",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1150",
+     "hash": "zFRT75qypGd5zMu7TfppXFXFTPzBVYmJmMGvquJMrZA"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1150
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -2639,12 +2695,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "p0"
+    "tx": "p0",
+    "position": {
+     "number": "1200",
+     "hash": "2RN71AncfBSvCn8C57TFgEhhkoCciiqYH1FVfqtid8vv"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1200
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -2683,12 +2742,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "t1"
+    "tx": "t1",
+    "position": {
+     "number": "1200",
+     "hash": "2RN71AncfBSvCn8C57TFgEhhkoCciiqYH1FVfqtid8vv"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1200
+    "finality": "finalized"
    },
    "txs": [
     {
@@ -2733,12 +2795,15 @@
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "nonce",
-    "tx": "q0"
+    "tx": "q0",
+    "position": {
+     "number": "1110",
+     "hash": "MyUTy17g2WX56toZYAHjq2EpngtLZLcQx8VUNVwyzLe"
+    }
    },
    "query": {
     "act": "payment",
-    "finality": "finalized",
-    "after": 1110
+    "finality": "finalized"
    },
    "txs": [
     {

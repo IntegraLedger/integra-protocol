@@ -118,8 +118,8 @@ function subscribeAccount(b: { checked: Echoed; tx: SvmTx }, at: number): string
 
 /**
  * The activation's read keys on the request's network (`mppSvmReference`): H, the fee payer and what bounds the
- * message's life, and the payee of `option`, the challenge it answers; a credential whose echoed challenge is not
- * `option` is `mpp/challenge-not-option`. The buyer is the subscriber `subscribe` names (account 0), whose token account
+ * message's life, the payee of `option`, the challenge it answers, and the position at issue `option` states, read from
+ * it; a credential whose echoed challenge is not `option` is `mpp/challenge-not-option`. The buyer is the subscriber `subscribe` names (account 0), whose token account
  * the activation's transfer debits, never a signer taken by its place: the activation is signed by the subscriber and by
  * the challenge's `puller`, the seller's key, `transfer_subscription`'s caller (`@solana/pay-kit` 0.13.1
  * `dist/chunk-SSATEZ72.js:2431-2443`), and past the fee payer `@solana/kit` orders the signers by address. An
