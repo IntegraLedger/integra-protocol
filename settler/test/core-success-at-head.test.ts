@@ -128,32 +128,33 @@ describe("x402/exact/eip155: a success on one receipt at the head", () => {
   });
 });
 
-describe("x402/exact/eip155: a success on one receipt at the head, for a payment that can then never land", () => {
-  it("where the chain never holds the transaction a fork's receipt named and the authorization's validity passes unused, answers the final read's refusal on a repeat, sends nothing, and tells the operator the success is withdrawn", async () => {
+describe("x402/exact/eip155: a success on one receipt at the head, for a payment whose validity then passes unused", () => {
+  // lcp's read of an EIP-3009 payment searches the payer's uses of H through a listing of logs, which proves no absence
+  // (read-status rule 25; x402-exact-eip155-eip3009 rule 13): the payer's use of H on another token may be one the
+  // listing left out, so the authorization unused at its lapse reads `pending`, `absence-unproven`, never `failed`.
+  it("where the chain never holds the transaction a fork's receipt named and the authorization's validity passes unused, answers pending naming it on every repeat, never a second success, sends nothing, and keeps the row open", async () => {
     const logged: Record<string, unknown>[] = [];
     const s = await exactOn({ operatorLog: (entry: unknown) => void logged.push(entry as Record<string, unknown>) });
     forkReceipt(true);
     const first = await s.settle(PAYMENT_3009);
     const gone = [...chain.evicted!][0]!;
     expect(first).toMatchObject({ success: true, transaction: gone });
-    expect(logged.filter((e) => e["event"] === "success-withdrawn")).toEqual([]);
     // The authorization's validity passes with the chain holding no use of it.
     const validBefore = Number((PAYMENT_3009.payload as { authorization: { validBefore: string } }).authorization.validBefore);
     vi.setSystemTime((validBefore + 600) * 1000);
     // The node's clock passes it too: its blocks carry that time.
     (chain as { now: number }).now = validBefore + 600;
     const answers: Record<string, unknown>[] = [];
-    for (let i = 0; i < 3 && answers.at(-1)?.["errorReason"] !== "invalid_transaction_state" && answers.at(-1)?.["success"] !== true; i++) {
+    for (let i = 0; i < 3; i++) {
       answers.push((await s.settle(PAYMENT_3009)) as unknown as Record<string, unknown>);
       vi.setSystemTime(Date.now() + 6_000);
     }
-    // The final read's answer, never a second success; the row is final, and nothing of the payment was sent again.
-    expect(answers.at(-1), JSON.stringify(answers)).toMatchObject({ success: false, errorReason: "invalid_transaction_state" });
-    expect((await s.claims()).map((r) => [r.final, r.outcome])).toEqual([[true, "instrument-unused"]]);
+    // No read proves the payment absent: each repeat answers pending naming the row's transaction, never a second
+    // success and never a final refusal; the row stays open, and nothing of the payment was sent again.
+    for (const a of answers) expect(a, JSON.stringify(answers)).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: gone });
+    expect((await s.claims()).map((r) => r.final)).toEqual([false]);
     expect(chain.sent).toHaveLength(0);
-    const withdrawn = logged.filter((e) => e["event"] === "success-withdrawn");
-    expect(withdrawn, JSON.stringify(logged.map((e) => e["event"]))).toHaveLength(1);
-    expect(withdrawn[0]).toMatchObject({ transaction: gone, shown: "failed" });
+    expect(logged.filter((e) => e["event"] === "success-withdrawn")).toEqual([]);
   });
 });
 

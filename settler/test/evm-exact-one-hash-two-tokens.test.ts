@@ -3,8 +3,10 @@
 // stub (test/evm-node.ts), which keeps each token's `authorizationState` by the `AuthorizationUsed` logs it mined. The
 // first payment is lcp's vector payment signed again by its payer, with lcp's build, for a second token whose domain
 // is its own address under the same name and version; another account sends it. The second is the vector's own
-// payment, on the asset, which the settler relays. lcp's read, made by the authorization the payment presents, answers
-// the second by its own use on the asset, never by the first token's.
+// payment, on the asset, which the settler relays. Every act of the payer under H that meets every test of the act
+// asked about is that act, under whatever single-use value it spends (read-status rules 7 and 15): lcp's read answers
+// the second by its own use where the settler names the transaction it sent, and by the first token's use, presented
+// `no`, where the second never landed, the payment under H having landed as that use.
 import { exactEip3009, type PaymentPayload as LcpPayload } from "@integraledger/lcp/x402";
 import type { PaymentPayload } from "@x402/core/types";
 import { encodeAbiParameters, parseSignature, type Hex } from "viem";
@@ -90,20 +92,17 @@ describe("x402/exact/eip155/eip3009: a second payment of the payer under one H, 
     expect(chain.sent).toHaveLength(2);
   });
 
-  it("leaves the second payment's row open where the node refused its send, and settles it on the repeat that sends it", async () => {
+  it("answers invalid_transaction_state naming the first token's use where the node refused the second's send, and sends nothing more", async () => {
     await exactOn();
     const first = await firstOnToken2();
     chain.refuse = 1;
     const refused = await settler!.settle(PAYMENT_3009);
-    // The class's own failure: nothing of the second landed, and the first token's use is no answer for it.
-    expect(refused).toMatchObject({ success: false, transaction: "" });
-    expect(refused).not.toMatchObject({ transaction: first });
-    expect((await settler!.rows()).map((r) => r.final)).toEqual([false]);
+    // Nothing of the second landed. The read after the class's failure finds the payer's use of H on the first token,
+    // the act under another nonce, final and presented `no`: the payment under H landed, as another body than this one,
+    // and the row is final naming it, so that no repeat pays the payee again.
+    expect(refused).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: first, network: NETWORK });
+    expect((await settler!.rows()).map((r) => [r.final, r.transaction])).toEqual([[true, first]]);
+    expect(await settler!.settle(PAYMENT_3009)).toMatchObject({ success: false, errorReason: "invalid_transaction_state", transaction: first });
     expect(chain.sent).toHaveLength(1);
-    const answer = await settler!.settle(PAYMENT_3009);
-    const second = chain.sent.at(-1)!.hash;
-    expect(chain.sent).toHaveLength(2);
-    expect(answer).toEqual({ success: true, transaction: second, network: NETWORK, payer: FIXED.payer });
-    expect((await settler!.rows()).map((r) => [r.final, r.transaction])).toEqual([[true, second]]);
   });
 });

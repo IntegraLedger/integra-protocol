@@ -369,8 +369,9 @@ function signedMessage(p: X402Payment): Record<string, unknown> {
  * payment, which the reference names as the transaction a settler names: read beside the search, and on a level that
  * signs no H (`x402/exact/eip155/erc7710`) the only way the read finds the payment. A batch settlement's payment that
  * is no opening has no reference and no read of its own: `pending`, `search-incomplete`, live (the module reads a
- * channel refund's own receipt before it, `revertedAtFinalized` and `refundedAtFinalized`). An `exact` EIP-3009
- * payment is read by the authorization it presents (`byAuthorization`).
+ * channel refund's own receipt before it, `revertedAtFinalized` and `refundedAtFinalized`). Any act of the payer under H
+ * that lcp's read takes for the act settles it, under whatever single-use value it spent (read-status rules 7 and 15):
+ * an `exact` EIP-3009 payer's use of H on another token is that act, answered with `presented` `no`.
  */
 export async function readOf(
   reader: EvmReader,
@@ -378,10 +379,7 @@ export async function readOf(
   at: { readonly search?: unknown; readonly transaction?: string },
 ): Promise<ChainRead> {
   if (a.ref === undefined) return outcomeOf({ state: "pending", reason: "search-incomplete", foreign: [] });
-  // An EIP-3009 payment is read by the authorization it presents, its use on the asset (`byAuthorization`): the payer's
-  // use of the same H on another token is another payment, never this one's answer.
-  const own = a.pairing === exactEip3009.id ? { ...a.ref, byAuthorization: true } : a.ref;
-  const ref = at.transaction === undefined ? own : { ...own, transaction: at.transaction.toLowerCase() };
+  const ref = at.transaction === undefined ? a.ref : { ...a.ref, transaction: at.transaction.toLowerCase() };
   const query =
     at.search === undefined
       ? { act: "payment" as const, finality: "finalized" as const }
