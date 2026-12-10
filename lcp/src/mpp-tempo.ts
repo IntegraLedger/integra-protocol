@@ -429,7 +429,7 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * each at the last block below the signed `validBefore` where the head is at or past it. On pull the reference holds
  * it; on push it is read from the signed bytes the endpoint returns for the named transaction
  * (`eth_getRawTransactionByHash`), which must hash to that name (else `unparseable`), and where the endpoint returns
- * none the read holds no value.
+ * none, `null` or empty, the read holds no value.
  *
  * The search for H reads, from the caller's search position, else the position it must come after, else block 0, to the
  * latest head, in pages of at most 10,000 blocks halved for a range the endpoint refuses or times out on, each kept as
@@ -539,9 +539,11 @@ async function splitFacts(
     // The value.
     if (ref.named !== undefined) {
       const raw = await reader.raw(ref.named);
-      if (raw !== null) {
-        const wire = bytesOf(raw);
-        if (wire === undefined || !sameBytes(keccakHex(wire), ref.named)) return nothing("unparseable");
+      const wire = raw === null ? undefined : bytesOf(raw);
+      if (raw !== null && wire === undefined) return nothing("unparseable");
+      // No signed bytes, `null` or empty, is the endpoint holding none: the read then holds no value.
+      if (wire !== undefined && wire.length > 0) {
+        if (!sameBytes(keccakHex(wire), ref.named)) return nothing("unparseable");
         const value = tempoValueOf(wire) ?? landedValueOf(wire);
         if (value === undefined) return nothing("unparseable");
         v = { ...value, transaction: normalHash(ref.named)! as Hex };
