@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { avmStatus, type AlgorandNetwork, type AvmIndexed, type AvmReader, type AvmRef } from "../src/avm.js";
+import { toLcpString } from "../src/core.js";
 import { blockOf, membersOf, parseAnswer } from "../src/internal/avm-block.js";
 import { indexedOf } from "../src/internal/avm-read.js";
 import { PAYMENT, STORE, show, storedAnswer, storedWholeAnswer, testnetReader } from "./avm-blocks.js";
@@ -103,12 +104,29 @@ describe("V5 · entries: real entries, read for the members the act test reads",
 });
 
 /** A row's reader: algod's head at every call, the store's blocks with the row's replaced, the lookup finding nothing. */
-type ReaderFx = { head: string; blocks?: Record<string, null | "reject">; servesPerCall?: number };
+/** A transaction as V4 writes it; `note` is "H" for the reference's H. */
+type Fx = Omit<AvmIndexed, "confirmedRound" | "note" | "transfer" | "inner"> & {
+  round: string;
+  note: string;
+  transfer: null | { assetId: string; receiver: string; amount: string; closeTo: string | null; closeAmount: string; assetSender: string | null };
+  inner: Fx[];
+};
+type ReaderFx = { head: string; lookup?: { currentRound: string; found: Fx | null }; blocks?: Record<string, null | "reject">; servesPerCall?: number };
+const indexedFx = (t: Fx, h: AvmRef["h"]): AvmIndexed => ({
+  ...t,
+  confirmedRound: BigInt(t.round),
+  note: t.note === "H" ? new TextEncoder().encode(toLcpString(h)) : Uint8Array.from(Buffer.from(t.note, "base64")),
+  transfer:
+    t.transfer === null
+      ? null
+      : { ...t.transfer, assetId: BigInt(t.transfer.assetId), amount: BigInt(t.transfer.amount), closeAmount: BigInt(t.transfer.closeAmount) },
+  inner: t.inner.map((i) => indexedFx(i, h)),
+});
 type Row = { case: string; reference?: Partial<AvmRef>; query: { after?: string; search?: Record<string, string> }; reader: ReaderFx; calls: unknown[]; asked?: string[] };
 const decimals = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, BigInt(v)]));
 
 describe("V5 · rows: status over the recorded blocks", () => {
-  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 20 })) {
+  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 22 })) {
     it(row.case, async () => {
       const ref: AvmRef = { ...V.reference, ...row.reference };
       const head = BigInt(row.reader.head);
@@ -118,7 +136,13 @@ describe("V5 · rows: status over the recorded blocks", () => {
       for (const _ of row.calls) {
         let served = 0;
         const reader: AvmReader = {
-          ...testnetReader({ head, network: ref.network as AlgorandNetwork }),
+          ...testnetReader({
+            head,
+            network: ref.network as AlgorandNetwork,
+            ...(row.reader.lookup === undefined
+              ? {}
+              : { lookup: { currentRound: BigInt(row.reader.lookup.currentRound), found: row.reader.lookup.found === null ? null : indexedFx(row.reader.lookup.found, ref.h) } }),
+          }),
           block: async (round) => {
             asked.push(round.toString());
             const given = row.reader.blocks?.[round.toString()];

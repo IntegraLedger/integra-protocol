@@ -61,7 +61,8 @@ const unreadable = (reason: UnreadableReason): AvmStatus => ({ state: "unreadabl
  * The read of the payment, as the profiles `read-status` and `x402/exact/algorand/note` answer it. The transaction id
  * is the single-use value: a transaction confirmed under it is the act asked about, or consumed it as another. The
  * Indexer's lookup of the id is made first, and is no part of the search (read-status rule 19); where it finds the act,
- * or a transaction at or before the position given, it decides, and nothing else is read. Otherwise the search for H
+ * or a transaction at or before the position given that the block of its round shows committed, it decides, and
+ * nothing else is read; a find at or before the position that its round's block does not show decides nothing. Otherwise the search for H
  * decides. With a position given, a lookup the reader rejects, or answers out of its form, is unread, and the walk
  * decides alone; with none, it ends the read, `unreadable` by its reason. Where the lookup finds the id as a transaction that is not the act asked about and a position is given, its
  * reading of that transaction decides nothing: the Indexer's answer, or the reader's mapping of it, can leave out or
@@ -109,12 +110,21 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   const lookup = await lookupOf(ref, reader);
   const look = typeof lookup === "string" ? undefined : lookup;
   if (typeof lookup === "string" && span === undefined) return unreadable(lookup);
-  const found = look?.found ?? null;
-  const looked: Seen | undefined = found === null ? undefined : { ...classify(found, ref, givenIds), carries: sameBytes(found.note, carrier) };
+  let found = look?.found ?? null;
+  // A find at or before the position given is an index's round: it answers `before-position` only once the block of
+  // that round, held to its header, shows the presented entry committed in it, read from the block. Where it does not,
+  // or cannot be read, the lookup decides nothing, and the walk, which reads the id's validity below the position,
+  // decides.
+  let confirmed: Seen | undefined;
+  if (found !== null && after !== undefined && found.confirmedRound <= after) {
+    confirmed = await committedIn(ref, reader, found.confirmedRound, carrier, givenIds);
+    if (confirmed === undefined) found = null;
+  }
+  const looked: Seen | undefined = confirmed ?? (found === null ? undefined : { ...classify(found, ref, givenIds), carries: sameBytes(found.note, carrier) });
   const asked = query.act === "agreement" ? "agreement" : "payment";
   const isAct = (x: Seen): boolean =>
     x.carries && x.party === "payer" && x.kind === "same" && x.given !== true && (asked === "agreement" || x.account === "payee");
-  const before = found !== null && after !== undefined && found.confirmedRound <= after;
+  const before = confirmed !== undefined;
   // The search runs wherever the id is not found, its validity passed or not, since nothing else reads the id
   // unconsumed; and where it landed as a transaction that is not the act asked about.
   const needSearch = looked === undefined || (!before && !isAct(looked));
@@ -163,6 +173,21 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
     ...(ended === undefined ? {} : { ended }),
   };
   return decide(facts, query, AVM_LEDGER) as AvmStatus;
+}
+
+/**
+ * The presented entry as the block of `round` commits it, read from the block: held to its round, its network and its
+ * transaction commitment (`blockOf`), and holding an entry under the reference's id. Undefined where the block's read
+ * fails or it holds no such entry. An entry whose members the walk cannot read is named by its id alone.
+ */
+async function committedIn(ref: AvmRef, reader: AvmReader, round: bigint, carrier: Uint8Array, given: ReadonlySet<string>): Promise<Seen | undefined> {
+  const read = await blockAt(reader, round, ref.network.slice("algorand:".length));
+  if (typeof read === "string") return undefined;
+  const entry = read.entries.find((e) => e.txid === ref.txid);
+  if (entry === undefined) return undefined;
+  const t = indexedOf(entry, round);
+  if (t !== null) return { ...classify(t, ref, given), carries: sameBytes(t.note, carrier) };
+  return { transaction: ref.txid, position: round, mark: "final", result: "succeeded", consumed: true, carries: false, party: "other", kind: "other", account: "none", presented: "yes" };
 }
 
 /** The Indexer's lookup of the reference's id, as `AvmReader` states it, or why it is unread. */
