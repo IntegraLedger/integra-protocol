@@ -61,12 +61,18 @@ const VALUE_IS_THE_TRANSACTION = "a value read consumed whose transaction is not
 const NO_CHECKPOINT = "a transaction below the final mark is in no checkpoint, so has no position";
 const NOT_PLACED = "every transaction the read meets is in a checkpoint or after all of them";
 const DIGEST_READ = "the read reads the digest at the latest checkpoint";
-const SEARCH_BEFORE_FAILED = "the search is made only before a failed";
+const SEARCH_BEFORE_FAILED =
+  "the search is made only where the digest is absent or before a failed, and the case's act is the transaction found by the digest";
 const UNPROVEN = "the search proves no absence, rule 15: the read answers the case pending, absence-unproven";
+const COUNTED =
+  "the read counts an absent digest unconsumed only by its lookup and the search, which prove no absence, rules 12 and 15: " +
+  "the read answers the case pending, absence-unproven where its search is read whole, and pending, search-incomplete " +
+  "where it is not or an item it could not decode stands";
 
 /**
- * The cases the profile declares inapplicable to the read kit (rule 18), by reason, by their opening words, and the
- * `failed` cases at coverage full, which the read answers `pending`, `absence-unproven`, its search proving no absence.
+ * The cases the profile declares inapplicable to the read kit (rule 18), by reason, by their opening words, the
+ * `failed` cases at coverage full, which the read answers `pending`, `absence-unproven`, its search proving no absence,
+ * and the `instrument-live` cases, an absent digest being counted unconsumed only from that search.
  */
 export const DECLARED: readonly Inapplicable[] = once([
   ...answering("not-found", `${RULE} (not-found, since the read reads the digest, the single-use value itself)`),
@@ -92,11 +98,10 @@ export const DECLARED: readonly Inapplicable[] = once([
     "the effects carry one net balance change per owner and coin type, so two transfers of one asset to one account in one transaction are one entry of what moved",
   ),
   ...byWords("the settled act's answer names every foreign item", SEARCH_BEFORE_FAILED),
-  ...byWords("instrument-live is answered before search-incomplete", SEARCH_BEFORE_FAILED),
-  ...byWords("instrument-live is answered before an item the search could not decode", SEARCH_BEFORE_FAILED),
   ...byReasonAtFull("instrument-unused", UNPROVEN),
   ...byReasonAtFull("instrument-consumed", UNPROVEN),
   ...byReasonAtFull("transaction-failed", UNPROVEN),
+  ...answering("instrument-live", `${RULE} (${COUNTED})`),
 ]);
 
 type Seen = ReadCase["facts"]["seen"][number];
@@ -239,14 +244,12 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/sui",
-      // A search read to its end gives its head as its position (the profile, rule 15); the read searches only before a
-      // `failed` (rule 13), so where the case's answer is `instrument-live` it makes none.
+      // A search read to its end gives its head as its position (the profile, rule 15).
       reached: true,
       arrange: (c, act) => {
         const stated = inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (stated !== undefined) return { inapplicable: stated.stated };
-        const want = c.expect[act];
-        return { run: () => run(c, act), ...(want.state === "pending" && want.reason === "instrument-live" ? { searched: false as const } : {}) };
+        return { run: () => run(c, act) };
       },
     },
     inapplicable,

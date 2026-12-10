@@ -440,8 +440,11 @@ export const MAX_SUI_CURSOR_LENGTH = 5000;
  * or a recipient a signed transfer names, against the payee; and whether it is another act the caller gave by its
  * reference. One with no checkpoint is in the state `executed`, after every checkpoint, so after the position given,
  * and below the final mark. An absent transaction can still land while the endpoint holds transactions from the
- * position given and the epoch at the search's head is not past its bound, or it has none; past it, it lapsed. Where
- * the read would answer `failed` for any reason but `before-position`, it reads the search for H: the sender's
+ * position given and the epoch at the search's head is not past its bound, or it has none; past it, it lapsed. No read
+ * shows the digest's state: an absent digest is counted unconsumed only by its lookup and by the search for H, which
+ * prove no absence, so the read never answers `instrument-live`, but `absence-unproven` where the search is read whole
+ * and `search-incomplete` where it is not (read-status rule 22). Wherever the digest is not found, and where the read
+ * would answer `failed` for any reason but `before-position`, it reads the search for H: the sender's
  * transactions after the position given, or from the search's position an earlier answer returned, to the last
  * checkpoint the endpoint states it holds for the sender filter, or to the head a position's cursor was read under, at
  * most `MAX_SUI_SEARCH_PAGES` pages a call, each kept as it is read, each transaction read as `bound` reads one, those
@@ -517,13 +520,13 @@ export async function suiStatus(
   if (!holds) return decide({ seen: [], search: { whole: true }, history: false }, query, LEDGER);
   const head = searchRange === undefined || searchRange === null ? epoch : searchRange.epoch;
   const lapsed = keys.untilEpoch !== null && head > keys.untilEpoch;
-  if (!lapsed) {
-    const live = { consumed: false, lapsed: false, mark: "final", head: { consumed: false } } as const;
-    return decide({ seen: [], value: live, search: { whole: true }, history: true }, query, LEDGER);
-  }
+  // No read shows the digest's state: a digest the endpoint does not find is counted unconsumed only by that lookup and
+  // by the search, which an endpoint whose index has not reached the transaction, or left it out, answers alike
+  // (`fromSearch`); so the search runs wherever the digest is not found, its bound passed or not, and `decide` reads the
+  // digest unconsumed only where that search proves absence, which it never does here (read-status rules 22 and 25).
   const found = await searchFor(reader, keys, searchFrom(query), searchRange);
   if ("unreadable" in found) return unreadable(found.unreadable);
-  const value = { consumed: false, lapsed: true, mark: "final", head: { consumed: false } } as const;
+  const value = { consumed: false, lapsed, mark: "final", head: { consumed: false }, fromSearch: true } as const;
   const facts: Facts<bigint, SuiMark, SuiCursor> = {
     seen: found.seen,
     value,

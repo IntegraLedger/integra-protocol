@@ -42,7 +42,8 @@ const settledAt = (digest: string, checkpoint: string) => ({
   presented: "yes",
 });
 const GAP = { state: "unreadable", reason: "history-gap", foreign: [] };
-const LIVE = { state: "pending", reason: "instrument-live", foreign: [] };
+/** An absent digest, counted unconsumed only by its lookup and the search for H read whole to checkpoint 9 (rules 12, 15). */
+const UNPROVEN_AT_9 = { state: "pending", reason: "absence-unproven", search: { checkpoint: "9" }, foreign: [] };
 /** The recover input for a digest. */
 const input = (network: string, digest: unknown) => ({ network, tx: digest, option: O }) as never;
 
@@ -422,14 +423,24 @@ describe("V4 · status and recover", () => {
     }
   });
   // Sui's `TransactionExpiration::None` sets no epoch after which validators refuse the transaction, so an absent one
-  // can still execute: the reference records a null bound, and no epoch makes it expired.
-  it("status: a reference with no epoch bound is never expired", async () => {
+  // can still execute: the reference records a null bound, and no epoch makes it expired. No read shows the digest's
+  // state, so an absent one is counted unconsumed only by its lookup and the search for H, which prove no absence (the
+  // profile, rules 12 and 15): with the search read whole the answer is `pending`, `absence-unproven`, at every epoch,
+  // never `instrument-live`; and where the endpoint states no range for the sender filter the search cannot be read:
+  // `unreadable`, `history-gap` (rule 14).
+  it("status: a reference with no epoch bound, its digest absent, is read through the search at every epoch", async () => {
     const unbounded = V.V3.find((r: { case: string }) => r.case.startsWith("setExpiration"));
     const ref = refOf({ ...V.V4.ref, digest: unbounded.tx.digest, untilEpoch: null });
     for (const epoch of ["1235", "18446744073709551615"]) {
-      const r = reader(V.V4.ref.network, null, epoch, "0");
-      expect(await exactSui.status(ref, r, Q)).toEqual(LIVE);
+      const r = reader(V.V4.ref.network, null, epoch, "0", {
+        searchRange: { first: "0", last: "9", epoch },
+        pages: [{ transactions: [], hasNextPage: false, endCursor: null }],
+      });
+      expect(plain(await exactSui.status(ref, r, Q))).toEqual(UNPROVEN_AT_9);
       expect(r.calls).toBe(1);
+      expect(r.searches).toEqual([POSITION]);
+      const unstated = reader(V.V4.ref.network, null, epoch, "0");
+      expect(await exactSui.status(ref, unstated, Q)).toEqual(GAP);
     }
     // Past its bound with the history shown, the bounded one lapsed; the endpoint states no range for the sender filter,
     // so the search for H cannot be read: history-gap (read-status rule 24; the profile, rule 14).

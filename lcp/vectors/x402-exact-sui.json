@@ -233,13 +233,28 @@
     }
    },
    {
-    "case": "no transaction, epoch 1234, the endpoint holding transactions from checkpoint 5: the signed bytes can still land",
+    "case": "no transaction, epoch 1234, the endpoint holding transactions from checkpoint 5: the signed bytes can still land, but the digest is counted unconsumed only by its lookup and the search for H, read whole, which prove no absence: absence-unproven, never instrument-live (rules 12 and 15)",
     "answer": null,
     "epoch": "1234",
     "firstCheckpoint": "5",
+    "searchRange": {
+     "first": "0",
+     "last": "9",
+     "epoch": "1234"
+    },
+    "pages": [
+     {
+      "transactions": [],
+      "hasNextPage": false,
+      "endCursor": null
+     }
+    ],
     "expect": {
      "state": "pending",
-     "reason": "instrument-live",
+     "reason": "absence-unproven",
+     "search": {
+      "checkpoint": "9"
+     },
      "foreign": []
     }
    },

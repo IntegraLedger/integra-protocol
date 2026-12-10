@@ -826,7 +826,9 @@ export function suiStatusRows(): StatusRow[] {
   return [
     { case: "V2's transaction, executed at checkpoint 7", ref, reader: read(suiStatusAnswer({ bcs: SUI_TX.V2!, status: "SUCCESS" }, 1234n, null)), expect: settled, reads: 1, without: decoded },
     { case: "V2's transaction, aborted, no range stated for the search", ref, reader: read(suiStatusAnswer({ bcs: SUI_TX.V2!, status: "FAILURE" }, 1234n, null)), expect: gap, reads: 1, without: decoded },
-    { case: "no transaction, at its bound", ref, reader: read(suiStatusAnswer(null, 1234n, 0n)), expect: { state: "pending", reason: "instrument-live", foreign: [] }, reads: 1 },
+    // An absent digest is counted unconsumed only by its lookup and the search for H, never read live (x402-exact-sui.md,
+    // rule 12): with no range stated for the search, the search cannot be read (rule 14).
+    { case: "no transaction, at its bound, no range stated for the search", ref, reader: read(suiStatusAnswer(null, 1234n, 0n)), expect: gap, reads: 1 },
     { case: "no transaction past its bound, the history held from the position, no range stated for the search", ref, reader: read(suiStatusAnswer(null, 1235n, SUI_STATUS_POSITION)), expect: gap, reads: 1 },
     { case: "no transaction past its bound, the history held only after the position", ref, reader: read(suiStatusAnswer(null, 1235n, SUI_STATUS_POSITION + 1n)), expect: gap, reads: 1 },
     { case: "no transaction past its bound, no history named", ref, reader: read(suiStatusAnswer(null, 1235n, null)), expect: gap, reads: 1 },

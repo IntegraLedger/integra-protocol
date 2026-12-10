@@ -11,11 +11,13 @@ export const SUI = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["graphql"],
       search:
-        "Found by the digest, computed from the signed transaction data. Every `failed` but `before-position` waits for the " +
+        "Found by the digest, computed from the signed transaction data. An absent digest, and every `failed` but " +
+        "`before-position`, waits for the " +
         "search for H in the sender's transactions (`transactions` filtered by `sentAddress`, `afterCheckpoint` and " +
         "`beforeCheckpoint`), from the issue position to the last checkpoint the endpoint states it holds for that filter, " +
         "page by page; the listing can answer short without saying so, so the search proves no absence: read whole, it " +
-        "answers `pending`, `absence-unproven` where it would answer `failed` (the profile, rule 15).",
+        "answers `pending`, `absence-unproven` where it would answer `failed` (the profile, rule 15), or `instrument-live` " +
+        "on an absent digest, which only its lookup and the search count unconsumed (rule 12).",
       history:
         "from the issue position: the endpoint's first checkpoint for transactions at or before it, for the digest, and the " +
         "range it states for the sender filter beginning at or before it, for the search",
