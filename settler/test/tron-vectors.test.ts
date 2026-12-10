@@ -234,7 +234,7 @@ function rowNode(row: {
   head?: unknown;
   solidHead?: { number: string; timestamp: string } | null;
   blocks?: Record<string, string[]>;
-  receipts?: Record<string, { level: string; blockNumber: string; result: string; logs: unknown[] } | "reader-error" | "out-of-form">;
+  receipts?: Record<string, { level: string; blockNumber: string; result?: string; logs: unknown[] } | "reader-error" | "out-of-form">;
   headTop?: string;
   linkBreak?: string;
   rejectFrom?: string;
@@ -248,10 +248,12 @@ function rowNode(row: {
   };
   const idOf = (h: string) => createHash("sha256").update(Buffer.from(h, "hex")).digest("hex");
   const receipts = new Map(Object.entries(row.receipts ?? {}).map(([name, r]) => [idOf(txs[name]!), r]));
-  const infoOf = (r: { blockNumber: string; result: string; logs: unknown[] }) => ({
+  // A receipt the row gives with no result is answered with none, as java-tron answers one of a transaction that runs
+  // no contract code.
+  const infoOf = (r: { blockNumber: string; result?: string; logs: unknown[] }) => ({
     id: TXID,
     blockNumber: Number(r.blockNumber),
-    receipt: { result: r.result },
+    receipt: r.result === undefined ? {} : { result: r.result },
     log: r.logs,
   });
   const block = (n: bigint) => ({

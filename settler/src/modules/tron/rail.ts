@@ -423,9 +423,11 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
   /**
    * The reader lcp's Tron read takes, over the network's FullNode (`/wallet`) and Solidity node (`/walletsolidity`),
    * each call bounded by `deadline` and by the node call bound. A receipt lookup that finds nothing, and each block
-   * read, names the latest block at its level on the node that answered, read from that node just before. A read that
-   * fails is given to the operator log; one `deadline` leaves no time for is not sent, and writes no entry. The FullNode
-   * keeps the block history, as this settler requires of it, so the reader declares it archival.
+   * read, names the latest block at its level on the node that answered, read from that node just before. A receipt
+   * lookup that finds the transaction gives its receipt's result only where the node gives one, as java-tron gives none
+   * for a transaction that runs no contract code, and marks it failed where the node's top-level result is `FAILED`. A
+   * read that fails is given to the operator log; one `deadline` leaves no time for is not sent, and writes no entry.
+   * The FullNode keeps the block history, as this settler requires of it, so the reader declares it archival.
    */
   function statusReader(c: Checked, deadline: number): TronReader {
     const node = byNetwork.get(c.network)!;
@@ -460,15 +462,28 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
         if (!isObject(o)) throw new NodeError("malformed", true, "gettransactioninfobyid");
         if (Object.keys(o).length === 0) return { notFound: true, timestamp: readTo };
         const blockNumber = o["blockNumber"];
+        // `receipt.result`, which java-tron gives only for a transaction that runs contract code, and none for one that
+        // runs none, a TRX or TRC-10 transfer among them; and the top-level `result`, `FAILED` for a transaction whose
+        // run failed, and absent, its default, otherwise. lcp reads each as `TronInfo` states.
         const result = isObject(o["receipt"]) ? o["receipt"]["result"] : undefined;
-        if (!Number.isSafeInteger(blockNumber) || typeof result !== "string") {
+        const code = o["result"];
+        if (
+          !Number.isSafeInteger(blockNumber) ||
+          (result !== undefined && typeof result !== "string") ||
+          (code !== undefined && code !== "SUCESS" && code !== "FAILED")
+        ) {
           throw new NodeError("malformed", true, "gettransactioninfobyid fields");
         }
         const logs = (Array.isArray(o["log"]) ? o["log"] : []).filter(
           (l): l is TronInfo["logs"][number] =>
             isObject(l) && typeof l["address"] === "string" && Array.isArray(l["topics"]),
         );
-        return { blockNumber: BigInt(blockNumber as number), result, logs };
+        return {
+          blockNumber: BigInt(blockNumber as number),
+          ...(result === undefined ? {} : { result }),
+          ...(code === "FAILED" ? { failed: true } : {}),
+          logs,
+        };
       },
       transaction() {
         return Promise.reject(new NodeError("malformed", false, "not read by this settler"));

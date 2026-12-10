@@ -280,7 +280,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
   });
 
   it("V5: the search for H over constructed blocks", async () => {
-    type Receipt = { level: "solid" | "head"; blockNumber: string; result: string; logs: TronInfo["logs"] };
+    type Receipt = { level: "solid" | "head"; blockNumber: string; result?: string; logs: TronInfo["logs"] };
     type Row = {
       case: string; after: string; solid: { number: string; timestamp: string }; head: string;
       blocks?: Record<string, string[]>; receipts?: Record<string, Receipt | "reader-error" | "out-of-form" | "not-held" | "behind">; lookup?: Receipt;
@@ -300,7 +300,13 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
         transactions: (row.blocks?.[n.toString()] ?? []).map((name) => txs[name]!),
       });
       const receipts = new Map(Object.entries(row.receipts ?? {}).map(([name, r]) => [idOf(txs[name]!), r]));
-      const infoOf = (r: Receipt) => ({ blockNumber: BigInt(r.blockNumber), result: r.result, logs: r.logs });
+      // A receipt the row gives with no result is answered with none, as java-tron answers one of a transaction that
+      // runs no contract code.
+      const infoOf = (r: Receipt): TronInfo => ({
+        blockNumber: BigInt(r.blockNumber),
+        ...(r.result === undefined ? {} : { result: r.result }),
+        logs: r.logs,
+      });
       const missing = row.missing === undefined ? undefined : BigInt(row.missing);
       const nodeHead = (level: "solid" | "head") => (row.nodeHead === undefined ? top[level] : BigInt(row.nodeHead));
       /** A block read whose first block is at or past the row's `rejectFrom` rejects, as a rate limit makes it. */

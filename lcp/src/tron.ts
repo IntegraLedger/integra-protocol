@@ -83,10 +83,35 @@ export interface TronRaw<B extends ArrayBufferLike = ArrayBufferLike> {
   feeLimit: bigint;
 }
 
+/**
+ * A transaction in a block as `gettransactioninfobyid` answers it, java-tron's `TransactionInfo` (java-tron at
+ * `4e8389f1`, `protocol/src/main/protos/core/Tron.proto:453-490`).
+ */
 export interface TronInfo {
+  /** `blockNumber`: the number of the block that holds the transaction. */
   blockNumber: bigint;
-  /** `receipt.result` as the node returns it: "SUCCESS", "REVERT", … */
-  result: string;
+  /**
+   * `receipt.result` as the node returns it, where it gives one: "SUCCESS", "REVERT", "OUT_OF_ENERGY", … for a
+   * transaction that runs contract code, its one contract a `TriggerSmartContract` or a `CreateSmartContract`. Absent
+   * where the node gives none, as java-tron gives none for a transaction that runs no contract code, a TRX
+   * `TransferContract` or a TRC-10 `TransferAssetContract` among them: it sets the receipt's result only for a
+   * transaction that runs contract code (`chainbase/src/main/java/org/tron/core/db/TransactionTrace.java:117-120`,
+   * `:354-359`), and writes no field left at its default
+   * (`framework/src/main/java/org/tron/core/services/http/JsonFormat.java:154`). The read takes a transaction that runs
+   * contract code to have succeeded only where this is `SUCCESS`, and an answer that gives none for one as out of the
+   * reader's documented shape. It reads none for a transaction that runs no contract code: java-tron puts such a
+   * transaction in a block only where its contract ran
+   * (`framework/src/main/java/org/tron/common/runtime/RuntimeImpl.java:44-59`,
+   * `framework/src/main/java/org/tron/core/db/Manager.java:1739-1754`, `:1897`), so in a block it succeeded.
+   */
+  result?: string;
+  /**
+   * True where the answer's top-level `result` is `FAILED`, java-tron's mark of a transaction whose run failed
+   * (`chainbase/src/main/java/org/tron/core/capsule/utils/TransactionUtil.java:67-72`); absent or false where that
+   * `result` is `SUCESS` or absent, java-tron writing none at that default. The read takes a transaction so marked to
+   * have failed, whatever its receipt's result.
+   */
+  failed?: boolean;
   /** `address` is 20-byte hex as the node returns it; `data`, where given, the log's data in hex. */
   logs: readonly { address: string; topics: readonly string[]; data?: string }[];
 }
@@ -130,7 +155,10 @@ export interface TronReader {
    */
   readonly archival?: boolean;
   /**
-   * `/walletsolidity/gettransactioninfobyid` ("solid") or `/wallet/gettransactioninfobyid` ("head"). When the node does
+   * `/walletsolidity/gettransactioninfobyid` ("solid") or `/wallet/gettransactioninfobyid` ("head"). Found, a
+   * `TronInfo`: its block number, its logs, `result`, its `receipt.result`, only where the node gives one, which java-tron
+   * gives for a transaction that runs contract code and not for one that runs none, and `failed`, true where the
+   * answer's top-level `result` is `FAILED`. When the node does
    * not know the transaction, `notFound` with `timestamp`: the time in milliseconds of the latest block at that level
    * on the node that answered (`/walletsolidity/getnowblock` or `/wallet/getnowblock`), read from that same node before
    * the lookup, or null when the reader cannot read it from that node. A lookup naming no time never reads failed.
@@ -609,8 +637,8 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * holds whole as the payment presented. The read takes the latest solidified block first, then the transaction by id at
  * the solidified level and at the head, each lookup naming its own node's latest block time. Found, the transaction
  * consumed the id: it is the payer's act where its owner is the reference's payer and not the option's payee, it
- * succeeded where its receipt's result is `SUCCESS`, and what it moved is each `Transfer` log of its receipt whose
- * sender is the owner, named by the id and the log's place among the receipt's logs, or, where the receipt holds no
+ * succeeded where its receipt's result is `SUCCESS` and the answer does not mark it `FAILED` (`TronInfo`), and what
+ * it moved is each `Transfer` log of its receipt whose sender is the owner, named by the id and the log's place among the receipt's logs, or, where the receipt holds no
  * `Transfer` log and its signed call is a transfer of zero, that call's transfer of zero to its `to`; on the act
  * `payment` it is the payment only where one of those names `payTo`. Its owner is the answer's signer, and its
  * `Permission_id` the answer's authority. Absent from both lookups, each lookup's node at or past the solidified head's time, and the node holding the
@@ -623,7 +651,10 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * in time, is asked again at half its width, the narrower width kept for the read's later ranges and carried by the
  * search position as `span`, from which the next call's first range asks twice it. Each transaction whose `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
  * in either case as `bound` reads it, is read by its id: one of the form whose owner is the payer and that meets the act's tests is the act asked about; any other is
- * named as a foreign item where a reason holds. A transaction that is no protobuf message is named as an item the search
+ * named as a foreign item where a reason holds, its success read as java-tron defines it (`TronInfo`): one that runs
+ * contract code where its receipt's result is `SUCCESS`, and one that runs none, a TRX or TRC-10 transfer among them,
+ * for which java-tron gives no receipt result, by being in a block, either only where the answer does not mark it
+ * `FAILED`. A transaction that is no protobuf message is named as an item the search
  * could not decode, and the search reads on past it, its position carrying it. Until a run shows that a block's answer
  * lists every transaction of its block, a search read whole proves no absence, so where the read would answer `failed`,
  * but for `before-position`, it answers `pending`, `absence-unproven`. A link that fails above the solidified head, a
@@ -728,13 +759,14 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
       readTos.push(readTo);
       continue;
     }
-    if (!isInfo(info)) throw new Stop("unparseable");
+    // The presented transaction is the form's, whose one contract, a `TriggerSmartContract`, runs contract code.
+    if (!isInfo(info, true)) throw new Stop("unparseable");
     found = { info, level };
     break;
   }
   if (solidRead instanceof Stop && (found === undefined || found.level === "solid")) {
     // Absence, and a failed result's search, rest on the solidified head read first.
-    const s = found === undefined ? undefined : seenOf(p.txid, p.raw, found.info, "solidified", ref, payTo, others, true);
+    const s = found === undefined ? undefined : seenOf(p.txid, formOf(p.raw), found.info, "solidified", ref, payTo, others, true);
     const settles = s !== undefined && s.result === "succeeded" && s.party === "payer" && (query.act === "agreement" || s.account === "payee");
     if (!settles && !(s !== undefined && query.after !== undefined && s.position! <= query.after)) throw solidRead;
   }
@@ -747,7 +779,7 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
   let searchFrom: TronCursor | undefined;
   let needsSearch = false;
   if (found !== undefined) {
-    const s = seenOf(p.txid, p.raw, found.info, markOf(found.level), ref, payTo, others, true);
+    const s = seenOf(p.txid, formOf(p.raw), found.info, markOf(found.level), ref, payTo, others, true);
     seen.push(s);
     value = { consumed: found.level === "solid", lapsed: false, mark: "solidified", head: { consumed: true } };
     const before = query.after !== undefined && s.position! <= query.after;
@@ -1084,10 +1116,12 @@ async function scan(
     // Not found: a node at or past the block that lists it does not hold its receipt, and one behind it, or naming no
     // time, has not shown it holds it; either way the node does not hold what the read asked.
     if (latest !== undefined) return { reason: "history-gap", read: i };
-    if (!isInfo(info)) return { reason: "unparseable", read: i };
     const raw = decodeRaw(bytes);
     const form = !isRefusal(raw) && !isRefusal(await tronCarrier({ raw, rawBytes: bytes })) ? raw : null;
-    const s = seenOf(id as Hex, form ?? ownerOnly(fields), info, markOf(level), ref, payTo, others, id === p.txid);
+    const signed = form === null ? ownerOnly(fields) : formOf(form);
+    // Its receipt, read as java-tron writes it for a transaction that runs contract code or for one that runs none.
+    if (!isInfo(info, signed.runsCode)) return { reason: "unparseable", read: i };
+    const s = seenOf(id as Hex, signed, info, markOf(level), ref, payTo, others, id === p.txid);
     if (id === p.txid) out.found = { seen: s, level };
     else out.seen.push({ ...s, position: b.number, ...(form === null ? { kind: "other" as const } : {}) });
   }
@@ -1095,21 +1129,49 @@ async function scan(
 }
 
 /**
+ * What the read takes from a transaction's signed bytes: its owner, its call's data and the contract it calls (empty
+ * for a transaction that is not the form's), its `Permission_id`, and whether it runs contract code, its one contract a
+ * `TriggerSmartContract` or a `CreateSmartContract`, which java-tron runs in its VM and gives a receipt result for
+ * (java-tron at `4e8389f1`, `chainbase/src/main/java/org/tron/core/db/TransactionTrace.java:89-98`, `:117-120`).
+ */
+interface Signed {
+  owner: Uint8Array;
+  callData: Uint8Array;
+  contractAddress: Uint8Array;
+  permission?: bigint;
+  runsCode: boolean;
+}
+
+/** The form's signed bytes as the read takes them: its one contract, a `TriggerSmartContract`, runs contract code. */
+function formOf(raw: TronRaw): Signed {
+  return { ...raw, runsCode: true };
+}
+
+/** `ContractType.CreateSmartContract` (java-tron at `4e8389f1`, `protocol/src/main/protos/core/Tron.proto:358`). */
+const CREATE_SMART_CONTRACT = 30n;
+
+/**
  * The owner of a transaction that is not the form's: field 1 of its one contract's parameter, the `owner_address` every
  * contract of `Tron.proto` names first; empty where it has not exactly one contract or names none. With it, the
  * contract's `Permission_id`, its field 5 (java-tron at `4e8389f1`, `protocol/src/main/protos/core/Tron.proto:384`), 0
- * where absent.
+ * where absent; and whether it runs contract code, by its `type`, field 1, a `TriggerSmartContract` or a
+ * `CreateSmartContract`.
  */
-function ownerOnly(fields: readonly Field[]): { owner: Uint8Array; callData: Uint8Array; contractAddress: Uint8Array; permission: bigint } {
-  const none = { owner: new Uint8Array(0), callData: new Uint8Array(0), contractAddress: new Uint8Array(0), permission: 0n };
+function ownerOnly(fields: readonly Field[]): Signed {
+  const none = { owner: new Uint8Array(0), callData: new Uint8Array(0), contractAddress: new Uint8Array(0), permission: 0n, runsCode: false };
   const contracts = fields.filter((f) => f.no === 11 && f.wire === 2);
   if (contracts.length !== 1) return none;
   const contract = fieldsOf(contracts[0]!.value as Uint8Array);
+  const type = contract?.find((f) => f.no === 1 && f.wire === 0)?.value;
   const permission = contract?.find((f) => f.no === 5 && f.wire === 0)?.value;
   const any = contract?.find((f) => f.no === 2 && f.wire === 2);
   const value = any === undefined ? undefined : fieldsOf(any.value as Uint8Array)?.find((f) => f.no === 2 && f.wire === 2);
   const owner = value === undefined ? undefined : fieldsOf(value.value as Uint8Array)?.find((f) => f.no === 1 && f.wire === 2);
-  const held = { ...none, permission: typeof permission === "bigint" ? permission : 0n };
+  const held = {
+    ...none,
+    permission: typeof permission === "bigint" ? permission : 0n,
+    runsCode: type === BigInt(TRIGGER_SMART_CONTRACT) || type === CREATE_SMART_CONTRACT,
+  };
   return owner === undefined ? held : { ...held, owner: Uint8Array.from(owner.value as Uint8Array) };
 }
 
@@ -1137,8 +1199,11 @@ function transferOf(log: unknown): { emitter: string; from: string; to: string; 
 }
 
 /**
- * A transaction carrying H as the read classifies it, from its landed bytes and its receipt: its owner against the
- * reference's payer and the option's payee; what it moved, each `Transfer` log of its receipt whose sender is the
+ * A transaction carrying H as the read classifies it, from its landed bytes and its receipt: whether it succeeded, as
+ * java-tron defines it, a transaction that runs contract code where its receipt's result is `SUCCESS` and one that runs
+ * none, which java-tron puts in a block only where its contract ran and gives no receipt result for, by being in a
+ * block, either only where the answer does not mark it `FAILED`; its owner against the reference's payer and the
+ * option's payee; what it moved, each `Transfer` log of its receipt whose sender is the
  * owner, named by the id and the log's place among the receipt's logs, or, where the receipt holds no `Transfer` log
  * and its signed call is the form's transfer of zero, that transfer to the call's `to`, named by the call; the account
  * it names against `payTo`; its owner as the signer and its `Permission_id` as the authority; and whether it is the
@@ -1146,7 +1211,7 @@ function transferOf(log: unknown): { emitter: string; from: string; to: string; 
  */
 function seenOf(
   id: Hex,
-  raw: { owner: Uint8Array; callData: Uint8Array; contractAddress: Uint8Array; permission?: bigint },
+  raw: Signed,
   info: TronInfo,
   mark: TronMark,
   ref: TronRef,
@@ -1155,7 +1220,7 @@ function seenOf(
   consumed: boolean,
 ): Seen<bigint, TronMark> {
   const payee = `0x${hexDigits(payTo)}`;
-  const succeeded = info.result === "SUCCESS";
+  const succeeded = info.failed !== true && (!raw.runsCode || info.result === "SUCCESS");
   const sender = `0x${hexDigits(raw.owner)}`;
   const transfers = info.logs.map((log, place) => ({ t: transferOf(log), place }));
   const moved: Moved[] = succeeded
@@ -1225,9 +1290,18 @@ export async function tronRecover(
   return memoHash(raw.data) ?? refusal("tron/memo-not-lcp");
 }
 
-function isInfo(v: unknown): v is TronInfo {
-  if (!isObject(v)) return false;
-  return typeof v["blockNumber"] === "bigint" && typeof v["result"] === "string" && Array.isArray(v["logs"]);
+/**
+ * Whether a lookup's answer is a `TronInfo` for a transaction that runs contract code (`runsCode`) or for one that runs
+ * none: its block number, its logs, and `failed` absent or a boolean; and its receipt's `result` a string where the
+ * transaction runs contract code, java-tron giving one for each such transaction in a block, and absent or a string,
+ * which the read does not read, where it runs none, java-tron giving none.
+ */
+function isInfo(v: unknown, runsCode: boolean): v is TronInfo {
+  if (!isObject(v) || typeof v["blockNumber"] !== "bigint" || !Array.isArray(v["logs"])) return false;
+  const failed = v["failed"];
+  if (failed !== undefined && typeof failed !== "boolean") return false;
+  const result = v["result"];
+  return runsCode ? typeof result === "string" : result === undefined || typeof result === "string";
 }
 
 /** Lowercase hex without a `0x` prefix. */
