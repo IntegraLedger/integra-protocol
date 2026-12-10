@@ -1,7 +1,7 @@
 // Real Tempo transactions (vectors/tempo-transactions.json) read by lcp's Tempo readers and held to what the node said
-// of them: the hash, the sender, the nonce key, nonce and window, the expiring nonce's replay slot and its value at the
-// block before and at the including block, a lane's and the protocol nonce's count, the channel a v2 opening's log
-// names, and the key a key authorization registers. Then the walks that find the transaction that took a value or a key
+// of them: the hash, the sender and a keychain signature's access key, the nonce key, nonce and window, the expiring
+// nonce's replay slot and its value at the block before and at the including block, a lane's and the protocol nonce's
+// count, the channel a v2 opening's log names, and the key a key authorization registers. Then the walks that find the transaction that took a value or a key
 // slot, run over the state the chain served; the constructed ledger's nonce precompile held to the chain's answers; and
 // the file's controls, each one edit of a real row. Every expected value is the file's.
 import { readFileSync } from "node:fs";
@@ -24,7 +24,7 @@ import {
   type TempoSearchReader,
 } from "../src/tempo.js";
 import { KEY_AUTHORIZED_TOPIC } from "../src/internal/tempo.js";
-import { carriedKeyAuthorization, decodeEnvelope, keyAuthorizationSigner, senderSigned, tempoSender } from "../src/internal/tempo-envelope.js";
+import { carriedKeyAuthorization, decodeEnvelope, keyAuthorizationSigner, senderSigned, tempoSender, tempoSignature } from "../src/internal/tempo-envelope.js";
 import { readKeyAuthorization } from "../src/internal/key-authorization.js";
 import { slotConsumedAt, slotConsumer, type KeySlot } from "../src/internal/tempo-key-slot.js";
 import { EXPIRING_NONCE_KEY, NONCE_PRECOMPILE, consumerOf, sameValue, tempoValueOf, type TempoValue } from "../src/internal/tempo-nonce.js";
@@ -79,7 +79,7 @@ const V = JSON.parse(readFileSync(new URL("../vectors/tempo-transactions.json", 
   rows: Row[];
   controls: Control[];
 };
-const ROWS = rowsOf(V.rows, "tempo-transactions.json rows", { exact: 26 });
+const ROWS = rowsOf(V.rows, "tempo-transactions.json rows", { exact: 31 });
 const row = (name: string): Row => ROWS.find((r) => r.name === name)!;
 const CONTROLS = rowsOf(V.controls, "tempo-transactions.json controls", { exact: 4 });
 const control = (name: string): Control => CONTROLS.find((c) => c.name === name)!;
@@ -201,6 +201,13 @@ describe("vectors/tempo-transactions.json", () => {
         if (r.node.signature.type === "keychain") {
           expect(r.node.signature.version).toBe("v2");
           expect(hexOf(sig.subarray(1, 21))).toBe(lower(r.node.signature.account!));
+          // The approval's form: the node serves a configurable account's 0x05 approval as a string.
+          const approval = sig.subarray(21);
+          const inner = approval.length === 65 ? "secp256k1" : ({ 1: "p256", 2: "webAuthn", 5: "string" } as Record<number, string>)[approval[0]!];
+          expect(inner).toBe(r.node.signature.inner);
+          // The access key the approval gives, as the node names it: a primitive approval's signer, or the delegate
+          // configurable account whose owners approved.
+          expect(tempoSignature(wire(r))).toEqual({ sender: lower(r.node.from), key: lower(r.node.signature.keyId!) });
         }
         // The fee payer's slot, item 11, is a signed list exactly where the node names a fee payer's signature.
         expect((items[11] as { kind: string }).kind === "list").toBe(r.node.feePayerSigned);
@@ -303,7 +310,7 @@ describe("vectors/tempo-transactions.json", () => {
 
   it("covers every signature form lcp reads, sponsored and not, and the three kinds of nonce key", () => {
     const forms = new Set(ROWS.map((r) => `${r.node.signature.type}${r.node.signature.type === "keychain" ? `/${r.node.signature.inner}` : ""}`));
-    expect([...forms].sort()).toEqual(["keychain/p256", "keychain/secp256k1", "p256", "secp256k1", "string", "webAuthn"]);
+    expect([...forms].sort()).toEqual(["keychain/p256", "keychain/secp256k1", "keychain/string", "p256", "secp256k1", "string", "webAuthn"]);
     expect(new Set(ROWS.map((r) => r.node.feePayerSigned))).toEqual(new Set([true, false]));
     expect(new Set(ROWS.map((r) => (r.state.replaySlot ? "expiring" : r.state.protocolNonce ? "protocol" : "lane")))).toEqual(new Set(["expiring", "protocol", "lane"]));
     expect(new Set(ROWS.map((r) => r.network))).toEqual(new Set(["eip155:4217", "eip155:42431"]));
