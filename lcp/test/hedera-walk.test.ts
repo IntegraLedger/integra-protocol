@@ -381,6 +381,36 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     for (let k = 1; k < pages.length; k++) expect(pages[k]![0]).toBe(pages[k - 1]!.at(-1));
   });
 
+  // The walk started at the earlier of the position and the valid start, which the buyer chooses, and read everything from
+  // there: a valid start far before the position lengthened the walk by the whole time between, at the buyer's choice.
+  // Below the position only the presented id's own window can hold what the answer needs (read-status rule 4), so the
+  // walk now reads that window's blocks and then goes on from the block that ends at or before the position.
+  it("a window that ends 91 seconds before the position: the walk reads the window's blocks and those after the position, and nothing between", async () => {
+    const ref = { ...B, validDuration: 20 };
+    const position = "1794955190.000000000";
+    const windowEnd = key(B.validStart) + 20_000_000_000n;
+    const last = T.blocks.find((b) => key(b.timestamp.to) >= windowEnd)!;
+    const before = T.blocks.filter((b) => key(b.timestamp.to) <= key(position)).at(-1)!;
+    expect([last.number, before.number]).toEqual([43220798, 43220841]);
+    const listed: string[] = [];
+    const answers = await calls(x402, ref, () => {
+      const m = mirrorOf(V1);
+      return {
+        ...m,
+        transactionsIn: async (q) => {
+          const p = await m.transactionsIn(q);
+          listed.push(...p.transactions.map((e) => e.consensus_timestamp));
+          return p;
+        },
+      };
+    }, { ...ASKED, after: position });
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] });
+    const between = (e: { consensus_timestamp: string }) => key(e.consensus_timestamp) > key(last.timestamp.to) && key(e.consensus_timestamp) <= key(before.timestamp.to);
+    expect(listed.filter((t) => between({ consensus_timestamp: t }))).toEqual([]);
+    const walked = T.listing.filter((e) => key(e.consensus_timestamp) > key(block(43220787).timestamp.to) && key(e.consensus_timestamp) <= key(HEAD) && !between(e));
+    expect(listed).toEqual(walked.map((e) => e.consensus_timestamp));
+  });
+
   it("X14: a mirror that refuses every read after two transaction pages, then one that serves one read a call: each call moves on, and the last ends as X3", async () => {
     let pages = 0;
     const first = await x402(B, mirrorOf(V1, (r) => (r === "transactions" ? ++pages <= 2 : pages < 2)), ASKED);

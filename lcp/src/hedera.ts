@@ -326,6 +326,13 @@ export interface HederaWalk {
   readonly listed?: number;
   /** The consensus timestamp of the deciding entry under the presented transaction id, where a read met it. */
   readonly id?: string;
+  /**
+   * True while the walk reads the presented id's validity window, which ends before the position the read was given:
+   * once the block that ends at or after the window's end is shown whole, the walk goes on after the block that ends at
+   * or before the position, which it reads then. Absent once it does, and where the window does not end before the
+   * position.
+   */
+  readonly window?: true;
 }
 
 /**
@@ -629,7 +636,7 @@ function isCount(n: unknown): n is number {
 
 /**
  * Whether a walk carried is a `HederaWalk`: `target` and `next` block numbers, `blocks` a list of ranges with counts,
- * `after` and `id` consensus timestamps and `listed` a count, each where present.
+ * `after` and `id` consensus timestamps, `listed` a count and `window` true, each where present.
  */
 function isHederaWalk(w: unknown): w is HederaWalk {
   if (!isObject(w) || !isCount(w["target"]) || !isCount(w["next"])) return false;
@@ -641,7 +648,8 @@ function isHederaWalk(w: unknown): w is HederaWalk {
     blocks &&
     (w["after"] === undefined || consensusKey(w["after"]) >= 0n) &&
     (w["listed"] === undefined || isCount(w["listed"])) &&
-    (w["id"] === undefined || consensusKey(w["id"]) >= 0n)
+    (w["id"] === undefined || consensusKey(w["id"]) >= 0n) &&
+    (w["window"] === undefined || w["window"] === true)
   );
 }
 
@@ -1220,7 +1228,9 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  *
  * With a position (`query.after`), the search is the walk of the mirror's blocks, which proves absence: from the block
  * after the newest that ends at or before the earlier of the position and the valid start, to the end of the block
- * before the newest block the walk read, its head. Each block's listing of every transaction in its range is held to the
+ * before the newest block the walk read, its head; below the position it reads the presented id's validity window
+ * alone, and where that window ends before the position, it goes on after the block that ends at or before the
+ * position once the window is shown whole. Each block's listing of every transaction in its range is held to the
  * block's `count`, taken only from a block page that also lists the block after it, its numbers consecutive; a listing
  * short of a count is `history-gap`, one past it, an entry outside every block or a page out of its form `unparseable`,
  * and a block page that lists no block after the first it asks holds the walk where it is. Each entry that carries H
@@ -1347,6 +1357,8 @@ interface WalkState {
   id: string | undefined;
   /** The end of the last block shown whole, or of the block the walk starts after. */
   at: string;
+  /** Whether the walk reads the presented id's validity window, which ends before the position (`HederaWalk.window`). */
+  window: boolean;
 }
 
 /** The walk's place as the search position carries it: only the members that say something. */
@@ -1358,6 +1370,7 @@ function carriedOf(s: WalkState): HederaCursor {
     ...(consensusKey(s.after) === consensusKey(s.at) ? {} : { after: s.after }),
     ...(s.listed === 0 ? {} : { listed: s.listed }),
     ...(s.id === undefined ? {} : { id: s.id }),
+    ...(s.window ? { window: true as const } : {}),
   };
   return { at: s.at, walk };
 }
@@ -1384,7 +1397,8 @@ function windowEnd(next: string): string | undefined {
  * The read given a position (`hederaStatus`, the profile `x402/exact/hedera`, rules 11 and 13): on the call that
  * starts the walk, the mirror's newest block, the entries under the id and the block that ends at or before the earlier
  * of the position and the valid start; then the walk, block page by block page and transaction page by transaction page,
- * each block's listing held to its `count`, to the end of the block before the newest block read in the call.
+ * each block's listing held to its `count`, to the end of the block before the newest block read in the call, below the
+ * position the id's validity window alone.
  */
 async function walkStatus(
   ref: HederaRef,
@@ -1414,6 +1428,8 @@ async function walkStatus(
   // read not made would show (read-status rules 16 and 19): the walk reads no further.
   const decided = (): boolean =>
     seen.some((s) => c.isAct(s) || (s.consumed && s.position !== undefined && consensusKey(s.position) <= consensusKey(position)));
+  // The end of the id's validity window: a body under the id lands at a consensus time no later.
+  const validEnd = consensusKey(ref.validStart) + BigInt(ref.validDuration) * 1_000_000_000n;
 
   let state: WalkState;
   const given = query.search;
@@ -1433,7 +1449,7 @@ async function walkStatus(
       if (decided()) return decide({ seen, search: { whole: false }, history: true }, query, ledger);
     }
     // The walk starts after the newest block that ends at or before the earlier of the position and the valid start,
-    // since a body under the id can land from its valid start.
+    // since a body under the id can land from its valid start. Below the position only the id's own window is read.
     const start = consensusKey(ref.validStart) < consensusKey(position) ? ref.validStart : position;
     let first: MirrorBlock | null;
     try {
@@ -1446,7 +1462,8 @@ async function walkStatus(
     if (first === null) return unreadable("history-gap");
     if (!isBlock(first) || consensusKey(first.timestamp.to) > consensusKey(start)) return unreadable("unparseable");
     const at = first.timestamp.to;
-    state = { target: n.number, next: first.number + 1, blocks: [], after: at, listed: 0, id: under?.consensus_timestamp, at };
+    const window = validEnd < consensusKey(position);
+    state = { target: n.number, next: first.number + 1, blocks: [], after: at, listed: 0, id: under?.consensus_timestamp, at, window };
   } else {
     const w = given.walk;
     state = {
@@ -1457,6 +1474,7 @@ async function walkStatus(
       listed: w.listed ?? 0,
       id: w.id,
       at: given.at,
+      window: w.window === true,
     };
   }
   const began = given?.walk === undefined ? undefined : placeOf(state);
@@ -1581,13 +1599,45 @@ async function walkStatus(
     // A page that lists no block after `next`: the view that answered it does not show `next` followed, and the walk
     // holds where it is.
     if (blocks.length < 2) return "behind";
-    state.blocks = blocks.slice(0, -1);
+    const taken = blocks.slice(0, -1);
+    // Reading the id's window below the position, the walk takes no block past the first that ends at or after it.
+    const ends = state.window ? taken.findIndex((b) => consensusKey(b.to) >= validEnd) : -1;
+    state.blocks = ends < 0 ? taken : taken.slice(0, ends + 1);
     return undefined;
   };
 
   let ended: UnreadableReason | undefined;
   let whole = false;
   while (reads < MAX_WALK_READS && !decided()) {
+    if (state.blocks.length === 0 && state.window && consensusKey(state.at) >= validEnd) {
+      // The id's window is shown whole, and it ends before the position: every act after it and at or before the
+      // position lies before the position the caller states (read-status rule 4), and no body under the id lands
+      // there. The walk goes on after the block that ends at or before the position, where that block is past its place.
+      let b: MirrorBlock | null;
+      try {
+        b = await reader.blockEndingBy(position);
+      } catch {
+        ended = "transport";
+        break;
+      }
+      reads++;
+      if (b === null) {
+        ended = "history-gap";
+        break;
+      }
+      if (!isBlock(b) || consensusKey(b.timestamp.to) > consensusKey(position) || (b.number >= state.next && consensusKey(b.timestamp.to) <= consensusKey(state.at))) {
+        ended = "unparseable";
+        break;
+      }
+      state.window = false;
+      if (b.number >= state.next) {
+        state.next = b.number + 1;
+        state.at = b.timestamp.to;
+        state.after = b.timestamp.to;
+        state.target = Math.max(state.target, state.next);
+      }
+      continue;
+    }
     if (state.blocks.length > 0) {
       const until = state.blocks.at(-1)!.to;
       let answer: unknown;
@@ -1663,7 +1713,6 @@ async function walkStatus(
   const moved = began === undefined || placeOf(state) !== began;
   // The walk is whole at the end of the last block it showed whole, its head; the id unconsumed there lapsed where its
   // validity ended strictly before it.
-  const validEnd = consensusKey(ref.validStart) + BigInt(ref.validDuration) * 1_000_000_000n;
   const consumed = state.id !== undefined;
   const facts: HederaFacts = {
     seen,

@@ -15,7 +15,8 @@ const SEARCH =
   "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Wherever no entry under " +
   "the id is the act, the search for H, each `memo_base64` compared with H's string. Given a position, the walk of the " +
   "mirror's blocks (`GET /api/v1/blocks`), from the block after the newest that ends at or before the earlier of the " +
-  "position and the valid start to the end of the block before the newest block read, the head, each block's listing of " +
+  "position and the valid start to the end of the block before the newest block read, the head, below the position the " +
+  "presented id's validity window alone, each block's listing of " +
   "every transaction in its range (`GET /api/v1/transactions?timestamp=`), 100 a page, held to the block's `count`, " +
   "taken only from a block page that also lists the block after it, at most 16 reads a call, the search position " +
   "carrying the walk to the next; the count shows the listing whole against a " +
