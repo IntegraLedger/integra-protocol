@@ -1034,7 +1034,7 @@ export async function xrplChannelStatus(
     const given = query.search?.previous;
     if (given !== undefined) {
       const below = query.search!.seq;
-      return await threadOf(reader, channel, { txn: given.toUpperCase(), ledger: query.search!.ledger, ...(below === undefined ? {} : { below }) }, take, met, query);
+      return await threadOf(reader, channel, { txn: given.toUpperCase(), ledger: query.search!.ledger, ...(below === undefined ? {} : { below }) }, take, met, query, first.validated);
     }
     const entry = await call(() => reader.channel(channel, "validated"));
     if (typeof entry !== "object" || entry === null) unparseable();
@@ -1043,7 +1043,7 @@ export async function xrplChannelStatus(
       const e = entry as Partial<XrplChannelEntry>;
       if (typeof e.account !== "string" || typeof e.destination !== "string") unparseable();
       if (typeof e.previousTxn !== "string" || !HASH256.test(e.previousTxn) || !isIndex(e.previousLedger)) unparseable();
-      return await threadOf(reader, channel, { txn: e.previousTxn.toUpperCase(), ledger: e.previousLedger }, take, met, query);
+      return await threadOf(reader, channel, { txn: e.previousTxn.toUpperCase(), ledger: e.previousLedger }, take, met, query, first.validated);
     }
     // A channel the validated ledger does not show: the payer's search for its create. The entry was read at the
     // validated ledger of that call, which may be later than `first.validated`; `server_info` read again after it states,
@@ -1053,7 +1053,8 @@ export async function xrplChannelStatus(
     let history = holds(completeRanges(server.completeLedgers), ref.fromLedger, server.validated);
     const from: Place =
       query.search === undefined ? { ledger: ref.fromLedger } : { ledger: query.search.ledger, ...(query.search.seq === undefined ? {} : { seq: query.search.seq }) };
-    const s = await searchAccount(reader, ref.payer, from, Math.max(first.validated, server.validated), take);
+    const to = Math.max(first.validated, server.validated);
+    const s = await searchAccount(reader, ref.payer, from, to, take);
     if (!s.covered) history = false;
     // The read answers once it finds the create, so its position carries no transaction found.
     const search = s.at === undefined ? { whole: s.whole } : { whole: s.whole, at: { ledger: s.at.ledger, ...(s.at.seq === undefined ? {} : { seq: s.at.seq }) } };
@@ -1066,6 +1067,7 @@ export async function xrplChannelStatus(
       // A read that ended the search where the call began: the next call would make the reads this one made.
       ...(s.ended !== undefined && !past(s.at ?? from, from) ? { ended: s.ended } : {}),
       history,
+      through: to,
     };
     return decide(facts, normalised(query), NONE);
   } catch (e) {
@@ -1089,7 +1091,8 @@ export async function xrplChannelStatus(
  * creation nor an earlier step for it, or names one in its own ledger while giving no index of its own, is
  * `unparseable`; each ends the read at that step (read-status rule 19), `unreadable` where it is the step the call
  * began at, and otherwise `pending`, `search-incomplete`, at that step, as with steps left at the bound. The create
- * found is answered by `decide`, the entry shown being its consumed instrument.
+ * found is answered by `decide`, the entry shown being its consumed instrument. `head` is the validated ledger the
+ * channel's entry, or the thread's first step, was read at, through which a `failed` answer is proven.
  */
 async function threadOf(
   reader: XrplReader,
@@ -1098,17 +1101,18 @@ async function threadOf(
   take: (l: XrplLanded, decoded: Decoded) => Promise<boolean>,
   met: Seen<number, XrplReached>[],
   query: XrplQuery<XrplChannelRef>,
+  head: number,
 ): Promise<XrplStatus> {
   const after = query.after;
   let link = start;
   const stop = (reason: UnreadableReason | undefined): XrplStatus => {
     if (reason !== undefined && link.txn === start.txn) return unreadableAnswer(reason);
     const at: XrplCursor = { ledger: link.ledger, previous: link.txn, ...(link.below === undefined ? {} : { seq: link.below }) };
-    const facts: Facts<number, XrplReached, XrplCursor> = { seen: [], search: { whole: false, at }, history: true };
+    const facts: Facts<number, XrplReached, XrplCursor> = { seen: [], search: { whole: false, at }, history: true, through: head };
     return decide(facts, normalised(query), NONE);
   };
   for (let steps = 0; ; steps++) {
-    if (after !== undefined && link.ledger <= after) return { state: "failed", reason: "before-position", finality: "validated", foreign: [] };
+    if (after !== undefined && link.ledger <= after) return { state: "failed", reason: "before-position", finality: "validated", through: head, foreign: [] };
     if (steps === XRPL_MAX_PAGES) return stop(undefined);
     let answered: Awaited<ReturnType<typeof txByHash>>;
     try {
@@ -1132,6 +1136,7 @@ async function threadOf(
         value: { consumed: true, lapsed: false, mark: "validated" },
         search: { whole: true },
         history: true,
+        through: head,
       };
       return decide(facts, normalised(query), NONE);
     }

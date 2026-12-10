@@ -1,7 +1,8 @@
 // The read kit's harness: runs every case of read-status.json, on both acts, through a form. A form skips only the
 // cases its pairing's profile states cannot arise on its ledger; a skip it does not state fails, a stated case it runs
-// is reported, and each form's count of cases run and skipped is printed. Every settled answer states `presented`, and
-// an answer is held to its value only in the cases whose expected answer states it.
+// is reported, and each form's count of cases run and skipped is printed. Every settled answer states `presented`, every
+// failed answer `through` and every pending answer `rangeLeft`, and an answer is held to their values only in the cases
+// whose expected answer states them.
 import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { BINDINGS } from "../../src/index.js";
@@ -68,11 +69,13 @@ export function giving(fact: GivenFact, stated: string): Inapplicable[] {
 /**
  * Why a case does not run through a pairing's `status` by the pairing's own data, or undefined where it runs: a case at
  * another coverage than the pairing's, the act `agreement` on a pairing whose payment cannot be an agreement (its data
- * has no `agreement`), or the act `payment` on a pairing offered as an agreement alone (its `agreement` has `only`). The
- * machinery, `decide`, takes every case.
+ * has no `agreement`), the act `payment` on a pairing offered as an agreement alone (its `agreement` has `only`), or a
+ * case whose position the ledger holds under another hash on a read that holds no position to the ledger by its hash
+ * (`ReadKitForm.ties`, read-status.md rule 28). The machinery, `decide`, takes every case.
  */
 export function leftOutByData(form: ReadKitForm, c: ReadCase, act: Act): string | undefined {
   if (form.subject === "decide") return undefined;
+  if (c.facts.start === "mismatch" && form.ties !== true) return "the pairing's read holds no position to the ledger by its hash";
   const entry = BINDINGS.find((e) => e.id === form.subject);
   if (entry === undefined) throw new Error(`${form.subject}: no pairing of the registry has this id`);
   if (c.coverage !== entry.data.coverage) return `the case is at coverage ${c.coverage}, the pairing at ${entry.data.coverage}`;
@@ -110,6 +113,10 @@ export async function runCase(declared: DeclaredForm, c: ReadCase, act: Act): Pr
   // value there, and in each other case a settled answer states whatever the read's comparison gives.
   expect(answer).toMatchObject(want);
   if (answer.state === "settled") expect(answer.presented, "a settled answer states presented").toBeDefined();
+  // So too `through` on every failed answer and `rangeLeft` on every pending one, held to their values only where the
+  // case states them (read-status.md rules 13 and 28).
+  if (answer.state === "failed") expect(answer.through, "a failed answer states through").toBeDefined();
+  if (answer.state === "pending") expect(typeof answer.rangeLeft, "a pending answer states rangeLeft").toBe("boolean");
   expect(foreignOf(answer)).toEqual(foreignOf(want));
   for (const key of ["transaction", "carries", "undecoded"] as const) {
     expect(key in answer, `${key} in the answer`).toBe(key in want);

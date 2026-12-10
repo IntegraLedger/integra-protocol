@@ -12,7 +12,7 @@ export type PendingReason = "below-mark" | "instrument-live" | "search-incomplet
 /** The reasons of a `failed` answer. */
 export type FailedReason = "instrument-unused" | "instrument-consumed" | "transaction-failed" | "before-position";
 /** The reasons of an `unreadable` answer. */
-export type UnreadableReason = "history-gap" | "transport" | "unparseable" | "too-large" | "chain-mismatch";
+export type UnreadableReason = "history-gap" | "transport" | "unparseable" | "too-large" | "chain-mismatch" | "position-mismatch";
 /** Why a transaction that carries H is not the act asked about, in the order in which they are tried. */
 export type ForeignReason = "payee-signed" | "other-signer" | "given" | "other-kind" | "other-account";
 
@@ -86,8 +86,11 @@ export interface StatusQuery<Ref, Position, Mark, Cursor = Position> {
   /**
    * The final position the transaction must come after: the caller's statement that no act asked about can precede it.
    * At coverage `full`, any position at or below the chain as it stood when H was made is correct, and a lower one costs
-   * only the search's length. A position above the act answers `failed`, `before-position`, which the read cannot tell
-   * from a real one (read-status rules 4 and 16).
+   * only the search's length; an act carrying H is answered as found wherever it lies, at or before this position
+   * included, and only a transaction that consumed the instrument presented, or answers `transaction-failed`, at or
+   * before it answers `failed`, `before-position`, and only where every other `failed` could be answered (read-status
+   * rules 4 and 16). At coverage `none` it is the bound the pairing's profile states, and a transaction the reference
+   * names at or before it answers `failed`, `before-position`.
    */
   readonly after?: Position;
   readonly search?: Cursor;
@@ -135,6 +138,14 @@ export type StatusAnswer<Position, Mark, Cursor = Position> =
       readonly reason: PendingReason;
       readonly search?: Cursor;
       /**
+       * Whether the search has range left to read: `true` where it has range below the head it reads to that it has not
+       * read, so that the next call reads on; `false` where it is read to that head, so that only a later head gives it
+       * more to read: a search read whole that proves no absence, one held by an item it could not decode, and one that
+       * read the value consumed and has not found the transaction that consumed it, among them (read-status rules 13
+       * and 19). A position at issue above the final head the reader serves leaves the whole range to read: `true`.
+       */
+      readonly rangeLeft: boolean;
+      /**
        * On `search-incomplete`, each item the search could not decode that stands, by its transaction: those the search
        * position given carried first, then those met in this call.
        */
@@ -146,6 +157,13 @@ export type StatusAnswer<Position, Mark, Cursor = Position> =
       readonly reason: FailedReason;
       /** On `instrument-consumed`, the reason that holds for the transaction named, where it carries H. */
       readonly carries?: ForeignReason;
+      /**
+       * The head the absence is proven to, in the pairing's spelling of a position: the answer states what the read proved
+       * as of that head and nothing beyond it, that the instrument presented can never pay and that no act asked about
+       * landed up to it (read-status rules 13 and 25). An act that lands after it is a later event, which a later read
+       * answers.
+       */
+      readonly through: Position;
       readonly foreign: readonly ForeignItem<Position>[];
     })
   | { readonly state: "unreadable"; readonly reason: UnreadableReason; readonly foreign: readonly ForeignItem<Position>[] };
@@ -262,7 +280,8 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * is, and as a read of state of a value that is H's own carrier is (rule 26). Absent or false where the search rests
    * on a listing an endpoint can answer short without saying so, or on a fact its pairing's profile states as not yet
    * shown: such a search, read whole, proves no absence, and answers `pending`, `absence-unproven`, where it would
-   * answer `failed` for any reason but `before-position` at coverage `full`.
+   * answer `failed` at coverage `full`, `before-position` included. With no position at issue (`start` `none`), only a
+   * search whose reads are all reads of state (read-status rule 26) proves absence.
    */
   readonly search: { readonly whole: boolean; readonly at?: Cursor; readonly proven?: boolean };
   /**
@@ -280,6 +299,29 @@ export interface Facts<Position, Mark, Cursor = Position> {
   readonly ended?: UnreadableReason;
   /** Whether the reader showed that it holds the history the act would be in. */
   readonly history: boolean;
+  /**
+   * The head the read reached, in the pairing's spelling of a position: the latest head the endpoint served at the read,
+   * to which its search is read, or where it makes none, at which it read the value. Every `failed` answer states it as
+   * `through`, the head its absence is proven to (read-status rule 25); a read that states none proves no absence to
+   * any head, and where it would answer `failed` answers `pending`, `absence-unproven`.
+   */
+  readonly through?: Position;
+  /**
+   * The position at issue as the read held it to the ledger (read-status rules 4, 16, 18 and 19); absent where the read
+   * has a position at issue that it reached:
+   * - `none`: the read has no position at issue. It finds the act where it can, makes no search whose proof needs a
+   *   start, and proves absence only by reads of state (rule 26), which its `search.proven` states. Where it would
+   *   otherwise state an absence, `failed` for want of an act at coverage `full` with no such proof, `not-found`, or,
+   *   its history unshown, `history-gap`, it answers `pending`, `absence-unproven`.
+   * - `above-head`: the position is above the final head the reader serves, which has not reached it. An act carrying H
+   *   found stands, and otherwise the answer is `pending`, `search-incomplete`, its range left whole.
+   * - `mismatch`: the block the reader serves at the position's number has another hash than the position states, so
+   *   the read proves nothing from it. An act carrying H found stands, and otherwise the answer is `unreadable`,
+   *   `position-mismatch`, a fault no call can pass (rule 19).
+   *
+   * A pairing's read that holds the position's hash to the ledger reports a block of another hash here, and only here.
+   */
+  readonly start?: "none" | "above-head" | "mismatch";
 }
 
 /** A pairing's marks and positions: their order, and the final mark. */
@@ -304,27 +346,44 @@ const PENDING_ORDER: readonly PendingReason[] = [
 /**
  * The answer the profile `read-status` gives for what a read observed. A query that is not an object naming the act
  * `payment` or `agreement` is `unreadable`, `unparseable`, as a malformed reference is. Applies, in order:
- * `before-position` first; the act asked about, identified by its binding and its parties, under whatever single-use
- * value, and never one the caller gave, settled at or above the finality asked for and `below-mark` under it; where
- * several are found, the one settled on is, of those at the finality asked for, the transaction the reference names
- * (`Seen.referenced`), then one whose `presented` is `yes`, then the first that landed, and with none at that finality
- * the first in the same order below it, answered `below-mark`; `transaction-failed` only for the act
- * asked about but for its result, any other transaction that consumed the value, whatever its result, being the
- * transaction of `instrument-consumed`; `failed` only at the final mark and, at
- * coverage `full`, only once the search was read whole, an item it could not decode that the caller did not give
- * holding it, and only where the search proves absence (`Facts.search.proven`), a search read whole that does not
- * answering `absence-unproven` instead; a value read consumed, at the final mark or at the latest head, with no
- * transaction found as
- * `search-incomplete`, and so is a value unread beside a failed result of the payer's that the read does not show
- * consumed it; `instrument-live` only where the value reads unconsumed at the final mark and at the latest head, and,
- * for a value counted unconsumed only because the search found nothing (`fromSearch`), only where that search, read
- * whole, proves absence, `absence-unproven` or `search-incomplete` otherwise as it was read whole or not;
- * `not-found` only where the reader showed its history, and `history-gap` otherwise; and the `pending` reasons in
- * their order, `search-incomplete` naming each item the search could not decode. A `settled` answer states
- * `presented` as the read compared the act with what was presented; it never changes which state is answered. Every
- * transaction that carries H, succeeded, is not the act and is not named as the consumer of the value is a foreign item
- * where a reason holds, named with the first; and an item the caller gave by its transaction that the read could not
- * decode is named `given`.
+ *
+ * - **The act decides first** (rules 7, 15 and 16): the act asked about, identified by its binding and its parties,
+ *   under whatever single-use value, and never one the caller gave, settled at or above the finality asked for and
+ *   `below-mark` under it. At coverage `full` it decides wherever it lies, at or before the position given included,
+ *   and whatever the position at issue (`Facts.start`). Where several are found, the one settled on is, of those at the
+ *   finality asked for, the transaction the reference names (`Seen.referenced`), then one whose `presented` is `yes`,
+ *   then the first that landed, and with none at that finality the first in the same order below it, answered
+ *   `below-mark`. At coverage `none`, where the act is the transaction the reference names and carries no H, the
+ *   position given is the bound its pairing's profile states: a transaction it names, or one that consumed the value, at
+ *   or before it answers `failed`, `before-position`, before anything else, and an act the read cannot place against it
+ *   is not settled on.
+ * - **The position at issue** (`Facts.start`): one the ledger holds under another hash answers `unreadable`,
+ *   `position-mismatch`; one above the final head the reader serves answers `pending`, `search-incomplete`, with range
+ *   left; at coverage `none` neither places an act.
+ * - **The failures**, each only where no act is found: `transaction-failed` only for the act asked about but for its
+ *   result, any other transaction that consumed the value, whatever its result, being the transaction of
+ *   `instrument-consumed`; at coverage `full`, `before-position` where such a transaction lies at or before the position
+ *   given, held to the proof every other `failed` is held to, and `search-incomplete` where the read cannot place it
+ *   against that position; `failed` only at the final mark and, at coverage `full`, only once the search was read
+ *   whole, an item it could not decode that the caller did not give holding it, and only where the search proves
+ *   absence (`Facts.search.proven`), a search read whole that does not answering `absence-unproven` instead; and only
+ *   where the read states the head it reached (`Facts.through`), which the answer states as `through`.
+ * - **The value**: read consumed, at the final mark or at the latest head, with no transaction found, `search-incomplete`,
+ *   and so is a value unread beside a failed result of the payer's that the read does not show consumed it;
+ *   `instrument-live` only where the value reads unconsumed at the final mark and at the latest head, and, for a value
+ *   counted unconsumed only because the search found nothing (`fromSearch`), only where that search, read whole, proves
+ *   absence, `absence-unproven` or `search-incomplete` otherwise as it was read whole or not.
+ * - **The rest**: with no position at issue (`start` `none`), an absence stated by no read of state is
+ *   `absence-unproven`, a `not-found` or a `history-gap` among them; otherwise `not-found` only where the reader showed
+ *   its history, and `history-gap` otherwise; and the `pending` reasons in their order, `search-incomplete` naming each
+ *   item the search could not decode.
+ *
+ * A `settled` answer states `presented` as the read compared the act with what was presented; it never changes which
+ * state is answered. Every `pending` answer states `rangeLeft`, whether the search has range left below the head it
+ * reads to (`!Facts.search.whole`, and `true` where the position is above the final head). Every transaction that
+ * carries H, succeeded, is not the act and is not named as the consumer of the value is a foreign item where a reason
+ * holds, named with the first; and an item the caller gave by its transaction that the read could not decode is named
+ * `given`.
  *
  * An item the search could not decode never holds its position: the answer's search position is the one the read gives,
  * and, where it is an object, carries as `undecoded` every such item, those the position given carried first, then
@@ -332,7 +391,8 @@ const PENDING_ORDER: readonly PendingReason[] = [
  * caller did not give stands, no answer states absence. A search position given whose `undecoded` is not a list of
  * strings is `unreadable`, `unparseable`. Where a read ended the search at the position the call began from
  * (`Facts.ended`), the answer is `unreadable` by that read's reason unless what was read decides it whatever a read not
- * made would show: `settled`; `pending`, `below-mark`, naming a transaction; or `failed`, `before-position`.
+ * made would show: `settled`; `pending`, `below-mark`, naming a transaction; or, at coverage `none`, `failed`,
+ * `before-position`.
  */
 export function decide<Ref, Position, Mark, Cursor>(
   facts: Facts<Position, Mark, Cursor>,
@@ -340,18 +400,19 @@ export function decide<Ref, Position, Mark, Cursor>(
   ledger: Ledger<Position, Mark>,
 ): StatusAnswer<Position, Mark, Cursor> {
   const answer = answerOf(facts, query, ledger);
-  if (facts.ended === undefined || answer.state === "unreadable" || standsUnread(answer)) return answer;
+  if (facts.ended === undefined || answer.state === "unreadable" || standsUnread(answer, ledger)) return answer;
   return { state: "unreadable", reason: facts.ended, foreign: [] };
 }
 
 /**
  * Whether an answer stands whatever a read not made would show: an act found, `settled`, or below the mark asked for,
- * `pending`, `below-mark`, naming it; or a transaction at or before the position given, `failed`, `before-position`,
- * which is decided before anything else.
+ * `pending`, `below-mark`, naming it; or, at coverage `none`, a transaction at or before the position given, `failed`,
+ * `before-position`, which is decided there before anything else. At coverage `full`, `before-position` comes only
+ * from a search read whole, which a read that ended it has not.
  */
-function standsUnread<Position, Mark, Cursor>(answer: StatusAnswer<Position, Mark, Cursor>): boolean {
+function standsUnread<Position, Mark, Cursor>(answer: StatusAnswer<Position, Mark, Cursor>, ledger: Ledger<Position, Mark>): boolean {
   if (answer.state === "settled") return true;
-  if (answer.state === "failed") return answer.reason === "before-position";
+  if (answer.state === "failed") return ledger.coverage === "none" && answer.reason === "before-position";
   return answer.state === "pending" && answer.reason === "below-mark" && answer.transaction !== undefined;
 }
 
@@ -371,13 +432,16 @@ function answerOf<Ref, Position, Mark, Cursor>(
   query: StatusQuery<Ref, Position, Mark, Cursor>,
   ledger: Ledger<Position, Mark>,
 ): StatusAnswer<Position, Mark, Cursor> {
-  if (facts.unreadable !== undefined) return { state: "unreadable", reason: facts.unreadable, foreign: [] };
+  if (facts.unreadable !== undefined) {
+    return { state: "unreadable", reason: facts.start === "mismatch" ? "position-mismatch" : facts.unreadable, foreign: [] };
+  }
   if (typeof query !== "object" || query === null || (query.act !== "payment" && query.act !== "agreement")) {
     return { state: "unreadable", reason: "unparseable", foreign: [] };
   }
   const carried = carriedOf(query.search);
   if (carried === null) return { state: "unreadable", reason: "unparseable", foreign: [] };
   const isFinal = (m: Mark): boolean => ledger.markOrder(m, ledger.final) >= 0;
+  const full = ledger.coverage === "full";
   const givenTx = new Set(
     (query.others ?? []).flatMap((o) => ("transaction" in o && typeof o.transaction === "string" ? [o.transaction] : [])),
   );
@@ -413,6 +477,10 @@ function answerOf<Ref, Position, Mark, Cursor>(
     (query.act === "agreement" || s.account === "payee");
   // Any other transaction that consumed the value, whatever its result, is the transaction of `instrument-consumed`.
   const consumer = (s: Seen<Position, Mark>): boolean => s.consumed && !isAct(s) && !ownFailed(s);
+  // Every transaction that would answer a failure by consuming the value: a consumer, or the act's own failed result.
+  const consuming = facts.seen.filter((s) => consumer(s) || (ownFailed(s) && s.consumed));
+  const atOrBefore = (s: Seen<Position, Mark>, after: Position): boolean =>
+    s.position !== undefined && ledger.positionOrder(s.position, after) <= 0;
 
   const reasonOf = (s: Seen<Position, Mark>): ForeignReason | undefined =>
     FOREIGN_ORDER.find((r) => {
@@ -437,19 +505,37 @@ function answerOf<Ref, Position, Mark, Cursor>(
     }),
     ...givenUndecoded.map((t): ForeignItem<Position> => ({ transaction: t, reason: "given" })),
   ];
+  // A `failed` answer states the head its absence is proven to (rule 25); a read that states none proves it to none.
+  const failedOf = (reason: FailedReason, by: Seen<Position, Mark> | undefined): StatusAnswer<Position, Mark, Cursor> => {
+    const through = facts.through;
+    if (through === undefined) return pending("absence-unproven", undefined);
+    if (by === undefined) return { state: "failed", reason, finality: ledger.final, through, foreign: foreignOf(undefined) };
+    const carries = by.carries ? reasonOf(by) : undefined;
+    return {
+      state: "failed",
+      reason,
+      ...namedOf(by),
+      ...(reason === "instrument-consumed" && carries !== undefined ? { carries } : {}),
+      through,
+      foreign: foreignOf(by),
+    };
+  };
 
-  // Before the position: decided before any other reason.
-  const deciding = facts.seen.filter((s) => isAct(s) || consumer(s) || (ownFailed(s) && s.consumed));
-  if (query.after !== undefined) {
-    const after = query.after;
-    const before = deciding.find((s) => s.position !== undefined && ledger.positionOrder(s.position, after) <= 0);
-    if (before !== undefined) {
-      return { state: "failed", reason: "before-position", ...namedOf(before), foreign: foreignOf(before) };
-    }
+  // At coverage `none` the act carries no H, and the position given is the bound its pairing's profile states, which a
+  // transaction the reference names, or one that consumed the value, at or before it does not meet: `before-position`,
+  // decided before anything else, from a position the read holds to the ledger and has reached (rule 16).
+  const after = query.after;
+  const bounded = !full && after !== undefined && facts.start === undefined;
+  if (bounded) {
+    const before = facts.seen.find((s) => (isAct(s) || consumer(s) || (ownFailed(s) && s.consumed)) && atOrBefore(s, after));
+    if (before !== undefined) return failedOf("before-position", before);
   }
 
   const acts = facts.seen.filter(isAct);
-  const placed = query.after === undefined ? acts : acts.filter((s) => s.position !== undefined);
+  // The act decides first (rules 15 and 16). At coverage `full` an act carrying H is proof of agreement wherever it lies,
+  // whatever the position at issue. At coverage `none` an act stands only placed after the bound: one the read cannot
+  // place against it is not settled on, and a position above the head or under another hash places none.
+  const placed = full ? acts : bounded ? acts.filter((s) => s.position !== undefined) : facts.start === undefined || facts.start === "none" ? acts : [];
   // Every act found is the act, under whatever single-use value, and the answer settles on one by one order (rule 15),
   // whatever order the read met them in: of those read at the finality asked for, the first by `firstOf`; with none
   // there, the first of those below it, answered `below-mark`.
@@ -469,6 +555,11 @@ function answerOf<Ref, Position, Mark, Cursor>(
     return pending("below-mark", act);
   }
 
+  // The position at issue, held to the ledger: one under another hash proves nothing, a fault no call can pass (rule
+  // 19); one above the final head the reader serves leaves the whole range to read.
+  if (facts.start === "mismatch") return { state: "unreadable", reason: "position-mismatch", foreign: [] };
+  if (facts.start === "above-head") return pending("search-incomplete", undefined, true);
+
   const pendingReasons = new Set<PendingReason>();
   let below: Seen<Position, Mark> | undefined;
   let failed: { reason: FailedReason; by?: Seen<Position, Mark> } | undefined;
@@ -476,10 +567,10 @@ function answerOf<Ref, Position, Mark, Cursor>(
     if (!isFinal(mark)) {
       pendingReasons.add("below-mark");
       below ??= by;
-    } else if (facts.value === undefined || (ledger.coverage === "full" && !whole) || acts.length > placed.length) {
-      // No failed where the value is unread, the search not whole, or an act was found that cannot be placed (rule 16).
+    } else if (facts.value === undefined || (full && !whole)) {
+      // No failed where the value is unread or the search not whole (rules 23 and 24).
       pendingReasons.add("search-incomplete");
-    } else if (ledger.coverage === "full" && facts.search.proven !== true) {
+    } else if (full && facts.search.proven !== true) {
       // A search read whole that cannot show it missed nothing proves no absence (rule 25).
       pendingReasons.add("absence-unproven");
     } else {
@@ -487,10 +578,17 @@ function answerOf<Ref, Position, Mark, Cursor>(
     }
   };
 
-  if (acts.length > placed.length) pendingReasons.add("search-incomplete");
+  // An act the read cannot place against the bound at coverage `none` holds every failure.
+  if (bounded && acts.length > placed.length) pendingReasons.add("search-incomplete");
   const consumedBy = facts.seen.find(consumer);
   const failedOwn = facts.seen.find((s) => ownFailed(s) && s.consumed);
-  if (consumedBy !== undefined) failedAt("instrument-consumed", consumedBy.mark, consumedBy);
+  // At coverage `full`, a transaction that consumed the value at or before the position given answers
+  // `before-position`, held to the proof of every other `failed`; one the read cannot place against the position decides
+  // nothing, and the answer is `search-incomplete` (rule 16).
+  const before = full && after !== undefined ? consuming.find((s) => atOrBefore(s, after)) : undefined;
+  if (before !== undefined) failedAt("before-position", before.mark, before);
+  else if (full && after !== undefined && consuming.some((s) => s.position === undefined)) pendingReasons.add("search-incomplete");
+  else if (consumedBy !== undefined) failedAt("instrument-consumed", consumedBy.mark, consumedBy);
   else if (failedOwn !== undefined) failedAt("transaction-failed", failedOwn.mark, failedOwn);
   else if (facts.value !== undefined) {
     const v = facts.value;
@@ -508,31 +606,23 @@ function answerOf<Ref, Position, Mark, Cursor>(
     pendingReasons.add("search-incomplete");
   }
 
-  if (failed !== undefined) {
-    const by = failed.by;
-    if (by === undefined) return { state: "failed", reason: failed.reason, finality: ledger.final, foreign: foreignOf(undefined) };
-    const carries = by.carries ? reasonOf(by) : undefined;
-    return {
-      state: "failed",
-      reason: failed.reason,
-      ...namedOf(by),
-      ...(failed.reason === "instrument-consumed" && carries !== undefined ? { carries } : {}),
-      foreign: foreignOf(by),
-    };
-  }
+  if (failed !== undefined) return failedOf(failed.reason, failed.by);
 
   if (!whole) pendingReasons.add("search-incomplete");
   const first = PENDING_ORDER.find((r) => pendingReasons.has(r));
   if (first !== undefined) return pending(first, first === "below-mark" ? below : undefined);
+  // With no position at issue, an absence the read would state by no read of state is unproven (rule 18).
+  if (facts.start === "none") return pending("absence-unproven", undefined);
   if (facts.value === undefined && !facts.history) return { state: "unreadable", reason: "history-gap", foreign: foreignOf(undefined) };
   return pending("not-found", undefined);
 
-  function pending(reason: PendingReason, by: Seen<Position, Mark> | undefined): StatusAnswer<Position, Mark, Cursor> {
+  function pending(reason: PendingReason, by: Seen<Position, Mark> | undefined, rangeLeft = !facts.search.whole): StatusAnswer<Position, Mark, Cursor> {
     return {
       state: "pending",
       reason,
       ...(by === undefined ? {} : namedOf(by)),
       ...(searchAt === undefined ? {} : { search: searchAt }),
+      rangeLeft,
       ...(reason === "search-incomplete" && holding.length > 0 ? { undecoded: holding } : {}),
       foreign: foreignOf(by),
     };

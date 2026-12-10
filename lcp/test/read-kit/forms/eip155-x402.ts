@@ -1170,11 +1170,8 @@ const VALUE_7710 = givingValue(`${MARKS}: on both ERC-7710 levels every case who
 /** The declarations of `x402/exact/eip155/erc7710`. */
 export const ERC7710_DECLARED: readonly Inapplicable[] = once(TX_FAILED, UNUSED_CONSUMED_7710, NOPOS, VALUE_7710);
 
-const BELOW_POSITION_7710 = `${MARKS}: on erc7710-salt, before-position is decided before any other reason and a transaction at the position given counts as before it, whose act carrying H lies at or below the position given: its search for H starts at that position, it holds no value whose read there would show an act below it, and a leaf delegation carries H, so it is signed only after the ATR exists, and the position the caller gives is the one read before then; the cost, on a test network that restarts: a redemption landed on the restarted ledger below that position is not met, and the search runs for as long as the caller asks`;
-const BELOW_POSITION_SALT = [
-  ...opening("before-position is decided before any other reason", BELOW_POSITION_7710),
-  ...opening("a transaction at the position given counts as before it", BELOW_POSITION_7710),
-];
+const BELOW_POSITION_7710 = `${MARKS}: on erc7710-salt, an act at or before the position given, whose act carrying H lies at or below the position given: its search for H starts at that position, it holds no value whose read there would show an act below it, and a leaf delegation carries H, so it is signed only after the ATR exists, and the position the caller gives is the one read before then; the cost, on a test network that restarts: a redemption landed on the restarted ledger below that position is not met, and the search runs for as long as the caller asks`;
+const BELOW_POSITION_SALT = opening("an act at or before the position given", BELOW_POSITION_7710);
 
 const OTHER_ROOT = opening(
   "an act carrying H under another account's signature",

@@ -59,6 +59,13 @@ export interface ReadKitForm {
    * case's search is read whole and the read makes its search (`Arranged.searched`).
    */
   readonly reached?: true;
+  /**
+   * True where the pairing's read holds the position given to the ledger by its hash, as its profile states
+   * (read-status rule 4), so that the cases whose facts give the position under another hash than the block the reader
+   * serves at its number (`start` `mismatch`) run through it. On a read that holds none that fact cannot arise, and the
+   * harness leaves those cases out (read-status rule 28).
+   */
+  readonly ties?: true;
 }
 
 /**

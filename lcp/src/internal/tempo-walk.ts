@@ -86,10 +86,12 @@ export function walkHold(unread: bigint | undefined, met: readonly bigint[], fin
  * Tempo's node refusing it there (tempoxyz/tempo `tempo/v1.19.3` `crates/evm/src/handler.rs:466-471`;
  * `crates/precompiles/src/account_keychain/mod.rs:316-321`) and no block after it being earlier in seconds, so the
  * position given is above every act under the instrument. A read that would answer `failed` for any reason but
- * `before-position` answers `failed`, `before-position`, at the final mark `final`, naming no transaction, with the
- * foreign items it met: it states that the instrument could land only before the position given, and claims nothing of
- * what happened there, so it never answers `instrument-unused` there, whose mark a replay ring can have evicted. Any
- * other answer stands. The position's header is read only then, once; a read of it that fails is `unreadable` by its
+ * `before-position` answers `failed`, `before-position`, at the final mark `final`, naming no transaction, through the
+ * head that answer states, with the foreign items it met: it states that the instrument could land only before the
+ * position given, and claims nothing of what happened there, so it never answers `instrument-unused` there, whose mark
+ * a replay ring can have evicted. It reads only an answer `decide` already gave as `failed`, which it gives only where
+ * no act asked about was found and the search proved absence, so it never overrides an act found. Any other answer
+ * stands. The position's header is read only then, once; a read of it that fails is `unreadable` by its
  * reason, and one out of form `unparseable`.
  */
 export async function pastLapse<P, M, C>(
@@ -109,5 +111,5 @@ export async function pastLapse<P, M, C>(
   }
   if (!isObject(at) || at["number"] !== after || typeof at["timestamp"] !== "bigint") return { state: "unreadable", reason: "unparseable", foreign: [] };
   if (at["timestamp"] < bound) return answer;
-  return { state: "failed", reason: "before-position", finality: final, foreign: answer.foreign };
+  return { state: "failed", reason: "before-position", finality: final, through: answer.through, foreign: answer.foreign };
 }
