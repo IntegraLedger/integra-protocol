@@ -22,13 +22,18 @@ import { fixture, freshDatabase, HANG, onLockedPort, post, stub, tronChainReads,
 
 /** The vector file, read as lcp ships it; a plant points this at a changed copy. */
 const FILE = new URL("../../lcp/vectors/x402-exact-tron-lcp-trc20-memo.json", import.meta.url);
-/** A status row: the node answers it gives, the position and finality it reads at, and the answer it expects. */
+/**
+ * The position at issue a row's option states, as lcp's vector gives it: a solidified block number and its `blockID`,
+ * 64 hex digits with no 0x.
+ */
+type Issued = { number: string; hash: string };
+/** A status row: the node answers it gives, the position at issue and finality it reads at, and the answer it expects. */
 interface StatusRow {
   case: string;
   solid?: unknown;
   head?: unknown;
   solidHead?: { number: string; timestamp: string } | null;
-  after?: string;
+  position?: Issued;
   finality?: string;
   raw?: string;
   expect: unknown;
@@ -85,6 +90,9 @@ function payment(tx: string, requirements: PaymentRequirements = O): X402Payment
   const payload: PaymentPayload = { x402Version: 2, resource: V.fixed.resource, accepted: requirements, payload: { transaction: tx } };
   return { payload, requirements };
 }
+
+/** `O` stating the position at issue `p` in `extra.legalContextPosition`, as the seller writes it; `O` where `p` is none. */
+const stating = (p: Issued | undefined): PaymentRequirements => (p === undefined ? O : { ...O, extra: { ...O.extra, legalContextPosition: p } });
 
 const PAYER_SECRET = Buffer.from(PAYER_KEY, "hex");
 const SIGNED = transaction(RAW, [sign(RAW, PAYER_SECRET)]);
@@ -316,13 +324,17 @@ function rowNode(row: {
 }
 
 describe("lcp's read of the payment, through the module's reader over the node", () => {
-  type Row = { case: string; solid?: unknown; head?: unknown; solidHead?: { number: string; timestamp: string } | null; after?: string; finality?: string; expect: unknown };
+  type Row = { case: string; solid?: unknown; head?: unknown; solidHead?: { number: string; timestamp: string } | null; position?: Issued; finality?: string; expect: unknown };
 
-  /** The module's read of V2 for a row, from the position the row gives, as the settler's record gives it back. */
+  /**
+   * The module's read of V2 for a row, under an option that states the row's position at issue, which lcp's reference
+   * takes from it, and from that position as the settler's record gives it back.
+   */
   async function readRow(row: Row & Record<string, unknown>, txs?: Record<string, string>, search?: unknown) {
     const m = await tronOn(rowNode(row as never, txs));
-    const from = row.after === undefined ? undefined : { number: BigInt(row.after), blockId: `0x${blockId(BigInt(row.after))}` };
-    return m.record.read(payment(SIGNED), {
+    const at = row.position === undefined ? undefined : BigInt(row.position.number);
+    const from = at === undefined ? undefined : { number: at, blockId: `0x${blockId(at)}` };
+    return m.record.read(payment(SIGNED, stating(row.position)), {
       deadline: performance.now() + 10_000,
       ...(from === undefined ? {} : { from }),
       ...(search === undefined ? {} : { search }),
@@ -330,10 +342,11 @@ describe("lcp's read of the payment, through the module's reader over the node",
   }
 
   it("answers V4's status rows as the vector states, at the final mark, solidified", async () => {
-    // The settler declares its FullNode archival, as it requires one that keeps the whole history, and gives the read
-    // its position as a search position: the rows that read the history at a position given do not arise. A row of a
-    // node not declared archival with no position given runs: with no position the read makes no search and needs no
-    // history, and answers as on a node declared archival (read-status rule 18).
+    // The settler declares its FullNode archival, as it requires one that keeps the whole history. The option states
+    // the row's position at issue, which lcp's reference takes, and the settler's record gives the read that position
+    // back as a search position; the row whose node answers {} for the block at the position does not arise. A row of
+    // a node not declared archival with no position at issue runs: with no position the read makes no search and needs
+    // no history, and answers as on a node declared archival (read-status rule 18).
     const rows = (V.V4.status as (Row & Record<string, unknown>)[]).filter((r) => (r.finality ?? "solidified") === "solidified" && r.blockAt === undefined);
     expect(rows).not.toHaveLength(0);
     for (const row of rows) {
@@ -425,8 +438,9 @@ describe("lcp's read of the payment, through the module's reader over the node",
       if (path.endsWith("/getblockbylimitnext") && range.endNum! - range.startNum! > 50) return HANG;
       return served(path, body);
     });
-    const from = { number: BigInt(base.after as string), blockId: `0x${blockId(BigInt(base.after as string))}` };
-    const read = await m.record.read(payment(SIGNED), { deadline: performance.now() + 20_000, from });
+    const issued = base.position as Issued;
+    const from = { number: BigInt(issued.number), blockId: `0x${blockId(BigInt(issued.number))}` };
+    const read = await m.record.read(payment(SIGNED, stating(issued)), { deadline: performance.now() + 20_000, from });
     const expected = row.expect as { search: Record<string, unknown> };
     expect(plain(read.answer)).toEqual({ ...expected, search: { ...expected.search, span: 50 } });
     await node!.close();
@@ -446,12 +460,12 @@ describe("lcp's read of the payment, through the module's reader over the node",
 
 
 /**
- * V4's row of a node declared archival on which V2 is nowhere, before its lapse: with no position given lcp's read makes
- * no search, and its lookups by the id prove no absence, so it answers `absence-unproven`, with no range left, never
- * `instrument-live` (read-status rule 18).
+ * V4's row of a node declared archival on which V2 is nowhere, before its lapse: with no position at issue lcp's read
+ * makes no search, and its lookups by the id prove no absence, so it answers `absence-unproven`, with no range left,
+ * never `instrument-live` (read-status rule 18).
  */
 const NOWHERE = V.V4.status.find(
-  (r) => r.case === "the same on a node declared archival, before the lapse: with no position given the read makes no search, archival or not, absence-unproven, never instrument-live",
+  (r) => r.case === "the same on a node declared archival, before the lapse: with no position at issue the read makes no search, archival or not, absence-unproven, never instrument-live",
 )!;
 
 /**
