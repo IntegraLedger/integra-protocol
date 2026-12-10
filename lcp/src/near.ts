@@ -127,12 +127,23 @@ export interface NearOutcome {
    * (`SuccessValue` or `SuccessReceiptId` as `success`, `Failure` as `failure`, `Unknown` as `pending`), and the height
    * of the block it executed in, which the reader reads from the outcome's `block_hash`, absent while it has not
    * executed; and, where its outcome gives one, `value`, the `SuccessValue` the receipt returned, base64 as the RPC
-   * writes it, or `next`, the receipt id a `SuccessReceiptId` names, whose outcome is this receipt's result.
+   * writes it, or `next`, the receipt id a `SuccessReceiptId` names, whose outcome is this receipt's result. With them,
+   * where the reader gives them, what the RPC answers of the receipt itself, by which the read follows an
+   * `ft_transfer_call` that is not its receipt's last action (`NearReceipt`).
    */
   receipts: readonly NearReceipt[];
 }
 
-/** A receipt of a transaction's outcome, as `NearOutcome.receipts` states it. */
+/**
+ * A receipt of a transaction's outcome, as `NearOutcome.receipts` states it. Beside its outcome, where the reader gives
+ * them: `receiptIds`, the outcome's `receipt_ids`, the receipts it made, in the order it made them (nearcore lists a
+ * receipt's new action receipts in the order its actions made them, and its result is its last action's); and, from
+ * the RPC's `receipts`, the receipt with its `receipt_id` (`EXPERIMENTAL_tx_status` lists each receipt whose outcome
+ * it gives, with its actions), `actions`, each a `FunctionCall` or null for an action of any other kind, `inputDataIds`,
+ * its `input_data_ids`, the data it waits on, and `outputDataReceivers`, its `output_data_receivers`, each `data_id` and
+ * `receiver_id`, the account its result is sent to as that data. The read needs them only for an `ft_transfer_call`
+ * that is not its receipt's last action: without them it names such an act as an item it could not decode.
+ */
 export interface NearReceipt {
   id: string;
   executor: string;
@@ -140,6 +151,10 @@ export interface NearReceipt {
   height?: bigint;
   value?: string;
   next?: string;
+  receiptIds?: readonly string[];
+  actions?: readonly (NearFunctionCall | null)[];
+  inputDataIds?: readonly string[];
+  outputDataReceivers?: readonly { readonly dataId: string; readonly receiverId: string }[];
 }
 
 /**
@@ -561,10 +576,12 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * amount and the `receiver_id`, named by the transaction and, as `place`, the id of the receipt that ran it and the
  * call's index among the act's actions, `<receipt>:<index>`. An `ft_transfer` moved the amount its arguments name; an
  * `ft_transfer_call` the amount its chain resolved with, which NEP-141's `ft_resolve_transfer` returns as what the
- * sender spent once it refunded what the receiver did not use, read from the receipt's result, `partial`; where that
- * resolution failed, which refunds nothing, the amount its arguments name. An act whose `ft_transfer_call` is not its
- * receipt's last action, whose result is in no outcome, or whose chain resolved with a value that is no such amount, is
- * named as one the search could not decode. A transaction it is given as another act under the same H is matched by its
+ * sender spent once it refunded what the receiver did not use, `partial`: read from the receipt's result where the call
+ * is its receipt's last action, and otherwise from the result of the callback its own chain made, found through the
+ * receipts the token's receipt made and the data the call's `ft_on_transfer` sends it (`NearReceipt`); where that
+ * resolution failed, which refunds nothing, the amount its arguments name. An act whose chain resolved with a value that
+ * is no such amount, or whose chain the receipts the reader gives do not hold, is named as one the search could not
+ * decode. A transaction it is given as another act under the same H is matched by its
  * hash, or, given by its reference, by the act's signer, key and nonce; its arguments are read up to the protocol's own
  * bound on a function call's, 4,194,304 bytes. A change is named by the transaction the reader names for it, which,
  * where the change's cause is a receipt the reader names, must list that receipt among its outcome's receipts, or a
@@ -881,7 +898,7 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
     const succeeded = ran && token?.outcome === "success";
     // What each NEP-141 transfer delivered: an `ft_transfer` the amount its arguments name; an `ft_transfer_call` the
     // amount NEP-141 has its call chain resolve with, what the sender spent once `ft_resolve_transfer` refunded what the
-    // receiver did not use, which is the act's receipt's result where the call is its receipt's last action.
+    // receiver did not use.
     const delivered = new Map<number, string>();
     if (succeeded && kind === "same") {
       for (const t of transfers) {
@@ -889,9 +906,13 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
           delivered.set(t.index, amountOf(t.args!["amount"]));
           continue;
         }
-        // A receipt's result is its last action's: the result of an earlier `ft_transfer_call` is in no outcome.
-        if (t.index !== act.calls.length - 1) return "undecodable";
-        const result = resultOf(token!, o.receipts);
+        // A receipt's result is its last action's: an `ft_transfer_call` that is its receipt's last action resolved with
+        // that result; an earlier one, with the result of the callback its own chain made (`resolvedOf`).
+        const result =
+          t.index === act.calls.length - 1
+            ? resultOf(token!, o.receipts)
+            : resolvedOf(token!, o.receipts, act, t.index, t.args!["receiver_id"] as string, amountOf(t.args!["amount"]));
+        if (result === null) return "undecodable";
         if (result === "pending") notRun = true;
         // A chain whose resolution failed refunded nothing: the call delivered the amount its arguments name.
         else if (result === "failed") delivered.set(t.index, amountOf(t.args!["amount"]));
@@ -1193,6 +1214,54 @@ function resultOf(first: NearReceipt, receipts: readonly NearReceipt[]): string 
 }
 
 /**
+ * What the `ft_transfer_call` at action `index` of the act resolved with, where it is not the last action of the
+ * receipt that ran it (`token`), whose result is its last action's: the result of the callback its own chain made. A
+ * receipt runs its actions in order, and the receipts each action makes follow one another in its outcome's
+ * `receipt_ids` (nearcore, `runtime/runtime/src/lib.rs`, `ActionReceiptResult::merge` and `apply_action_receipt`).
+ * NEP-141 has the call make the receiver's `ft_on_transfer`, with the call's sender as `sender_id` and its `amount`,
+ * then the callback on the token that resolves the chain, which takes the `ft_on_transfer`'s result as its input and
+ * returns how many tokens the sender spent; NEP-141 lets the callback take a name other than `ft_resolve_transfer`, so
+ * the read finds it by that input (near/NEPs `neps/nep-0141.md`). So the call that is the `k`-th `ft_transfer_call`
+ * among the act's actions made the `k`-th of the `ft_on_transfer` receipts the token's receipt made, which runs on the
+ * call's `receiver_id` and names the act's signer and the call's amount; and its callback is the one receipt the
+ * token's receipt made on the token that takes as an input data that `ft_on_transfer` sends the token. Its result is
+ * read as `resultOf` reads one. `pending` where a receipt the token's receipt made has not run or is not in the outcome,
+ * since the receipts that came before it decide which is the call's; null where the reader gives no receipts made,
+ * actions or data, or where the receipts do not hold the chain so: the read names the act as one it could not decode.
+ */
+function resolvedOf(
+  token: NearReceipt,
+  receipts: readonly NearReceipt[],
+  act: NearAct,
+  index: number,
+  receiver: string,
+  amount: string,
+): string | "pending" | "failed" | null {
+  if (token.receiptIds === undefined) return null;
+  const made: NearReceipt[] = [];
+  for (const id of token.receiptIds) {
+    const r = receipts.find((x) => x.id === id);
+    if (r === undefined || r.outcome === "pending") return "pending";
+    if (r.actions === undefined) return null;
+    made.push(r);
+  }
+  const k = act.calls.slice(0, index).filter((c) => c !== null && c.methodName === "ft_transfer_call").length;
+  const on = made.filter((r) => r.actions!.length === 1 && r.actions![0]?.methodName === "ft_on_transfer")[k];
+  if (on === undefined || on.executor !== receiver || on.outputDataReceivers === undefined) return null;
+  const bytes = fromBase64(on.actions![0]!.argsBase64);
+  let named: unknown;
+  try {
+    named = bytes === null ? null : parseJson(strictUtf8.decode(bytes));
+  } catch {
+    return null;
+  }
+  if (!isObject(named) || named["sender_id"] !== act.signer || amount === "" || amountOf(named["amount"]) !== amount) return null;
+  const data = on.outputDataReceivers.filter((d) => d.receiverId === act.receiver).map((d) => d.dataId);
+  const callbacks = made.filter((r) => r.executor === act.receiver && (r.inputDataIds ?? []).some((d) => data.includes(d)));
+  return callbacks.length === 1 ? resultOf(callbacks[0]!, receipts) : null;
+}
+
+/**
  * What an `ft_transfer_call` spent, from the value its chain resolved with: NEP-141's `ft_resolve_transfer` returns "a
  * string representing a string version of an unsigned 128-bit integer of how many total tokens were spent by
  * sender_id" (near/NEPs `neps/nep-0141.md`): a JSON string of decimal digits below 2^128. Null for any other value.
@@ -1315,6 +1384,7 @@ function isOutcome(o: unknown): o is NearOutcome {
     if (typeof d["publicKey"] !== "string" || !isHeight(d["nonce"]) || !isHeight(d["maxBlockHeight"])) return false;
     if (!callsOk(d["actions"])) return false;
   }
+  const ids = (v: unknown): boolean => Array.isArray(v) && v.every((s) => typeof s === "string" && s !== "");
   return o["receipts"].every(
     (x) =>
       isObject(x) &&
@@ -1323,7 +1393,13 @@ function isOutcome(o: unknown): o is NearOutcome {
       RECEIPT_OUTCOMES.has(x["outcome"]) &&
       (x["height"] === undefined || isHeight(x["height"])) &&
       (x["value"] === undefined || typeof x["value"] === "string") &&
-      (x["next"] === undefined || (typeof x["next"] === "string" && x["next"] !== "")),
+      (x["next"] === undefined || (typeof x["next"] === "string" && x["next"] !== "")) &&
+      (x["receiptIds"] === undefined || ids(x["receiptIds"])) &&
+      (x["actions"] === undefined || callsOk(x["actions"])) &&
+      (x["inputDataIds"] === undefined || ids(x["inputDataIds"])) &&
+      (x["outputDataReceivers"] === undefined ||
+        (Array.isArray(x["outputDataReceivers"]) &&
+          x["outputDataReceivers"].every((d) => isObject(d) && typeof d["dataId"] === "string" && d["dataId"] !== "" && isNearAccountId(d["receiverId"])))),
   );
 }
 
