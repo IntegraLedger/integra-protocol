@@ -206,8 +206,11 @@ export function onNear(c: ReadCase, act: Act): {
   const mapped: string[] = [];
   const lapsedFinal = f.value?.lapsed === true && f.value.mark === "final";
   const lapsedBelow = f.value?.lapsed === true && f.value.mark !== "final";
-  const final = lapsedFinal ? 100 : 50;
-  const latest = lapsedFinal ? 110 : lapsedBelow ? 70 : 55;
+  // A case whose position is above the final head the reader serves has the node's final and latest heads at the
+  // case's `through`, below the position given.
+  const above = f.start === "above-head" ? f.through : undefined;
+  const final = above ?? (lapsedFinal ? 100 : 50);
+  const latest = above ?? (lapsedFinal ? 110 : lapsedBelow ? 70 : 55);
   const ours = f.seen.find((s) => s.consumed);
   const keyAbsent = f.value === undefined && !f.seen.some((s) => s.consumed && s.result === "succeeded");
   const consumed = !keyAbsent && (ours !== undefined || f.value?.consumed === true);
@@ -225,7 +228,9 @@ export function onNear(c: ReadCase, act: Act): {
   let hint: string | undefined;
   /** The case's transactions outside the payer's key changes after the position given: the read meets one, the hint. */
   const outside: string[] = [];
-  const after = c.query.after;
+  // A case that gives no position reads after the case's position 0, save one whose facts give none, which runs with no
+  // position given (read-status rule 18).
+  const after = c.query.after ?? (f.start === "none" ? undefined : 0);
 
   f.seen.forEach((s: CaseSeen, i) => {
     const hash = `T${i + 1}near`;
@@ -371,11 +376,13 @@ export function onNear(c: ReadCase, act: Act): {
 }
 
 /** The cases the read cannot meet, each with its reason, as the profile `x402-exact-near-memo` (rule 12) states them. */
-export const NOT_FOUND =
-  "On `x402/exact/near`, `not-found`: the read holds the single-use value, the access key's nonce, where the key is " +
-  "present at both reads, and a key absent at either read, as one the payer deleted is, leaves the value unread and is " +
-  "answered `pending`, `search-incomplete`, never `not-found`, whatever the search shows: the value may have been " +
-  "taken before the key went, and no state in which it may have been taken is answered `not-found`";
+export const OWN_KEY =
+  "only the payer's own key moves its access key's nonce (rule 7), so no transaction another account signed consumes " +
+  "the value: the payer's own transaction that consumed it is the act on an agreement, which is held to no account, and " +
+  "on a payment names another account, a foreign item `other-account`; so *a transaction at the position given counts " +
+  "as before it* and *a transaction that consumed the value at or before the position given answers before-position*, " +
+  "on the act `agreement`, and *a transaction that consumed the value at or before the position given, the search for " +
+  "H* not read whole or read whole through a listing that proves no absence (its two cases), on both acts";
 export const ZERO =
   "*a payment act carrying H that transferred zero* and *an act carrying H that transferred zero*: the standard token " +
   "refuses a zero `ft_transfer` (inferred from NEP-141's reference token, not yet shown by a run)";
@@ -385,19 +392,27 @@ export const HEAD =
 export const NOPOS = "*an act the read cannot place against the position given* (its three cases): the search reads changes by block";
 export const UNSHOWN =
   "while no run has shown the search over the account's access keys whole, it proves no absence (read-status rules 25 " +
-  "and 28): the cases answering `instrument-unused`, `instrument-consumed` or `transaction-failed`, each of which rests " +
+  "and 28): the cases answering `instrument-unused`, `instrument-consumed`, `transaction-failed` or `before-position`, each of which rests " +
   "on that search, and which the read answers `pending`, `absence-unproven`";
 
 /** The declared cases, each case and act once, under the first statement that names it. */
 export const DECLARED: readonly Inapplicable[] = (() => {
-  const byWords = (stated: string, ...opening: string[]): Inapplicable[] =>
-    READ_STATUS.cases.filter((c) => opening.some((o) => c.case.startsWith(o))).map((c) => ({ case: c.case, stated }));
+  const byWords = (stated: string, ...opening: string[]): Inapplicable[] => {
+    const found = READ_STATUS.cases.filter((c) => opening.some((o) => c.case.startsWith(o))).map((c) => ({ case: c.case, stated }));
+    if (found.length === 0) throw new Error(`no case of read-status.json opens with ${opening.join(" or ")}`);
+    return found;
+  };
   const all: Inapplicable[] = [
-    ...answering("not-found", NOT_FOUND),
+    ...byWords(
+      OWN_KEY,
+      "a transaction at the position given counts as before it",
+      "a transaction that consumed the value at or before the position given answers before-position",
+    ).map((d) => ({ ...d, acts: ["agreement"] as const })),
+    ...byWords(OWN_KEY, "a transaction that consumed the value at or before the position given, the search for H"),
     ...byWords(ZERO, "a payment act carrying H that transferred zero", "an act carrying H that transferred zero"),
     ...byWords(HEAD, "a read that did not read the value at the latest head"),
     ...byWords(NOPOS, "an act the read cannot place against the position given"),
-    ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNSHOWN)),
+    ...["instrument-unused", "instrument-consumed", "transaction-failed", "before-position"].flatMap((r) => answering(r, UNSHOWN)),
   ];
   const out: Inapplicable[] = [];
   for (const d of all) {

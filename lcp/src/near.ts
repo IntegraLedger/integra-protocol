@@ -552,9 +552,9 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * value, the payer's access key's nonce, read at `final` and at the latest head; and reads:
  * - the search for H: the changes of every access key of the payer's account, each read through the transaction that
  *   carried it, from the search position an earlier answer returned where the caller gives one at or past the position
- *   it gives, and otherwise from the block after the position the caller gives (the first block where it gives none),
- *   up to the latest head the reader serves, a block's changes taken by key, then by nonce, then by transaction,
- *   whatever order the reader gives them in;
+ *   it gives, and otherwise from the block after the position the caller gives (the chain's first block, block 0, where
+ *   it gives none, a listing on an archival node), up to the latest head the reader serves, a block's changes taken by
+ *   key, then by nonce, then by transaction, whatever order the reader gives them in;
  * - among them, the access-key search's find: where the nonce is read at or past the signed one, the first change of
  *   the reference's key that carried it to or past the signed one, at or below the block it was read so at, and the
  *   transaction that carried it. Where an earlier answer's position carries that change, its transaction is read again
@@ -594,19 +594,26 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * its change. A read of the search's that rejects, that answers out of the reader's form, whose range the node holds no
  * history for, or that asks a transaction the node does not know (`history-gap`), ends the search at the change it
  * read for, or where the search began for its range, from which the next call reads it again, and what was read
- * stands; a search position or a position given above the latest head the node serves, which shows the node behind
- * what an earlier read read, ends it where it began, `history-gap`, the search reading nothing; where the position the answer gives is where the search began, the answer is `unreadable` by the reason of
- * the lower of that read and a change the reader cannot name, unless what was read decides it: the act found,
- * `settled` or `pending`, `below-mark`, or a transaction at or before the position given, `failed`,
- * `before-position`. Every `pending` answer gives a search position (`NearCursor`): the place the search
- * read to, the latest head where it read to it, never past a change that held it and never above the final height,
- * inside a block by the count of its changes read, carrying the access-key search's find where it read it at or below
- * the final height, and the transactions it could not decode. The value is read at the final
- * mark and at the latest head: consumed where the nonce is at or past the signed one; lapsed where it is below the
- * signed one at a block past `max_block_height`; a key that is absent at either read leaves the value unread, since the
- * value may have been taken before the key went: such a read answers `pending`, `search-incomplete`, never
- * `not-found`. No run has yet shown the search across the account's keys whole, so a search read to the latest head
- * proves no absence, and every `failed` but `before-position` answers `pending`, `absence-unproven`.
+ * stands; a search position given above the latest head the node serves, which shows the node behind what an earlier
+ * read read, ends it where it began, `history-gap`, the search reading nothing; where the position the answer gives is
+ * where the search began, the answer is `unreadable` by the reason of the lower of that read and a change the reader
+ * cannot name, unless what was read decides it: the act found, `settled` or `pending`, `below-mark`. A position given
+ * above the final height the node serves is a range it has not reached: no read of the search is made, the change a
+ * search position carries among them, and the answer is `pending`, `search-incomplete`, with range left, with the
+ * search position given where one was, an act the hint names standing. With no position given, an absence the read
+ * would state is `pending`, `absence-unproven`, and a node that does not hold block 0 shows no history from it, the
+ * listing not read. Every other `pending` answer gives a search position (`NearCursor`), save where the search read no
+ * block: the place the search read to, the latest head where it read to it, never past a change that held it and never
+ * above the final height, inside a block by the count of its changes read, carrying the access-key search's find
+ * where it read it at or below the final height, and the transactions it could not decode; it has range left only
+ * where the search did not read to the latest head. The value is read at the final mark and at the latest head:
+ * consumed where the nonce is at or past the signed one; lapsed where it is below the signed one at a block past
+ * `max_block_height`; a key that is absent at either read leaves the value unread, since the value may have been taken
+ * before the key went, save that a read at which the nonce is at or past the signed one shows it consumed there: such a
+ * read answers as one with no means to read the value, never a lapse and never `failed`. No run has yet shown the
+ * search across the account's keys whole, so a search read to the latest head proves no absence, and every `failed`,
+ * `before-position` among them, answers `pending`, `absence-unproven`; a `failed` answer would state as `through` the
+ * latest head the node serves.
  * A `settled` answer states `presented`: `yes` where the delegate is, member by member, the one the reference holds,
  * `no` otherwise. A read before the search that rejects is unreadable by its reason, `transport`, or a `ReaderError`'s
  * `too-large` or `unparseable`; one that answers outside the reader's documented form, `unparseable`; and so is a read
@@ -796,6 +803,10 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   const atLatest = await keyAt(reader, r, "optimistic");
   const latest = [final, atFinal.blockHeight, atLatest.blockHeight].reduce((a, b) => (b > a ? b : a));
   const from = query.after === undefined ? 0n : query.after + 1n;
+  // A position given above the final height the node serves is a range the node has not reached: the read makes no
+  // read of the search, the change a search position carries among them, and answers with the search position given
+  // (read-status rules 18 and 19); the hint, a lookup before the search, is still read, and an act it finds stands.
+  const aboveHead = query.after !== undefined && query.after > final;
   const givenTx = new Set((query.others ?? []).flatMap((o) => ("transaction" in o && typeof o.transaction === "string" ? [o.transaction] : [])));
   const givenRefs = (query.others ?? []).flatMap((o: OtherAct<NearRef>) => {
     const g = "ref" in o ? refOf(o.ref) : null;
@@ -981,7 +992,7 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   // position given still carrying the change, since the next call would make that read again and end where this one
   // did (read-status rule 19). So a fault no call passes is `unreadable` at the call that begins at it, never `pending`
   // at a position that moves on past it for ever.
-  if (carry !== undefined && consumedAt !== undefined) {
+  if (!aboveHead && carry !== undefined && consumedAt !== undefined) {
     consumerKnown = true;
     consumingTx = carry.transaction.hash;
     read.add(consumingTx);
@@ -1066,18 +1077,23 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   // reader's form or a range the node holds no history for, ends the search at the change that read was for, from which
   // the next call reads it again; what was read stands.
   let reached = start;
-  // A place past the latest head the node serves, the search position given or the position given, shows the node
-  // behind what the search, or the issue, read: it does not hold the blocks the read asks from. The search reads nothing
-  // and ends where the call began, `history-gap`, so that `decide` answers `unreadable` unless what was read decides,
-  // and the next call, through a node that has reached it, reads on (read-status rule 19).
-  if (ended === undefined && start.height > latest) ended = { reason: "history-gap", at: start };
-  if (ended === undefined && start.height < latest) {
+  // With no position given the search is a listing from the chain's first block. A node that does not hold that block
+  // shows no history the act would be in, which with no position is no fault of the search: the listing is not read, and
+  // `decide` answers an absence it would state `pending`, `absence-unproven` (read-status rule 18).
+  let unserved = false;
+  // A search position given past the latest head the node serves shows the node behind what an earlier read read: it
+  // does not hold the blocks the read asks from. The search reads nothing and ends where the call began, `history-gap`,
+  // so that `decide` answers `unreadable` unless what was read decides, and the next call, through a node that has
+  // reached it, reads on (read-status rule 19).
+  if (!aboveHead && ended === undefined && start.height > latest) ended = { reason: "history-gap", at: start };
+  if (!aboveHead && ended === undefined && start.height < latest) {
     const searchFrom = start.height + 1n;
     let ac: { changes: NearKeyChange[]; through: bigint } | undefined;
     try {
       ac = changesOf(await reader.accountKeyChanges(r.payer, searchFrom, latest), searchFrom, latest);
     } catch (e) {
-      ended = { reason: rejected(e), at: start };
+      if (e instanceof HistoryMissing && start.height < 0n) unserved = true;
+      else ended = { reason: rejected(e), at: start };
     }
     if (ac !== undefined && ac.through >= searchFrom) reached = { height: ac.through, read: 0 };
     let block: bigint | undefined;
@@ -1109,7 +1125,10 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
     if (typeof s === "object") seen.set(r.hint!, s);
   }
 
-  // The value at the final mark and at the latest head. A key absent at either read leaves the value unread.
+  // The value at the final mark and at the latest head. A key absent at either read leaves the value unread, since it
+  // may have been taken before the key went, save that a read at which the key's nonce is at or past the signed one
+  // shows it consumed there: the read answers as one with no means to read the value (read-status rule 23), never a
+  // lapse and never `instrument-live`, and a value read consumed whose change it has not found is `search-incomplete`.
   let value: Facts<bigint, NearMark, NearCursor>["value"];
   if (atFinal.nonce !== null && atLatest.nonce !== null) {
     const head = { consumed: atLatest.nonce >= r.signed };
@@ -1118,6 +1137,24 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
     else if (atFinal.blockHeight > r.maxBlockHeight) value = { consumed: false, lapsed: true, mark: "final", head };
     else if (atLatest.blockHeight > r.maxBlockHeight) value = { consumed: false, lapsed: true, mark: "optimistic", head };
     else value = { consumed: false, lapsed: false, mark: "final", head };
+  } else if (atFinal.nonce !== null && atFinal.nonce >= r.signed) {
+    value = { consumed: true, lapsed: false, mark: "final" };
+  } else if (atLatest.nonce !== null && atLatest.nonce >= r.signed) {
+    value = { consumed: true, lapsed: false, mark: "optimistic", head: { consumed: true } };
+  }
+  // The head the read reached, the latest the node serves, to which the search reads: a `failed` answer states it as
+  // `through`; with no position given the read reports none (read-status rule 18).
+  const reachedHead = { through: latest, ...(query.after === undefined ? { start: "none" as const } : {}) };
+  // Above the final height: no search, and the search position given handed back as given.
+  if (aboveHead) {
+    return {
+      seen: [...seen.values()],
+      ...(value === undefined ? {} : { value }),
+      search: { whole: false, ...(given === undefined ? {} : { at: given }) },
+      history: true,
+      through: latest,
+      start: "above-head",
+    };
   }
   // The position: where a read ended the search, or as far as the range read reached, the latest head where it read
   // to it; never past a change that held the search; and never above the final height, so that the next call reads
@@ -1141,20 +1178,22 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
       : ended?.reason;
   const stopped = fault !== undefined && placeOrder(at, start) <= 0 ? fault : undefined;
   // Read whole where the range was read to the latest head with no read that ended it and no change it could not name,
-  // and the value was read: a key absent at either read, as one the payer deleted is, leaves the value unread, and it
-  // may have been taken before the key went, which the read does not show, so such a search is never whole and the read
-  // answers `pending`, `search-incomplete`, never `not-found` (the profile's rules 8 and 12). No run has yet shown the
-  // changes of every key of the account to show every delegate action of the account (the profile's rule 9), so a
-  // search read whole proves no absence, never `proven`: `decide` answers it `pending`, `absence-unproven`, where it
-  // would answer `failed` for any reason but `before-position` (read-status rule 25).
-  const whole = ended === undefined && unnamed === undefined && reached.height >= latest && value !== undefined;
+  // so that a `pending` answer has range left only where the search has blocks below that head still to read; and,
+  // with no position given, where the node holds no history from the chain's first block, so that the listing cannot
+  // begin there, which only another node changes. No run has yet shown the changes of every key of the account to show
+  // every delegate action of the account (the profile's rule 9), so a search read whole proves no absence, never
+  // `proven`: `decide` answers it `pending`, `absence-unproven`, where it would answer `failed`, `before-position`
+  // among them (read-status rule 25).
+  const whole = ended === undefined && unnamed === undefined && (reached.height >= latest || unserved);
   return {
     seen: [...(consumerSeen === undefined ? [] : [consumerSeen]), ...seen.values()],
     ...(value === undefined ? {} : { value }),
-    search: { whole, at: cursorOf(at) },
+    // A place below the first block, where the search read nothing, is no position: the next call starts there anyway.
+    search: { whole, ...(at.height < 0n ? {} : { at: cursorOf(at) }) },
     ...(undecoded.length === 0 ? {} : { undecoded }),
-    history: true,
+    history: !unserved,
     ...(stopped === undefined ? {} : { ended: stopped }),
+    ...reachedHead,
   };
 }
 

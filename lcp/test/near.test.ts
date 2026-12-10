@@ -378,20 +378,30 @@ describe("x402-exact-near.json", () => {
     }
   });
 
-  // The read kit's form makes each case of read-status.json on a NEAR ledger. Two state a fact NEAR cannot hold, and run
-  // in the two spellings read-status admits (rule 9, "names no account"; rule 16, who signed the consumer): an
-  // ft_transfer always names its receiver_id, and only the payer's own key consumes its nonce. Every other case is made
-  // as stated, and none holds two transactions outside the payer's key changes, which the form would fail.
+  // The read kit's form makes each case of read-status.json on a NEAR ledger. Five state a fact NEAR cannot hold, and are
+  // made in the spellings read-status admits (rule 9, "names no account"; rule 16, who signed the consumer): an
+  // ft_transfer always names its receiver_id, and only the payer's own key consumes its nonce. Of the four whose
+  // consumer another account signed, the profile states each on the acts where that spelling changes the answer (its
+  // rule 12): the payer's own consumer is the act on an agreement, and on a payment a foreign item `other-account`.
+  // Every other case is made as stated, and none holds two transactions outside the payer's key changes, which the
+  // form would fail.
   it("the read kit's cases that NEAR holds only as mapped", () => {
     const full = READ_STATUS.cases.filter((c) => c.coverage === "full");
     const mapped = full.flatMap((c) => {
       const m = [...new Set(["payment", "agreement"].flatMap((act) => onNear(c, act as "payment").mapped))];
       return m.length === 0 ? [] : [[c.case, m]];
     });
+    const own = ["t1: only the payer's own key consumes its nonce on NEAR; signed by the payer"];
     expect(mapped).toEqual([
       ["an act carrying H that names no account and consumed nothing: a foreign item for a payment, settled for an agreement", ["t1: every ft_transfer names its receiver_id on NEAR; it names another account"]],
-      ["a transaction that consumed the value at or before the position given answers before-position", ["t1: only the payer's own key consumes its nonce on NEAR; signed by the payer"]],
+      ["a transaction at the position given counts as before it", own],
+      ["a transaction that consumed the value at or before the position given answers before-position", own],
+      ["a transaction that consumed the value at or before the position given, the search for H not read whole: search-incomplete, never before-position", own],
+      ["a transaction that consumed the value at or before the position given, the search for H read whole through a listing that proves no absence: absence-unproven, never before-position", own],
     ]);
+    // Each that the spelling changes is stated on those acts: 21 and 22 on the agreement, 27 and 28 on both.
+    const stated = full.flatMap((c) => (["payment", "agreement"] as const).flatMap((act) => (declaredFor(c, act)?.stated.startsWith("only the payer's own key") === true ? [`${c.case.slice(0, 40)} ${act}`] : [])));
+    expect(stated).toHaveLength(6);
     expect(full.flatMap((c) => (["payment", "agreement"] as const).flatMap((act) => onNear(c, act).unmet ?? []))).toEqual([]);
   });
 
@@ -435,6 +445,7 @@ describe("x402-exact-near.json", () => {
       state: "pending",
       reason: "search-incomplete",
       search: { height: "200000009", undecoded: ["B1"] },
+      rangeLeft: true,
       undecoded: ["B1"],
       foreign: [],
     });
@@ -460,7 +471,7 @@ describe("x402-exact-near.json", () => {
     const { T3: _, ...lagging } = row.ledger.txs;
     const first = await exactNear.status(REF, readerOf({ ...row.ledger, txs: lagging }), queryOf(row.query, "payment"));
     // The key's nonce is below the signed one, its window open: instrument-live, at the change the search reached.
-    expect(written(first)).toEqual({ state: "pending", reason: "instrument-live", search: { height: "200000019" }, foreign: [] });
+    expect(written(first)).toEqual({ state: "pending", reason: "instrument-live", search: { height: "200000019" }, rangeLeft: true, foreign: [] });
     if (first.state !== "pending" || first.search === undefined) throw new Error("no search position");
     const next = await exactNear.status(REF, readerOf(row.ledger), { ...queryOf(row.query, "payment"), search: first.search });
     expect(written(next)).toEqual(row.expect.payment);
@@ -517,11 +528,15 @@ describe("x402-exact-near.json", () => {
         if (a.state === "pending") search = a.search;
       }
       // Inside the range, the search has range left; read to the latest head, the key's nonce lapsed below the signed
-      // one, it is read whole and proves no absence (the profile, rule 9): absence-unproven, never instrument-unused.
-      const pending = (reason: string) => (search: unknown) => ({ state: "pending", reason, search, foreign: [] });
+      // one, it is read whole and proves no absence (the profile, rule 9): absence-unproven, never instrument-unused,
+      // with no range left.
+      const pending = (reason: string, rangeLeft: boolean) => (search: unknown) => ({ state: "pending", reason, search, rangeLeft, foreign: [] });
       const head = { height: "200000070" };
       expect.soft([blocks, asked]).toEqual([blocks, ["N1", "N2", "N3"]]);
-      expect.soft([blocks, answered]).toEqual([blocks, [...positions.map(pending("search-incomplete")), ...[head, head, head].map(pending("absence-unproven"))]]);
+      expect.soft([blocks, answered]).toEqual([
+        blocks,
+        [...positions.map(pending("search-incomplete", true)), ...[head, head, head].map(pending("absence-unproven", false))],
+      ]);
     }
   });
 
@@ -724,16 +739,17 @@ describe("x402-exact-near.json", () => {
 });
 
 describe("the read kit's cases that rest on the access-key search, through NEAR's read", () => {
-  // The form states them while the search proves no absence (the profile, rule 12; read-status rule 28). Each gives a
-  // search read whole, so through the read each answers what read-status rule 25 gives such a search where it would
-  // answer failed: pending, absence-unproven.
+  // The form states them while the search proves no absence (the profile, rule 12; read-status rule 28), each case on
+  // an act whose answer is `instrument-unused`, `instrument-consumed`, `transaction-failed` or `before-position`. Each
+  // gives a search read whole, so through the read each answers what read-status rule 25 gives such a search where it
+  // would answer failed: pending, absence-unproven.
   it("every case stated while the search proves no absence answers pending, absence-unproven", async () => {
     const resting = rowsOf(
       READ_STATUS.cases.filter((c) => c.coverage === "full").flatMap((c) =>
         (["payment", "agreement"] as const).flatMap((act) => (declaredFor(c, act)?.stated === UNSHOWN ? [{ c, act }] : [])),
       ),
       "the cases resting on the search",
-      { exact: 15 },
+      { exact: 17 },
     );
     for (const { c, act } of resting) {
       const a = await runOnNear(c, act).run();
