@@ -18,6 +18,7 @@ import type { EvmCursor, EvmLog, EvmReceipt } from "../src/evm.js";
 import { TRANSFER_TOPIC } from "../src/internal/evm.js";
 import { EXPIRING_NONCE_KEY, tempoValueOf, TRANSFER_BLOCKED_TOPIC } from "../src/internal/tempo-nonce.js";
 import { KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC } from "../src/internal/tempo-key-slot.js";
+import { KEY_AUTHORIZED_TOPIC } from "../src/internal/tempo.js";
 import { FETCHED } from "../src/mpp-challenge.js";
 import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitQuery, type TempoSplitRef } from "../src/mpp-tempo.js";
 import { sessionTempo, subscriptionTempo, type SessionRef } from "../src/mpp.js";
@@ -385,6 +386,20 @@ async function authorization(keyId: Hex, expiry: bigint) {
   return { ka, ref };
 }
 const witnessLog = (account: Hex): EvmLog => ({ address: KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_TOPIC, word(account), H], data: "0x" });
+/** The keychain's `KeyAuthorized(account, keyId, signatureType, expiry)`, which it emits after the witness log. */
+const keyAuthorizedLog = (account: Hex, keyId: Hex, expiry: bigint): EvmLog => ({
+  address: KEYCHAIN,
+  topics: [KEY_AUTHORIZED_TOPIC, word(account), word(keyId)],
+  data: `0x${uint(0n).slice(2)}${uint(expiry).slice(2)}` as Hex,
+});
+/**
+ * A ledger's walking reader whose failed receipts keep their logs, as a Tempo receipt keeps the keychain's logs of an
+ * inline key authorization written before the calls' checkpoint (the recorded Moderato receipt of a reverted activation
+ * in test/fixtures/tempo-access-key.json holds its `KeyAuthorizationWitness` and `KeyAuthorized`).
+ */
+function tempoWalking(spec: TempoLedgerSpec) {
+  return walkingReader(tempoLedgerReader(spec), { txs: spec.txs, latest: spec.heads.latest, keepsFailedLogs: true });
+}
 
 describe("mpp/subscription/tempo: the block walk proves absence", () => {
   it("the key authorization presented never landed, its expiry passed: a listing answers absence-unproven, the walk failed, instrument-unused", async () => {
@@ -426,6 +441,31 @@ describe("mpp/subscription/tempo: the block walk proves absence", () => {
     } };
     const ref = { ...(a.ref as object), transaction: t.hash } as unknown as SessionRef;
     expect(await subscriptionTempo.status(ref as never, lying as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "yes" });
+  });
+
+  it("a reverted activation of the presented key, its key authorization carrying H for the payee, which the keychain registered before the calls ran: pending, absence-unproven, never failed", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 500n);
+    const raw = await activationTx(DEV_KEY, a.ka.item, 300_000n);
+    // Its receipt keeps the logs the keychain wrote before the calls' checkpoint; the slot names the key from block 20.
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 0, from: PAYER, to: null, input: "0x", logs: [witnessLog(PAYER), keyAuthorizedLog(PAYER, ACCESS_KEY, T0 + 500n)], raw };
+    const spec = ledger([t]);
+    const walking = tempoWalking(spec);
+    expect(await subscriptionTempo.status(a.ref as never, { ...walking, headers: undefined, blockReceipts: undefined } as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    // The walk met it, by the witness log its failed receipt keeps.
+    expect(walking.members.asked).toContain("receipts 20");
+  });
+
+  it("a reverted activation of another key, its key authorization carrying H for the payee, which the keychain registered: pending, absence-unproven, never failed", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 50n);
+    const other = await signedKeyAuthorization(DEV_KEY, keyAuthorizationItems(CURRENCY, OTHER_KEY, [PAYEE], T0 + 90n, H));
+    const raw = await activationTx(DEV_KEY, other.item, 300_000n);
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 0, from: PAYER, to: null, input: "0x", logs: [witnessLog(PAYER), keyAuthorizedLog(PAYER, OTHER_KEY, T0 + 90n)], raw };
+    // The presented key's expiry passed at the final head, its slot never registered.
+    expect(T0 + 100n).toBeGreaterThan(T0 + 50n);
+    const walking = tempoWalking(ledger([t]));
+    expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(walking.members.asked).toContain("receipts 20");
   });
 
   it("a walk position of another search is refused before it is read: unreadable, unparseable", async () => {

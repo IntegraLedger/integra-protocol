@@ -750,6 +750,15 @@ const SUBSCRIPTION: Inapplicable[] = [
   ),
   ...opening("an act the read cannot place against the position given", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
   ...opening("an item the search could not decode that gives no position", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
+  ...opening(
+    "the payer's own transaction with a failed result that consumed the value: transaction-failed",
+    STATED(
+      "on `subscription/tempo`, since a reverted activation that is the act asked about but for its result is never " +
+        "answered `failed`: the keychain keeps its key, and no read of state shows the authorization carrying H in force, " +
+        "so the read answers it `pending`, `absence-unproven`",
+      "mpp-session-evm-tempo.md, rule 8",
+    ),
+  ),
 ];
 
 /** `mpp/subscription/tempo`'s form: each activation arranged on the keychain's ledger and read by its own `status`. */

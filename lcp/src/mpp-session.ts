@@ -1403,7 +1403,10 @@ async function tempoOpeningFacts(
  * where none is found, is an item the search could not decode (read-status rule 19). The transaction so found is read
  * as the search's are, its receipt deciding: a reverted activation carrying H is the act asked about but for its
  * result, any other the consumer of the value; the position carries it where it lies below the position's block
- * (`found`), the next call reading it again by its hash.
+ * (`found`), the next call reading it again by its hash. A reverted activation that is the act asked about but for its
+ * result, under the presented key or another, never answers `failed`: the keychain keeps its key, limits, scopes and
+ * logs through the revert, and keeps no witness in state for a key it authorizes, so no read of state shows the
+ * authorization carrying H in force, and the read proves no absence beside it (`pending`, `absence-unproven`).
  * Whatever ends the search keeps what was read (read-status rule 19): a read that fails or answers out of the reader's
  * form; a receipt, signed bytes or a body the endpoint does not return for a transaction the search met, the carried
  * one or one found below the heads, or signed bytes it does not return for the one the reference names whose receipt
@@ -1633,6 +1636,23 @@ async function activationFacts(
       presented: landedSigned !== undefined && sameBytes(landedSigned, signed) ? "yes" : "no",
     });
   };
+  // A reverted activation that is the act asked about but for its result: the payer's, of the pairing's kind under the
+  // presented key or another, its key authorization carrying H and, for the act `payment`, naming the option's payee, and
+  // not one the caller gave. The keychain registers its key before the calls run and outside their checkpoint, and the
+  // revert keeps the key, its limits and scopes and the keychain's logs (tempoxyz/tempo `tempo/v1.19.3`
+  // `crates/evm/src/handler.rs:833-836`, `:1277-1279`; `crates/precompiles/src/account_keychain/mod.rs:383-424`), so the
+  // access key can pay the payee; but the keychain keeps no witness in state for a key it authorizes, only a burned one
+  // (`mod.rs:64-76`, `:128-129`), so no read of state shows the authorization carrying H in force. Under T1 and T1A an
+  // authorization that runs out of its metered gas is rolled back (`handler.rs:928-930`), and can land again.
+  const givenTx = (query.others ?? []).flatMap((o) => ("transaction" in o && typeof o.transaction === "string" ? [o.transaction] : []));
+  const stands = (x: Seen<bigint, EvmMark>): boolean =>
+    x.result === "failed" &&
+    x.party === "payer" &&
+    x.carries &&
+    x.kind === "same" &&
+    x.given !== true &&
+    !givenTx.some((g) => sameBytes(g, x.transaction)) &&
+    (query.act === "agreement" || x.account === "payee");
   // The burn's transaction, read by its receipt: the keychain's `KeyAuthorizationWitnessBurned` of the payer and H. A
   // carried one (`carried`) whose receipt holds no such burn answers `no-burn`, so that it is read as `readOne` reads a
   // transaction.
@@ -1904,8 +1924,10 @@ async function activationFacts(
           ? held.why
           : undefined);
     // The block walk read whole, with every transaction it met read and the walks below the heads at no fault, proves
-    // absence (read-status rule 25); the pages, a listing of logs, prove none.
-    const proven = walked !== undefined && whole;
+    // absence (read-status rule 25); the pages, a listing of logs, prove none. A reverted activation that is the act asked
+    // about but for its result proves none either (`stands`): the keychain kept its key, and no read of state shows the
+    // authorization carrying H in force, so the read answers no `failed` beside it.
+    const proven = walked !== undefined && whole && !seen.some(stands);
     return {
       facts: {
         seen,
