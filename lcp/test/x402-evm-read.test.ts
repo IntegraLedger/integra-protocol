@@ -980,7 +980,8 @@ describe("a value read consumed whose transaction the search after the position 
       return r;
     };
     const first = await exactEip3009.status!(ref as never, pruned(), below as never);
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { block: BASE + 41n, span: 75n, below: 751n }, foreign: [] });
+    // The read below moved on and has range of its own left, which the next call reads on (read-status rule 19).
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { block: BASE + 41n, span: 75n, below: 751n }, foreign: [] });
     const next = { ...below, search: (first as { search: unknown }).search };
     expect(await exactEip3009.status!(ref as never, pruned(), next as never)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     // Where the final head has moved, the search after the position moves on with it, and the read below fails at its
