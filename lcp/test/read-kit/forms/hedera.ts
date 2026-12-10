@@ -5,7 +5,9 @@
 // are made on the network's JSON-RPC relay and its mirror's account and contract-result reads, from HS7's rows of
 // mpp-session-hedera-solana-xrpl.json, its positions block numbers. The cases that cannot arise on these pairings are
 // listed with the reason each profile states (x402-exact-hedera.md, rule 17; the lcp method's Hedera rail's in
-// mpp-method-lcp.md, rule 24; the session's in mpp-session-hedera-solana-xrpl.md, clause 1). The lcp method's Hedera rail
+// mpp-method-lcp.md, rule 24; the session's in mpp-session-hedera-solana-xrpl.md, clause 1), and so are the charge's cases
+// that answer `failed` but `before-position`, whose search proves no absence (x402-exact-hedera.md, rule 13): the three
+// cases of a search read whole through a listing that proves no absence run in their stead. The lcp method's Hedera rail
 // reads its reference from mpp-method-lcp-hedera.json's first accepted credential through its own `reference`.
 import { readFileSync } from "node:fs";
 import {
@@ -338,7 +340,7 @@ async function executorRun(c: ReadCase, act: Act): Promise<CaseAnswer> {
     ] : e.transfers!;
     byId = [{ ...e, transfers: rows }];
   }
-  const reader = readerOf({ byId, latest: ts(100), oldest: f.history ? "archival" : ts(1) });
+  const reader = readerOf({ byId, oldest: f.history ? "archival" : ts(1) });
   const query = { act, finality: "consensus", ...(c.query.after === undefined ? {} : { after: ts(c.query.after) }) };
   return back(await executorStatus(ref, reader, query as never), m);
 }
@@ -469,7 +471,7 @@ const NAMES_IT = "the id is read consumed only by an entry under it, which names
 const HOLDS_ID = "the read holds the id (x402-exact-hedera.md, rules 9 and 17)";
 const ZERO =
   "a transfer of zero debits no account and the buyer is the account the body debits (x402-exact-hedera.md, rules 8, 16 and 17)";
-const BEFORE_FAILED = "the search is made only before a failed (x402-exact-hedera.md, rules 13 and 17)";
+const BEFORE_FAILED = "the search is made only where the answer would otherwise be failed (x402-exact-hedera.md, rules 13 and 17)";
 const PLACED = "every entry carries its consensus timestamp (x402-exact-hedera.md, rules 11 and 17)";
 const SESSION =
   "the session's read takes the opening by the hash its credential names, reads no nonce state, makes no search and states no lapse (mpp-session-hedera-solana-xrpl.md, clause 1)";
@@ -477,6 +479,8 @@ const SESSION_SEARCH =
   "the one case at coverage none that answers search-incomplete is a search's item it could not decode, and the session's read makes no search, decoding nothing but the receipt and the contract result of the hash its credential names (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const EXECUTOR =
   "the transfer-executor's read takes the transaction the facilitator names by its id, read as the charge reads its own, and makes no search (x402-exact-hedera.md, rules 15 and 17)";
+const UNPROVEN =
+  "the search for H reads the Mirror Node's listing of the payer's transactions, which a view behind the head or one that left a row out answers short without saying so: it proves no absence, and where the read would answer failed but before-position it answers pending, absence-unproven (x402-exact-hedera.md, rules 13 and 17)";
 
 /** The case of read-status.json whose name begins with `prefix`, stated on both acts. */
 function stated(prefix: string, statement: string): Inapplicable {
@@ -500,8 +504,8 @@ function beside(listed: readonly Inapplicable[], more: readonly Inapplicable[]):
   });
 }
 
-/** The charge's declarations, by reason and by the case's words. */
-const charge: Inapplicable[] = [
+/** The charge's declarations, by reason and by the case's words, before those of its search. */
+const chargeLedger: Inapplicable[] = [
   ...answering("below-mark", BELOW),
   ...beside(answering("below-mark", BELOW), answering("not-found", NOT_FOUND)),
   stated("an act read at the finality asked for, below the final mark", ONE_MARK),
@@ -516,6 +520,16 @@ const charge: Inapplicable[] = [
   stated("instrument-live is answered before search-incomplete", BEFORE_FAILED),
   stated("instrument-live is answered before an item the search could not decode", BEFORE_FAILED),
   ...statedAll("an act the read cannot place against the position given", 3, PLACED),
+];
+
+/**
+ * The charge's declarations: those of its ledger, then each case at coverage `full` that answers `instrument-unused`,
+ * `instrument-consumed` or `transaction-failed` on an act, which rests on a search that proves no absence (read-status
+ * rule 28), each case and act stated once.
+ */
+const charge: Inapplicable[] = [
+  ...chargeLedger,
+  ...beside(chargeLedger, ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNPROVEN))),
 ];
 
 /** The lcp method's Hedera rail: the charge's declarations, each stated by the method's profile (mpp-method-lcp.md). */
@@ -560,8 +574,9 @@ function declared(
 }
 
 /**
- * Whether a charge read makes its search in the case: it searches only before a `failed`, so where the case's answer is
- * `instrument-live` it makes none, and gives no position its search reached (x402-exact-hedera.md, rule 13).
+ * Whether a charge read makes its search in the case: it searches only where it would otherwise answer `failed`, so
+ * where the case's answer is `instrument-live` it makes none, and gives no position its search reached
+ * (x402-exact-hedera.md, rule 13).
  */
 function searched(c: ReadCase, act: Act): { searched?: false } {
   const want = c.expect[act];
@@ -603,7 +618,6 @@ export const forms: readonly DeclaredForm[] = [
     true,
   ),
   declared("x402/exact/hedera/transfer-executor", (c, act) => ({ run: () => executorRun(c, act) }), [
-    ...answering("not-found", EXECUTOR),
     stated("at coverage none, a lookup read whole beside an item the search could not decode", EXECUTOR),
   ]),
   declared(

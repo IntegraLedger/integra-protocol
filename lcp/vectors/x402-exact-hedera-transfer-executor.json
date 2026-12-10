@@ -333,24 +333,23 @@
     "entries": null,
     "expect": {
      "state": "pending",
-     "reason": "instrument-live",
+     "reason": "not-found",
      "foreign": []
     },
-    "case": "no entry under the named id (the mirror's 404), its valid start plus 180 seconds not yet passed: instrument-live"
+    "case": "no entry under the named id (the mirror's 404), which a view behind the transaction or one that left it out answers as well: the lookup reads no value, not-found, the mirror holding records back to the valid start (rule 15)"
    },
    {
-    "case": "no entry under a named id whose nanoseconds are written in one digit, 0.0.9000-1755499920-5: its valid start is 1755499920.000000005, the nanoseconds an integer as the id's spelling writes them, so its valid start plus 180 seconds, 1755500100.000000005, is before the mirror's latest consensus timestamp: instrument-unused",
+    "case": "no entry under a named id whose nanoseconds are written in one digit, 0.0.9000-1755499920-5: its valid start is 1755499920.000000005, the nanoseconds an integer as the id's spelling writes them, so a mirror whose oldest block begins at 1755499920.000000006 holds no record back to it: history-gap",
     "reference": {
      "transaction": "0.0.9000-1755499920-5"
     },
     "mirror": {
-     "latest": "1755500100.100000000"
+     "oldest": "1755499920.000000006"
     },
     "entries": null,
     "expect": {
-     "state": "failed",
-     "reason": "instrument-unused",
-     "finality": "consensus",
+     "state": "unreadable",
+     "reason": "history-gap",
      "foreign": []
     }
    },
@@ -1230,7 +1229,7 @@
     "source": "the Mirror Node's staking_reward_transfers is an array; another shape is an unreadable answer"
    },
    {
-    "case": "only a node due-diligence failure under the named id, its validity open: instrument-live",
+    "case": "only a node due-diligence failure under the named id, no entry that decides: the lookup reads no value, not-found (rule 15)",
     "entries": [
      {
       "result": "INVALID_PAYER_SIGNATURE",
@@ -1243,7 +1242,7 @@
     ],
     "expect": {
      "state": "pending",
-     "reason": "instrument-live",
+     "reason": "not-found",
      "foreign": []
     },
     "source": "hiero-consensus-node RecordCache: records with INVALID_NODE_ACCOUNT or INVALID_PAYER_SIGNATURE 'do not prevent valid transactions with the same id from reaching consensus and being handled'"
@@ -1617,10 +1616,9 @@
    }
   ],
   "mirror": {
-   "latest": "1755500100.000000000",
    "oldest": "archival"
   },
-  "about": "executorStatus reads the transaction the facilitator names as the act at coverage none: its merged record's one debited account is the payer where its digest is the one reference recorded, it pays where it credits the payee, what moved is recorded and judged by nothing, and its transaction id is single-use. Each row's entries are what GET /api/v1/transactions/{id} answers (null for its 404); mirror gives the reader's latest consensus timestamp and the start of its oldest block, a row's own mirror members replacing them. The expected answers were written by hand. Each transfer of what moved is named by the transaction id and its place, the asset and the credited account, `<asset>/<account>` (x402-exact-hedera.md, rule 14)."
+  "about": "executorStatus reads the transaction the facilitator names as the act at coverage none: its merged record's one debited account is the payer where its digest is the one reference recorded, it pays where it credits the payee, what moved is recorded and judged by nothing, and its transaction id is single-use. Each row's entries are what GET /api/v1/transactions/{id} answers (null for its 404); mirror gives the start of the reader's oldest block, a row's own mirror members replacing them. The expected answers were written by hand. Each transfer of what moved is named by the transaction id and its place, the asset and the credited account, `<asset>/<account>` (x402-exact-hedera.md, rule 14)."
  },
  "plant": {
   "case": "a debit from an account other than the payer settles nothing: instrument-consumed",

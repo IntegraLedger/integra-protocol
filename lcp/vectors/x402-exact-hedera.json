@@ -692,7 +692,7 @@
     }
    },
    {
-    "case": "no entry under the id, its validity passed, every page of the search read to its last, which lists the transaction at the head: instrument-unused, the search read whole to the head (rule 13)",
+    "case": "no entry under the id, its validity passed, every page of the search read to its last, which lists the transaction at the head: absence-unproven, the search read whole to the head proving no absence, its position the head (rule 13)",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -834,9 +834,11 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-unused",
-     "finality": "consensus",
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
      "foreign": []
     }
    },
@@ -1496,7 +1498,7 @@
     }
    },
    {
-    "case": "a failed result under the id consumed it, and the search, read whole to the head, finds nothing: transaction-failed",
+    "case": "a failed result under the id consumed it, and the search, read whole to the head, finds nothing: absence-unproven, the search proving no absence (rule 13)",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -1668,17 +1670,16 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "transaction-failed",
-     "transaction": "0.0.1235-1700000000-000000000",
-     "position": "1700000003.000000001",
-     "finality": "consensus",
-     "moved": [],
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
      "foreign": []
     }
    },
    {
-    "case": "the entry under the id carries another memo, and the search, read whole to the head, finds nothing: instrument-consumed",
+    "case": "the entry under the id carries another memo, and the search, read whole to the head, finds nothing: absence-unproven",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -1860,26 +1861,16 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-consumed",
-     "transaction": "0.0.1235-1700000000-000000000",
-     "position": "1700000003.000000001",
-     "finality": "consensus",
-     "moved": [
-      {
-       "asset": "0.0.0",
-       "amount": "1000",
-       "to": "0.0.1234",
-       "transaction": "0.0.1235-1700000000-000000000",
-       "place": "0.0.0/0.0.1234"
-      }
-     ],
-     "signer": "0.0.5555",
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
      "foreign": []
     }
    },
    {
-    "case": "the entry under the id carries H and credits another account, and the search, read whole to the head, finds nothing: for a payment, instrument-consumed, other-account",
+    "case": "the entry under the id carries H and credits another account, and the search, read whole to the head, finds nothing: for a payment, absence-unproven, the entry a foreign item, other-account",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -2061,23 +2052,28 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-consumed",
-     "transaction": "0.0.1235-1700000000-000000000",
-     "position": "1700000003.000000001",
-     "finality": "consensus",
-     "moved": [
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
+     "foreign": [
       {
-       "asset": "0.0.0",
-       "amount": "1000",
-       "to": "0.0.4444",
        "transaction": "0.0.1235-1700000000-000000000",
-       "place": "0.0.0/0.0.4444"
+       "position": "1700000003.000000001",
+       "signer": "0.0.5555",
+       "moved": [
+        {
+         "asset": "0.0.0",
+         "amount": "1000",
+         "to": "0.0.4444",
+         "transaction": "0.0.1235-1700000000-000000000",
+         "place": "0.0.0/0.0.4444"
+        }
+       ],
+       "reason": "other-account"
       }
-     ],
-     "signer": "0.0.5555",
-     "carries": "other-account",
-     "foreign": []
+     ]
     }
    },
    {
@@ -2158,7 +2154,7 @@
     }
    },
    {
-    "case": "the entry under the id carries H and the payee's account is the one it debits, and the search, read whole to the head, finds nothing: instrument-consumed, payee-signed",
+    "case": "the entry under the id carries H and the payee's account is the one it debits, and the search, read whole to the head, finds nothing: absence-unproven, the entry a foreign item, payee-signed",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -2340,23 +2336,28 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-consumed",
-     "transaction": "0.0.1235-1700000000-000000000",
-     "position": "1700000003.000000001",
-     "finality": "consensus",
-     "moved": [
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
+     "foreign": [
       {
-       "asset": "0.0.0",
-       "amount": "1000",
-       "to": "0.0.4444",
        "transaction": "0.0.1235-1700000000-000000000",
-       "place": "0.0.0/0.0.4444"
+       "position": "1700000003.000000001",
+       "signer": "0.0.1234",
+       "moved": [
+        {
+         "asset": "0.0.0",
+         "amount": "1000",
+         "to": "0.0.4444",
+         "transaction": "0.0.1235-1700000000-000000000",
+         "place": "0.0.0/0.0.4444"
+        }
+       ],
+       "reason": "payee-signed"
       }
-     ],
-     "signer": "0.0.1234",
-     "carries": "payee-signed",
-     "foreign": []
+     ]
     }
    },
    {
@@ -2459,7 +2460,7 @@
     }
    },
    {
-    "case": "the search finds H under another account's signature: a foreign item, other-signer; the search goes on to the head, and answers instrument-unused",
+    "case": "the search finds H under another account's signature: a foreign item, other-signer; the search goes on to the head, and answers absence-unproven",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -2640,9 +2641,11 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-unused",
-     "finality": "consensus",
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
      "foreign": [
       {
        "transaction": "0.0.7777-1700000040-000000000",
@@ -2663,7 +2666,7 @@
     }
    },
    {
-    "case": "the search finds the payer's body carrying H with a failed result: no foreign item, and instrument-unused once the search is read whole to the head",
+    "case": "the search finds the payer's body carrying H with a failed result: no foreign item, and absence-unproven once the search is read whole to the head",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -2834,14 +2837,16 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-unused",
-     "finality": "consensus",
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
      "foreign": []
     }
    },
    {
-    "case": "the search finds the payer's message of another kind carrying H: a foreign item, other-kind, and instrument-unused once the search is read whole to the head",
+    "case": "the search finds the payer's message of another kind carrying H: a foreign item, other-kind, and absence-unproven once the search is read whole to the head",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -3012,9 +3017,11 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-unused",
-     "finality": "consensus",
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
      "foreign": [
       {
        "transaction": "0.0.5555-1700000040-000000000",
@@ -3131,7 +3138,7 @@
     }
    },
    {
-    "case": "the entry under the id is the other act the caller gives by its reference: never settled; the search, read whole to the head, finds nothing: instrument-consumed, given",
+    "case": "the entry under the id is the other act the caller gives by its reference: never settled; the search, read whole to the head, finds nothing: absence-unproven, the entry a foreign item, given",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -3320,27 +3327,32 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-consumed",
-     "transaction": "0.0.1235-1700000000-000000000",
-     "position": "1700000003.000000001",
-     "finality": "consensus",
-     "moved": [
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
+     "foreign": [
       {
-       "asset": "0.0.0",
-       "amount": "1000",
-       "to": "0.0.1234",
        "transaction": "0.0.1235-1700000000-000000000",
-       "place": "0.0.0/0.0.1234"
+       "position": "1700000003.000000001",
+       "signer": "0.0.5555",
+       "moved": [
+        {
+         "asset": "0.0.0",
+         "amount": "1000",
+         "to": "0.0.1234",
+         "transaction": "0.0.1235-1700000000-000000000",
+         "place": "0.0.0/0.0.1234"
+        }
+       ],
+       "reason": "given"
       }
-     ],
-     "signer": "0.0.5555",
-     "carries": "given",
-     "foreign": []
+     ]
     }
    },
    {
-    "case": "the same act given by its transaction in the SDK's spelling: instrument-consumed, given",
+    "case": "the same act given by its transaction in the SDK's spelling: absence-unproven, the entry a foreign item, given",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -3527,27 +3539,32 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-consumed",
-     "transaction": "0.0.1235-1700000000-000000000",
-     "position": "1700000003.000000001",
-     "finality": "consensus",
-     "moved": [
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
+     "foreign": [
       {
-       "asset": "0.0.0",
-       "amount": "1000",
-       "to": "0.0.1234",
        "transaction": "0.0.1235-1700000000-000000000",
-       "place": "0.0.0/0.0.1234"
+       "position": "1700000003.000000001",
+       "signer": "0.0.5555",
+       "moved": [
+        {
+         "asset": "0.0.0",
+         "amount": "1000",
+         "to": "0.0.1234",
+         "transaction": "0.0.1235-1700000000-000000000",
+         "place": "0.0.0/0.0.1234"
+        }
+       ],
+       "reason": "given"
       }
-     ],
-     "signer": "0.0.5555",
-     "carries": "given",
-     "foreign": []
+     ]
     }
    },
    {
-    "case": "the entry under the id carries H and credits the payee, but its debit of the payer spends an allowance (is_approval true), so the payer did not sign it; the search, read whole to the head, finds nothing: instrument-consumed, other-signer",
+    "case": "the entry under the id carries H and credits the payee, but its debit of the payer spends an allowance (is_approval true), so the payer did not sign it; the search, read whole to the head, finds nothing: absence-unproven, the entry a foreign item, other-signer",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -3729,23 +3746,28 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "instrument-consumed",
-     "transaction": "0.0.1235-1700000000-000000000",
-     "position": "1700000003.000000001",
-     "finality": "consensus",
-     "moved": [
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
+     "foreign": [
       {
-       "asset": "0.0.0",
-       "amount": "1000",
-       "to": "0.0.1234",
        "transaction": "0.0.1235-1700000000-000000000",
-       "place": "0.0.0/0.0.1234"
+       "position": "1700000003.000000001",
+       "signer": "0.0.5555",
+       "moved": [
+        {
+         "asset": "0.0.0",
+         "amount": "1000",
+         "to": "0.0.1234",
+         "transaction": "0.0.1235-1700000000-000000000",
+         "place": "0.0.0/0.0.1234"
+        }
+       ],
+       "reason": "other-signer"
       }
-     ],
-     "signer": "0.0.5555",
-     "carries": "other-signer",
-     "foreign": []
+     ]
     }
    },
    {

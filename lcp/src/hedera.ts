@@ -204,13 +204,15 @@ export interface HederaReader {
    * One page of the transactions of an account and of a witness's account, oldest first: `GET /api/v1/transactions`
    * with `account.id` given twice, the account and then the witness (`account.id=<account>&account.id=<witness>`),
    * `timestamp` `gt:` `after` and `lte:` `until`, `order` `asc` and `limit` 100. The page lists the transactions of
-   * either account.
+   * either account; a page that lists the witness's transaction shows that the view answering it reached that
+   * transaction, never that it holds every row before it (the profile `x402/exact/hedera`, rule 13).
    */
   accountTransactions(q: { account: string; after: string; until: string; witness: string }): Promise<MirrorPage>;
   /**
    * The account creations at or before `t`, newest first: the answer's `transactions` to `GET /api/v1/transactions`
    * with `transactiontype` `CRYPTOCREATEACCOUNT`, `result` `success`, `timestamp` `lte:` `t`, `order` `desc` and
-   * `limit` 100. The search for H takes witnesses from them (the profile `x402/exact/hedera`, rule 13).
+   * `limit` 100. The search for H takes witnesses from them, which carry its position past the payer's own entries
+   * (the profile `x402/exact/hedera`, rule 13).
    */
   created(t: string): Promise<readonly MirrorEntry[]>;
   /**
@@ -250,8 +252,9 @@ export interface HederaRef {
 
 /**
  * The search position of the search for H (the profile `x402/exact/hedera`, rule 13), which a `pending` answer of
- * `hederaStatus` returns and the next call takes: `at`, the consensus timestamp (`seconds.nanos`) up to which the search
- * proved absence, from which the next call reads on; and `undecoded`, the entries the search could not decode, each by
+ * `hederaStatus` returns and the next call takes: `at`, the consensus timestamp (`seconds.nanos`) of the last entry a
+ * page listed, a point the view that answered the page had reached, from which the next call reads on; and
+ * `undecoded`, the entries the search could not decode, each by
  * its transaction id, or by its consensus timestamp where its id is not in the mirror's form, which `decide` writes
  * (read-status rule 19): the search reads on past each, and the next call names it again.
  */
@@ -646,15 +649,16 @@ function isHederaRef(ref: unknown): ref is HederaRef {
 
 /**
  * The search for H over the payer's transactions: the acts it found, the entries it could not decode, by their
- * transaction ids, its position, the point up to which it proves absence, whether that point is the head the read
- * took, and the reason of a read that ended it at the position it began from (`searchForH`).
+ * transaction ids, its position, the last point a page showed its view had reached, whether that point is the head the
+ * read took, and the reason of a read that ended it at the position it began from (`searchForH`).
  */
 type Search = { seen: HederaSeen[]; undecoded: Undecoded[]; at?: string; whole: boolean; ended?: UnreadableReason };
 
 /**
  * A witness (the profile `x402/exact/hedera`, rule 13): a transaction at `at`, and an account it names. A page asked up
- * to `at` with the account beside the payer's lists that transaction only where the view that answered the page holds
- * it, and a view that holds a transaction holds every transaction before it.
+ * to `at` with the account beside the payer's lists that transaction only where the view that answered the page has
+ * reached it, every block before it imported: the search's position may move to it. It shows nothing of a row the view
+ * left out, so the search proves no absence through it.
  */
 type Witness = { account: string; at: string };
 
@@ -754,12 +758,13 @@ function isWitness(w: Witnessed): w is Witness {
  * The search for H (the profile `x402/exact/hedera`, rule 13): the payer's transactions after `from` up to `head`, the
  * mirror's latest consensus timestamp read first, page by page, each entry that decides and whose memo is H's string
  * byte for byte classified. Every page is asked up to a witness, a transaction the read knows, with an account it names
- * beside the payer's. A view that lists an entry holds every transaction up to it, so a page holds every transaction of
- * the payer's up to the last entry it lists, whichever view answered it, and the search proves absence up to its
- * position, the consensus timestamp of the last entry a page listed. It is read to two witnesses in turn: the newest
- * account creation at or before `head` that credits the account it creates, where it lies after the position, and then
- * the transaction at `head` itself, with the account of the highest number its rows name; a page that lists the
- * transaction at `head` proves absence up to the head, and the search is read whole there. Where the mirror names no
+ * beside the payer's. A view that lists an entry has imported every block up to it, so a page shows how far the view
+ * that answered it reached, and the search's position, the consensus timestamp of the last entry a page listed, is a
+ * point every view it read had reached; a view can still leave a row out, so the search proves no absence. It is read
+ * to two witnesses in turn: the newest account creation at or before `head` that credits the account it creates, where
+ * it lies after the position, and then the transaction at `head` itself, with the account of the highest number its
+ * rows name; a page that lists the transaction at `head` reaches the head, and the search is read whole there. Where
+ * the mirror names no
  * transaction at `head`, the pages after the creation are asked up to `head` with the creation's account, so that an
  * act there is found, and the search is read whole only where a page lists a transaction at `head`. A position at or
  * after `head` is read whole with no page. An entry under the presented id is the one the id's read already holds;
@@ -789,7 +794,7 @@ async function searchForH(
   const seen: HederaSeen[] = [];
   const undecoded: Undecoded[] = [];
   let cursor = from;
-  // A position at or after the head is one an earlier read proved absence up to: nothing is left to read.
+  // A position at or after the head is one an earlier read's pages reached: nothing is left to read.
   if (consensusKey(cursor) >= consensusKey(head)) return { seen, undecoded, at: cursor, whole: true };
   // The failure that ended the search, and the last witness read that failed.
   let ended: UnreadableReason | undefined;
@@ -801,7 +806,7 @@ async function searchForH(
   };
   const creation = witnessOf(await creationAt(reader, head));
   // The leg to the head: the transaction at the head as its witness; with none, the creation's account, which finds an
-  // act up to the head and proves absence only to the last entry a page lists.
+  // act up to the head and moves the position only to the last entry a page lists.
   const toHead = async (): Promise<Witness | undefined> => {
     const w = witnessOf(await transactionAt(reader, head, ref.payer));
     if (w !== undefined && consensusKey(w.at) === consensusKey(head)) return w;
@@ -1005,14 +1010,17 @@ function presentedOf(e: MirrorEntry, ref: HederaRef): "yes" | "no" | "unshown" {
  * payer's own transfer and, for the act `payment`, it credits the option's payee; a failed result under the id is the
  * act's own failed result. With no such entry the id is unconsumed, live while the mirror holds records back to the
  * valid start (else `history-gap`), and lapsed once the valid start plus the valid duration is strictly before the
- * timestamp read first. Before a `failed`, the search for H over the payer's transactions, from the position the caller
- * gives, or the search position an earlier answer returned, to that timestamp, the head; an act it finds is the act.
- * Each page names beside the payer's account a witness's, and the search proves absence up to the last entry a page
- * lists: it is read to the newest account creation at or before the head that credits the account it creates, and then
- * to the transaction at the head, and is read whole where a page lists that transaction. Where it is read whole and
- * finds no act, and the entry under the id lies at or before its position, the answer is `failed`; otherwise `pending`,
- * `search-incomplete`, at the search's position, the point up to which it proved absence, from which the next call
- * resumes, which a search read whole gives too. An entry the search cannot decode is named by its transaction id, or by
+ * timestamp read first. Where the answer would otherwise be `failed`, the search for H over the payer's transactions,
+ * from the position the caller gives, or the search position an earlier answer returned, to that timestamp, the head;
+ * an act it finds, under whatever transaction id, is the act. Each page names beside the payer's account a witness's,
+ * and the search's position is the last entry a page lists, a point the view that answered the page had reached: it is
+ * read to the newest account creation at or before the head that credits the account it creates, and then to the
+ * transaction at the head, and is read whole where a page lists that transaction. The search reads the mirror's
+ * listing, which a view behind the head or one that left a row out answers short without saying so, so it proves no
+ * absence (read-status rule 25) and the read gives no `Facts.search.proven`: where it is read whole and finds no act,
+ * and the entry under the id lies at or before its position, the answer is `pending`, `absence-unproven`, at that
+ * position, and never `failed` but `before-position`; otherwise `pending`, `search-incomplete`, at the search's position, from
+ * which the next call resumes. An entry the search cannot decode is named by its transaction id, or by
  * its consensus timestamp where its id is not in the mirror's form, and the search reads on past it; the search
  * position carries it, and while one stands, met in this call or carried by the position given, the answer is never
  * `failed` but `before-position` (read-status rule 19). A page the mirror refuses or answers out of its form, a `next`
@@ -1117,9 +1125,10 @@ export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: 
       return sameBytes(m, memo) ? classify([e], false) : undefined;
     });
   }
-  // A search read whole proves absence up to the head the read took, and beyond it to its position where an earlier read
-  // proved more: a `failed` answer rests on it only where the entry under the id lies at or before that position. A
-  // lapse is read against the head, so the validity passed before it.
+  // A search read whole reached the head the read took, or an earlier read's position beyond it: it is whole only where
+  // the entry under the id lies at or before that position. It proves no absence, the listing able to leave a row out
+  // (the profile `x402/exact/hedera`, rule 13), so it gives no `proven`, and `decide` answers `absence-unproven` where
+  // it would answer `failed`. A lapse is read against the head, so the validity passed before it.
   const whole =
     search.whole &&
     search.at !== undefined &&
@@ -1577,14 +1586,15 @@ async function referenceExecutor(presented: unknown, option: PaymentRequirements
  * merged consensus record, the user entry and its child entries, each account's net change in every asset taken with
  * HIP-406 staking rewards taken back out and the user entry's `charged_tx_fee` added back to the fee payer. Its signer
  * is the one account the record debits, which is the payer where its digest is the one `reference` recorded and the
- * option's payee where it is that account; it pays where it credits the payee. The named transaction id is single-use:
- * an entry under it that decides consumed it, and with none it lapses once its valid start plus the chain's longest
- * valid duration, 180 seconds, is strictly before the mirror's latest consensus timestamp, read first, the mirror
- * holding records back to that valid start; no search is made, the act being the transaction named. A ref whose
- * `transaction` is not a Mirror Node transaction id, whose `asset` is not `shard.realm.num` (it is read for nothing
- * else), or whose `idDigest` is not `0x` and 64 hex digits, is
- * `unparseable`, with nothing read; a record whose rows are not well formed is `unparseable`, and more than 64 entries
- * `too-large`.
+ * option's payee where it is that account; it pays where it credits the payee. The named transaction id is single-use,
+ * and an entry under it that decides consumed it. The lookup by the id reads the value only where it finds such an
+ * entry: the mirror answers its 404, or entries none of which decides, as well from a view behind the transaction or
+ * one that left it out, so such an answer reads no value, the id neither consumed nor lapsed (read-status rule 25), and
+ * the answer is `pending`, `not-found`, where the mirror holds records back to the id's valid start, else `unreadable`,
+ * `history-gap`; never `failed`. No search is made, the act being the transaction named. A ref whose `transaction` is
+ * not a Mirror Node transaction id, whose `asset` is not `shard.realm.num` (it is read for nothing else), or whose
+ * `idDigest` is not `0x` and 64 hex digits, is `unparseable`, with nothing read; a record whose rows are not well
+ * formed is `unparseable`, and more than 64 entries `too-large`.
  */
 export async function executorStatus(
   ref: ExecutorRef & { transaction: string },
@@ -1597,27 +1607,18 @@ export async function executorStatus(
   const idDigest = normalHash(ref.idDigest);
   if (id === null || idDigest === null || !isEntity(ref.asset) || typeof ref.payee !== "string") return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
-  const head = await latestOf(reader);
-  if (consensusKey(head) < 0n) return unreadable(head as UnreadableReason);
   const entries = await entriesOf(ref.network, ref.transaction, reader);
   if (entries !== "not-found" && typeof entries === "string") return unreadable(entries);
   const own = entries === "not-found" ? [] : counted(entries);
   const user = own.find((e) => e.result === SUCCESS) ?? own[0];
-  // The id's nanoseconds are an integer, as `txIdMirror` writes them: one valid start for the lapse and the history.
-  const validStart = BigInt(id[2]!) * 1_000_000_000n + BigInt(id[3]!);
   const ledger = hederaLedger(HEDERA[EXECUTOR].coverage);
   if (user === undefined) {
+    // No entry under the id that decides: a view behind the transaction, or one that left it out, answers so as well,
+    // so the read reads no value and no lapse (read-status rule 25). The history the transaction would be in begins at
+    // its valid start, the id's nanoseconds an integer, as `txIdMirror` writes them.
     const held = await holds(reader, `${id[2]}.${id[3]!.padStart(9, "0")}`);
     if (typeof held === "string") return unreadable(held);
-    if (!held) return unreadable("history-gap");
-    const lapsed = validStart + BigInt(MAX_VALID_DURATION) * 1_000_000_000n < consensusKey(head);
-    const facts: HederaFacts = {
-      seen: [],
-      value: { consumed: false, lapsed, mark: "consensus", head: { consumed: false } },
-      search: { whole: true },
-      history: true,
-    };
-    return decide(facts, query, ledger);
+    return decide({ seen: [], search: { whole: true }, history: held }, query, ledger);
   }
   const merged = (entries as readonly MirrorEntry[]).filter((e) => e === user || (e.scheduled === false && !NOT_COUNTED.has(e.result) && e.nonce > 0));
   const facts = await entryFacts([{ ...user, transaction_id: ref.transaction }, ...merged.filter((e) => e !== user)], ref.payee, async (a) => (await hederaIdDigest(a)) === idDigest);
