@@ -309,7 +309,8 @@ export interface HederaRef {
 export interface HederaWalk {
   /**
    * The newest block the walk has read. A call that shows every block below it whole reads the newest block, where it
-   * has not read it yet, and the walk is whole where that block is no later one; a later one becomes the target.
+   * has not read it yet: the walk is whole where that block is this one, a later one becomes the target, and an earlier
+   * one, from a view behind, holds the walk, the head being the one the endpoint serves at the read.
    */
   readonly target: number;
   /** The first block not yet shown whole. */
@@ -1232,7 +1233,8 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * id that is not the act answers `failed`, `instrument-consumed` or `transaction-failed`, each once the walk is whole and
  * found no act. A call makes at most 16 reader calls on the walk, and the search position, `walk`, carries it to the next
  * call, which reads on where this one stopped and reads the newest block again only once the walk reaches the block it
- * carries; an id's entry an earlier call met is read again by the lookup once the walk is whole, to name it.
+ * carries, holding where that newest block is an earlier one, since the head is the one the endpoint serves at the
+ * read; an id's entry an earlier call met is read again by the lookup once the walk is whole, to name it.
  *
  * With no position, the search is the listing of the payer's transactions, from the start of the chain or the search
  * position an earlier answer returned to the end of the newest block, read to the newest account creation at or before
@@ -1617,8 +1619,10 @@ async function walkStatus(
       if (ended !== undefined) break;
       continue;
     }
-    // Every block below the newest the walk read is shown whole. The newest block is read once a call: past the one the
-    // walk carries, the walk goes on to it.
+    // Every block below the block the walk carries is shown whole. The newest block is read once a call: past the one
+    // the walk carries, the walk goes on to it. The head is the one the endpoint serves at this read (read-status rule
+    // 25): where this call's newest block is below the one the walk carries, the view that answered is behind the walk's
+    // place, a head carried from an earlier read decides nothing, and the walk holds where it is.
     if (newest === undefined) {
       const n = await newestOf(reader);
       reads++;
@@ -1627,11 +1631,12 @@ async function walkStatus(
         break;
       }
       newest = n.number;
-      if (n.number > state.target) {
-        state.target = n.number;
-        continue;
-      }
     }
+    if (newest > state.target) {
+      state.target = newest;
+      continue;
+    }
+    if (newest < state.target) break;
     whole = true;
     break;
   }
