@@ -94,7 +94,7 @@ describe("status: a delegation payment's receipt is read in time linear in its l
     const logs = [...Array.from({ length: k - 1 }, (_, j) => leaf(`0x${(j + 1).toString(16)}`)), leaf(PAYER), ...new Array<EvmLog>(k).fill(transfer)];
     return {
       network: "eip155:84532",
-      receipt: async () => ({ status: 1, blockNumber: 100n, logs }),
+      receipt: async (tx) => ({ transactionHash: tx, status: 1, blockNumber: 100n, logs }),
       blockNumber: async () => 200n,
       transaction: async () => null,
       call: async () => topic("0x0"),

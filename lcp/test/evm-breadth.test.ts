@@ -134,6 +134,7 @@ describe("evmStatus", () => {
   it("a Transfer from the token to the receive-policy guard, and no named log, is no act", async () => {
     const digest = (await transferDigest({ from: PAYER, to: PAYTO })) as Hex;
     const blocked: EvmReceipt = {
+      transactionHash: TX,
       status: 1,
       blockNumber: 100n,
       logs: [{ address: USDC, topics: [TRANSFER_TOPIC, topic(PAYER), topic(RECEIVE_POLICY_GUARD)], data: word(5n) }],
@@ -145,6 +146,7 @@ describe("evmStatus", () => {
   it("an ERC-721 Transfer (four topics) is not the token's transfer", async () => {
     const digest = (await transferDigest({ from: PAYER, to: PAYTO })) as Hex;
     const nft: EvmReceipt = {
+      transactionHash: TX,
       status: 1,
       blockNumber: 100n,
       logs: [{ address: USDC, topics: [TRANSFER_TOPIC, topic(PAYER), topic(PAYTO), word(1n)], data: "0x" }],
@@ -156,6 +158,7 @@ describe("evmStatus", () => {
   it("the token's transfer settles at its block, and is failed before-position at that block", async () => {
     const digest = (await transferDigest({ from: PAYER, to: PAYTO })) as Hex;
     const paid: EvmReceipt = {
+      transactionHash: TX,
       status: 1,
       blockNumber: 100n,
       logs: [{ address: USDC, topics: [TRANSFER_TOPIC, topic(PAYER), topic(PAYTO)], data: word(5n) }],

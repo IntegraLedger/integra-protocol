@@ -50,14 +50,14 @@ export function readerOf(c: Chain): EvmReader & { readonly asked: string[] } {
       asked.push(`receipt ${tx}`);
       const t = byHash.get(lower(tx));
       if (t === undefined || t.block > c.heads.latest) return null;
-      return { status: t.status, blockNumber: t.block, logs: t.logs.map((l) => ({ ...l, topics: [...l.topics] })) };
+      return { transactionHash: t.hash, status: t.status, blockNumber: t.block, logs: t.logs.map((l) => ({ ...l, topics: [...l.topics] })) };
     },
     blockNumber: async (tag) => mark(tag),
     transaction: async (tx): Promise<EvmTransaction | null> => {
       asked.push(`transaction ${tx}`);
       const t = byHash.get(lower(tx));
       if (t === undefined || t.block > c.heads.latest) return null;
-      return { from: t.from ?? `0x${"00".repeat(20)}`, to: t.to ?? null, input: t.input ?? "0x" };
+      return { hash: t.hash, from: t.from ?? `0x${"00".repeat(20)}`, to: t.to ?? null, input: t.input ?? "0x" };
     },
     call: async (to, data, block) => {
       asked.push(`call ${to} ${data.slice(0, 10)} ${block}`);

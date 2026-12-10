@@ -103,20 +103,21 @@ async function evmOpening(method?: "permit2"): Promise<{ u: BatchUnsigned; payme
 }
 
 /**
- * A reader of one receipt at EB7's marks, whose `authorizationState` reads the deposit nonce used from block `used`, and
- * Permit2's `nonceBitmap` every bit set from it; its transaction, where `input` is given, carries that input.
+ * A reader of one receipt, for the transaction asked, at EB7's marks, whose `authorizationState` reads the deposit
+ * nonce used from block `used`, and Permit2's `nonceBitmap` every bit set from it; its transaction, where `input` is
+ * given, carries that input.
  */
 function evmReaderFor(receipt: unknown, used?: bigint, input?: string): EvmReader {
   return {
     network: "eip155:84532",
-    receipt: async () => {
+    receipt: async (tx) => {
       if (receipt === "reader-error") throw new ReaderError("transport");
       if (receipt === null) return null;
       const r = receipt as { status: 0 | 1; blockNumber: string; logs: EvmReceipt["logs"] };
-      return { status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs };
+      return { transactionHash: tx, status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs };
     },
     blockNumber: async (tag) => BigInt(tag === "finalized" ? V.EB7.reader.finalized : V.EB7.reader.safe),
-    transaction: async () => (input === undefined ? null : { from: E.receiverAuthorizer, to: batchSettlement.BATCH_SETTLEMENT, input: input as Hex }),
+    transaction: async (tx) => (input === undefined ? null : { hash: tx, from: E.receiverAuthorizer, to: batchSettlement.BATCH_SETTLEMENT, input: input as Hex }),
     call: async (to, _data, block) => {
       const set = to.toLowerCase() === PERMIT2_AT ? (1n << 256n) - 1n : 1n;
       return `0x${(used !== undefined && block >= used ? set : 0n).toString(16).padStart(64, "0")}` as Hex;
@@ -345,7 +346,7 @@ describe("x402-batch-settlement.json: EVM", () => {
       receipt: async (h) => {
         asked.push(h);
         const e = entries.find((x) => x.transactionHash === h)!;
-        return { status: 1, blockNumber: e.blockNumber, logs: [{ address: e.address, topics: e.topics, data: e.data }] };
+        return { transactionHash: e.transactionHash, status: 1, blockNumber: e.blockNumber, logs: [{ address: e.address, topics: e.topics, data: e.data }] };
       },
     };
     const answer = await batchEvm.status(ref, reader, { ...Q, after: 99n });

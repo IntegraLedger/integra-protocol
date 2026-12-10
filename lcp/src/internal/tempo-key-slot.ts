@@ -19,7 +19,7 @@ import { addressWord, bytesOf, concat, hexOf, keccakHex, sameBytes, uintOf, type
 import { isObject } from "../fields.js";
 import { isRefusal } from "../refusal.js";
 import { ACCOUNT_KEYCHAIN, decodeTempoTx } from "../tempo.js";
-import { ReaderError, rejected, type EvmReader, type EvmWalk } from "./evm.js";
+import { namesAsked, ReaderError, rejected, type EvmReader, type EvmWalk } from "./evm.js";
 import { addressTopic, search } from "./evm-x402.js";
 import type { UnreadableReason } from "./read.js";
 import { readKeyAuthorization } from "./key-authorization.js";
@@ -232,6 +232,8 @@ async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): P
   const wire = typeof raw === "string" ? bytesOf(raw) : undefined;
   if (raw !== null && wire === undefined) return { unreadable: "unparseable" };
   if (wire === undefined || wire.length === 0) return { unreadable: "history-gap" };
+  // Signed bytes that hash to another transaction than the one asked are out of the reader's form.
+  if (!sameBytes(keccakHex(wire), hash)) return { unreadable: "unparseable" };
   if (wire[0] === 0x76 || wire[0] === 0x78) {
     const tx = decodeTempoTx(wire);
     const sender = tempoSender(wire);
@@ -248,17 +250,18 @@ async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): P
   if (protocolNonceOf(wire) === undefined || !sameBytes(keccakHex(wire), hash)) return "undecodable";
   const t = await reader.transaction(hash);
   if (t === null) return { unreadable: "history-gap" };
-  const input = isObject(t) ? bytesOf(t.input) : undefined;
+  const input = isObject(t) && namesAsked(t.hash, hash) ? bytesOf(t.input) : undefined;
   if (input === undefined || typeof t.from !== "string") return { unreadable: "unparseable" };
   return sameBytes(t.from, slot.account) && authorizes(t.to, input, slot.keyId) ? succeeded(hash, reader) : false;
 }
 
 /**
  * Whether the transaction's receipt shows it succeeded: a keychain call's registration is undone where the call reverts.
- * A receipt the node does not return is `unreadable`, `history-gap`, and one out of the reader's form `unparseable`.
+ * A receipt the node does not return is `unreadable`, `history-gap`, and one out of the reader's form, one that names
+ * another transaction among them, `unparseable`.
  */
 async function succeeded(hash: Hex, reader: TempoSearchReader): Promise<boolean | { readonly unreadable: UnreadableReason }> {
   const r = await reader.receipt(hash);
   if (r === null) return { unreadable: "history-gap" };
-  return isObject(r) && (r.status === 0 || r.status === 1) ? r.status === 1 : { unreadable: "unparseable" };
+  return isObject(r) && namesAsked(r.transactionHash, hash) && (r.status === 0 || r.status === 1) ? r.status === 1 : { unreadable: "unparseable" };
 }

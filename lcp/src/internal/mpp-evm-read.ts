@@ -34,6 +34,7 @@ import {
   isLog,
   isReceipt,
   movedOn,
+  namesAsked,
   readerFault,
   rejected,
   type EvmLog,
@@ -197,8 +198,8 @@ interface Heads {
 /**
  * A transaction a read classifies: its hash, its receipt, and its body, read once where asked for. A body the endpoint
  * does not return, though it returned the receipt, is the node not holding a transaction its own receipt names,
- * `history-gap`, and one out of the reader's form `unparseable`: either ends the search at the transaction, and never
- * makes it one the read cannot decode (read-status rule 19).
+ * `history-gap`, and one out of the reader's form, one that names another transaction among them, `unparseable`: either
+ * ends the search at the transaction, and never makes it one the read cannot decode (read-status rule 19).
  */
 interface TxView {
   readonly hash: Hex;
@@ -339,7 +340,7 @@ async function chargeFacts<R extends ChargeRefBase>(
       return { failed: whyRejected(e) };
     }
     if (receipt === null) return { missing: true };
-    if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
+    if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
     let body: EvmTransaction | { unreadable: UnreadableReason } | undefined;
     const view: TxView = {
       hash,
@@ -350,7 +351,12 @@ async function chargeFacts<R extends ChargeRefBase>(
           const t = await reader.transaction(hash);
           // A body the endpoint does not return, though it returned the receipt: the node does not hold a transaction its
           // own receipt names.
-          body = t === null ? { unreadable: "history-gap" } : isObject(t) && typeof t.input === "string" ? t : { unreadable: "unparseable" };
+          body =
+            t === null
+              ? { unreadable: "history-gap" }
+              : isObject(t) && namesAsked(t.hash, hash) && typeof t.input === "string"
+                ? t
+                : { unreadable: "unparseable" };
         } catch (e) {
           body = { unreadable: whyRejected(e) };
         }
@@ -1341,7 +1347,14 @@ async function namedFacts(
   // A body the endpoint does not return, though it returned the receipt, is the node not holding a transaction its own
   // receipt names, never a transaction not found (read-status rules 18 and 19).
   if (tx === null) return { unreadable: "history-gap" };
-  if (!isReceipt(receipt) || !receipt.logs.every(isLog) || !isObject(tx) || !isAddress(tx.from)) {
+  if (
+    !isReceipt(receipt) ||
+    !namesAsked(receipt.transactionHash, ref.transaction) ||
+    !receipt.logs.every(isLog) ||
+    !isObject(tx) ||
+    !namesAsked(tx.hash, ref.transaction) ||
+    !isAddress(tx.from)
+  ) {
     return { unreadable: "unparseable" };
   }
   const block = receipt.blockNumber;

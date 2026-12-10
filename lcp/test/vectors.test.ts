@@ -52,19 +52,19 @@ const asMessage = (m: Eip3009TypedData["message"]) => ({
 type FixtureReceipt = { status: 0 | 1; blockNumber: string; logs: EvmReceipt["logs"] } | null | "reader-error";
 type FixtureTransaction = { from: Hex; to: Hex; input: Hex };
 /**
- * The V6 reader: the row's receipt, the row's transaction where it carries one, and the token's `authorizationState`
- * (EIP-3009), true where the row's `authorizationState` is (its receipt holds the payer's use of H on the asset), as the
- * x402 facilitator's own ABI encodes the answer; it makes no log query.
+ * The V6 reader: the row's receipt and the row's transaction where it carries one, each for the transaction asked, and
+ * the token's `authorizationState` (EIP-3009), true where the row's `authorizationState` is (its receipt holds the
+ * payer's use of H on the asset), as the x402 facilitator's own ABI encodes the answer; it makes no log query.
  */
 function readerFor(r: FixtureReceipt, row: { transaction?: FixtureTransaction; authorizationState?: boolean } = {}): EvmReader {
   return {
     network: P.V6.reader.network,
-    receipt: async () => {
+    receipt: async (tx) => {
       if (r === "reader-error") throw new ReaderError("transport");
-      return r === null ? null : { status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs };
+      return r === null ? null : { transactionHash: tx, status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs };
     },
     blockNumber: async (tag) => BigInt(tag === "finalized" ? P.V6.reader.finalized : P.V6.reader.safe),
-    transaction: async () => row.transaction ?? null,
+    transaction: async (tx) => (row.transaction === undefined ? null : { hash: tx, ...row.transaction }),
     call: async (to, data) =>
       encodeFunctionResult({
         abi: eip3009ABI,

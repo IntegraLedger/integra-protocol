@@ -31,6 +31,19 @@ function data(v: unknown, what: string): Hex {
   return v.toLowerCase() as Hex;
 }
 
+/**
+ * The hash an answer read by the transaction `asked` names its transaction by, lower case: it must be 32 bytes in hex
+ * and `asked`, but for case. An answer that names another transaction, as a proxy or a batched answer matched to
+ * another request can give it, is malformed: no read takes another transaction's answer as the one asked.
+ */
+function named(v: unknown, asked: Hex, what: string): Hex {
+  if (typeof v !== "string" || !HASH.test(v)) malformed(what);
+  if (v.toLowerCase() !== asked.toLowerCase()) {
+    throw new ReaderError("malformed", `the node's ${what} names ${v}, not the transaction asked, ${asked}`);
+  }
+  return v.toLowerCase() as Hex;
+}
+
 function hex(v: bigint): string {
   return `0x${v.toString(16)}`;
 }
@@ -123,7 +136,10 @@ function errorIn(body: Uint8Array): unknown {
   }
 }
 
-/** One JSON-RPC call to `rpc` that ends by `deadline`, a `performance.now()` time. */
+/**
+ * One JSON-RPC call to `rpc` that ends by `deadline`, a `performance.now()` time. An answer to `eth_getTransactionReceipt`
+ * or `eth_getTransactionByHash` that names another transaction than the one asked rejects, `malformed`.
+ */
 export async function rpcCall(rpc: string, method: string, params: readonly unknown[], deadline: number): Promise<unknown> {
   let answer: unknown;
   try {
@@ -142,7 +158,16 @@ export async function rpcCall(rpc: string, method: string, params: readonly unkn
   if (!isObject(answer)) malformed(method);
   if (answer["error"] !== undefined) throw nodeRefused(answer["error"]);
   if (!("result" in answer)) malformed(method);
-  return answer["result"];
+  const result = answer["result"];
+  // An answer to a call by a transaction's hash names that transaction, a receipt by its `transactionHash` and a body by
+  // its `hash`: one that names another, as a proxy or a batched answer matched to another request can give it, is out
+  // of form, so that nothing the module or lcp reads by a hash is another transaction's.
+  if (result !== null && (method === "eth_getTransactionReceipt" || method === "eth_getTransactionByHash")) {
+    const names = isObject(result) ? result[method === "eth_getTransactionReceipt" ? "transactionHash" : "hash"] : undefined;
+    const asked = params[0];
+    if (typeof names !== "string" || typeof asked !== "string" || names.toLowerCase() !== asked.toLowerCase()) malformed(method);
+  }
+  return result;
 }
 
 /** How often a read the endpoint refused for its rate, or for a range past the answering node's head, is asked again. */
@@ -208,6 +233,7 @@ export function evmReader(network: Eip155, rpc: string, deadline: number): EvmRe
       const status = quantity(r["status"], "receipt status");
       if (status !== 0n && status !== 1n) malformed("receipt status");
       return {
+        transactionHash: named(r["transactionHash"], tx, "receipt"),
         status: status === 1n ? 1 : 0,
         blockNumber: quantity(r["blockNumber"], "receipt block"),
         logs: r["logs"].map((l) => logOf(l, "receipt log")),
@@ -223,6 +249,7 @@ export function evmReader(network: Eip155, rpc: string, deadline: number): EvmRe
       const to = t["to"];
       if (to !== null && (typeof to !== "string" || !ADDRESS.test(to))) malformed("transaction");
       return {
+        hash: named(t["hash"], tx, "transaction"),
         from: t["from"].toLowerCase() as Hex,
         to: to === null ? null : (to.toLowerCase() as Hex),
         input: data(t["input"], "transaction input"),

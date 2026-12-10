@@ -77,13 +77,13 @@ export const C_T = challenge("tempo", "charge", V.fixed.R_T);
 
 export type FixtureReceipt = { status: 0 | 1; blockNumber: string; logs: EvmLog[] } | null | "reader-error";
 
-/** A reader for `network` that answers one receipt and finalized and safe marks. */
+/** A reader for `network` that answers one receipt, for the transaction asked, and finalized and safe marks. */
 export function readerFor(network: string, r: FixtureReceipt, finalized = 100n, safe = 100n): EvmReader {
   return {
     network: network as EvmReader["network"],
-    receipt: async () => {
+    receipt: async (tx) => {
       if (r === "reader-error") throw new ReaderError("transport");
-      return r === null ? null : { status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs };
+      return r === null ? null : { transactionHash: tx, status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs };
     },
     blockNumber: async (tag) => (tag === "finalized" ? finalized : safe),
     transaction: async () => null,

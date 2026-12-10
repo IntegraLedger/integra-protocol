@@ -11,7 +11,7 @@ import { isRefusal } from "../refusal.js";
 import { isObject } from "../fields.js";
 import { rlpDecode, rlpUint } from "../rlp.js";
 import { decodeTempoTx, expiringNonceHash } from "../tempo.js";
-import { ReaderError, rejected, type EvmWalk } from "./evm.js";
+import { namesAsked, ReaderError, rejected, type EvmWalk } from "./evm.js";
 import type { EvmSearchReader } from "./evm-search.js";
 import type { UnreadableReason } from "./read.js";
 import { decodeEnvelope, tempoSender } from "./tempo-envelope.js";
@@ -322,8 +322,8 @@ export function takesLane(v: TempoValue, log: { readonly topics: readonly unknow
 /**
  * Whether a transaction of another type than Tempo's takes `v` on the protocol nonce: its signed bytes hash to its name
  * and carry the nonce (`protocolNonceOf`), and its sender, as the node reads it, is the value's. Where the node does not
- * return the transaction, or returns it without a sender, its sender is unread: `unreadable`, `history-gap` or
- * `unparseable`.
+ * return the transaction, or returns it without a sender or naming another transaction, its sender is unread:
+ * `unreadable`, `history-gap` or `unparseable`.
  */
 export async function takesProtocolNonce(
   v: TempoValue,
@@ -334,7 +334,7 @@ export async function takesProtocolNonce(
   if (v.key !== 0n || protocolNonceOf(wire) !== v.nonce || !sameBytes(keccakHex(wire), hash)) return false;
   const t = await reader.transaction(hash);
   if (t === null) return { unreadable: "history-gap" };
-  if (!isObject(t) || typeof t.from !== "string") return { unreadable: "unparseable" };
+  if (!isObject(t) || !namesAsked(t.hash, hash) || typeof t.from !== "string") return { unreadable: "unparseable" };
   return sameBytes(t.from, v.sender);
 }
 

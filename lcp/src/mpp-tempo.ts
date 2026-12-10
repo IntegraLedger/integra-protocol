@@ -36,7 +36,7 @@ import { readReceiptAtMark } from "./receipt.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import { decodeTempoTx, expiringNonceHash, RECEIVE_POLICY_GUARD, TRANSFER_WITH_MEMO_SELECTOR, TRANSFER_WITH_MEMO_TOPIC } from "./tempo.js";
 import { EIP155_TEMPO_MPP } from "./internal/data/eip155-tempo-mpp.js";
-import { isEvmCursor, movedOn, ReaderError, rejected, TRANSFER_TOPIC, walkMovedOn, type EvmCursor, type EvmMark, type EvmQuery, type EvmWalk } from "./internal/evm.js";
+import { isEvmCursor, movedOn, namesAsked, ReaderError, rejected, TRANSFER_TOPIC, walkMovedOn, type EvmCursor, type EvmMark, type EvmQuery, type EvmWalk } from "./internal/evm.js";
 import { decide, type Act, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./internal/read.js";
 import type { Entry } from "./internal/registry.js";
 import { deepFreeze } from "./mpp-challenge.js";
@@ -732,7 +732,9 @@ async function classed(
 ): Promise<Seen<bigint, EvmMark> | "missing" | "undecodable" | { failed: UnreadableReason }> {
   const receipt: EvmReceipt | null = await reader.receipt(transaction);
   if (receipt === null) return "missing";
-  if (!isObject(receipt) || !isBlock(receipt.blockNumber) || !Array.isArray(receipt.logs)) return { failed: "unparseable" };
+  if (!isObject(receipt) || !namesAsked(receipt.transactionHash, transaction) || !isBlock(receipt.blockNumber) || !Array.isArray(receipt.logs)) {
+    return { failed: "unparseable" };
+  }
   const raw = await reader.raw(transaction);
   const bytes = raw === null ? undefined : bytesOf(raw);
   if (raw !== null && bytes === undefined) return { failed: "unparseable" };
@@ -770,11 +772,11 @@ async function classed(
     // Another type than Tempo's, an act of another kind, or one whose bytes the node does not hold: its sender as the
     // node reads it.
     // A transaction the node does not return, though it returned the receipt, is the node not holding what its own
-    // receipt names, and one without a sender out of the reader's form: never one the read cannot decode (read-status
-    // rule 19).
+    // receipt names, and one without a sender, or one that names another transaction, out of the reader's form: never
+    // one the read cannot decode (read-status rule 19).
     const t = await reader.transaction(transaction);
     if (t === null) return { failed: "history-gap" };
-    if (!isObject(t) || !isAddress(t.from)) return { failed: "unparseable" };
+    if (!isObject(t) || !namesAsked(t.hash, transaction) || !isAddress(t.from)) return { failed: "unparseable" };
     sender = t.from.toLowerCase() as Hex;
   }
   const party = sameBytes(sender, ref.payee) ? "payee" : sameBytes(sender, ref.payer) ? "payer" : "other";

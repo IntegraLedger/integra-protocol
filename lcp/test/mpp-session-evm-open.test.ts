@@ -26,16 +26,18 @@ const OPEN = parseAbi(["function open(address payee, address token, uint128 depo
 const ZERO = "0x0000000000000000000000000000000000000000";
 
 type Receipt = { status: 0 | 1; blockNumber: string; logs: EvmLog[] };
+/** A transaction's body as a case gives it; the reader names it by the hash the fixture keys it by. */
+type Body = Omit<EvmTransaction, "hash">;
 
-function reader(tx: EvmTransaction | null | "error", receipt: Receipt = R.receipt): EvmReader {
+function reader(tx: Body | null | "error", receipt: Receipt = R.receipt): EvmReader {
   return {
     network: `eip155:${f.chainId}`,
     receipt: async (hash) =>
-      hash === R.hash ? { status: receipt.status, blockNumber: BigInt(receipt.blockNumber), logs: receipt.logs } : null,
+      hash === R.hash ? { transactionHash: R.hash, status: receipt.status, blockNumber: BigInt(receipt.blockNumber), logs: receipt.logs } : null,
     blockNumber: async () => BigInt(R.finalized),
     transaction: async (hash) => {
       if (tx === "error") throw new ReaderError("transport");
-      return hash === R.hash ? tx : null;
+      return hash === R.hash && tx !== null ? { hash: R.hash, ...tx } : null;
     },
     call: async () => {
       throw new Error("the hash opening's read makes no eth_call");
@@ -98,7 +100,7 @@ describe("ES9 permit2: the Permit2 opening reads the escrow's openWithPermit2", 
   });
 
   /** A row's transaction; a row with `signatureBytes` takes the first case's call with a signature of that many bytes. */
-  const transactionOf = (row: { transaction: EvmTransaction; signatureBytes?: number }): EvmTransaction => {
+  const transactionOf = (row: { transaction: Body; signatureBytes?: number }): Body => {
     if (row.signatureBytes === undefined) return row.transaction;
     const { args } = decodeFunctionData({ abi: OPEN_WITH_PERMIT2, data: P.cases[0].transaction.input });
     const signature = `0x${"11".repeat(row.signatureBytes)}` as Hex;
@@ -174,7 +176,7 @@ describe("ES10: the opening read by its funding", () => {
 // payer. The calldata is the file's, or viem's encoding of the draft's `openWithAuthorization`.
 describe("ES9 recover: the salt of the opening's own open call", () => {
   const refused = (code: string) => ({ refused: true, code });
-  const recoverOf = (tx: EvmTransaction | null | "error", receipt?: Receipt) =>
+  const recoverOf = (tx: Body | null | "error", receipt?: Receipt) =>
     sessionEvm.recover({ network: `eip155:${f.chainId}`, tx: R.hash, option: challenge("evm", "session", f.request) }, reader(tx, receipt));
 
   it("the hash opening's cases: the open call's salt where the escrow pulled the payer's deposit, else evm/no-open-call", async () => {
@@ -214,7 +216,7 @@ describe("ES9 recover: the salt of the opening's own open call", () => {
     });
     const fromOther = { ...first.transaction, input: other };
     expect(await recoverOf(fromOther, first.receipt)).toEqual(refused("evm/no-open-call"));
-    const plain = P.cases.find((row: { transaction?: EvmTransaction }) => row.transaction?.input.startsWith("0xa9059cbb"));
+    const plain = P.cases.find((row: { transaction?: Body }) => row.transaction?.input.startsWith("0xa9059cbb"));
     expect(await recoverOf(plain.transaction, plain.receipt), plain.case).toEqual(refused("evm/no-open-call"));
     const padded = P.cases.find((row: { signatureBytes?: number }) => row.signatureBytes !== undefined);
     const { args: a } = decodeFunctionData({ abi: OPEN_WITH_PERMIT2, data: first.transaction.input });

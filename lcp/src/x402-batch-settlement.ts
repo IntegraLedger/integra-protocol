@@ -41,6 +41,7 @@ import {
   finalAt,
   isLog,
   isReceipt,
+  namesAsked,
   receiveTypedData,
   unreadable,
   withPayee,
@@ -1136,19 +1137,20 @@ const FINAL_ONLY: ReadonlySet<string> = new Set([
  * keccak256(abi.encode(channelId, salt)) by the payer, or Permit2 set the payer's bit for that nonce at the receipt's
  * block and not at the block before.
  *
- * A failed read, a reader answer that is neither `null` nor a receipt or a transaction, a receipt holding a log that is
- * not an object with a string `address`, an array of string `topics` and a string `data`, a `ChannelCreated` log from
- * the channel contract that `batchChannelCreated` refuses (data that is not the seven words of a channel config, or
- * whose channel id is not the id in its topic), or an input that is not hex bytes, is `evm/unreadable`, a read to
- * repeat. No receipt or no transaction (`null`) is `evm/not-found`. A reverted transaction is `evm/reverted`; a receipt
- * with no such log is `evm/no-channel-created`, one with more than one `evm/ambiguous`, one without the payer's transfer
- * `evm/no-payer-deposit`; in the refund-authorizer mode, a channel salt that does not end in the refund authorizer or no
- * such deposit call is `evm/no-deposit-call`, more than one `evm/ambiguous`, and an ERC-3009 salt whose use the token did
- * not log `evm/no-authorization-use`, a Permit2 nonce whose bit is not so `evm/nonce-not-used`. Each of these is given
- * only at or below the reader's `finalized` mark, and above it, or where that mark cannot be read, is `evm/not-final`, a
- * read to repeat; the mark is read only for them. An input or reader that is not an object, a reader for another
- * network, or a `tx` that is not a 32-byte hash is `evm/wrong-reader`, with nothing read. At most two calls, and five in
- * the refund-authorizer mode.
+ * A failed read, a reader answer that is neither `null` nor a receipt or a transaction, a receipt or a transaction that
+ * names another transaction than `tx`, a receipt holding a log that is not an object with a string `address`, an array
+ * of string `topics` and a string `data`, a `ChannelCreated` log from the channel contract that `batchChannelCreated`
+ * refuses (data that is not the seven words of a channel config, or whose channel id is not the id in its topic), or an
+ * input that is not hex bytes, is `evm/unreadable`, a read to repeat. No receipt or no transaction (`null`) is
+ * `evm/not-found`. A reverted transaction is `evm/reverted`; a receipt with no such log is `evm/no-channel-created`,
+ * one with more than one `evm/ambiguous`, one without the payer's transfer `evm/no-payer-deposit`; in the
+ * refund-authorizer mode, a channel salt that does not end in the refund authorizer or no such deposit call is
+ * `evm/no-deposit-call`, more than one `evm/ambiguous`, and an ERC-3009 salt whose use the token did not log
+ * `evm/no-authorization-use`, a Permit2 nonce whose bit is not so `evm/nonce-not-used`. Each of these is given only at
+ * or below the reader's `finalized` mark, and above it, or where that mark cannot be read, is `evm/not-final`, a read
+ * to repeat; the mark is read only for them. An input or reader that is not an object, a reader for another network, or
+ * a `tx` that is not a 32-byte hash is `evm/wrong-reader`, with nothing read. At most two calls, and five in the
+ * refund-authorizer mode.
  */
 async function evmRecover(input: RecoverInput<Eip155, PaymentRequirements>, reader: EvmReader): Promise<AtrHash | Refusal> {
   if (!isObject(input) || !isObject(reader) || reader.network !== input.network) return refusal("evm/wrong-reader");
@@ -1162,7 +1164,7 @@ async function evmRecover(input: RecoverInput<Eip155, PaymentRequirements>, read
     return refusal("evm/unreadable");
   }
   if (receipt === null) return refusal("evm/not-found");
-  if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
+  if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, input.tx) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
   if (receipt.status === 0) {
     const read = await failedAt(receipt.blockNumber, "reverted", reader);
     return read.state === "failed" ? refusal("evm/reverted") : refusal("evm/not-final");
@@ -1199,7 +1201,7 @@ async function openingIn(
     return refusal("evm/unreadable");
   }
   if (tx === null) return refusal("evm/not-found");
-  const calldata = isObject(tx) ? bytesOf(tx.input) : undefined;
+  const calldata = isObject(tx) && namesAsked(tx.hash, input.tx) ? bytesOf(tx.input) : undefined;
   if (calldata === undefined) return refusal("evm/unreadable");
   const calls = depositCallsIn(calldata, bytesOf(created[0]!.data)!);
   if (calls.length === 0) return refusal("evm/no-deposit-call");

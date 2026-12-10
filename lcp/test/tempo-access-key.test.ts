@@ -32,7 +32,7 @@ interface Receipt {
   logs: { address: Hex; topics: Hex[]; data: Hex }[];
 }
 const word = (a: string) => `0x${"0".repeat(24)}${a.slice(2).toLowerCase()}` as Hex;
-const receiptOf = (r: Receipt) => ({ status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs });
+const receiptOf = (r: Receipt) => ({ transactionHash: r.transactionHash, status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs });
 const reader = (r: Receipt, finalized = BigInt(F.finalized)) =>
   readerFor(NETWORK, { status: r.status, blockNumber: r.blockNumber, logs: r.logs } as never, finalized, finalized);
 /** `printf da8a13b652f86744b76547882fbae3cb7a5bdd37 | xxd -r -p | sha256sum` */

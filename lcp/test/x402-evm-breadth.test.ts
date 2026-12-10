@@ -127,7 +127,7 @@ function readerFor(
 ): EvmReader {
   return {
     network: at.network as `eip155:${string}`,
-    receipt: async () => (r === null ? null : { status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs }),
+    receipt: async (tx) => (r === null ? null : { transactionHash: tx, status: r.status, blockNumber: BigInt(r.blockNumber), logs: r.logs }),
     blockNumber: async (tag) => BigInt(tag === "finalized" ? at.finalized : at.safe),
     transaction: async () => null,
     call: async (to, data, block) => {
@@ -167,10 +167,10 @@ function permit2Reader(
   const base = readerFor(row.receipt, ev.reader);
   return {
     ...base,
-    transaction: async () => {
+    transaction: async (tx) => {
       if (row.input === "reader-error") throw new ReaderError("transport");
       if (row.input === null || row.input === undefined) return null;
-      return { from: P2.fixed.payer, to, input: ev.inputs[row.input] as Hex };
+      return { hash: tx, from: P2.fixed.payer, to, input: ev.inputs[row.input] as Hex };
     },
     call: async (to, data, block) => {
       calls.push({ to, data, block: block.toString() });

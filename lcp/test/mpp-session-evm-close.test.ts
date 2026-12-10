@@ -38,14 +38,15 @@ const call = {
   settle: (c: Hex) => encodeFunctionData({ abi: ABI, functionName: "settle", args: [c, 5n, "0x"] }),
 };
 
-function reader(a: { status?: 0 | 1; tx?: EvmTransaction | null | "error" }): EvmReader {
+/** A reader of one receipt and one transaction, each for the transaction asked. */
+function reader(a: { status?: 0 | 1; tx?: Omit<EvmTransaction, "hash"> | null | "error" }): EvmReader {
   return {
     network: "eip155:84532",
-    receipt: async () => ({ status: a.status ?? 1, blockNumber: 90n, logs: [] }),
+    receipt: async (tx) => ({ transactionHash: tx, status: a.status ?? 1, blockNumber: 90n, logs: [] }),
     blockNumber: async (tag) => (tag === "finalized" ? 100n : 105n),
-    transaction: async () => {
+    transaction: async (tx) => {
       if (a.tx === "error") throw new ReaderError("transport");
-      return a.tx ?? null;
+      return a.tx === undefined || a.tx === null ? null : { hash: tx, ...a.tx };
     },
     call: async () => {
       throw new ReaderError("transport");
@@ -57,7 +58,7 @@ describe("the EVM session's close read", () => {
   const ES = challenge("evm", "session", f.request);
   const ref = sessionEvm.closeRef(ES, CHANNEL) as SessionRef;
   // The sender is the payer; the close read does not read it.
-  const read = (tx: Omit<EvmTransaction, "from"> | null | "error", status: 0 | 1 = 1, after?: bigint) =>
+  const read = (tx: Omit<EvmTransaction, "from" | "hash"> | null | "error", status: 0 | 1 = 1, after?: bigint) =>
     sessionStatus(
       { ...ref, transaction: TX },
       reader({ status, tx: tx === null || tx === "error" ? tx : { from: f.payer, ...tx } }),

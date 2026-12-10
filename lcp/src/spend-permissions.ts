@@ -331,7 +331,8 @@ export function checkReturn(presented: unknown, offer: SpendPermissionOffer, now
  * permission's hash, the permission whole; otherwise `spend-permissions/revoked` where the manager reads the permission
  * revoked in the state after its block, and `spend-permissions/not-approved`. The return is read as rule 8 takes it.
  * `evm/wrong-reader` for a reader of another network, `evm/not-found` where the reader holds no receipt yet and
- * `evm/unreadable` where a read failed or answered out of its form, each before anything is decided.
+ * `evm/unreadable` where a read failed or answered out of its form, a receipt that names another transaction among
+ * them, each before anything is decided.
  */
 export async function approvedIn(
   presented: unknown,

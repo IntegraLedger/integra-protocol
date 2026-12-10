@@ -72,12 +72,14 @@ const transfer = (from: Hex, to: Hex, value = VALUE, token = TOKEN): EvmLog => (
 const used = (nonce: Hex): EvmLog => ({ address: TOKEN, topics: [AUTHORIZATION_USED_TOPIC, topic(PAYER), nonce], data: "0x" });
 const log = (address: Hex, topics: Hex[], data: Hex = "0x"): EvmLog => ({ address, topics, data });
 
+/** A transaction's body as a failure gives it; the reader names it by the hash asked. */
+type Body = Omit<EvmTransaction, "hash">;
 /** One failed read: the reason, and the receipt (and transaction and `eth_call` answers) that give it. */
 interface Failure {
   why: string;
   logs: EvmLog[];
   reverted?: true;
-  tx?: EvmTransaction;
+  tx?: Body;
   call?: (block: bigint) => Hex;
 }
 /** A pairing, what the ref reads, a ref of the form its writer gives, and its failed reads. */
@@ -88,8 +90,8 @@ type Row = [id: string, what: string, network: string, ref: object, failures: Fa
  * call to the exact proxy that carries it, and one that does not; and a bitmap word with bit 0 set from `BLOCK` on.
  */
 const PERMIT2_NONCE = ("0x" + H.slice(2, 64) + "00") as Hex;
-const permit2Carrying: EvmTransaction = { from: PAYER, to: EXACT_PERMIT2_PROXY, input: ("0x13cd3b53" + hex64(TOKEN) + PERMIT2_NONCE.slice(2)) as Hex };
-const permit2Without: EvmTransaction = { from: PAYER, to: EXACT_PERMIT2_PROXY, input: ("0x13cd3b53" + hex64(TOKEN)) as Hex };
+const permit2Carrying: Body = { from: PAYER, to: EXACT_PERMIT2_PROXY, input: ("0x13cd3b53" + hex64(TOKEN) + PERMIT2_NONCE.slice(2)) as Hex };
+const permit2Without: Body = { from: PAYER, to: EXACT_PERMIT2_PROXY, input: ("0x13cd3b53" + hex64(TOKEN)) as Hex };
 const spentInBlock = (block: bigint) => uint(block >= BLOCK ? 1n : 0n);
 const permit2Ref = {
   transaction: TX,
@@ -207,20 +209,20 @@ const ROWS: Row[] = [
 ];
 
 /**
- * A reader holding the failure's receipt in `BLOCK`, its transaction and `eth_call` answers, and the two marks; a mark
- * given as "fails" rejects with `ReaderError`. It records each mark it is asked for.
+ * A reader holding the failure's receipt in `BLOCK` and its transaction, each for the transaction asked, its `eth_call`
+ * answers, and the two marks; a mark given as "fails" rejects with `ReaderError`. It records each mark it is asked for.
  */
 function reader(network: string, f: Failure, finalized: bigint | "fails", safe: bigint | "fails", marks: string[]): EvmReader {
   return {
     network: network as EvmReader["network"],
-    receipt: async () => ({ status: f.reverted ? 0 : 1, blockNumber: BLOCK, logs: f.logs }),
+    receipt: async (tx) => ({ transactionHash: tx, status: f.reverted ? 0 : 1, blockNumber: BLOCK, logs: f.logs }),
     blockNumber: async (tag) => {
       marks.push(tag);
       const at = tag === "finalized" ? finalized : safe;
       if (at === "fails") throw new ReaderError("transport");
       return at;
     },
-    transaction: async () => f.tx ?? null,
+    transaction: async (tx) => (f.tx === undefined ? null : { hash: tx, ...f.tx }),
     call: async (_to, _data, block) => (f.call ?? (() => uint(0n)))(block),
   };
 }
@@ -342,13 +344,13 @@ describe("an EVM or Tempo session recover gives a revert or a verdict read from 
       args: [permit(nonce), VALUE, PAYER, { to: PAYEE, facilitator: STRANGER, validAfter: 0n }, "0x"],
     });
   /** A transaction from the payer to the proxy whose input is these calls, one after another. */
-  const calling = (...calls: Hex[]): EvmTransaction => ({
+  const calling = (...calls: Hex[]): Body => ({
     from: PAYER,
     to: EXACT_PERMIT2_PROXY,
     input: ("0x" + calls.map((c) => c.slice(2)).join("")) as Hex,
   });
   const OTHER_NONCE = ("0x" + NONCE.slice(2, 64) + "00") as Hex;
-  const plainTransfer: EvmTransaction = { from: PAYER, to: TOKEN, input: ("0xa9059cbb" + hex64(PAYEE) + hex64(uint(VALUE))) as Hex };
+  const plainTransfer: Body = { from: PAYER, to: TOKEN, input: ("0xa9059cbb" + hex64(PAYEE) + hex64(uint(VALUE))) as Hex };
   const leafWith = (salt: Hex) =>
     log(DELEGATION_MANAGER, [REDEEMED_DELEGATION_TOPIC, topic(PAYER), topic(STRANGER)], ("0x" +
       [hex64(PAYER), hex64(STRANGER), hex64("0x0"), hex64("0x0"), hex64("0x0"), salt.slice(2)].join("")) as Hex);
@@ -357,7 +359,7 @@ describe("an EVM or Tempo session recover gives a revert or a verdict read from 
     log(TIP20_CHANNEL_RESERVE, [CHANNEL_OPENED_V2_TOPIC, CHANNEL, topic(PAYER), topic(PAYEE)], ("0x" +
       [hex64(TOKEN), hex64(PAYEE), hex64(uint(VALUE)), salt.slice(2)].join("")) as Hex);
   const witnessOf = (h: Hex) => log(ACCOUNT_KEYCHAIN, [KEY_AUTHORIZATION_WITNESS_TOPIC, topic(PAYER), h]);
-  const openCall: EvmTransaction = {
+  const openCall: Body = {
     from: PAYER,
     to: sessionEscrow,
     input: encodeFunctionData({ abi: OPEN, functionName: "open", args: [PAYEE, TOKEN, VALUE, H, STRANGER] }),

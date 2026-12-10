@@ -78,7 +78,7 @@ describe("ap2/checkout-mandate/x402", () => {
     const TX = ("0x" + "11".repeat(32)) as Hex;
     const reader: EvmReader = {
       network: "eip155:84532",
-      receipt: async () => ({ status: 1, blockNumber: 100n, logs }),
+      receipt: async (tx) => ({ transactionHash: tx, status: 1, blockNumber: 100n, logs }),
       blockNumber: async () => 100n,
       transaction: async () => null,
       // authorizationState: the nonce read unused, as the read reads it before it classifies what landed.

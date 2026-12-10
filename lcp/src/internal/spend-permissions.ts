@@ -8,7 +8,7 @@ import type { AtrHash } from "./core.js";
 import { addressWord, bytesOf, concat, hexOf, keccak, keccakHex, uintOf, uintWord, wordAt, type Hex } from "../evm-abi.js";
 import { chainIdOf, isAddress, isObject, normalHash } from "../fields.js";
 import { MAX_SIGNATURE_BYTES } from "./bounds.js";
-import { isLog, isReceipt, rejected, readerFault, type Eip155, type EvmReader } from "./evm.js";
+import { isLog, isReceipt, namesAsked, rejected, readerFault, type Eip155, type EvmReader } from "./evm.js";
 import {
   callsIn,
   partyOf,
@@ -521,7 +521,7 @@ export const spendPermissionRead = statusOf(SPEND_PERMISSION_READ);
  * manager's `SpendPermissionApproved` for the permission's hash with the permission whole; otherwise `revoked` where the
  * manager reads the permission revoked in the state after its block, and `none`. `missing` where the reader holds no
  * receipt for it; `wrong-reader` for a reader of another network; `unreadable` where a read failed or answered out of
- * its form.
+ * its form, a receipt that names another transaction among them.
  */
 export async function approvalIn(
   r: ReturnRead,
@@ -536,7 +536,7 @@ export async function approvalIn(
     return "unreadable";
   }
   if (receipt === null) return "missing";
-  if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return "unreadable";
+  if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, transaction) || !receipt.logs.every(isLog)) return "unreadable";
   const hash = hashOf(r.permission, r.chainId, r.manager);
   if (receipt.status === 1) {
     for (const log of receipt.logs) {

@@ -1,16 +1,17 @@
 /** One bounded receipt read for the Tempo pieces, with every outcome a value. */
 import type { EvmReader, EvmReceipt, Hex } from "./evm.js";
-import { failedAt, isLog, isReceipt } from "./internal/evm.js";
+import { failedAt, isLog, isReceipt, namesAsked } from "./internal/evm.js";
 import { normalHash } from "./fields.js";
 import { isRefusal, refusal, type Refusal } from "./refusal.js";
 
 /**
- * Reads one receipt. A reader that is missing or for another network, or a `transaction` that is not a 32-byte hash,
- * is `tempo/wrong-reader`, with nothing read; a failed read is `tempo/unreadable`, and no receipt is `tempo/not-found`.
- * A reverted transaction is `tempo/reverted` only where the
- * receipt's block is at or below the reader's `finalized` mark. Above that mark, or where it cannot be read, a reverted
- * transaction is `tempo/not-final`, a read to repeat: a block above the mark can be replaced by one in which the same
- * transaction succeeds. The mark is read only for a reverted transaction. At most two calls.
+ * Reads one receipt. A reader that is missing or for another network, or a `transaction` that is not a 32-byte hash, is
+ * `tempo/wrong-reader`, with nothing read; a failed read, or an answer out of the reader's form, one that names another
+ * transaction among them, is `tempo/unreadable`, and no receipt is `tempo/not-found`. A reverted transaction is
+ * `tempo/reverted` only where the receipt's block is at or below the reader's `finalized` mark. Above that mark, or
+ * where it cannot be read, a reverted transaction is `tempo/not-final`, a read to repeat: a block above the mark can be
+ * replaced by one in which the same transaction succeeds. The mark is read only for a reverted transaction. At most two
+ * calls.
  */
 export async function readReceiptAtMark(network: string, transaction: Hex, reader: EvmReader): Promise<EvmReceipt | Refusal> {
   const receipt = await landedReceipt(network, transaction, reader);
@@ -37,6 +38,6 @@ async function landedReceipt(network: string, transaction: Hex, reader: EvmReade
     return refusal("tempo/unreadable");
   }
   if (receipt === null) return refusal("tempo/not-found");
-  if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return refusal("tempo/unreadable");
+  if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, tx) || !receipt.logs.every(isLog)) return refusal("tempo/unreadable");
   return receipt;
 }

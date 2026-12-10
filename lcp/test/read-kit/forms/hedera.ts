@@ -381,7 +381,8 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
   if (s !== undefined) m.ids.set(s.transaction, hash);
   const accounts = { ...OPENED.mirror.accounts };
   let ref: HederaStockRef = { ...OPENED.reference };
-  let receipt: EvmReceipt | null | "throw" | "unparseable" = null;
+  // The receipt and the transaction the relay answers, each for the transaction asked.
+  let receipt: Omit<EvmReceipt, "transactionHash"> | null | "throw" | "unparseable" = null;
   let signed: { to: string | null; input: string } | null = null;
   let result: string | null = null;
   if (f.unreadable === "transport") receipt = "throw";
@@ -426,11 +427,12 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
   const after = c.query.after === undefined ? undefined : BLOCK + BigInt(c.query.after);
   const reader: HederaStockReader = {
     network: f.unreadable === "chain-mismatch" ? "hedera:mainnet" : ref.network,
-    receipt: async () => {
+    receipt: async (tx) => {
       if (receipt === "throw") throw new Error("transport");
-      return receipt === "unparseable" ? ({ status: 2, blockNumber: BLOCK, logs: [] } as never) : receipt;
+      if (receipt === "unparseable") return { transactionHash: tx, status: 2, blockNumber: BLOCK, logs: [] } as never;
+      return receipt === null ? null : { transactionHash: tx, ...receipt };
     },
-    transaction: async () => signed as never,
+    transaction: async (tx) => (signed === null ? null : { hash: tx, ...signed }) as never,
     account: async (address) => accounts[address.toLowerCase()] ?? null,
     contractResult: async () => result,
     // No position given: the mirror holds the blocks only where the endpoint is declared archival.

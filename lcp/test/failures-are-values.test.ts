@@ -379,7 +379,7 @@ describe("evm", () => {
   const receiptReader = (v: { reader: Record<string, string> }, receipt: { status: number; blockNumber: string }) =>
     (logs: unknown[]) => ({
       network: v.reader.network,
-      receipt: async () => ({ status: receipt.status, blockNumber: BigInt(receipt.blockNumber), logs }),
+      receipt: async (tx: string) => ({ transactionHash: tx, status: receipt.status, blockNumber: BigInt(receipt.blockNumber), logs }),
       blockNumber: async (tag: "safe" | "finalized") => BigInt(v.reader[tag]!),
       // The token's record of the authorization, which eip3009Status reads: unused.
       call: async () => `0x${"00".repeat(32)}`,
@@ -820,7 +820,11 @@ describe("x402 batch settlement", () => {
     const full = V.EB7.fullCall.receipt;
     const network = `eip155:${V.fixed.evm.chainId}`;
     const tx = { network, tx: `0x${"cd".repeat(32)}`, option: V.fixed.evm.option };
-    const answering = (receipt: unknown) => ({ network, receipt: async () => receipt });
+    // An answer for the transaction asked: an object answer names it.
+    const answering = (receipt: unknown) => ({
+      network,
+      receipt: async (t: string) => (typeof receipt === "object" && receipt !== null ? { transactionHash: t, ...receipt } : receipt),
+    });
     const holding = (logs: unknown[]) => answering({ status: full.status, blockNumber: BigInt(full.blockNumber), logs });
     // The ChannelCreated alone shows no payer's transfer, a refusal given only at the final mark, which this reader cannot read.
     expect(await batchEvm.recover(tx as never, holding([V.EB8.log]) as never)).toEqual(refused("evm/not-final"));

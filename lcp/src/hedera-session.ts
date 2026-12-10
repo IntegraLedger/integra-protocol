@@ -11,7 +11,7 @@ import type { AtrHash, Json } from "./core.js";
 import { addressOfWord, bytesOf, hexOf, keccak, sameBytes, wordAt, type Hex } from "./evm-abi.js";
 import { isAddress, normalHash } from "./fields.js";
 import { HEDERA } from "./internal/data/hedera.js";
-import { isLog, isReceipt, type EvmLog, type EvmReceipt } from "./internal/evm.js";
+import { isLog, isReceipt, namesAsked, type EvmLog, type EvmReceipt } from "./internal/evm.js";
 import { CHANNEL_OPENED_TOPIC, hederaChannelId } from "./internal/hedera-session.js";
 import { decide, type Act, type Facts, type Ledger, type Seen, type StatusAnswer, type StatusQuery, type UnreadableReason } from "./internal/read.js";
 import type { ChannelKind, Entry } from "./internal/registry.js";
@@ -68,10 +68,17 @@ export interface HederaStockRef {
  */
 export interface HederaStockReader {
   readonly network: HederaNetwork;
-  /** `eth_getTransactionReceipt` through the relay; null when it holds none. */
+  /**
+   * `eth_getTransactionReceipt` through the relay: the receipt of `tx`, which names `tx` as its `transactionHash`; null
+   * when it holds none. An answer that names another transaction is out of the reader's form, `unparseable`.
+   */
   receipt(tx: Hex): Promise<EvmReceipt | null>;
-  /** `eth_getTransactionByHash` through the relay: the recipient and the calldata the sender signed; null when none. */
-  transaction(tx: Hex): Promise<{ to: Hex | null; input: Hex } | null>;
+  /**
+   * `eth_getTransactionByHash` through the relay: the transaction `tx`, which it names as its `hash`, with the
+   * recipient and the calldata the sender signed; null when none. An answer that names another transaction is out of
+   * the reader's form, `unparseable`.
+   */
+  transaction(tx: Hex): Promise<{ hash: Hex; to: Hex | null; input: Hex } | null>;
   /**
    * `GET /api/v1/accounts/{address}` of the mirror: the account id its `account` member names, `shard.realm.num`; null
    * on the mirror's 404.
@@ -355,7 +362,7 @@ export async function hederaStockStatus(
     const history = oldest === "archival" || (query.after !== undefined && oldest <= query.after + 1n);
     return decide({ seen: [], search: { whole: true }, history }, query, LEDGER);
   }
-  if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return unreadable("unparseable");
+  if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, tx) || !receipt.logs.every(isLog)) return unreadable("unparseable");
   if (receipt.logs.length > MAX_LOGS) return unreadable("too-large");
   // What was presented is the transaction the credential names, and every row read here is that transaction.
   const row = { transaction: tx, position: receipt.blockNumber, mark: "finalized" as const, consumed: true, carries: false, presented: "yes" as const };
@@ -367,7 +374,7 @@ export async function hederaStockStatus(
     // named transaction being the act at coverage none, its sender not read; the account it names is the `payee` that
     // call signs, since a revert moved nothing.
     let result: string | null;
-    let signed: { to: Hex | null; input: Hex } | null;
+    let signed: { hash: Hex; to: Hex | null; input: Hex } | null;
     try {
       result = await reader.contractResult(tx);
       signed = await reader.transaction(tx);
@@ -375,6 +382,7 @@ export async function hederaStockStatus(
       return unreadable("transport");
     }
     if (result !== null && typeof result !== "string") return unreadable("unparseable");
+    if (isObject(signed) && !namesAsked(signed.hash, tx)) return unreadable("unparseable");
     executed = result === "CONTRACT_REVERT_EXECUTED";
     const input = isObject(signed) ? bytesOf(signed.input) : undefined;
     const open =

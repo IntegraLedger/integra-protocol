@@ -190,7 +190,8 @@ const transaction: Hex = `0x${"11".repeat(32)}`;
 const word = (hex: string): Hex => `0x${hex.replace(/^0x/, "").toLowerCase().padStart(64, "0")}`;
 const reader: EvmReader = {
   network: "eip155:84532",
-  receipt: async () => ({
+  receipt: async (tx) => ({
+    transactionHash: tx,
     status: 1,
     blockNumber: 100n,
     logs: [

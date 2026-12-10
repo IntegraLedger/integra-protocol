@@ -172,7 +172,13 @@ export interface EvmLog {
   data: Hex;
 }
 
+/**
+ * A receipt as `eth_getTransactionReceipt` gives it: `transactionHash`, the hash it names its transaction by, which is
+ * the transaction asked; `status`, 1 where the transaction succeeded and 0 where it reverted; the block that holds it;
+ * and its logs. A receipt that names another transaction than the one asked is out of the reader's form.
+ */
 export interface EvmReceipt {
+  transactionHash: Hex;
   status: 0 | 1;
   blockNumber: bigint;
   logs: readonly EvmLog[];
@@ -190,13 +196,17 @@ export type HederaNetwork = "hedera:mainnet" | "hedera:testnet" | "hedera:previe
  */
 export interface EvmReader {
   readonly network: Eip155 | HederaNetwork;
-  /** `eth_getTransactionReceipt`; null when the node holds none. */
+  /**
+   * `eth_getTransactionReceipt`: the receipt of `tx`, which names `tx` as its `transactionHash`; null when the node
+   * holds none. An answer that names another transaction is out of the reader's form, and every read takes it as one.
+   */
   receipt(tx: Hex): Promise<EvmReceipt | null>;
   /** `eth_getBlockByNumber(tag, false).number`. */
   blockNumber(tag: "safe" | "finalized"): Promise<bigint>;
   /**
-   * `eth_getTransactionByHash`: the sender, the recipient (null for a contract creation) and the calldata; null when
-   * none.
+   * `eth_getTransactionByHash`: the transaction `tx`, which it names as its `hash`, with its sender, its recipient
+   * (null for a contract creation) and its calldata; null when none. An answer that names another transaction is out of
+   * the reader's form, and every read takes it as one.
    */
   transaction(tx: Hex): Promise<EvmTransaction | null>;
   /** `eth_call` of `data` to the contract `to`, in the state after block `block`: the return data. */
@@ -224,8 +234,13 @@ export interface EvmReader {
 /** A log as `eth_getLogs` gives it: the log, the transaction that emitted it, its block and its index in the block. */
 export type EvmLogEntry = EvmLog & { transactionHash: Hex; blockNumber: bigint; logIndex: number };
 
-/** A transaction as `eth_getTransactionByHash` gives it: `from`, the address that signed it; `to`; and `input`. */
+/**
+ * A transaction as `eth_getTransactionByHash` gives it: `hash`, the hash it names it by, which is the transaction
+ * asked; `from`, the address that signed it; `to`; and `input`. A transaction that names another than the one asked is
+ * out of the reader's form.
+ */
 export interface EvmTransaction {
+  hash: Hex;
   from: Hex;
   to: Hex | null;
   input: Hex;
@@ -374,7 +389,7 @@ export function movedOn(
 }
 
 /** A transaction's hash: 32 bytes in hex. */
-function isTxHash(h: unknown): boolean {
+function isTxHash(h: unknown): h is Hex {
   return typeof h === "string" && /^0x[0-9a-fA-F]{64}$/.test(h);
 }
 
@@ -505,16 +520,17 @@ export function evmStatusOf<Ref extends { transaction: Hex }>(
 }
 
 /**
- * Recovers the hash from a settlement transaction alone: the one distinct nonce among the `AuthorizationUsed` logs
- * that the option's `asset` emitted in it; none is `evm/no-authorization-use`, and more than one `evm/ambiguous`. A
- * failed read, a reader answer that is neither `null` nor a receipt, or a receipt holding a log that is not an object
- * with a string `address`, an array of string `topics` and a string `data`, is `evm/unreadable`; no receipt (`null`) is
- * `evm/not-found`. A reverted transaction is `evm/reverted`. A revert, `evm/no-authorization-use` and `evm/ambiguous`
- * are given only where the receipt's block is at or below the reader's `finalized` mark; above it, or where that mark
- * cannot be read, each is `evm/not-final`, a read to repeat: a block above the mark can be replaced by one in which the
- * transaction succeeds or holds other logs, and a refusal names no mark. The mark is read only for those. An input or
- * reader that is not an object, a reader for another network, a `tx` that is not a 32-byte hash, or an option whose
- * `asset` is not an address, is `evm/wrong-reader`, with nothing read. At most two calls.
+ * Recovers the hash from a settlement transaction alone: the one distinct nonce among the `AuthorizationUsed` logs that
+ * the option's `asset` emitted in it; none is `evm/no-authorization-use`, and more than one `evm/ambiguous`. A failed
+ * read, a reader answer that is neither `null` nor a receipt, a receipt that names another transaction than `tx`, or a
+ * receipt holding a log that is not an object with a string `address`, an array of string `topics` and a string `data`,
+ * is `evm/unreadable`; no receipt (`null`) is `evm/not-found`. A reverted transaction is `evm/reverted`. A revert,
+ * `evm/no-authorization-use` and `evm/ambiguous` are given only where the receipt's block is at or below the reader's
+ * `finalized` mark; above it, or where that mark cannot be read, each is `evm/not-final`, a read to repeat: a block
+ * above the mark can be replaced by one in which the transaction succeeds or holds other logs, and a refusal names no
+ * mark. The mark is read only for those. An input or reader that is not an object, a reader for another network, a `tx`
+ * that is not a 32-byte hash, or an option whose `asset` is not an address, is `evm/wrong-reader`, with nothing read.
+ * At most two calls.
  */
 export async function eip3009Recover(
   input: RecoverInput<Eip155, PaymentRequirements>,
@@ -531,7 +547,7 @@ export async function eip3009Recover(
     return refusal("evm/unreadable");
   }
   if (receipt === null) return refusal("evm/not-found");
-  if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
+  if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, input.tx) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
   if (receipt.status === 0) {
     const read = await failedAt(receipt.blockNumber, "reverted", reader);
     return read.state === "failed" ? refusal("evm/reverted") : refusal("evm/not-final");
@@ -609,11 +625,25 @@ function authorizationUse(log: { address: Hex; topics: readonly Hex[] }, asset: 
   return log.topics[2];
 }
 
-/** True for a receipt with a 0 or 1 status, a bigint block number and a list of logs. */
+/**
+ * True for a receipt with a transaction hash of 32 bytes in hex, a 0 or 1 status, a bigint block number and a list of
+ * logs.
+ */
 export function isReceipt(r: unknown): r is EvmReceipt {
   if (typeof r !== "object" || r === null) return false;
-  const { status, blockNumber, logs } = r as Record<string, unknown>;
-  return (status === 0 || status === 1) && typeof blockNumber === "bigint" && Array.isArray(logs);
+  const { transactionHash, status, blockNumber, logs } = r as Record<string, unknown>;
+  return isTxHash(transactionHash) && (status === 0 || status === 1) && typeof blockNumber === "bigint" && Array.isArray(logs);
+}
+
+/**
+ * Whether an answer read by a transaction's hash names the transaction asked: `named`, the hash the answer names its
+ * transaction by (a receipt's `transactionHash`, a transaction's `hash`), and `asked` are each 32 bytes in hex, and
+ * equal but for case. An answer that names another transaction, as a node, a proxy or a batched answer matched to
+ * another request can give it, is out of the reader's form: each read takes it as it takes any answer out of form, and
+ * never classifies another transaction as the one asked.
+ */
+export function namesAsked(named: unknown, asked: unknown): boolean {
+  return isTxHash(named) && isTxHash(asked) && named.toLowerCase() === asked.toLowerCase();
 }
 
 async function mark(reader: EvmReader, tag: "safe" | "finalized"): Promise<bigint | null> {
@@ -851,8 +881,9 @@ export interface EvmRef {
  * hold, a reverted one, a missing log, and a transfer a Tempo receive policy sent to `RECEIVE_POLICY_GUARD` are no act,
  * and with no search for H yet answer `pending` `search-incomplete`. A reader that rejects is unreadable by its error
  * (`rejected`), a reader for another network `chain-mismatch`, and a ref whose `transaction` is not a 32-byte hash, or
- * whose `bindingLog` or `transferLog` is present and not of the form a reference writes, a malformed reader answer, or a
- * query that is not one `status` takes, `unparseable`, with nothing read for a ref or a query. At most three calls.
+ * whose `bindingLog` or `transferLog` is present and not of the form a reference writes, a malformed reader answer, a
+ * receipt that names another transaction than the ref's among them, or a query that is not one `status` takes,
+ * `unparseable`, with nothing read for a ref or a query. At most three calls.
  */
 export async function evmStatus(
   ref: EvmRef & { transaction: Hex },
@@ -886,7 +917,8 @@ export async function readEvm(ref: EvmRef & { transaction: Hex }, reader: EvmRea
  * unset at the block before it, so that the nonce is spent in that block. A transaction the node does not hold, one
  * without the nonce, and a nonce unused at the receipt's block or used before it are no act, and with no search for H
  * yet answer `pending` `search-incomplete`, as `evmStatus`'s reasons do. A reader that rejects is unreadable by its
- * error (`rejected`), and an input that is not hex bytes or a `nonceBitmap` answer that is not one word `unparseable`.
+ * error (`rejected`), and a transaction that names another than the ref's, an input that is not hex bytes or a
+ * `nonceBitmap` answer that is not one word `unparseable`.
  * A payer who writes the nonce into a transaction of its own that makes the reference's transfer, and uses the nonce in
  * the same block, by spending the permit or by invalidating the nonce, is read as paying. At most six calls.
  */
@@ -928,7 +960,7 @@ async function readPermit2(ref: EvmRef & { transaction: Hex }, reader: EvmReader
 /**
  * Whether the named transaction's input holds `word` (32 bytes) at any byte offset, by `eth_getTransactionByHash`; a
  * transaction the node does not hold is pending `not-found`, a rejected read unreadable by its error, and a malformed
- * answer unreadable `unparseable`.
+ * answer, one that names another transaction among them, unreadable `unparseable`.
  */
 async function inputCarries(
   transaction: Hex,
@@ -942,7 +974,7 @@ async function inputCarries(
     return unreadable(rejected(e));
   }
   if (tx === null) return { state: "pending", why: "not-found" };
-  const input = typeof tx === "object" ? bytesOf(tx.input) : undefined;
+  const input = isObject(tx) && namesAsked(tx.hash, transaction) ? bytesOf(tx.input) : undefined;
   const w = bytesOf(word);
   if (input === undefined || w === undefined || w.length !== 32) return unreadable("unparseable");
   next: for (let i = 0; i + 32 <= input.length; i++) {
@@ -974,7 +1006,7 @@ async function matchedTransfers(
     return unreadable(rejected(e));
   }
   if (receipt === null) return { state: "pending", why: "not-found" };
-  if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return unreadable("unparseable");
+  if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, ref.transaction) || !receipt.logs.every(isLog)) return unreadable("unparseable");
   if (receipt.status === 0) return failedAt(receipt.blockNumber, "reverted", reader);
 
   let missing: "binding-log-not-found" | "transfer-not-found" | undefined;
@@ -1240,7 +1272,7 @@ export async function redeemedLeafRecover(
     return refusal("evm/unreadable");
   }
   if (receipt === null) return refusal("evm/not-found");
-  if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
+  if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, input.tx) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
   if (receipt.status === 0) {
     const read = await failedAt(receipt.blockNumber, "reverted", reader);
     return read.state === "failed" ? refusal("evm/reverted") : refusal("evm/not-final");

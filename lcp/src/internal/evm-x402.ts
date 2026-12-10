@@ -20,6 +20,7 @@ import {
   isLog,
   isReceipt,
   movedOn,
+  namesAsked,
   readerFault,
   rejected,
   type EvmLog,
@@ -100,8 +101,9 @@ export interface Heads {
 /**
  * A transaction a read classifies: its hash, its receipt, and its body, read once where asked for. A body the endpoint
  * does not return, though it returned the receipt, is the node not holding a transaction its own receipt names,
- * `history-gap`, and one out of the reader's form `unparseable`: either ends the search at the transaction, which the
- * next call reads again, and never makes it one the read cannot decode (read-status rule 19).
+ * `history-gap`, and one out of the reader's form, one that names another transaction among them, `unparseable`: either
+ * ends the search at the transaction, which the next call reads again, and never makes it one the read cannot decode
+ * (read-status rule 19).
  */
 export interface TxView {
   readonly hash: Hex;
@@ -297,7 +299,7 @@ async function factsOf<R extends EvmReadRefBase>(
       return { failed: rejected(e) };
     }
     if (receipt === null) return { missing: true };
-    if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
+    if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
     let body: EvmTransaction | { unreadable: UnreadableReason } | undefined;
     const view: TxView = {
       hash,
@@ -306,7 +308,12 @@ async function factsOf<R extends EvmReadRefBase>(
         if (body !== undefined) return body;
         try {
           const t = await reader.transaction(hash);
-          body = t === null ? { unreadable: "history-gap" } : isObject(t) && typeof t.input === "string" ? t : { unreadable: "unparseable" };
+          body =
+            t === null
+              ? { unreadable: "history-gap" }
+              : isObject(t) && namesAsked(t.hash, hash) && typeof t.input === "string"
+                ? t
+                : { unreadable: "unparseable" };
         } catch (e) {
           body = { unreadable: rejected(e) };
         }

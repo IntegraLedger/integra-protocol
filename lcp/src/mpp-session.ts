@@ -76,6 +76,7 @@ import {
   isLog,
   isReceipt,
   movedOn,
+  namesAsked,
   ReaderError,
   readerFault,
   readEvm,
@@ -802,7 +803,7 @@ function partyOf(signer: string | undefined, payer: string, payee: string): "pay
  * empty) is read so too, its type and what it signed not shown (`tempo` unknown); a `0x76` or `0x78` transaction that
  * does not decode is an item the read cannot decode. A transaction the node does not return from
  * `eth_getTransactionByHash`, though it returned its receipt, is the node not holding what its own receipt names,
- * `history-gap`.
+ * `history-gap`, and one out of the reader's form, one that names another transaction among them, `unparseable`.
  */
 async function tempoTxOf(
   hash: Hex,
@@ -820,6 +821,8 @@ async function tempoTxOf(
   if (raw !== null && read === undefined) return { unreadable: "unparseable" };
   // No signed bytes, `null` or empty, is the endpoint holding none, never bytes of another type.
   const bytes = read === undefined || read.length === 0 ? undefined : read;
+  // Signed bytes that hash to another transaction than the one asked are out of the reader's form.
+  if (bytes !== undefined && !sameBytes(keccakHex(bytes), hash)) return { unreadable: "unparseable" };
   if (bytes !== undefined && (bytes[0] === 0x76 || bytes[0] === 0x78)) {
     const tx = decodeTempoTx(bytes);
     const sender = tempoSender(bytes);
@@ -844,7 +847,7 @@ async function tempoTxOf(
   // A transaction the node does not return, though it returned the receipt, is the node not holding what its own receipt
   // names, never one with no sender (read-status rule 19).
   if (t === null) return { unreadable: "history-gap" };
-  if (!isTransactionRead(t)) return { unreadable: "unparseable" };
+  if (!isTransactionRead(t) || !namesAsked(t.hash, hash)) return { unreadable: "unparseable" };
   return {
     tempo: bytes === undefined ? "unknown" : false,
     opens: [],
@@ -1030,7 +1033,7 @@ async function tempoOpeningFacts(
     // the node does not hold what its own listing names, and the search ends (read-status rule 19). The one the
     // reference names, missing, has not landed.
     if (receipt === null) return own === true ? undefined : hold("history-gap", at);
-    if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return hold("unparseable", at);
+    if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return hold("unparseable", at);
     const tx = await tempoTxOf(hash, reader, o.address, selector);
     if (typeof tx === "object" && "unreadable" in tx) return hold(tx.unreadable, at);
     if (tx === "undecodable") {
@@ -1425,7 +1428,7 @@ async function activationFacts(
     // node does not hold what its own listing names, and the search ends (read-status rule 19). The one the reference
     // names, missing, has not landed.
     if (receipt === null) return item.own === true ? undefined : hold("history-gap", at);
-    if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return hold("unparseable", at);
+    if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return hold("unparseable", at);
     const witness = receipt.logs.find(
       (l) => l.topics.length === 3 && sameBytes(l.address, ACCOUNT_KEYCHAIN) && sameBytes(l.topics[0], KEY_AUTHORIZATION_WITNESS_TOPIC) && sameBytes(l.topics[2], h),
     );
@@ -1438,6 +1441,8 @@ async function activationFacts(
     const bytes = typeof raw === "string" ? bytesOf(raw) : undefined;
     if (raw !== null && bytes === undefined) return hold("unparseable", at);
     if (bytes === undefined || bytes.length === 0) return hold("history-gap", at);
+    // Signed bytes that hash to another transaction than the one asked are out of the reader's form.
+    if (!sameBytes(keccakHex(bytes), hash)) return hold("unparseable", at);
     const carried = carriedKeyAuthorization(bytes);
     const landed = typeof carried === "string" ? readKeyAuthorization(carried) : undefined;
     if (isRefusal(carried) || isRefusal(landed)) return undecodable(item, receipt.blockNumber);
@@ -1484,7 +1489,7 @@ async function activationFacts(
       hold("history-gap", at);
       return undefined;
     }
-    if (!isReceipt(receipt) || !receipt.logs.every(isLog)) {
+    if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) {
       hold("unparseable", at);
       return undefined;
     }
@@ -2153,7 +2158,7 @@ async function closeRead(
     return unreadable(rejected(e));
   }
   if (tx === null) return { state: "pending", why: "not-found" };
-  const input = isObject(tx) && typeof tx.input === "string" ? bytesOf(tx.input) : undefined;
+  const input = isObject(tx) && namesAsked(tx.hash, transaction) && typeof tx.input === "string" ? bytesOf(tx.input) : undefined;
   if (input === undefined) return unreadable("unparseable");
   const selector = input.length >= 36 ? hexOf(input.subarray(0, 4)) : undefined;
   const closing =
@@ -2182,8 +2187,9 @@ function isTransactionRead(tx: unknown): boolean {
  * the called contract; else `evm/no-open-call`. A transaction sent through an ERC-4337 EntryPoint is refused so: the
  * account's calldata does not show which contract the account called. A reader for another network, a ref or reader
  * that is not an object, or an input whose `tx` is not a 32-byte hash (with nothing read), is `evm/wrong-reader`;
- * no receipt or no transaction is `evm/not-found`; a reverted one is `evm/reverted`; a failed read, or a malformed
- * receipt or transaction (`isTransactionRead`), is `evm/unreadable`. A transaction whose own call is not the open call,
+ * no receipt or no transaction is `evm/not-found`; a reverted one is `evm/reverted`; a failed read, a malformed
+ * receipt or transaction (`isTransactionRead`), or a receipt or a transaction that names another transaction than `tx`,
+ * is `evm/unreadable`. A transaction whose own call is not the open call,
  * or whose calldata is longer than `MAX_CALLDATA`, is `evm/no-open-call` on every read, since its calldata is its own:
  * an opening the read does not decode is refused so, as an ERC-4337 one is. A revert, and a receipt without the
  * payer's `Transfer`, are given only where the receipt's block is at or below the reader's `finalized` mark: above it,
@@ -2203,7 +2209,7 @@ async function evmRecover(input: RecoverInput<string, MppChallenge>, reader: Evm
     return refusal("evm/unreadable");
   }
   if (receipt === null) return refusal("evm/not-found");
-  if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
+  if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, ref.transaction) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
   if (receipt.status === 0) {
     const read = await failedAt(receipt.blockNumber, "reverted", reader);
     return read.state === "failed" ? refusal("evm/reverted") : refusal("evm/not-final");
@@ -2214,7 +2220,7 @@ async function evmRecover(input: RecoverInput<string, MppChallenge>, reader: Evm
     return refusal("evm/unreadable");
   }
   if (tx === null) return refusal("evm/not-found");
-  if (!isTransactionRead(tx)) return refusal("evm/unreadable");
+  if (!isTransactionRead(tx) || !namesAsked(tx.hash, ref.transaction)) return refusal("evm/unreadable");
   if (!isHexBytes(tx.input, 0, MAX_CALLDATA)) return refusal("evm/no-open-call");
   const calldata = bytesOf(tx.input)!;
   const selector = calldata.length >= OPEN_CALL_BYTES ? hexOf(calldata.subarray(0, 4)) : undefined;

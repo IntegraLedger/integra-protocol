@@ -1823,6 +1823,7 @@ describe("mpp-subscription-tempo.json", () => {
     const other = "0x7777777777777777777777777777777777777777" as const;
     const log = (topic0: string, ...topics: string[]): EvmLog => ({ address: ACCOUNT_KEYCHAIN, topics: [topic0, ...topics] as `0x${string}`[], data: "0x" });
     const activation = {
+      transactionHash: `0x${"90".repeat(32)}` as const,
       status: 1 as const,
       blockNumber: 90n,
       logs: [

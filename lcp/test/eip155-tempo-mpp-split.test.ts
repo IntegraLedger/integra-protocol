@@ -165,10 +165,11 @@ describe("mpp-charge-tempo-split-memo.json", () => {
 
 describe("the push form", () => {
   const f = { ...V.push, credential: credentialOf(V.push) } as Form;
-  const reader = (receipt: unknown, raw: string | null): EvmSearchReader =>
+  // A receipt, for the transaction asked, and signed bytes.
+  const reader = (receipt: object | null, raw: string | null): EvmSearchReader =>
     ({
       network: "eip155:42431",
-      receipt: async () => receipt,
+      receipt: async (tx: string) => (receipt === null ? null : { transactionHash: tx, ...receipt }),
       raw: async () => raw,
       blockNumber: async () => 100n,
       block: async () => ({ number: 100n, timestamp: 2_000_000_000n }),

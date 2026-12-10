@@ -62,7 +62,7 @@ export function ledgerReader(spec: LedgerSpec): EvmSearchReader & { readonly cal
     async receipt(tx: Hex): Promise<EvmReceipt | null> {
       guard("receipt");
       const t = byHash(tx);
-      return t === undefined || !visible(t) ? null : { status: t.status, blockNumber: t.block, logs: t.logs };
+      return t === undefined || !visible(t) ? null : { transactionHash: t.hash, status: t.status, blockNumber: t.block, logs: t.logs };
     },
     async blockNumber(tag: "safe" | "finalized"): Promise<bigint> {
       guard("blockNumber");
@@ -71,7 +71,7 @@ export function ledgerReader(spec: LedgerSpec): EvmSearchReader & { readonly cal
     async transaction(tx: Hex): Promise<EvmTransaction | null> {
       guard("transaction");
       const t = byHash(tx);
-      return t === undefined || !visible(t) ? null : { from: t.from, to: t.to, input: t.input };
+      return t === undefined || !visible(t) ? null : { hash: t.hash, from: t.from, to: t.to, input: t.input };
     },
     async call(to: Hex, data: Hex, block: bigint): Promise<Hex> {
       guard("call");

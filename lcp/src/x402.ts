@@ -43,6 +43,7 @@ import {
   finalAt,
   isLog,
   isReceipt,
+  namesAsked,
   receiveTypedData,
   redeemedLeafRecover,
   signableAddress,
@@ -1071,8 +1072,9 @@ type ProxySettle = { selector: Hex; permit: number; owner: number };
  * reference tells which transaction paid. The option is not read. A reader for another network, an input or reader
  * that is not an object, or an input whose `tx` is not a 32-byte hash, is `evm/wrong-reader`, with nothing read; no
  * receipt or no transaction
- * is `evm/not-found`; a reverted one is `evm/reverted`; a failed read, a malformed receipt or `nonceBitmap` answer, or
- * an input that is not hex bytes is `evm/unreadable`. A revert, `evm/no-permit2-settle`, `evm/ambiguous` and
+ * is `evm/not-found`; a reverted one is `evm/reverted`; a failed read, a malformed receipt or `nonceBitmap` answer, a
+ * receipt or a transaction that names another transaction than `tx`, or an input that is not hex bytes is
+ * `evm/unreadable`. A revert, `evm/no-permit2-settle`, `evm/ambiguous` and
  * `evm/nonce-not-used` are given only where the receipt's block is at or below the reader's `finalized` mark: above it,
  * or where that mark cannot be read, each is `evm/not-final`, a read to repeat, since a block above the mark can be
  * replaced by one in which the transaction succeeds, holds other logs or leaves Permit2 another bitmap. The mark is read
@@ -1092,7 +1094,7 @@ function permit2Recover(id: typeof PERMIT2_EXACT | typeof PERMIT2_UPTO) {
       return refusal("evm/unreadable");
     }
     if (receipt === null) return refusal("evm/not-found");
-    if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
+    if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, ref.transaction) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
     if (receipt.status === 0) {
       const read = await failedAt(receipt.blockNumber, "reverted", reader);
       return read.state === "failed" ? refusal("evm/reverted") : refusal("evm/not-final");
@@ -1103,7 +1105,7 @@ function permit2Recover(id: typeof PERMIT2_EXACT | typeof PERMIT2_UPTO) {
       return refusal("evm/unreadable");
     }
     if (tx === null) return refusal("evm/not-found");
-    const calldata = isObject(tx) ? bytesOf(tx.input) : undefined;
+    const calldata = isObject(tx) && namesAsked(tx.hash, ref.transaction) ? bytesOf(tx.input) : undefined;
     if (calldata === undefined) return refusal("evm/unreadable");
     const logs = receipt.logs;
     const anchored = proxySettlesIn(calldata, settles).filter((c) =>
@@ -1578,7 +1580,7 @@ function authCaptureRecover(id: typeof AC_EIP3009 | typeof AC_PERMIT2) {
       return refusal("evm/unreadable");
     }
     if (receipt === null) return refusal("evm/not-found");
-    if (!isReceipt(receipt) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
+    if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, input.tx) || !receipt.logs.every(isLog)) return refusal("evm/unreadable");
     if (receipt.status === 0) {
       const read = await failedAt(receipt.blockNumber, "reverted", reader);
       return read.state === "failed" ? refusal("evm/reverted") : refusal("evm/not-final");

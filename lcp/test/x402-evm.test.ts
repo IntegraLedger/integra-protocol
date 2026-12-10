@@ -440,6 +440,7 @@ describe("V6 status and recover", () => {
   });
   const payment = transfer(PAYER, O.payTo, 10000n);
   const receiptAt = (blockNumber: bigint, logs: EvmReceipt["logs"], status: 0 | 1 = 1): EvmReceipt => ({
+    transactionHash: TX,
     status,
     blockNumber,
     logs,
