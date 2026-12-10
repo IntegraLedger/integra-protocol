@@ -325,9 +325,11 @@ export function uptoModule(network: XrplNetwork, node: XrplNode): Module {
       },
       async read(p, at) {
         // lcp reads the channel's create, the payer's act, and no claim; the claim the record holds is read by its hash.
-        if (at.transaction === undefined) return outcomeOf({ state: "pending", reason: "not-found", foreign: [] });
+        // The read is that one lookup, which leaves no range a later call reads on: every `pending` answer states
+        // `rangeLeft` false, a claim no validated ledger holds yet waiting for a later ledger.
+        if (at.transaction === undefined) return outcomeOf({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
         const t = await node.transaction(at.transaction);
-        if (t === null || !t.validated) return outcomeOf({ state: "pending", reason: "not-found", foreign: [] });
+        if (t === null || !t.validated) return outcomeOf({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
         if (t.resultCode === "tesSUCCESS") {
           const r = await held(network, p.payload, p.requirements);
           const d = isPresented(r) ? deliveredOf(t.channels, r.channelId, chargeOf(t, r.channelId, p.requirements.amount)) : undefined;
@@ -338,11 +340,14 @@ export function uptoModule(network: XrplNetwork, node: XrplNode): Module {
             const mine = r.settlementTransaction !== undefined && same(hashes.hashSignedTx(r.settlementTransaction), at.transaction);
             return outcomeOf({ state: "settled", transaction: at.transaction, finality: "validated", presented: mine ? "yes" : "no", foreign: [] });
           }
-          // A claim that closed the channel short of the charge: the channel is gone, and nothing can deliver it now.
-          return outcomeOf({ state: "failed", reason: "transaction-failed", transaction: at.transaction, foreign: [] });
+          // A claim that closed the channel short of the charge: the channel is gone, and nothing can deliver it now. The
+          // answer states as `through` the head the lookup reached, the validated ledger that holds the claim; an answer
+          // that names none names no head, and a read that names none answers no `failed` (read-status rule 25).
+          if (t.ledgerIndex === undefined) return outcomeOf({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
+          return outcomeOf({ state: "failed", reason: "transaction-failed", transaction: at.transaction, through: t.ledgerIndex, foreign: [] });
         }
         // A claim that failed in a validated ledger consumed nothing: the channel stays open to another claim.
-        return outcomeOf({ state: "pending", reason: "instrument-live", transaction: at.transaction, foreign: [] });
+        return outcomeOf({ state: "pending", reason: "instrument-live", transaction: at.transaction, rangeLeft: false, foreign: [] });
       },
       // The settlement transaction's own validity, from the server's state: the validated ledger short of its
       // `LastLedgerSequence`, so that a later ledger can still include it, and its account's `Sequence` at the current

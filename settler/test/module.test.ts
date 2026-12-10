@@ -163,14 +163,14 @@ describe("the module contract", () => {
   it("maps every state of lcp's read to final or live", () => {
     const answers: [ReadAnswer, ChainRead["outcome"]][] = [
       [{ state: "settled", transaction: "0x01", finality: "final", presented: "yes", foreign: [] }, "final"],
-      [{ state: "failed", reason: "transaction-failed", foreign: [] }, "final"],
-      [{ state: "failed", reason: "instrument-consumed", transaction: "0x02", foreign: [] }, "final"],
-      [{ state: "failed", reason: "instrument-unused", foreign: [] }, "final"],
-      [{ state: "failed", reason: "before-position", foreign: [] }, "final"],
-      [{ state: "pending", reason: "below-mark", foreign: [] }, "live"],
-      [{ state: "pending", reason: "instrument-live", foreign: [] }, "live"],
-      [{ state: "pending", reason: "search-incomplete", foreign: [] }, "live"],
-      [{ state: "pending", reason: "not-found", foreign: [] }, "live"],
+      [{ state: "failed", reason: "transaction-failed", through: 10n, foreign: [] }, "final"],
+      [{ state: "failed", reason: "instrument-consumed", transaction: "0x02", through: 10n, foreign: [] }, "final"],
+      [{ state: "failed", reason: "instrument-unused", through: 10n, foreign: [] }, "final"],
+      [{ state: "failed", reason: "before-position", through: 10n, foreign: [] }, "final"],
+      [{ state: "pending", reason: "below-mark", rangeLeft: false, foreign: [] }, "live"],
+      [{ state: "pending", reason: "instrument-live", rangeLeft: false, foreign: [] }, "live"],
+      [{ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] }, "live"],
+      [{ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] }, "live"],
       [{ state: "unreadable", reason: "transport", foreign: [] }, "live"],
     ];
     for (const [answer, outcome] of answers) expect(outcomeOf(answer)).toEqual({ outcome, answer });

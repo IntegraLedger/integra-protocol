@@ -1257,9 +1257,12 @@ export function evmModules(
           }
           // The escrow's hold (its authorize or charge): an authorization the chain shows unused, while a transaction of
           // the gas key is unmined, which may be the hold's own send. Read as `escrowRead` reads a later message: pending
-          // (`below-mark`), so that no repeat signs the hold again beside it, at any nonce.
+          // (`below-mark`), so that no repeat signs the hold again beside it, at any nonce. The answer gives no search
+          // position, so the next call searches again from the one the row holds, the range this read covered included,
+          // and meets a hold that lands there after this read; it states lcp's `rangeLeft`, whether this read left range
+          // unread below the head it read to.
           if (scheme === "auth-capture" && read.outcome === "live" && read.answer.state === "pending" && read.answer.reason === "instrument-live" && (await keyHolds(c.rpc, gasKeys(c.signer), at.deadline))) {
-            return outcomeOf({ state: "pending", reason: "below-mark", ...(at.transaction === undefined ? {} : { transaction: at.transaction }), foreign: [] });
+            return outcomeOf({ state: "pending", reason: "below-mark", ...(at.transaction === undefined ? {} : { transaction: at.transaction }), rangeLeft: read.answer.rangeLeft, foreign: [] });
           }
           return read;
         }

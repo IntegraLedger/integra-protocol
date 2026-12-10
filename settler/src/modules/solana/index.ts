@@ -394,8 +394,9 @@ function moduleOf(
           if (pairing.id === uptoSvm.id && sent !== undefined) {
             return outcomeOf(await uptoClaimRead(c.node, p, { deadline: at.deadline, row: collectionDigest(network, p), ...(at.transaction === undefined ? {} : { transaction: at.transaction }) }, sent, classPending));
           }
-          // Another collection settle carries no H and lcp has no read of it: the read finds nothing it can test.
-          return outcomeOf({ state: "pending", reason: "not-found", foreign: [] });
+          // Another collection settle carries no H and lcp has no read of it: the read finds nothing it can test, and
+          // has no range to read.
+          return outcomeOf({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
         }
         const r = await checked(c.network, pairing, p.payload, p.requirements);
         if (!isRef(r)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });

@@ -59,10 +59,11 @@ const SKEW_SECONDS = 60;
 const HASH = /^[0-9a-f]{64}$/;
 
 /**
- * lcp gives this pairing no read: no public ledger shows the payment and no node is asked. The read finds nothing, so a
- * claim the record holds stays live and is never sent again.
+ * lcp gives this pairing no read: no public ledger shows the payment and no node is asked. The read finds nothing, with
+ * no range left, since it reads nothing a later call reads on, so a claim the record holds stays live and is never sent
+ * again.
  */
-const NOTHING_READ: ChainRead = { outcome: "live", answer: { state: "pending", reason: "not-found", foreign: [] } };
+const NOTHING_READ: ChainRead = { outcome: "live", answer: { state: "pending", reason: "not-found", rangeLeft: false, foreign: [] } };
 
 /** The scheme's validation at the settler's clock, in Unix seconds. */
 function validated(payload: PaymentPayload, requirements: PaymentRequirements): ExactLnbtcValidation {
