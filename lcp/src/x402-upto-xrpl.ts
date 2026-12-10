@@ -13,6 +13,7 @@ import {
   acceptedBy,
   advertiseFor,
   isTimeoutSeconds,
+  positionOf,
   readFor,
   x402Broadcaster,
   type OptionFilter,
@@ -28,6 +29,7 @@ import { XRPL } from "./internal/data/xrpl.js";
 import { x402Payee } from "./internal/payee.js";
 import type { Entry } from "./internal/registry.js";
 import type { Act } from "./internal/read.js";
+import { atIssue } from "./internal/position.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { X402Read } from "./internal/x402.js";
 
@@ -144,15 +146,17 @@ async function bound(presented: unknown, _given?: { act: Act; h: AtrHash }): Pro
 
 /**
  * The read keys of a payment: the network, the channel and the payer its payload names (`presentedOf`), and the payee
- * of `option`, the option the payment answers (`x402Payee`). The presented `accepted` must be `option`, compared as
- * canonical JSON; another is `x402/accepted-not-option`. The ledger index the channel's create must come after is the
- * caller's.
+ * of `option`, the option the payment answers (`x402Payee`), and the position at issue it states (`positionOf`:
+ * `extra.legalContextPosition`, a validated ledger's index and its `ledger_hash`), the ledger the channel's create must
+ * come after, absent where it states none. The presented `accepted` must be `option`, compared as canonical JSON;
+ * another, one that states another position among them, is `x402/accepted-not-option`. The position is read from
+ * `option` alone, after that compare; one malformed there is `x402/position-malformed`.
  */
 async function reference(
   presented: unknown,
   option: PaymentRequirements,
   _given?: { act: Act; h: AtrHash },
-): Promise<Omit<XrplChannelRef, "fromLedger"> | Refusal> {
+): Promise<XrplChannelRef | Refusal> {
   const p = presentedOf(presented);
   if (isRefusal(p)) return p;
   const payee = x402Payee(option);
@@ -162,7 +166,10 @@ async function reference(
   if (isRefusal(issued) || isRefusal(accepted)) return refusal("x402/option-malformed");
   const a = canonicalJson(accepted);
   if (isRefusal(a) || a !== canonicalJson(issued)) return refusal("x402/accepted-not-option");
-  return { network: p.accepted.network as XrplNetwork, channel: p.channel, payer: p.payer, payee };
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
+  const at = atIssue(position, Number);
+  return { network: p.accepted.network as XrplNetwork, channel: p.channel, payer: p.payer, payee, ...(at === undefined ? {} : { position: at }) };
 }
 
 const pattern: LcpPattern = Object.freeze({
@@ -195,12 +202,12 @@ export const uptoXrpl = Object.freeze({
 }) satisfies Entry<
   typeof ID,
   UptoXrplPaymentPayload,
-  Omit<XrplChannelRef, "fromLedger">,
+  XrplChannelRef,
   XrplReader,
   X402Forms & {
     choice: never;
     unsigned: never;
-    landed: Pick<XrplChannelRef, "fromLedger">;
+    landed: unknown;
     network: never;
     query: XrplQuery<XrplChannelRef>;
     answer: XrplStatus;

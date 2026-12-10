@@ -182,8 +182,8 @@ const OWN = {
   "x402/exact/sui": exactSui satisfies Entry<"x402/exact/sui", SuiPaymentPayload, SuiRef, SuiReader, Own<typeof exactSui>>,
   "x402/exact/tron/lcp-trc20-memo": exactTronMemo satisfies Entry<"x402/exact/tron/lcp-trc20-memo", TronPayment, TronRef, TronReader, Own<typeof exactTronMemo>>,
   "x402/exact/tvm": exactTvm satisfies Entry<"x402/exact/tvm", TvmPayment, TvmRef, TvmReader, Own<typeof exactTvm>>,
-  "x402/exact/xrpl": exactXrpl satisfies Entry<"x402/exact/xrpl", XrplPaymentPayload, Omit<XrplRef, "fromLedger">, XrplReader, Own<typeof exactXrpl>>,
-  "x402/upto/xrpl": uptoXrpl satisfies Entry<"x402/upto/xrpl", UptoXrplPaymentPayload, Omit<XrplChannelRef, "fromLedger">, XrplReader, Own<typeof uptoXrpl>>,
+  "x402/exact/xrpl": exactXrpl satisfies Entry<"x402/exact/xrpl", XrplPaymentPayload, XrplRef, XrplReader, Own<typeof exactXrpl>>,
+  "x402/upto/xrpl": uptoXrpl satisfies Entry<"x402/upto/xrpl", UptoXrplPaymentPayload, XrplChannelRef, XrplReader, Own<typeof uptoXrpl>>,
   "mpp/charge/evm/authorization": evmAuthorization satisfies Entry<"mpp/charge/evm/authorization", MppCredential, EvmRef & MppEip3009Ref, MppEvmReader, Own<typeof evmAuthorization>>,
   "mpp/charge/evm/permit2": evmPermit2 satisfies Entry<"mpp/charge/evm/permit2", MppCredential, EvmRef & MppPermit2Ref, MppEvmReader, Own<typeof evmPermit2>>,
   "mpp/charge/evm/transaction": evmTransaction satisfies Entry<"mpp/charge/evm/transaction", MppCredential, EvmRef & MppNamedRef & { asset: Hex }, MppEvmReader, Own<typeof evmTransaction>>,
@@ -200,10 +200,10 @@ const OWN = {
   "mpp/session/solana/memo": sessionSolanaMemo satisfies Entry<"mpp/session/solana/memo", MppCredential, Omit<SvmRef, "fromSlot">, SvmReader, Own<typeof sessionSolanaMemo>>,
   "mpp/session/solana/stock": sessionSolanaStock satisfies Entry<"mpp/session/solana/stock", MppCredential, Omit<SvmRef, "fromSlot">, SvmReader, Own<typeof sessionSolanaStock>>,
   "mpp/subscription/solana": subscriptionSolana satisfies Entry<"mpp/subscription/solana", MppCredential, Omit<SvmRef, "fromSlot">, SvmReader, Own<typeof subscriptionSolana>>,
-  "mpp/charge/xrpl": chargeXrpl satisfies Entry<"mpp/charge/xrpl", MppCredential, Omit<XrplRef, "fromLedger">, XrplReader, Own<typeof chargeXrpl>>,
+  "mpp/charge/xrpl": chargeXrpl satisfies Entry<"mpp/charge/xrpl", MppCredential, XrplRef, XrplReader, Own<typeof chargeXrpl>>,
   "mpp/charge/nearintents": chargeNearIntents satisfies Entry<"mpp/charge/nearintents", MppCredential, NearIntentsRef, never, Own<typeof chargeNearIntents>>,
-  "mpp/session/xrpl": sessionXrpl satisfies Entry<"mpp/session/xrpl", MppCredential, Omit<XrplRef, "fromLedger">, XrplReader, Own<typeof sessionXrpl>>,
-  "mpp/session/xrpl/stock": sessionXrplStock satisfies Entry<"mpp/session/xrpl/stock", MppCredential, Omit<XrplChannelRef, "fromLedger">, XrplReader, Own<typeof sessionXrplStock>>,
+  "mpp/session/xrpl": sessionXrpl satisfies Entry<"mpp/session/xrpl", MppCredential, XrplRef, XrplReader, Own<typeof sessionXrpl>>,
+  "mpp/session/xrpl/stock": sessionXrplStock satisfies Entry<"mpp/session/xrpl/stock", MppCredential, XrplChannelRef, XrplReader, Own<typeof sessionXrplStock>>,
   "mpp/session/hedera/stock": sessionHederaStock satisfies Entry<"mpp/session/hedera/stock", MppCredential, HederaStockRef, HederaStockReader, Own<typeof sessionHederaStock>>,
   "mpp/charge/lcp/hedera": chargeLcpHedera satisfies Entry<"mpp/charge/lcp/hedera", MppCredential, LcpHederaRef, HederaReader, Own<typeof chargeLcpHedera>>,
   "mpp/charge/card": chargeCard satisfies Entry<"mpp/charge/card", MppCredential, never, never, Own<typeof chargeCard>>,
@@ -417,7 +417,7 @@ const load = (name: string) => JSON.parse(readFileSync(new URL(`../vectors/${nam
 type XrplChargeFamily = MppForms & {
   choice: XrplChargeChoice;
   unsigned: XrplChargeUnsigned;
-  landed: Pick<XrplRef, "fromLedger">;
+  landed: unknown;
   network: XrplNetwork;
   query: XrplQuery<XrplRef>;
   answer: XrplStatus;
@@ -427,7 +427,7 @@ type XrplChargeFamily = MppForms & {
 type XrplSessionFamily = MppForms & {
   choice: RailSessionChoice;
   unsigned: XrplSessionUnsigned;
-  landed: Pick<XrplRef, "fromLedger">;
+  landed: unknown;
   network: XrplNetwork;
   query: XrplQuery<XrplRef | XrplCloseRef>;
   answer: XrplStatus;
@@ -466,8 +466,8 @@ describe("the registry's codec type", () => {
       choice: { challenge: charge, account: "", fee: "", sequence: 0, lastLedgerSequence: 0 },
       presented: { challenge: charge, payload: { type: "transaction", blob: M.V3.blob } },
     };
-    const xrplReads = { landed: { fromLedger: 1 }, reader: XRPL_READER, query, network: "xrpl:0", tx } as const;
-    expect(await callEvery<typeof chargeXrpl.id, MppCredential, Omit<XrplRef, "fromLedger">, XrplReader, XrplChargeFamily>(chargeXrpl, chargeForms, { ...xrplReads, option: charge })).toEqual([
+    const xrplReads = { landed: {}, reader: XRPL_READER, query, network: "xrpl:0", tx } as const;
+    expect(await callEvery<typeof chargeXrpl.id, MppCredential, XrplRef, XrplReader, XrplChargeFamily>(chargeXrpl, chargeForms, { ...xrplReads, option: charge })).toEqual([
       "read", "advertise", "build", "bound", "broadcaster", "landedTx", "reference", "status", "recover", "fetchPresented",
     ]);
 
@@ -480,7 +480,7 @@ describe("the registry's codec type", () => {
       choice: S.SS1.xrpl.choice,
       presented: { challenge: session, payload: { action: "open", transaction: S.XS2.blob, amount: "100", signature: "00" } },
     };
-    expect(await callEvery<typeof sessionXrpl.id, MppCredential, Omit<XrplRef, "fromLedger">, XrplReader, XrplSessionFamily>(sessionXrpl, sessionForms, { ...xrplReads, option: session })).toEqual([
+    expect(await callEvery<typeof sessionXrpl.id, MppCredential, XrplRef, XrplReader, XrplSessionFamily>(sessionXrpl, sessionForms, { ...xrplReads, option: session })).toEqual([
       "read", "advertise", "build", "bound", "broadcaster", "channel", "reference", "status", "recover",
     ]);
 

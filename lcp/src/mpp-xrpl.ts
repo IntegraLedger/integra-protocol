@@ -36,6 +36,7 @@ import {
   mppBroadcaster,
   offeredFor,
   placeCarrier,
+  positionOf,
   pushedField,
   read,
   tie,
@@ -53,6 +54,7 @@ import { XRPL } from "./internal/data/xrpl.js";
 import { mppPayee } from "./internal/payee.js";
 import type { Entry } from "./internal/registry.js";
 import type { Act } from "./internal/read.js";
+import { atIssue, type IssuePosition } from "./internal/position.js";
 
 const ID = "mpp/charge/xrpl" as const;
 const HEX = /^(?:[0-9A-Fa-f]{2})+$/;
@@ -160,20 +162,22 @@ async function bound(input: unknown, _given?: { act: Act; h: AtrHash }): Promise
 }
 
 /**
- * The read keys of a credential, and the payee of `option`, the challenge the payment answers (`mppPayee`). A
- * `transaction` credential: from its signed blob, as `bound` reads it, the hash, H, and the payer's instrument and
+ * The read keys of a credential, and the payee of `option`, the challenge the payment answers (`mppPayee`), and the
+ * position at issue it states (`positionOf`: `opaque.legalContextPosition`, a validated ledger's index and its
+ * `ledger_hash`), absent where it states none. A `transaction` credential: from its signed blob, as `bound` reads it, the hash, H, and the payer's instrument and
  * signed body (`signedOf`; a blob whose sequence, ticket or body does not read is `xrpl/blob-malformed`). A `hash`
  * credential, which presents the transaction its payer broadcast and nothing beside it: the echoed challenge held to
  * the pairing's filter, its H, and the transaction it names, 64 hex digits in upper case, else
  * `mpp/credential-malformed`; the read finds the instrument from that transaction, and no `FETCHED` blob is read. A
- * credential whose echoed challenge is not `option` (`echoesOption`) is `mpp/challenge-not-option`, and an `option` that
- * is no challenge `mpp/challenge-malformed`.
+ * credential whose echoed challenge is not `option` (`echoesOption`), one whose `opaque` states another position at
+ * issue among them, is `mpp/challenge-not-option`, and an `option` that is no challenge `mpp/challenge-malformed`. The
+ * position is read from `option` alone, after that compare.
  */
 async function reference(
   input: unknown,
   option: MppChallenge,
   _given?: { act: Act; h: AtrHash },
-): Promise<Omit<XrplRef, "fromLedger"> | Refusal> {
+): Promise<XrplRef | Refusal> {
   const credential = credentialOf(input);
   if (isRefusal(credential)) return credential;
   if (isObject(credential.payload) && credential.payload["type"] === "hash") {
@@ -181,25 +185,35 @@ async function reference(
     if (isRefusal(e)) return e;
     const held = echoesOption(credential.challenge, option);
     if (held !== true) return held;
+    const position = positionOf(option);
+    if (isRefusal(position)) return position;
     const network = xrplNetworkOf(e.checked.details);
     if (isRefusal(network)) return network;
     const payee = mppPayee(option);
     if (isRefusal(payee)) return payee;
     const hash = e.payload["hash"];
     if (typeof hash !== "string" || !HASH.test(hash)) return refusal("mpp/credential-malformed");
-    return { network, transaction: hash.toUpperCase(), h: e.h, payee };
+    return { network, transaction: hash.toUpperCase(), h: e.h, payee, ...issuedAt(position) };
   }
   const b = await bindingOf(credential);
   if (isRefusal(b)) return b;
   const held = echoesOption(credential.challenge, option);
   if (held !== true) return held;
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
   const network = xrplNetworkOf(b.checked.details);
   if (typeof network !== "string") return network;
   const payee = mppPayee(option);
   if (isRefusal(payee)) return payee;
   const signed = await signedOf(b.tx);
   if (signed === undefined) return refusal("xrpl/blob-malformed");
-  return { network, transaction: b.hash, h: b.h, payee, signed };
+  return { network, transaction: b.hash, h: b.h, payee, signed, ...issuedAt(position) };
+}
+
+/** The reference's `position`, a ledger index and its hash, from the one the challenge states; nothing where it states none. */
+function issuedAt(position: IssuePosition | undefined): Pick<XrplRef, "position"> {
+  const at = atIssue(position, Number);
+  return at === undefined ? {} : { position: at };
 }
 
 /**
@@ -407,12 +421,12 @@ export const chargeXrpl = Object.freeze({
 }) satisfies Entry<
   typeof ID,
   MppCredential,
-  Omit<XrplRef, "fromLedger">,
+  XrplRef,
   XrplReader,
   MppForms & {
     choice: XrplChargeChoice;
     unsigned: XrplChargeUnsigned;
-    landed: Pick<XrplRef, "fromLedger">;
+    landed: unknown;
     network: XrplNetwork;
     query: XrplQuery<XrplRef>;
     answer: XrplStatus;

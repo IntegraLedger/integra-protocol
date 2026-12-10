@@ -24,6 +24,7 @@ import {
 } from "../src/mpp.js";
 import { decodeSvmTx, openOf, sessionProof, solanaVoucher, type SvmReader } from "../src/svm.js";
 import { decodeBlob, xrplChannelId, xrplClaim, type XrplReader } from "../src/xrpl.js";
+import { challengeStating } from "./fixtures/xrpl-position.js";
 import { landed as landedFixture, xrplReader } from "./fixtures/xrpl-reader.js";
 import { counting } from "./fixtures/counting-reader.js";
 import { resigned } from "./fixtures/xrpl-resign.js";
@@ -455,6 +456,26 @@ describe("mpp/session/xrpl", () => {
     );
   });
 
+  // position: the position at issue the session's challenge states in its opaque, which each XRPL session's reference
+  // reads from the challenge given, after it holds the echoed challenge to it: a member the payer changed is another
+  // challenge.
+  it("position: both XRPL sessions' reference gives the position the challenge states, and refuses one that states another", async () => {
+    const voucher = V.XS6.presented as MppCredential<MppChallenge>;
+    const openUnder = (opaque: string) => cred({ ...C_X, opaque }, { action: "open", transaction: V.XS2.blob, amount: "100", signature: "00" });
+    const voucherUnder = (opaque: string) => ({ ...voucher, challenge: { ...voucher.challenge, opaque } }) as MppCredential;
+    const opening = await sessionXrpl.reference(openUnder(V.position.opaque), { ...C_X, opaque: V.position.opaque });
+    expect("refused" in opening ? opening : opening.position).toEqual(V.position.expectPosition);
+    expect(await sessionXrplStock.reference(voucherUnder(V.position.opaque), { ...voucher.challenge, opaque: V.position.opaque })).toEqual(
+      V.position.expectStockRef,
+    );
+    type Row = { case: string; echoed: string; option?: string; expect: string };
+    for (const row of rowsOf<Row>(V.position.refused, "mpp-session-hedera-solana-xrpl.json position.refused", { exact: 4 })) {
+      const option = row.option ?? V.position.opaque;
+      expect(await sessionXrpl.reference(openUnder(row.echoed), { ...C_X, opaque: option }), row.case).toEqual(refused(row.expect));
+      expect(await sessionXrplStock.reference(voucherUnder(row.echoed), { ...voucher.challenge, opaque: option }), row.case).toEqual(refused(row.expect));
+    }
+  });
+
   it("XS6: a stock client's voucher binds nothing, names its channel and its source's payer, and an open is refused", async () => {
     const presented = V.XS6.presented as MppCredential<MppChallenge>;
     expect(await sessionXrplStock.bound(presented)).toEqual(refused(V.XS6.expectBound));
@@ -467,9 +488,17 @@ describe("mpp/session/xrpl", () => {
 
   // XS4's closeRows: the close named by closeTransaction, read by `tx` through sessionXrpl's status with closeRef's ref.
   it("XS4: the close's read, by the channel its metadata deletes", async () => {
-    const ref = { ...(sessionXrpl.closeRef(C_X, V.XS2.expectChannel) as object), transaction: V.XS4.closeTransaction };
-    type CloseRow = { case: string; landed: Record<string, unknown> | null; query: Record<string, unknown>; expect: unknown };
+    type CloseRow = {
+      case: string;
+      position?: { number: string; hash: string };
+      landed: Record<string, unknown> | null;
+      query: Record<string, unknown>;
+      expect: unknown;
+    };
     for (const row of rowsOf<CloseRow>(V.XS4.closeRows, "XS4 closeRows", { exact: 6 })) {
+      // closeRef's keys under the session's challenge, stating the row's position at issue where it gives one.
+      const chosen = row.position === undefined ? C_X : challengeStating(C_X, row.position);
+      const ref = { ...(sessionXrpl.closeRef(chosen, V.XS2.expectChannel) as object), transaction: V.XS4.closeTransaction };
       const r = xrplReader({
         tx: async (h) =>
           row.landed !== null && h === V.XS4.closeTransaction
@@ -480,9 +509,24 @@ describe("mpp/session/xrpl", () => {
     }
   });
 
+  // The close's read took its bound from the query's `after`, apart from the challenge the session answers. It takes it
+  // from the position at issue closeRef reads from that challenge (read-status rule 4): a caller that still writes
+  // `after`, here above the validated ledger, changes nothing. XS4's close at ledger 995, under XS4's first row.
+  it("XS4: the close's read places the close against the position the challenge states, never the query's after", async () => {
+    const chosen = challengeStating(C_X, 950);
+    const ref = { ...(sessionXrpl.closeRef(chosen, V.XS2.expectChannel) as object), transaction: V.XS4.closeTransaction };
+    const row = V.XS4.closeRows[0] as { landed: Record<string, unknown>; expect: unknown };
+    const r = xrplReader({
+      tx: async (h) => (h === V.XS4.closeTransaction ? ({ hash: h, blob: V.XS4.closeBlob, ...row.landed } as never) : { notFound: true, searchedAll: true }),
+    });
+    expect(await sessionXrpl.status(ref as never, r, { act: "payment", finality: "validated", after: 1005 } as never)).toStrictEqual(row.expect);
+  });
+
   // XS7: the in-band opening's read of a lapse, the search read whole. The reader answers the payer's account alone.
   it("XS7: the in-band opening that lapsed is failed, instrument-unused", async () => {
-    const ref = await sessionXrpl.reference(open(V.XS2.blob), C_X);
+    // The session's challenge stating XS7's issue ledger, 900, as its position at issue.
+    const stated = challengeStating(C_X, V.XS7.position);
+    const ref = await sessionXrpl.reference(cred(stated, { action: "open", transaction: V.XS2.blob, amount: "100", signature: "00" }), stated);
     if ("refused" in ref) throw new Error(ref.code);
     const payer = V.XS2.account as string;
     const at = (l: string | number) => (typeof l === "number" ? l : l === "validated" ? V.XS7.ledger : V.XS7.ledger + 1);
@@ -496,7 +540,7 @@ describe("mpp/session/xrpl", () => {
             ? { ...V.XS7.accountBefore, ledgerIndex: 899 }
             : { sequence: V.XS7.accountSequence, tickets: 0, ledgerIndex: at(l) },
     });
-    expect(await sessionXrpl.status({ ...ref, fromLedger: 900 } as never, r, { act: "payment", finality: "validated" })).toStrictEqual(V.XS7.expect);
+    expect(await sessionXrpl.status(ref, r, { act: "payment", finality: "validated" })).toStrictEqual(V.XS7.expect);
   });
 
   // XS8: the stock session's channel, read through sessionXrplStock's status from the reference of XS6's voucher naming
@@ -505,7 +549,9 @@ describe("mpp/session/xrpl", () => {
   // finds nothing.
   it("XS8: the stock session's channel, read by its create along the channel's thread, or in the payer's account_tx", async () => {
     type Row = { case: string; channel: string; entry: Record<string, string> | null; opener: string; creates: { blob: string; ledgerIndex: number }[]; complete?: string; expect: unknown };
-    const voucher = V.XS6.presented as MppCredential<MppChallenge>;
+    // XS6's voucher under its challenge stating XS8's issue ledger, 950, as its position at issue.
+    const given = V.XS6.presented as MppCredential<MppChallenge>;
+    const voucher = { ...given, challenge: challengeStating(given.challenge, V.XS8.position) };
     const blobOf = (name: string): string => (name === "XS2" ? V.XS2.blob : V.XS8.blobs[name]);
     const hashOf = (blob: string) =>
       createHash("sha512").update(Buffer.from(`54584E00${blob}`, "hex")).digest().subarray(0, 32).toString("hex").toUpperCase();
@@ -533,7 +579,7 @@ describe("mpp/session/xrpl", () => {
         }),
         channel: async (id) => (row.entry !== null && id === row.channel ? (row.entry as never) : { notFound: true, ledgerIndex: 1000 }),
       });
-      const answer = await sessionXrplStock.status({ ...ref, fromLedger: 950 }, r, { act: "payment", finality: "validated", after: 950 });
+      const answer = await sessionXrplStock.status(ref, r, { act: "payment", finality: "validated" });
       expect(answer, row.case).toStrictEqual(row.expect);
     }
   });

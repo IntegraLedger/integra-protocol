@@ -29,3 +29,4 @@ export { XRPL_MAX_PAGES, xrplChannelStatus, xrplChargeStatus, xrplOpenStatus, xr
 export type { XrplChannelRef } from "./internal/xrpl-read.js";
 export { xrplChannelId, xrplClaim } from "./internal/xrpl-session.js";
 export type { XrplCloseRef, XrplCloseStatus } from "./internal/xrpl-session.js";
+export type { AtIssue } from "./internal/position.js";

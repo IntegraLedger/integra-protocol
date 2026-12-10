@@ -15,6 +15,7 @@ import { decode, encode } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import type { XrplCursor, XrplLanded, XrplReader, XrplStatus } from "../src/xrpl.js";
+import { stating } from "./fixtures/xrpl-position.js";
 import { landed } from "./fixtures/xrpl-reader.js";
 import { resigned } from "./fixtures/xrpl-resign.js";
 
@@ -107,11 +108,12 @@ function serverOf(l: Ledger): { reader: XrplReader; asked: { accountTx: [number,
 }
 
 async function read(l: Ledger, search?: XrplCursor): Promise<{ answer: XrplStatus; asked: ReturnType<typeof serverOf>["asked"] }> {
-  const payment = { x402Version: 2, accepted: V.V2.accepted, payload: { signedTxBlob: V2 } };
-  const ref = await exactXrpl.reference(payment as never, V.V2.accepted);
+  const option = stating(V.V2.accepted, FROM);
+  const payment = { x402Version: 2, accepted: option, payload: { signedTxBlob: V2 } };
+  const ref = await exactXrpl.reference(payment as never, option);
   if ("refused" in ref) throw new Error(ref.code);
   const { reader, asked } = serverOf(l);
-  const answer = await exactXrpl.status({ ...ref, fromLedger: FROM }, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
+  const answer = await exactXrpl.status(ref, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
   return { answer, asked };
 }
 

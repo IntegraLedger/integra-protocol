@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/session/hedera/stock, mpp/session/xrpl and mpp/session/xrpl/stock, and for the Hedera and Solana channel pieces; rows that name a build or an opening of the retired mpp/session/hedera and mpp/session/solana are kept as wires and plants. Where a value is shortened, the row holds its prefix and suffix. HS4's receipts are live testnet reads from testnet.hashio.io (eth_getTransactionReceipt) at 2026-09-25T09:02Z. The placed challenges are computed with Python 3 json and base64url. XS4's opened is XS2's opening as the server answers it, which recover reads, and its closeRows a close named by closeTransaction, closeBlob's hash: the payee's PaymentChannelClaim with tfClose (131072) against XS2's channel, its signature a test value, encoded with ripple-binary-codec; XS7 reads XS2's opening, and XS8 the stock session's channel. Each expected answer of XS4, XS7 and XS8 is the one the profile read-status (read-status.md) and the session profile's XRPL clause give the row's ledger, read at the mark validated for the act payment.",
+ "about": "Vectors for mpp/session/hedera/stock, mpp/session/xrpl and mpp/session/xrpl/stock, and for the Hedera and Solana channel pieces; rows that name a build or an opening of the retired mpp/session/hedera and mpp/session/solana are kept as wires and plants. Where a value is shortened, the row holds its prefix and suffix. HS4's receipts are live testnet reads from testnet.hashio.io (eth_getTransactionReceipt) at 2026-09-25T09:02Z. The placed challenges are computed with Python 3 json and base64url. XS4's opened is XS2's opening as the server answers it, which recover reads, and its closeRows a close named by closeTransaction, closeBlob's hash: the payee's PaymentChannelClaim with tfClose (131072) against XS2's channel, its signature a test value, encoded with ripple-binary-codec; XS7 reads XS2's opening, and XS8 the stock session's channel. Each expected answer of XS4, XS7 and XS8 is the one the profile read-status (read-status.md) and the session profile's XRPL clause give the row's ledger, read at the mark validated for the act payment. An XRPL session challenge states its position at issue in its opaque's legalContextPosition, the JSON text of a validated ledger's index as a decimal string and its ledger_hash (read-status rule 4): each XRPL pairing's reference, and closeRef, gives it, from the challenge alone (position), and XS4's close rows, XS7 and XS8 are made under challenges stating their position.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "H2": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -599,7 +599,7 @@
     }
    },
    {
-    "case": "the close at ledger 940, at or before the position 950 the query gives: failed, before-position",
+    "case": "the close at ledger 940, at or before the position 950 the challenge states: failed, before-position",
     "landed": {
      "validated": true,
      "result": "tesSUCCESS",
@@ -608,10 +608,13 @@
       "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167"
      ]
     },
+    "position": {
+     "number": "950",
+     "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+    },
     "query": {
      "act": "payment",
-     "finality": "validated",
-     "after": 950
+     "finality": "validated"
     },
     "expect": {
      "state": "failed",
@@ -624,7 +627,7 @@
     }
    },
    {
-    "case": "the close at ledger 995, the position 1005 the query gives above the validated ledger 1000 the server serves: a range the server has not reached, pending, search-incomplete, with range left, never before-position",
+    "case": "the close at ledger 995, the position 1005 the challenge states above the validated ledger 1000 the server serves: a range the server has not reached, pending, search-incomplete, with range left, never before-position",
     "landed": {
      "validated": true,
      "result": "tesSUCCESS",
@@ -633,10 +636,13 @@
       "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167"
      ]
     },
+    "position": {
+     "number": "1005",
+     "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+    },
     "query": {
      "act": "payment",
-     "finality": "validated",
-     "after": 1005
+     "finality": "validated"
     },
     "expect": {
      "state": "pending",
@@ -696,6 +702,52 @@
   },
   "expectOpen": "mpp/session-action",
   "expectNoSource": "mpp/source-required"
+ },
+ "position": {
+  "about": "The position at issue an XRPL session challenge states (read-status rule 4; the session profile's XRPL clause), in its opaque's legalContextPosition: one string holding the JSON text of a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it. On mpp/session/xrpl, reference of XS2's opening echoing SS1.xrpl.placed with opaque stated, beside that challenge, gives a reference whose position is expectPosition; on mpp/session/xrpl/stock, reference of XS6's voucher echoing its challenge with opaque stated, beside that challenge, gives XS6's expectRef with position expectPosition: the index as a number and the hash as stated. Each refused row presents the same credential of each pairing echoing its challenge with the row's echoed opaque, beside its challenge with the row's option opaque, stated where the row gives none; and is refused with the row's code on both: an echoed challenge that is not the challenge given, mpp/challenge-not-option; a member that is not a position in the XRP Ledger's spelling, mpp/position-malformed (position-at-issue.json). Each opaque is base64url (RFC 4648 section 5, no padding) of the RFC 8785 form of the placed challenge's members: legalContext, H's LCP string, legalContextUrl, the fixed link, and, where the row states one, legalContextPosition, one string holding the JSON text {\"number\":\"…\",\"hash\":\"…\"} of the position, written with node:buffer and JSON.stringify, the members' keys sorted.",
+  "stated": {
+   "number": "950",
+   "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+  },
+  "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5NTBcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+  "expectPosition": {
+   "number": 950,
+   "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+  },
+  "expectStockRef": {
+   "network": "xrpl:1",
+   "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
+   "payer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+   "payee": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+   "position": {
+    "number": 950,
+    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+   }
+  },
+  "refused": [
+   {
+    "case": "the echoed challenge states another ledger than the challenge given",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5NTFcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states no position where the challenge given states one",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states a position where the challenge given states none",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5NTBcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the challenge given and the echoed challenge state a ledger_hash in lower case",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5NTBcIixcImhhc2hcIjpcIjA4ZWMzNWMyYjYzMDI5ZTBiYzNiZjQ4NWViZTYyZDk2ZDJkZmRmM2RlOTE3ZWVjYWU5NTkwNmU3ZjhkYzNlOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5NTBcIixcImhhc2hcIjpcIjA4ZWMzNWMyYjYzMDI5ZTBiYzNiZjQ4NWViZTYyZDk2ZDJkZmRmM2RlOTE3ZWVjYWU5NTkwNmU3ZjhkYzNlOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "expect": "mpp/position-malformed"
+   }
+  ]
  },
  "plants": {
   "hedera": {
@@ -1882,7 +1934,11 @@
   ]
  },
  "XS7": {
-  "case": "a lapse of the in-band opening: XS2's opening presented and never landed, the validated ledger 1010 past its LastLedgerSequence 1000, the payer's Sequence 7 and no ticket at both ledgers and at ledger 899, before the search's start (accountBefore), the opening read from ledger 900 on a constructed server holding ledgers 1 to 1011 (test/fixtures/xrpl-reader.ts), account_tx and account_info answering for the payer's account alone: instrument-unused, the search read whole, the account's Sequence and TicketCount unmoved, proving no transaction of the payer's took the sequence number",
+  "case": "a lapse of the in-band opening: XS2's opening presented and never landed, the validated ledger 1010 past its LastLedgerSequence 1000, the payer's Sequence 7 and no ticket at both ledgers and at ledger 899, before the search's start (accountBefore), the opening read under the session's challenge stating position, ledger 900 and its ledger_hash, as its position at issue (opaque.legalContextPosition), from which the search reads, that ledger included, on a constructed server holding ledgers 1 to 1011 (test/fixtures/xrpl-reader.ts), account_tx and account_info answering for the payer's account alone: instrument-unused, the search read whole, the account's Sequence and TicketCount unmoved, proving no transaction of the payer's took the sequence number",
+  "position": {
+   "number": "900",
+   "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+  },
   "ledger": 1010,
   "accountSequence": 7,
   "accountBefore": { "sequence": 7, "tickets": 0 },
@@ -1895,7 +1951,11 @@
   }
  },
  "XS8": {
-  "about": "The read of mpp/session/xrpl/stock's channel (the session profile's XRPL clause), each row on a constructed server holding ledgers 1 to 1000, all validated, its current ledger 1001, unless complete says otherwise (test/fixtures/xrpl-reader.ts): reference of XS6's voucher, its channelId the row's channel, plus fromLedger 950, read for the act payment at the mark validated after the position 950. ledger_entry answers the row's PayChannel at the validated ledger, its previousTxn and previousLedger the transaction that last modified it and its ledger, or entryNotFound where the row names none; tx answers each of the row's creates by its hash, and any other transaction not found with no range searched; account_tx answers, within the ledgers asked, the row's creates for the row's opener alone, each validated with tesSUCCESS at its ledger, its metadata creating the row's channel, any other account's account_tx being empty. XS2's opening is the payer's create of XS2's channel; byOther, XS2's fields without the memo with Account rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q (Ed25519 entropy 03x16) and Sequence 5, signed by that key; elsewhere, XS2's fields without the memo paying rfPaNmieF15VqV752Q8qAc6ugtkKhWsA2R, signed by the payer; each channel id by the PayChannel ID format, as XS1 computes it; blobs made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519.",
+  "position": {
+   "number": "950",
+   "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+  },
+  "about": "The read of mpp/session/xrpl/stock's channel (the session profile's XRPL clause), each row on a constructed server holding ledgers 1 to 1000, all validated, its current ledger 1001, unless complete says otherwise (test/fixtures/xrpl-reader.ts): reference of XS6's voucher, its channelId the row's channel, under XS6's challenge stating XS8.position, ledger 950 and its ledger_hash, as its position at issue (opaque.legalContextPosition), beside that challenge, read for the act payment at the mark validated: the read searches from ledger 950, that ledger included, and a create at or before it is at or before the position (read-status rule 16). ledger_entry answers the row's PayChannel at the validated ledger, its previousTxn and previousLedger the transaction that last modified it and its ledger, or entryNotFound where the row names none; tx answers each of the row's creates by its hash, and any other transaction not found with no range searched; account_tx answers, within the ledgers asked, the row's creates for the row's opener alone, each validated with tesSUCCESS at its ledger, its metadata creating the row's channel, any other account's account_tx being empty. XS2's opening is the payer's create of XS2's channel; byOther, XS2's fields without the memo with Account rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q (Ed25519 entropy 03x16) and Sequence 5, signed by that key; elsewhere, XS2's fields without the memo paying rfPaNmieF15VqV752Q8qAc6ugtkKhWsA2R, signed by the payer; each channel id by the PayChannel ID format, as XS1 computes it; blobs made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519.",
   "blobs": {
    "byOther": "12000D22000000002400000005201B000003E8202700000E106140000000000F424068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321EDC1410EC4922A21B6F3CA7F376AD88074293F0F94119EB211FE83E75C7C7AC64374401E424A29E4A8AFAF098A23A2021BD4E0336FFC8B2E67B7EF32D4269E9B8EEB1A167FC46052BAFEF568CAAA6495F21CC34D83DACDE11B5F3081A3636CF07DBA0C8114F59A8039C40BF1A6ADF7CEC4374C6449CBD0F114831412EF6422DC22833EF13442F83E89FB113C01A65A",
    "elsewhere": "12000D22000000002400000007201B000003E8202700000E106140000000000F424068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97440F5C932118D03DBA86CD77FE956BE05359F1BA41E5EC13F1CCA0B6B51A3A5A933EB2D5EB28742A65071A73944ACB45EA955B8FFDDE99CC0D6EB96300D17A0600D81144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831445FE4723604B77DB91D959DD0551CA67E0BFCB85"

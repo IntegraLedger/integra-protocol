@@ -1,0 +1,33 @@
+// The position at issue an XRPL option or challenge states (read-status rule 4), for the tests of the XRPL reads: the
+// issue ledger the read searches from, that ledger included, written as the seller writes it before H is made, in an
+// x402 option's `extra.legalContextPosition` or an MPP challenge's `opaque.legalContextPosition`, which each pairing's
+// `reference` reads into the reference's `position`.
+import { isRefusal } from "../../src/refusal.js";
+import { withPosition as withChallengePosition, type MppChallenge } from "../../src/mpp.js";
+import { withPosition, type IssuePosition, type PaymentRequirements } from "../../src/x402.js";
+
+/**
+ * The `ledger_hash` the tests' options state for their issue ledger: 64 hex digits in upper case, as rippled writes a
+ * ledger's hash. No XRPL read holds it to the ledger.
+ */
+export const ISSUE_HASH = "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97";
+
+/** The position at issue at ledger `ledger`, as an XRPL reference carries it. */
+export const issuedAt = (ledger: number) => ({ number: ledger, hash: ISSUE_HASH });
+
+/** The position at issue an offer states: ledger `at`, with `ISSUE_HASH`, or the one given as the offer writes it. */
+const wire = (at: number | IssuePosition): IssuePosition => (typeof at === "number" ? { number: String(at), hash: ISSUE_HASH } : at);
+
+/** `option` as issued stating `at` as its position at issue, every other member kept. */
+export function stating(option: PaymentRequirements, at: number | IssuePosition): PaymentRequirements {
+  const written = withPosition(option, wire(at));
+  if (isRefusal(written)) throw new Error(written.code);
+  return written;
+}
+
+/** `challenge` stating `at` as its position at issue in its `opaque`, every other member kept. */
+export function challengeStating<C extends MppChallenge>(challenge: C, at: number | IssuePosition): C {
+  const written = withChallengePosition(challenge, wire(at));
+  if (isRefusal(written)) throw new Error(written.code);
+  return written as C;
+}

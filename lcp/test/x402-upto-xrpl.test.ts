@@ -6,11 +6,12 @@ import { readFileSync } from "node:fs";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { decode } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
-import { isRefusal, pairingOf, type AtrHash } from "../src/index.js";
+import { isRefusal, pairingOf, type AtrHash, type Json } from "../src/index.js";
 import { decodeBlob } from "../src/internal/xrpl.js";
 import { xrplChannelId, xrplClaim } from "../src/xrpl.js";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
+import { stating } from "./fixtures/xrpl-position.js";
 import { xrplReader } from "./fixtures/xrpl-reader.js";
 import { rowsOf } from "./rows.js";
 
@@ -137,6 +138,27 @@ describe("x402/upto/xrpl: the registry entry", () => {
   });
 });
 
+describe("x402/upto/xrpl: the position at issue", () => {
+  // position: the position at issue fixed.O states, which reference reads from the option given, after it holds the
+  // presented accepted to that option: a member the payer changed is another option.
+  const stating = (o: PaymentRequirements, member: Json): PaymentRequirements =>
+    member === null ? o : { ...o, extra: { ...o.extra, legalContextPosition: member } };
+  const presentedUnder = (accepted: PaymentRequirements) => changed(P, "/accepted", { value: accepted });
+
+  it("reference gives the position fixed.O states", async () => {
+    const option = stating(O, V.position.stated);
+    expect(await uptoXrpl.reference(presentedUnder(option) as never, option)).toEqual(V.position.expectReference);
+  });
+
+  type Row = { case: string; accepted: Json; option?: Json; expect: string };
+  for (const row of rowsOf<Row>(V.position.refused, "x402-upto-xrpl.json position.refused", { exact: 4 })) {
+    it(`reference refuses: ${row.case}`, async () => {
+      const given = stating(O, row.option === undefined ? V.position.stated : row.option);
+      expect(await uptoXrpl.reference(presentedUnder(stating(O, row.accepted)) as never, given)).toEqual(refused(row.expect));
+    });
+  }
+});
+
 describe("x402/upto/xrpl: the read of the channel's create", () => {
   type Row = {
     case: string;
@@ -149,10 +171,13 @@ describe("x402/upto/xrpl: the read of the channel's create", () => {
   };
   const hashOf = (blob: string): string =>
     createHash("sha512").update(Buffer.from(`54584E00${blob}`, "hex")).digest().subarray(0, 32).toString("hex").toUpperCase();
+  // fixed.O as issued stating the rows' issue ledger, 950, as its position at issue (`status.position`), and fixed.P
+  // answering it.
+  const stated = stating(O, V.status.position);
   for (const row of rowsOf<Row>(V.status.rows, "status.rows", { exact: 10 })) {
     it(row.case, async () => {
-      const presented = changed(P, "/payload/channelId", { value: row.channel });
-      const ref = await uptoXrpl.reference(presented as never, O);
+      const presented = changed(changed(P, "/accepted", { value: stated }), "/payload/channelId", { value: row.channel });
+      const ref = await uptoXrpl.reference(presented as never, stated);
       if (isRefusal(ref)) throw new Error(ref.code);
       const creates = row.creates.map((c) => ({
         hash: hashOf(V.status.blobs[c.blob]),
@@ -174,7 +199,7 @@ describe("x402/upto/xrpl: the read of the channel's create", () => {
         }),
         channel: async (id) => (row.entry !== null && id === row.channel ? (row.entry as never) : { notFound: true, ledgerIndex: 1000 }),
       });
-      const answer = await uptoXrpl.status({ ...ref, fromLedger: 950 }, reader, { act: "payment", finality: "validated", after: 950 });
+      const answer = await uptoXrpl.status(ref, reader, { act: "payment", finality: "validated" });
       expect(answer).toStrictEqual(row.expect);
     });
   }

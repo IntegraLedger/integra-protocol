@@ -9,12 +9,15 @@ import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import { XRPL_MAX_PAGES, xrplChargeStatus, type XrplCursor, type XrplLanded, type XrplReader, type XrplStatus } from "../src/xrpl.js";
+import { ISSUE_HASH, issuedAt, stating } from "./fixtures/xrpl-position.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 import { rowsOf } from "./rows.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-xrpl.json", import.meta.url), "utf8"));
 /** The payer, V2's signed Account. */
 const PAYER = V.V2.expectReference.signed.account as string;
+/** V2's option as issued, stating the read rows' issue ledger, 900, as its position at issue (`read.position`). */
+const OPTION = stating(V.V2.accepted, V.read.position);
 
 interface ReadRow {
   case: string;
@@ -36,8 +39,8 @@ interface ReadRow {
  * given, the pages it serves.
  */
 async function readRow(row: ReadRow, pages?: (l: XrplLanded | undefined) => XrplReader["accountTx"]): Promise<unknown> {
-  const payment = { x402Version: 2, accepted: V.V2.accepted, payload: { signedTxBlob: row.presented } };
-  const ref = await exactXrpl.reference(payment as never, V.V2.accepted);
+  const payment = { x402Version: 2, accepted: OPTION, payload: { signedTxBlob: row.presented } };
+  const ref = await exactXrpl.reference(payment as never, OPTION);
   if ("refused" in ref) throw new Error(ref.code);
   const l =
     row.landed === undefined
@@ -66,7 +69,7 @@ async function readRow(row: ReadRow, pages?: (l: XrplLanded | undefined) => Xrpl
           : { sequence: row.accountSequence, tickets: row.ticketCount, ledgerIndex: at(ledger) },
     ticket: async (a, _t, ledger) => ({ present: a === PAYER && row.ticketPresent, ledgerIndex: at(ledger) }),
   });
-  return await exactXrpl.status({ ...ref, fromLedger: 900 }, reader, { act: "payment", finality: "validated" });
+  return await exactXrpl.status(ref, reader, { act: "payment", finality: "validated" });
 }
 
 describe("x402-exact-xrpl.json read: the read by the instrument, its signer and its authority", () => {
@@ -168,13 +171,13 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
   };
   /** The row's payment read through `reader` from no position, then from each position answered, until one gives none. */
   const resumed = async (row: ReadRow, reader: () => XrplReader): Promise<XrplStatus[]> => {
-    const payment = { x402Version: 2, accepted: V.V2.accepted, payload: { signedTxBlob: row.presented } };
-    const ref = await exactXrpl.reference(payment as never, V.V2.accepted);
+    const payment = { x402Version: 2, accepted: OPTION, payload: { signedTxBlob: row.presented } };
+    const ref = await exactXrpl.reference(payment as never, OPTION);
     if ("refused" in ref) throw new Error(ref.code);
     const answers: XrplStatus[] = [];
     let search: XrplCursor | undefined;
     do {
-      const a = await exactXrpl.status({ ...ref, fromLedger: 900 }, reader(), { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
+      const a = await exactXrpl.status(ref, reader(), { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
       answers.push(a);
       search = a.state === "pending" ? a.search : undefined;
     } while (search !== undefined && answers.length < 8);
@@ -262,15 +265,15 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
         return { ...p, transactions: p.transactions.map((t) => (t.hash === act.hash ? ({ ...t, validated: undefined } as never) : t)) };
       },
     };
-    const payment = { x402Version: 2, accepted: V.V2.accepted, payload: { signedTxBlob: row.presented } };
-    const ref = await exactXrpl.reference(payment as never, V.V2.accepted);
+    const payment = { x402Version: 2, accepted: OPTION, payload: { signedTxBlob: row.presented } };
+    const ref = await exactXrpl.reference(payment as never, OPTION);
     if ("refused" in ref) throw new Error(ref.code);
     const query = { act: "payment", finality: "validated" } as const;
-    const answer = await exactXrpl.status({ ...ref, fromLedger: 900 }, flaky, query);
+    const answer = await exactXrpl.status(ref, flaky, query);
     // Held at the page out of form, the act's own place, the filler before it counted.
     expect(answer).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 0, counted: { sequence: 1, tickets: 0 } }, rangeLeft: true, foreign: [] });
     const search = (answer as { search: XrplCursor }).search;
-    expect(await exactXrpl.status({ ...ref, fromLedger: 900 }, serverOf(row, txs, 1, false), { ...query, search })).toMatchObject({
+    expect(await exactXrpl.status(ref, serverOf(row, txs, 1, false), { ...query, search })).toMatchObject({
       state: "settled",
       transaction: act.hash,
     });
@@ -334,7 +337,7 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
     transaction: "AB".repeat(32),
     h: "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as const,
     payee: "rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY",
-    fromLedger: FROM,
+    position: issuedAt(FROM),
   };
   /** A server holding ledgers 1 to the validated one, which serves `served` `tx` calls a read and fails the rest. */
   const serverOf = (served: number): XrplReader => {
@@ -398,7 +401,8 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
 
 // rippled's answers to one read, recorded from a public testnet server on API version 2
 // (fixtures/xrpl-account-tx-refused.json). The server holds ledgers from 22448033 and refuses `account_tx` from the
-// reference's fromLedger, 22406573, with `lgrIdxMalformed`; the reader rejects that refusal with `ReaderError` of kind
+// issue ledger, 22406573, the recording's `reference.fromLedger`, which the reference states as its position at issue,
+// with `lgrIdxMalformed`; the reader rejects that refusal with `ReaderError` of kind
 // `history`, as XrplReader documents. The expected answer is the profile x402-exact-xrpl's rule 14: complete_ledgers
 // does not hold the issue ledger.
 describe("x402/exact/xrpl read: a server that refuses account_tx below the ledgers it holds", () => {
@@ -441,7 +445,8 @@ describe("x402/exact/xrpl read: a server that refuses account_tx below the ledge
   };
 
   it("answers unreadable history-gap, so a caller reads a server that holds the history", async () => {
-    const answer = await exactXrpl.status(R.reference, reader, { act: "agreement", finality: "validated", after: R.reference.fromLedger });
+    const { fromLedger, ...keys } = R.reference;
+    const answer = await exactXrpl.status({ ...keys, position: { number: fromLedger, hash: ISSUE_HASH } }, reader, { act: "agreement", finality: "validated" });
     expect(sent).toStrictEqual(["server_info", "tx", "account_info", "account_tx"]);
     expect(answer).toStrictEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });

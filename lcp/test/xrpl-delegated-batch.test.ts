@@ -14,6 +14,7 @@ import type { AtrHash } from "../src/index.js";
 import { ReaderError } from "../src/evm.js";
 import { decodeBlob, xrplStatus, type XrplLanded, type XrplReader } from "../src/xrpl.js";
 import { signedOf } from "../src/internal/xrpl.js";
+import { issuedAt } from "./fixtures/xrpl-position.js";
 import { txHash } from "./fixtures/xrpl-reader.js";
 
 interface Call {
@@ -27,6 +28,7 @@ const F = JSON.parse(readFileSync(new URL("./fixtures/xrpl-delegated-batch-testn
   delegated: string;
   batch: string;
   innerPayments: [string, string];
+  /** Each payment, its H, and the issue ledger its option states as its position at issue (`fromLedger`). */
   reads: { name: "delegated" | "batch"; blob: string; h: AtrHash; fromLedger: number }[];
   calls: Call[];
 };
@@ -141,7 +143,7 @@ it.each(F.reads)("a search read whole proves absence by the buyer's account: its
   if ("code" in decoded) throw new Error(decoded.code);
   const signed = await signedOf(decoded.tx);
   if (signed === undefined) throw new Error("the blob names no instrument");
-  const ref = { network: "xrpl:1" as const, transaction: txHash(r.blob), h: r.h, payee: F.payee, signed, fromLedger: r.fromLedger };
+  const ref = { network: "xrpl:1" as const, transaction: txHash(r.blob), h: r.h, payee: F.payee, signed, position: issuedAt(r.fromLedger) };
   const status = await xrplStatus(ref, before(r.fromLedger), { act: "payment", finality: "validated" });
   expect(status).toMatchObject({ state: "failed", reason: "instrument-consumed", finality: "validated", ...TOOK[r.name], foreign: [] });
   // The recorded answers alone: the account before the search unread, the listing proves no absence.
@@ -171,7 +173,7 @@ it.each([1, 2] as const)("API version %i: the search ends at the validated ledge
   if ("code" in decoded) throw new Error(decoded.code);
   const signed = await signedOf(decoded.tx);
   if (signed === undefined) throw new Error("the blob names no instrument");
-  const ref = { network: "xrpl:1" as const, transaction: txHash(r.blob), h: r.h, payee: F.payee, signed, fromLedger: r.fromLedger };
+  const ref = { network: "xrpl:1" as const, transaction: txHash(r.blob), h: r.h, payee: F.payee, signed, position: issuedAt(r.fromLedger) };
   const status = await xrplStatus(ref, open, { act: "payment", finality: "validated" });
   expect(status).toMatchObject({ state: "failed", reason: "instrument-consumed", finality: "validated", ...TOOK.delegated, foreign: [] });
   expect(asked).toStrictEqual([(await reader.server()).validated]);

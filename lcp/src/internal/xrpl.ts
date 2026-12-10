@@ -9,6 +9,7 @@ import { isObject } from "../fields.js";
 import type { MppChallenge } from "../mpp-challenge.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import type { PaymentRequired, PaymentRequirements } from "../x402.js";
+import type { AtIssue } from "./position.js";
 import type { CarriesUndecoded, Ledger, RecoverInput, StatusAnswer, StatusQuery, UnreadableReason } from "./read.js";
 
 /** CAIP-2: `xrpl:` and the chain's NetworkID, 0 to 4294967295. */
@@ -163,9 +164,8 @@ export interface XrplSigned {
 
 /**
  * The read keys `reference` returns: the network; the presented transaction's hash, a way to look and never the
- * identity; H; the option's payee, which `reference` takes from the option the payment answers; and, where the
- * payment presents its blob, the payer's instrument and signed body. `fromLedger`, the ledger index the search starts
- * from, the issue ledger, is the caller's.
+ * identity; H; the option's payee and the position at issue, which `reference` takes from the option the payment
+ * answers; and, where the payment presents its blob, the payer's instrument and signed body.
  */
 export interface XrplRef {
   network: XrplNetwork;
@@ -173,7 +173,26 @@ export interface XrplRef {
   h: AtrHash;
   payee: string;
   signed?: XrplSigned;
-  fromLedger: number;
+  /**
+   * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a
+   * validated ledger's index, the issue ledger, and that ledger's `ledger_hash`, 64 hex digits in upper case. The
+   * pairing's `reference` takes it from that option alone; absent where it states none. The read searches from the
+   * issue ledger, that ledger included, and a reference without it is `unparseable`.
+   */
+  readonly position?: AtIssue<number>;
+}
+
+/** A `ledger_hash` as rippled writes it: 64 hex digits in upper case. */
+const LEDGER_HASH = /^[0-9A-F]{64}$/;
+
+/**
+ * A position at issue of the form an XRPL reference carries (`XrplRef.position`): a ledger index below 2^32, and a
+ * `ledger_hash` of 64 hex digits in upper case.
+ */
+export function isXrplPosition(p: unknown): p is AtIssue<number> {
+  if (!isObject(p)) return false;
+  const { number, hash } = p as { number?: unknown; hash?: unknown };
+  return Number.isSafeInteger(number) && (number as number) >= 0 && (number as number) < 2 ** 32 && typeof hash === "string" && LEDGER_HASH.test(hash);
 }
 
 /**

@@ -10,9 +10,10 @@ const NOTE =
 
 const HISTORY =
   "`complete_ledgers` holding the ledgers from the issue ledger to the validated ledger the read is made at, and the " +
-  "search beginning at the issue ledger; a range not held whole is `unreadable`, `history-gap`, never absence. A " +
-  "position given, or the ledger the search begins at, above the latest validated ledger is a range the server has not " +
-  "reached: `pending`, `search-incomplete`, with range left";
+  "search beginning at the issue ledger; a range not held whole is `unreadable`, `history-gap`, never absence. The " +
+  "issue ledger is the position at issue the option states, as issued, which the search reads from, that ledger " +
+  "included; one above the latest validated ledger is a range the server has not reached: `pending`, " +
+  "`search-incomplete`, with range left. A reference whose option states no position is `unreadable`, `unparseable`";
 
 const ASSET =
   "`meta.delivered_amount`'s currency and issuer (`CUR:issuer`), XRP, or the MPT id; recorded and compared with nothing";
@@ -23,8 +24,8 @@ const PAYER =
 
 const SEARCH =
   "Found by the payer's `Account` with the signed `Sequence` or `TicketSequence`, read at the validated ledger and the " +
-  "current one; the presented hash is a way to look. The search for H: the payer's `account_tx` from the issue ledger " +
-  "to the latest validated ledger, read whole, every transaction of the payer's account whatever it moved, " +
+  "current one; the presented hash is a way to look. The search for H: the payer's `account_tx` from the issue ledger, " +
+  "the position at issue the option states, that ledger included, to the latest validated ledger, read whole, every transaction of the payer's account whatever it moved, " +
   "never narrowed to a destination or an asset; the presented transaction, where a `tx` answer shows it in a ledger " +
   "not yet validated, is read at `current`, `pending`, `below-mark`";
 
@@ -125,8 +126,8 @@ export const XRPL = /* @__PURE__ */ freeze({
       search:
         "The channel the voucher names: its `PayChannel` at the validated ledger, then the `PaymentChannelCreate` whose " +
         "metadata creates that entry, in the `account_tx` of the channel's `Account`, or, where the validated ledger does " +
-        "not show the channel, of the payer the credential's `source` names, from the ledger the create must come after " +
-        "to the latest validated ledger",
+        "not show the channel, of the payer the credential's `source` names, from the ledger the create must come after, " +
+        "the position at issue the challenge states, that ledger included, to the latest validated ledger",
       history: HISTORY,
       contracts: [],
       lapse:
@@ -166,8 +167,8 @@ export const XRPL = /* @__PURE__ */ freeze({
       search:
         "The channel `payload.channelId` names: its `PayChannel` at the validated ledger, then the `PaymentChannelCreate` " +
         "whose metadata creates that entry, in the `account_tx` of the channel's `Account`, or, where the validated ledger " +
-        "does not show the channel, of the payer `payload.payer` names, from the ledger the create must come after to " +
-        "the latest validated ledger",
+        "does not show the channel, of the payer `payload.payer` names, from the ledger the create must come after, the " +
+        "position at issue the option states, that ledger included, to the latest validated ledger",
       history: HISTORY,
       contracts: [],
       lapse:

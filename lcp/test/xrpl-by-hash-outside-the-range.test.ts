@@ -7,6 +7,7 @@
 import { encode } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
 import { xrplChargeStatus, type XrplReader } from "../src/xrpl.js";
+import { issuedAt } from "./fixtures/xrpl-position.js";
 import { landed, xrplReader } from "./fixtures/xrpl-reader.js";
 
 /** A Payment carrying MPP's InvoiceID, constructed: H itself, 64 hex digits. */
@@ -39,7 +40,8 @@ function serverOf(validated: number): { reader: XrplReader; ranges: ({ min: numb
   });
   return { reader, ranges };
 }
-const ref = (fromLedger: number) => ({ network: "xrpl:1" as const, transaction: PAYMENT.hash, h: H, payee: PAYEE, fromLedger });
+/** The payment's reference, as `reference` gives it under an option stating `issued` as its position at issue. */
+const ref = (issued: number) => ({ network: "xrpl:1" as const, transaction: PAYMENT.hash, h: H, payee: PAYEE, position: issuedAt(issued) });
 
 describe("mpp/charge/xrpl: rippled answers the payment by its hash over a range that does not hold it", () => {
   it("control: the range holds the payment's ledger: settled on it", async () => {
