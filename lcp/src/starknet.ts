@@ -18,6 +18,7 @@ import {
   isAmount,
   isTimeoutSeconds,
   paymentWith,
+  positionOf,
   presentedWith,
   readFor,
   sameJson,
@@ -26,6 +27,7 @@ import {
   type X402Read,
   type X402Forms,
 } from "./internal/x402.js";
+import { bigintAtIssue, issuePositionIn, type AtIssue } from "./internal/position.js";
 import { bytesOfHexDigits, decimalBelow } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -41,6 +43,7 @@ import { x402Payee } from "./internal/payee.js";
 import { agreementValue } from "./internal/core.js";
 import {
   decide,
+  fromReference,
   type Act,
   type CarriesUndecoded,
   type Facts,
@@ -55,6 +58,7 @@ import {
 import { bigintOrder, isQuery, ledgerOf, UNPARSEABLE } from "./internal/read-ledger.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
+export type { AtIssue } from "./internal/position.js";
 export type { StarknetPayment } from "./internal/starknet.js";
 export type { X402Payment, X402Read } from "./internal/x402.js";
 
@@ -235,7 +239,8 @@ export interface StarknetOutsideExecution {
  * The read keys `reference` returns: the network, the payer's account (the contract whose outside-execution nonce is
  * `nonce`), the asset, which is the event search's key, the signed nonce (H's low 250 bits on a payment, the agreement
  * value's on an agreement), `settleBy`, which is `Execute Before`, the payee, the `payTo` of the option the payment
- * answers, and the outside execution as presented, for `presented`.
+ * answers, the outside execution as presented, for `presented`, and the position at issue that option states, where it
+ * states one, from which the event search reads.
  */
 export interface StarknetRef {
   network: StarknetNetwork;
@@ -245,6 +250,12 @@ export interface StarknetRef {
   payee: string;
   settleBy: number;
   presented: StarknetOutsideExecution;
+  /**
+   * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block
+   * number and that block's `block_hash`, a felt. `reference` takes it from that option alone, and `status` reads from
+   * it and from nowhere else; absent where the option states none, which `status` reads with no position.
+   */
+  readonly position?: AtIssue<bigint, Felt>;
 }
 
 /**
@@ -794,7 +805,8 @@ interface StarknetRead {
   readonly facts: Facts<bigint, StarknetMark, StarknetCursor>;
   /**
    * Set where the read found the transaction that consumed the nonce, which makes the search whole, the nonce admitting
-   * no other (profile rule 16): no item the search could not decode stands, those the position given carries among them.
+   * no other (profile rule 16): no item the search could not decode stands, those the search position given carries
+   * among them.
    */
   readonly consumer?: true;
 }
@@ -805,25 +817,26 @@ interface StarknetRead {
  * newest `ACCEPTED_ON_L1` block and at the newest block, an account the node answers `CONTRACT_NOT_FOUND` or
  * `ENTRYPOINT_NOT_FOUND` for running no outside execution at that block, so its nonce valid there. Valid at both, those
  * two reads are the search for H, read whole and proving absence (rules 25 and 26 of the profile `read-status`), save
- * where a read was answered `ENTRYPOINT_NOT_FOUND`, which reads no nonce, lapsed where the final block's own
- * timestamp is at or past `Execute Before`, and, where only the newest block's is, lapsed as read below the final mark;
- * a search position the caller gave comes back past the newest block. Consumed, and its transaction not yet found: the
- * asset's `Transfer` events from the position given, or from the search position, to the block at which the nonce was
- * read consumed, a page at a time and at most `STARKNET_MAX_EVENTS` events of a page a call, each `Transfer` from the
- * payer naming a candidate whose receipt and trace are read; an event of neither layout, or a candidate the read cannot
- * decode, named as an item the search could not decode, the search reading on past it. A read inside the search that
- * ends it (a page the node fails, answers out of the reader's form or does not hold, an event out of its form, a page
- * whose continuation is the one asked, or a candidate's receipt or trace the node fails, answers out of the reader's
- * form or does not hold) keeps what was read, holding the search at that read, where the search's position moved
- * before it; where it had not, the read reports the reason. The transaction that consumed the nonce, once found, makes
- * the search whole and proves absence, the nonce admitting no other. The read states the newest block it read as the
- * head it reached, and `start` `none` where the query gives no position; a position given above the newest
- * `ACCEPTED_ON_L1` block reads no nonce and makes no search, `start` `above-head`.
+ * where a read was answered `ENTRYPOINT_NOT_FOUND`, which reads no nonce, lapsed where the final block's own timestamp
+ * is at or past `Execute Before`, and, where only the newest block's is, lapsed as read below the final mark; a search
+ * position the caller gave comes back past the newest block. Consumed, and its transaction not yet found: the asset's
+ * `Transfer` events from the position at issue the reference states, `issued`, or from the search position, to the
+ * block at which the nonce was read consumed, a page at a time and at most `STARKNET_MAX_EVENTS` events of a page a
+ * call, each `Transfer` from the payer naming a candidate whose receipt and trace are read; an event of neither layout,
+ * or a candidate the read cannot decode, named as an item the search could not decode, the search reading on past it. A
+ * read inside the search that ends it (a page the node fails, answers out of the reader's form or does not hold, an
+ * event out of its form, a page whose continuation is the one asked, or a candidate's receipt or trace the node fails,
+ * answers out of the reader's form or does not hold) keeps what was read, holding the search at that read, where the
+ * search's position moved before it; where it had not, the read reports the reason. The transaction that consumed the
+ * nonce, once found, makes the search whole and proves absence, the nonce admitting no other. The read states the
+ * newest block it read as the head it reached, and `start` `none` where the reference states no position; a position at
+ * issue above the newest `ACCEPTED_ON_L1` block reads no nonce and makes no search, `start` `above-head`.
  */
 async function readStarknet(
   k: Keys,
   reader: StarknetReader,
   query: StatusQuery<unknown, bigint, StarknetMark, StarknetCursor>,
+  issued: bigint | undefined,
   seen: Seen<bigint, StarknetMark>[],
 ): Promise<StarknetRead> {
   const visited = new Set<bigint>();
@@ -862,13 +875,13 @@ async function readStarknet(
   const final = await headAt(reader, FINAL);
   const latest = await headAt(reader, "ACCEPTED_ON_L2");
   // The newest block read is the head the read reached, which a `failed` answer states as `through`; with no position
-  // given the read reports none (read-status rule 18), its proof resting on the nonce's reads of state and on the
+  // at issue the read reports none (read-status rule 18), its proof resting on the nonce's reads of state and on the
   // consumer it reads by its receipt and trace, which need no start (profile rules 14 and 16).
-  const reached = { through: latest.number, ...(query.after === undefined ? { start: "none" as const } : {}) };
-  // A position given above the newest `ACCEPTED_ON_L1` block is a range the node has not reached: neither the nonce
+  const reached = { through: latest.number, ...(issued === undefined ? { start: "none" as const } : {}) };
+  // A position at issue above the newest `ACCEPTED_ON_L1` block is a range the node has not reached: neither the nonce
   // nor the events are read, the answer keeps the search position given, and the transactions read before stand
   // (read-status rules 18 and 19).
-  if (query.after !== undefined && final.number < query.after) {
+  if (issued !== undefined && final.number < issued) {
     const items = [...givenUndecoded];
     const search = { whole: false, ...(query.search === undefined ? {} : { at: query.search }) };
     return { facts: { seen, search, ...(items.length === 0 ? {} : { undecoded: items }), history: true, through: latest.number, start: "above-head" } };
@@ -914,7 +927,7 @@ async function readStarknet(
   // rule 16).
   if (found) return { ...read({ whole: true, proven: true }), consumer: true };
   const cursor = query.search;
-  const from = cursor?.from ?? query.after ?? 0n;
+  const from = cursor?.from ?? issued ?? 0n;
   const to = cursor?.to ?? (validFinal ? latest.number : final.number);
   const start = { continuation: cursor?.continuation, skip: cursor?.skip ?? 0 };
   // The page to read, by its continuation, and the events of it read: the search's position, which moves with each
@@ -996,6 +1009,19 @@ async function readStarknet(
   }
 }
 
+/**
+ * The read's start: the number of the position at issue a reference states, or undefined where it states none; null
+ * where `position` is present and is not one, a block number below 2^64 as a bigint and a `block_hash` felt, `0x` and
+ * hex with no leading zero, the spelling the option's `legalContextPosition` holds on Starknet.
+ */
+function startOf(position: unknown): bigint | undefined | null {
+  if (position === undefined) return undefined;
+  if (!isObject(position)) return null;
+  const { number, hash } = position;
+  if (typeof number !== "bigint" || typeof hash !== "string") return null;
+  return issuePositionIn({ number: number.toString(), hash }, "starknet") === undefined ? null : number;
+}
+
 /** The other acts the caller gave by their transaction, as felts, in the order given. */
 function givenTransactions(query: StatusQuery<unknown, bigint, StarknetMark, StarknetCursor>): bigint[] {
   return (query.others ?? []).flatMap((o) => {
@@ -1028,45 +1054,54 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * position moved in the call, `pending`, `search-incomplete`, held at that read, from which the next call reads it
  * again; before, `unreadable` by its reason, unless what the call read settles the act or finds it below the mark asked
  * for. An item the search could not decode, by what it holds, is named, and the search reads on past it, its position
- * carrying it; once the transaction that consumed the nonce is found, none stands. The act found decides first,
- * wherever it lies, at or before the position given included; a transaction at or before the position that consumed
- * the nonce and is not the act answers `failed`, `before-position`, only once the search proves absence (read-status
- * rule 16). A position given above the newest `ACCEPTED_ON_L1` block is a range the node has not reached: the nonce is
- * not read and no search is made, and the answer is `pending`, `search-incomplete`, with range left, at the search
- * position given where one was, a transaction read before standing. With no position given the nonce is read as with
- * one, and the event search reads from block 0; an absence no read of state proves is `pending`, `absence-unproven`
- * (read-status rule 18). Every `failed` answer states as `through` the newest block read, at the mark
- * `ACCEPTED_ON_L2`. Felts compare as numbers, and transactions are named in their shortest lowercase spelling. On
- * `settled` the answer states `presented`.
+ * carrying it; once the transaction that consumed the nonce is found, none stands. The read starts from the position at
+ * issue the reference states (`ref.position`), which `reference` takes from the option the payment answers, as the
+ * seller issued it, and from nowhere else: the query gives none, and an `after` a caller writes into it is not read
+ * (read-status rule 4); a reference whose position is not a block number below 2^64 as a bigint and a `block_hash` felt
+ * is `unparseable`. The act found decides first, wherever it lies, at or before the position at issue included; a
+ * transaction at or before the position that consumed the nonce and is not the act answers `failed`,
+ * `before-position`, only once the search proves absence (read-status rule 16). A position at issue above the newest
+ * `ACCEPTED_ON_L1` block is a range the node has not reached: the nonce is not read and no search is made, and the
+ * answer is `pending`, `search-incomplete`, with range left, at the search position given where one was, a transaction
+ * read before standing. Where the reference states no position the nonce is read as with one, and the event search
+ * reads from block 0; an absence no read of state proves is `pending`, `absence-unproven` (read-status rule 18). Every
+ * `failed` answer states as `through` the newest block read, at the mark `ACCEPTED_ON_L2`. Felts compare as numbers,
+ * and transactions are named in their shortest lowercase spelling. On `settled` the answer states `presented`.
  */
 export async function starknetStatus(
   ref: StarknetRefRead,
   reader: StarknetReader,
   query: StatusQuery<StarknetRefRead, bigint, StarknetMark, StarknetCursor>,
 ): Promise<StarknetStatus> {
-  if (!isQuery(query, MARKS, (p) => typeof p === "bigint" && p >= 0n) || (query.search !== undefined && !isCursor(query.search))) {
+  // The read's start is the reference's position at issue, and the query `decide` takes holds it as its `after`, never
+  // an `after` the caller wrote into its query (read-status rule 4).
+  const issued = startOf(isObject(ref) ? ref["position"] : undefined);
+  if (issued === null) return UNPARSEABLE;
+  const given = fromReference(query, issued);
+  if (!isQuery(given, MARKS, (p) => typeof p === "bigint" && p >= 0n) || (given.search !== undefined && !isCursor(given.search))) {
     return UNPARSEABLE;
   }
-  const k = await keysOf(ref, query.act);
+  const k = await keysOf(ref, given.act);
   if (k === undefined) return UNPARSEABLE;
   if (!isObject(reader) || reader.network !== k.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
-  const others = query.others?.map((o) => {
+  const others = given.others?.map((o) => {
     const tx = "transaction" in o ? feltValue(o.transaction) : undefined;
     return tx === undefined ? o : { transaction: feltOf(tx) };
   });
-  const q = { ...query, ...(others === undefined ? {} : { others }) };
+  const q = { ...given, ...(others === undefined ? {} : { others }) };
   if (givenTransactions(q).length > STARKNET_MAX_CANDIDATES) return { state: "unreadable", reason: "too-large", foreign: [] };
   const seen: Seen<bigint, StarknetMark>[] = [];
   let read: StarknetRead;
   try {
-    read = await readStarknet(k, reader, q, seen);
+    read = await readStarknet(k, reader, q, issued, seen);
   } catch (e) {
     // A read before the search that fails ends the call at the position it began from, which it hands back as given:
     // what was read before it, a transaction looked up, stands where it decides the answer (read-status rule 19).
     const search = { whole: false, ...(q.search === undefined ? {} : { at: q.search }) };
     return decide({ seen, search, ended: rejected(e), history: true }, q, LEDGER);
   }
-  // The consumer found makes the search whole: the items the position given carries no longer stand (profile rule 16).
+  // The consumer found makes the search whole: the items the search position given carries no longer stand (profile
+  // rule 16).
   const asked = read.consumer === true && q.search !== undefined ? { ...q, search: { ...q.search, undecoded: [] } } : q;
   return decide(read.facts, asked, LEDGER);
 }
@@ -1432,7 +1467,9 @@ async function bound(presented: unknown, given?: { readonly act: Act; readonly h
  * also a safe integer; they and each call's `To` and `Calldata` are read in each spelling SNIP-12 and starknet.js hash
  * as that value (`messageFelt`: hex, a decimal string or a safe integer), and given back as felts in their shortest
  * spelling. The `Nonce`, `Caller` and `Selector` `bound` reads are hex: SNIP-12 hashes a `Selector` that is not hex as
- * a name.
+ * a name. The position at issue is the option's, where it states one, from its `extra.legalContextPosition`
+ * (`positionOf`; malformed, `x402/position-malformed`): the block number as a bigint and its `block_hash` as stated,
+ * never read from the payment's `accepted`.
  */
 async function reference(
   presented: unknown,
@@ -1444,6 +1481,11 @@ async function reference(
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
   if (!sameJson(s.accepted, option)) return refusal("x402/accepted-not-option");
+  // The position is the seller's, read from the option the payment answers, after the payment's `accepted` is held to
+  // it, so that a changed one is refused as any other changed member is (read-status rule 4).
+  const stated = positionOf(option);
+  if (isRefusal(stated)) return stated;
+  const position = bigintAtIssue(stated) as AtIssue<bigint, Felt> | undefined;
   const after = u64Value(s.message["Execute After"]);
   const before = u64Value(s.message["Execute Before"]);
   if (after === undefined || before === undefined || before > BigInt(Number.MAX_SAFE_INTEGER)) {
@@ -1465,6 +1507,7 @@ async function reference(
     payee,
     settleBy: Number(before),
     presented: { caller: feltOf(s.caller), nonce: feltOf(s.nonce), executeAfter: feltOf(after), executeBefore: feltOf(before), calls },
+    ...(position === undefined ? {} : { position }),
   };
 }
 

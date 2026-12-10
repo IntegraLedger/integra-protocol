@@ -20,11 +20,12 @@ export const STARKNET = /* @__PURE__ */ freeze({
         "`is_valid_outside_execution_nonce` of the signed nonce on the payer's account, read as state at the newest " +
         "`ACCEPTED_ON_L1` block and at the newest block: valid at both, those two reads are the search for H, read whole " +
         "and proving absence, save where the account answers `ENTRYPOINT_NOT_FOUND`, which reads no nonce. Consumed, " +
-        "`starknet_getEvents` on the asset for a `Transfer` from the payer, in either layout, from the position given, or " +
-        "block 0 where none is given, to the block at which the nonce was read consumed, a candidate taken only where its " +
-        "trace carries the outside execution under the nonce: the one transaction that consumed it, found and read by its " +
-        "receipt and trace, proves absence; nothing found is `search-incomplete`. A position given above the newest " +
-        "`ACCEPTED_ON_L1` block reads nothing: `pending`, `search-incomplete`, with range left.",
+        "`starknet_getEvents` on the asset for a `Transfer` from the payer, in either layout, from the position the " +
+        "option states, as issued, or block 0 where it states none, to the block at which the nonce was read consumed, a " +
+        "candidate taken only where its trace carries the outside execution under the nonce: the one transaction that " +
+        "consumed it, found and read by its receipt and trace, proves absence; nothing found is `search-incomplete`. A " +
+        "position the option states above the newest `ACCEPTED_ON_L1` block reads nothing: `pending`, " +
+        "`search-incomplete`, with range left.",
       history: "the event search alone; the lapse reads state, so no history floor enters it",
       contracts: ["the payer's account (`is_valid_outside_execution_nonce`)", "the asset (its `Transfer` events)"],
       lapse:
