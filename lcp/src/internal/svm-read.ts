@@ -1140,7 +1140,12 @@ interface Walked {
  * classified as any other, and an act it finds there answers `before-position`.
  *
  * It makes at most `SVM_WALK_CALLS` reader calls. A read that fails, answers out of form or holds no block stops it at
- * that read, which the next call makes again: where this call took no block, `ended` is its reason.
+ * that read, which the next call makes again: where this call took no block, `ended` is its reason. A descent's first
+ * slot, a root `getSlot` named at `finalized` in this call, that the node answers it holds no block for holds the walk
+ * there with no reason, since a later call can pass it: Agave serves `getBlock` at `finalized` only up to the slot its
+ * transaction-status service has written, which it raises behind the root, and no call names that slot (`getBlocks` at
+ * `finalized` is bounded by the root alone; agave v4.5.0 `rpc/src/rpc.rs`, `get_block`, `get_blocks`). Answered so
+ * again at the position the next call begins from, it is `history-gap`.
  */
 async function walkBlocks(
   kind: SvmActKind,
@@ -1166,6 +1171,8 @@ async function walkBlocks(
   let calls = 0;
   let took = false;
   let stopped: UnreadableReason | undefined;
+  // The slot `getSlot` named at `finalized` in this call where a descent begins at it.
+  let named: bigint | undefined;
   const result = (): Walked => ({
     seen,
     undecoded,
@@ -1209,6 +1216,7 @@ async function walkBlocks(
       // Nothing finalized above the range read: the pass waits for a later call.
       if (s <= (top === undefined ? position : BigInt(top.slot))) break;
       walk = { until: walk.until, next: { slot: s.toString() }, read: 0 };
+      named = s;
     }
     if (calls >= SVM_WALK_CALLS) break;
     calls++;
@@ -1220,8 +1228,12 @@ async function walkBlocks(
       break;
     }
     // The slot is one a block named, or a root `getSlot` named: a node that answers it holds no block does not hold what
-    // the chain names.
+    // the chain names. A root `getSlot` named in this call is the exception, a race a later call passes: the node serves
+    // `getBlock` at `finalized` only up to the slot its transaction-status service has written, which it raises behind
+    // the root, and a load-balanced endpoint answers each call from whichever node it reaches. The call holds there, its
+    // position naming the slot, and the same refusal at the position the next call begins from is `history-gap`.
     if (isObject(answer) && (answer as { noBlock?: unknown }).noBlock === true) {
+      if (next.blockhash === undefined && named === asked) break;
       stopped = "history-gap";
       break;
     }
@@ -1737,7 +1749,8 @@ function atMark(answer: StatusAnswer<bigint, Reached, SvmCursor>): SvmStatus {
  * blocks (`walkBlocks`) proves it, read whole, and moves the search on with each block it reads: a block read that fails,
  * answers out of form or holds no block ends the walk at that read, `pending`, `search-incomplete`, where the call read
  * a block, and otherwise `unreadable` by its reason, `history-gap` for a block the chain names that the node does not
- * hold. With no position the read makes no walk, and where it would answer `failed` for any reason but
+ * hold; a root `getSlot` named in the call that the node answers it holds no block for holds the call, `pending`,
+ * `search-incomplete`, and is `history-gap` where it is so answered at the position the next call begins from. With no position the read makes no walk, and where it would answer `failed` for any reason but
  * `before-position`, or `instrument-live` on a blockhash message, it answers `pending`, `absence-unproven` (read-status
  * rule 25). At coverage `full` the calls are: `getSlot` at the latest head; for a durable nonce the nonce account at
  * `finalized` and at `confirmed`; the named transaction's lookup; the lookups of the handle's `met`; the search's pages,
