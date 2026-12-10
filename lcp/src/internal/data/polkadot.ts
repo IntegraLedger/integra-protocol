@@ -21,14 +21,16 @@ export const POLKADOT = /* @__PURE__ */ freeze({
       search:
         "By the signer and its signed account nonce, decoding each extrinsic from the issue position to the latest head " +
         "the endpoint serves, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, never by the extrinsic's hash; every " +
-        "extrinsic whose bytes hold the remark of H is read for the search for H, which every `failed` but " +
-        "`before-position` waits for. Read whole, it proves no absence: a call that runs as the payer and holds the remark " +
-        "can land through an XCM alias the payer authorized with no extrinsic whose bytes hold it, so the read answers " +
-        "`pending`, `absence-unproven`, where it would answer such a `failed`; an act so made is never found, and is " +
+        "extrinsic whose bytes hold the remark of H is read for the search for H, which every `failed` waits for. Read " +
+        "whole, it proves no absence: a call that runs as the payer and holds the remark can land through an XCM alias the " +
+        "payer authorized with no extrinsic whose bytes hold it, so the read answers `pending`, `absence-unproven`, where it " +
+        "would answer any `failed`, `before-position` among them; an act so made is never found, and is " +
         "answered `pending` until a proof reading every block's `System.Events` for its `Remarked` is built. An " +
         "extrinsic is decoded by the metadata of the runtime that executed its block, which the reader serves: its call " +
         "begins where its transaction extensions end, and its signer, era and nonce are read by identifier and shape; " +
-        "one that does not decode so is named among the items the search could not decode.",
+        "one that does not decode so is named among the items the search could not decode. A position above the " +
+        "finalized height is a range the endpoint has not reached, `pending`, `search-incomplete`, with range left; with " +
+        "no position, no search is made, and an absence the read would state is `pending`, `absence-unproven`.",
       history:
         "every block from the issue position to the latest head (finalized for a `failed`); a block of the range at or below " +
         "finalized that the endpoint does not hold is `unreadable`, `history-gap`",

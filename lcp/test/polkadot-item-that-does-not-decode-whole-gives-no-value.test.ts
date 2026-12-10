@@ -27,10 +27,10 @@ describe("an item whose call does not end where it ends", () => {
     };
     const T = `${blockHash(100n)}-0`;
     const answer = plain(await polkadotStatus({ ...refOf(PRESENTED), transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized", after: 100n }));
-    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", undecoded: [T], foreign: [] });
+    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [T], foreign: [] });
   });
 
-  it("the same item whose call ends where it ends, the remark alone: the instrument's consumer before the position, failed", async () => {
+  it("the same item whose call ends where it ends, the remark alone: the instrument's consumer at the position given, absence-unproven", async () => {
     const consumer = signed(PAYER, NONCE, call.remark());
     const ledger: Ledger = {
       blocks: new Map([[100n, [{ raw: consumer, events: [ev.success()] }]]]),
@@ -40,6 +40,9 @@ describe("an item whose call does not end where it ends", () => {
     };
     const T = `${blockHash(100n)}-0`;
     const answer = plain(await polkadotStatus({ ...refOf(PRESENTED), transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized", after: 100n }));
-    expect(answer).toMatchObject({ state: "failed", reason: "before-position", transaction: T, position: "100" });
+    // Read as the instrument's consumer at the position given, it would answer `failed`, `before-position`, where the
+    // search proves absence, which it does not (the profile's rule 8): absence-unproven. An item not read as the
+    // consumer would leave the nonce read consumed with no consumer found: search-incomplete (read-status rule 23).
+    expect(answer).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
   });
 });
