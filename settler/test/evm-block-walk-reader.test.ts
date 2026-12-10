@@ -222,6 +222,48 @@ describe("raw, and the receipt by hash", () => {
   });
 });
 
+describe("the block in hand, finished past the deadline", () => {
+  // The walk reads a block's receipts, then, for each receipt that holds an entry, the receipt and the signed bytes by
+  // its transaction's hash (the label check). Before lcp 0.9.0's fix the label reads were new requests, refused once the
+  // deadline had passed: a block whose receipts alone took the call's budget never passed the label check, and every
+  // call ended at it. They are now part of that block's read, as Solana's getBlock finishes the block it reads.
+  it("reads the label reads of the block whose receipts it read past the deadline, and starts no other read", async () => {
+    const header: EvmHeader = { number: 7n, hash: word(0xb1, 7n), parentHash: word(0xb1, 6n), logsBloom: BLOOM, receiptsRoot: word(0x5e, 7n), gasUsed: 21_000n };
+    const TX = word(0x7a, 1n);
+    const receipt = { transactionHash: TX, blockHash: header.hash, blockNumber: "0x7", transactionIndex: "0x0", type: "0x2", status: "0x1", cumulativeGasUsed: "0x5208", logs: [] };
+    open = await node((body, res) => {
+      const c = body as Call;
+      if (c.method === "eth_getTransactionReceipt") return { jsonrpc: "2.0", id: c.id, result: receipt };
+      if (c.method === "eth_getRawTransactionByHash") return { jsonrpc: "2.0", id: c.id, result: "0x02c0" };
+      // The block's receipts, sent in six parts 100 ms apart: past the deadline of the reader that asks for them.
+      const text = JSON.stringify({ jsonrpc: "2.0", id: c.id, result: [receipt] });
+      res.writeHead(200, { "content-type": "application/json" });
+      const size = Math.ceil(text.length / 6);
+      let at = 0;
+      const next = (): void => {
+        res.write(text.slice(at, at + size));
+        at += size;
+        if (at >= text.length) res.end();
+        else setTimeout(next, 100);
+      };
+      next();
+      return undefined;
+    });
+    const reader = evmReader("eip155:8453", open.url, performance.now() + 100, 300);
+    expect(await reader.blockReceipts!(header)).toHaveLength(1);
+    expect(await reader.receipt(TX)).toMatchObject({ transactionHash: TX, blockNumber: 7n, transactionIndex: 0 });
+    expect(await reader.raw!(TX)).toBe("0x02c0");
+    // Another transaction's receipt, and the next block, are new reads: none starts once the deadline has passed.
+    for (const read of [() => reader.receipt(word(0x7a, 2n)), () => reader.headers!(8n, 9n)]) {
+      const e = await read().catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(ReaderError);
+    }
+    // Once the next block is begun, the block before is no longer in hand.
+    expect(await reader.receipt(TX).catch((x: unknown) => x)).toBeInstanceOf(ReaderError);
+    expect(open.bodies.map((b) => (b as Call).method)).toEqual(["eth_getBlockReceipts", "eth_getTransactionReceipt", "eth_getRawTransactionByHash"]);
+  });
+});
+
 describe("the deadline, the point after which no read starts", () => {
   it("no walk read, nor the receipt by hash, is sent once the reader's deadline has passed", async () => {
     open = await node(chain(1_000n));

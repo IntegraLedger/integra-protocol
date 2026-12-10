@@ -297,7 +297,11 @@ function tag(at: "latest" | "safe" | "finalized" | bigint): string {
 /**
  * lcp's reader of `network` over the JSON-RPC endpoint `rpc`, each call ending by `deadline`, but those that read what
  * the chain sizes, the block walk's and a transaction's receipt and body by its hash, which end only where the node
- * sends nothing for `idleMs` (5 s unless given) and start none once `deadline` has passed (`postJsonWhileActive`).
+ * sends nothing for `idleMs` (5 s unless given) and start none once `deadline` has passed (`postJsonWhileActive`). The
+ * block whose receipts the walk read last is finished past the deadline: the receipt and the signed bytes of each of its
+ * transactions, which the walk's label check reads by its hash, are read under the idle timeout alone, as Solana's
+ * `getBlock` finishes the block it reads, so that a block whose receipts take the call's budget still passes, or fails,
+ * the label check. No new block starts once the deadline has passed.
  */
 export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs = NODE_TIMEOUT_MS): EvmReader {
   // A read the endpoint refuses for its rate is asked again after the pause it names, or a short one that doubles; one
@@ -324,6 +328,15 @@ export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs
   const active: Post = (body) => postJsonWhileActive(rpc, body, { deadline, idleMs });
   const activeCall = (method: string, params: readonly unknown[]): Promise<unknown> =>
     again(() => rpcCall(rpc, method, params, deadline, active), deadline);
+  // The transactions of the block in hand, the one whose receipts the walk read last, by their lowercase hashes: until
+  // the next header page or receipts read, their label reads are part of that block's read, sent and asked again past
+  // the deadline, each failing only where the node sends nothing for `idleMs`.
+  let inHand = new Set<string>();
+  const finishing: Post = (body) => postJsonWhileActive(rpc, body, { idleMs });
+  const labelCall = (tx: Hex, method: string, params: readonly unknown[]): Promise<unknown> =>
+    inHand.has(tx.toLowerCase())
+      ? again(() => rpcCall(rpc, method, params, deadline, finishing), Number.POSITIVE_INFINITY)
+      : activeCall(method, params);
   const block = async (at: "latest" | "safe" | "finalized" | bigint) => {
     const b = await call("eth_getBlockByNumber", [tag(at), false]);
     if (b === null) throw new ReaderError("history", `no block ${tag(at)}`);
@@ -333,7 +346,7 @@ export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs
   return {
     network,
     async receipt(tx: Hex): Promise<EvmReceipt | null> {
-      const r = await activeCall("eth_getTransactionReceipt", [tx]);
+      const r = await labelCall(tx, "eth_getTransactionReceipt", [tx]);
       if (r === null) return null;
       if (!isObject(r) || !Array.isArray(r["logs"])) malformed("receipt");
       const status = quantity(r["status"], "receipt status");
@@ -424,22 +437,29 @@ export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs
      * headers in order, as far as the node answered them, `null` for a block it does not hold.
      */
     async headers(from: bigint, to: bigint): Promise<readonly (EvmHeader | null)[]> {
+      inHand = new Set();
       const last = to - from + 1n > BigInt(HEADER_PAGE) ? from + BigInt(HEADER_PAGE) - 1n : to;
       const calls: (readonly [string, readonly unknown[]])[] = [];
       for (let n = from; n <= last; n++) calls.push(["eth_getBlockByNumber", [hex(n), false]]);
       const results = await again(() => rpcBatch(active, calls), deadline);
       return results.map((h, i) => headerOf(h, from + BigInt(i)));
     },
-    /** `eth_getBlockReceipts(header.hash)`: the block's receipts in order, `null` where the node holds none. */
+    /**
+     * `eth_getBlockReceipts(header.hash)`: the block's receipts in order, `null` where the node holds none. The block is
+     * then the block in hand, whose transactions' label reads are finished past the deadline.
+     */
     async blockReceipts(header: EvmHeader): Promise<readonly EvmBlockReceipt[] | null> {
+      inHand = new Set();
       const rs = await activeCall("eth_getBlockReceipts", [header.hash]);
       if (rs === null) return null;
       if (!Array.isArray(rs)) malformed("block receipts");
-      return rs.map(blockReceiptOf);
+      const receipts = rs.map(blockReceiptOf);
+      inHand = new Set(receipts.map((r) => r.transactionHash));
+      return receipts;
     },
     /** `eth_getRawTransactionByHash(tx)`: the signed bytes, `null` where the node holds none (some answer `0x`). */
     async raw(tx: Hex): Promise<Hex | null> {
-      const r = await activeCall("eth_getRawTransactionByHash", [tx]);
+      const r = await labelCall(tx, "eth_getRawTransactionByHash", [tx]);
       return r === null ? null : data(r, "raw transaction");
     },
   };
