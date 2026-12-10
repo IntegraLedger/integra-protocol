@@ -196,11 +196,6 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
     list.push({ raw, record: { hash: extrinsicHash(raw), success: ok, events: eventsOf(signer, ok, s.carries, moved) } });
     blocks.set(n, list);
   }
-  // A read that established nothing fails at the first block the search reads: one that fails after a block was read
-  // holds the search there (the profile's rule 8).
-  if (f.unreadable === "too-large") {
-    blocks.set(after + 1n, [{ raw: signed(PAYER, NONCE, new Uint8Array(4200)), record: { hash: "0x00", success: true, events: [] } }]);
-  }
   (f.undecoded ?? []).forEach((u, i) => {
     // A v5 general extrinsic (version byte 0x45), which the unit does not decode and which could be the signer's, in the
     // block where the case's ledger holds it.
@@ -281,8 +276,36 @@ const PLACED =
   "*an act the read cannot place against the position given* (its three cases) and *an item the search could not decode " +
   "that gives no position*, since every extrinsic is read at its block's height";
 
-/** The cases this read cannot meet, each by its reason or the opening words of its text, as the profile's rule 8 states them. */
-const DECLARED: readonly Inapplicable[] = [
+const UNPROVEN =
+  ENTRY +
+  "the cases at coverage full whose answer is `instrument-unused`, `instrument-consumed` or `transaction-failed`, since the " +
+  "search proves no absence, a call that runs as the payer and holds the remark landing through an XCM alias the payer " +
+  "authorized with no extrinsic whose bytes hold it, so the read answers them pending, absence-unproven" +
+  PROFILE;
+
+/** The cases of `reason` at coverage full. */
+function byReasonAtFull(reason: string, stated: string): Inapplicable[] {
+  const full = new Set(READ_STATUS.cases.filter((c) => c.coverage === "full").map((c) => c.case));
+  return answering(reason, stated).filter((d) => full.has(d.case));
+}
+
+/** One statement for each case and act, the first that names it. */
+function once(list: readonly Inapplicable[]): Inapplicable[] {
+  const out: Inapplicable[] = [];
+  const taken = new Set<string>();
+  for (const d of list) {
+    const acts = (d.acts ?? (["payment", "agreement"] as const)).filter((a) => !taken.has(`${d.case}\u0000${a}`));
+    for (const a of acts) taken.add(`${d.case}\u0000${a}`);
+    if (acts.length > 0) out.push({ ...d, acts });
+  }
+  return out;
+}
+
+/**
+ * The cases this read cannot meet, each by its reason or the opening words of its text, as the profile's rule 8 states
+ * them, and the `failed` cases at coverage full, which the read answers `pending`, `absence-unproven`.
+ */
+const DECLARED: readonly Inapplicable[] = once([
   ...answering(
     "not-found",
     ENTRY +
@@ -302,7 +325,14 @@ const DECLARED: readonly Inapplicable[] = [
   ),
   ...opening("a read with no means to read the single-use value", ENTRY + NONCE_HELD + PROFILE),
   ...opening("a read that did not read the value at the latest head", ENTRY + NONCE_HELD + PROFILE),
-];
+  ...opening(
+    "a read that established nothing: too-large",
+    ENTRY + "*a read that established nothing: too-large*, since the read decodes an item over its bound by its preamble and its events, and names one it cannot read so among the items the search could not decode" + PROFILE,
+  ),
+  ...byReasonAtFull("instrument-unused", UNPROVEN),
+  ...byReasonAtFull("instrument-consumed", UNPROVEN),
+  ...byReasonAtFull("transaction-failed", UNPROVEN),
+]);
 
 export const forms: readonly DeclaredForm[] = [
   {

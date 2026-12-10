@@ -22,7 +22,9 @@ export const POLKADOT = /* @__PURE__ */ freeze({
         "By the signer and its signed account nonce, decoding each extrinsic from the issue position to the latest head " +
         "the endpoint serves, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, never by the extrinsic's hash; every " +
         "extrinsic whose bytes hold the remark of H is read for the search for H, which every `failed` but " +
-        "`before-position` waits for.",
+        "`before-position` waits for. Read whole, it proves no absence: a call that runs as the payer and holds the remark " +
+        "can land through an XCM alias the payer authorized with no extrinsic whose bytes hold it, so the read answers " +
+        "`pending`, `absence-unproven`, where it would answer such a `failed`.",
       history:
         "every block from the issue position to the latest head (finalized for a `failed`); a block of the range at or below " +
         "finalized that the endpoint does not hold is `unreadable`, `history-gap`",
@@ -37,8 +39,9 @@ export const POLKADOT = /* @__PURE__ */ freeze({
       "names; compared on a charge with `payTo`'s 32-byte account",
     asset: "each transfer event's asset, recorded as observed and compared with nothing",
     payer:
-      "the account the extrinsic's call runs as, its signer, a `proxy.proxy`'s `real` or an `as_multi_threshold_1`'s " +
-      "multisig account, read from its signed bytes, against the signer lcp's reference names",
+      "the extrinsic's signer, or the account its remark of H ran as, as the chain's `System.Remarked` for it names its " +
+      "`sender`, through a `proxy.proxy`, an `as_multi_threshold_1` or any other wrapper, against the signer lcp's " +
+      "reference names",
     payeePreconditions: [
       "for an agreement at the floor, the asset already held, since a transfer of one unit cannot open an asset " +
         "account below the asset's minimum balance",
@@ -54,12 +57,13 @@ export const POLKADOT = /* @__PURE__ */ freeze({
     },
     proves:
       "The payer signed one Polkadot Asset Hub extrinsic whose bytes hold this ATR's hash in LCP string form as a " +
-      "remark, at the account nonce its reference holds, or an account acting for the payer through a `proxy.proxy` or " +
-      "`multisig.as_multi_threshold_1` wrapper signed one. The chain verified the signature and dispatched the " +
+      "remark, or another account signed one whose remark ran as the payer, as the chain's Remarked event for it names " +
+      "its sender, through a `proxy.proxy` or `multisig.as_multi_threshold_1` wrapper among others. The chain verified " +
+      "the signature and dispatched the " +
       "extrinsic with a Remarked event for that remark, at the finality recorded. Where the record shows a transfer " +
       "event from the payer, or the call is a transfer of zero that runs as the payer, it states that the extrinsic " +
       "paid, with each recipient and what moved; where it shows neither, it states that the payer signed. The signer is " +
-      "named, with the wrapper as its authority where it acted for the payer. This does not show that amount, asset or " +
-      "timing match the ATR's content.",
+      "named, with the wrapper as its authority where it acted for the payer through one the read decodes. This does not " +
+      "show that amount, asset or timing match the ATR's content.",
   },
 });

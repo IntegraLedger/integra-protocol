@@ -185,10 +185,11 @@ const ID = "x402/exact/polkadot/lcp-assets-remark" as const;
  * form, a `u32` asset id and a `u128` amount. `blockHashCount`: the chain's `BlockHashCount`, the number of block hashes
  * an extrinsic's era can name (the profile's rule 7). `searchBlocks`: lcp's resource bound, the blocks one call of
  * `polkadotStatus` reads of its search, so that each call's reads are bounded; the next call takes the search's
- * position. The search reads an item over `extrinsic` for its preamble alone, its signer, era and nonce, which its first
- * bytes hold whatever its size, and not its call; the signer's own item at the signed nonce or holding the remark, whose
- * call it must read, it holds to `extrinsic`, since a call's start is found by decoding from each offset, which costs
- * more than linear time, and only the signer can make such an item.
+ * position. The search reads every item's preamble, its signer, era and nonce, which its first bytes hold whatever its
+ * size, and who an act ran as from the chain's `Remarked` event; it decodes an item's call only within `extrinsic`,
+ * since a call's start is found by decoding from each offset, which costs more than linear time. An act of the payer's
+ * holding the remark whose call it does not decode, and whose events name no transfer to the payee, is named among the
+ * items the search could not decode, since a transfer of zero in its call would name the payee and emits no event.
  */
 export const POLKADOT_BOUNDS = Object.freeze({
   extrinsic: 4096,
@@ -370,6 +371,11 @@ export function decodeProfileCall(call: Uint8Array): ProfileCall<ArrayBuffer> | 
 export function splitSigned(xt: Uint8Array): { signer: Uint8Array<ArrayBuffer>; end: number } | Refusal {
   if (!(xt instanceof Uint8Array)) return refusal("polkadot/extrinsic-malformed");
   if (xt.length > MAX_EXTRINSIC) return refusal("polkadot/extrinsic-too-large");
+  return preambleSplit(xt);
+}
+
+/** `splitSigned` of an extrinsic of any size: the preamble its first bytes hold, whatever its length. */
+function preambleSplit(xt: Uint8Array): { signer: Uint8Array<ArrayBuffer>; end: number } | Refusal {
   const length = compactAt(xt, 0);
   if (length === null || length.value !== BigInt(xt.length - length.next)) return refusal("polkadot/extrinsic-malformed");
   let at = length.next;
@@ -552,10 +558,11 @@ function eraAt(xt: Uint8Array, at: number): { era: PolkadotEra; next: number } |
 /**
  * A signed v4 extrinsic's signer, and the era and the account nonce that follow its signature, the first two of its
  * extensions' explicit bytes: the era (`CheckMortality`) and the compact nonce (`CheckNonce`). An extrinsic whose era or
- * nonce does not decode is `polkadot/extrinsic-malformed`.
+ * nonce does not decode is `polkadot/extrinsic-malformed`. `bounded`: one over `POLKADOT_BOUNDS.extrinsic` bytes is
+ * `polkadot/extrinsic-too-large`, as a presented extrinsic is; a search reads an item's preamble whatever its size.
  */
-function signedOf(xt: Uint8Array): Signed | Refusal {
-  const split = splitSigned(xt);
+function signedOf(xt: Uint8Array, bounded = true): Signed | Refusal {
+  const split = bounded ? splitSigned(xt) : preambleSplit(xt);
   if (isRefusal(split)) return split;
   const era = eraAt(xt, split.end);
   const nonce = era === null ? null : compactAt(xt, era.next);
@@ -581,12 +588,12 @@ const ASSET_HUB: PolkadotNetwork = "polkadot:68d56f15f85d3136970ec16946040bc1";
  * rest of extension version 0's (the runtime's metadata v16 at spec 2005003): the length prefix, `0x45` (version 5, a
  * general transaction), the extension version `0x01`, `VerifyMultiSignature`'s variant `Signed` (`0x01`) with its
  * `MultiSignature` and the signer's 32-byte account, `AsPgas` and `AsDotnsGateway` each `None` (`0x00`), and
- * `RestrictOrigins`, a bool; then the era and the compact nonce, as in a signed v4 extrinsic. Null for any other item,
- * one over `POLKADOT_BOUNDS.extrinsic` bytes included.
+ * `RestrictOrigins`, a bool; then the era and the compact nonce, as in a signed v4 extrinsic, whatever the item's size.
+ * Null for any other item.
  */
 function generalOf(xt: Uint8Array): Signed | null {
   const length = compactAt(xt, 0);
-  if (length === null || xt.length > MAX_EXTRINSIC) return null;
+  if (length === null) return null;
   const at = length.next;
   if (xt[at] !== 0x45 || xt[at + 1] !== 0x01 || xt[at + 2] !== 0x01) return null;
   const sigStart = at + 3;
@@ -603,12 +610,15 @@ function generalOf(xt: Uint8Array): Signed | null {
   return { signer: new Uint8Array(xt.subarray(sigEnd, tail)), era: era.era, nonce: nonce.value, sigStart, sigEnd, extensions };
 }
 
-/** The signed preamble the search reads of an item on `network`: a signed v4 extrinsic's, or a v5 one's (`generalOf`). */
+/**
+ * The signed preamble the search reads of an item on `network`, whatever its size: a signed v4 extrinsic's, or a v5
+ * one's (`generalOf`).
+ */
 function signedItemOf(xt: Uint8Array, network: PolkadotNetwork): Signed | null {
   const length = compactAt(xt, 0);
   if (length === null) return null;
   if (xt[length.next] === 0x45) return network === ASSET_HUB ? generalOf(xt) : null;
-  const s = signedOf(xt);
+  const s = signedOf(xt, false);
   return isRefusal(s) ? null : s;
 }
 
@@ -737,13 +747,14 @@ function movedOf(x: PolkadotExtrinsic, payer: Uint8Array, zeros: readonly ZeroCa
  * threshold, SCALE-encoded (polkadot-sdk at 23b84ba4, `substrate/frame/multisig/src/lib.rs:311-337`, `:645-648`,
  * `:789-808`; Multisig is pallet 41 of Polkadot Asset Hub, polkadot-fellows/runtimes at 30696143,
  * `system-parachains/asset-hubs/asset-hub-polkadot/src/lib.rs:1767`). `start` is where the call begins, `inner` where
- * the call the wrappers lead to begins.
+ * the call the wrappers lead to begins. Every wrapper is followed, as many as the bytes hold: lcp bounds neither their
+ * depth nor the signatories a multisig names, which the runtime decodes whatever their number.
  */
 function originOf(xt: Uint8Array, start: number, signer: Uint8Array): { origin: Uint8Array; wrappers: string[]; inner: number } {
   let origin = signer;
   let at = start;
   const wrappers: string[] = [];
-  for (let depth = 0; depth <= 4; depth++) {
+  for (;;) {
     const pallet = xt[at];
     const index = xt[at + 1];
     const args = at + 2;
@@ -755,7 +766,7 @@ function originOf(xt: Uint8Array, start: number, signer: Uint8Array): { origin: 
       at = args + 34 + kind;
     } else if (pallet === 41 && index === 0) {
       const count = compactAt(xt, args);
-      if (count === null || count.value > 100n || count.next + 32 * Number(count.value) > xt.length) break;
+      if (count === null || count.value > BigInt(xt.length) || count.next + 32 * Number(count.value) > xt.length) break;
       const others: Uint8Array[] = [];
       for (let i = 0; i < Number(count.value); i++) others.push(xt.subarray(count.next + 32 * i, count.next + 32 * (i + 1)));
       const all = [...others, origin].sort(compareBytes);
@@ -777,7 +788,7 @@ function compareBytes(a: Uint8Array, b: Uint8Array): number {
 /** Where the call an extrinsic ends with begins, at or after `from`: the longest suffix `callAt` decodes whole. */
 function callStart(xt: Uint8Array, from: number): number | null {
   for (let start = from; start < xt.length; start++) {
-    const call = callAt(xt, start, 0);
+    const call = callAt(xt, start);
     if (call !== null && call.next === xt.length) return start;
   }
   return null;
@@ -796,8 +807,7 @@ function holds(bytes: Uint8Array, needle: Uint8Array): boolean {
  * What the search reads of an item on `network`: `bare`, an unsigned or v5 bare item; `signed`, a signed v4 extrinsic
  * with its signer where its address is a 32-byte account, or on Polkadot Asset Hub a v5 general transaction its
  * `VerifyMultiSignature` signs (`generalOf`), with its era and its nonce; `undecoded`, any other, which could be the
- * signer's. A signed item over `POLKADOT_BOUNDS.extrinsic` bytes is read for its preamble alone, its signer, era and
- * nonce, which its first bytes hold whatever its size; the call after it is not decoded.
+ * signer's. Its preamble, its signer, era and nonce, is read whatever its size, its first bytes holding it.
  */
 type Item =
   | { kind: "bare" }
@@ -811,34 +821,15 @@ function itemOf(xt: Uint8Array, network: PolkadotNetwork): Item {
   if (version === 0x04 || version === 0x05) return { kind: "bare" };
   if (version === 0x45) {
     if (network !== ASSET_HUB) return { kind: "undecoded" };
-    // Over the bound: its preamble alone, which its first bytes hold.
-    const general = generalOf(xt.length > MAX_EXTRINSIC ? xt.subarray(0, MAX_EXTRINSIC) : xt);
+    const general = generalOf(xt);
     return general === null ? { kind: "undecoded" } : { kind: "signed", signer: general.signer, era: general.era, nonce: general.nonce };
   }
   if (version !== 0x84) return { kind: "undecoded" };
-  if (xt.length > MAX_EXTRINSIC && xt[length.next + 1] === 0x00 && xt.length >= length.next + 34) {
-    // Over the bound: its preamble alone, which its first bytes hold.
-    const head = preambleOf(xt, length.next);
-    return { kind: "signed", signer: xt.subarray(length.next + 2, length.next + 34), era: head?.era ?? null, nonce: head?.nonce ?? null };
-  }
-  const signed = signedOf(xt);
+  const signed = signedOf(xt, false);
   if (!isRefusal(signed)) return { kind: "signed", signer: signed.signer, era: signed.era, nonce: signed.nonce };
   const address = xt[length.next + 1];
   // An address that is not a 32-byte account (an index, raw bytes, a 20-byte address) is not the signer's `Id`.
   return address === 0x00 || address === 0x03 ? { kind: "undecoded" } : { kind: "signed", signer: null, era: null, nonce: null };
-}
-
-/**
- * The era and the account nonce of a signed v4 item whose version byte is at `at`, read from its preamble as `signedOf`
- * reads them, after `MultiAddress::Id` and the `MultiSignature`, whatever the item's size; null where they do not decode.
- */
-function preambleOf(xt: Uint8Array, at: number): { era: PolkadotEra; nonce: bigint } | null {
-  const variant = xt[at + 34];
-  const size = variant === 0 || variant === 1 ? 64 : variant === 2 || variant === 3 ? 65 : -1;
-  if (size < 0) return null;
-  const era = eraAt(xt, at + 35 + size);
-  const nonce = era === null ? null : compactAt(xt, era.next);
-  return era === null || nonce === null ? null : { era: era.era, nonce: nonce.value };
 }
 
 /** The signed body of a signed item on `network` (`signedItemOf`), its signature apart, or null. */
@@ -876,18 +867,23 @@ class Stop {
  * bytes hold the remark of H is read for the search for H. An item whose preamble the read does not decode, which could
  * be the signer's, is named among the items the search could not decode, and the search reads on past it, its position
  * carrying it (read-status rule 19). An extrinsic meets the profile's success where it dispatched (`success`) with
- * `Remarked` for the remark; on the act `payment` it names the payee's account where a transfer it made reaches
- * `payTo`'s 32-byte account. The era's last block is proven only by the chain's validation of the presented extrinsic
+ * `Remarked` for the remark, and it is the payer's act where the payer signed it or a `Remarked` for the remark names
+ * the payer as its sender, whoever signed it; on the act `payment` it names the payee's account where a transfer it
+ * made reaches `payTo`'s 32-byte account, a transfer of zero being read from its call, which the read decodes within
+ * `POLKADOT_BOUNDS.extrinsic` bytes: an act of the payer's whose call it does not decode, and whose events name no
+ * transfer to the payee, is named among the items the search could not decode. The search, read whole, proves no
+ * absence (the profile's rule 8): an act of the payer can land through an XCM alias with no extrinsic whose bytes hold
+ * the remark, so where the read would answer a `failed` but `before-position` it answers `pending`,
+ * `absence-unproven`. The era's last block is proven only by the chain's validation of the presented extrinsic
  * answering valid, at the head it names (the search position's `validated`), and the lapse is the finalized height past
  * it with the account nonce not past the signed one. A ref, a reader or a query that is not one is unreadable
  * `unparseable`, with nothing read; a reader for another network `chain-mismatch`; a read that rejects `transport`, and
  * an answer out of the endpoint's documented shape `unparseable`. A lookup before the search, of the hint or of the
  * position's `instrument`, that fails so ends the read at the position the call began from, the search not made: it is
  * unreadable by its reason unless what was read answers the act found, `settled` or `below-mark`, or `failed`,
- * `before-position`. In the search, a read
- * that ends it, one the endpoint rejects, one out of its documented shape, a block at or below the finalized height
- * that the endpoint does not hold, `history-gap`, or an item of the signer's over `POLKADOT_BOUNDS.extrinsic` bytes that
- * is the instrument's or holds the remark, whose call the read does not decode, `too-large`, keeps what was read and
+ * `before-position`; so does a position past the block after the latest head the endpoint serves, `history-gap`. In
+ * the search, a read that ends it, one the endpoint rejects, one out of its documented shape, or a block, or the record
+ * of an item of a block it served, that the endpoint answers it does not hold, `history-gap`, keeps what was read and
  * holds the search at that block, which the next call reads again, and, where the block is at or below the finalized
  * height, at the items of it read before that read, which the next call passes over; it is unreadable by its reason
  * only where that is not past the position the search started from and what was read answers neither the act found,
@@ -975,20 +971,20 @@ async function readPolkadot(
 
   const found = new Map<string, Found>();
   const presentedBody = bodyOf(fromHex(ref.extrinsic), ref.network);
-  /** Classifies the item at `index` of a block, read whole, where it is the instrument's or holds the remark. */
-  const classify = async (block: Hex | bigint, index: number, xt: Uint8Array): Promise<"ok" | "undecoded" | "again"> => {
+  /**
+   * Classifies the item at `index` of a block, read whole, where it is the instrument's or holds the remark: `absent`
+   * where the endpoint answers it holds no record of the item, and `again` where its record is not of that item.
+   */
+  const classify = async (block: Hex | bigint, index: number, xt: Uint8Array): Promise<"ok" | "undecoded" | "again" | "absent"> => {
     const item = itemOf(xt, ref.network);
     if (item.kind === "undecoded") return "undecoded";
-    const mine = item.kind === "signed" && item.signer !== null && equalBytes(item.signer, signer);
+    const itemSigner = item.kind === "signed" ? item.signer : null;
+    const mine = itemSigner !== null && equalBytes(itemSigner, signer);
     const instrument = mine && item.kind === "signed" && item.nonce === signedNonce;
     const carries = holds(xt, remark);
-    // The signer's item over the bound, read for its preamble alone, passes where it is not the instrument and holds no
-    // R; one that is, or holds R, or whose nonce its preamble does not give, needs its call read, which lcp does not
-    // decode over the bound.
-    if (mine && xt.length > MAX_EXTRINSIC && (instrument || carries || (item.kind === "signed" && item.nonce === null))) throw new Stop("too-large");
     if (!instrument && !carries) return "ok";
     const record = await call(() => reader.extrinsic(block, index));
-    if (record === null) return "again";
+    if (record === null) return "absent";
     if (!isExtrinsic(record)) throw new Stop("unparseable");
     if (!hashEquals(record.hash, extrinsicHash(xt))) return "again";
     const at = await finalRecord(reader, record, record.at.hash, index, record.hash);
@@ -996,24 +992,42 @@ async function readPolkadot(
     if (at === "unparseable") throw new Stop("unparseable");
     if (at === "not-located") return "again";
     const x = at.read;
-    const succeeded = x.success && hasEvent(x, "system", "Remarked", (d) => typeof d[1] === "string" && hashEquals(d[1], remarkHash));
+    // The accounts the remark of H ran as, each `System.Remarked` for it naming its `sender` (polkadot-sdk at 23b84ba4,
+    // `substrate/frame/system/src/lib.rs`, `remark_with_event`): the chain's own record of who made the act.
+    const remarkedBy = x.success
+      ? x.events.flatMap((e) =>
+          isObject(e) && e.pallet === "system" && e.method === "Remarked" && Array.isArray(e.data) && typeof e.data[1] === "string" && hashEquals(e.data[1], remarkHash)
+            ? [accountOf(e.data[0])]
+            : [],
+        )
+      : [];
+    const succeeded = remarkedBy.length > 0;
     if (!succeeded && !instrument) return "ok";
-    const signed = signedItemOf(xt, ref.network);
-    const start = signed === null ? null : callStart(xt, signed.extensions);
-    // The account the call runs as, the payer where the signer signed as the payer or acted for it through a wrapper.
-    const runs = item.kind === "signed" && item.signer !== null && start !== null ? originOf(xt, start, item.signer) : null;
-    const forPayer = runs !== null && equalBytes(runs.origin, signer);
-    // The transfer calls of zero that ran as the payer, read from the signed call and the events that show it ran.
-    const tree = start === null ? null : callAt(xt, start, 0);
-    const zeros = !succeeded || tree === null || item.kind !== "signed" || item.signer === null ? [] : zeroCallsRun(tree.call, item.signer, signer, x.events);
-    const signedTo = signed === null || succeeded ? null : signedTransfers(xt, signed.extensions);
+    // The remark of H ran as the payer: the act is the payer's, whoever signed it, whatever wrapper it ran through and
+    // whatever its size.
+    const forPayer = remarkedBy.some((a) => a !== null && equalBytes(a, signer));
+    // The signed call, decoded within the bound: where it begins, the call, and the account it runs as.
+    const signedItem = item.kind === "signed" ? signedItemOf(xt, ref.network) : null;
+    const start = signedItem === null || xt.length > MAX_EXTRINSIC ? null : callStart(xt, signedItem.extensions);
+    const tree = start === null ? null : callAt(xt, start);
+    const runs = itemSigner !== null && start !== null ? originOf(xt, start, itemSigner) : null;
+    // The transfer calls of zero that ran as the payer, read from the signed call and the events that show it ran; null
+    // where the read did not decode the call, or no reading of the dispatch places its events.
+    const zeros = !succeeded ? [] : tree === null || itemSigner === null ? null : zeroCallsRun(tree.call, itemSigner, signer, x.events);
+    const signedTo = succeeded || tree === null ? null : transfersOf(tree.call);
     const transaction = `${x.at.hash.toLowerCase()}-${index}`;
     // What it moved where it dispatched: an extrinsic that did not meet the profile's success keeps what its events show.
-    const moved = succeeded ? movedOf(x, signer, zeros, transaction) : x.success ? movedOf(x, signer, [], transaction) : [];
-    const signerHex = item.kind === "signed" && item.signer !== null ? toHex(item.signer) : undefined;
-    const party = item.kind === "signed" && item.signer !== null && equalBytes(item.signer, payee) ? "payee" : mine || forPayer ? "payer" : "other";
-    // The wrapper the signer acted through for the payer; none where it signed as the payer.
-    const authority = forPayer && !mine && runs.wrappers.length > 0 ? runs.wrappers.join(", ") : undefined;
+    const moved = succeeded ? movedOf(x, signer, zeros ?? [], transaction) : x.success ? movedOf(x, signer, [], transaction) : [];
+    const signerHex = itemSigner === null ? undefined : toHex(itemSigner);
+    const party = itemSigner !== null && equalBytes(itemSigner, payee) ? "payee" : mine || forPayer ? "payer" : "other";
+    // An act of the payer's holding R whose call the read did not decode can name the payee by a transfer of zero, which
+    // emits no event, or, where it failed, by the transfer its signed call makes: where no event it holds names the
+    // payee, it is an item the search could not decode (read-status rule 19).
+    const namesPayee = moved.some((m) => equalBytes(fromHex(m.to), payee));
+    if (party === "payer" && carries && (succeeded ? zeros === null && !namesPayee : signedTo === null)) return "undecoded";
+    // The wrapper the signer acted through for the payer, read from the call where the read decoded it; none where it
+    // signed as the payer, or where the read did not decode its call.
+    const authority = forPayer && !mine && runs !== null && equalBytes(runs.origin, signer) && runs.wrappers.length > 0 ? runs.wrappers.join(", ") : undefined;
     const given = item.kind === "signed" && signerHex !== undefined && others.some((o) => o.signer === signerHex && o.nonce === String(item.nonce));
     // The payment presented: the extrinsic compared with the presented one by its signed body, its signer among it and
     // its signature apart, the members the payer signed that its bytes hold.
@@ -1059,7 +1073,7 @@ async function readPolkadot(
     if (typeof raw !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(raw)) throw new Stop("unparseable");
     const got = await classify(tp[1]! as Hex, Number(tp[2]), fromHex(raw.toLowerCase()));
     if (got === "undecoded") undecoded.push({ transaction: timepoint.toLowerCase() });
-    return got !== "again";
+    return got !== "again" && got !== "absent";
   };
 
   /** The items the read could not decode, each named, the search reading on past it (read-status rule 19). */
@@ -1078,7 +1092,12 @@ async function readPolkadot(
     looked = e.reason;
   }
 
-  const start = looked !== undefined ? undefined : (query.search?.next ?? (query.after === undefined ? undefined : query.after + 1n));
+  // A position past the block after the head the endpoint serves names blocks it does not hold: the endpoint is behind
+  // what the read asks, which ends the read at the position the call began from, the search not made (read-status
+  // rule 19).
+  const from = query.search?.next ?? (query.after === undefined ? undefined : query.after + 1n);
+  if (looked === undefined && from !== undefined && from > head + 1n) looked = "history-gap";
+  const start = looked !== undefined ? undefined : from;
   // The items of block `start` an earlier call read, which this call passes over where that block is at or below
   // finalized, the only blocks a position names items of.
   const startSkip = query.search?.skip ?? 0;
@@ -1090,19 +1109,16 @@ async function readPolkadot(
   let stop: UnreadableReason | undefined;
   if (start !== undefined) {
     /**
-     * Reads block `n` for the search, each item it holds from its item `first`; false where the endpoint holds no
-     * block above finalized. A read that ends the search gives its `Stop` and the items of the block read before it:
-     * one the endpoint rejects (`call`), one out of its documented shape, a block at or below finalized it does not
-     * hold, and an item of the signer's over the bound.
+     * Reads block `n` for the search, each item it holds from its item `first`. A read that ends the search gives its
+     * `Stop` and the items of the block read before it: one the endpoint rejects (`call`), one out of its documented
+     * shape, and a block, or the record of an item of a block it served, that the endpoint answers it does not hold,
+     * `history-gap`, at or below finalized and above it alike: a node behind the head answers so.
      */
-    const searchBlock = async (n: bigint, first: number): Promise<boolean | { stop: Stop; read: number }> => {
+    const searchBlock = async (n: bigint, first: number): Promise<true | { stop: Stop; read: number }> => {
       let read = first;
       try {
         const list = await call(() => reader.rawExtrinsics(n));
-        if (list === null) {
-          if (n <= finalized) throw new Stop("history-gap");
-          return false;
-        }
+        if (list === null) throw new Stop("history-gap");
         if (!Array.isArray(list)) throw new Stop("unparseable");
         // A position past the block's items is none it gives: the block is read whole.
         if (read > list.length) read = 0;
@@ -1111,6 +1127,7 @@ async function readPolkadot(
           const raw: unknown = list[i];
           if (typeof raw !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(raw)) throw new Stop("unparseable");
           const got = await classify(n, i, fromHex(raw.toLowerCase()));
+          if (got === "absent") throw new Stop("history-gap");
           if (got === "undecoded") {
             // The block's hash names the item: the block read by height is the one the endpoint holds at it now.
             const record = await call(() => reader.extrinsic(n, i));
@@ -1141,8 +1158,8 @@ async function readPolkadot(
       const kept = await searchBlock(n, n === start && n <= finalized ? startSkip : 0);
       if (kept === true) continue;
       whole = false;
-      held ??= { block: n, read: kept === false ? 0 : kept.read };
-      if (kept !== false) stop = kept.stop.reason;
+      held ??= { block: n, read: kept.read };
+      stop = kept.stop.reason;
       break;
     }
   }
@@ -1212,20 +1229,26 @@ type Call =
 
 const BATCH_KINDS = { 0: "batch", 2: "batch_all", 4: "force_batch" } as const;
 
-/** The call whose bytes begin at `at`, and where they end; null where the bytes at `at` are no such call. */
-function callAt(b: Uint8Array, at: number, depth: number): { call: Call; next: number } | null {
+/**
+ * The call whose bytes begin at `at`, and where they end; null where the bytes at `at` are no such call. Its calls are
+ * decoded as many and as deep as its bytes hold them: lcp bounds neither a batch's calls, nor a multisig's
+ * signatories, nor how deep the calls nest, as the runtime decodes a call whatever their number (pallet_utility,
+ * pallet_proxy and pallet_multisig bound them only when they dispatch it, and a dispatch that fails is read from its
+ * events). Each call takes at least two bytes, which bounds the work by the bytes decoded.
+ */
+function callAt(b: Uint8Array, at: number): { call: Call; next: number } | null {
   const pallet = b[at];
   const index = b[at + 1];
-  if (pallet === undefined || index === undefined || depth > 4) return null;
+  if (pallet === undefined || index === undefined) return null;
   const args = at + 2;
   const account = (i: number): Uint8Array | null => (b[i] === 0x00 && i + 33 <= b.length ? b.subarray(i + 1, i + 33) : null);
   if (pallet === 40 && (index === 0 || index === 2 || index === 4)) {
     const count = compactAt(b, args);
-    if (count === null || count.value > 64n) return null;
+    if (count === null || count.value > BigInt(b.length - count.next) / 2n) return null;
     const calls: Call[] = [];
     let next = count.next;
     for (let i = 0n; i < count.value; i++) {
-      const inner = callAt(b, next, depth + 1);
+      const inner = callAt(b, next);
       if (inner === null) return null;
       calls.push(inner.call);
       next = inner.next;
@@ -1237,15 +1260,15 @@ function callAt(b: Uint8Array, at: number, depth: number): { call: Call; next: n
     if (real === null) return null;
     const kind = b[args + 33];
     if (kind !== 0x00 && kind !== 0x01) return null;
-    const inner = callAt(b, args + 34 + kind, depth + 1);
+    const inner = callAt(b, args + 34 + kind);
     return inner === null ? null : { call: { kind: "proxy", real, call: inner.call }, next: inner.next };
   }
   if (pallet === 41 && index === 0) {
     const count = compactAt(b, args);
-    if (count === null || count.value > 100n || count.next + 32 * Number(count.value) > b.length) return null;
+    if (count === null || count.value > BigInt(b.length) || count.next + 32 * Number(count.value) > b.length) return null;
     const others: Uint8Array[] = [];
     for (let i = 0; i < Number(count.value); i++) others.push(b.subarray(count.next + 32 * i, count.next + 32 * (i + 1)));
-    const inner = callAt(b, count.next + 32 * Number(count.value), depth + 1);
+    const inner = callAt(b, count.next + 32 * Number(count.value));
     return inner === null ? null : { call: { kind: "multisig", others, call: inner.call }, next: inner.next };
   }
   if (pallet === 50 && (index === 8 || index === 9)) {
@@ -1315,101 +1338,112 @@ function dispatchedOf(ev: PolkadotExtrinsic["events"][number]): Dispatched | und
   return undefined;
 }
 
-/** A reading of the dispatch: whether the call ran, how many of the events it placed, the zero calls it shows ran. */
-type Reading = { ok: boolean; at: number; ran: readonly string[] };
-/** lcp's bound on the readings one extrinsic's events are read under. */
-const MAX_READINGS = 4096;
-const TOO_MANY = Symbol("too many readings");
+/**
+ * A reading of the dispatch from a place in the events: whether the call ran, how many of the events it placed, and the
+ * calls of zero it shows ran.
+ */
+type Reading = { ok: boolean; at: number; ran: ReadonlySet<string> };
+const NONE_RAN: ReadonlySet<string> = new Set();
+
+/**
+ * The readings `rs` with those that end alike, whether the call ran and at the same event, made one, which holds a call
+ * of zero as run only where every one of them does. What follows a reading depends on where it ends alone, so a call of
+ * zero that every reading placing all of the events shows run is the same, and the readings are at most two for each
+ * place in the events.
+ */
+function merged(rs: Iterable<Reading>): Reading[] {
+  const out = new Map<string, Reading>();
+  for (const r of rs) {
+    const key = `${r.ok}|${r.at}`;
+    const o = out.get(key);
+    out.set(key, o === undefined ? r : { ...o, ran: new Set([...o.ran].filter((p) => r.ran.has(p))) });
+  }
+  return [...out.values()];
+}
 
 /**
  * The transfer calls of zero on the assets pallet that ran as the payer in a succeeded extrinsic whose call is `root`,
- * signed by `signer`. A call runs as the account its wrappers make it (`originOf`'s rule). A call of zero ran where every
- * call on its path ran, as the pallets dispatch (polkadot-sdk at 23b84ba4): under a `utility.batch` where the batch was
- * not interrupted or the call comes before the one whose index `BatchInterrupted` names, the batch dispatching its calls
- * in order and stopping at the first that fails (`substrate/frame/utility/src/lib.rs:188-192`, `:214-235`); under a
- * `utility.force_batch` where the batch reports no `ItemFailed` for it (`:404-440`); under a `utility.batch_all` where
- * the batch ran, one failing call failing the batch (`:323-350`); under a `proxy.proxy` where its `ProxyExecuted` carries
- * no error (`substrate/frame/proxy/src/lib.rs:1032-1035`); under a `multisig.as_multi_threshold_1` where the call ran,
- * a failing call failing it (`substrate/frame/multisig/src/lib.rs:337-345`). A failed call's own events are undone with
- * it. The events of these pallets are read in order, each reading of the dispatch placing `BatchInterrupted`,
- * `ItemFailed` and a `ProxyExecuted` with an error where a call failed, and `ItemCompleted`, a batch's closing event,
- * `ProxyExecuted` and `MultisigExecuted` without one where the endpoint lists them; a call of zero ran where every
- * reading that places all of the events shows it ran, and none ran where no reading does.
+ * signed by `signer`; null where no reading of the dispatch places every event of these pallets, so that the call read
+ * is not shown to be the one dispatched. A call runs as the account its wrappers make it (`originOf`'s rule). A call of
+ * zero ran where every call on its path ran, as the pallets dispatch (polkadot-sdk at 23b84ba4): under a `utility.batch`
+ * where the batch was not interrupted or the call comes before the one whose index `BatchInterrupted` names, the batch
+ * dispatching its calls in order and stopping at the first that fails (`substrate/frame/utility/src/lib.rs:188-192`,
+ * `:214-235`); under a `utility.force_batch` where the batch reports no `ItemFailed` for it (`:404-440`); under a
+ * `utility.batch_all` where the batch ran, one failing call failing the batch (`:323-350`); under a `proxy.proxy` where
+ * its `ProxyExecuted` carries no error (`substrate/frame/proxy/src/lib.rs:1032-1035`); under a
+ * `multisig.as_multi_threshold_1` where the call ran, a failing call failing it (`substrate/frame/multisig/src/lib.rs:337-345`).
+ * A failed call's own events are undone with it. The events of these pallets are read in order, each reading of the
+ * dispatch placing `BatchInterrupted`, `ItemFailed` and a `ProxyExecuted` with an error where a call failed, and
+ * `ItemCompleted`, a batch's closing event, `ProxyExecuted` and `MultisigExecuted` without one where the endpoint lists
+ * them; a call of zero ran where every reading that places all of the events shows it ran. The readings are kept at
+ * most two for each place in the events (`merged`) and each call is read once from each place, so no bound on their
+ * number is needed: their work grows with the calls and the events, never past what they hold. Where no call of zero
+ * runs as the payer, no reading is made.
  */
-function zeroCallsRun(root: Call, signer: Uint8Array, payer: Uint8Array, events: PolkadotExtrinsic["events"]): ZeroCall[] {
-  const evs = events.flatMap((ev) => dispatchedOf(ev) ?? []);
+function zeroCallsRun(root: Call, signer: Uint8Array, payer: Uint8Array, events: PolkadotExtrinsic["events"]): ZeroCall[] | null {
   const zeros = new Map<string, ZeroCall>();
-  let count = 0;
-  const unique = (rs: readonly Reading[]): Reading[] => {
-    const out = new Map<string, Reading>();
-    for (const r of rs) out.set(`${r.ok}|${r.at}|${r.ran.join(",")}`, r);
-    count += out.size;
-    if (count > MAX_READINGS) throw TOO_MANY;
-    return [...out.values()];
-  };
-  /** `r` and, where the event at its place is `e`, `r` past it. */
-  const optional = (r: Reading, e: Dispatched["e"]): Reading[] => (evs[r.at]?.e === e ? [r, { ...r, at: r.at + 1 }] : [r]);
-  /** Each reading of `c` dispatched from `from`: it ran, or it failed with its events undone. */
-  const run = (c: Call, path: readonly number[], origin: Uint8Array, from: Reading): Reading[] => {
-    const out: Reading[] = [{ ...from, ok: false }];
-    if (c.kind === "remark") out.push({ ...from, ok: true });
-    else if (c.kind === "transfer") {
+  const collect = (c: Call, path: readonly number[], origin: Uint8Array): void => {
+    if (c.kind === "transfer") {
       const place = zeroCallPlace(path);
-      const zero = c.amount === 0n && c.assetId !== undefined && equalBytes(origin, payer);
-      if (zero) zeros.set(place, { assetId: c.assetId!, dest: c.dest, place });
-      out.push({ ...from, ok: true, ran: zero ? [...from.ran, place] : from.ran });
+      if (c.amount === 0n && c.assetId !== undefined && equalBytes(origin, payer)) zeros.set(place, { assetId: c.assetId, dest: c.dest, place });
     } else if (c.kind === "multisig") {
       const all = [...c.others, origin].sort(compareBytes);
-      const account = blake256(concat(MULTISIG_SEED, compact(BigInt(all.length)), ...all, [1, 0]));
-      for (const r of run(c.call, [...path, 0], account, from)) if (r.ok) out.push(...optional(r, "multisig"));
+      collect(c.call, [...path, 0], blake256(concat(MULTISIG_SEED, compact(BigInt(all.length)), ...all, [1, 0])));
+    } else if (c.kind === "proxy") collect(c.call, [...path, 0], c.real);
+    else if (c.kind !== "remark") for (const [i, inner] of c.calls.entries()) collect(inner, [...path, i], origin);
+  };
+  collect(root, [], signer);
+  if (zeros.size === 0) return [];
+  const evs = events.flatMap((ev) => dispatchedOf(ev) ?? []);
+  /** `r` and, where the event at its place is `e`, `r` past it. */
+  const optional = (r: Reading, e: Dispatched["e"]): Reading[] => (evs[r.at]?.e === e ? [r, { ...r, at: r.at + 1 }] : [r]);
+  const union = (a: ReadonlySet<string>, b: ReadonlySet<string>): ReadonlySet<string> => (a.size === 0 ? b : b.size === 0 ? a : new Set([...a, ...b]));
+  /** Each reading of `c` dispatched from the event at `at`, the calls of zero it shows ran being those within `c`. */
+  const memo = new Map<Call, Map<number, Reading[]>>();
+  const run = (c: Call, path: readonly number[], at: number): Reading[] => {
+    const known = memo.get(c)?.get(at);
+    if (known !== undefined) return known;
+    const out: Reading[] = [{ ok: false, at, ran: NONE_RAN }];
+    if (c.kind === "remark") out.push({ ok: true, at, ran: NONE_RAN });
+    else if (c.kind === "transfer") {
+      const place = zeroCallPlace(path);
+      out.push({ ok: true, at, ran: zeros.has(place) ? new Set([place]) : NONE_RAN });
+    } else if (c.kind === "multisig") {
+      for (const r of run(c.call, [...path, 0], at)) if (r.ok) out.push(...optional(r, "multisig"));
     } else if (c.kind === "proxy") {
-      for (const r of run(c.call, [...path, 0], c.real, from)) {
+      for (const r of run(c.call, [...path, 0], at)) {
         const e = evs[r.at];
         const executed = e?.e === "proxy" ? e.ok : undefined;
         if (r.ok) out.push(r, ...(executed === true ? [{ ...r, at: r.at + 1 }] : []));
-        else if (executed === false) out.push({ ...from, ok: true, at: from.at + 1 });
+        else if (executed === false) out.push({ ok: true, at: at + 1, ran: NONE_RAN });
       }
     } else {
-      let open: Reading[] = [{ ...from, ok: true }];
+      let open: Reading[] = [{ ok: true, at, ran: NONE_RAN }];
       const closed: Reading[] = [];
       for (const [i, inner] of c.calls.entries()) {
         const next: Reading[] = [];
-        for (const at of open) {
-          const e = evs[at.at];
-          for (const r of run(inner, [...path, i], origin, at)) {
-            if (r.ok) next.push(...optional(r, "done"));
-            else if (c.kind === "batch" && e?.e === "interrupted" && e.index === i) closed.push({ ...at, at: at.at + 1 });
-            else if (c.kind === "force_batch" && e?.e === "failed") next.push({ ...at, at: at.at + 1 });
+        for (const o of open) {
+          const e = evs[o.at];
+          for (const r of run(inner, [...path, i], o.at)) {
+            if (r.ok) next.push(...optional({ ...r, ran: union(o.ran, r.ran) }, "done"));
+            else if (c.kind === "batch" && e?.e === "interrupted" && e.index === i) closed.push({ ...o, at: o.at + 1 });
+            else if (c.kind === "force_batch" && e?.e === "failed") next.push({ ...o, at: o.at + 1 });
           }
         }
-        open = unique(next);
+        open = merged(next);
       }
       for (const r of open) closed.push(...optional(r, "end"));
       out.push(...closed.map((r) => ({ ...r, ok: true })));
     }
-    return unique(out);
+    const readings = merged(out);
+    const byPlace = memo.get(c) ?? new Map<number, Reading[]>();
+    byPlace.set(at, readings);
+    memo.set(c, byPlace);
+    return readings;
   };
-  let whole: Reading[];
-  try {
-    whole = run(root, [], signer, { ok: true, at: 0, ran: [] }).filter((r) => r.ok && r.at === evs.length);
-  } catch (e) {
-    if (e === TOO_MANY) return [];
-    throw e;
-  }
-  if (whole.length === 0) return [];
-  return [...zeros.values()].filter((z) => whole.every((w) => w.ran.includes(z.place)));
-}
-
-/**
- * The accounts the call an extrinsic ends with transfers to, that call starting at or after `from`, the longest suffix
- * `callAt` decodes whole; null where none does.
- */
-function signedTransfers(xt: Uint8Array, from: number): Uint8Array[] | null {
-  for (let start = from; start < xt.length; start++) {
-    const call = callAt(xt, start, 0);
-    if (call !== null && call.next === xt.length) return transfersOf(call.call);
-  }
-  return null;
+  const whole = run(root, [], 0).find((r) => r.ok && r.at === evs.length);
+  if (whole === undefined) return null;
+  return [...zeros.values()].filter((z) => whole.ran.has(z.place));
 }
 
 /** The profile call an extrinsic ends with, starting at or after `from`: the longest such suffix, or null. */
