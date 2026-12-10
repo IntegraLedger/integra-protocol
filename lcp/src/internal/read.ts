@@ -224,12 +224,20 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * unconsumed states an absence: where no search proves it beside the read, as at coverage `none`, a lookup that an
    * endpoint behind the head, or an index that leaves the transaction out, can answer as missing reads no value
    * (read-status rule 25).
+   *
+   * `fromSearch`: true where the read reads no state of the value and counts it unconsumed only because the search
+   * found no transaction that consumed it, as a Solana blockhash still valid is counted. Such a value is read
+   * unconsumed only where that search, read whole, proves absence (read-status rules 22 and 25): otherwise, where the
+   * value would answer `instrument-live`, the answer is `absence-unproven` where the search was read whole, and
+   * `search-incomplete` where it was not. Absent where the read of the value proves it, by a read of its state or of a
+   * value that is H's own carrier (rule 26).
    */
   readonly value?: {
     readonly consumed: boolean;
     readonly lapsed: boolean;
     readonly mark: Mark;
     readonly head?: { readonly consumed: boolean };
+    readonly fromSearch?: true;
   };
   /**
    * The search, or the lookup at coverage `none`: `whole` where its range was read to its end and the endpoint answered
@@ -300,7 +308,9 @@ const PENDING_ORDER: readonly PendingReason[] = [
  * answering `absence-unproven` instead; a value read consumed, at the final mark or at the latest head, with no
  * transaction found as
  * `search-incomplete`, and so is a value unread beside a failed result of the payer's that the read does not show
- * consumed it; `instrument-live` only where the value reads unconsumed at the final mark and at the latest head;
+ * consumed it; `instrument-live` only where the value reads unconsumed at the final mark and at the latest head, and,
+ * for a value counted unconsumed only because the search found nothing (`fromSearch`), only where that search, read
+ * whole, proves absence, `absence-unproven` or `search-incomplete` otherwise as it was read whole or not;
  * `not-found` only where the reader showed its history, and `history-gap` otherwise; and the `pending` reasons in
  * their order, `search-incomplete` naming each item the search could not decode. A `settled` answer states
  * `presented` as the read compared the act with what was presented; it never changes which state is answered. Every
@@ -479,8 +489,11 @@ function answerOf<Ref, Position, Mark, Cursor>(
     // A value consumed at the latest head, though unconsumed at the final mark, was consumed by an act above it.
     if (v.consumed || v.head?.consumed === true) pendingReasons.add("search-incomplete");
     else if (v.lapsed) failedAt("instrument-unused", v.mark);
-    else if (isFinal(v.mark) && v.head !== undefined) pendingReasons.add("instrument-live");
-    else pendingReasons.add("search-incomplete");
+    else if (!isFinal(v.mark) || v.head === undefined) pendingReasons.add("search-incomplete");
+    // A value counted unconsumed only because the search found nothing is read unconsumed only where that search, read
+    // whole, proves absence: the signed act can still land is never said on less (rules 22 and 25).
+    else if (v.fromSearch === true && !(whole && facts.search.proven === true)) pendingReasons.add(whole ? "absence-unproven" : "search-incomplete");
+    else pendingReasons.add("instrument-live");
   } else if (facts.seen.some((s) => s.result === "failed" && s.party === "payer" && !s.consumed)) {
     // With the value unread, a failed result of the payer's that the read does not show consumed it, the act's own or
     // another, leaves the value's state unshown: it may have been taken, or the signed act may still land.

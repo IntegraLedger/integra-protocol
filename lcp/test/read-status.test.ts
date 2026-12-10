@@ -398,3 +398,44 @@ describe("decide on more than one act asked about", () => {
     expect(at([{ ...own, mark: 0 }, { ...named, mark: 0 }])).toMatchObject({ state: "pending", reason: "below-mark", transaction: "a" });
   });
 });
+
+describe("decide on a value counted unconsumed only because the search found nothing", () => {
+  it("answers instrument-live only where that search, read whole, proves absence (read-status rule 22)", async () => {
+    const { decide } = await import("../src/internal/read.js");
+    const full = { coverage: "full" as const, final: 1, markOrder: (a: number, b: number) => a - b, positionOrder: (a: number, b: number) => a - b };
+    const live = { consumed: false, lapsed: false, mark: 1, head: { consumed: false } };
+    const counted = { ...live, fromSearch: true as const };
+    const query = { act: "payment" as const, finality: 1 };
+    const facts = { seen: [], history: true };
+    // Read by its state, the value is live whatever the search proves.
+    expect(decide({ ...facts, value: live, search: { whole: true } }, query, full)).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+    // Counted from a search read whole that proves no absence: an act the listing left out may have landed.
+    expect(decide({ ...facts, value: counted, search: { whole: true } }, query, full)).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+    // Counted from a search with range left: it is not finished.
+    expect(decide({ ...facts, value: counted, search: { whole: false, at: 7 } }, query, full)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: 7,
+      foreign: [],
+    });
+    // Counted from a search read whole that proves absence: the value is read unconsumed, and the act can still land.
+    expect(decide({ ...facts, value: counted, search: { whole: true, proven: true } }, query, full)).toEqual({
+      state: "pending",
+      reason: "instrument-live",
+      foreign: [],
+    });
+    // An item the search could not decode holds that proof.
+    expect(decide({ ...facts, value: counted, search: { whole: true, proven: true }, undecoded: [{ transaction: "u" }] }, query, full)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      undecoded: ["u"],
+      foreign: [],
+    });
+    // A lapse counted from the search is held as every failed is (rule 24).
+    expect(decide({ ...facts, value: { ...counted, lapsed: true }, search: { whole: true } }, query, full)).toEqual({
+      state: "pending",
+      reason: "absence-unproven",
+      foreign: [],
+    });
+  });
+});
