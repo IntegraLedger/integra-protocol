@@ -127,6 +127,12 @@ function int(v: unknown): bigint | undefined {
   return typeof v === "number" && Number.isSafeInteger(v) ? BigInt(v) : typeof v === "string" && /^-?\d+$/.test(v) ? BigInt(v) : undefined;
 }
 
+/** An account's EVM address as the mirror's account answer gives it, lower-cased; undefined where it gives none in form. */
+function evmAddressOf(a: unknown): string | undefined {
+  const evm = isObject(a) ? a["evm_address"] : undefined;
+  return typeof evm === "string" && /^0x[0-9a-fA-F]{40}$/.test(evm) ? evm.toLowerCase() : undefined;
+}
+
 /**
  * Phase 4, rule 3, over the record merged with its child records: the payee credited exactly `amount` in the asset; the
  * payer debited `amount`, the fee payer the fee, and no other account; nothing else moved but the fee's distribution
@@ -213,9 +219,7 @@ export function transferExecutorModule(c: HederaConfig, offering: ExecutorOfferi
 
   /** An account's EVM address as the Mirror Node gives it (its alias, or its long-zero form); undefined if unknown. */
   async function evmOf(account: string, deadline: number): Promise<string | undefined> {
-    const a = await mirrorCall(`${mirror.base.replace(/\/+$/, "")}/api/v1/accounts/${encodeURIComponent(account)}`, deadline);
-    const evm = isObject(a) ? a["evm_address"] : undefined;
-    return typeof evm === "string" && /^0x[0-9a-fA-F]{40}$/.test(evm) ? evm.toLowerCase() : undefined;
+    return evmAddressOf(await mirrorCall(`${mirror.base.replace(/\/+$/, "")}/api/v1/accounts/${encodeURIComponent(account)}`, deadline));
   }
 
   /** Whether the HTS token holds a custom fee schedule, under which `exact` cannot hold. */
@@ -360,18 +364,29 @@ export function transferExecutorModule(c: HederaConfig, offering: ExecutorOfferi
         // lcp's read judges no amount; x402's Phase 4 does. A record that fails it, the record lcp's read settled on,
         // consumed the authorization and paid otherwise than the option: final, and failed, on what the record shows.
         const call = callOf(p.payload)!;
-        const [entries, logs, feePayerEvm] = await Promise.all([
+        const base = mirror.base.replace(/\/+$/, "");
+        const [entries, results, account] = await Promise.all([
           reader.transactions(transaction),
-          mirrorCall(`${mirror.base.replace(/\/+$/, "")}/api/v1/contracts/results/${encodeURIComponent(transaction)}`, at.deadline),
-          evmOf(feePayer, at.deadline),
+          mirrorCall(`${base}/api/v1/contracts/results/${encodeURIComponent(transaction)}`, at.deadline),
+          mirrorCall(`${base}/api/v1/accounts/${encodeURIComponent(feePayer)}`, at.deadline),
         ]);
-        const judged = judgeRecord((entries ?? []) as unknown as readonly Record<string, unknown>[], isObject(logs) && Array.isArray(logs["logs"]) ? logs["logs"].filter(isObject) : [], {
+        // Phase 4 judges only what it read. The transaction's logs and the fee payer's address are what its last rule
+        // checks, and a list or an address the mirror did not answer never passes it: a 404, as a replica that has not
+        // imported the record answers, shows the mirror does not hold what the read asked, and an answer out of form
+        // shows nothing, so either ends the read by its reason (lcp's read-status rule 19), and the instrument stays
+        // live for a later read. The module's read keeps no position across calls, so it ends where the call began:
+        // `unreadable`, never `settled`.
+        if (results === null || account === null) return outcomeOf({ state: "unreadable", reason: "history-gap", foreign: [] });
+        const logs = isObject(results) && Array.isArray(results["logs"]) && results["logs"].every(isObject) ? (results["logs"] as Record<string, unknown>[]) : undefined;
+        const feePayerEvm = evmAddressOf(account);
+        if (logs === undefined || feePayerEvm === undefined) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
+        const judged = judgeRecord((entries ?? []) as unknown as readonly Record<string, unknown>[], logs, {
           asset: p.requirements.asset,
           payTo: p.requirements.payTo,
           amount: BigInt(p.requirements.amount),
           payer: call.payer,
           feePayer,
-          feePayerEvm: feePayerEvm ?? "",
+          feePayerEvm,
         });
         if ("reason" in judged) return outcomeOf({ state: "failed", reason: "transaction-failed", transaction: answer.transaction, foreign: [] });
         return outcomeOf(answer);

@@ -389,6 +389,20 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
     expect(node.calls.some((c) => c.path.startsWith("/api/v1/contracts/results/"))).toBe(true);
   });
 
+  // x402-exact-hedera.md, rule 15, and read-status rule 19: Phase 4 read the transaction's contract result and the fee
+  // payer's account, and took a 404 on either, as a replica that has not imported the record answers, as an empty list
+  // of logs or an empty address, which its last rule then passed unread: a final success resting on a check not made.
+  it("never settles on a contract result or a fee payer's account the mirror answers 404: unreadable, history-gap, and live", async () => {
+    for (const unread of ["/api/v1/contracts/results/", `/api/v1/accounts/${EXECUTOR_FEE_PAYER}`]) {
+      const example = exampleMirror(E.status.rows[0].entries);
+      node = await routes((path, body, method) => (path.startsWith(unread) ? new Status(404, { _status: { messages: [{ message: "Not found" }] } }) : example(path, body, method)));
+      expect(await executorRead(E.status.reference.transaction)).toEqual({ outcome: "live", answer: { state: "unreadable", reason: "history-gap", foreign: [] } });
+      expect(node.calls.some((c) => c.path.startsWith(unread))).toBe(true);
+      await node.close();
+      node = undefined;
+    }
+  });
+
   it("answers a record that credits another account than the payee a failed settlement naming the transaction", async () => {
     const row = E.status.rows.find((r: { case: string }) => r.case.startsWith("the child credits 0.0.4002"));
     node = await routes(exampleMirror(row.entries));
