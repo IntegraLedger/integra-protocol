@@ -658,6 +658,21 @@
      "rangeLeft": false,
      "foreign": []
     }
+   },
+   {
+    "case": "a transaction the server does not find, the position 1005 the query gives above the validated ledger 1000 the server serves: a range the server has not reached, pending, search-incomplete, with range left",
+    "landed": null,
+    "query": {
+     "act": "payment",
+     "finality": "validated",
+     "after": 1005
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": true,
+     "foreign": []
+    }
    }
   ]
  },

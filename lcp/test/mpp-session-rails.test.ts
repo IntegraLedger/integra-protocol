@@ -469,7 +469,7 @@ describe("mpp/session/xrpl", () => {
   it("XS4: the close's read, by the channel its metadata deletes", async () => {
     const ref = { ...(sessionXrpl.closeRef(C_X, V.XS2.expectChannel) as object), transaction: V.XS4.closeTransaction };
     type CloseRow = { case: string; landed: Record<string, unknown> | null; query: Record<string, unknown>; expect: unknown };
-    for (const row of rowsOf<CloseRow>(V.XS4.closeRows, "XS4 closeRows", { exact: 6 })) {
+    for (const row of rowsOf<CloseRow>(V.XS4.closeRows, "XS4 closeRows", { exact: 7 })) {
       const r = xrplReader({
         tx: async (h) =>
           row.landed !== null && h === V.XS4.closeTransaction
