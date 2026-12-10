@@ -20,7 +20,7 @@ import { CRED, REF_INPUT, addressOf, bech, credOf, inputN, masumiDatum, readerOf
 import { pairingOf } from "../src/index.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
-import { UNSHOWN, SCRIPT_RAN, arrangeOn, declaredFor, forms as cardanoForms, runsOnScript } from "./read-kit/forms/cardano.js";
+import { COUNTED, UNSHOWN, SCRIPT_RAN, arrangeOn, declaredFor, forms as cardanoForms, runsOnScript } from "./read-kit/forms/cardano.js";
 import { READ_STATUS, leftOutByData, runCase } from "./read-kit/harness.js";
 import { blake2b } from "@noble/hashes/blake2.js";
 import * as cborg from "cborg";
@@ -271,16 +271,18 @@ describe("status over a constructed ledger", () => {
     // Its tip is below the block the search resumes from.
     expect(await read(world(), past, q("payment", { search: { from: 1105n } }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
-  it("a body with no TTL is never instrument-unused: instrument-live while its input is unspent at the latest head", async () => {
-    expect(await read(world(), refFor(P.id, H, "default"))).toMatchObject({ state: "pending", reason: "instrument-live" });
+  // The input read unspent is counted unconsumed only from the indexer and the search, which prove no absence (the
+  // profile, rules 17 and 20; read-status rule 22): read to the tip, the answer is absence-unproven, never instrument-live.
+  it("a body with no TTL, its input unspent at the latest head: absence-unproven, the search read to the tip, never instrument-live", async () => {
+    expect(await read(world(), refFor(P.id, H, "default"))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, foreign: [] });
     // An indexer behind the tip read first has not read the input at the latest head.
     const behind = world({ output: { address: bech(addressOf("payer")), slot: 1099n * 20n } });
     expect(await read(behind, refFor(P.id, H, "default"))).toMatchObject({ state: "pending", reason: "search-incomplete" });
   });
-  it("the presented body included with valid_contract false and its input unspent: instrument-live before the TTL, absence-unproven after", async () => {
+  it("the presented body included with valid_contract false and its input unspent: absence-unproven before the TTL, the input counted unconsumed only from the indexer and the search, and after it", async () => {
     const F = pay({ valid: false, collateral: [inputN(9)] });
     const w = world({ txs: new Map([[F.id, at(F, 1050n, false)]]) });
-    expect(await read(w, refFor(F.id, H, "default", TTL))).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(await read(w, refFor(F.id, H, "default", TTL))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, foreign: [] });
     expect(await read(w, refFor(F.id, H, "default", 1000n * 20n))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, foreign: [] });
   });
   it("the presented body included with valid_contract false, its input taken as collateral, below the final mark: below-mark, naming it, having moved nothing", async () => {
@@ -385,16 +387,16 @@ describe("status over a constructed ledger", () => {
     const O2 = pay({ outputs: [{ to: MINE, coin: 1500000n, datum: [42] }] });
     expect(await read(spentBy(O2), ref(O2.id))).toMatchObject({ state: "pending", reason: "absence-unproven", foreign: [{ transaction: O2.id, reason: "other-account" }] });
   });
-  it("a payer whose address holds no payment credential (a Byron address) gives no search, so the read never answers failed", async () => {
+  it("a payer whose address holds no payment credential (a Byron address) gives no search, so the read, its lookups read to their end, proves no absence: absence-unproven, never failed (read-status rule 26)", async () => {
     // A Byron address in base58, which holds no payment credential (the reader's contract).
     const BYRON = "Ae2tdPwUPEZFRbyhz3cpfC2CumGzNkFBN2L42rcUc2yjQpEkxDbkPodpMAi";
     const past = refFor(P.id, H, "default", 1000n * 20n);
     // The own id absent from a lookup that covers the tip, the TTL passed at the final mark, the input unspent.
-    expect(await read(world({ output: { address: BYRON, slot: 1100n * 20n } }), past)).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
+    expect(await read(world({ output: { address: BYRON, slot: 1100n * 20n } }), past)).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
     // The input spent by a transaction that carries no H.
     const X = pay({ h: `0x${"cd".repeat(32)}` as AtrHash, outputs: [{ to: "other", coin: 1n }] });
     const spent = world({ txs: new Map([[X.id, at(X, 1050n)]]), output: { address: BYRON, spentBy: X.id } });
-    expect(await read(spent, past)).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(await read(spent, past)).toMatchObject({ state: "pending", reason: "absence-unproven" });
   });
   it("a listing a block behind the tip is read to its last page, and the search is held below the tip only after it", async () => {
     const past = refFor(P.id, H, "default", 1000n * 20n);
@@ -1101,6 +1103,36 @@ describe("the read kit's cases that rest on the credential search, through Carda
   }
 });
 
+describe("the read kit's cases of an input read live, through Cardano's read", () => {
+  // The forms skip them: the read counts the input read unspent unconsumed only from the indexer and the search, which
+  // prove no absence (the profile, rules 17 and 20), so by read-status rule 22 each answers `pending`,
+  // `absence-unproven` where its search is read whole, and `pending`, `search-incomplete` where it is not or an item it
+  // could not decode stands; never `instrument-live`.
+  for (const [method, subject] of [["default", "x402/exact/cardano"], ["masumi", "x402/exact/cardano/lock"]] as const) {
+    it(`${subject}: every case skipped since the input is counted unconsumed from the search answers by rule 22`, async () => {
+      const live = rowsOf(
+        READ_STATUS.cases.flatMap((c) =>
+          (["payment", "agreement"] as const).flatMap((act) => {
+            const d = declaredFor(c, act);
+            return d?.stated === COUNTED && leftOutByData(cardanoForms.find((f) => f.form.subject === subject)!.form, c, act) === undefined
+              ? [{ c, act }]
+              : [];
+          }),
+        ),
+        "the cases of an input read live",
+        { exact: method === "default" ? 8 : 4 },
+      );
+      for (const { c, act } of live) {
+        const want = c.facts.search.whole && (c.facts.undecoded ?? []).length === 0 ? "absence-unproven" : "search-incomplete";
+        for (const m of method === "masumi" && runsOnScript(c) ? (["masumi", "script"] as const) : [method]) {
+          const a = await arrangeOn(m, c, act).run();
+          expect([c.case, act, m, a.state, "reason" in a ? a.reason : undefined]).toEqual([c.case, act, m, "pending", want]);
+        }
+      }
+    });
+  }
+});
+
 describe("the read kit's lock form runs the script lock's read", () => {
   // Every case the lock pairing runs whose acts are each of their kind runs on the script lock as well, its answer
   // held to the case's; one holding an act of another kind runs on the Masumi lock alone.
@@ -1113,7 +1145,9 @@ describe("the read kit's lock form runs the script lock's read", () => {
         if (outcome === "ran" && runsOnScript(c)) ran.push(`${c.case} (act ${act})`);
       }
     }
-    rowsOf(ran, "the lock's cases on the script lock", { exact: 48 });
+    // The 49 cases the lock runs whose acts are each of their kind, less the four `instrument-live` cases, which its
+    // profile states (rule 17: the input is counted unconsumed only from the indexer and the search).
+    rowsOf(ran, "the lock's cases on the script lock", { exact: 45 });
     expect([...SCRIPT_RAN].sort()).toEqual(ran.sort());
   });
 });

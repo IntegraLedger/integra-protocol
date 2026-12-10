@@ -360,7 +360,9 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * its output's index. A `settled` answer states `presented`, `yes` where the act's id is the reference's and `no` where it
  * is another. The search rests on a listing an endpoint can answer short without saying so, so it proves no absence
  * (the profile `x402-exact-cardano`, rule 20): read to the tip it is whole, and every `failed` but `before-position`
- * answers `pending`, `absence-unproven`. The search's position, a `CardanoCursor`, is the listing's next read: a block's height and the
+ * answers `pending`, `absence-unproven`. The input read unspent is counted unconsumed only from the indexer and that
+ * search, so the read never answers `instrument-live`, but `absence-unproven` where the search is read whole and
+ * `search-incomplete` where it is not (the profile, rule 17; read-status rule 22). The search's position, a `CardanoCursor`, is the listing's next read: a block's height and the
  * count of that block's listed transactions already read, so that it can stand inside a block. Every page is read to
  * the last; the search is held at the first listed transaction it did not read where `CARDANO_SEARCH_BOUND` stopped
  * it. A read inside the search that ends it keeps what was read: an endpoint that names a height below the tip before a
@@ -700,7 +702,10 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
   if (at !== undefined && isGenesis(at)) at = undefined;
 
   // The input is read at the indexer's tip, the latest head; it is consumed at the final mark where the transaction that
-  // spent it has the security parameter's confirmations, or cannot be read to show it has fewer.
+  // spent it has the security parameter's confirmations, or cannot be read to show it has fewer. The indexer reads the
+  // input unspent where it holds no transaction that spent it, so one that left that transaction out answers it unspent
+  // as well: the input is counted unconsumed only from the indexer and the search over it (`fromSearch`), which prove no
+  // absence, and `decide` never reads it unconsumed (read-status rules 22 and 25; the profile, rules 17 and 20).
   let value: Facts<bigint, bigint, CardanoCursor>["value"];
   if (valueRead) {
     const atHead = spentBy !== undefined;
@@ -718,17 +723,18 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
       }
     }
     const headRead = atHead || (outSlot !== undefined && outSlot >= tipSlot);
-    value = { consumed, lapsed, mark, ...(headRead ? { head: { consumed: atHead } } : {}) };
+    value = { consumed, lapsed, mark, ...(headRead ? { head: { consumed: atHead } } : {}), fromSearch: true };
   }
 
   const facts: Facts<bigint, bigint, CardanoCursor> = {
     seen: [...seen.values()],
     ...(value === undefined ? {} : { value }),
-    // Whole where the search read to the tip, never proving absence; with no search, whole only where the input's output
-    // is documented absent, the value unread, and where the value is read and no search runs (a payer whose address
-    // holds no payment credential), never whole.
+    // Whole where the search read to the tip, never proving absence. With no search, as for a payer whose address holds
+    // no payment credential, whole once the lookups are read to their end, the lookup by id answered by an endpoint at
+    // the tip read first: such a read proves no absence, so it answers `absence-unproven` where it would answer `failed`
+    // or, on an input counted unspent, `instrument-live` (read-status rules 22 and 26).
     search: {
-      whole: payerCred !== null ? readToTip : lookupWhole && !valueRead,
+      whole: payerCred !== null ? readToTip : lookupWhole,
       ...(at === undefined ? {} : { at }),
     },
     ...(undecoded.length === 0 ? {} : { undecoded }),

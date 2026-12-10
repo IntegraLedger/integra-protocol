@@ -232,13 +232,19 @@ export const UNSHOWN =
   "absence (rule 20), the cases answering `instrument-unused`, `instrument-consumed` or `transaction-failed`, each of " +
   "which the read answers `pending`, `absence-unproven`";
 
+export const COUNTED =
+  "since the read counts the input read unspent unconsumed only from the indexer and the search over it, which prove " +
+  "no absence (rules 17 and 20), the cases answering `instrument-live`, each of which the read answers `pending`, " +
+  "`absence-unproven` where its search is read whole, and `pending`, `search-incomplete` where it is not or an item it " +
+  "could not decode stands (read-status rules 22 and 28)";
+
 export const PLACED =
   "On both pairings, *an act the read cannot place against the position given* (its three cases): every transaction " +
   "the read meets, by its id or in the credential's listing, is in a block at its height (rules 14 and 19)";
 
 /**
  * The skipped cases: the zero-transfer and the unplaced-act cases by their opening words, then those resting on the
- * search by their answers, each once.
+ * search by their answers, the `failed` ones and the `instrument-live` ones, each once.
  */
 export const DECLARED: readonly Inapplicable[] = (() => {
   const zero = READ_STATUS.cases
@@ -247,12 +253,15 @@ export const DECLARED: readonly Inapplicable[] = (() => {
   const unplaced = READ_STATUS.cases
     .filter((c) => c.case.startsWith("an act the read cannot place against the position given"))
     .map((c): Inapplicable => ({ case: c.case, stated: PLACED }));
-  const gate = ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNSHOWN));
+  const gate = [
+    ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNSHOWN)),
+    ...answering("instrument-live", COUNTED),
+  ];
   const out: Inapplicable[] = [...zero, ...unplaced];
   for (const g of gate) {
     const taken = out.filter((d) => d.case === g.case).flatMap((d) => d.acts ?? ACTS);
     const acts = (g.acts ?? ACTS).filter((a) => !taken.includes(a));
-    if (acts.length > 0) out.push({ case: g.case, acts, stated: UNSHOWN });
+    if (acts.length > 0) out.push({ case: g.case, acts, stated: g.stated });
   }
   return out;
 })();

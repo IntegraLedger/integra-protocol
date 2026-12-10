@@ -14,14 +14,17 @@ const read = {
     "`failed` but `before-position`, the search for H over the transactions of the payment credential that holds that " +
     "input, from the block after the position given to the tip read first, each read whole. The listing can answer " +
     "short without saying so, so the search proves no absence: read to the tip, it answers `pending`, " +
-    "`absence-unproven` where it would answer those `failed`; the payee is never a key.",
+    "`absence-unproven` where it would answer those `failed`, or `instrument-live` on the input read unspent, which only " +
+    "the indexer and that search count unconsumed; the payee is never a key.",
   history:
     "the endpoint answers a read of the block at the position given (or, where none is given, of the genesis block); " +
     "where it answers none, `history-gap`",
   contracts: [],
   lapse:
     "the slot of the block the security parameter below the tip at or past the body's TTL with the input `payload.nonce` " +
-    "names unspent, and the search for H read whole with no act of the payer found; a body with no TTL never lapses",
+    "names unspent, and the search for H read whole with no act of the payer found; a body with no TTL never lapses. " +
+    "The input read unspent is counted unconsumed only from the indexer and the search, which prove no absence, so " +
+    "before the lapse the read answers `pending`, `absence-unproven`, the search read to the tip, never `instrument-live`",
 } as const;
 
 export const CARDANO = /* @__PURE__ */ freeze({
