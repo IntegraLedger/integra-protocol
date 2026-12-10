@@ -301,9 +301,9 @@ export function onNear(c: ReadCase, act: Act): {
     if ("position" in a && a.position !== undefined) out["position"] = Number(a.position - BASE);
     if ("finality" in a && a.finality !== undefined) out["finality"] = markOf(named, a.finality);
     // The search position is a `NearCursor`; the case states its height alone, the change it carries being the read's
-    // own way back to the access-key search's find. A case whose search reads to its end gives none, while NEAR's,
-    // never read whole until a run shows it (the profile, rule 9), answers the final height, from which the next call
-    // reads on: that position is the case's none. A position inside a block is no case's, and is kept as it is.
+    // own way back to the access-key search's find. A case whose search reads to its end gives none, while NEAR's, read
+    // to the latest head, answers the final height, from which the next call reads on (the profile, rule 5): that
+    // position is the case's none. A position inside a block is no case's, and is kept as it is.
     if ("search" in a && a.search !== undefined) {
       const toEnd = (f.search.whole || f.search.at === undefined) && a.search.height === BASE + BigInt(final) && a.search.read === undefined;
       if (toEnd) delete out["search"];
@@ -339,8 +339,9 @@ export const HEAD =
   "the latest head";
 export const NOPOS = "*an act the read cannot place against the position given* (its three cases): the search reads changes by block";
 export const UNSHOWN =
-  "while no run has shown the search over the account's access keys whole, the cases answering `instrument-unused`, " +
-  "`instrument-consumed` or `transaction-failed`, each of which rests on that search";
+  "while no run has shown the search over the account's access keys whole, it proves no absence (read-status rules 25 " +
+  "and 28): the cases answering `instrument-unused`, `instrument-consumed` or `transaction-failed`, each of which rests " +
+  "on that search, and which the read answers `pending`, `absence-unproven`";
 
 /** The declared cases, each case and act once, under the first statement that names it. */
 export const DECLARED: readonly Inapplicable[] = (() => {

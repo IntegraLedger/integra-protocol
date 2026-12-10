@@ -365,7 +365,7 @@ describe("x402-exact-near.json", () => {
   });
 
   it("read: each row through status, on both acts, and recover", async () => {
-    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 30 })) {
+    for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 31 })) {
       const ref = row.transaction === undefined ? REF : { ...REF, transaction: row.transaction };
       for (const act of ["payment", "agreement"] as const) {
         const got = written(await exactNear.status(ref, readerOf(row.ledger), queryOf(row.query, act)));
@@ -442,12 +442,14 @@ describe("x402-exact-near.json", () => {
 
   // The search answered the position it began from, held there by a change whose transaction the reader cannot name,
   // and a later read the node rejected ended it: it moved nowhere, yet the read answered pending, where the next call
-  // makes the same reads and ends where this one did, for ever. It is unreadable by that read's reason (rule 19).
-  it("a change the reader cannot name where the call began, then a read the node rejects: unreadable, the search having moved nowhere", async () => {
+  // makes the same reads and ends where this one did, for ever. It is unreadable (rule 19), by the reason of the lower
+  // of the two, the change the reader cannot name, which holds the position where the call began: `history-gap`, the
+  // reader not showing it holds the history the act would be in (the profile, rule 8).
+  it("a change the reader cannot name where the call began, then a read the node rejects: unreadable, history-gap, the search having moved nowhere", async () => {
     const row = ROWS.find((r) => r.case.startsWith("a delegate carrying H signed with another key of the payer's account, found by the search for H, then a later change"))!;
     const unnamed = { account: REF.payer, height: "200000001", publicKey: row.ledger.changes[0]!.publicKey, nonce: "6" };
     const ledger: LedgerJson = { ...row.ledger, changes: [unnamed, ...row.ledger.changes.slice(1)], txs: {} };
-    expect(await exactNear.status(REF, readerOf(ledger), queryOf(row.query, "payment"))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(await exactNear.status(REF, readerOf(ledger), queryOf(row.query, "payment"))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
   // A transaction the node does not know was named as an item the search could not decode, and the search read on past
@@ -509,10 +511,12 @@ describe("x402-exact-near.json", () => {
         // it gives the position it gave.
         if (a.state === "pending") search = a.search;
       }
-      const pending = (search: unknown) => ({ state: "pending", reason: "search-incomplete", search, foreign: [] });
+      // Inside the range, the search has range left; read to the latest head, the key's nonce lapsed below the signed
+      // one, it is read whole and proves no absence (the profile, rule 9): absence-unproven, never instrument-unused.
+      const pending = (reason: string) => (search: unknown) => ({ state: "pending", reason, search, foreign: [] });
       const head = { height: "200000070" };
       expect.soft([blocks, asked]).toEqual([blocks, ["N1", "N2", "N3"]]);
-      expect.soft([blocks, answered]).toEqual([blocks, [...positions, head, head, head].map(pending)]);
+      expect.soft([blocks, answered]).toEqual([blocks, [...positions.map(pending("search-incomplete")), ...[head, head, head].map(pending("absence-unproven"))]]);
     }
   });
 
@@ -707,8 +711,10 @@ describe("x402-exact-near.json", () => {
 });
 
 describe("the read kit's cases that rest on the access-key search, through NEAR's read", () => {
-  // The form skips them while no run shows the search whole; through the read each answers what the read gives.
-  it("every case skipped while the search is unshown answers pending, search-incomplete", async () => {
+  // The form states them while the search proves no absence (the profile, rule 12; read-status rule 28). Each gives a
+  // search read whole, so through the read each answers what read-status rule 25 gives such a search where it would
+  // answer failed: pending, absence-unproven.
+  it("every case stated while the search proves no absence answers pending, absence-unproven", async () => {
     const resting = rowsOf(
       READ_STATUS.cases.filter((c) => c.coverage === "full").flatMap((c) =>
         (["payment", "agreement"] as const).flatMap((act) => (declaredFor(c, act)?.stated === UNSHOWN ? [{ c, act }] : [])),
@@ -718,7 +724,8 @@ describe("the read kit's cases that rest on the access-key search, through NEAR'
     );
     for (const { c, act } of resting) {
       const a = await runOnNear(c, act).run();
-      expect([c.case, act, a.state, "reason" in a ? a.reason : undefined]).toEqual([c.case, act, "pending", "search-incomplete"]);
+      expect(c.facts.search.whole).toBe(true);
+      expect([c.case, act, a.state, "reason" in a ? a.reason : undefined]).toEqual([c.case, act, "pending", "absence-unproven"]);
     }
   });
 });

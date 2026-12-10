@@ -834,7 +834,7 @@
     }
    },
    {
-    "case": "the delegate paying another receiver, which consumed the nonce: a foreign item, other-account, held search-incomplete until the search is shown whole, on a payment; settled on an agreement",
+    "case": "the delegate paying another receiver, which consumed the nonce: a foreign item, other-account, absence-unproven while the search proves no absence, on a payment; settled on an agreement",
     "ledger": {
      "final": "200000050",
      "latest": "200000055",
@@ -902,7 +902,7 @@
     "expect": {
      "payment": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000050",
        "consumed": {
@@ -1245,7 +1245,7 @@
     "transaction": "T6"
    },
    {
-    "case": "the delegate ran and the token's receipt failed, the search read to the latest head: search-incomplete, not transaction-failed, until the search is shown whole",
+    "case": "the delegate ran and the token's receipt failed, the search read to the latest head: absence-unproven, not transaction-failed, while the search proves no absence",
     "ledger": {
      "final": "200000050",
      "latest": "200000055",
@@ -1313,7 +1313,7 @@
     "expect": {
      "payment": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000050",
        "consumed": {
@@ -1328,7 +1328,7 @@
      },
      "agreement": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000050",
        "consumed": {
@@ -1344,7 +1344,7 @@
     }
    },
    {
-    "case": "the nonce below the signed one at a final block past max_block_height, the search read to the latest head: search-incomplete, not instrument-unused, until the search is shown whole",
+    "case": "the nonce below the signed one at a final block past max_block_height, the search read to the latest head: absence-unproven, not instrument-unused, while the search proves no absence",
     "ledger": {
      "final": "200000100",
      "latest": "200000110",
@@ -1368,7 +1368,7 @@
     "expect": {
      "payment": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000100"
       },
@@ -1376,7 +1376,7 @@
      },
      "agreement": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000100"
       },
@@ -1510,7 +1510,52 @@
     }
    },
    {
-    "case": "the search resumed from a position past that change, read to the latest head: search-incomplete, its position the final height, from which the next call reads on, until the search is shown whole",
+    "case": "the next call, given that position: the change it cannot name is the first the search reads, and holds it where the call began: unreadable, history-gap, for every call that begins there",
+    "ledger": {
+     "final": "200000100",
+     "latest": "200000110",
+     "key": {
+      "final": {
+       "nonce": "100",
+       "blockHeight": "200000100"
+      },
+      "optimistic": {
+       "nonce": "100",
+       "blockHeight": "200000110"
+      }
+     },
+     "changes": [
+      {
+       "account": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+       "height": "200000030",
+       "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
+       "nonce": "8"
+      }
+     ],
+     "txs": {}
+    },
+    "query": {
+     "finality": "final",
+     "after": "200000000",
+     "search": {
+      "height": "200000029"
+     }
+    },
+    "expect": {
+     "payment": {
+      "state": "unreadable",
+      "reason": "history-gap",
+      "foreign": []
+     },
+     "agreement": {
+      "state": "unreadable",
+      "reason": "history-gap",
+      "foreign": []
+     }
+    }
+   },
+   {
+    "case": "the search resumed from a position past that change, read to the latest head: absence-unproven, its position the final height, from which the next call reads on, while the search proves no absence",
     "ledger": {
      "final": "200000100",
      "latest": "200000110",
@@ -1544,7 +1589,7 @@
     "expect": {
      "payment": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000100"
       },
@@ -1552,7 +1597,7 @@
      },
      "agreement": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000100"
       },
@@ -1561,7 +1606,7 @@
     }
    },
    {
-    "case": "the delegate refused for its nonce, taken by the payer's own transaction with that key: search-incomplete, not instrument-consumed, until the search is shown whole",
+    "case": "the delegate refused for its nonce, taken by the payer's own transaction with that key: absence-unproven, not instrument-consumed, while the search proves no absence",
     "ledger": {
      "final": "200000050",
      "latest": "200000055",
@@ -1635,7 +1680,7 @@
     "expect": {
      "payment": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000050",
        "consumed": {
@@ -1650,7 +1695,7 @@
      },
      "agreement": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000050",
        "consumed": {
@@ -1775,7 +1820,7 @@
     "transaction": "T1"
    },
    {
-    "case": "the delegate is the other act the caller gave by its reference: a foreign item, given, held search-incomplete until the search is shown whole",
+    "case": "the delegate is the other act the caller gave by its reference: a foreign item, given, absence-unproven while the search proves no absence",
     "ledger": {
      "final": "200000050",
      "latest": "200000055",
@@ -1860,7 +1905,7 @@
     "expect": {
      "payment": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000050",
        "consumed": {
@@ -1892,7 +1937,7 @@
      },
      "agreement": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "absence-unproven",
       "search": {
        "height": "200000050",
        "consumed": {

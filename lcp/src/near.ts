@@ -519,23 +519,26 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * by the transaction and, as `place`, the id of the token contract's receipt. A transaction it is given as another act
  * under the same H is matched by its hash, or, given by its reference, by the delegate's sender, key and nonce; its
  * arguments are read up to the protocol's own bound on a function call's, 4,194,304 bytes. A change whose transaction
- * the reader cannot name holds the search at that change; a transaction whose arguments are not base64 is named as one
- * the search could not decode, and the search reads on past it (one the caller gave is named `given`); a find above
- * the final mark other than the access-key search's holds the search at its change. A read of the search's that
- * rejects, that answers out of the reader's form, whose range the node holds no history for, or that asks a
- * transaction the node does not know (`history-gap`), ends the search at the change it read for, or where the search
- * began for its range, from which the next call reads it again, and what was read stands; where the position the
- * answer gives is where the search began, the answer is `unreadable` by the read's reason, unless what was read
- * decides it: the act found, `settled` or `pending`, `below-mark`, or a transaction at or before the position given,
- * `failed`, `before-position`. Every `pending` answer gives a search position (`NearCursor`): the place the search
+ * the reader cannot name, as a change the RPC gives a receipt as the cause of is where the reader names no transaction
+ * from it, holds the search at that change, `history-gap`, and the search reads on past it; a transaction whose
+ * arguments are not base64 is named as one the search could not decode, and the search reads on past it (one the
+ * caller gave is named `given`); a find above the final mark other than the access-key search's holds the search at
+ * its change. A read of the search's that rejects, that answers out of the reader's form, whose range the node holds no
+ * history for, or that asks a transaction the node does not know (`history-gap`), ends the search at the change it
+ * read for, or where the search began for its range, from which the next call reads it again, and what was read
+ * stands; a search position or a position given above the latest head the node serves, which shows the node behind
+ * what an earlier read read, ends it where it began, `history-gap`, the search reading nothing; where the position the answer gives is where the search began, the answer is `unreadable` by the reason of
+ * the lower of that read and a change the reader cannot name, unless what was read decides it: the act found,
+ * `settled` or `pending`, `below-mark`, or a transaction at or before the position given, `failed`,
+ * `before-position`. Every `pending` answer gives a search position (`NearCursor`): the place the search
  * read to, the latest head where it read to it, never past a change that held it and never above the final height,
  * inside a block by the count of its changes read, carrying the access-key search's find where it read it at or below
  * the final height, and the transactions it could not decode. The value is read at the final
  * mark and at the latest head: consumed where the nonce is at or past the signed one; lapsed where it is below the
  * signed one at a block past `max_block_height`; a key that is absent at either read leaves the value unread, since the
  * value may have been taken before the key went: such a read answers `pending`, `search-incomplete`, never
- * `not-found`. No run has yet shown the search across the account's keys whole, so the search is never read whole, and
- * every `failed` but `before-position` answers `pending`, `search-incomplete`.
+ * `not-found`. No run has yet shown the search across the account's keys whole, so a search read to the latest head
+ * proves no absence, and every `failed` but `before-position` answers `pending`, `absence-unproven`.
  * A `settled` answer states `presented`: `yes` where the delegate is, member by member, the one the reference holds,
  * `no` otherwise. A read before the search that rejects is unreadable by its reason, `transport`, or a `ReaderError`'s
  * `too-large` or `unparseable`; one that answers outside the reader's documented form, `unparseable`; and so is a read
@@ -862,15 +865,23 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
     if (typeof s === "object") consumerSeen = s;
   }
 
-  // The lowest place a change held the search at, where one did.
+  // The lowest place a find above the final mark held the search at, where one did: a lag, which clears.
   let held: Place | undefined;
   const hold = (p: Place): void => {
     if (held === undefined || placeOrder(p, held) < 0) held = p;
   };
+  // The lowest place of a change whose transaction the reader cannot name, where the search met one. The RPC names a
+  // change's cause: a transaction (`transaction_processing`, its hash) where the key's nonce moved as that transaction
+  // was taken in, and otherwise a receipt (`receipt_processing`, its hash), as a delegate action's nonce, a key added
+  // and an account an implicit transfer created are, or none; it gives no read from a receipt back to the transaction
+  // that made it. A reader that does not name the transaction behind such a change does not show it holds the history
+  // the act would be in, and no later read shows it otherwise: it holds the search at that change, `history-gap`, and
+  // the search reads on past it, so that an act found after it answers as found (read-status rule 19).
+  let unnamed: Place | undefined;
   const visit = async (change: NearKeyChange, here: Place): Promise<void> => {
     const tx = change.transaction;
     if (tx === undefined) {
-      hold(here);
+      if (unnamed === undefined || placeOrder(here, unnamed) < 0) unnamed = here;
       return;
     }
     if (read.has(tx.hash)) return;
@@ -907,6 +918,11 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   // the next call reads it again; what was read stands.
   let ended: { reason: UnreadableReason; at: Place } | undefined;
   let reached = start;
+  // A place past the latest head the node serves, the search position given or the position given, shows the node
+  // behind what the search, or the issue, read: it does not hold the blocks the read asks from. The search reads nothing
+  // and ends where the call began, `history-gap`, so that `decide` answers `unreadable` unless what was read decides,
+  // and the next call, through a node that has reached it, reads on (read-status rule 19).
+  if (start.height > latest) ended = { reason: "history-gap", at: start };
   if (start.height < latest) {
     const searchFrom = start.height + 1n;
     let ac: { changes: NearKeyChange[]; through: bigint } | undefined;
@@ -964,25 +980,37 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   }
   // The position: where a read ended the search, or as far as the range read reached, the latest head where it read
   // to it; never past a change that held the search; and never above the final height, so that the next call reads
-  // again every block that may still change. No run has yet shown the search across the account's keys whole (the
-  // profile), so it is never read whole: every `failed` but `before-position` answers `pending`, `search-incomplete`,
-  // and every position carries the change that consumed the value, where one was read at or below the final height.
+  // again every block that may still change. Every position carries the change that consumed the value, where one was
+  // read at or below the final height.
   const capped = (p: Place): Place => (p.height < final ? p : { height: final, read: 0 });
   const furthest = ended?.at ?? reached;
-  const at = capped(held !== undefined && placeOrder(held, furthest) < 0 ? held : furthest);
+  const lowest = [held, unnamed].reduce<Place>((a, p) => (p !== undefined && placeOrder(p, a) < 0 ? p : a), furthest);
+  const at = capped(lowest);
   const cursorOf = (p: Place): NearCursor => ({
     height: p.height,
     ...(p.read === 0 ? {} : { read: p.read }),
     ...(carry === undefined ? {} : { consumed: carry }),
   });
-  // A read that ended the search where the position it answers is the one it began from moved it nowhere: the next
-  // call would make the reads this one made, so `decide` answers `unreadable` by that read's reason, unless what was
-  // read decides it.
-  const stopped = ended !== undefined && placeOrder(at, start) <= 0 ? ended.reason : undefined;
+  // A read that ended the search, or a change whose transaction the reader cannot name, where the position it answers
+  // is the one it began from moved it nowhere: the next call would make the reads this one made, so `decide` answers
+  // `unreadable` by the reason of the lower of the two, unless what was read decides it.
+  const fault =
+    unnamed !== undefined && (ended === undefined || placeOrder(unnamed, ended.at) <= 0)
+      ? ("history-gap" as const)
+      : ended?.reason;
+  const stopped = fault !== undefined && placeOrder(at, start) <= 0 ? fault : undefined;
+  // Read whole where the range was read to the latest head with no read that ended it and no change it could not name,
+  // and the value was read: a key absent at either read, as one the payer deleted is, leaves the value unread, and it
+  // may have been taken before the key went, which the read does not show, so such a search is never whole and the read
+  // answers `pending`, `search-incomplete`, never `not-found` (the profile's rules 8 and 12). No run has yet shown the
+  // changes of every key of the account to show every delegate action of the account (the profile's rule 9), so a
+  // search read whole proves no absence, never `proven`: `decide` answers it `pending`, `absence-unproven`, where it
+  // would answer `failed` for any reason but `before-position` (read-status rule 25).
+  const whole = ended === undefined && unnamed === undefined && reached.height >= latest && value !== undefined;
   return {
     seen: [...(consumerSeen === undefined ? [] : [consumerSeen]), ...seen.values()],
     ...(value === undefined ? {} : { value }),
-    search: { whole: false, at: cursorOf(at) },
+    search: { whole, at: cursorOf(at) },
     ...(undecoded.length === 0 ? {} : { undecoded }),
     history: true,
     ...(stopped === undefined ? {} : { ended: stopped }),

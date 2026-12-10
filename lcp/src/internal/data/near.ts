@@ -19,8 +19,8 @@ export const NEAR = /* @__PURE__ */ freeze({
         "from the position recorded at issue to the delegate's `max_block_height`, and, where the nonce is read at or " +
         "past the signed one, to the block it was read so at. The search for H reads the changes of every access key of " +
         "the payer's account from the issue position to the latest head at the read. A hash a settler names is a hint. " +
-        "Not yet shown on a live relayed delegate; until a run shows it whole, no read answers a `failed` but " +
-        "`before-position`.",
+        "Not yet shown whole on a live relayed delegate; until a run shows it whole, a search read whole proves no " +
+        "absence, and no read answers a `failed` but `before-position`, answering `pending`, `absence-unproven`.",
       history: "from the position recorded at issue (the final block height); below the node's floor, the declared archival fallback",
       contracts: [],
       lapse:
