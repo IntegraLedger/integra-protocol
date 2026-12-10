@@ -69,11 +69,6 @@ export interface Eip3009Ref extends X402EvmRefBase {
   readonly validBefore: string;
   /** The members of the payment presented: the token, `from`, `to`, `value` and `nonce`, lowercase, value in decimal. */
   readonly presented: Signed;
-  /**
-   * True where the read is made by the authorization the reference names, its use on the asset, as a caller that
-   * relays that authorization makes it: the payer's use of H on another token is then a second act, never the answer.
-   */
-  readonly byAuthorization?: boolean;
 }
 
 /** An `eip155:<chain id>` network, the chain id a positive safe integer, as a reference must name one. */
@@ -89,36 +84,37 @@ function isEip3009Ref(r: unknown): r is Eip3009Ref {
     isAddress(r["payer"]) &&
     typeof r["payee"] === "string" &&
     uint256Of(r["validBefore"]) !== undefined &&
-    isSigned(r["presented"], EIP3009_PRESENTED) &&
-    (r["byAuthorization"] === undefined || typeof r["byAuthorization"] === "boolean")
+    isSigned(r["presented"], EIP3009_PRESENTED)
   );
 }
 
 
 /**
- * The read of `x402/exact/eip155/eip3009`; where the reference is read by its authorization (`byAuthorization`), by the
- * authorization's use on the asset.
+ * The read of `x402/exact/eip155/eip3009`: every use of H by the payer, on whatever token, is an act of the payer under
+ * H, and one that meets every test of the act asked about is that act, under whatever nonce it spends (read-status
+ * rules 7 and 15).
  */
-export const EIP3009_READ: ReadSpec<Eip3009Ref> = {
-  ...eip3009Spec({
-    coverage: "full",
-    agreementValue: true,
-    check: isEip3009Ref,
-    token: (ref) => ref.asset,
-    payer: (ref) => ref.payer,
-    validBefore: (ref) => BigInt(ref.validBefore),
-  }),
-  byValue: (ref) => ref.byAuthorization === true,
-};
+export const EIP3009_READ: ReadSpec<Eip3009Ref> = eip3009Spec({
+  coverage: "full",
+  agreementValue: true,
+  check: isEip3009Ref,
+  token: (ref) => ref.asset,
+  payer: (ref) => ref.payer,
+  validBefore: (ref) => BigInt(ref.validBefore),
+});
 
 /** `status` of `x402/exact/eip155/eip3009`. */
 export const eip3009Read = statusOf(EIP3009_READ);
 
 /**
- * The read of an EIP-3009 payment carried at coverage `none`, whose nonce is no agreement's value and carries no H:
- * `x402/exact/eip155/eip3009`'s read, the authorization's own nonce standing in the reference where that pairing has H.
+ * The read of an EIP-3009 payment carried by a pairing at coverage `none`, whose nonce is no agreement's value and
+ * carries no H: `x402/exact/eip155/eip3009`'s read, the authorization's own nonce standing in the reference where that
+ * pairing has H. Every act it counts is a use of that nonce, on whatever token, so the read answers as one at coverage
+ * `full`, the nonce standing where H stands: a `failed` but `before-position` comes only once its search for the nonce's
+ * uses is read whole and proves absence (read-status rules 24 and 25), and that search is a listing of logs, which
+ * proves none; with range left the answer is `pending`, `search-incomplete`.
  */
-export const CARRIED_EIP3009_READ: ReadSpec<Eip3009Ref> = { ...EIP3009_READ, coverage: "none", agreementValue: false };
+export const CARRIED_EIP3009_READ: ReadSpec<Eip3009Ref> = { ...EIP3009_READ, agreementValue: false };
 
 /** `status` of an EIP-3009 payment carried at coverage `none` (`CARRIED_EIP3009_READ`). */
 export const carriedEip3009Read = statusOf(CARRIED_EIP3009_READ);
@@ -238,7 +234,12 @@ function permit2Signed(c: Permit2Call): Signed {
  * any byte offset of the input, whose nonce is one of them, counted only where the receipt holds that proxy's
  * `Transfer` of the call's token from its owner to its witness's `to` of the amount it moves, and the owner's bit for
  * the nonce is set at the receipt's block and unset at the block before; each `UnorderedNonceInvalidation` of an owner
- * that covers one of them; and in a reverted transaction each such call.
+ * that covers one of them; and in a reverted transaction each such call. A proxy call so counted consumed the bit
+ * itself, since Permit2 reverts a signature transfer whose bit is set (`SignatureTransfer._useUnorderedNonce`). An
+ * invalidation does not revert on a bit already set, so the payer's over the act's value consumed it only where the bit
+ * reads unset at the block before the invalidation's: set there, the invalidation took nothing; unset, the bit was taken
+ * within that block, by the invalidation or by a transaction before it in the block, which no read of state at a block
+ * tells apart, so the invalidation is the consumer shown only within its block (`SeenEvm.takenIn`).
  */
 function permit2Classify(proxy: "exact" | "upto"): ReadSpec<Permit2Ref>["classify"] {
   return async (ref, values, view, reader) => {
@@ -251,9 +252,16 @@ function permit2Classify(proxy: "exact" | "upto"): ReadSpec<Permit2Ref>["classif
       for (const n of carried) {
         const v = BigInt(n);
         if (inv.word !== v >> 8n || ((inv.mask >> (v & 0xffn)) & 1n) === 0n) continue;
+        let consumed = same(inv.owner, ref.payer) && same(n, values.v);
+        if (consumed && receipt.blockNumber > 0n) {
+          const before = await nonceUsed("permit2", PERMIT2, ref.payer, values.v, receipt.blockNumber - 1n, reader);
+          if (typeof before !== "boolean") return before;
+          consumed = !before;
+        }
         acts.push({
           result: "succeeded",
-          consumed: same(inv.owner, ref.payer) && same(n, values.v),
+          consumed,
+          ...(consumed ? { takenIn: "block" as const } : {}),
           carries: true,
           party: partyOf(inv.owner, ref.payer, ref.payee),
           kind: "other",

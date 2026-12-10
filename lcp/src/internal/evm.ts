@@ -262,13 +262,14 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
  * resumes from; `found`, the hash of the transaction an earlier call met that consumed the single-use value, which
  * the next call reads again by its hash, since the range it resumes from no longer lists it, so that a search resumed
  * across calls answers as one read whole in one call; `span`, the blocks of the last page the endpoint answered, from
- * which the next call's first page asks twice as many, at most `SEARCH_PAGE_BLOCKS`; and `below`, where the read looks
- * below the position the caller gave for the transaction that consumed the value, the lowest block it has read down to,
- * every block from it to that position read, the next page ending one block below it; and `undecoded`, the hashes of
+ * which the next call's first page asks twice as many, at most `SEARCH_PAGE_BLOCKS`; and `below`, where the read has
+ * begun to look below the position the caller gave for the transaction that consumed the value, the lowest block it
+ * has read down to, every block from it to that position read, the next page ending one block below it, or the block
+ * after that position where it has read nothing there yet; and `undecoded`, the hashes of
  * the transactions the search met in the calls before and could not decode, in the order it met them, which `decide`
  * writes (read-status rule 19): the search reads on past each, and the next call names each again without reading it
  * again. `found` is absent where no call met such a transaction, and on a read that carries none; `span` where the
- * endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has read nothing below the position
+ * endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below the position
  * given; `undecoded` where the search met no transaction it could not decode. Only `block` and `below` move the search:
  * a position is past another where its `block` is later, or, at the same block, its `below` lower (`movedOn`).
  */

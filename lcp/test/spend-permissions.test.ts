@@ -329,21 +329,21 @@ describe("spend-permissions-eip155.json: the read of the approval by the permiss
     });
   });
 
-  it("a revocation before any approval is instrument-consumed, its signer read from the call that revoked it", async () => {
-    for (const [name, signer, carries] of [
+  // The revocation consumed the permission, `isApproved` reading false after its block. The search, the manager's events
+  // for the permission's hash, meets no approval of another permission whose salt is H, which is the act asked about
+  // under another single-use value (read-status rule 7): it proves no absence (rule 25), and the answer is
+  // `absence-unproven`, never `instrument-consumed`, the revocation named as a foreign item by its signer.
+  it("a revocation before any approval is absence-unproven, its signer read from the call that revoked it", async () => {
+    for (const [name, signer, reason] of [
       ["revoke", F.account, "other-kind"],
       ["revokeAsSpender", F.permission.spender, "payee-signed"],
     ] as const) {
       const tx: ChainTx = { hash: T1, block: 1000n, status: 1, logs: [revokedLog], from: signer, to: F.manager, input: call(name) };
       expect(await pairing.status(V.expectReference, readerWith([tx]), query), name).toEqual({
-        state: "failed",
-        reason: "instrument-consumed",
-        transaction: T1,
-        position: 1000n,
-        finality: "finalized",
-        signer,
-        carries,
-        foreign: [],
+        state: "pending",
+        reason: "absence-unproven",
+        search: { block: 1501n, found: T1 },
+        foreign: [{ transaction: T1, position: 1000n, signer, reason }],
       });
     }
   });

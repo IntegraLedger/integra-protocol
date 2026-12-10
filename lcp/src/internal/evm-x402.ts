@@ -64,8 +64,14 @@ type Presentation = Seen<bigint, EvmMark>["presented"];
 /** The members of what the payer signed, as read from a landed act or as presented, each a lowercase string. */
 export type Signed = Readonly<Record<string, string>>;
 
-/** A transaction a read met, with what the payer signed in it where the read shows every member its form names. */
-export type SeenEvm = Seen<bigint, EvmMark> & { readonly signed?: Signed };
+/**
+ * A transaction a read met, with what the payer signed in it where the read shows every member its form names; and
+ * `takenIn`, `block` where the read shows that the value was consumed within this transaction's block and cannot show
+ * that this transaction consumed it, as an invalidation of a word of Permit2 nonces that covers a bit unset at the block
+ * before it shows: a transaction earlier in the block may have taken the bit, and the invalidation, which does not
+ * revert on a bit already set, then took nothing. Such a consumer proves no absence (read-status rule 25).
+ */
+export type SeenEvm = Seen<bigint, EvmMark> & { readonly signed?: Signed; readonly takenIn?: "block" };
 
 /** The single-use value of the act asked about, and the other act's under the same H where the pairing has one. */
 export interface Values {
@@ -125,9 +131,12 @@ export interface ReadSpec<R> {
   /** The signed bound: lapsed at a block whose time is at or past `at` (`inclusive`), or past it. */
   readonly deadline?: (ref: R) => { readonly at: bigint; readonly inclusive: boolean };
   /**
-   * How the search for H reads: `value`, the read of the value at the final mark and at the latest head is the search,
-   * the logs read only to find the act that consumed it; `logs`, the logs read whole to the latest head; `open`, no
-   * search for H is defined, or the search runs to the end of the caller's hold, so it is never whole.
+   * How the search for H reads: `value`, the read of the value's state at the final mark and at the latest head is the
+   * search (read-status rule 26), the logs read only to find the act that consumed it, and the search proves absence
+   * (rule 25) where the value reads unconsumed at both, or where the transaction that consumed it is found and shown to
+   * have consumed it itself; `logs`, the logs read whole to the latest head, a listing an endpoint can answer short
+   * without saying so, which proves no absence; `open`, no search for H is defined, or the search runs to the end of the
+   * caller's hold, so it is never whole.
    */
   readonly search: "value" | "logs" | "open";
   /** The log filters of the search. */
@@ -151,11 +160,6 @@ export interface ReadSpec<R> {
   readonly presented: (ref: unknown) => Signed | undefined;
   /** The reference's payer, against which a signer is tested. */
   readonly payer: (ref: R) => Hex;
-  /**
-   * Whether the read is made by the single-use value the reference names, not by the first act under H: an act that did
-   * not consume it is then a second act of the payer under H (`otherAct`); absent, never.
-   */
-  readonly byValue?: (ref: R) => boolean;
 }
 
 /** The reference every read over `statusOf` takes: the network, the option's payee, and a named transaction as a hint. */
@@ -353,6 +357,23 @@ async function factsOf<R extends EvmReadRefBase>(
       if (!valueIsSearch) undecoded.push({ transaction: ref.transaction, block: c.undecodable });
     } else seen.push(...c.seen);
   }
+  // The transaction the position given carries (`EvmCursor.found`), which a page of an earlier call met and which
+  // consumed the value, read again by its hash before the search's first page, since the range this call resumes from
+  // no longer lists it. It is what the position given holds, so a read of it that fails, or a receipt the endpoint does
+  // not hold for it, ends the search at the position the call began from (read-status rule 19): the next call would make
+  // that read first again, so the answer is `unreadable` by its reason unless what was read decides it, and a fault no
+  // call passes is never answered `pending` while the head advances. It stays carried.
+  const carried = carries ? query.search?.found : undefined;
+  const carriedKey = carried?.toLowerCase();
+  let carriedUnread: UnreadableReason | undefined;
+  if (carried !== undefined && carriedKey !== named) {
+    const c = await classified(carriedKey!, carried);
+    if ("failed" in c) carriedUnread = c.failed;
+    else if ("missing" in c) carriedUnread = "history-gap";
+    else if ("undecodable" in c) {
+      if (!valueIsSearch) undecoded.push({ transaction: carried, block: c.undecodable });
+    } else seen.push(...c.seen);
+  }
   // The search, from the position the caller gives, or the one an earlier answer returned, to the latest head.
   const start = query.search?.block ?? (query.after !== undefined ? query.after + 1n : 0n);
   // The position the call began from (read-status rule 19): `block` and how far below the position given the read has
@@ -371,7 +392,17 @@ async function factsOf<R extends EvmReadRefBase>(
   let pages = 0;
   let span = query.search?.span;
   let entries: readonly EvmLogEntry[] = [];
-  if (valueIsSearch && !consumedLatest) {
+  // An endpoint whose latest head is below the block before the search's start, the position the caller gives or the
+  // one an earlier answer returned, does not hold the range the search asks: it is behind it, and shows it (read-status
+  // rule 19). The search ends where the call began, `history-gap`, and nothing is answered of a range it does not hold.
+  const behind = heads.latest !== undefined && start > heads.latest.number + 1n;
+  if (carriedUnread !== undefined) {
+    // The read of what the position given carries failed: the search ends where the call began.
+    at = start;
+  } else if (behind) {
+    at = start;
+    stops.push({ block: start, why: "history-gap" });
+  } else if (valueIsSearch && !consumedLatest) {
     whole = true;
   } else if (searches) {
     const s = await search(reader, filters, start, heads.latest!.number, span === undefined ? {} : { span });
@@ -392,33 +423,28 @@ async function factsOf<R extends EvmReadRefBase>(
     }
   }
 
-  // Every transaction the search met, but the one the reference names, read already, and the one the position given
-  // carries, which a page of an earlier call met and the range this call resumes from no longer lists.
+  // Every transaction the search met, but the one the reference names and the one the position given carries, each read
+  // already.
   const hashes = new Map<string, Hex>();
   // The lowest block the search met each transaction in.
   const metAt = new Map<string, bigint>();
   for (const e of entries) {
     if (!(spec.entry?.(ref, values, e) ?? true)) continue;
     const key = e.transactionHash.toLowerCase();
-    if (key !== named) hashes.set(key, e.transactionHash);
+    if (key !== named && key !== carriedKey) hashes.set(key, e.transactionHash);
     const met = metAt.get(key);
     if (met === undefined || e.blockNumber < met) metAt.set(key, e.blockNumber);
   }
-  const carried = carries ? query.search?.found : undefined;
-  const carriedKey = carried?.toLowerCase();
-  if (carried !== undefined && carriedKey !== named && !hashes.has(carriedKey!)) hashes.set(carriedKey!, carried);
-  // The lowest block of a transaction the search met that the read could not read; and whether the carried one is unread.
+  // The lowest block of a transaction the search met that the read could not read.
   let unread: bigint | undefined;
-  let carriedUnread = false;
   // A transaction the search met whose receipt the endpoint does not hold, as where the logs and the receipt are answered
   // by backends at different heads (`history-gap`: the node does not hold what its own listing names), or a read of
   // which did not complete after the pages that met it were read, by its reason: it is unread, and so is the search.
-  // The pages read stand. A carried one so unread stays carried.
+  // The pages read stand.
   const hold = (key: string, why: UnreadableReason): void => {
-    const met = metAt.get(key);
-    if (met === undefined) carriedUnread = true;
-    else if (unread === undefined || met < unread) unread = met;
-    stops.push(met === undefined ? { why } : { block: met, why });
+    const met = metAt.get(key)!;
+    if (unread === undefined || met < unread) unread = met;
+    stops.push({ block: met, why });
     whole = false;
   };
   if (lookupMissing && named !== undefined && metAt.has(named)) hold(named, "history-gap");
@@ -442,8 +468,12 @@ async function factsOf<R extends EvmReadRefBase>(
   // position (`searchDown`), from below the lowest block an earlier call read (`EvmCursor.below`), until a transaction
   // that consumed the value is found: logs, which a node that keeps recent state only serves, never the value's state at
   // old blocks. A read there that does not complete, or a receipt the node does not hold for a log it listed there, holds
-  // the search below at the blocks read.
+  // the search below at the blocks read. The position marks the read below begun, at the block after the position given
+  // where it has read nothing there yet (`EvmCursor.below`), so that a read there that fails again at the `below` the
+  // position given carries ends the search where the call began: the read below has its own position, and the search
+  // after the position moving on with the head does not move it (read-status rule 19).
   let below = query.search?.below;
+  let belowStop: UnreadableReason | undefined;
   if (
     value !== undefined &&
     consumedLatest &&
@@ -452,19 +482,20 @@ async function factsOf<R extends EvmReadRefBase>(
     reader.logs !== undefined &&
     toHead &&
     unread === undefined &&
-    !carriedUnread &&
     !seen.some((s) => s.consumed) &&
     (below === undefined || below > 0n)
   ) {
     const consumers = spec.consumers(ref, values);
     let budget = MAX_SEARCH_PAGES - pages;
-    while (budget > 0 && (below === undefined || below > 0n) && !seen.some((s) => s.consumed)) {
-      const down = await searchDown(reader, consumers, below === undefined ? query.after : below - 1n, {
+    below ??= query.after + 1n;
+    while (budget > 0 && below > 0n && !seen.some((s) => s.consumed)) {
+      const down = await searchDown(reader, consumers, below - 1n, {
         pages: budget,
         ...(span === undefined ? {} : { span }),
       });
       if ("unreadable" in down) {
         stops.push({ why: down.unreadable });
+        belowStop = down.unreadable;
         break;
       }
       budget -= down.pages;
@@ -484,16 +515,35 @@ async function factsOf<R extends EvmReadRefBase>(
         // The blocks read below the position given are those above every one whose transaction was not read.
         below = held.block + 1n;
         stops.push({ why: held.why });
+        belowStop = held.why;
         break;
       }
       if (down.low !== undefined) below = down.low;
-      if (down.ended !== undefined) stops.push({ why: down.ended });
+      if (down.ended !== undefined) {
+        stops.push({ why: down.ended });
+        belowStop = down.ended;
+      }
       if (down.ended !== undefined || down.pages === 0) break;
     }
   }
-  // The act at the lowest position first, so `decide` settles on the first that landed.
-  seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
-  const byValue = spec.byValue?.(ref) === true;
+  // The read below ended at the `below` the position given carries: the next call would end there again.
+  const belowEnded = belowStop !== undefined && query.search?.below !== undefined && below === query.search.below ? belowStop : undefined;
+  // The transaction the reference names first, then the others by position, the lowest first: where the read finds more
+  // than one act asked about, under whatever single-use value, `decide` settles on one of them (read-status rule 15),
+  // the one the caller named where it is one, as a settler names the transaction it sent, and otherwise the first that
+  // landed.
+  const isNamed = (s: SeenEvm): boolean => named !== undefined && s.transaction.toLowerCase() === named;
+  seen.sort((a, b) =>
+    isNamed(a) !== isNamed(b) ? (isNamed(a) ? -1 : 1) : a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0,
+  );
+  // A transaction shown to have consumed the value only within its block took nothing where another transaction of that
+  // block is shown to have consumed it itself: the value admits one consumer.
+  for (let i = 0; i < seen.length; i++) {
+    const s = seen[i]!;
+    if (s.consumed && s.takenIn === "block" && seen.some((o) => o.consumed && o.takenIn === undefined && o.position === s.position)) {
+      seen[i] = { ...s, consumed: false };
+    }
+  }
 
   if (spec.coverage === "none" && filters.length === 0) {
     // At coverage `none` a read with no search is the lookup of the transaction the reference names, read whole where
@@ -512,7 +562,7 @@ async function factsOf<R extends EvmReadRefBase>(
   // met by this call or an earlier one, since the next call's pages do not meet it again; the span the endpoint last
   // answered; and how far below the position given the read has read. `decide` writes on it the items the search could
   // not decode, those the position given carries and those this call met (read-status rule 19).
-  const consumer = !carries ? undefined : carriedUnread ? { transaction: carried!, position: -1n } : seen.find((s) => s.consumed);
+  const consumer = !carries ? undefined : carriedUnread !== undefined ? { transaction: carried!, position: -1n } : seen.find((s) => s.consumed);
   const maxSpan = BigInt(SEARCH_PAGE_BLOCKS);
   const cursor = (block: bigint): EvmCursor => ({
     block,
@@ -523,13 +573,24 @@ async function factsOf<R extends EvmReadRefBase>(
   const position = at === undefined ? undefined : cursor(at);
   // A read that ended the search where the call began, the position answered not past the one given: the next call
   // would make the reads this one made and end where it did, so the answer is `unreadable` by that read's reason unless
-  // what was read decides it (read-status rule 19). The read is the one at the position answered.
-  const stop = movedOn(position, began) ? undefined : (stops.find((s) => s.block === undefined || s.block === at) ?? stops[0]);
+  // what was read decides it (read-status rule 19). The read is the one at the position answered. A read of what the
+  // position given carries that failed, the `found` transaction or the read below at its `below`, ended the search where
+  // the call began, however far the search after the position moved on with the head.
+  const stop =
+    carriedUnread ??
+    belowEnded ??
+    (movedOn(position, began) ? undefined : (stops.find((s) => s.block === undefined || s.block === at) ?? stops[0])?.why);
+  // The search proves absence (read-status rule 25) only where it is the value's two reads of state (rule 26), read
+  // whole: the value unconsumed at the final mark and at the latest head; or read consumed, the transaction that consumed
+  // it found and shown to have consumed it itself, never only within its block (`SeenEvm.takenIn`), so that it is the one
+  // act the value admitted. A search through the logs is a listing, which proves none.
+  const taker = seen.find((s) => s.consumed);
+  const proven = valueIsSearch && whole && (!consumedLatest || (taker !== undefined && taker.takenIn === undefined));
   return {
     facts: {
-      seen: byValue ? seen.filter((s) => !otherAct(s, query)) : seen,
+      seen,
       ...(value === undefined ? {} : { value }),
-      search: { whole, ...(position === undefined ? {} : { at: position }) },
+      search: { whole, ...(position === undefined ? {} : { at: position }), ...(proven ? { proven } : {}) },
       ...(undecoded.length === 0
         ? {}
         : {
@@ -537,30 +598,10 @@ async function factsOf<R extends EvmReadRefBase>(
               .sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0))
               .map((u) => ({ transaction: u.transaction })),
           }),
-      ...(stop === undefined ? {} : { ended: stop.why }),
+      ...(stop === undefined ? {} : { ended: stop }),
       history,
     },
   };
-}
-
-/**
- * Whether, the read being made by the single-use value the reference names (`ReadSpec.byValue`), an act met is a second
- * act of the payer under H (`read-status` rule 15): one that did not consume that value and meets every test of the act
- * asked about, so that no foreign reason holds for it: it succeeded, carries H, is the payer's, is of the act's kind, was
- * not given by the caller, and, for the act `payment`, names the payee's account. The transaction the reference names
- * is no exception: the payment's own act consumed the value. An act for which a foreign reason holds is kept, so the
- * answer names it.
- */
-function otherAct(s: SeenEvm, query: EvmQuery<unknown>): boolean {
-  return (
-    !s.consumed &&
-    s.result === "succeeded" &&
-    s.carries &&
-    s.party === "payer" &&
-    s.kind === "same" &&
-    s.given !== true &&
-    (query.act === "agreement" || s.account === "payee")
-  );
 }
 
 /** The final, `safe` and latest heads, each with its time where the reader reads blocks. */

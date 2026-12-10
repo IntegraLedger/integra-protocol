@@ -1074,6 +1074,10 @@ const MARKS = "Declared inapplicable to the read kit on the x402 eip155 reads";
 const TX_FAILED = [
   ...answering("transaction-failed", `${MARKS}: transaction-failed on every pairing, since a reverted transaction consumes no authorization nonce, Permit2 bit or approval`),
   ...opening("a failed result that consumed the value", `${MARKS}: transaction-failed on every pairing and, for the same reason, the cases opening a failed result that consumed the value, since a reverted transaction consumes no authorization nonce, Permit2 bit or approval`),
+  ...opening(
+    "the payer's own transaction with a failed result that consumed the value",
+    `${MARKS}: on every pairing, the cases opening the payer's own transaction with a failed result that consumed the value, since a reverted transaction consumes no authorization nonce, Permit2 bit or approval`,
+  ),
 ];
 const NOT_FOUND = answering("not-found", `${MARKS}: not-found on every pairing but x402/exact/eip155/erc7710, since each other read holds its single-use value or, on erc7710-salt, searches for as long as the caller asks`);
 const NOPOS = [
@@ -1090,8 +1094,12 @@ const EACH_TRANSFER = opening(
   `${MARKS}: on eip3009 and both Permit2 pairings, each transfer of what moved is named by its transaction and its place, since a use moves one transfer and the scheme's proxy one`,
 );
 
+const LISTING_3009 = `${MARKS}: on x402/exact/eip155/eip3009, instrument-unused and instrument-consumed, since its search for H is a listing of logs, which an endpoint behind the range or an index that leaves an entry out answers short without saying so, so that it proves no absence (its profile's rule 13; read-status rule 25): read whole, it answers pending, absence-unproven, where it would answer either`;
+/** The cases whose search, read whole, rests on the EIP-3009 read's listing, which proves no absence. */
+const UNPROVEN_3009 = [...answering("instrument-unused", LISTING_3009), ...answering("instrument-consumed", LISTING_3009)];
+
 /** The declarations of `x402/exact/eip155/eip3009`. */
-export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER), [
+export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, UNPROVEN_3009), [
   ["search-incomplete is answered before not-found", BOTH],
 ]);
 
@@ -1166,12 +1174,17 @@ const PERMIT2_RULE26 = [
   "instrument-live is answered before an item the search could not decode",
 ].flatMap((words) => opening(words, BIT_IS_CARRIER));
 
+const BIT_PROVES = giving(
+  "a search read whole that proves no absence",
+  `${MARKS}: on both Permit2 pairings, the cases whose search, read whole, proves no absence (a validity passed with the bit unconsumed, and a failed result that consumed it), since the bit is H's own carrier, so that the bit read unconsumed at a finalized block and at the latest block is the search, read whole by those two reads of state, which prove absence, and a reverted transaction consumes no bit (x402/exact/eip155/permit2 rules 10, 11 and 17; read-status rules 25 and 26)`,
+);
+
 /**
  * The declarations of both Permit2 pairings. The cases of an act carrying H that consumed nothing arise on them: the
  * read names as a foreign item another owner's proxy call or nonce invalidation over H, and the payer's over the other
  * act's value, in a transaction its search finds.
  */
-export const PERMIT2_DECLARED: readonly Inapplicable[] = once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, PERMIT2_RULE26);
+export const PERMIT2_DECLARED: readonly Inapplicable[] = once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, PERMIT2_RULE26, BIT_PROVES);
 
 const ONE_EVENT = opening(
   "each transfer of what moved is named by its transaction and its place",
@@ -1180,7 +1193,14 @@ const ONE_EVENT = opening(
 
 const NO_SEARCH = `${MARKS}: instrument-unused and instrument-consumed on auth-capture and batch-settlement, whose single-use value is a digest over H and the offer's other members (the escrow's payment hash; a digest over the channel id), so its read is no search for H, and the read defines none: each answers search-incomplete where it would answer failed`;
 /** The cases a read with no search for H answers otherwise: on auth-capture and batch-settlement, which define none. */
-const NO_SEARCH_FOR_H = [...answering("instrument-unused", NO_SEARCH), ...answering("instrument-consumed", NO_SEARCH)];
+const NO_SEARCH_FOR_H = [
+  ...answering("instrument-unused", NO_SEARCH),
+  ...answering("instrument-consumed", NO_SEARCH),
+  ...giving(
+    "a search read whole that proves no absence",
+    `${MARKS}: on auth-capture and batch-settlement, the cases whose search for H, read whole, proves no absence, since each defines no search for H, so that it answers search-incomplete where it would answer failed (read-status rule 26)`,
+  ),
+];
 
 /**
  * The declarations of both `auth-capture` pairings and of `x402/batch-settlement/eip155`. Each states no search for H
@@ -1211,7 +1231,7 @@ const SPEND_NEVER_MET = [
 ].flatMap((words) =>
   opening(
     words,
-    `${SPEND}, since its search reads the manager's events for the permission's hash, which commits to every member of the permission as offered, account among them, which the exchange holds apart from spender, and the manager emits SpendPermissionApproved once for a hash, so every act the search meets is that permission's one approval, signed by its account; the cost: an approval the account makes of another permission carrying H is named in no answer unless the caller gives it, and decides nothing, being no act the option constructs`,
+    `${SPEND}, since its search reads the manager's events for the permission's hash, which commits to every member of the permission as offered, account among them, which the exchange holds apart from spender, and the manager emits SpendPermissionApproved once for a hash, so every act the search meets is that permission's one approval, signed by its account; the cost, as its profile's rule 23 states: an approval the account makes of another permission whose salt is H, the act asked about under another single-use value, is met by no read and named in no answer, so the search proves no absence`,
   ),
 );
 const SPEND_VALIDITY = giving("a validity passed", `${SPEND}, every case whose facts give a validity passed, since the approval has no lapse by time`);
@@ -1232,21 +1252,25 @@ const SPEND_GIVEN_UNCONSUMED = opening(
   `${SPEND}, an act the caller gave as another act under the same H that consumed nothing, since the manager emits SpendPermissionApproved once for a hash, on the approval that consumes it; the cost: the read does not fetch a transaction the caller gives, so such a transaction is named in no answer`,
 );
 
+const SPEND_LISTING = answering(
+  "instrument-consumed",
+  `${SPEND}, instrument-consumed, since its search, the manager's events for the permission's hash, is a listing of logs that an endpoint behind the range or an index that leaves an entry out answers short without saying so, and that never meets an approval of another permission whose salt is H, the act asked about under another single-use value, so that it proves no absence (its profile's rule 16; read-status rules 7 and 25): read whole, it answers pending, absence-unproven`,
+);
+
 /** The declarations of `spend-permissions/eip155`, transcribed from what its profile states, on the act `agreement`. */
 export const SPEND_DECLARED: readonly Inapplicable[] = meeting(
-  once(TX_FAILED, NOT_FOUND, SPEND_UNUSED, NOPOS, HELD_HEAD, SPEND_MOVED, SPEND_NEVER_MET, SPEND_VALIDITY, SPEND_UNDECODED, SPEND_ONE_MESSAGE, SPEND_GIVEN_UNCONSUMED),
+  once(TX_FAILED, NOT_FOUND, SPEND_UNUSED, NOPOS, HELD_HEAD, SPEND_MOVED, SPEND_NEVER_MET, SPEND_VALIDITY, SPEND_UNDECODED, SPEND_ONE_MESSAGE, SPEND_GIVEN_UNCONSUMED, SPEND_LISTING),
   [["search-incomplete is answered before not-found", BOTH]],
 );
 
 const AP2_MARKS = "Declared inapplicable to the read kit on ap2/checkout-mandate/x402, whose read is the EIP-3009 read, the authorization's nonce standing where H stands, read at the final mark and at the latest head";
-const AP2_HOLDS_VALUE = `${AP2_MARKS}: the read holds its single-use value and reads it at both marks, so it answers instrument-unused or instrument-consumed by that value, which no item the search could not decode changes`;
+const AP2_HOLDS_VALUE = `${AP2_MARKS}: not-found, since the read holds its single-use value and reads it at both marks`;
 
 /** The declarations of `ap2/checkout-mandate/x402`. */
 export const AP2_X402_DECLARED: readonly Inapplicable[] = once(
   answering("transaction-failed", `${AP2_MARKS}: transaction-failed, since a reverted transaction consumes no authorization nonce`),
   opening("a failed result that consumed the value", `${AP2_MARKS}: the cases opening a failed result that consumed the value, since a reverted transaction consumes no authorization nonce`),
   answering("not-found", AP2_HOLDS_VALUE),
-  opening("at coverage none, a lookup read whole beside an item the search could not decode", AP2_HOLDS_VALUE),
 );
 
 export const forms: readonly DeclaredForm[] = [

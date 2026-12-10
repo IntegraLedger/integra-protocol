@@ -210,12 +210,12 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     const q: EvmQuery<unknown> = { ...query, others: [{ ref: given }] };
     const alone = await r.status(r.ref(PAYER), chainWith([use], undefined, false, BASE + 10n), query);
     expect(alone).toMatchObject({ state: "settled", transaction: T1 });
-    // The given act consumed the value: this act's payment cannot land, and the answer names the given act.
-    expect(await r.status(r.ref(PAYER), chainWith([use], undefined, false, BASE + 10n), q)).toMatchObject({
-      state: "failed",
-      reason: "instrument-consumed",
-      transaction: T1,
-      carries: "given",
-    });
+    // The given act consumed the value: this act's payment cannot land. Its search for H is a listing of logs, which
+    // proves no absence (read-status rule 25), so the answer is `pending`, `absence-unproven`, never
+    // `instrument-consumed`: an act of the payer under another nonce, on another token, may be one the listing left out.
+    // The given act carries H and is named, `given`.
+    const a = await r.status(r.ref(PAYER), chainWith([use], undefined, false, BASE + 10n), q);
+    expect(a).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(a.foreign).toEqual([expect.objectContaining({ transaction: T1, reason: "given" })]);
   });
 });

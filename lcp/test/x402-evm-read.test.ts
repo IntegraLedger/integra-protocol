@@ -189,7 +189,8 @@ describe("x402/exact/eip155/eip3009: a use on another contract than the asset", 
   });
 
   // The cases below read the authorization lapsed, so that a use the read wrongly took for nothing would let it answer
-  // `failed`, `instrument-unused`, for a payment that landed on another token. A use the read cannot verify is named,
+  // as a search with nothing to hold it, `absence-unproven`, for a payment that landed on another token. A use the read
+  // cannot verify is named,
   // and the search reads on past it to the block after the final head, its position carrying the use (read-status rule
   // 19).
   it("names it and reads on past it, never failed, where the payer signed under a domain with a salt that the contract does not state", async () => {
@@ -227,16 +228,18 @@ describe("x402/exact/eip155/eip3009: a use on another contract than the asset", 
     const m = await signed(payer, ASSET, "USDC", "2");
     const tx: ChainTx = { hash: T1, block: BASE + 10n, status: 1, logs: useLogs(OTHER_TOKEN), to: OTHER_TOKEN, input: vrsCall(m) as Hex };
     const a = await exactEip3009.status(ref as never, readerOf(chainWith([tx], publishing("USDC", "2"), true)), query);
-    expect(a).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    // The use counts for nothing, so nothing holds the search: read whole, the value unused and lapsed. The search is a
+    // listing of logs, which proves no absence (read-status rule 25): `absence-unproven`, never `instrument-unused`.
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { block: BASE + 41n }, foreign: [] });
   });
 
   it("counts for nothing where the contract's domain is known and another key signed it", async () => {
     const m = await signed(other, OTHER_TOKEN, "Other", "1");
     const tx: ChainTx = { hash: T1, block: BASE + 10n, status: 1, logs: useLogs(OTHER_TOKEN), to: OTHER_TOKEN, input: vrsCall(m) as Hex };
     expect(await exactEip3009.status(ref as never, readerOf(chainWith([tx], publishing("Other", "1"), true)), query)).toEqual({
-      state: "failed",
-      reason: "instrument-unused",
-      finality: "finalized",
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: BASE + 41n },
       foreign: [],
     });
     // Where the contract states nothing of its domain, the read cannot show it is not the payer's: it names it.
@@ -662,24 +665,27 @@ describe("x402/exact/eip155/eip3009: a search resumed across calls", () => {
   };
   const query = { act: "payment", finality: "finalized", after: 0n } as const;
 
-  it("carries the transaction a kept page met that took the nonce and reads it again by its hash: instrument-consumed", async () => {
+  it("carries the transaction a kept page met that took the nonce and reads it again by its hash: absence-unproven", async () => {
     // The search answered a bare block past the transaction that took the nonce; the call that read the rest whole found
     // the value consumed and nothing that consumed it, and either answered no position, the next call beginning again,
     // or looked below the position by reading the nonce at old blocks, which an endpoint that keeps recent state only
-    // refuses: `unreadable`, though a page had met the transaction.
+    // refuses: `unreadable`, though a page had met the transaction. The transaction that took the nonce paid another
+    // account, and the search for H is a listing of logs, which proves no absence (read-status rule 25): the answer read
+    // whole is `absence-unproven`, never `instrument-consumed`, as is the one resumed across calls.
     const control = await exactEip3009.status(ref as never, readerOf(chain), query as never);
-    expect(control).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: T1, carries: "other-account" });
+    expect(control).toMatchObject({ state: "pending", reason: "absence-unproven" });
     const answers: EvmStatus[] = [];
     let search: unknown;
     do {
       const a = (await exactEip3009.status(ref as never, rated(), (search === undefined ? query : { ...query, search }) as never)) as EvmStatus;
       answers.push(a);
-      search = a.state === "pending" ? a.search : undefined;
+      // A search with range left answers its position; one read whole, `absence-unproven`, ends the caller's calls here.
+      search = a.state === "pending" && a.reason === "search-incomplete" ? a.search : undefined;
     } while (search !== undefined && answers.length < 8);
     expect(answers.map((a) => `${a.state} ${(a as { reason?: string }).reason}`)).toEqual([
       "pending search-incomplete",
       "pending search-incomplete",
-      "failed instrument-consumed",
+      "pending absence-unproven",
     ]);
     expect(answers.slice(0, -1).map((a) => (a as { search?: unknown }).search)).toEqual([
       { block: 10_001n, found: T1 },
@@ -743,12 +749,13 @@ describe("x402/exact/eip155/eip3009: an item the search cannot decode never hold
 
     // No act, the authorization lapsed with its nonce unused: once the search has passed the item, no call answers
     // failed or not-found, each naming the item the position carries. The control: the ledger without the item, read
-    // whole, answers failed.
+    // whole, answers as a search with nothing to hold it, `absence-unproven`, its search being a listing of logs, which
+    // proves no absence (read-status rule 25).
     const lapsed: Chain = { ...chainWith([await item()], undefined, true), heads };
     expect(await exactEip3009.status(ref as never, readerOf({ ...lapsed, txs: [] }), query as never)).toEqual({
-      state: "failed",
-      reason: "instrument-unused",
-      finality: "finalized",
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: 25_001n },
       foreign: [],
     });
     expect(await resumed(lapsed, 3)).toEqual([10_001n, 20_001n, 25_001n].map((block) => ({
@@ -934,11 +941,12 @@ describe("a value read consumed whose transaction the search after the position 
     });
   });
 
-  it("answers unreadable by the read's reason where the page below fails where the call began, neither the block nor below having moved", async () => {
+  it("answers unreadable by the read's reason where the page below fails at the below the call began from, whether or not the head moved", async () => {
     // The endpoint serves logs from block 751 up, as a node that prunes its log history does. The first call reads the
     // search after the position given whole and down to block 751: pending. The next begins at the block after the
-    // final head, which has not moved, with `below` 751, and its first page below fails there, as on every later call.
-    // The read held the search pending there on every call.
+    // final head with `below` 751, and its first page below fails there, as on every later call: a fault no call passes,
+    // which the read below meets at its own position however far the search after the position moves on with the head
+    // (read-status rule 19).
     const chain: Chain = { ...used(1_000n), maxRange: 100n };
     const pruned = () => {
       const r = readerOf(chain);
@@ -953,11 +961,14 @@ describe("a value read consumed whose transaction the search after the position 
     expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { block: BASE + 41n, span: 75n, below: 751n }, foreign: [] });
     const next = { ...below, search: (first as { search: unknown }).search };
     expect(await exactEip3009.status!(ref as never, pruned(), next as never)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
-    // Where the final head has moved, the call moves the search on, and the answer is pending.
+    // Where the final head has moved, the search after the position moves on with it, and the read below fails at its
+    // `below` all the same: unreadable, never pending while the head advances.
     const later = readerOf({ ...chain, heads: { finalized: BASE + 45n, safe: BASE + 45n, latest: BASE + 50n } });
     const laterLogs = later.logs!;
     later.logs = async (f) => (f.fromBlock < 751n ? Promise.reject(new ReaderError("history", "logs pruned")) : laterLogs(f));
-    expect(await exactEip3009.status!(ref as never, later, next as never)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { block: BASE + 46n, below: 751n } });
+    expect(await exactEip3009.status!(ref as never, later, next as never)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    // The read after the position was made: the call read the blocks the head moved on by.
+    expect(later.asked.some((x) => x.endsWith(`${BASE + 41n}-${BASE + 50n}`))).toBe(true);
   });
 
   it("reads down across calls through an endpoint that serves one page a call, never again what it read", async () => {

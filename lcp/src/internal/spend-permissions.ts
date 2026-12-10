@@ -436,11 +436,15 @@ type Acts = Omit<SeenEvm, "transaction" | "position" | "mark" | "presented">[];
 /**
  * The acts a transaction holds for the permission: each `SpendPermissionApproved` and `SpendPermissionRevoked` of the
  * manager whose topic is the permission's hash, its permission decoding whole and hashing to it. An approval consumed
- * the value and is the account's act carrying H where `salt` is H; a revocation consumed it too, an act of another
- * kind, signed by whom its call shows. An event that does not decode, or decodes to another hash, is an item the read
- * cannot decode.
+ * the value and is the account's act carrying H where `salt` is H. A revocation is an act of another kind, signed by
+ * whom its call shows, and consumed the value only where `isApproved` reads false in the state after its block: the
+ * manager emits `SpendPermissionRevoked` once, on the revocation that marks the hash revoked, never clears the hash's
+ * approval, and approves no hash once it is revoked (`_approve` returns before it marks one, `:655`), so `isApproved`
+ * false there shows that no approval of the permission landed up to the revocation, and none can land after it; true
+ * shows an approval landed at or before it, which consumed the value, and the revocation took nothing. An event that
+ * does not decode, or decodes to another hash, is an item the read cannot decode.
  */
-async function classify(ref: SpendPermissionRef, h: AtrHash, view: TxView): Promise<Classified> {
+async function classify(ref: SpendPermissionRef, h: AtrHash, view: TxView, reader: EvmReader): Promise<Classified> {
   const chainId = chainIdOf(ref.network)!;
   const manager = ref.manager.toLowerCase() as Hex;
   const hash = ref.hash.toLowerCase() as Hex;
@@ -468,9 +472,11 @@ async function classify(ref: SpendPermissionRef, h: AtrHash, view: TxView): Prom
     } else {
       const signer = await revokerIn(view, p, chainId, manager, hash);
       if (signer !== undefined && typeof signer === "object") return signer;
+      const approved = await callBool(reader, manager, permissionCall(IS_APPROVED_SELECTOR, p), view.receipt.blockNumber);
+      if (typeof approved !== "boolean") return approved;
       out.push({
         result,
-        consumed: true,
+        consumed: !approved,
         carries,
         party: partyOf(signer, payer, ref.payee),
         kind: "other",
@@ -498,7 +504,7 @@ export const SPEND_PERMISSION_READ: ReadSpec<SpendPermissionRef> = {
     { address: ref.manager, topics: [SPEND_PERMISSION_APPROVED_TOPIC, ref.hash.toLowerCase() as Hex] },
     { address: ref.manager, topics: [SPEND_PERMISSION_REVOKED_TOPIC, ref.hash.toLowerCase() as Hex] },
   ],
-  classify: (ref, values, view) => classify(ref, values.h!, view),
+  classify: (ref, values, view, reader) => classify(ref, values.h!, view, reader),
   presented: (ref) => {
     if (!isObject(ref)) return undefined;
     const p = permissionOf(ref["permission"], true);
