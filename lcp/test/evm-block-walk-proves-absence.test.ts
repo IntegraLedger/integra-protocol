@@ -643,3 +643,39 @@ describe("a read given no position makes no walk, on any network", () => {
     expect(from.members.asked).toEqual(["headers 4370000-4370050"]);
   });
 });
+
+// The receipt an endpoint answers by a transaction's hash is not the one the block's receipts root commits to. The walk
+// holds it to the root-verified receipt it met, its status among the members the root covers, and a transaction the
+// walk met is classified by that root-verified receipt, never by its answer by hash: the transaction the reference names,
+// read by its hash before the search, among them. Here the payer's act under V, at block 20, succeeded, and the
+// endpoint answers its receipt by hash with status 0 and the same logs: always, or only at the lookup before the search.
+describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a receipt by hash with status 0 for a transaction the walk met succeeded", (id, p) => {
+  const status = statusOf(id);
+
+  /** The walking reader of the act's ledger, its receipt by hash answering status 0 on the calls `lies` names. */
+  async function lying(lies: (call: number) => boolean) {
+    const act = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [act], call: p.calls(undefined, 20n) };
+    const { reader } = walking(spec);
+    let calls = 0;
+    const receipt = reader.receipt;
+    reader.receipt = async (tx) => {
+      const r = await receipt(tx);
+      return r !== null && tx.toLowerCase() === act.hash.toLowerCase() && lies(calls++) ? { ...r, status: 0 } : r;
+    };
+    return { act, reader };
+  }
+
+  it("named by the reference, its receipt by hash always status 0: the label check refuses the endpoint, never failed", async () => {
+    const { act, reader } = await lying(() => true);
+    const a = await status({ ...p.ref(NETWORK), transaction: act.hash }, reader, query(10n));
+    expect(a.state).not.toBe("failed");
+    expect(a).toMatchObject({ state: "pending", reason: "search-incomplete" });
+  });
+
+  it("named by the reference, its receipt by hash status 0 at the lookup alone: classified by the walk's receipt, settled", async () => {
+    const { act, reader } = await lying((call) => call === 0);
+    const a = await status({ ...p.ref(NETWORK), transaction: act.hash }, reader, query(10n));
+    expect(a).toMatchObject({ state: "settled", transaction: act.hash, finality: "finalized" });
+  });
+});

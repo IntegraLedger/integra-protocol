@@ -356,11 +356,12 @@ function sameLogs(a: readonly EvmLog[], b: readonly EvmLog[]): boolean {
 /**
  * Holds the transaction hash an endpoint names a kept receipt by (`transactionHash`), which the receipts root does not
  * commit to, before anything reads it: the receipt read again by that hash names the same block, by its number and
- * hash, the same index in it (`transactionIndex`, the receipt's place in the block's receipts) and the same logs, in
- * order; and the transaction's signed bytes read by that hash hash to it (keccak-256). Undefined where both hold. A read
- * the reader rejects is unread by its reason; a receipt or signed bytes the endpoint does not hold by that hash (`null`,
- * or `0x`) is `history-gap`; any other answer, one that names another block, index, logs or transaction, or bytes that
- * hash to another, is `unparseable`.
+ * hash, the same index in it (`transactionIndex`, the receipt's place in the block's receipts), and holds every member
+ * of the kept receipt the root commits to that it carries, the same `status` (a kept receipt before Byzantium, which
+ * holds a log, succeeded) and the same logs, in order; and the transaction's signed bytes read by that hash hash to it
+ * (keccak-256). Undefined where both hold. A read the reader rejects is unread by its reason; a receipt or signed bytes
+ * the endpoint does not hold by that hash (`null`, or `0x`) is `history-gap`; any other answer, one that names another
+ * block, index, status, logs or transaction, or bytes that hash to another, is `unparseable`.
  */
 async function labelHeld(reader: EvmBlockReader, h: EvmHeader, index: number, r: EvmBlockReceipt): Promise<UnreadableReason | undefined> {
   let byHash: unknown;
@@ -373,6 +374,7 @@ async function labelHeld(reader: EvmBlockReader, h: EvmHeader, index: number, r:
   if (
     !isReceipt(byHash) ||
     !namesAsked(byHash.transactionHash, r.transactionHash) ||
+    byHash.status !== (r.status ?? 1) ||
     byHash.blockNumber !== h.number ||
     typeof byHash.blockHash !== "string" ||
     !sameHex(byHash.blockHash, h.hash) ||

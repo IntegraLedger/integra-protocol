@@ -560,14 +560,23 @@ async function chargeFacts<R extends ChargeRefBase>(
     if (unread === undefined || met < unread) unread = met;
     stops.push({ block: met, why });
   };
-  // Each transaction met and not yet read, read and classified: by the receipt the walk read where it read one. The
-  // transaction the reference names, which its lookup found no receipt for, is read so where the walk met it, and is
-  // otherwise unread.
+  // Each transaction met and not yet read, read and classified: by the receipt the walk read where it read one. A
+  // transaction the walk met is classified by that receipt, held whole to its block's header, never by an answer by its
+  // hash: the transaction the reference names and the one the position given carries, each read by its hash before the
+  // search, are read again so where the walk met them, what their lookups gave set aside. The transaction the reference
+  // names, which its lookup found no receipt for, met by the search where the walk read no receipt of it, is unread.
   const classify = async (met: readonly [string, Hex][]): Promise<void> => {
-    if (namedMissing && named !== undefined && metAt.has(named) && !seen.some((a) => isNamed(a))) {
-      const verified = walked?.receipts.get(named);
-      const r = verified === undefined ? { missing: true as const } : await read(named, ref.transaction!, false, verified);
-      if (r !== undefined) hold(named, "failed" in r ? r.failed : "history-gap");
+    const looked = [...new Set([named, carriedKey].filter((k): k is string => k !== undefined))];
+    for (const key of looked) {
+      const verified = walked?.receipts.get(key);
+      if (verified === undefined) {
+        if (key === named && namedMissing && metAt.has(named) && !seen.some((a) => isNamed(a))) hold(named, "history-gap");
+        continue;
+      }
+      for (let i = seen.length - 1; i >= 0; i--) if (lower(seen[i]!.transaction) === key) seen.splice(i, 1);
+      for (let i = undecoded.length - 1; i >= 0; i--) if (lower(undecoded[i]!.transaction) === key) undecoded.splice(i, 1);
+      const r = await read(key, key === named ? ref.transaction! : carried!, false, verified);
+      if (r !== undefined) hold(key, "failed" in r ? r.failed : "history-gap");
     }
     for (const [key, hash] of met) {
       const r = await read(key, hash, false, walked?.receipts.get(key));

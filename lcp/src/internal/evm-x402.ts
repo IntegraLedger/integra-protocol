@@ -508,17 +508,27 @@ async function factsOf<R extends EvmReadRefBase>(
     stops.push({ block: met, why });
     whole = false;
   };
-  // Each transaction met and not yet read, classified: by the receipt the walk read where it read one. The transaction
-  // the reference names, which its lookup found no receipt for, is read so where the walk met it, and is otherwise
-  // unread.
+  // Each transaction met and not yet read, classified: by the receipt the walk read where it read one. A transaction
+  // the walk met is classified by that receipt, held whole to its block's header, never by an answer by its hash: the
+  // transaction the reference names and the one the position given carries, each read by its hash before the search,
+  // are classified again so where the walk met them, what their lookups gave set aside. The transaction the reference
+  // names, which its lookup found no receipt for, met by the search where the walk read no receipt of it, is unread.
   const classify = async (met: readonly [string, Hex][]): Promise<void> => {
-    if (lookupMissing && named !== undefined && metAt.has(named) && !seen.some((x) => x.transaction.toLowerCase() === named)) {
-      const verified = walked?.receipts.get(named);
-      const c = verified === undefined ? undefined : await classified(named, ref.transaction!, verified);
-      if (c === undefined || "missing" in c) hold(named, "history-gap");
-      else if ("failed" in c) hold(named, c.failed);
+    const looked = [...new Set([named, carriedKey].filter((k): k is string => k !== undefined))];
+    for (const key of looked) {
+      const verified = walked?.receipts.get(key);
+      if (verified === undefined) {
+        if (key === named && lookupMissing && metAt.has(named)) hold(named, "history-gap");
+        continue;
+      }
+      const hash = key === named ? ref.transaction! : carried!;
+      for (let i = seen.length - 1; i >= 0; i--) if (seen[i]!.transaction.toLowerCase() === key) seen.splice(i, 1);
+      for (let i = undecoded.length - 1; i >= 0; i--) if (undecoded[i]!.transaction.toLowerCase() === key) undecoded.splice(i, 1);
+      const c = await classified(key, hash, verified);
+      if ("failed" in c) hold(key, c.failed);
+      else if ("missing" in c) hold(key, "history-gap");
       else if ("undecodable" in c) {
-        if (!valueIsSearch) undecoded.push({ transaction: ref.transaction!, block: c.undecodable });
+        if (!valueIsSearch) undecoded.push({ transaction: hash, block: c.undecodable });
       } else seen.push(...c.seen);
     }
     for (const [key, hash] of met) {
