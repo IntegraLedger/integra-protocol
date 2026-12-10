@@ -1066,14 +1066,19 @@ class Stop {
  * `before-position`; so does a read of the position's `instrument` that does not locate it, an extrinsic the search
  * found at or below the finalized height, which the endpoint shows it does not hold, `history-gap`, and so does a
  * position past the block after the latest head the endpoint serves, `history-gap`. A hint the endpoint does not
- * locate is passed over, and one that names the position's `instrument` is read as that. In
- * the search, a read that ends it, one the endpoint rejects, one out of its documented shape, or a block, or the record
- * of an item of a block it served, or the runtime of such a block, that the endpoint answers it does not hold,
- * `history-gap`, keeps what was read and
- * holds the search at that block, which the next call reads again, and, where the block is at or below the finalized
- * height, at the items of it read before that read, which the next call passes over; it is unreadable by its reason
- * only where that is not past the position the search started from and what was read answers neither the act found,
- * `settled` or `below-mark`, nor `failed`, `before-position`.
+ * locate is passed over, and one that names the position's `instrument` is read as that. In the search, a read that
+ * ends it, one the endpoint rejects, one out of its documented shape, or a block, or the record of an item of a block
+ * it served, or the runtime of such a block, that the endpoint answers it does not hold, `history-gap`, and so a
+ * record of an item of a block at or below the finalized height that is of another item, or that the finalized chain
+ * at its height does not hold, the block being one the chain never gives up, keeps what was read and holds the search
+ * at that block, which the next call reads again, and, where the block is at or below the finalized height, at the
+ * items of it read before that read, which the next call passes over; it is unreadable by its reason only where that
+ * is not past the position the search started from and what was read answers neither the act found, `settled` or
+ * `below-mark`, nor `failed`, `before-position`. A record of another item above the finalized height, as a
+ * reorganisation of the head between the read of the block and that of the record answers, holds the search at that
+ * item with no reason, the search not read whole, and the search reads on: the position, never above the finalized
+ * height's next, has a later call read the block again, and once the finalized height reaches it, a record of another
+ * item there ends the search, `history-gap`.
  */
 export async function polkadotStatus(ref: PolkadotLanded, reader: PolkadotReader, query: PolkadotQuery): Promise<PolkadotStatus> {
   if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
@@ -1177,7 +1182,10 @@ async function readPolkadot(
   };
   /**
    * Classifies the item at `index` of a block, read whole, where it is the instrument's or holds the remark: `absent`
-   * where the endpoint answers it holds no record of the item, and `again` where its record is not of that item.
+   * where the endpoint answers it holds no record of the item, and `again` where its record is not of that item, or
+   * where, the finalized chain holding the record's height, the block there neither is the record's nor holds the item
+   * at that index (`finalRecord`). The caller reads `again` by where the block stands: the search, by the finalized
+   * height (`searchBlock`); a lookup by a timepoint, as not located (`readAt`).
    */
   const classify = async (block: Hex | bigint, index: number, xt: Uint8Array): Promise<"ok" | "undecoded" | "again" | "absent"> => {
     const item = itemOf(xt, ref.network);
@@ -1324,7 +1332,13 @@ async function readPolkadot(
      * Reads block `n` for the search, each item it holds from its item `first`. A read that ends the search gives its
      * `Stop` and the items of the block read before it: one the endpoint rejects (`call`), one out of its documented
      * shape, and a block, or the record of an item of a block it served, that the endpoint answers it does not hold,
-     * `history-gap`, at or below finalized and above it alike: a node behind the head answers so.
+     * `history-gap`, at or below finalized and above it alike: a node behind the head answers so. A record of another
+     * item (`again`) at or below the finalized height the call read before the search, where the block read by its
+     * height is the one the chain never gives up, shows the same, `history-gap`: the endpoint does not hold the record
+     * of the item it listed there. Above that height, where the head can reorganise between the read of the block and
+     * that of the record, it holds the search at the item, the search not read whole, and the search reads on: the
+     * position, never above the finalized height's next, has a later call read the block again, and once the finalized
+     * height reaches it, a record of another item there ends the search.
      */
     const searchBlock = async (n: bigint, first: number): Promise<true | { stop: Stop; read: number }> => {
       let read = first;
@@ -1346,6 +1360,7 @@ async function readPolkadot(
             const named = isExtrinsic(record) ? `${record.at.hash.toLowerCase()}-${i}` : `${n}-${i}`;
             undecoded.push({ transaction: named });
           } else if (got === "again") {
+            if (n <= finalized) throw new Stop("history-gap");
             whole = false;
             held ??= { block: n, read: i };
           }
