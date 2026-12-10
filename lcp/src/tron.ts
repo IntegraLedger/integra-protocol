@@ -174,7 +174,10 @@ export interface TronReader {
   /**
    * `getblockbylimitnext` under `/walletsolidity` ("solid") or `/wallet` ("head"): the blocks from `start` up to `end`,
    * not including it, at most 100, in the order the node gives them, none for its `{}`; and `head`, the number of that
-   * node's latest block at that level, read from that same node before the call, or null where the reader cannot.
+   * node's latest block at that level, read from that same node before the call, or null where the reader cannot. A
+   * block the answer leaves out ends the search, `history-gap`, where `head` is below it, the node's own statement
+   * that it is behind; where `head` is at or past it, or null, which shows nothing of where the node stands, the block
+   * is read alone by `block`.
    */
   blocks(start: bigint, end: bigint, level: TronLevel): Promise<{ head: bigint | null; blocks: readonly TronBlock[] }>;
   /**
@@ -661,7 +664,9 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * `/wallet`, at most `TRON_BOUNDS.rangeBlocks` a call and `TRON_BOUNDS.searchBlocks` a read, each block linked to the one
  * before it by its `parentHash`; a range of more than one block the node answers over the reader's byte bound, or not
  * in time, is asked again at half its width, the narrower width kept for the read's later ranges and carried by the
- * search position as `span`, from which the next call's first range asks twice it. Each transaction whose `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
+ * search position as `span`, from which the next call's first range asks twice it. A block a range leaves out is read
+ * alone by `getblockbynum`, unless the head the node names for that range is below it: a node that names none is no
+ * node shown behind. Each transaction whose `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
  * in either case as `bound` reads it, is read by its id: one of the form whose owner is the payer and that meets the act's tests is the act asked about; any other is
  * named as a foreign item where a reason holds, its success read as java-tron defines it (`TronInfo`): one that runs
  * contract code where its receipt's result is `SUCCESS`, and one that runs none, a TRX or TRC-10 transfer among them,
@@ -677,8 +682,9 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * another network `chain-mismatch`; a read that rejects `transport`, one block over the reader's byte bound
  * `too-large`, an answer out of the reader's documented shape `unparseable`, and absence where the node does not hold
  * the history, or is shown behind it, `history-gap`. In the search, such a read, and an answer that shows the node does not hold what the read
- * asked, `history-gap`: `{}` for a block, a range that leaves out a block from a node below it, a part whose head the
- * node names below the last block linked, and a lookup that does not return a transaction a block lists, keeps what was read and holds the search at the last block linked before it, from which the next call
+ * asked, `history-gap`: `{}` for a block, a block a range leaves out from a node that names its head below it, a part
+ * whose head the node names below the last block linked, and a lookup that does not return a transaction a block
+ * lists, keeps what was read and holds the search at the last block linked before it, from which the next call
  * reads it again, and, where that read is of a transaction of a block at or below the solidified head, at the
  * transactions of that block read before it, which the next call passes over; it is unreadable by its reason only where
  * that is the position the search started from and what was read answers neither the act found, `settled` or
@@ -911,12 +917,14 @@ async function blockAt(reader: TronReader, num: bigint, level: TronLevel): Promi
 
 /**
  * The blocks from `start` up to `end`, not including it: read by one `getblockbylimitnext`, and a block missing from
- * its answer read alone by `getblockbynum`. Gives the blocks read, in order, up to the first that could not be read,
- * and why it could not: `refused` where the node answered a range of more than one block over the reader's byte bound,
- * or not in time (`refusedAs`), which the search asks again at half its width; `lags` (the node is below it), `gap` (the
- * node is at or past it and holds none), `unparsed` (an answer or a block of no documented shape), or the node's
- * rejection, a range refused at one block among them, as the `Stop` it reads as. `answered` where the node answered the
- * range in its documented shape, at the width asked.
+ * its answer read alone by `getblockbynum`, unless the head the node names is below it. Gives the blocks read, in
+ * order, up to the first that could not be read, and why it could not: `refused` where the node answered a range of
+ * more than one block over the reader's byte bound, or not in time (`refusedAs`), which the search asks again at half
+ * its width; `lags` (the head the node names is below it, the node's own statement that it is behind), `gap` (read
+ * alone, the node answered `{}`, java-tron's answer for a block it does not hold at that level, whatever head it named
+ * or where it named none), `unparsed` (an answer or a block of no documented shape, a head that is neither a number nor
+ * null among them), or the node's rejection, a range refused at one block among them, as the `Stop` it reads as.
+ * `answered` where the node answered the range in its documented shape, at the width asked.
  */
 async function rangeOf(
   reader: TronReader,
@@ -938,8 +946,12 @@ async function rangeOf(
   for (let n = start, i = 0; n < end; n++, i++) {
     const raw = listed[i];
     if (raw === undefined) {
-      // A block missing from the range's answer: the node is below it, or it is read alone.
-      if (!(typeof head === "bigint" && head >= n)) return { blocks: out, stop: "lags", answered: true };
+      // A block missing from the range's answer. A head the node names below it shows the node behind it; one at or
+      // past it, and none, show nothing of whether the node holds it, so it is read alone, and the node's answer to
+      // that read decides (the profile `read-status`, rule 19).
+      if (typeof head === "bigint") {
+        if (head < n) return { blocks: out, stop: "lags", answered: true };
+      } else if (head !== null) return { blocks: out, stop: "unparsed" };
       const one = await blockAt(reader, n, level).catch((e: unknown) => {
         if (e instanceof Stop) return e.reason === "unparseable" ? ("unparsed" as const) : e;
         throw e;
@@ -988,24 +1000,25 @@ function refusedAs(e: unknown): boolean {
  * `TRON_BOUNDS.searchBlocks` blocks; where `from` gives `skip`, the first `skip` transactions of the block after it are
  * passed over where that block is read at the solidified level, and read where it is not. Its first range asks twice
  * the span `from` carries, at most `TRON_BOUNDS.rangeBlocks`; a range of more than one block the node refuses, over the
- * reader's byte bound or not in time, is asked again at half its width, the narrower width kept for its later ranges;
- * and each position it gives carries the span the node has shown it answers, where that is below
- * `TRON_BOUNDS.rangeBlocks`, a span moving the search nowhere. Complete where every block was read, each block's number
- * is the one asked and its `parentHash` the `blockID` of the one before it, and the last block of each part is that
- * part's head. A link that fails above the solidified head, a fork the node has not yet resolved, holds the search at
- * the last block linked at or below the solidified head; one at or below it, which java-tron never leaves for another
- * fork, ends the search as a failed read does, `history-gap`, and a block of another number than the one asked
- * `unparseable`. The end of the call's blocks holds the search at the last block linked, at or below the solidified
- * head. A read that ends the search, one the node rejects, one it answers out of its documented shape, a block over the
- * reader's byte bound, or one that shows the node does not hold what it asked, `history-gap` (`{}` for a block, a block
- * left out of a range by a node below it, a part whose head the node names below the last block linked, a position
- * given above the node's own solidified head among them, or a lookup that does not return a found transaction), keeps
- * what was read and holds the search at the
- * last block linked before it, from which the next call reads it again (the profile `read-status`), and where that read
- * is of a transaction of a block at or below the solidified head, at the transactions of that block read before it,
- * which the next call passes over, so that a block holding more transactions to look up than a node serves in one call
- * is still read across calls. Where that position is the one the search started from, the next call would read only
- * what this one read, and the search gives the read's reason as `ended`.
+ * reader's byte bound or not in time, is asked again at half its width, the narrower width kept for its later ranges; a
+ * block a range leaves out is read alone by `getblockbynum`, unless the head the node names for that range is below it,
+ * a node that names none being no node shown behind; and each position it gives carries the span the node has shown it
+ * answers, where that is below `TRON_BOUNDS.rangeBlocks`, a span moving the search nowhere. Complete where every block
+ * was read, each block's number is the one asked and its `parentHash` the `blockID` of the one before it, and the last
+ * block of each part is that part's head. A link that fails above the solidified head, a fork the node has not yet
+ * resolved, holds the search at the last block linked at or below the solidified head; one at or below it, which
+ * java-tron never leaves for another fork, ends the search as a failed read does, `history-gap`, and a block of another
+ * number than the one asked `unparseable`. The end of the call's blocks holds the search at the last block linked, at
+ * or below the solidified head. A read that ends the search, one the node rejects, one it answers out of its documented
+ * shape, a block over the reader's byte bound, or one that shows the node does not hold what it asked, `history-gap`
+ * (`{}` for a block, one read alone where a range left it out among them, a block left out of a range by a node that
+ * names its head below it, a part whose head the node names below the last block linked, a position given above the
+ * node's own solidified head among them, or a lookup that does not return a found transaction), keeps what was read and
+ * holds the search at the last block linked before it, from which the next call reads it again (the profile
+ * `read-status`), and where that read is of a transaction of a block at or below the solidified head, at the
+ * transactions of that block read before it, which the next call passes over, so that a block holding more transactions
+ * to look up than a node serves in one call is still read across calls. Where that position is the one the search
+ * started from, the next call would read only what this one read, and the search gives the read's reason as `ended`.
  */
 async function searchH(
   reader: TronReader,
@@ -1088,7 +1101,8 @@ async function searchH(
         budget -= 1n;
       }
       if (range.stop === undefined) continue;
-      // A node below the block asked does not hold it, and ends the search there, `history-gap`.
+      // A node that names its head below the block asked is shown behind it: it does not hold the block, which ends the
+      // search there, `history-gap`.
       if (range.stop === "lags") return ended("history-gap", held());
       return ended(range.stop === "gap" ? "history-gap" : range.stop === "unparsed" ? "unparseable" : range.stop.reason, held());
     }
