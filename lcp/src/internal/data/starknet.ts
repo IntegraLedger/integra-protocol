@@ -23,8 +23,11 @@ export const STARKNET = /* @__PURE__ */ freeze({
         "`starknet_getEvents` on the asset for a `Transfer` from the payer, in either layout, from the position given, or " +
         "block 0 where none is given, to the block at which the nonce was read consumed, a candidate taken only where its " +
         "trace carries the outside execution under the nonce: the one transaction that consumed it, found and read by its " +
-        "receipt and trace, proves absence; nothing found is `search-incomplete`. A position given above the newest " +
-        "`ACCEPTED_ON_L1` block reads nothing: `pending`, `search-incomplete`, with range left.",
+        "receipt and trace, proves absence; nothing found is `search-incomplete`. With no position, a node that does not " +
+        "hold the events from block 0 leaves the listing unread: nothing found is `search-incomplete`, with no range " +
+        "left. A position given above the newest `ACCEPTED_ON_L1` block reads no nonce and makes no event search: the " +
+        "transaction the reference names and each the caller gives are still read, an act found standing, and otherwise " +
+        "the answer is `pending`, `search-incomplete`, with range left.",
       history: "the event search alone; the lapse reads state, so no history floor enters it",
       contracts: ["the payer's account (`is_valid_outside_execution_nonce`)", "the asset (its `Transfer` events)"],
       lapse:
