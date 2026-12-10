@@ -235,7 +235,8 @@ export interface HederaReader {
   /**
    * The blocks numbered `first` to `last`, oldest first, at most 100: the answer's `blocks` to
    * `GET /api/v1/blocks?block.number=gte:{first}&block.number=lte:{last}&order=asc&limit=100`. A mirror that serves
-   * fewer a page answers fewer, and the walk takes them.
+   * fewer a page answers fewer. The walk takes the count of each block the page lists but the last, a block's count
+   * being taken only from a page that also lists the block after it, and asks the next page from the last.
    */
   blocks(q: { first: number; last: number }): Promise<readonly MirrorBlock[]>;
   /**
@@ -1211,8 +1212,9 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * With a position (`query.after`), the search is the walk of the mirror's blocks, which proves absence: from the block
  * after the newest that ends at or before the earlier of the position and the valid start, to the end of the block
  * before the newest block the walk read, its head. Each block's listing of every transaction in its range is held to the
- * block's `count`, its numbers consecutive; a listing short of a count is `history-gap`, one past it, an entry outside
- * every block or a page out of its form `unparseable`, and a block page that lists none holds the walk where it is. Each
+ * block's `count`, taken only from a block page that also lists the block after it, its numbers consecutive; a listing
+ * short of a count is `history-gap`, one past it, an entry outside every block or a page out of its form `unparseable`,
+ * and a block page that lists no block after the first it asks holds the walk where it is. Each
  * entry that decides and carries H, or is under the presented id, is classified; an entry whose rows may hide that it is
  * the act is held as one the search could not decode, and named by the lookup by id it is `unparseable`. The id is
  * unconsumed while the walk meets no entry under it that decides: `pending`, `instrument-live` until the valid start plus
@@ -1545,13 +1547,16 @@ async function walkStatus(
     return undefined;
   };
 
-  /** One block page from block `next`: consecutive numbers from it, each range after the one before. */
+  /**
+   * One block page from block `next`: consecutive numbers from it, each range after the one before. A block's count is
+   * taken only from a page that also lists the block after it: the view that answered the page holds that next block,
+   * and a view stopped by `importer.endDate` cuts only its newest block, so the block is whole there. The page's last
+   * block is held for the next page, which asks from it.
+   */
   const blockPage = (answer: unknown, last: number): UnreadableReason | "behind" | undefined => {
     const fault = listFault(answer);
     if (fault !== undefined) return fault;
     const listed = answer as readonly unknown[];
-    // A page that lists no block below the newest: the view that answered it is behind, and the walk holds where it is.
-    if (listed.length === 0) return "behind";
     let end = consensusKey(state.at);
     const blocks: { from: string; to: string; count: number }[] = [];
     for (const [i, b] of listed.entries()) {
@@ -1561,7 +1566,10 @@ async function walkStatus(
       end = consensusKey(b.timestamp.to);
       blocks.push({ from: b.timestamp.from, to: b.timestamp.to, count: b.count });
     }
-    state.blocks = blocks;
+    // A page that lists no block after `next`: the view that answered it does not show `next` followed, and the walk
+    // holds where it is.
+    if (blocks.length < 2) return "behind";
+    state.blocks = blocks.slice(0, -1);
     return undefined;
   };
 
@@ -1583,7 +1591,8 @@ async function walkStatus(
       continue;
     }
     if (state.next < state.target) {
-      const last = Math.min(state.next + PAGE_LIMIT - 1, state.target - 1);
+      // Up to the newest block read, which follows the block before it on the page and is itself never taken.
+      const last = Math.min(state.next + PAGE_LIMIT - 1, state.target);
       let answer: unknown;
       try {
         answer = await reader.blocks({ first: state.next, last });

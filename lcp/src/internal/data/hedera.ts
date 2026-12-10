@@ -16,8 +16,9 @@ const SEARCH =
   "the id is the act, the search for H, each `memo_base64` compared with H's string. Given a position, the walk of the " +
   "mirror's blocks (`GET /api/v1/blocks`), from the block after the newest that ends at or before the earlier of the " +
   "position and the valid start to the end of the block before the newest block read, the head, each block's listing of " +
-  "every transaction in its range (`GET /api/v1/transactions?timestamp=`), 100 a page, held to the block's `count`, at " +
-  "most 16 reads a call, the search position carrying the walk to the next; the count shows the listing whole against a " +
+  "every transaction in its range (`GET /api/v1/transactions?timestamp=`), 100 a page, held to the block's `count`, " +
+  "taken only from a block page that also lists the block after it, at most 16 reads a call, the search position " +
+  "carrying the walk to the next; the count shows the listing whole against a " +
   "view behind the head and against an index that leaves an entry out, so the walk proves absence " +
   "(`test/fixtures/hedera-walk.json.gz`), and an entry carrying H whose rows a mirror may have dropped is held as one the " +
   "read cannot decode. Given none, the listing of the debited account's transactions " +

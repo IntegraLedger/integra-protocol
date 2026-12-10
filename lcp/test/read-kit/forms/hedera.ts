@@ -363,7 +363,7 @@ function readerOf(
     },
     blocks: async ({ first, last }) => {
       if (w === undefined) throw new Error("no walk");
-      return w.blocks.filter((b) => b.number >= first && b.number <= last);
+      return [...w.blocks, w.newest].filter((b) => b.number >= first && b.number <= last);
     },
     transactionsIn: async ({ after, until }) => {
       if (w === undefined) throw new Error("no walk");

@@ -304,6 +304,39 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     expect(await x402(B, m, ASKED)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
+  // A mirror stopped by importer.endDate serves its newest block short, its count what it kept, so the walk never takes
+  // the newest block as shown. Where one endpoint answers from two views, a stopped one and a live one, the newest block
+  // the read takes can come from the live view and a block's page from the stopped one, whose newest block it is: its
+  // short count then agreed with its short listing, and the block read whole. A block's count is now taken only from a
+  // page that also lists the block after it, which a view stopped inside the block does not hold.
+  it("two views behind the endpoint, one stopped inside the payment's block, 43,220,794, its newest: the stopped view's count of it is never taken, and the read is never failed", async () => {
+    const ref = { ...V1_REF, transactionId: B.transactionId, validStart: B.validStart };
+    // The stopped importer's endDate, a nanosecond before the payment: block 43,220,794 cut there, its range the file's
+    // and its count what it kept, and no entry after it.
+    const endDate = key(ACT.consensus_timestamp) - 1n;
+    const b794 = block(43220794);
+    const kept = inBlock(43220794).filter((e) => key(e.consensus_timestamp) <= endDate);
+    expect([kept.length, b794.count]).toEqual([21, 32]);
+    const stopped = mirrorOf({
+      ...V1,
+      blocks: T.blocks.filter((b) => b.number <= 43220794).map((b) => (b.number === 43220794 ? { ...b, count: kept.length } : b)),
+      listing: T.listing.filter((e) => key(e.consensus_timestamp) <= endDate),
+      byId: NO_ID,
+      newest: { ...b794, count: kept.length },
+    });
+    const live = mirrorOf(with_(V1, { byId: NO_ID }));
+    // The balancer: the newest block and the lookup from the live view; the reads of block 43,220,794 and those before
+    // it from the stopped view, and later ones from the live view.
+    const routed: HederaReader = {
+      ...live,
+      blockEndingBy: (t) => stopped.blockEndingBy(t),
+      blocks: (q) => (q.first <= 43220794 ? stopped.blocks({ first: q.first, last: Math.min(q.last, 43220794) }) : live.blocks(q)),
+      transactionsIn: (q) => (key(q.after) < key(b794.timestamp.to) ? stopped.transactionsIn(q) : live.transactionsIn(q)),
+    };
+    const answers = await calls(x402, ref, () => routed, ASKED);
+    expect(answers.at(-1)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { walk: { next: 43220794 } } });
+  });
+
   it("X14: a mirror that refuses every read after two transaction pages, then one that serves one read a call: each call moves on, and the last ends as X3", async () => {
     let pages = 0;
     const first = await x402(B, mirrorOf(V1, (r) => (r === "transactions" ? ++pages <= 2 : pages < 2)), ASKED);
