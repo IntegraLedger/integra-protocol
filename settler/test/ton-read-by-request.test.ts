@@ -60,9 +60,11 @@ describe("the TON module's read of a payment the payer made twice under one H", 
     expect(got).toMatchObject({ outcome: "final", answer: { state: "settled", transaction: r.second, presented: "yes" } });
   });
 
-  it("is not final on the other payment where the payment presented was never sent", async () => {
+  it("is final on the other payment, presented no, where the payment presented was never sent", async () => {
+    // The other payment is the payer's act carrying H under another sequence number: the act asked about (lcp's
+    // read-status rule 7), so the settler sends nothing more under H.
     const r = FIXTURE["second-payment-unsent"]!;
     const got = await readOf(r);
-    expect(got).toEqual({ outcome: "live", answer: { state: "pending", reason: "search-incomplete", foreign: [] } });
+    expect(got).toMatchObject({ outcome: "final", answer: { state: "settled", transaction: r.first, presented: "no" } });
   });
 });

@@ -25,13 +25,15 @@ import { ACTS, READ_STATUS } from "../harness.js";
 
 const VU = TVM_REF.validUntil;
 const STATED =
-  "x402-exact-tvm.md, rule 9, declared inapplicable to the read kit: while " +
-  "the expiry read releases nothing (rule 6, *Not yet shown*), the cases its gate holds";
-/** The failed answers whose search rests on the expiry read, at coverage full: the cases the gate holds, on those acts. */
-const GATED = new Set(["instrument-unused", "instrument-consumed", "transaction-failed"]);
+  "x402-exact-tvm.md, rule 9, declared inapplicable to the read kit: while the expiry read proves no absence (rule 6, " +
+  "*Not yet shown, and what the search proves*; read-status.md rules 25 and 28), each case at coverage `full` whose " +
+  "answer is `instrument-unused`, `instrument-consumed` or `transaction-failed`, which this read answers `pending`, " +
+  "`absence-unproven`";
+/** The failed answers whose search rests on the expiry read, at coverage full: the cases it proves no absence for. */
+const UNPROVEN = new Set(["instrument-unused", "instrument-consumed", "transaction-failed"]);
 const DECLARED: readonly Inapplicable[] = READ_STATUS.cases.flatMap((c): Inapplicable[] => {
   if (c.coverage !== "full") return [];
-  const acts = ACTS.filter((a) => c.expect[a].state === "failed" && "reason" in c.expect[a] && GATED.has(c.expect[a].reason));
+  const acts = ACTS.filter((a) => c.expect[a].state === "failed" && "reason" in c.expect[a] && UNPROVEN.has(c.expect[a].reason));
   return acts.length === 0 ? [] : [{ case: c.case, acts, stated: STATED }];
 });
 
@@ -70,8 +72,8 @@ function txOf(s: CaseSeen, payeeOnly: boolean, payee: string): LedgerTx {
 }
 
 function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
-  const gated = DECLARED.find((d) => d.case === c.case && (d.acts ?? ACTS).includes(act));
-  if (gated !== undefined) return { inapplicable: gated.stated };
+  const declared = DECLARED.find((d) => d.case === c.case && (d.acts ?? ACTS).includes(act));
+  if (declared !== undefined) return { inapplicable: declared.stated };
   const f = c.facts;
   const payeeOnly = f.seen.length > 0 && f.seen.every((s) => s.party === "payee");
   const ref: TvmRef = payeeOnly ? { ...TVM_REF, payee: TVM_REF.wallet } : TVM_REF;

@@ -58,7 +58,8 @@ export function tonModule(c: TonConfig): Module {
       },
       /**
        * lcp's read, made by the request the payment presents (`byRequest`): the payer's signed W5 request names it before
-       * anything is sent, by its body hash, so the read never settles on another payment of the payer under H.
+       * anything is sent, by its body hash, so the read answers that request first where it landed, and another act of
+       * the payer under H, presented `no`, only where it did not.
        */
       async read(p, at) {
         const ref = await checked(p);

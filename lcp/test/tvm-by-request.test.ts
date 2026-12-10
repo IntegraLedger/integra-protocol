@@ -59,15 +59,20 @@ describe("x402/exact/tvm status read by the request the reference names", () => 
   it("settles on the second payment's own run, not the first payment under H, where the second landed", async () => {
     const got = await exactTvm.status({ ...landed.ref, byRequest: true }, replay(landed), Q);
     expect(got).toMatchObject({ state: "settled", transaction: landed.second, presented: "yes" });
-    // The first payment is a second act of the payer under H: the answer does not name it (read-status rule 15).
+    // The first payment is also an act of the payer under H, under another sequence number; the answer settles on the
+    // request it is read by and names the other in no answer (read-status rules 7 and 15).
     expect(JSON.stringify(got, (_, v) => (typeof v === "bigint" ? v.toString() : v))).not.toContain(landed.first);
   });
 
-  it("does not settle the second payment on the first where the second was never sent", async () => {
-    const got = await exactTvm.status({ ...unsent.ref, byRequest: true }, replay(unsent), Q);
-    // Pending, naming nothing. Not `instrument-live`: the list reaches the wallet's deploy (`uninit` to `active`), which
-    // moves the number at the head (profile x402-exact-tvm, rule 6), whatever the first payment did.
-    expect(got).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
+  it("settles the second payment on the first, presented no, where the second was never sent and the first landed", async () => {
+    // The first payment is the payer's act carrying H under another sequence number: the act asked about, whatever
+    // single-use value it spends (read-status rule 7), never a second act left beside a pending answer.
+    const reads: string[] = [];
+    const r = replay(unsent);
+    const counted: TvmReader = { ...r, transactions: async (...a) => (reads.push("transactions"), r.transactions(...a)) };
+    const got = await exactTvm.status({ ...unsent.ref, byRequest: true }, counted, Q);
+    expect(reads).not.toHaveLength(0);
+    expect(got).toMatchObject({ state: "settled", transaction: unsent.first, presented: "no" });
   });
 
   it("without byRequest, settles on the first act under H, which is not the payment presented", async () => {
@@ -97,10 +102,22 @@ describe("x402/exact/tvm status read by the request the reference names", () => 
     const { Cell } = await import("@ton/core");
     const runBody = `0x${Cell.fromBoc(Buffer.from(listed[0]!.inBody!))[0]!.hash().toString("hex")}`;
     const { signedHash: _s, ...noSigned } = TVM_REF;
-    // Not given, the run at another number is a second act of the payer: dropped, named in no answer.
-    expect((await exactTvm.status(named, reader, Q)).foreign).toEqual([]);
+    // Not given, the run at another number carrying H to the payee is the act asked about (read-status rule 7).
+    expect(await exactTvm.status(named, reader, Q)).toMatchObject({ state: "settled", transaction: "r0", presented: "no", foreign: [] });
     const given = await exactTvm.status(named, reader, { ...Q, others: [{ ref: { ...noSigned, requestBodyHash: runBody } as TvmRef }] });
     expect(given.foreign.map((f) => [f.transaction, f.reason])).toEqual([["r0", "given"]]);
+  });
+
+  it("settles on a retry under H at another number that landed, past the validity of the request named: never failed, never pending", async () => {
+    // The request named was never sent, its number not passed, and its validity has passed; the payer's run at another
+    // number carrying H to the payee landed. It is the act asked about (read-status rule 7), presented no.
+    const lapsed = ledgerReader({ head: VU + 100, indexed: { first: 1n, last: 50n, utime: VU + 100 }, wallet: { status: "active", code: "w5", seqno: TVM_REF.seqno }, txs: [{ hash: "r0", form: "run", seqno: TVM_REF.seqno - 1 }] });
+    let listed = 0;
+    const counted: TvmReader = { ...lapsed, transactions: async (...a) => (listed++, lapsed.transactions(...a)) };
+    for (const ref of [named, TVM_REF]) {
+      expect(await exactTvm.status(ref, counted, Q)).toMatchObject({ state: "settled", transaction: "r0", presented: "no", foreign: [] });
+    }
+    expect(listed).toBeGreaterThan(0);
   });
 
   it("is unparseable where byRequest is present and not a boolean, with nothing read", async () => {

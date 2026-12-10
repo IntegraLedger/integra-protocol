@@ -218,8 +218,10 @@ export interface TvmRef {
 }
 
 /**
- * What the caller adds to the reference for `tvmStatus`: `byRequest`, true where the read is made by the request the
- * reference names, its signed W5 request by `requestBodyHash`, as a caller that relays that request makes it.
+ * What the caller adds to the reference for `tvmStatus`: `byRequest`, true where the read answers first the request the
+ * reference names, its signed W5 request by `requestBodyHash`, where it is among the acts found, as a caller that relays
+ * that request reads it; every other act of the payer under H is still the act asked about, answered where the request
+ * is not found.
  */
 export interface TvmByRequest {
   byRequest?: boolean;
@@ -297,10 +299,10 @@ export interface TvmUnsigned {
 
 const ID = "x402/exact/tvm" as const;
 /**
- * The largest bag of cells the pairing reads from a payment, an option, a signed request or the transaction `recover`
- * reads, in bytes: lcp's own resource bound, far above the settlement message of one W5 request with a deploying state
- * init (a few hundred bytes). `status` reads the message bodies it takes from the index to TON's own bound on a
- * message instead, so that every message TON carries is read.
+ * The largest bag of cells the pairing reads from a payment, an option or a signed request, in bytes: lcp's own
+ * resource bound, far above the settlement message of one W5 request with a deploying state init (a few hundred bytes).
+ * `status` and `recover` read the message bodies they take from the index to TON's own bound on a message instead, so
+ * that every message TON carries is read.
  */
 export const MAX_TVM_BOC_BYTES = 8192;
 /** The most distinct cells a bag of cells `MAX_TVM_BOC_BYTES` names may hold: lcp's own resource bound, as above. */
@@ -358,6 +360,19 @@ const MESSAGE_MAX_CELLS = 8192 + 1;
  * 128 data bytes and four references of 4 bytes), and the CRC32C.
  */
 const MESSAGE_MAX_BOC_BYTES = 30 + MESSAGE_MAX_CELLS * (8 + 282) + 4;
+/** The bounds a bag of cells is read to: its bytes, its distinct cells and its depth. */
+interface BocBounds {
+  readonly bytes: number;
+  readonly cells: number;
+  readonly depth: number;
+}
+/** lcp's own bounds on a payment presented, an option and a signed request: 8 KiB, 512 cells, depth 32. */
+const PRESENTED: BocBounds = { bytes: MAX_BOC_BYTES, cells: MAX_CELLS, depth: MAX_DEPTH };
+/**
+ * TON's own bound on a message, to which a message body read from the index is read: `MESSAGE_MAX_CELLS` cells in up to
+ * `MESSAGE_MAX_BOC_BYTES` bytes, and a depth of at most `CELL_MAX_DEPTH`, the only depth TON bounds a sent message to.
+ */
+const MESSAGE: BocBounds = { bytes: MESSAGE_MAX_BOC_BYTES, cells: MESSAGE_MAX_CELLS, depth: CELL_MAX_DEPTH };
 /** The network configuration TON's message rules rest on, for one network. */
 interface TonConfiguration {
   /**
@@ -472,39 +487,39 @@ function commentBoc(nh: AtrHash): Uint8Array {
 }
 
 /**
- * The one root of a base64 BoC of at most 8 KiB, at most 512 cells and depth 32, or the refusal: its bytes as `bagOf`
- * reads them, without @ton/core, then its cells as `rootIn` reads them, with it.
+ * The one root of a base64 BoC within `bounds`, by default those on a payment presented, 8 KiB, 512 cells and depth
+ * 32, or the refusal: its bytes as `bagOf` reads them, without @ton/core, then its cells as `rootIn` reads them, with it.
  */
-function rootOf(boc: unknown): Cell | Refusal {
-  const bag = bagOf(boc);
-  return isRefusal(bag) ? bag : rootIn(bag);
+function rootOf(boc: unknown, bounds: BocBounds = PRESENTED): Cell | Refusal {
+  const bag = bagOf(boc, bounds);
+  return isRefusal(bag) ? bag : rootIn(bag, bounds);
 }
 
 /**
- * A base64 BoC's bytes, read without @ton/core: the base64, the 8 KiB bound, then the bag's layout and its CRC32C
- * (`layoutOf`). Bytes TON refuses there are `tvm/boc-malformed`, and more than 8 KiB `tvm/boc-too-large`, with
- * @ton/core and without it.
+ * A base64 BoC's bytes, read without @ton/core: the base64, the bound on its bytes (8 KiB by default, those on a payment
+ * presented), then the bag's layout and its CRC32C (`layoutOf`). Bytes TON refuses there are `tvm/boc-malformed`, and
+ * more than the bound `tvm/boc-too-large`, with @ton/core and without it.
  */
-function bagOf(boc: unknown): Bag | Refusal {
+function bagOf(boc: unknown, bounds: BocBounds = PRESENTED): Bag | Refusal {
   const bytes = boc === "" ? null : fromBase64(boc);
   if (bytes === null) return refusal("tvm/boc-malformed");
-  if (bytes.length > MAX_BOC_BYTES) return refusal("tvm/boc-too-large");
+  if (bytes.length > bounds.bytes) return refusal("tvm/boc-too-large");
   return layoutOf(bytes) ?? refusal("tvm/boc-malformed");
 }
 
 /**
- * The bag's one root, its cells read as TON deserializes them (`cellsOf`), at most 512 cells and depth 32, or the
- * refusal: cells TON refuses are `tvm/boc-malformed`. An exotic cell TON accepts is refused only where a read parses it:
+ * The bag's one root, its cells read as TON deserializes them (`cellsOf`), within `bounds`' cells and depth, by default
+ * those on a payment presented, 512 cells and depth 32, or the refusal: cells TON refuses are `tvm/boc-malformed`. An exotic cell TON accepts is refused only where a read parses it:
  * every parse here refuses one without throwing, and a cell no read parses, such as a state init's library code or a
  * Jetton transfer's custom payload, is left as it is. The cells are @ton/core's, so without it every bag is
  * `tvm/peer-missing`: this is the one step that decodes a BoC.
  */
-function rootIn(bag: Bag): Cell | Refusal {
+function rootIn(bag: Bag, bounds: BocBounds = PRESENTED): Cell | Refusal {
   if (peer === undefined) return refusal("tvm/peer-missing");
   const root = cellsOf(bag);
   if (root === null) return refusal("tvm/boc-malformed");
-  if (root.depth() > MAX_DEPTH) return refusal("tvm/boc-too-large");
-  if (cellCount(root) > MAX_CELLS) return refusal("tvm/boc-too-large");
+  if (root.depth() > bounds.depth) return refusal("tvm/boc-too-large");
+  if (cellCount(root, bounds.cells) > bounds.cells) return refusal("tvm/boc-too-large");
   return root;
 }
 
@@ -762,11 +777,11 @@ function prunedBranch(data: Uint8Array, bits: number): Cell | null {
   return cell;
 }
 
-/** The distinct cells under `root`, counted up to one past the bound. */
-function cellCount(root: Cell): number {
+/** The distinct cells under `root`, its own counted, up to one past `max`. */
+function cellCount(root: Cell, max: number): number {
   const seen = new Set<string>();
   const stack = [root];
-  while (stack.length > 0 && seen.size <= MAX_CELLS) {
+  while (stack.length > 0 && seen.size <= max) {
     const c = stack.pop()!;
     const k = c.hash().toString("hex");
     if (seen.has(k)) continue;
@@ -1223,9 +1238,10 @@ const TEXT_COMMENT = 0;
  * `get_wallet_address` for `payTo` through the reader. Positions are masterchain block sequence numbers. The single-use
  * value is the signed sequence number: consumed where a listed run is at it, where the active wallet's number is above
  * it, or where a listed transaction removed or deployed the account; lapsed where the latest head is more than 60
- * seconds past `validUntil`, and read at the final mark only where the stated finalized block is too. The search is
- * never read whole, through any reader, until a run shows that the index lists whole (profile `x402-exact-tvm`,
- * rule 6). A wallet that is not W5 gets no expiry read: its value
+ * seconds past `validUntil`, and read at the final mark only where the stated finalized block is too. The search, read
+ * to its end, is whole, and proves no absence until a run shows that the index lists whole (profile `x402-exact-tvm`,
+ * rule 6), so where the read would answer `failed`, but for `before-position`, it answers `pending`,
+ * `absence-unproven`. A wallet that is not W5 gets no expiry read: its value
  * is not read, and the body-hash lookup is its search, read whole where the stated block is at or past the latest head.
  * The read decodes the cells it reads itself, without @ton/core, and compares raw addresses itself, so every answer is
  * the same with it and without it. A ref, a reader or a query that is not one, or a ref whose hashes are not `0x` and
@@ -1242,11 +1258,11 @@ const TEXT_COMMENT = 0;
  * are `unreadable` by their reason. A message body the read takes is read to TON's own bound on a message. A frozen
  * account, its code removed, runs no request until a message restores the state its hash fixes, its number among it,
  * so it reads as `uninit` and `nonexist` do: the number not passed.
- * Where the reference is read by its request (`byRequest`), the read is made by that request, not by the first act
- * under H: a listed run of the payer that meets every test of the act asked about, did not run at the signed number and
- * is not the request is a second act of the payer under H, which the answer does not settle on and does not name
- * (`read-status` rule 15), so the read settles only on a run at the signed number; a run for which a foreign reason
- * holds, the payee's among them, is named as a foreign item.
+ * Every run of the payer that meets the tests of the act asked about is that act, at whatever sequence number it ran
+ * (`read-status` rules 7 and 15): a retry under H at another number answers `settled`, `presented` `no`. Of two such
+ * acts the earlier is answered; where the reference is read by its request (`byRequest`), the request the reference
+ * names, found by its body hash, is answered first where it is among them, so a caller that relays that request is
+ * answered on it, and on another act only where it is not found.
  */
 export async function tvmStatus(
   ref: TvmRef & TvmByRequest,
@@ -1623,9 +1639,11 @@ async function factsOf(
       mark: final ? "finalized" : "confirmed",
       ...(headRead ? { head: { consumed: ran || above || moved } } : {}),
     };
-    // Until a run shows that the index lists whole (profile `x402-exact-tvm`, rule 6, *Not yet shown*), the expiry read
-    // proves no absence and is never read whole, through any reader.
-    whole = false;
+    // Read to its end, nothing held, the expiry read is whole. Until a run shows that the index lists whole (profile
+    // `x402-exact-tvm`, rule 6, *Not yet shown*), it proves no absence (`read-status` rule 25), its completeness resting
+    // on that fact: it never sets `proven`, and where it would answer `failed`, but for `before-position`, the answer
+    // is `pending`, `absence-unproven`.
+    whole = !held;
   } else {
     whole = !held && stated !== null && stated.utime >= head;
   }
@@ -1657,34 +1675,15 @@ async function factsOf(
   // (read-status rule 19).
   const ended = resumeAt === 0 ? [...stops].sort((a, b) => a.place - b.place)[0]?.reason : undefined;
   return {
-    seen: ref.byRequest === true ? seen.filter((s) => !otherAct(s, ownHashes, query)) : seen,
+    // Read by its request, the request the reference names comes first among the acts, so that it is the one answered
+    // where it is found; every other act under H stays an act (read-status rules 7 and 15).
+    seen: ref.byRequest === true ? [...seen.filter((s) => ownHashes.has(s.transaction)), ...seen.filter((s) => !ownHashes.has(s.transaction))] : seen,
     ...(value === undefined ? {} : { value }),
     search: at === undefined ? { whole } : { whole, at },
     ...(undecoded.length === 0 ? {} : { undecoded }),
     ...(ended === undefined ? {} : { ended }),
     history,
   };
-}
-
-/**
- * Whether, the read being made by the request the reference names, a candidate is a second act of the payer under H
- * (`read-status` rule 15): one that is not a transaction the lookup by the request's body hash found (`own`), did not
- * run at the signed number, and meets every test of the act asked about, so that no foreign reason holds for it: it
- * succeeded, carries H, is the payer's, is of the act's kind, was not given by the caller, and, for the act `payment`,
- * names the payee's account. A candidate for which a foreign reason holds is kept, so the answer names it.
- */
-function otherAct(s: TvmSeen, own: ReadonlySet<string>, query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>): boolean {
-  const given = s.given === true || (query.others ?? []).some((o) => "transaction" in o && o.transaction === s.transaction);
-  return (
-    !own.has(s.transaction) &&
-    !s.consumed &&
-    s.result === "succeeded" &&
-    s.carries &&
-    s.party === "payer" &&
-    s.kind === "same" &&
-    !given &&
-    (query.act === "agreement" || s.account === "payee")
-  );
 }
 
 /**
@@ -1751,7 +1750,12 @@ async function walk(
         stop = e.reason;
         return at;
       }
-      if (page.length === 0) return at;
+      // No transaction for a link the index itself named: the index does not hold what the read asked, which ends the
+      // search there, `history-gap` (read-status rule 19).
+      if (page.length === 0) {
+        stop = "history-gap";
+        return at;
+      }
       for (const t of page) {
         if (t.hash !== from.hash || t.lt !== from.lt || !sameAccount(t.account, ref.wallet)) return from;
         if (t.mcSeqno === undefined || t.prev === undefined || t.before === undefined || t.after === undefined) return from;
@@ -2085,7 +2089,9 @@ function toHex(b: Uint8Array): string {
  * ref that names no `transaction` string is `tvm/wrong-reader`, with nothing read. Without @ton/core the body's cells
  * cannot be read: a transaction with an inbound message body is `tvm/peer-missing`, after the ref, the reader, the read
  * and the body's size, bag-of-cells layout and CRC32C are checked, which need no peer, so an empty body is
- * `tvm/unreadable` and one over 8 KiB `tvm/boc-too-large` either way. The input's `tx` is the transaction's hash, and
+ * `tvm/unreadable` and one over TON's own bound on a message `tvm/boc-too-large` either way: the body is a message TON
+ * carried, read to that bound (8,193 cells, the bytes such a bag of cells takes, and a cell depth of 1,024, as the status
+ * read takes a body), never to the bounds on a payment presented. The input's `tx` is the transaction's hash, and
  * its `option` the option the payment answers, an object, of which the read needs no member; an input whose `tx` is
  * not a non-empty string, or whose option is not an object, is `tvm/wrong-reader`, with nothing read. One call.
  */
@@ -2104,7 +2110,8 @@ export async function tvmRecover(
   if (tx === null) return refusal("tvm/not-found");
   if (!isTonTx(tx)) return refusal("tvm/unreadable");
   if (tx.inBody === null) return refusal("tvm/not-jetton-transfer");
-  const body = rootOf(Buffer.from(tx.inBody).toString("base64"));
+  // The body is a message TON carried, read to TON's own bound on a message, never to the bounds on a payment presented.
+  const body = rootOf(Buffer.from(tx.inBody).toString("base64"), MESSAGE);
   if (isRefusal(body)) return body.code === "tvm/boc-malformed" ? refusal("tvm/unreadable") : body;
   const transfer = jettonTransfer(body);
   if (isRefusal(transfer)) return transfer;

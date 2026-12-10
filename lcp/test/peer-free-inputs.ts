@@ -113,7 +113,9 @@ export function tvmRecoverReads(): RecoverRead[] {
     { case: "an answer that is not a transaction", ref: TON_REF, reader: read({ hash: TON_REF.tx }), expect: "tvm/unreadable", reads: 1 },
     { case: "a transaction with no inbound message body", ref: TON_REF, reader: read(tonTx(null)), expect: "tvm/not-jetton-transfer", reads: 1 },
     { case: "an empty inbound message body", ref: TON_REF, reader: read(tonTx(new Uint8Array(0))), expect: "tvm/unreadable", reads: 1 },
-    { case: "an inbound message body over 8 KiB", ref: TON_REF, reader: read(tonTx(new Uint8Array(8193))), expect: "tvm/boc-too-large", reads: 1 },
+    // recover reads the body, a message TON carried, to TON's own bound on a message: 8,193 cells in at most 2,376,004
+    // bytes (profile x402-exact-tvm, rule 10), never to the 8 KiB of a payment presented.
+    { case: "an inbound message body over TON's own bound on a message", ref: TON_REF, reader: read(tonTx(new Uint8Array(2_376_005))), expect: "tvm/boc-too-large", reads: 1 },
     { case: "a body whose bag-of-cells magic TON does not know", ref: TON_REF, reader: read(tonTx(Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8))), expect: "tvm/unreadable", reads: 1 },
     { case: "a body whose CRC32C does not match", ref: TON_REF, reader: read(tonTx(bytes(crcChanged(TVM.V1.expectBoc)))), expect: "tvm/unreadable", reads: 1 },
   ];
@@ -905,10 +907,11 @@ export function tvmStatusRows(): StatusRow[] {
     ["the same, confirmed", { head: VU - 100, seqno: 6, run: { finality: 1, delivery: "payee" } }, { ...settled, state: "pending", reason: "below-mark", finality: "confirmed", presented: undefined }, 9],
     ["the request's run, its transfer not yet taken", { head: VU - 100, seqno: 6, run: { finality: 2, delivery: "untaken" } }, { state: "pending", reason: "search-incomplete", search: { top: { hash: "w5", lt: "2" }, next: { hash: "w5", lt: "2" } }, foreign: [] }, 6],
     ["no run, the number not passed, before the validity", { head: VU - 100, seqno: 5 }, { state: "pending", reason: "instrument-live", foreign: [] }, 4],
-    // The expiry read proves no absence until a run shows the index lists whole, so no failed but before-position.
-    ["no run, the number not passed, the validity past at the stated block: search-incomplete", { head: VU + 100, seqno: 5 }, { state: "pending", reason: "search-incomplete", foreign: [] }, 4],
+    // The expiry read proves no absence until a run shows the index lists whole, so no failed but before-position: its
+    // list read to its end answers absence-unproven where it would answer failed (read-status rule 25).
+    ["no run, the number not passed, the validity past at the stated block, the list read to its end: absence-unproven", { head: VU + 100, seqno: 5 }, { state: "pending", reason: "absence-unproven", foreign: [] }, 4],
     ["a wallet that is not W5, nothing found", { head: VU + 100, seqno: 5, code: "other" }, { state: "pending", reason: "not-found", foreign: [] }, 4],
-    ["a frozen wallet, read as uninit, the validity past: search-incomplete under the gate", { head: VU + 100, seqno: 5, status: "frozen" }, { state: "pending", reason: "search-incomplete", foreign: [] }, 4],
+    ["a frozen wallet, read as uninit, the validity past, the list read to its end: absence-unproven", { head: VU + 100, seqno: 5, status: "frozen" }, { state: "pending", reason: "absence-unproven", foreign: [] }, 4],
     ["a head read that fails", { head: "reject", seqno: 5 }, { state: "unreadable", reason: "transport", foreign: [] }, 1],
   ];
   const strip = (a: Record<string, unknown>) => Object.fromEntries(Object.entries(a).filter(([, v]) => v !== undefined));
