@@ -178,16 +178,18 @@ describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt t
     ],
   });
 
-  it("carries the transaction a kept page met that took the bit and reads it again by its hash: instrument-consumed", async () => {
+  it("carries the transaction a kept page met that took the bit and reads it again by its hash: as one read whole", async () => {
     // The heads at 25,000, so the search from block 11 reads three pages; the invalidation at block 5,000 is on the
-    // first. The endpoint keeps recent state only: a call at a block below 24,000 is refused as history. A rate-limited
-    // endpoint serves each call the search's first page alone; the control serves every page. The search answered a bare
-    // block past the invalidation; the call that read the rest whole found the bit set and nothing that set it, and
-    // either answered no position, the next call beginning again, or looked below the position by reading the bit at old
-    // blocks, which this endpoint refuses: `unreadable`, though a page had met the invalidation.
+    // first. The endpoint keeps state from block 4,000 on: a call at a block below it is refused as history, so the bit
+    // can be read at the block before the invalidation's, which shows the invalidation took it, but not below the
+    // position given. A rate-limited endpoint serves each call the search's first page alone; the control serves every
+    // page. The search answered a bare block past the invalidation; the call that read the rest whole found the bit set
+    // and nothing that set it, and either answered no position, the next call beginning again, or looked below the
+    // position by reading the bit at old blocks, which this endpoint refuses: `unreadable`, though a page had met the
+    // invalidation.
     const held = bitmap(5_000n);
     const call: LedgerSpec["call"] = (to, data, block) => {
-      if (block < 24_000n) throw new ReaderError("history", "state pruned");
+      if (block < 4_000n) throw new ReaderError("history", "state pruned");
       return held(to, data, block);
     };
     const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 25_000n, safe: 25_000n, latest: 25_000n }, txs: [invalidationAt(5_000n)], call };
@@ -203,20 +205,22 @@ describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt t
         },
       };
     };
+    // The invalidation took the bit, which would answer instrument-consumed; the search, a log listing, proves no
+    // absence (mpp-charge.md rule 15; read-status rule 25), so the answer is absence-unproven, carrying it.
     const control = await mppPermit2Status(permit2Ref as never, ledgerReader(spec), query);
     const hash = invalidationAt(5_000n).hash;
-    expect(control).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: hash });
+    expect(control).toMatchObject({ state: "pending", reason: "absence-unproven", search: { block: 25_001n, found: hash } });
     const answers: MppEvmStatus[] = [];
     let search: EvmCursor | undefined;
     do {
       const a = await mppPermit2Status(permit2Ref as never, rated(), search === undefined ? query : { ...query, search });
       answers.push(a);
-      search = a.state === "pending" ? a.search : undefined;
+      search = a.state === "pending" && a.reason === "search-incomplete" ? a.search : undefined;
     } while (search !== undefined && answers.length < 8);
     expect(answers.map((a) => `${a.state} ${"reason" in a ? a.reason : ""}`)).toEqual([
       "pending search-incomplete",
       "pending search-incomplete",
-      "failed instrument-consumed",
+      "pending absence-unproven",
     ]);
     expect(answers.slice(0, -1).map((a) => (a as { search?: EvmCursor }).search)).toEqual([
       { block: 10_011n, found: hash },
@@ -234,9 +238,9 @@ describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt t
     const held = await mppPermit2Status(permit2Ref as never, outOfForm, query);
     expect(held).toMatchObject({ state: "pending", reason: "search-incomplete", search: { block: 10_011n, found: hash } });
     expect(await mppPermit2Status(permit2Ref as never, ledgerReader(spec), { ...query, search: { block: 10_011n, found: hash } })).toMatchObject({
-      state: "failed",
-      reason: "instrument-consumed",
-      transaction: hash,
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: 25_001n, found: hash },
     });
   });
 
@@ -251,9 +255,9 @@ describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt t
       foreign: [],
     });
     expect(await mppPermit2Status(permit2Ref as never, ledgerReader(spec), { ...query, search: { block: 20n } })).toMatchObject({
-      state: "failed",
-      reason: "instrument-consumed",
-      transaction: invalidationAt(20n).hash,
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: 41n, found: invalidationAt(20n).hash },
     });
   });
 

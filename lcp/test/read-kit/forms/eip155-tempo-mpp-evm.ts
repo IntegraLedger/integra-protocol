@@ -43,7 +43,7 @@ import {
 import type { Act, StatusAnswer } from "../../../src/internal/read.js";
 import { CASE_MARK_OF, ledgerReader, txHashOf, txNameOf, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, READ_STATUS, answering } from "../harness.js";
+import { ACTS, READ_STATUS, answering, giving } from "../harness.js";
 
 const NETWORK = "eip155:84532" as const;
 const CHAIN = 84532n;
@@ -340,7 +340,7 @@ function chargeCannot(c: ReadCase, act: Act): string | undefined {
 
 /** An EIP-3009 form: the case on the ledger, through the pairing's own `status`. */
 function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): DeclaredForm {
-  const inapplicable = declarations([...CHARGE_DECLARED, ...HELD_DECLARED, ...ONE_TRANSFER_DECLARED]);
+  const inapplicable = declarations([...CHARGE_DECLARED, ...UNPROVEN_DECLARED, ...HELD_DECLARED, ...ONE_TRANSFER_DECLARED]);
   return {
     form: {
       subject: entry.id,
@@ -548,7 +548,7 @@ function permit2Ledger(c: ReadCase, plan: Plan): LedgerSpec {
 
 /** The Permit2 form: the case on the ledger, through the pairing's own `status`. */
 function permit2Form(): DeclaredForm {
-  const inapplicable = declarations([...CHARGE_DECLARED, ...HELD_DECLARED, ...PERMIT2_DECLARED]);
+  const inapplicable = declarations([...CHARGE_DECLARED, ...UNPROVEN_DECLARED, ...HELD_DECLARED, ...PERMIT2_DECLARED]);
   return {
     form: {
       subject: evmPermit2.id,
@@ -837,6 +837,10 @@ const CHARGE_DECLARED: readonly Inapplicable[] = [
     "a failed result that consumed the value",
     `${DECLARED}: on evm/authorization, usdc/evm and evm/permit2, the cases opening "a failed result that consumed the value", since a reverted settlement consumes no authorization nonce or Permit2 bit`,
   ),
+  ...opening(
+    "the payer's own transaction with a failed result that consumed the value",
+    `${DECLARED}: on evm/authorization, usdc/evm and evm/permit2, the cases opening "the payer's own transaction with a failed result that consumed the value", since a reverted settlement consumes no authorization nonce or Permit2 bit`,
+  ),
   // And `not-found`, since each read holds its single-use value, the authorization's nonce or the Permit2 bit.
   ...answering(
     "not-found",
@@ -854,6 +858,21 @@ const CHARGE_DECLARED: readonly Inapplicable[] = [
     `${DECLARED}: on every pairing at coverage full, "an item the search could not decode that gives no position", since every log and transaction the read meets is in a block, which places it`,
   ),
 ];
+
+/**
+ * On `evm/authorization`, `usdc/evm` and `evm/permit2`: each search is a log listing, which proves no absence, so every
+ * case at coverage `full` answering `instrument-unused`, `instrument-consumed` or `transaction-failed` is answered
+ * `pending`, `absence-unproven`, as the cases whose search, read whole, proves none are (read-status rules 25 and 28).
+ */
+const UNPROVEN_TEXT =
+  `${DECLARED}: on evm/authorization, usdc/evm and evm/permit2, the cases answering instrument-unused, instrument-consumed ` +
+  "or transaction-failed, since each search is a log listing (eth_getLogs), which an endpoint behind the head or an index " +
+  "that leaves an entry out answers short without saying so: it proves no absence, and the read answers pending, " +
+  "absence-unproven, where it would answer failed for any reason but before-position (mpp-charge.md rule 15; " +
+  "read-status rules 25 and 28)";
+const UNPROVEN_DECLARED: readonly Inapplicable[] = ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) =>
+  answering(r, UNPROVEN_TEXT),
+);
 
 /** On `evm/authorization`, `usdc/evm` and `evm/permit2`: the reads hold their value and read it at both heads. */
 const HELD_TEXT =
@@ -908,6 +927,12 @@ const SESSION_DECLARED: readonly Inapplicable[] = [
   ),
   ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) =>
     answering(r, `${DECLARED}: on session/evm, since it answers no failed but before-position, its search being no search for H`),
+  ),
+  // The cases whose search, read whole, proves no absence: the session's search is never read whole, being narrowed by
+  // its index, the channel id, to one token and payee (mpp-session-evm-tempo.md rule 6; read-status rule 25).
+  ...giving(
+    "a search read whole that proves no absence",
+    `${DECLARED}: on session/evm, since its search, narrowed by the channel id to one token and payee, is never read whole (mpp-session-evm-tempo.md rule 6; read-status rule 25)`,
   ),
   ...opening("an act the read cannot place against the position given", `${DECLARED}: ${PLACED}`),
   ...opening("an item the search could not decode that gives no position", `${DECLARED}: ${PLACED}`),
