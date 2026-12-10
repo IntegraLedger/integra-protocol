@@ -17,6 +17,7 @@ import {
 } from "../src/polkadot.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
+import { metadataHex, runtimeAnswer, runtimeFor } from "./polkadot-metadata-store.js";
 import { TypeRegistry } from "@polkadot/types";
 import type { ExtrinsicSignatureV4 } from "@polkadot/types/interfaces";
 
@@ -78,6 +79,8 @@ type Row = {
   strangers?: { at: string; count: number };
   /** The reads of an extrinsic's record the endpoint serves in the call, every one after them rejecting. */
   records?: string;
+  /** The presented extrinsic the row's reference reads, where it names another signer or nonce than V4's. */
+  presented?: string;
 };
 /** The account of the stranger who signs the extrinsics a row's `strangers` names. */
 const STRANGER = `0x${"33".repeat(32)}`;
@@ -152,8 +155,10 @@ function readerOf(row: Row): PolkadotReader {
     headHeight: async () => (fail(), BigInt(row.head ?? row.finalized ?? "0")),
     accountNonce: async (_account, at) => (fail(), BigInt((at === "finalized" ? row.nonceFinal : row.nonceHead) ?? "0")),
     validate: async () => (fail(), row.valid === undefined || row.valid === "invalid" ? { valid: false, head: 0n } : { valid: true, head: BigInt(row.valid) }),
-    // Every block was executed by Polkadot Asset Hub's runtime at spec 2005003 (polkadot-fellows/runtimes v2.5.3).
-    runtime: async () => (fail(), { specName: "statemint", specVersion: 2_005_003 }),
+    // Every block was executed by Polkadot Asset Hub's runtime at spec 2005003 (polkadot-fellows/runtimes v2.5.3), whose
+    // real metadata the vector file's store holds; its code hash is constructed.
+    runtime: async () => (fail(), runtimeAnswer("statemint-2005003-v16")),
+    metadata: async () => (fail(), metadataHex("statemint-2005003-v16")),
   };
 }
 
@@ -170,10 +175,13 @@ const queryOf = (row: { act?: string; finality?: string; after?: string; search?
     ...(row.search === undefined ? {} : { search: { ...row.search, next: BigInt(row.search.next) } }),
   });
 
+/** The runtime the profile's call is built for and decoded by: Polkadot Asset Hub's at spec 2007000, from the store. */
+const RUNTIME = await runtimeFor("statemint-2007000-v16");
+
 describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
   const required: PaymentRequired = { x402Version: 2, resource: V.fixed.resource, accepts: [O] };
   const unsigned = async () => {
-    const u = await exactPolkadotRemark.build({ required, accepted: O }, H);
+    const u = await exactPolkadotRemark.build({ required, accepted: O, runtime: RUNTIME }, H);
     if ("refused" in u) throw new Error(u.code);
     return u as PolkadotUnsigned;
   };
@@ -204,10 +212,10 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
     const remark = new TextEncoder().encode(toLcpString(H));
     const dest = ss58Decode(O.payTo) as Uint8Array;
     const ok = { assetId: Number(O.asset), dest, amount: BigInt(O.amount), remark };
-    expect(toHex(encodeProfileCall(ok))).toBe(V.V2.expectCall);
+    expect(toHex(encodeProfileCall(ok, RUNTIME))).toBe(V.V2.expectCall);
     for (const edge of [{ assetId: 2 ** 32 - 1 }, { amount: 2n ** 128n - 1n }, { assetId: 0, amount: 0n }]) {
       const c = { ...ok, ...edge };
-      const back = decodeProfileCall(encodeProfileCall(c));
+      const back = decodeProfileCall(encodeProfileCall(c, RUNTIME), RUNTIME);
       if ("refused" in back) throw new Error(back.code);
       expect([back.assetId, back.amount]).toEqual([c.assetId, c.amount]);
     }
@@ -224,11 +232,11 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
       ["null", null],
       ["{}", {}],
     ];
-    for (const [name, c] of outside) expect(() => encodeProfileCall(c as never), name).toThrow(TypeError);
+    for (const [name, c] of outside) expect(() => encodeProfileCall(c as never, RUNTIME), name).toThrow(TypeError);
     // A member read twice could pass the check with one value and be encoded with another.
     let reads = 0;
     const shifting = { ...ok, get amount() { return reads++ === 0 ? 10000n : -1n; } };
-    const once = decodeProfileCall(encodeProfileCall(shifting));
+    const once = decodeProfileCall(encodeProfileCall(shifting, RUNTIME), RUNTIME);
     if ("refused" in once) throw new Error(once.code);
     expect([once.amount, reads]).toEqual([10000n, 1]);
   });
@@ -246,6 +254,13 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
     expect(JSON.parse(JSON.stringify(ref))).toEqual(ref);
     for (const row of rowsOf(V.V3.refusals, "x402-exact-polkadot-lcp-assets-remark.json V3.refusals")) {
       expect(await exactPolkadotRemark.bound(presentedOf(row.extrinsic, row.call))).toEqual({ refused: true, code: row.expect });
+    }
+    // A call shaped as the profile's whose indices name other calls than the runtime's metadata names: bound reads no
+    // runtime and answers its H; decodeProfileCall, holding it to the runtime, refuses it.
+    for (const row of rowsOf(V.V3.decodeRefusals, "x402-exact-polkadot-lcp-assets-remark.json V3.decodeRefusals", { exact: 1 })) {
+      const runtime = await runtimeFor(row.runtime);
+      expect(decodeProfileCall(fromHex(row.call), runtime), row.case).toEqual({ refused: true, code: row.expect });
+      expect(await exactPolkadotRemark.bound(presentedOf(row.extrinsic, row.call)), row.case).toBe(row.expectBound);
     }
   });
 
@@ -349,7 +364,9 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
       // A row may name the reference's signer, the account its extrinsic's call runs as, and its signed nonce.
       const signer = row.signer === undefined ? {} : { signer: row.signer as `0x${string}` };
       const nonce = row.nonce === undefined ? {} : { nonce: row.nonce };
-      const ref = { ...V.V4.reference, ...signer, ...nonce, h: H, ...(row.hint ? { transaction: `${V.V4.block}-${V.V4.index}` } : {}) };
+      // And then the presented extrinsic its reference reads: V3's, with that signer and nonce, constructed.
+      const presented = row.presented === undefined ? {} : { extrinsic: row.presented as `0x${string}` };
+      const ref = { ...V.V4.reference, ...signer, ...nonce, ...presented, h: H, ...(row.hint ? { transaction: `${V.V4.block}-${V.V4.index}` } : {}) };
       // Soft, so that a run reports every row that fails, each by its case.
       expect.soft(withStrings(await polkadotStatus(ref, readerOf(row), queryOf(row))), row.case).toEqual(row.expect);
     }

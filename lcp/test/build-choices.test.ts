@@ -72,7 +72,6 @@ describe("every x402 pairing's build checks its choice's members after H and bef
     "x402/exact/cardano",
     "x402/exact/cardano/lock",
     "x402/exact/aptos",
-    "x402/exact/polkadot/lcp-assets-remark",
     "x402/batch-settlement/cloudflare",
   ];
   const X402 = rowsOf(

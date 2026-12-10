@@ -2,11 +2,13 @@
 // endpoint answers these), each block's raw extrinsics and each item's record, the heights, the payer's nonce and the
 // validation. A signed v4 extrinsic is its length, 0x84, `MultiAddress::Id` and the signer, an Ed25519 signature of
 // zeros (the read verifies no signature), the era (period 4, phase 0), the compact nonce, a zero tip, no fee asset and
-// the metadata-hash mode 0, then the call. Every block was executed by Polkadot Asset Hub's runtime at spec 2007001
-// (`statemint`), whose transaction extensions the read decodes, unless the ledger names another.
+// the metadata-hash mode 0, then the call, as Polkadot Asset Hub's runtime at spec 2007000 (`statemint`) lays out
+// extension version 0. Every block was executed by that runtime, whose real metadata the reader serves from the vector
+// file's store, unless the ledger names another of the store's.
 import { blake2b } from "@noble/hashes/blake2.js";
 import { toLcpString, type AtrHash } from "../src/core.js";
 import { extrinsicHash, ss58Decode, type PolkadotExtrinsic, type PolkadotLanded, type PolkadotReader } from "../src/polkadot.js";
+import { metadataHex, runtimeAnswer, type StoreName } from "./polkadot-metadata-store.js";
 
 export const NETWORK = "polkadot:68d56f15f85d3136970ec16946040bc1" as const;
 export const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as AtrHash;
@@ -73,12 +75,11 @@ export type Ledger = {
   valid?: bigint;
   /** Heights whose raw extrinsics the endpoint answers it does not hold. */
   missing?: readonly bigint[];
-  /** The runtime that executed every block: `statemint` at spec 2007001 where the ledger names none. */
-  runtime?: { specName: string; specVersion: number };
+  /** The store's runtime that executed every block: `statemint-2007000-v16` where the ledger names none. */
+  runtime?: StoreName;
+  /** The metadata the reader serves for that runtime, where it is not the store's own: a constructed control. */
+  metadata?: `0x${string}`;
 };
-
-/** Polkadot Asset Hub's runtime at spec 2007001 (polkadot-fellows/runtimes v2.7.1). */
-export const STATEMINT = { specName: "statemint", specVersion: 2_007_001 } as const;
 
 /** Every read the reader was asked, by its kind and its block or height, so that a test shows what it exercised. */
 export type Asked = string[];
@@ -112,7 +113,12 @@ export function readerOf(l: Ledger, asked: Asked = []): PolkadotReader {
     runtime: async (b) => {
       const n = heightOf(b);
       asked.push(`runtime ${String(n)}`);
-      return n === undefined || n > l.head ? null : (l.runtime ?? STATEMINT);
+      return n === undefined || n > l.head ? null : runtimeAnswer(l.runtime ?? "statemint-2007000-v16");
+    },
+    metadata: async (b) => {
+      const n = heightOf(b);
+      asked.push(`metadata ${String(n)}`);
+      return n === undefined || n > l.head ? null : (l.metadata ?? metadataHex(l.runtime ?? "statemint-2007000-v16"));
     },
   };
 }

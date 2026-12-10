@@ -334,6 +334,7 @@ export const REFUSAL_CODES: ReadonlySet<string> = new Set([
   "polkadot/not-signed-v4",
   "polkadot/option-malformed",
   "polkadot/remark-not-lcp",
+  "polkadot/runtime-unsupported",
   "polkadot/signature-malformed",
   "polkadot/unreadable",
   "polkadot/wrong-reader",

@@ -48,7 +48,7 @@ const CALL_INDICES = {
 
 describe("the metadata store", () => {
   it("each file parses, and its own System.Version is the runtime the store names", () => {
-    for (const f of rowsOf(STORE, "x402-exact-polkadot-lcp-assets-remark.json metadata.files", { exact: 8 })) {
+    for (const f of rowsOf(STORE, "polkadot-runtime-metadata.json files", { exact: 8 })) {
       const l = layout(f.name);
       expect([l.specName, l.specVersion, l.metadataVersion, l.blockHashCount], f.name).toEqual([f.specName, f.specVersion, f.metadataVersion, 4096n]);
       expect(Object.fromEntries(l.callIndex), f.name).toEqual(CALL_INDICES);

@@ -3,8 +3,9 @@
  * extrinsic that transfers an asset and remarks the ATR hash's LCP string.
  *
  * Its call is `utility.batch_all([assets.transfer_keep_alive, system.remark_with_event])`, the remark the hash's LCP
- * string; the settlement is read by the signer's account nonce through polkadot-rest-api. SCALE is encoded and decoded
- * here for these shapes only.
+ * string; the settlement is read by the signer's account nonce through polkadot-rest-api. An extrinsic is decoded by
+ * the metadata of the runtime that executed its block, and the profile's call is built by the metadata of the runtime
+ * it is built for (`polkadotRuntime`): lcp holds no pallet or call index and no list of runtimes.
  *
  * @module
  */
@@ -14,6 +15,18 @@ import { fromLcpString, hashEquals, toLcpString, type AtrHash, type Json } from 
 import type { Hex } from "./evm.js";
 import { deepFreeze, isObject, normalHash } from "./fields.js";
 import type { PolkadotPaymentPayload } from "./internal/polkadot.js";
+import {
+  compact,
+  compactAt as compactOf,
+  eraAt,
+  layoutOf,
+  parseMetadata,
+  preambleOf,
+  Unparseable,
+  type CallKind,
+  type Layout,
+  type Preamble,
+} from "./internal/polkadot-metadata.js";
 import { advertiseFor, chosen, isAmount, isTimeoutSeconds, paymentWith, presentedWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -52,13 +65,6 @@ const POLKADOT_NETWORKS: readonly PolkadotNetwork[] = Object.freeze([
 /** The profile's `assetTransferMethod`. */
 export const LCP_ASSETS_REMARK = "lcp-assets-remark";
 
-/** Pallet and call indices, the same on both networks. */
-export const CALL = Object.freeze({
-  batchAll: Object.freeze([40, 2]),
-  transferKeepAlive: Object.freeze([50, 9]),
-  remarkWithEvent: Object.freeze([0, 7]),
-} as const);
-
 /**
  * The profile's call. `B` is what its bytes are backed by: `decodeProfileCall` gives `ProfileCall<ArrayBuffer>`, each
  * byte field in its own fresh `ArrayBuffer`, and `encodeProfileCall` takes any backing.
@@ -79,7 +85,8 @@ export interface PolkadotExtrinsic {
 
 /**
  * Bounded, read-only calls against one network's `polkadot-rest-api`, and its declared `json-rpc` side endpoint for the
- * validation of a presented extrinsic. Every failure rejects.
+ * validation of a presented extrinsic and for a runtime's version and metadata. Every failure rejects. A block is named
+ * by its hash, or by its height: the block the endpoint holds at that height.
  */
 export interface PolkadotReader {
   readonly network: PolkadotNetwork;
@@ -100,13 +107,21 @@ export interface PolkadotReader {
    */
   validate(extrinsic: Hex): Promise<{ valid: boolean; head: bigint }>;
   /**
-   * The version of the runtime that executed the block with hash `block`, which decoded its extrinsics: its `specName`
-   * and `specVersion`, as `state_getRuntimeVersion` answers at the block's parent's hash (polkadot-rest-api:
-   * `GET /runtime/spec?at=` that hash), a block running the runtime its parent's state holds; null where the endpoint
-   * holds no block with that hash. The read decodes an item's call only under a runtime whose transaction extensions
-   * it knows.
+   * The version of the runtime that executed the block `block`, which decoded its extrinsics, read in the state of the
+   * block's parent, the state a block is executed in: its `specName` and `specVersion` (`state_getRuntimeVersion` at
+   * the parent's hash; polkadot-rest-api: `GET /runtime/spec?at=` that hash), and `codeHash`, the BLAKE2b-256 of the
+   * runtime's code in that state (`state_getStorageHash` of `:code`, the key `0x3a636f6465`, at the parent's hash), `0x`
+   * and 64 hex digits. Null where the endpoint holds no such block, or not its parent's state.
    */
-  runtime(block: Hex): Promise<{ specName: string; specVersion: number } | null>;
+  runtime(block: Hex | bigint): Promise<{ specName: string; specVersion: number; codeHash: Hex } | null>;
+  /**
+   * The metadata of that runtime, read in the same state: the SCALE `RuntimeMetadataPrefixed` as hex, at version 16
+   * where `Metadata_metadata_versions` lists 16 (`state_call` of `Metadata_metadata_at_version` with `0x10000000`), else
+   * at 15 where it lists 15, else `state_getMetadata`'s, version 14; never the unstable version `u32::MAX`; the `Option`
+   * and the length `Metadata_metadata_at_version` answers with stripped. Null where the endpoint holds no such block, or
+   * not its parent's state.
+   */
+  metadata(block: Hex | bigint): Promise<Hex | null>;
 }
 
 /** A signed extrinsic's era: mortal, with its period and phase, or immortal. */
@@ -190,24 +205,21 @@ export interface PolkadotUnsigned {
 const ID = "x402/exact/polkadot/lcp-assets-remark" as const;
 
 /**
- * The pairing's bounds, each lcp's own or the chain's, with its reason. `extrinsic`: lcp's bound on the bytes of the
- * presented extrinsic, length prefix included, which the profile's extrinsic fits many times over. `remark`: the 77
- * ASCII bytes `lcp:sha256:` and H. `call`: the longest profile call, both compacts in their widest form, a `u32` asset
- * id and a `u128` amount. `blockHashCount`: the chain's `BlockHashCount`, the number of block hashes an extrinsic's era
- * can name (the profile's rule 7). `searchBlocks`: lcp's resource bound, the blocks one call of `polkadotStatus` reads
- * of its search, so that each call's reads are bounded; the next call takes the search's position. The search reads
- * every item's preamble, its signer, era and nonce, which its first bytes hold whatever its size, and who an act ran as
- * from the chain's `Remarked` event; it decodes an item's call whatever its size, where the transaction extensions of
- * the runtime that executed its block end, in time linear in its bytes. An act of the payer's holding the remark whose
- * call it does not decode, under a runtime whose extensions it does not know or holding a call it does not read, and
- * whose events name no transfer to the payee, is named among the items the search could not decode, since a transfer
- * of zero in its call would name the payee and emits no event.
+ * The pairing's bounds, each lcp's own with its reason. `extrinsic`: lcp's bound on the bytes of the presented
+ * extrinsic, length prefix included, which the profile's extrinsic fits many times over. `remark`: the 77 ASCII bytes
+ * `lcp:sha256:` and H. `call`: the longest profile call, both compacts in their widest form, a `u32` asset id and a
+ * `u128` amount. `searchBlocks`: lcp's resource bound, the blocks one call of `polkadotStatus` reads of its search, so
+ * that each call's reads are bounded; the next call takes the search's position. The search reads every item whatever
+ * its size: an item's preamble is decoded by the metadata of the runtime that executed its block, in time linear in its
+ * bytes, and so is its call. An act of the payer's holding the remark whose call it does not decode, holding a call it
+ * does not read, and whose events name no transfer to the payee, is named among the items the search could not decode,
+ * since a transfer of zero in its call would name the payee and emits no event. The era's longest life is the chain's
+ * own `System.BlockHashCount`, read from the runtime's metadata.
  */
 export const POLKADOT_BOUNDS = Object.freeze({
   extrinsic: 4096,
   remark: 77,
   call: 141,
-  blockHashCount: 4096,
   searchBlocks: 64,
 } as const);
 const MAX_EXTRINSIC = POLKADOT_BOUNDS.extrinsic;
@@ -217,6 +229,7 @@ const U32_LIMIT = 1n << 32n;
 const U128_LIMIT = 1n << 128n;
 const DECIMAL = /^(0|[1-9][0-9]*)$/;
 const LOWER_HEX = /^0x(?:[0-9a-f]{2})*$/;
+const ANY_HEX = /^0x(?:[0-9a-fA-F]{2})*$/;
 const TIMEPOINT = /^(0x[0-9a-fA-F]{64})-(0|[1-9][0-9]{0,9})$/;
 const BARE_HASH = /^0x[0-9a-fA-F]{64}$/;
 const SS58_PREFIX = new TextEncoder().encode("SS58PRE");
@@ -231,9 +244,11 @@ function toHex(b: Uint8Array): Hex {
   return s as Hex;
 }
 
+/** The bytes of `0x` and an even count of hex digits, either case. */
 function fromHex(h: string): Uint8Array {
   const out = new Uint8Array((h.length - 2) / 2);
-  for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(h.slice(2 + 2 * i, 4 + 2 * i), 16);
+  const digit = (c: number): number => (c <= 57 ? c - 48 : (c | 32) - 87);
+  for (let i = 0; i < out.length; i++) out[i] = (digit(h.charCodeAt(2 + 2 * i)) << 4) | digit(h.charCodeAt(3 + 2 * i));
   return out;
 }
 
@@ -251,52 +266,124 @@ function equalBytes(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && a.every((x, i) => x === b[i]);
 }
 
-/** SCALE `Compact<uN>`, in its shortest mode. */
-function compact(v: bigint): Uint8Array {
-  if (v < 1n << 6n) return Uint8Array.of(Number(v << 2n));
-  if (v < 1n << 14n) {
-    const x = Number((v << 2n) | 1n);
-    return Uint8Array.of(x & 0xff, x >> 8);
-  }
-  if (v < 1n << 30n) {
-    const x = (v << 2n) | 2n;
-    return Uint8Array.from([0, 1, 2, 3].map((i) => Number((x >> BigInt(8 * i)) & 0xffn)));
-  }
-  const bytes: number[] = [];
-  for (let x = v; x > 0n; x >>= 8n) bytes.push(Number(x & 0xffn));
-  return Uint8Array.from([((bytes.length - 4) << 2) | 3, ...bytes]);
-}
-
-/** A canonical `Compact<uN>` at `at`: the value and the index after it, or null. */
-function compactAt(b: Uint8Array, at: number): { value: bigint; next: number } | null {
-  const first = b[at];
-  if (first === undefined) return null;
-  const mode = first & 3;
-  let value: bigint;
-  let next: number;
-  if (mode === 0) {
-    value = BigInt(first >> 2);
-    next = at + 1;
-  } else if (mode === 1 || mode === 2) {
-    const size = mode === 1 ? 2 : 4;
-    if (at + size > b.length) return null;
-    let x = 0n;
-    for (let i = size - 1; i >= 0; i--) x = (x << 8n) | BigInt(b[at + i]!);
-    value = x >> 2n;
-    next = at + size;
-  } else {
-    const size = (first >> 2) + 4;
-    if (size > 17 || at + 1 + size > b.length) return null;
-    let x = 0n;
-    for (let i = size; i >= 1; i--) x = (x << 8n) | BigInt(b[at + i]!);
-    value = x;
-    next = at + 1 + size;
-  }
-  return equalBytes(compact(value), b.subarray(at, next)) ? { value, next } : null;
+/** A canonical `Compact` at `at` of a value of at most `width` bytes, `u128`'s where none is given: the value and the index after it, or null. */
+function compactAt(b: Uint8Array, at: number, width = 16): { value: bigint; next: number } | null {
+  return compactOf(b, at, width);
 }
 
 function blake256(b: Uint8Array): Uint8Array {
   return blake2b(b, { dkLen: 32 });
+}
+
+// ── the runtime's metadata ───────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * A runtime the profile's call is built for: the network, and the runtime `polkadotRuntime` read there, its `specName`,
+ * `specVersion` and `codeHash` as the reader's `runtime` named them. Only `polkadotRuntime` makes one, holding what it
+ * read of the runtime's metadata; `build`, `encodeProfileCall` and `decodeProfileCall` take no other.
+ */
+export interface PolkadotRuntime {
+  readonly network: PolkadotNetwork;
+  readonly specName: string;
+  readonly specVersion: number;
+  readonly codeHash: Hex;
+}
+
+/** The layout of each runtime `polkadotRuntime` made. */
+const RUNTIMES = new WeakMap<PolkadotRuntime, Layout>();
+
+/**
+ * The layouts each reader has given, by the runtime its `runtime` named, its `specName`, `specVersion` and `codeHash`:
+ * a runtime's metadata is parsed once a reader, and what one reader's endpoint served never decodes another reader's
+ * blocks.
+ */
+const LAYOUTS = new WeakMap<PolkadotReader, Map<string, Layout | "none">>();
+
+/** The calls of the profile's call, in its order: the batch, the transfer and the remark. */
+const PROFILE_CALLS: readonly CallKind[] = ["utility.batch_all", "assets.transfer_keep_alive", "system.remark_with_event"];
+
+/**
+ * The runtime that executed `block`, and its layout: `reader.runtime`, then, where the reader has given no layout for
+ * that runtime, `reader.metadata`, parsed (`parseMetadata`, `layoutOf`) and held to the runtime's own `System.Version`,
+ * whose `spec_name` and `spec_version` must be those `runtime` named. `none` where the metadata is of a version lcp does
+ * not decode, below 14. A read that rejects is `transport`; one answered null, `history-gap`; an answer out of its
+ * shape, metadata that does not parse, or a `System.Version` that disagrees, `unparseable`.
+ */
+async function runtimeLayout(
+  reader: PolkadotReader,
+  block: Hex | bigint,
+): Promise<{ runtime: { specName: string; specVersion: number; codeHash: Hex }; layout: Layout | "none" } | "transport" | "history-gap" | "unparseable"> {
+  let v: unknown;
+  try {
+    v = await reader.runtime(block);
+  } catch {
+    return "transport";
+  }
+  if (v === null) return "history-gap";
+  if (
+    !isObject(v) ||
+    typeof v["specName"] !== "string" ||
+    !Number.isSafeInteger(v["specVersion"]) ||
+    (v["specVersion"] as number) < 0 ||
+    typeof v["codeHash"] !== "string" ||
+    !BARE_HASH.test(v["codeHash"])
+  ) {
+    return "unparseable";
+  }
+  const runtime = { specName: v["specName"], specVersion: v["specVersion"] as number, codeHash: v["codeHash"].toLowerCase() as Hex };
+  let held = LAYOUTS.get(reader);
+  if (held === undefined) LAYOUTS.set(reader, (held = new Map()));
+  const key = JSON.stringify([runtime.specName, runtime.specVersion, runtime.codeHash]);
+  const known = held.get(key);
+  if (known !== undefined) return { runtime, layout: known };
+  let hex: unknown;
+  try {
+    hex = await reader.metadata(block);
+  } catch {
+    return "transport";
+  }
+  if (hex === null) return "history-gap";
+  if (typeof hex !== "string" || !ANY_HEX.test(hex)) return "unparseable";
+  let layout: Layout | "none";
+  try {
+    const parsed = parseMetadata(fromHex(hex));
+    layout = parsed.body === undefined ? "none" : layoutOf(parsed);
+  } catch (e) {
+    if (e instanceof Unparseable) return "unparseable";
+    throw e;
+  }
+  if (layout !== "none" && (layout.specName !== runtime.specName || layout.specVersion !== runtime.specVersion)) return "unparseable";
+  held.set(key, layout);
+  return { runtime, layout };
+}
+
+/**
+ * The runtime that executed `block`, a block hash or a height, read through `reader` for building the profile's call
+ * (`build`, `encodeProfileCall`): its version, and its metadata, parsed and held to the runtime's own `System.Version`.
+ * A payer builds for the runtime the chain runs by naming the latest block; a call built across a runtime upgrade that
+ * changes the profile's calls is refused by a facilitator's `/verify`, which decodes it with the network's metadata
+ * (the profile's rule 5). A reader or block that is not one is `polkadot/wrong-reader`; a read that rejects, an answer
+ * out of its shape, or metadata that does not parse or names another runtime, `polkadot/unreadable`; a block the
+ * endpoint does not hold, `polkadot/not-found`; metadata of a version lcp does not decode, or one that does not name
+ * the profile's calls (`Utility.batch_all`, `Assets.transfer_keep_alive` and `System.remark_with_event`) with the
+ * arguments the profile's rule 3 encodes, `polkadot/runtime-unsupported`.
+ */
+export async function polkadotRuntime(reader: PolkadotReader, block: Hex | bigint): Promise<PolkadotRuntime | Refusal> {
+  if (!isObject(reader) || !isNetwork(reader.network)) return refusal("polkadot/wrong-reader");
+  if (!(typeof block === "bigint" && block >= 0n) && !(typeof block === "string" && BARE_HASH.test(block))) return refusal("polkadot/wrong-reader");
+  const got = await runtimeLayout(reader, block);
+  if (got === "transport" || got === "unparseable") return refusal("polkadot/unreadable");
+  if (got === "history-gap") return refusal("polkadot/not-found");
+  const layout = got.layout;
+  if (layout === "none" || !PROFILE_CALLS.every((k) => layout.callIndex.has(k))) return refusal("polkadot/runtime-unsupported");
+  const runtime: PolkadotRuntime = Object.freeze({ network: reader.network, ...got.runtime });
+  RUNTIMES.set(runtime, layout);
+  return runtime;
+}
+
+/** The layout of a runtime `polkadotRuntime` made; undefined for any other value. */
+function layoutOfRuntime(runtime: unknown): Layout | undefined {
+  return isObject(runtime) ? RUNTIMES.get(runtime as unknown as PolkadotRuntime) : undefined;
 }
 
 // ── SS58, SCALE and the extrinsic ────────────────────────────────────────────────────────────────────────────────────
@@ -317,11 +404,15 @@ export function ss58Decode(address: string): Uint8Array<ArrayBuffer> | Refusal {
 }
 
 /**
- * `batch_all([transfer_keep_alive(assetId, Id(dest), amount), remark_with_event(remark)])`, the inverse of
- * `decodeProfileCall`. Throws TypeError on a call that `decodeProfileCall` never gives: `assetId` must be an integer
- * from 0 to 2^32 − 1, `dest` 32 bytes, `amount` a bigint from 0 to 2^128 − 1, and `remark` 77 bytes.
+ * `batch_all([transfer_keep_alive(assetId, Id(dest), amount), remark_with_event(remark)])` for `runtime`, by the pallet
+ * and call indices its metadata names for `Utility.batch_all`, `Assets.transfer_keep_alive` and
+ * `System.remark_with_event`, the inverse of `decodeProfileCall`. Throws TypeError on a runtime `polkadotRuntime` did not
+ * make, and on a call that `decodeProfileCall` never gives: `assetId` must be an integer from 0 to 2^32 − 1, `dest` 32
+ * bytes, `amount` a bigint from 0 to 2^128 − 1, and `remark` 77 bytes.
  */
-export function encodeProfileCall(c: ProfileCall): Uint8Array<ArrayBuffer> {
+export function encodeProfileCall(c: ProfileCall, runtime: PolkadotRuntime): Uint8Array<ArrayBuffer> {
+  const layout = layoutOfRuntime(runtime);
+  if (layout === undefined) throw new TypeError("not a runtime polkadotRuntime read");
   if (!isObject(c)) throw new TypeError("not a profile call");
   // Each member is read once, so what is checked is what is encoded.
   const { assetId, dest, amount, remark } = c;
@@ -337,43 +428,57 @@ export function encodeProfileCall(c: ProfileCall): Uint8Array<ArrayBuffer> {
   ) {
     throw new TypeError("not a profile call");
   }
-  return concat(
-    CALL.batchAll,
-    [0x08],
-    CALL.transferKeepAlive,
-    compact(BigInt(assetId)),
-    [0x00],
-    dest,
-    compact(amount),
-    CALL.remarkWithEvent,
-    compact(BigInt(remark.length)),
-    remark,
-  );
+  const [batchAll, transfer, remarkWithEvent] = PROFILE_CALLS.map((k) => layout.callIndex.get(k)!);
+  return concat(batchAll!, [0x08], transfer!, compact(BigInt(assetId)), [0x00], dest, compact(amount), remarkWithEvent!, compact(BigInt(remark.length)), remark);
 }
 
-/** The profile's call, exactly, with canonical compacts and no trailing byte. Its bytes are copies of `call`'s. */
-export function decodeProfileCall(call: Uint8Array): ProfileCall<ArrayBuffer> | Refusal {
-  const no = refusal("polkadot/call-not-profile");
-  if (!(call instanceof Uint8Array)) return no;
-  const head = concat(CALL.batchAll, [0x08], CALL.transferKeepAlive);
-  if (!equalBytes(call.subarray(0, head.length), head)) return no;
-  const asset = compactAt(call, head.length);
-  if (asset === null || asset.value >= U32_LIMIT || call[asset.next] !== 0x00) return no;
+/**
+ * The profile's call by its shape, whatever pallet and call indices it names: a batch of two calls, the first a transfer
+ * of a `Compact<u32>` asset id, a `MultiAddress::Id` and a `Compact<u128>` amount, the second a remark of 77 bytes, each
+ * compact canonical, and no byte after it. Its values, their bytes copies of `call`'s, and the three calls' indices.
+ */
+function profileCallOf(call: Uint8Array): { call: ProfileCall<ArrayBuffer>; indices: readonly (readonly [number, number])[] } | null {
+  if (!(call instanceof Uint8Array) || call.length < 5 || call[2] !== 0x08) return null;
+  const asset = compactAt(call, 5, 4);
+  if (asset === null || call[asset.next] !== 0x00) return null;
   const destAt = asset.next + 1;
   const dest = call.subarray(destAt, destAt + 32);
-  if (dest.length !== 32) return no;
+  if (dest.length !== 32) return null;
   const amount = compactAt(call, destAt + 32);
-  if (amount === null || amount.value >= U128_LIMIT) return no;
+  if (amount === null) return null;
   const r = amount.next;
-  if (call[r] !== CALL.remarkWithEvent[0] || call[r + 1] !== CALL.remarkWithEvent[1]) return no;
-  const length = compactAt(call, r + 2);
-  if (length === null || length.value !== BigInt(REMARK_LENGTH) || length.next + REMARK_LENGTH !== call.length) return no;
+  const length = compactAt(call, r + 2, 4);
+  if (length === null || length.value !== BigInt(REMARK_LENGTH) || length.next + REMARK_LENGTH !== call.length) return null;
   return {
-    assetId: Number(asset.value),
-    dest: new Uint8Array(dest),
-    amount: amount.value,
-    remark: new Uint8Array(call.subarray(length.next)),
+    call: { assetId: Number(asset.value), dest: new Uint8Array(dest), amount: amount.value, remark: new Uint8Array(call.subarray(length.next)) },
+    indices: [
+      [call[0]!, call[1]!],
+      [call[3]!, call[4]!],
+      [call[r]!, call[r + 1]!],
+    ],
   };
+}
+
+/** The profile's call (`profileCallOf`) whose three calls are those `layout` names `PROFILE_CALLS`; null for any other. */
+function profileCallBy(call: Uint8Array, layout: Layout): ProfileCall<ArrayBuffer> | null {
+  const p = profileCallOf(call);
+  if (p === null) return null;
+  const named = PROFILE_CALLS.every((k, i) => {
+    const at = layout.callIndex.get(k);
+    return at !== undefined && at[0] === p.indices[i]![0] && at[1] === p.indices[i]![1];
+  });
+  return named ? p.call : null;
+}
+
+/**
+ * The profile's call, exactly, for `runtime`: by the pallet and call indices its metadata names, with canonical
+ * compacts and no trailing byte. Its bytes are copies of `call`'s. A call that is not is `polkadot/call-not-profile`,
+ * and a runtime `polkadotRuntime` did not make `polkadot/wrong-reader`.
+ */
+export function decodeProfileCall(call: Uint8Array, runtime: PolkadotRuntime): ProfileCall<ArrayBuffer> | Refusal {
+  const layout = layoutOfRuntime(runtime);
+  if (layout === undefined) return refusal("polkadot/wrong-reader");
+  return profileCallBy(call, layout) ?? refusal("polkadot/call-not-profile");
 }
 
 /**
@@ -458,23 +563,33 @@ function withSuffix(xt: Uint8Array, call: Uint8Array): true | Refusal {
   return true;
 }
 
-/** The profile call for the chosen option, the hash's LCP string as its remark. */
+/**
+ * The profile call for the chosen option, the hash's LCP string as its remark, built by the metadata of the runtime the
+ * choice names: one `polkadotRuntime` read, checked after H and before the document, and read from a reader of the
+ * accepted option's network, checked after it; any other is `polkadot/wrong-reader`.
+ */
 async function build(
-  c: { required: PaymentRequired; accepted: PaymentRequirements },
+  c: { required: PaymentRequired; accepted: PaymentRequirements; runtime: PolkadotRuntime },
   h: AtrHash,
 ): Promise<PolkadotUnsigned | Refusal> {
   const nh = normalHash(h);
   if (nh === null) return refusal("x402/payload-malformed");
   if (!isObject(c)) return refusal("polkadot/option-malformed");
+  const runtime = c.runtime;
+  if (layoutOfRuntime(runtime) === undefined) return refusal("polkadot/wrong-reader");
   const ok = chosen(c.required, c.accepted, check);
   if (ok !== true) return ok;
   const { required, accepted } = c;
-  const call = encodeProfileCall({
-    assetId: Number(accepted.asset),
-    dest: ss58Decode(accepted.payTo) as Uint8Array,
-    amount: BigInt(accepted.amount),
-    remark: ENCODER.encode(toLcpString(nh)),
-  });
+  if (runtime.network !== accepted.network) return refusal("polkadot/wrong-reader");
+  const call = encodeProfileCall(
+    {
+      assetId: Number(accepted.asset),
+      dest: ss58Decode(accepted.payTo) as Uint8Array,
+      amount: BigInt(accepted.amount),
+      remark: ENCODER.encode(toLcpString(nh)),
+    },
+    runtime,
+  );
   return {
     request: { kind: "substrate-call", network: accepted.network as PolkadotNetwork, call: call.slice() },
     complete(extrinsic: Uint8Array): PolkadotPaymentPayload | Refusal {
@@ -512,17 +627,20 @@ function carriedOf(
   const callBytes = fromHex(call);
   const ok = withSuffix(xt, callBytes);
   if (ok !== true) return ok;
-  const decoded = decodeProfileCall(callBytes);
-  if (isRefusal(decoded)) return decoded;
-  const h = remarkCarrier(decoded.remark);
+  const decoded = profileCallOf(callBytes);
+  if (decoded === null) return refusal("polkadot/call-not-profile");
+  const h = remarkCarrier(decoded.call.remark);
   if (h === null) return refusal("polkadot/remark-not-lcp");
-  return { network: p.accepted.network as PolkadotNetwork, accepted: p.accepted, xt, call: decoded, h };
+  return { network: p.accepted.network as PolkadotNetwork, accepted: p.accepted, xt, call: decoded.call, h };
 }
 
 /**
- * The hash inside what the payer signed: the remark of the profile call the extrinsic ends with, which must be the
- * hash's LCP string form with lowercase hex, byte for byte. Amount, payee, asset, signer and timing are not read, and
- * no signature is verified here.
+ * The hash inside what the payer signed: the remark of the profile call the extrinsic ends with, read by its shape
+ * (a batch of a transfer to a `MultiAddress::Id` and a remark of 77 bytes), which must be the hash's LCP string form
+ * with lowercase hex, byte for byte. Which pallet and call each index names is the runtime's, which `bound` does not
+ * read: `decodeProfileCall` holds a call to a runtime's metadata, and the profile's rule 5 has a facilitator decode the
+ * extrinsic with the network's. Amount, payee, asset, signer and timing are not read, and no signature is verified
+ * here.
  */
 async function bound(presented: unknown): Promise<AtrHash | Refusal> {
   const c = carriedOf(presented);
@@ -530,10 +648,11 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
 }
 
 /**
- * The read keys from the signed bytes: the signer, the account nonce and the era it signed, and the extrinsic; with the
- * accepted option's network and the payee, the `payTo` of the option the payment answers. A presented `accepted` that
- * is not `option` is `x402/accepted-not-option`, and an extrinsic whose era or nonce does not decode
- * `polkadot/extrinsic-malformed`.
+ * The read keys from the signed bytes, read with no runtime's metadata: the signer, its `MultiAddress::Id`, and the era
+ * and the account nonce it signed, the first explicit bytes of its extensions, and the extrinsic; with the accepted
+ * option's network and the payee, the `payTo` of the option the payment answers. `polkadotStatus` holds the signer,
+ * era and nonce to the extrinsic as the runtime decodes it. A presented `accepted` that is not `option` is
+ * `x402/accepted-not-option`, and an extrinsic whose era or nonce does not decode `polkadot/extrinsic-malformed`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<PolkadotRef | Refusal> {
   const c = carriedOf(presented);
@@ -553,85 +672,37 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
   };
 }
 
-/** A mortal era's two bytes, or the one zero byte of an immortal era, as polkadot-sdk's `Era` decodes them. */
-function eraAt(xt: Uint8Array, at: number): { era: PolkadotEra; next: number } | null {
-  const first = xt[at];
-  if (first === undefined) return null;
-  if (first === 0) return { era: "immortal", next: at + 1 };
-  const second = xt[at + 1];
-  if (second === undefined) return null;
-  const encoded = first + (second << 8);
-  const period = 2 << encoded % 16;
-  const quantize = Math.max(period >> 12, 1);
-  const phase = (encoded >> 4) * quantize;
-  return period >= 4 && phase < period ? { era: { period, phase }, next: at + 2 } : null;
-}
-
 /**
- * A signed v4 extrinsic's signer, and the era and the account nonce that follow its signature, the first two of its
- * extensions' explicit bytes: the era (`CheckMortality`) and the compact nonce (`CheckNonce`). An extrinsic whose era or
- * nonce does not decode is `polkadot/extrinsic-malformed`. `bounded`: one over `POLKADOT_BOUNDS.extrinsic` bytes is
- * `polkadot/extrinsic-too-large`, as a presented extrinsic is; a search reads an item's preamble whatever its size.
+ * A signed v4 extrinsic's signer, and the era and the account nonce that follow its signature, read as the first two
+ * of its extensions' explicit bytes, the era (`CheckMortality`) and the compact nonce (`CheckNonce`), as the profile's
+ * extrinsic carries them; one whose era or nonce does not decode so is `polkadot/extrinsic-malformed`, and one over
+ * `POLKADOT_BOUNDS.extrinsic` bytes `polkadot/extrinsic-too-large`.
  */
-function signedOf(xt: Uint8Array, bounded = true): Signed | Refusal {
-  const split = bounded ? splitSigned(xt) : preambleSplit(xt);
+function signedOf(xt: Uint8Array): { signer: Uint8Array; era: PolkadotEra; nonce: bigint } | Refusal {
+  const split = splitSigned(xt);
   if (isRefusal(split)) return split;
   const era = eraAt(xt, split.end);
-  const nonce = era === null ? null : compactAt(xt, era.next);
+  const nonce = era === null ? null : compactAt(xt, era.next, 8);
   if (era === null || nonce === null) return refusal("polkadot/extrinsic-malformed");
-  // The length prefix, the version byte and the 33 bytes of `MultiAddress::Id` come before the signature's variant.
-  const sigStart = compactAt(xt, 0)!.next + 34;
-  return { signer: split.signer, era: era.era, nonce: nonce.value, sigStart, sigEnd: split.end, extensions: split.end, afterNonce: nonce.next };
+  return { signer: split.signer, era: era.era, nonce: nonce.value };
 }
 
 /**
- * A signed item's signer, era and account nonce; where its signature starts and ends; where the explicit bytes of its
- * extensions from `CheckMortality` on start; and where those after `CheckNonce`'s begin, which `callBegins` reads.
+ * The signed body of a signed v4 extrinsic, its signature apart, read with no runtime's metadata as `splitSigned` reads
+ * its preamble, whatever its size: the presented extrinsic's, which `presented` compares with a landed one's. Null where
+ * it has no such preamble.
  */
-type Signed = { signer: Uint8Array; era: PolkadotEra; nonce: bigint; sigStart: number; sigEnd: number; extensions: number; afterNonce: number };
-
-/** Polkadot Asset Hub, the network whose runtime signs a v5 general transaction through `VerifyMultiSignature`. */
-const ASSET_HUB: PolkadotNetwork = "polkadot:68d56f15f85d3136970ec16946040bc1";
-
-/**
- * The signer of a v5 general transaction on Polkadot Asset Hub under extension version 1, whose extensions are, in order,
- * `UnitTransactionExtension`, `VerifyMultiSignature`, `AuthorizeCall`, `AsPgas`, `AsDotnsGateway`, `RestrictOrigins`,
- * `CheckNonZeroSender`, `CheckSpecVersion`, `CheckTxVersion`, `CheckGenesis`, `CheckMortality`, `CheckNonce` and the
- * rest of extension version 0's (the runtime's metadata v16 at spec 2005003): the length prefix, `0x45` (version 5, a
- * general transaction), the extension version `0x01`, `VerifyMultiSignature`'s variant `Signed` (`0x01`) with its
- * `MultiSignature` and the signer's 32-byte account, `AsPgas` and `AsDotnsGateway` each `None` (`0x00`), and
- * `RestrictOrigins`, a bool; then the era and the compact nonce, as in a signed v4 extrinsic, whatever the item's size.
- * Null for any other item.
- */
-function generalOf(xt: Uint8Array): Signed | null {
-  const length = compactAt(xt, 0);
-  if (length === null) return null;
-  const at = length.next;
-  if (xt[at] !== 0x45 || xt[at + 1] !== 0x01 || xt[at + 2] !== 0x01) return null;
-  const sigStart = at + 3;
-  const variant = xt[sigStart];
-  const size = variant === 0 || variant === 1 ? 64 : variant === 2 || variant === 3 ? 65 : -1;
-  if (size < 0) return null;
-  const sigEnd = sigStart + 1 + size;
-  const tail = sigEnd + 32;
-  if (tail + 3 > xt.length || xt[tail] !== 0x00 || xt[tail + 1] !== 0x00 || (xt[tail + 2] !== 0x00 && xt[tail + 2] !== 0x01)) return null;
-  const extensions = tail + 3;
-  const era = eraAt(xt, extensions);
-  const nonce = era === null ? null : compactAt(xt, era.next);
-  if (era === null || nonce === null) return null;
-  return { signer: new Uint8Array(xt.subarray(sigEnd, tail)), era: era.era, nonce: nonce.value, sigStart, sigEnd, extensions, afterNonce: nonce.next };
+function presentedBodyOf(xt: Uint8Array): Uint8Array | null {
+  const split = preambleSplit(xt);
+  if (isRefusal(split)) return null;
+  // The length prefix, then the version byte and the 33 bytes of `MultiAddress::Id`, which come before the signature.
+  const from = compactAt(xt, 0, 4)!.next;
+  return concat(xt.subarray(from, from + 34), xt.subarray(split.end));
 }
 
-/**
- * The signed preamble the search reads of an item on `network`, whatever its size: a signed v4 extrinsic's, or a v5
- * one's (`generalOf`).
- */
-function signedItemOf(xt: Uint8Array, network: PolkadotNetwork): Signed | null {
-  const length = compactAt(xt, 0);
-  if (length === null) return null;
-  if (xt[length.next] === 0x45) return network === ASSET_HUB ? generalOf(xt) : null;
-  const s = signedOf(xt, false);
-  return isRefusal(s) ? null : s;
+/** A landed item's signed body, its signature apart, as its preamble places the signature. */
+function bodyOf(xt: Uint8Array, p: Preamble): Uint8Array {
+  return concat(xt.subarray(compactAt(xt, 0, 4)!.next, p.sigStart), xt.subarray(p.sigEnd));
 }
 
 // ── settlement ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -753,224 +824,45 @@ function movedOf(x: PolkadotExtrinsic, payer: Uint8Array, zeros: readonly ZeroCa
 }
 
 /**
- * The account a signed call runs as, and the wrappers it runs through: from the signer, each `proxy.proxy` (42; 0) runs
- * its call as its `real`, and each `multisig.as_multi_threshold_1` (41; 0) as the multisig account of its
- * `other_signatories` with the sender, threshold 1: BLAKE2b-256 of `modlpy/utilisuba`, the sorted accounts and the
- * threshold, SCALE-encoded (polkadot-sdk at 23b84ba4, `substrate/frame/multisig/src/lib.rs:311-337`, `:645-648`,
- * `:789-808`; Multisig is pallet 41 of Polkadot Asset Hub, polkadot-fellows/runtimes at 30696143,
- * `system-parachains/asset-hubs/asset-hub-polkadot/src/lib.rs:1767`). `start` is where the call begins, `inner` where
- * the call the wrappers lead to begins. Every wrapper is followed, as many as the bytes hold: lcp bounds neither their
- * depth nor the signatories a multisig names, which the runtime decodes whatever their number. A `proxy.proxy` whose
- * `real` is not a `MultiAddress::Id` ends the walk: its lookup fails, and the call it wraps never runs (`addressAt`).
+ * The account a signed call runs as, and the wrappers it runs through, read from the call decoded: from the signer,
+ * each `proxy.proxy` runs its call as its `real`, and each `multisig.as_multi_threshold_1` as the multisig account of
+ * its `other_signatories` with the sender, threshold 1 (`multisigAccount`). Every wrapper is followed, as many as the
+ * call holds: lcp bounds neither their depth nor the signatories a multisig names, which the runtime decodes whatever
+ * their number.
  */
-function originOf(xt: Uint8Array, start: number, signer: Uint8Array): { origin: Uint8Array; wrappers: string[]; inner: number } {
+function originOf(call: Call, signer: Uint8Array): { origin: Uint8Array; wrappers: string[] } {
   let origin = signer;
-  let at = start;
+  let c = call;
   const wrappers: string[] = [];
   for (;;) {
-    const pallet = xt[at];
-    const index = xt[at + 1];
-    const args = at + 2;
-    if (pallet === 42 && index === 0 && xt[args] === 0x00 && args + 34 <= xt.length) {
-      const kind = xt[args + 33];
-      if (kind !== 0x00 && kind !== 0x01) break;
-      origin = xt.subarray(args + 1, args + 33);
+    if (c.kind === "proxy") {
+      origin = c.real;
       wrappers.push("proxy.proxy");
-      at = args + 34 + kind;
-    } else if (pallet === 41 && index === 0) {
-      const count = compactAt(xt, args);
-      if (count === null || count.value > BigInt(xt.length) || count.next + 32 * Number(count.value) > xt.length) break;
-      const others: Uint8Array[] = [];
-      for (let i = 0; i < Number(count.value); i++) others.push(xt.subarray(count.next + 32 * i, count.next + 32 * (i + 1)));
-      const all = [...others, origin].sort(compareBytes);
-      origin = blake256(concat(MULTISIG_SEED, compact(BigInt(all.length)), ...all, [1, 0]));
+      c = c.call;
+    } else if (c.kind === "multisig") {
+      origin = multisigAccount(c.others, origin);
       wrappers.push("multisig.as_multi_threshold_1");
-      at = count.next + 32 * Number(count.value);
+      c = c.call;
     } else break;
   }
-  return { origin, wrappers, inner: at };
+  return { origin, wrappers };
 }
 
 const MULTISIG_SEED = new TextEncoder().encode("modlpy/utilisuba");
 
+/**
+ * The multisig account of `others` with `sender` at threshold 1: BLAKE2b-256 of `modlpy/utilisuba`, the sorted accounts
+ * and the threshold, SCALE-encoded (polkadot-sdk at 23b84ba4, `substrate/frame/multisig/src/lib.rs:645-648`,
+ * `:789-808`).
+ */
+function multisigAccount(others: readonly Uint8Array[], sender: Uint8Array): Uint8Array {
+  const all = [...others, sender].sort(compareBytes);
+  return blake256(concat(MULTISIG_SEED, compact(BigInt(all.length)), ...all, [1, 0]));
+}
+
 function compareBytes(a: Uint8Array, b: Uint8Array): number {
   for (let i = 0; i < a.length && i < b.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
   return a.length - b.length;
-}
-
-/**
- * The runtimes whose transaction extensions the read decodes, by network: the `specName` and the `specVersion`s their
- * runtime version names. Each of them encodes, after the signature of a signed v4 extrinsic (extension version 0) or,
- * on Polkadot Asset Hub, after `RestrictOrigins` of a version 5 general transaction (extension version 1, `generalOf`),
- * the explicit bytes of its extensions in this order, every other extension of its pipeline encoding none: the era
- * (`CheckMortality`), the compact nonce (`CheckNonce`), `ChargeAssetTxPayment`'s compact tip and `Option<Location>` fee
- * asset, an XCM v5 `Location`, and `CheckMetadataHash`'s mode, a byte 0 or 1; then the call (`callBegins`).
- * - Polkadot Asset Hub, `statemint`: every release of polkadot-fellows/runtimes from v2.0.0 (spec 2000000) to v2.7.1
- *   (spec 2007001), each tag's `system-parachains/asset-hubs/asset-hub-polkadot/src/lib.rs` read: `TxExtension`, then
- *   `TxExtensionV0` and `TxExtensionV1`, whose other extensions (`AuthorizeCall`, `CheckNonZeroSender`,
- *   `CheckSpecVersion`, `CheckTxVersion`, `CheckGenesis`, `CheckWeight`, `PrevalidateAttests`, `pallet_revive`'s
- *   `SetOrigin`, `ChargePGAS` around `ChargeAssetTxPayment`, and `StorageWeightReclaim` around them all) encode no byte
- *   of their own, `pallet_asset_conversion_tx_payment::Config::AssetId` being `Location`, `xcm::latest`'s.
- * - Westend Asset Hub, `westmint`: the specs read in polkadot-sdk's `cumulus/parachains/runtimes/assets/asset-hub-westend/
- *   src/lib.rs` at the tags polkadot-stable2509 (1020001), 2512 (1021001), 2603 (1022002), 2606 (1024001), 2609
- *   (1025002) and 2611 (1026001), and at commits 23b84ba4 (1025004) and 249ed3e8 (1026002), whose `AssetId` is
- *   `xcm::v5::Location`.
- * The encodings are polkadot-sdk's at 23b84ba4: `substrate/frame/system/src/extensions/` (`check_mortality.rs:39`,
- * `check_nonce.rs:52`, the rest `PhantomData`), `substrate/frame/transaction-payment/asset-conversion-tx-payment/src/
- * lib.rs:178-182`, `substrate/frame/metadata-hash-extension/src/lib.rs:56-59`, `:118-123`,
- * `substrate/frame/transaction-payment/pgas-allowance/src/lib.rs:122-129`, `substrate/frame/revive/src/evm/
- * tx_extension.rs:48-53`, `cumulus/pallets/weight-reclaim/src/lib.rs:88` and `polkadot/runtime/common/src/claims/
- * mod.rs:651`. The runtime a block runs is the one its parent's state holds, which the reader names (`runtime`); a
- * block executed by any other runtime has its calls decoded by no layout, since its extensions may encode other bytes.
- */
-const KNOWN_RUNTIMES: Readonly<Record<PolkadotNetwork, { readonly specName: string; readonly specVersions: ReadonlySet<number> }>> = deepFreeze({
-  "polkadot:68d56f15f85d3136970ec16946040bc1": {
-    specName: "statemint",
-    specVersions: new Set([
-      2_000_000, 2_000_001, 2_000_002, 2_000_003, 2_000_004, 2_000_005, 2_000_006, 2_000_007, 2_001_000, 2_001_001, 2_002_000,
-      2_002_001, 2_002_002, 2_003_000, 2_003_001, 2_003_002, 2_004_000, 2_005_000, 2_005_001, 2_005_002, 2_005_003, 2_006_000,
-      2_007_000, 2_007_001,
-    ]),
-  },
-  "polkadot:67f9723393ef76214df0118c34bbbd3d": {
-    specName: "westmint",
-    specVersions: new Set([1_020_001, 1_021_001, 1_022_002, 1_024_001, 1_025_002, 1_025_004, 1_026_001, 1_026_002]),
-  },
-});
-
-/**
- * Where the call of a signed item begins, under the extensions of a runtime `KNOWN_RUNTIMES` names: after its nonce,
- * `ChargeAssetTxPayment`'s compact tip (a `u128`) and `Option<Location>` fee asset (`locationEnd`), then
- * `CheckMetadataHash`'s mode, `Disabled` (0) or `Enabled` (1). Null where those bytes are not so encoded: the runtime
- * decodes no such extrinsic.
- */
-function callBegins(xt: Uint8Array, s: Signed): number | null {
-  const tip = compactAt(xt, s.afterNonce);
-  if (tip === null || tip.value >= U128_LIMIT) return null;
-  let at = tip.next;
-  if (xt[at] === 0x01) {
-    const end = locationEnd(xt, at + 1);
-    if (end === null) return null;
-    at = end;
-  } else if (xt[at] === 0x00) at += 1;
-  else return null;
-  return xt[at] === 0x00 || xt[at] === 0x01 ? at + 1 : null;
-}
-
-/** A canonical `Compact` at `at` of a value below 2^`bits`, as SCALE decodes one: the index after it, or null. */
-function compactBelow(b: Uint8Array, at: number, bits: bigint): number | null {
-  const c = compactAt(b, at);
-  return c === null || c.value >= 1n << bits ? null : c.next;
-}
-
-/** `n` bytes at `at`, where `at` is not null: the index after them, or null where the bytes do not hold them. */
-function bytesEnd(b: Uint8Array, at: number | null, n: number): number | null {
-  return at === null || at + n > b.length ? null : at + n;
-}
-
-/**
- * The XCM v5 `Location` at `at`, as SCALE decodes it (polkadot-sdk at 23b84ba4, `polkadot/xcm/src/v5/location.rs:66-71`,
- * `junctions.rs:48-67`, `junction.rs:50-105`, `:138-163`; `BodyId` and `BodyPart`, `polkadot/xcm/src/v3/junction.rs`,
- * which v4 and v5 use): `parents`, a byte, then `Junctions`, `Here` (0) or `X1` to `X8` (1 to 8) with as many
- * `Junction`s. The index after it, or null where the bytes hold no such `Location`.
- */
-function locationEnd(b: Uint8Array, at: number): number | null {
-  const count = b[at + 1];
-  if (b[at] === undefined || count === undefined || count > 8) return null;
-  let next: number | null = at + 2;
-  for (let i = 0; i < count && next !== null; i++) next = junctionEnd(b, next);
-  return next;
-}
-
-/**
- * A `Junction`: `Parachain` (0, `Compact<u32>`), `AccountId32` (1, `Option<NetworkId>` and 32 bytes), `AccountIndex64`
- * (2, `Option<NetworkId>` and `Compact<u64>`), `AccountKey20` (3, `Option<NetworkId>` and 20 bytes), `PalletInstance`
- * (4, a byte), `GeneralIndex` (5, `Compact<u128>`), `GeneralKey` (6, a length byte and 32 bytes), `OnlyChild` (7),
- * `Plurality` (8, `BodyId` and `BodyPart`) and `GlobalConsensus` (9, `NetworkId`).
- */
-function junctionEnd(b: Uint8Array, at: number): number | null {
-  switch (b[at]) {
-    case 0:
-      return compactBelow(b, at + 1, 32n);
-    case 1:
-      return bytesEnd(b, networkOptionEnd(b, at + 1), 32);
-    case 2: {
-      const n = networkOptionEnd(b, at + 1);
-      return n === null ? null : compactBelow(b, n, 64n);
-    }
-    case 3:
-      return bytesEnd(b, networkOptionEnd(b, at + 1), 20);
-    case 4:
-      return bytesEnd(b, at + 1, 1);
-    case 5:
-      return compactBelow(b, at + 1, 128n);
-    case 6:
-      return bytesEnd(b, at + 1, 33);
-    case 7:
-      return at + 1;
-    case 8: {
-      const id = bodyIdEnd(b, at + 1);
-      return id === null ? null : bodyPartEnd(b, id);
-    }
-    case 9:
-      return networkEnd(b, at + 1);
-    default:
-      return null;
-  }
-}
-
-/** An `Option<NetworkId>`: `None` (0) or `Some` (1) and a `NetworkId`. */
-function networkOptionEnd(b: Uint8Array, at: number): number | null {
-  return b[at] === 0 ? at + 1 : b[at] === 1 ? networkEnd(b, at + 1) : null;
-}
-
-/**
- * A v5 `NetworkId`: `ByGenesis` (0, 32 bytes), `ByFork` (1, a `u64` and 32 bytes), `Polkadot` (2), `Kusama` (3),
- * `Ethereum` (7, `Compact<u64>`), `BitcoinCore` (8), `BitcoinCash` (9) and `PolkadotBulletin` (10); v5 has no variant
- * 4, 5 or 6.
- */
-function networkEnd(b: Uint8Array, at: number): number | null {
-  switch (b[at]) {
-    case 0:
-      return bytesEnd(b, at + 1, 32);
-    case 1:
-      return bytesEnd(b, at + 1, 40);
-    case 2:
-    case 3:
-    case 8:
-    case 9:
-    case 10:
-      return at + 1;
-    case 7:
-      return compactBelow(b, at + 1, 64n);
-    default:
-      return null;
-  }
-}
-
-/**
- * A `BodyId`: `Unit` (0), `Moniker` (1, 4 bytes), `Index` (2, `Compact<u32>`), `Executive` to `Treasury` (3 to 9).
- */
-function bodyIdEnd(b: Uint8Array, at: number): number | null {
-  const v = b[at];
-  if (v === 1) return bytesEnd(b, at + 1, 4);
-  if (v === 2) return compactBelow(b, at + 1, 32n);
-  return v !== undefined && v <= 9 ? at + 1 : null;
-}
-
-/**
- * A `BodyPart`: `Voice` (0), `Members` (1, `Compact<u32>`), and `Fraction`, `AtLeastProportion` and
- * `MoreThanProportion` (2 to 4, each two `Compact<u32>`).
- */
-function bodyPartEnd(b: Uint8Array, at: number): number | null {
-  const v = b[at];
-  if (v === 0) return at + 1;
-  if (v === 1) return compactBelow(b, at + 1, 32n);
-  if (v === 2 || v === 3 || v === 4) {
-    const nom = compactBelow(b, at + 1, 32n);
-    return nom === null ? null : compactBelow(b, nom, 32n);
-  }
-  return null;
 }
 
 /** Whether `needle` occurs in `bytes`. */
@@ -983,48 +875,42 @@ function holds(bytes: Uint8Array, needle: Uint8Array): boolean {
 }
 
 /**
- * What the search reads of an item on `network`: `bare`, an unsigned or v5 bare item; `signed`, a signed v4 extrinsic
- * with its signer where its address is a 32-byte account, or on Polkadot Asset Hub a v5 general transaction its
- * `VerifyMultiSignature` signs (`generalOf`), with its era and its nonce; `undecoded`, any other, which could be the
- * signer's. Its preamble, its signer, era and nonce, is read whatever its size, its first bytes holding it.
+ * What the search reads of an item before its runtime's metadata (D1, D2): `bare`, an unsigned or v5 bare item, which
+ * carries no signer and no nonce; `signed`, a signed v4 item, with the account its address bytes name where they are
+ * `MultiAddress::Id`'s, `id`, null where they are not; `general`, a v5 general item, whose signer an extension names;
+ * `undecoded`, an item whose length prefix is not its length, or any other format byte.
  */
-type Item =
-  | { kind: "bare" }
-  | { kind: "signed"; signer: Uint8Array | null; era: PolkadotEra | null; nonce: bigint | null }
-  | { kind: "undecoded" };
+type Before = { kind: "bare" } | { kind: "signed"; id: Uint8Array | null } | { kind: "general" } | { kind: "undecoded" };
 
-function itemOf(xt: Uint8Array, network: PolkadotNetwork): Item {
-  const length = compactAt(xt, 0);
+function beforeOf(xt: Uint8Array): Before {
+  const length = compactAt(xt, 0, 4);
   if (length === null || length.value !== BigInt(xt.length - length.next)) return { kind: "undecoded" };
-  const version = xt[length.next];
-  if (version === 0x04 || version === 0x05) return { kind: "bare" };
-  if (version === 0x45) {
-    if (network !== ASSET_HUB) return { kind: "undecoded" };
-    const general = generalOf(xt);
-    return general === null ? { kind: "undecoded" } : { kind: "signed", signer: general.signer, era: general.era, nonce: general.nonce };
-  }
-  if (version !== 0x84) return { kind: "undecoded" };
-  const signed = signedOf(xt, false);
-  if (!isRefusal(signed)) return { kind: "signed", signer: signed.signer, era: signed.era, nonce: signed.nonce };
-  const address = xt[length.next + 1];
-  // An address that is not a 32-byte account (an index, raw bytes, a 20-byte address) is not the signer's `Id`.
-  return address === 0x00 || address === 0x03 ? { kind: "undecoded" } : { kind: "signed", signer: null, era: null, nonce: null };
+  const format = xt[length.next];
+  if (format === 0x04 || format === 0x05) return { kind: "bare" };
+  if (format === 0x45) return { kind: "general" };
+  if (format !== 0x84) return { kind: "undecoded" };
+  const at = length.next + 1;
+  return { kind: "signed", id: xt[at] === 0x00 && at + 33 <= xt.length ? xt.subarray(at + 1, at + 33) : null };
 }
 
-/** The signed body of a signed item on `network` (`signedItemOf`), its signature apart, or null. */
-function bodyOf(xt: Uint8Array, network: PolkadotNetwork): Uint8Array | null {
-  const s = signedItemOf(xt, network);
-  return s === null ? null : concat(xt.subarray(compactAt(xt, 0)!.next, s.sigStart), xt.subarray(s.sigEnd));
-}
-
-/** The last block that can include an extrinsic of `era` that the chain validated at `head`, as the settler takes it. */
-function lastBlock(era: { period: number; phase: number }, head: bigint): bigint {
+/**
+ * The last block that can include an extrinsic of `era` that the chain validated at `head`, as the settler takes it:
+ * its era's death, and no later than `blockHashCount` + 1 blocks after its birth, the runtime's `System.BlockHashCount`.
+ */
+function lastBlock(era: { period: number; phase: number }, head: bigint, blockHashCount: bigint): bigint {
   const period = BigInt(era.period);
   const phase = BigInt(era.phase);
   const birth = ((head > phase ? head : phase) - phase) / period * period + phase;
   const death = birth + period;
-  const capped = birth + BigInt(POLKADOT_BOUNDS.blockHashCount) + 1n;
+  const capped = birth + blockHashCount + 1n;
   return death - 1n < capped ? death - 1n : capped;
+}
+
+/** Whether an era a preamble read is the era a reference names. */
+function sameEra(a: PolkadotEra | undefined, b: PolkadotEra): boolean {
+  if (a === undefined) return false;
+  if (a === "immortal" || b === "immortal") return a === b;
+  return a.period === b.period && a.phase === b.phase;
 }
 
 type Found = { seen: Seen<bigint, PolkadotMark>; raw: Uint8Array };
@@ -1040,24 +926,33 @@ class Stop {
  * height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the hint, and the
  * instrument's extrinsic an earlier call's search found (the search position's `instrument`), the one item a search
  * position carries that the read reads again; then searches every block after the position the caller gave up to the
- * latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, decoding each item's
- * preamble, a signed v4 extrinsic's or, on Polkadot Asset Hub, that of a v5 general transaction `VerifyMultiSignature`
- * signs, whatever its size: the signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose
+ * latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, decoding the
+ * preamble of each signed v4 and v5 general item, whatever its size, by the metadata of the runtime that executed its
+ * block (the reader's `runtime` and `metadata`, the runtime its parent's state holds): every explicit type before the
+ * call skipped by its type, and the signer, era and nonce read only from the extensions and the address whose identifier
+ * and shape the metadata gives (`CheckMortality`, `CheckNonce`, a v4 item's `MultiAddress::Id`, a v5 item's
+ * `VerifyMultiSignature`); a v4 item another account's `MultiAddress::Id` signs, holding no remark of H, is passed by
+ * that address. The signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose
  * bytes hold the remark of H is read for the search for H. An item whose preamble the read does not decode, which could
  * be the signer's, is named among the items the search could not decode, and the search reads on past it, its position
  * carrying it (read-status rule 19). An extrinsic meets the profile's success where it dispatched (`success`) with
  * `Remarked` for the remark, and it is the payer's act where the payer signed it or a `Remarked` for the remark names
  * the payer as its sender, whoever signed it; on the act `payment` it names the payee's account where a transfer it
  * made reaches `payTo`'s 32-byte account, a transfer of zero being read from its call. The call begins where the
- * transaction extensions of the runtime that executed its block end, read by `reader.runtime` and decoded as each
- * runtime `KNOWN_RUNTIMES` names encodes them, and ends where the extrinsic ends; a destination other than
- * `MultiAddress::Id` names no account, the runtimes resolving no other. An act of the payer's whose call it does not
- * decode, under a runtime it does not know or holding a call it does not read, and whose events name no transfer to the
- * payee, is named among the items the search could not decode. The search, read whole, proves no
+ * item's extensions end and must end where the extrinsic ends; its pallet and call indices and argument shapes are the
+ * metadata's, by name; a destination or a `proxy.proxy`'s `real` other than `MultiAddress::Id` leaves the call unread,
+ * since the runtime's address lookup is not in its metadata. An act of the payer's whose call it does not decode,
+ * holding a call it does not read, and whose events name no transfer to the payee, is named among the items the search
+ * could not decode, and so is any item whose preamble does not decode by its runtime's metadata, whose signer, or, for
+ * the signer's own, whose nonce, that metadata gives no single slot of the expected shape for, or that a runtime
+ * executed whose metadata is of a version lcp does not decode. Before the search, the reference's signer, era and nonce
+ * are held to the presented extrinsic as the runtime that executed the finalized block decodes it, where its preamble
+ * and call decode by that runtime's metadata: one that differs is unreadable `unparseable`. The search, read whole, proves no
  * absence (the profile's rule 8): an act of the payer can land through an XCM alias with no extrinsic whose bytes hold
  * the remark, so where the read would answer a `failed` but `before-position` it answers `pending`,
  * `absence-unproven`. The era's last block is proven only by the chain's validation of the presented extrinsic
- * answering valid, at the head it names (the search position's `validated`), and the lapse is the finalized height past
+ * answering valid, at the head it names (the search position's `validated`), and is no later than the finalized
+ * block's runtime's own `System.BlockHashCount` + 1 blocks after its birth, and the lapse is the finalized height past
  * it with the account nonce not past the signed one. A ref, a reader or a query that is not one is unreadable
  * `unparseable`, with nothing read; a reader for another network `chain-mismatch`; a read that rejects `transport`, and
  * an answer out of the endpoint's documented shape `unparseable`. A lookup before the search, of the hint or of the
@@ -1068,7 +963,8 @@ class Stop {
  * position past the block after the latest head the endpoint serves, `history-gap`. A hint the endpoint does not
  * locate is passed over, and one that names the position's `instrument` is read as that. In the search, a read that
  * ends it, one the endpoint rejects, one out of its documented shape, or a block, or the record of an item of a block
- * it served, or the runtime of such a block, that the endpoint answers it does not hold, `history-gap`, and so a
+ * it served, or the runtime of such a block or its metadata, that the endpoint answers it does not hold, `history-gap`, metadata
+ * that does not parse or whose own `System.Version` is not the runtime the reader named, `unparseable`, and so a
  * record of an item of a block at or below the finalized height that is of another item, or that the finalized chain
  * at its height does not hold, the block being one the chain never gives up, keeps what was read and holds the search
  * at that block, which the next call reads again, and, where the block is at or below the finalized height, at the
@@ -1155,31 +1051,44 @@ async function readPolkadot(
     if (!isObject(v) || typeof v.valid !== "boolean") throw new Stop("unparseable");
     if (v.valid) validated = big(v.head);
   }
-  const bound = ref.era === "immortal" || validated === undefined ? undefined : lastBlock(ref.era, validated);
+  /** The layout of the runtime that executed each block, by its hash or height, read once a call. */
+  const layouts = new Map<string, Layout | "none">();
+  /**
+   * The layout of the runtime that executed the block `block`, by the reader's `runtime` and `metadata`
+   * (`runtimeLayout`): `none` where its metadata is of a version lcp does not decode. A read that fails ends the read
+   * it is part of, by its reason.
+   */
+  const layoutAt = async (block: Hex | bigint): Promise<Layout | "none"> => {
+    const key = typeof block === "bigint" ? `#${block}` : block.toLowerCase();
+    const known = layouts.get(key);
+    if (known !== undefined) return known;
+    const got = await runtimeLayout(reader, block);
+    if (typeof got === "string") throw new Stop(got);
+    layouts.set(key, got.layout);
+    return got.layout;
+  };
+  // D10: the reference reads the signer, era and nonce from the presented bytes with no metadata. They must be those
+  // of the presented extrinsic as the runtime that executed the finalized block decodes it, where its preamble decodes
+  // by that runtime's metadata and its call ends where it does: one signed under an earlier layout may not decode by
+  // this one, and is then held to nothing here.
+  const current = await layoutAt(finalized);
+  const presentedXt = fromHex(ref.extrinsic);
+  if (current !== "none") {
+    const p = preambleOf(presentedXt, current);
+    const decodes = p !== null && p.format === "signed" && callAt(presentedXt, p.call, current)?.next === presentedXt.length;
+    if (decodes && (p.signer === null || p.signer === undefined || !equalBytes(p.signer, signer) || p.nonce !== signedNonce || !sameEra(p.era, ref.era))) {
+      throw new Stop("unparseable");
+    }
+  }
+  // D11: the era's longest life is that runtime's own `System.BlockHashCount`; with none, the lapse is never answered.
+  const blockHashCount = current === "none" ? undefined : current.blockHashCount;
+  const bound = ref.era === "immortal" || validated === undefined || blockHashCount === undefined ? undefined : lastBlock(ref.era, validated, blockHashCount);
   const others = (query.others ?? []).flatMap((o) =>
     "ref" in o && isObject(o.ref) && typeof o.ref.signer === "string" && typeof o.ref.nonce === "string" ? [o.ref] : [],
   );
 
   const found = new Map<string, Found>();
-  const presentedBody = bodyOf(fromHex(ref.extrinsic), ref.network);
-  /** Whether each block, by its hash, was executed by a runtime whose extensions the read decodes, read once a call. */
-  const runtimes = new Map<string, boolean>();
-  /**
-   * Whether the runtime that executed the block with hash `block` is one `KNOWN_RUNTIMES` names for the network. A
-   * block the endpoint answers it does not hold, `history-gap`; an answer out of its shape, `unparseable`.
-   */
-  const knownRuntime = async (block: Hex): Promise<boolean> => {
-    const key = block.toLowerCase();
-    const cached = runtimes.get(key);
-    if (cached !== undefined) return cached;
-    const v: unknown = await call(() => reader.runtime(block));
-    if (v === null) throw new Stop("history-gap");
-    if (!isObject(v) || typeof v["specName"] !== "string" || !Number.isSafeInteger(v["specVersion"])) throw new Stop("unparseable");
-    const known = KNOWN_RUNTIMES[ref.network];
-    const is = v["specName"] === known.specName && known.specVersions.has(v["specVersion"] as number);
-    runtimes.set(key, is);
-    return is;
-  };
+  const presentedBody = presentedBodyOf(presentedXt);
   /**
    * Classifies the item at `index` of a block, read whole, where it is the instrument's or holds the remark: `absent`
    * where the endpoint answers it holds no record of the item, and `again` where its record is not of that item, or
@@ -1188,12 +1097,27 @@ async function readPolkadot(
    * height (`searchBlock`); a lookup by a timepoint, as not located (`readAt`).
    */
   const classify = async (block: Hex | bigint, index: number, xt: Uint8Array): Promise<"ok" | "undecoded" | "again" | "absent"> => {
-    const item = itemOf(xt, ref.network);
-    if (item.kind === "undecoded") return "undecoded";
-    const itemSigner = item.kind === "signed" ? item.signer : null;
-    const mine = itemSigner !== null && equalBytes(itemSigner, signer);
-    const instrument = mine && item.kind === "signed" && item.nonce === signedNonce;
+    const before = beforeOf(xt);
+    if (before.kind === "undecoded") return "undecoded";
     const carries = holds(xt, remark);
+    // A v4 item another account's `MultiAddress::Id` signs, holding no R, is passed by its address alone; every other
+    // signed or general item is decoded by the metadata of the runtime that executed its block.
+    const byPayer = before.kind === "signed" && before.id !== null && equalBytes(before.id, signer);
+    if (!carries && !byPayer && before.kind !== "general") return "ok";
+    let layout: Layout | undefined;
+    let pre: Preamble | undefined;
+    if (before.kind !== "bare") {
+      const l = await layoutAt(block);
+      const p = l === "none" ? null : preambleOf(xt, l);
+      // No layout, a preamble that does not decode by it, or a signer it cannot tell (D2, D3, D6, G1 to G4).
+      if (l === "none" || p === null || p.signer === undefined) return "undecoded";
+      [layout, pre] = [l, p];
+    }
+    const itemSigner = pre?.signer ?? null;
+    const mine = itemSigner !== null && equalBytes(itemSigner, signer);
+    // The signer's own item whose nonce the layout cannot tell could be the instrument's (D6).
+    if (mine && pre!.nonce === undefined) return "undecoded";
+    const instrument = mine && pre!.nonce === signedNonce;
     if (!instrument && !carries) return "ok";
     const record = await call(() => reader.extrinsic(block, index));
     if (record === null) return "absent";
@@ -1218,14 +1142,11 @@ async function readPolkadot(
     // The remark of H ran as the payer: the act is the payer's, whoever signed it, whatever wrapper it ran through and
     // whatever its size.
     const forPayer = remarkedBy.some((a) => a !== null && equalBytes(a, signer));
-    // The signed call, decoded where the extensions of the runtime that executed its block end, whatever its size: the
-    // call, which ends where the extrinsic does, and the account it runs as. Under a runtime whose extensions the read
-    // does not know, the call is not decoded.
-    const signedItem = item.kind === "signed" ? signedItemOf(xt, ref.network) : null;
-    const start = signedItem === null || !(await knownRuntime(x.at.hash)) ? null : callBegins(xt, signedItem);
-    const decoded = start === null ? null : callAt(xt, start);
+    // The signed call, decoded where the item's extensions end by its runtime's metadata, whatever its size: the call,
+    // which must end where the extrinsic does (D7), and the account it runs as.
+    const decoded = pre === undefined || layout === undefined ? null : callAt(xt, pre.call, layout);
     const tree = decoded === null || decoded.next !== xt.length ? null : decoded;
-    const runs = itemSigner !== null && tree !== null ? originOf(xt, start!, itemSigner) : null;
+    const runs = itemSigner !== null && tree !== null ? originOf(tree.call, itemSigner) : null;
     // The transfer calls of zero that ran as the payer, read from the signed call and the events that show it ran; null
     // where the read did not decode the call, or no reading of the dispatch places its events.
     const zeros = !succeeded ? [] : tree === null || itemSigner === null ? null : zeroCallsRun(tree.call, itemSigner, signer, x.events);
@@ -1243,10 +1164,10 @@ async function readPolkadot(
     // The wrapper the signer acted through for the payer, read from the call where the read decoded it; none where it
     // signed as the payer, or where the read did not decode its call.
     const authority = forPayer && !mine && runs !== null && equalBytes(runs.origin, signer) && runs.wrappers.length > 0 ? runs.wrappers.join(", ") : undefined;
-    const given = item.kind === "signed" && signerHex !== undefined && others.some((o) => o.signer === signerHex && o.nonce === String(item.nonce));
+    const given = pre !== undefined && signerHex !== undefined && others.some((o) => o.signer === signerHex && o.nonce === String(pre.nonce));
     // The payment presented: the extrinsic compared with the presented one by its signed body, its signer among it and
     // its signature apart, the members the payer signed that its bytes hold.
-    const body = bodyOf(xt, ref.network);
+    const body = pre === undefined ? null : bodyOf(xt, pre);
     const presented = body === null || presentedBody === null ? "unshown" : equalBytes(body, presentedBody) ? "yes" : "no";
     const seen: Seen<bigint, PolkadotMark> = {
       transaction,
@@ -1437,23 +1358,23 @@ async function readPolkadot(
   };
 }
 
+
 /**
- * A signed call, decoded from its bytes: `assets.transfer` and `transfer_keep_alive` (pallet 50, calls 8 and 9) and
- * `balances.transfer_allow_death` and `transfer_keep_alive` (10; 0 and 3), each to a `MultiAddress` (`addressAt`), `dest`
- * the account it names or null where it names none; `system.remark` and `remark_with_event` (0; 0 and 7), which transfer
- * nothing; and, holding these, `utility.batch`, `batch_all` and `force_batch` (40; 0, 2 and 4), `proxy.proxy` (42; 0)
- * over a `MultiAddress`, `real` null where it names no account, and `multisig.as_multi_threshold_1` (41; 0). Pallet and
- * call indices are those of every runtime `KNOWN_RUNTIMES` names (each one's `construct_runtime`; polkadot-sdk at
- * 23b84ba4, each pallet's `call_index`).
+ * A signed call, decoded from its bytes by the calls its runtime's metadata names (D8): `Assets.transfer` and
+ * `transfer_keep_alive` and `Balances.transfer_allow_death` and `transfer_keep_alive`, each to a `MultiAddress::Id`,
+ * `dest` the account it names; `System.remark` and `remark_with_event`, which transfer nothing; and, holding these,
+ * `Utility.batch`, `batch_all` and `force_batch`, `Proxy.proxy` over a `MultiAddress::Id`, and
+ * `Multisig.as_multi_threshold_1`. Each pallet and call index is the metadata's, found by name, and each call's arguments
+ * have the shape the metadata gives them; any other call is not read.
  */
 type Call =
   | { kind: "batch" | "batch_all" | "force_batch"; calls: Call[] }
-  | { kind: "proxy"; real: Uint8Array | null; call: Call }
+  | { kind: "proxy"; real: Uint8Array; call: Call }
   | { kind: "multisig"; others: Uint8Array[]; call: Call }
-  | { kind: "transfer"; assetId: bigint | undefined; dest: Uint8Array | null; amount: bigint }
+  | { kind: "transfer"; assetId: bigint | undefined; dest: Uint8Array; amount: bigint }
   | { kind: "remark" };
 
-const BATCH_KINDS = { 0: "batch", 2: "batch_all", 4: "force_batch" } as const;
+const BATCH_KINDS = { "utility.batch": "batch", "utility.batch_all": "batch_all", "utility.force_batch": "force_batch" } as const;
 
 /**
  * `MAX_EXTRINSIC_DEPTH`, 256: the depth to which a runtime decodes an extrinsic it applies or validates (polkadot-sdk at
@@ -1464,104 +1385,90 @@ const BATCH_KINDS = { 0: "batch", 2: "batch_all", 4: "force_batch" } as const;
 const CALL_DEPTH = 256;
 
 /**
- * The `MultiAddress<AccountId, ()>` at `i`, as SCALE decodes it (polkadot-sdk at 23b84ba4,
- * `substrate/primitives/runtime/src/multiaddress.rs:28-39`): `Id` (0) and its 32 bytes, the account it names; `Index`
- * (1), whose `Compact<()>` is no byte; `Raw` (2), a `Vec<u8>`; `Address32` (3), 32 bytes; and `Address20` (4), 20
- * bytes. Each runtime `KNOWN_RUNTIMES` names resolves an address by `AccountIdLookup<AccountId, ()>`, which resolves `Id`
- * alone (`substrate/primitives/runtime/src/traits/mod.rs:289-307`), so every other variant names no account, `account`
- * null, and a call that looks it up fails, `CannotLookup`: the indices pallet those runtimes hold (pallet 43) is no part
- * of the lookup, and `Index` carries no index to read it by. The index after the address, or null.
+ * The `MultiAddress::Id` at `i`, the variant the layout checks is a 32-byte account (D8): the account it names and the
+ * index after it; null for any other variant. The runtime resolves an address by its `Lookup`, which its metadata does
+ * not give, so an address other than `Id` is not read (D9): a call holding one is not decoded, and an item whose answer
+ * depends on it is one the search could not decode, never one read as failing.
  */
-function addressAt(b: Uint8Array, i: number): { account: Uint8Array | null; next: number } | null {
-  switch (b[i]) {
-    case 0x00:
-      return i + 33 <= b.length ? { account: b.subarray(i + 1, i + 33), next: i + 33 } : null;
-    case 0x01:
-      return { account: null, next: i + 1 };
-    case 0x02: {
-      const length = compactAt(b, i + 1);
-      return length === null || length.value > BigInt(b.length - length.next) ? null : { account: null, next: length.next + Number(length.value) };
-    }
-    case 0x03:
-      return i + 33 <= b.length ? { account: null, next: i + 33 } : null;
-    case 0x04:
-      return i + 21 <= b.length ? { account: null, next: i + 21 } : null;
-    default:
-      return null;
-  }
+function idAt(b: Uint8Array, i: number): { account: Uint8Array; next: number } | null {
+  return b[i] === 0x00 && i + 33 <= b.length ? { account: b.subarray(i + 1, i + 33), next: i + 33 } : null;
 }
 
 /**
- * The call whose bytes begin at `at`, at `depth` levels of batches and wrappers, and where they end; null where the
- * bytes at `at` are no such call. Its calls are decoded as many as its bytes hold them, and as deep as the runtime
- * decodes them, `CALL_DEPTH`: lcp bounds neither a batch's calls nor a multisig's signatories, as the runtime decodes a
- * call whatever their number (pallet_utility, pallet_proxy and pallet_multisig bound them only when they dispatch it,
- * and a dispatch that fails is read from its events). Each call takes at least two bytes, so the work is linear in the
- * bytes decoded.
+ * The call whose bytes begin at `at`, by the calls `layout` names, at `depth` levels of batches and wrappers, and where
+ * they end; null where the bytes at `at` are no such call. Its calls are decoded as many as its bytes hold them, and as
+ * deep as the runtime decodes them, `CALL_DEPTH`: lcp bounds neither a batch's calls nor a multisig's signatories, as
+ * the runtime decodes a call whatever their number (pallet_utility, pallet_proxy and pallet_multisig bound them only
+ * when they dispatch it, and a dispatch that fails is read from its events). Each call takes at least two bytes, so the
+ * work is linear in the bytes decoded.
  */
-function callAt(b: Uint8Array, at: number, depth = 0): { call: Call; next: number } | null {
+function callAt(b: Uint8Array, at: number, layout: Layout, depth = 0): { call: Call; next: number } | null {
   const pallet = b[at];
   const index = b[at + 1];
   if (pallet === undefined || index === undefined) return null;
+  const entry = layout.calls.get((pallet << 8) | index);
+  if (entry === undefined) return null;
   const args = at + 2;
-  if (pallet === 40 && (index === 0 || index === 2 || index === 4)) {
-    const count = compactAt(b, args);
-    if (count === null || count.value > BigInt(b.length - count.next) / 2n || depth >= CALL_DEPTH) return null;
-    const calls: Call[] = [];
-    let next = count.next;
-    for (let i = 0n; i < count.value; i++) {
-      const inner = callAt(b, next, depth + 1);
-      if (inner === null) return null;
-      calls.push(inner.call);
-      next = inner.next;
+  switch (entry.kind) {
+    case "utility.batch":
+    case "utility.batch_all":
+    case "utility.force_batch": {
+      const count = compactAt(b, args, 4);
+      if (count === null || count.value > BigInt(b.length - count.next) / 2n || depth >= CALL_DEPTH) return null;
+      const calls: Call[] = [];
+      let next = count.next;
+      for (let i = 0n; i < count.value; i++) {
+        const inner = callAt(b, next, layout, depth + 1);
+        if (inner === null) return null;
+        calls.push(inner.call);
+        next = inner.next;
+      }
+      return { call: { kind: BATCH_KINDS[entry.kind], calls }, next };
     }
-    return { call: { kind: BATCH_KINDS[index], calls }, next };
+    case "proxy.proxy": {
+      const real = idAt(b, args);
+      if (real === null || depth >= CALL_DEPTH) return null;
+      // `force_proxy_type: Option<ProxyType>`, a `ProxyType` being a variant the metadata lists, with no fields.
+      const option = b[real.next];
+      if (option !== 0x00 && !(option === 0x01 && entry.proxyTypes!.has(b[real.next + 1] ?? -1))) return null;
+      const inner = callAt(b, real.next + 1 + option, layout, depth + 1);
+      return inner === null ? null : { call: { kind: "proxy", real: real.account, call: inner.call }, next: inner.next };
+    }
+    case "multisig.as_multi_threshold_1": {
+      const count = compactAt(b, args, 4);
+      if (count === null || count.value > BigInt(b.length) || count.next + 32 * Number(count.value) > b.length || depth >= CALL_DEPTH) return null;
+      const others: Uint8Array[] = [];
+      for (let i = 0; i < Number(count.value); i++) others.push(b.subarray(count.next + 32 * i, count.next + 32 * (i + 1)));
+      const inner = callAt(b, count.next + 32 * Number(count.value), layout, depth + 1);
+      return inner === null ? null : { call: { kind: "multisig", others, call: inner.call }, next: inner.next };
+    }
+    case "assets.transfer":
+    case "assets.transfer_keep_alive": {
+      const asset = compactAt(b, args, 4);
+      const dest = asset === null ? null : idAt(b, asset.next);
+      const amount = dest === null ? null : compactAt(b, dest.next);
+      return asset === null || dest === null || amount === null
+        ? null
+        : { call: { kind: "transfer", assetId: asset.value, dest: dest.account, amount: amount.value }, next: amount.next };
+    }
+    case "balances.transfer_allow_death":
+    case "balances.transfer_keep_alive": {
+      const dest = idAt(b, args);
+      const amount = dest === null ? null : compactAt(b, dest.next);
+      return dest === null || amount === null ? null : { call: { kind: "transfer", assetId: undefined, dest: dest.account, amount: amount.value }, next: amount.next };
+    }
+    case "system.remark":
+    case "system.remark_with_event": {
+      const length = compactAt(b, args, 4);
+      if (length === null || length.value > BigInt(b.length - length.next)) return null;
+      return { call: { kind: "remark" }, next: length.next + Number(length.value) };
+    }
   }
-  if (pallet === 42 && index === 0) {
-    const real = addressAt(b, args);
-    if (real === null || depth >= CALL_DEPTH) return null;
-    // `force_proxy_type: Option<ProxyType>`, a `ProxyType` being one byte.
-    const kind = b[real.next];
-    if (kind !== 0x00 && kind !== 0x01) return null;
-    const inner = callAt(b, real.next + 1 + kind, depth + 1);
-    return inner === null ? null : { call: { kind: "proxy", real: real.account, call: inner.call }, next: inner.next };
-  }
-  if (pallet === 41 && index === 0) {
-    const count = compactAt(b, args);
-    if (count === null || count.value > BigInt(b.length) || count.next + 32 * Number(count.value) > b.length) return null;
-    if (depth >= CALL_DEPTH) return null;
-    const others: Uint8Array[] = [];
-    for (let i = 0; i < Number(count.value); i++) others.push(b.subarray(count.next + 32 * i, count.next + 32 * (i + 1)));
-    const inner = callAt(b, count.next + 32 * Number(count.value), depth + 1);
-    return inner === null ? null : { call: { kind: "multisig", others, call: inner.call }, next: inner.next };
-  }
-  if (pallet === 50 && (index === 8 || index === 9)) {
-    const asset = compactAt(b, args);
-    if (asset === null || asset.value >= U32_LIMIT) return null;
-    const dest = addressAt(b, asset.next);
-    const amount = dest === null ? null : compactAt(b, dest.next);
-    return dest === null || amount === null || amount.value >= U128_LIMIT
-      ? null
-      : { call: { kind: "transfer", assetId: asset.value, dest: dest.account, amount: amount.value }, next: amount.next };
-  }
-  if (pallet === 10 && (index === 0 || index === 3)) {
-    const dest = addressAt(b, args);
-    const amount = dest === null ? null : compactAt(b, dest.next);
-    return dest === null || amount === null || amount.value >= U128_LIMIT
-      ? null
-      : { call: { kind: "transfer", assetId: undefined, dest: dest.account, amount: amount.value }, next: amount.next };
-  }
-  if (pallet === 0 && (index === 0 || index === 7)) {
-    const length = compactAt(b, args);
-    if (length === null || length.value > BigInt(b.length - length.next)) return null;
-    return { call: { kind: "remark" }, next: length.next + Number(length.value) };
-  }
-  return null;
 }
 
-/** The accounts a call transfers to, in its order: a transfer to an address that names no account names none. */
+/** The accounts a call transfers to, in its order. */
 function transfersOf(c: Call): Uint8Array[] {
-  if (c.kind === "transfer") return c.dest === null ? [] : [c.dest];
+  if (c.kind === "transfer") return [c.dest];
   if (c.kind === "remark") return [];
   if (c.kind === "proxy" || c.kind === "multisig") return transfersOf(c.call);
   return c.calls.flatMap(transfersOf);
@@ -1654,14 +1561,9 @@ function zeroCallsRun(root: Call, signer: Uint8Array, payer: Uint8Array, events:
   const collect = (c: Call, path: readonly number[], origin: Uint8Array): void => {
     if (c.kind === "transfer") {
       const place = zeroCallPlace(path);
-      if (c.amount === 0n && c.assetId !== undefined && c.dest !== null && equalBytes(origin, payer)) zeros.set(place, { assetId: c.assetId, dest: c.dest, place });
-    } else if (c.kind === "multisig") {
-      const all = [...c.others, origin].sort(compareBytes);
-      collect(c.call, [...path, 0], blake256(concat(MULTISIG_SEED, compact(BigInt(all.length)), ...all, [1, 0])));
-    } else if (c.kind === "proxy") {
-      // A `real` that names no account fails its lookup: the call it wraps never runs.
-      if (c.real !== null) collect(c.call, [...path, 0], c.real);
-    }
+      if (c.amount === 0n && c.assetId !== undefined && equalBytes(origin, payer)) zeros.set(place, { assetId: c.assetId, dest: c.dest, place });
+    } else if (c.kind === "multisig") collect(c.call, [...path, 0], multisigAccount(c.others, origin));
+    else if (c.kind === "proxy") collect(c.call, [...path, 0], c.real);
     else if (c.kind !== "remark") for (const [i, inner] of c.calls.entries()) collect(inner, [...path, i], origin);
   };
   collect(root, [], signer);
@@ -1678,11 +1580,8 @@ function zeroCallsRun(root: Call, signer: Uint8Array, payer: Uint8Array, events:
     const out: Reading[] = [{ ok: false, at, ran: NONE_RAN }];
     if (c.kind === "remark") out.push({ ok: true, at, ran: NONE_RAN });
     else if (c.kind === "transfer") {
-      // A destination that names no account fails its lookup, `CannotLookup`: such a transfer never runs.
       const place = zeroCallPlace(path);
-      if (c.dest !== null) out.push({ ok: true, at, ran: zeros.has(place) ? new Set([place]) : NONE_RAN });
-    } else if (c.kind === "proxy" && c.real === null) {
-      // A `real` that names no account fails its lookup before the call it wraps is dispatched, with no event.
+      out.push({ ok: true, at, ran: zeros.has(place) ? new Set([place]) : NONE_RAN });
     } else if (c.kind === "multisig") {
       for (const r of run(c.call, [...path, 0], at)) if (r.ok) out.push(...optional(r, "multisig"));
     } else if (c.kind === "proxy") {
@@ -1721,11 +1620,14 @@ function zeroCallsRun(root: Call, signer: Uint8Array, payer: Uint8Array, events:
   return [...zeros.values()].filter((z) => whole.ran.has(z.place));
 }
 
-/** The profile call an extrinsic ends with, starting at or after `from`: the longest such suffix, or null. */
-function endingProfileCall(xt: Uint8Array, from: number): ProfileCall | null {
+/**
+ * The profile call an extrinsic ends with, by `layout`'s indices, starting at or after `from`: the longest such suffix,
+ * or null.
+ */
+function endingProfileCall(xt: Uint8Array, from: number, layout: Layout): ProfileCall | null {
   for (let start = Math.max(from, xt.length - MAX_CALL); start < xt.length; start++) {
-    const call = decodeProfileCall(xt.subarray(start));
-    if (!isRefusal(call)) return call;
+    const call = profileCallBy(xt.subarray(start), layout);
+    if (call !== null) return call;
   }
   return null;
 }
@@ -1736,15 +1638,20 @@ function endingProfileCall(xt: Uint8Array, from: number): ProfileCall | null {
  * must be the record's hash. A block or a record the reader does not have is `polkadot/not-found`, and a block whose
  * extrinsics hold no entry at the index is `polkadot/not-located`. Extrinsics that are not an array, an entry that is
  * not a hex string, a record that is not an extrinsic's, or raw bytes whose hash is not the record's are
- * `polkadot/unreadable`. The bytes so tied must end with the profile call, after the signature, whose remark is the
- * hash's LCP string with lowercase hex. The record read is then chosen as `polkadotStatus` chooses it, and a named
- * block that the finalized chain does not hold, with no copy of the extrinsic at that index of the canonical block at
- * its height, is `polkadot/not-located`. That record must show the extrinsic dispatched with the `Remarked` event for
- * the remark, whatever it moved: one that does not is `polkadot/no-remark` once the finalized chain holds its block, and
- * `polkadot/not-final` while the block is above the finalized height, since that block can be replaced. The input's `tx` is the timepoint, and its `option` the option
- * the payment answers, an object, of which the read needs no member. An input whose `tx` is not a
- * `<block hash>-<index>` timepoint, or whose option is not an object, is `polkadot/wrong-reader`, with nothing read. At
- * most four calls.
+ * `polkadot/unreadable`. The bytes so tied must be a signed v4 extrinsic (`splitSigned`'s refusals), decoded by the
+ * metadata of the runtime that executed the block (the reader's `runtime` and `metadata`): a read of either that
+ * rejects, an answer out of its shape, metadata that does not parse or names another runtime, or bytes whose preamble
+ * does not decode by it, are `polkadot/unreadable`; a runtime or metadata the reader does not hold is
+ * `polkadot/not-found`; metadata of a version lcp does not decode, or no decoding of the item's extension version,
+ * `polkadot/runtime-unsupported`. The extrinsic must end, where its extensions end or after, with the profile call by
+ * that metadata's indices, whose remark is the hash's LCP string with lowercase hex. The record read is then chosen as
+ * `polkadotStatus` chooses it, and a named block that the finalized chain does not hold, with no copy of the extrinsic at
+ * that index of the canonical block at its height, is `polkadot/not-located`. That record must show the extrinsic
+ * dispatched with the `Remarked` event for the remark, whatever it moved: one that does not is `polkadot/no-remark` once
+ * the finalized chain holds its block, and `polkadot/not-final` while the block is above the finalized height, since
+ * that block can be replaced. The input's `tx` is the timepoint, and its `option` the option the payment answers, an
+ * object, of which the read needs no member. An input whose `tx` is not a `<block hash>-<index>` timepoint, or whose
+ * option is not an object, is `polkadot/wrong-reader`, with nothing read. At most six calls.
  */
 export async function polkadotRecover(
   input: RecoverInput<PolkadotNetwork, PaymentRequirements | MppChallenge>,
@@ -1761,7 +1668,7 @@ export async function polkadotRecover(
   if (!Array.isArray(raws.ok)) return refusal("polkadot/unreadable");
   const raw: unknown = raws.ok[index];
   if (raw === undefined) return refusal("polkadot/not-located");
-  if (typeof raw !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(raw)) return refusal("polkadot/unreadable");
+  if (typeof raw !== "string" || !ANY_HEX.test(raw)) return refusal("polkadot/unreadable");
   const x = await readSafely(() => reader.extrinsic(block, index));
   if ("unreadable" in x) return refusal("polkadot/unreadable");
   if (x.ok === null) return refusal("polkadot/not-found");
@@ -1771,7 +1678,13 @@ export async function polkadotRecover(
   if (!hashEquals(x.ok.hash, xtHash)) return refusal("polkadot/unreadable");
   const split = splitSigned(xt);
   if (isRefusal(split)) return split;
-  const call = endingProfileCall(xt, split.end);
+  const got = await runtimeLayout(reader, block);
+  if (got === "transport" || got === "unparseable") return refusal("polkadot/unreadable");
+  if (got === "history-gap") return refusal("polkadot/not-found");
+  if (got.layout === "none" || got.layout.signed === null || !got.layout.formats.has(4)) return refusal("polkadot/runtime-unsupported");
+  const pre = preambleOf(xt, got.layout);
+  if (pre === null) return refusal("polkadot/unreadable");
+  const call = endingProfileCall(xt, pre.call, got.layout);
   if (call === null) return refusal("polkadot/call-not-profile");
   const h = remarkCarrier(call.remark);
   if (h === null) return refusal("polkadot/remark-not-lcp");
@@ -1825,7 +1738,7 @@ export const exactPolkadotRemark = Object.freeze({
   PolkadotRef,
   PolkadotReader,
   X402Forms & {
-    choice: { required: PaymentRequired; accepted: PaymentRequirements };
+    choice: { required: PaymentRequired; accepted: PaymentRequirements; runtime: PolkadotRuntime };
     unsigned: PolkadotUnsigned;
     landed: { h: AtrHash; transaction?: string };
     network: PolkadotNetwork;

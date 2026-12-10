@@ -43,6 +43,7 @@ import {
   ss58Decode,
   type PolkadotUnsigned,
 } from "../src/polkadot.js";
+import { runtimeFor } from "./polkadot-metadata-store.js";
 import { decodeSuiTx, exactSui, type SuiUnsigned } from "../src/sui.js";
 import {
   buildChannelMessage,
@@ -74,6 +75,8 @@ const SS = load("mpp-session-hedera-solana-xrpl.json");
 const SO = load("mpp-charge-solana.json");
 const NE = load("x402-exact-near.json");
 const PO = load("x402-exact-polkadot-lcp-assets-remark.json");
+/** The runtime the Polkadot call is built for and decoded by: Polkadot Asset Hub's at spec 2007000, from the store. */
+const PO_RUNTIME = await runtimeFor("statemint-2007000-v16");
 const SU = load("x402-exact-sui.json");
 const TT = load("mpp-session-tempo.json");
 const SUB = load("mpp-subscription-tempo.json");
@@ -262,7 +265,7 @@ const chargeSolanaBuild = async () =>
   unwrap(await chargeSolana.build({ challenge: SO.place.expect, payer: SO.fixed.payer }, SO.fixed.H));
 const polkadotBuild = async () => {
   const O: PaymentRequirements = PO.fixed.O;
-  return unwrap(await exactPolkadotRemark.build({ required: x402(PO.fixed.resource, O), accepted: O }, PO.fixed.H));
+  return unwrap(await exactPolkadotRemark.build({ required: x402(PO.fixed.resource, O), accepted: O, runtime: PO_RUNTIME }, PO.fixed.H));
 };
 const tvmBuild = async () => {
   const placed: PaymentRequirements = TV.fixed.placed;
@@ -354,11 +357,11 @@ const cases: { [K in keyof Outputs]: Case<Outputs[K]> } = {
   "NearUnsigned request.hash": async () => (await nearBuild()).request.hash,
   ftTransferArgs: () => unwrap(ftTransferArgs(NE.fixed.O.payTo, NE.fixed.O.amount, NE.fixed.H)),
 
-  "decodeProfileCall dest": () => unwrap(decodeProfileCall(bytesOfHex(PO.V2.expectCall))).dest,
-  "decodeProfileCall remark": () => unwrap(decodeProfileCall(bytesOfHex(PO.V2.expectCall))).remark,
+  "decodeProfileCall dest": () => unwrap(decodeProfileCall(bytesOfHex(PO.V2.expectCall), PO_RUNTIME)).dest,
+  "decodeProfileCall remark": () => unwrap(decodeProfileCall(bytesOfHex(PO.V2.expectCall), PO_RUNTIME)).remark,
   "PolkadotUnsigned request.call": async () => (await polkadotBuild()).request.call,
   ss58Decode: () => unwrap(ss58Decode(PO.fixed.O.payTo)),
-  encodeProfileCall: () => encodeProfileCall(unwrap(decodeProfileCall(bytesOfHex(PO.V2.expectCall)))),
+  encodeProfileCall: () => encodeProfileCall(unwrap(decodeProfileCall(bytesOfHex(PO.V2.expectCall), PO_RUNTIME)), PO_RUNTIME),
   "splitSigned signer": () => unwrap(splitSigned(bytesOfHex(PO.V1.extrinsic))).signer,
 
   "decodeSuiTx bytes": () => unwrap(decodeSuiTx(SU.V2.tx.transactionBase64)).bytes,
@@ -517,7 +520,7 @@ const decoders: Record<string, { input: () => Uint8Array; outputs: (input: Uint8
   "decodeProfileCall dest and remark": {
     input: () => bytesOfHex(PO.V2.expectCall),
     outputs: (w) => {
-      const c = unwrap(decodeProfileCall(w));
+      const c = unwrap(decodeProfileCall(w, PO_RUNTIME));
       return [c.dest, c.remark];
     },
   },
@@ -654,7 +657,7 @@ describe("the caller's bytes are read by index, never through their iterator", (
         decodeSvmTx(wrap(bytesOfBase64(SS.SV6.openings.bothTables.wireBase64))),
       decodeTempoTx: (wrap) => decodeTempoTx(wrap(tempoWire())),
       decodeHederaTx: (wrap) => decodeHederaTx(wrap(bytesOfBase64(HE.V2.expectTransactionBase64))),
-      decodeProfileCall: (wrap) => decodeProfileCall(wrap(bytesOfHex(PO.V2.expectCall))),
+      decodeProfileCall: (wrap) => decodeProfileCall(wrap(bytesOfHex(PO.V2.expectCall)), PO_RUNTIME),
       splitSigned: (wrap) => splitSigned(wrap(bytesOfHex(PO.V1.extrinsic))),
       fromRawBytes: (wrap) => fromRawBytes(wrap(bytesOfHex(CC.fixed.H))),
       memoCarrier: (wrap) => memoCarrier(wrap(bytesOfHex(CC.D1.expectCcdMemo))),

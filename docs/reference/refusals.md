@@ -13,7 +13,7 @@ The writers whose type carries no refusal, such as `toLcpString`, throw a
 `TypeError` on an argument outside their type instead ([What throws](../concepts/refusals.md#what-throws)).
 A link is an absolute URL, on this page, when the WHATWG URL Standard's basic URL parser reads it with no base, as the
 package's own copy of that parser reads it ([The link](../concepts/atr-hash.md#the-link)), on every runtime alike.
-This page lists all 562 codes the package can return, by namespace. CI checks that every `refusal(…)` call in the
+This page lists all 563 codes the package can return, by namespace. CI checks that every `refusal(…)` call in the
 source passes its code as a string literal, that this page lists exactly those codes, each once, and that this total
 and the namespace counts below match its rows.
 
@@ -47,7 +47,7 @@ of the rail that may answer differently later, with nothing the caller must chan
 | [`casper`](#casper) | 14 | Casper (`@integraledger/lcp/casper`). |
 | [`ccd`](#ccd) | 17 | Concordium (`@integraledger/lcp/ccd`). |
 | [`near`](#near) | 17 | NEAR (`@integraledger/lcp/near`, and `chargeNearIntents` in `@integraledger/lcp/mpp`). |
-| [`polkadot`](#polkadot) | 17 | Polkadot Asset Hub (`@integraledger/lcp/polkadot`). |
+| [`polkadot`](#polkadot) | 18 | Polkadot Asset Hub (`@integraledger/lcp/polkadot`). |
 | [`starknet`](#starknet) | 17 | Starknet (`@integraledger/lcp/starknet`). |
 | [`sui`](#sui) | 13 | Sui (`@integraledger/lcp/sui`). |
 | [`tron`](#tron) | 15 | Tron (`@integraledger/lcp/tron`). |
@@ -662,21 +662,22 @@ Polkadot Asset Hub (`@integraledger/lcp/polkadot`).
 |---|---|
 | `polkadot/address-malformed` | A Polkadot address is not an SS58 string of at most 64 characters that decodes to 35 bytes with a simple prefix and a valid checksum. |
 | `polkadot/address-not-id` | The Polkadot extrinsic's signer is not a `MultiAddress::Id` of 32 bytes. |
-| `polkadot/call-not-profile` | The Polkadot call is not exactly the profile's `batchAll` of `transferKeepAlive` then `remarkWithEvent` with a remark of the fixed length, or the presented `call` is not lowercase hex, or the recovered extrinsic does not end with that call after its signature. |
+| `polkadot/call-not-profile` | The Polkadot call is not exactly the profile's `batch_all` of `transfer_keep_alive` then `remark_with_event` with a remark of the fixed length: for `bound` and `reference`, by its shape; for `decodeProfileCall`, and for the extrinsic `polkadotRecover` reads, which must end with it where its extensions end or after, by the pallet and call indices the runtime's metadata names. Or the presented `call` is not lowercase hex. |
 | `polkadot/call-not-suffix` | The signed Polkadot extrinsic does not end, after its signature, with the call it is checked against: the presented `call` for `bound` and `reference`, or the profile call `build` made for `complete`. |
 | `polkadot/extrinsic-malformed` | A Polkadot extrinsic is not lowercase hex whose compact length prefix matches its length. |
 | `polkadot/extrinsic-too-large` | A Polkadot extrinsic, or the raw extrinsic a recovery reads, is longer than 4,096 bytes. |
 | `polkadot/network-unsupported` | A Polkadot option's network starts with `polkadot:` but is not one this package supports. |
 | `polkadot/no-remark` | The Polkadot extrinsic `polkadotRecover` reads, in a block the finalized chain holds, did not dispatch successfully with a `Remarked` event for its remark. |
 | `polkadot/not-final` | **Read to repeat.** The extrinsic `polkadotRecover` reads did not dispatch with the `Remarked` event for its remark, in a block above the finalized height: a read to repeat, since that block can be replaced. |
-| `polkadot/not-found` | **Read to repeat.** The Polkadot reader holds no block for the timepoint given to `polkadotRecover`, or no record of the extrinsic at its index. |
+| `polkadot/not-found` | **Read to repeat.** The Polkadot reader holds no block for the timepoint given to `polkadotRecover`, no record of the extrinsic at its index, or no runtime or metadata for that block; or no runtime or metadata for the block given to `polkadotRuntime`. |
 | `polkadot/not-located` | The timepoint given to `polkadotRecover` names no extrinsic: its block holds none at that index, or the finalized chain holds another block at that height without the same extrinsic at that index. `polkadotStatus` reads the payment by the signer's account nonce, not by a timepoint. |
 | `polkadot/not-signed-v4` | The Polkadot extrinsic is not a signed version 4 extrinsic. |
 | `polkadot/option-malformed` | A Polkadot option does not name the `lcp-assets-remark` transfer method, names another flow, or has an invalid asset id, amount or timeout (a positive safe integer of at most 3600 seconds), or the choice given to `build` is not an object. |
 | `polkadot/remark-not-lcp` | The Polkadot remark is not exactly an ATR hash's LCP string form with lowercase hex, byte for byte. |
+| `polkadot/runtime-unsupported` | The runtime's metadata is one lcp does not decode: for `polkadotRecover`, metadata of a version other than 14, 15 or 16, or a runtime that declares no signed version 4 extrinsic or whose extension types reach a cycle or a type the decoder does not take; for `polkadotRuntime`, that, or metadata that does not name `Utility.batch_all`, `Assets.transfer_keep_alive` and `System.remark_with_event` with the arguments the profile's call encodes. |
 | `polkadot/signature-malformed` | The Polkadot extrinsic's `MultiSignature` has an unknown variant or runs past the end. |
-| `polkadot/unreadable` | **Read to repeat.** The Polkadot reader threw, or answered out of its documented form: to `polkadotRecover`, block extrinsics that are not an array, an entry there that is not a hex string, a record that is not an extrinsic's, raw bytes whose BLAKE2b-256 is not the hash of the chain's record of them, or a finalized height that is not a bigint. |
-| `polkadot/wrong-reader` | The Polkadot reader is missing or answers for a different network than the reference names, or the reference given to `polkadotLocate` has an `extrinsicHash` that is not `0x` and 64 hex digits, or the reference given to `polkadotRecover` names a `transaction` that is not a `<block hash>-<index>` timepoint. |
+| `polkadot/unreadable` | **Read to repeat.** The Polkadot reader threw, or answered out of its documented form: to `polkadotRecover`, block extrinsics that are not an array, an entry there that is not a hex string, a record that is not an extrinsic's, raw bytes whose BLAKE2b-256 is not the hash of the chain's record of them, a finalized height that is not a bigint, a runtime version out of its shape, metadata that does not parse or whose own `System.Version` is not the runtime the reader named, or raw bytes whose preamble does not decode by that metadata; to `polkadotRuntime`, such a runtime version or metadata. |
+| `polkadot/wrong-reader` | The Polkadot reader is missing or answers for a different network than the reference names, or the reference given to `polkadotLocate` has an `extrinsicHash` that is not `0x` and 64 hex digits, or the reference given to `polkadotRecover` names a `transaction` that is not a `<block hash>-<index>` timepoint; or `polkadotRuntime` is given a reader of no supported network, or a block that is neither a block hash nor a height; or the runtime given to `build` or `decodeProfileCall` is not one `polkadotRuntime` read, or, for `build`, was read for another network than the accepted option's. |
 
 ## starknet
 
