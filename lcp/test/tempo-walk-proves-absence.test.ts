@@ -579,6 +579,19 @@ describe("a transaction read by its hash that the walk did not meet: held to the
     expect(await tempoSplitMemo.status(ref, stale, split({ after: 10n, search: searchOf(first) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
+  it("subscription: the payer's keychain call that registered the presented key at block 13, found by the slot's read, its receipt by hash naming block 12 of a replaced chain: not read as it states, never failed at block 12", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 500n);
+    // `authorizeAdminKey(ACCESS_KEY, secp256k1, H2)`: the payer's own keychain call, an act of another kind carrying no H.
+    const call = `0x9a424307${word(ACCESS_KEY).slice(2)}${uint(0n).slice(2)}${H2.slice(2)}` as Hex;
+    const raw = await activationTx(DEV_KEY, undefined, 300_000n, [[KEYCHAIN, call]]);
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 13n, status: 1, from: PAYER, to: KEYCHAIN, input: "0x", logs: [], raw };
+    const spec = ledger([t], heads(100n), { keys: [{ account: PAYER, keyId: ACCESS_KEY, from: 13n }] });
+    const walking = readers(spec).walking;
+    expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: t.hash, position: 13n });
+    const stale = staleReceipt(walking, t.hash, { status: 1, blockNumber: 12n, blockHash: replaced(12n), logs: [] });
+    expect(await subscriptionTempo.status(a.ref as never, stale as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 12n } } });
+  });
+
   it("session v2: the opening reverted at block 13, its receipt by hash naming block 12 of a replaced chain, a block the walk read: not read as it states, never failed at block 12", async () => {
     const o = await openingV2(11n, T0 + 60n);
     const t: LedgerTx = { hash: o.hash, block: 13n, status: 0, from: PAYER, to: RESERVE, input: "0x", logs: [], raw: o.raw };
