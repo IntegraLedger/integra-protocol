@@ -256,6 +256,27 @@ describe("x402-exact-hedera.json", () => {
     expect(await hederaStatus(V.V5.reference, reader, { ...row.query, search } as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 
+  // read-status rules 13 and 23: the read takes the mirror's newest block first and then the entries under the id, so
+  // an entry the mirror ingests between the two reads lies after the head the listing reads to. The listing, read to
+  // that head, holds the answer for that entry, which only a later head's pages list: no range is left below the head,
+  // and the read stated range left there, so a caller read it again at once until the head moved.
+  it("with no position, an entry under the id after the head the listing reached: search-incomplete, with no range left", async () => {
+    const rows = V.V5.rows as { case: string; query: object; mirror: Mirror }[];
+    const row = rows.find((r) => r.case.startsWith("the entry under the id carries another memo"))!;
+    const head = "1700000002.000000000";
+    const under = (row.mirror.byId as MirrorEntry[])[0]!;
+    expect(BigInt(under.consensus_timestamp.replace(".", ""))).toBeGreaterThan(BigInt(head.replace(".", "")));
+    // The search position an earlier call's listing reached, the head: the listing from it is read whole with no page.
+    const query = { ...row.query, search: { at: head } };
+    expect(await hederaStatus(V.V5.reference, mirrorReader({ ...row.mirror, latest: head, pages: [] }), query as never)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { at: head },
+      rangeLeft: false,
+      foreign: [],
+    });
+  });
+
   // read-status rule 19: an entry the search cannot decode is named, and the search reads on past it, its position
   // carrying the entry. The search was held one nanosecond before the entry, so each call read the entry's page again,
   // and a mirror that serves one page a call, as a rate limit makes it, never let the search past it.

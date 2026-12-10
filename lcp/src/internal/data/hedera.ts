@@ -184,7 +184,10 @@ export const HEDERA = /* @__PURE__ */ freeze({
         "opening's payer and payee to account ids; a network that declares no relay is not served",
       search:
         "The opening by the transaction hash its credential names (`eth_getTransactionReceipt`), at the relay's " +
-        "`finalized` block, every block the relay serves being final; no search.",
+        "`finalized` block, every block the relay serves being final; no search. Then, where it finds a receipt or is " +
+        "given a position, the relay's newest block (`eth_blockNumber`), or the receipt's where that is higher, the head " +
+        "the read reached, which a `failed` answer states as `through`: a position above it is a range the relay has not " +
+        "reached, `pending`, `search-incomplete`, with range left.",
       history:
         "given a position, the mirror holds the blocks after the position the opening must come after, by the number of " +
         "its oldest block or the endpoint's archival declaration, otherwise a hash with no receipt is `unreadable`, " +

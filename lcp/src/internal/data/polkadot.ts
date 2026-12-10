@@ -32,8 +32,8 @@ export const POLKADOT = /* @__PURE__ */ freeze({
         "finalized height is a range the endpoint has not reached, `pending`, `search-incomplete`, with range left; with " +
         "no position, no search is made, and an absence the read would state is `pending`, `absence-unproven`.",
       history:
-        "every block from the issue position to the latest head (finalized for a `failed`); a block of the range at or below " +
-        "finalized that the endpoint does not hold is `unreadable`, `history-gap`",
+        "every block from the issue position to the latest head; a block of the range at or below finalized that the " +
+        "endpoint does not hold is `unreadable`, `history-gap`",
       contracts: [],
       lapse:
         "the account nonce, read at finalized past the era's end, not past the signed one, with the search for H finding " +

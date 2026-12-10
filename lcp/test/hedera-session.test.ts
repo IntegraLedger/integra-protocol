@@ -20,6 +20,8 @@ interface Row {
   reference: HederaStockRef;
   query?: { after?: string };
   relay: {
+    /** The relay's `eth_blockNumber`, the newest block it serves. */
+    head: string;
     receipt: (Omit<EvmReceipt, "blockNumber" | "transactionHash"> & { blockNumber: string }) | null | "reader-error";
     transaction?: { to: string | null; input: string } | null;
   };
@@ -28,13 +30,14 @@ interface Row {
 }
 
 /**
- * A reader answering a row: the relay's receipt and transaction, each for the transaction asked, the mirror's accounts
- * by address, the `result` of its contract result for the hash (null for its 404; a row that gives none fails its
- * read), and its oldest block.
+ * A reader answering a row: the relay's newest block, its receipt and transaction, each for the transaction asked, the
+ * mirror's accounts by address, the `result` of its contract result for the hash (null for its 404; a row that gives
+ * none fails its read), and its oldest block.
  */
 function readerOf(row: Row, network = "hedera:testnet"): HederaStockReader {
   return {
     network: network as HederaStockReader["network"],
+    blockNumber: async () => BigInt(row.relay.head),
     receipt: async (tx) => {
       const r = row.relay.receipt;
       if (r === "reader-error") throw new Error("transport");

@@ -658,6 +658,21 @@
      "rangeLeft": false,
      "foreign": []
     }
+   },
+   {
+    "case": "a transaction the server does not find, the position 1005 the query gives above the validated ledger 1000 the server serves: a range the server has not reached, pending, search-incomplete, with range left",
+    "landed": null,
+    "query": {
+     "act": "payment",
+     "finality": "validated",
+     "after": 1005
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": true,
+     "foreign": []
+    }
    }
   ]
  },
@@ -982,7 +997,7 @@
  },
  "HS7": {
   "case": "status of mpp/session/hedera/stock, the stock client's opening read by its transaction hash through the relay, its payer and payee resolved through the mirror (mpp-session-hedera-solana-xrpl.md, clause 1)",
-  "about": "Each row gives the reference, the relay's eth_getTransactionReceipt answer (null for none) and, for a revert, its eth_getTransactionByHash answer and the mirror's answers: accounts, the account id GET /api/v1/accounts/{address} names for each address (absent for its 404); for a revert, contractResult, the answer of GET /api/v1/contracts/results/{transactionIdOrHash} for the hash, in the ContractResultDetails shape of the Mirror Node REST interface's OpenAPI description (hiero-ledger/hiero-mirror-node 77f437d8, rest/api/v1/openapi.yml:674-699 and :2603-2623: result, status, and nonce, the wrapped transaction's own), constructed, null for its 404; and oldestBlock, the number of its oldest block or archival. Only a transaction executed in the EVM takes the sender nonce it signed, one that failed the node's validations before the EVM leaving it as it was (HIP-844, hiero-ledger/hiero-improvement-proposals 0c4f195b, HIP/hip-844.md:27-29), and INSUFFICIENT_GAS comes both before and in the EVM (:69): a revert is read as executed in the EVM only where result is CONTRACT_REVERT_EXECUTED. HS4's receipt is the live testnet read the file names; every other receipt is constructed, marked so here: HS3's ChannelOpened log, whose channel id HS1 computes with eth-abi and eth-utils, behind the token's Transfer to the escrow, in block 40845556. The account ids are constructed. Positions are block numbers, in decimal. Each expected answer was written by hand from read-status.md and mpp-session-hedera-solana-xrpl.md, clause 1; the asked act is payment at finalized.",
+  "about": "Each row gives the reference, the relay's eth_blockNumber answer (head, the newest block it serves, constructed), its eth_getTransactionReceipt answer (null for none) and, for a revert, its eth_getTransactionByHash answer and the mirror's answers: accounts, the account id GET /api/v1/accounts/{address} names for each address (absent for its 404); for a revert, contractResult, the answer of GET /api/v1/contracts/results/{transactionIdOrHash} for the hash, in the ContractResultDetails shape of the Mirror Node REST interface's OpenAPI description (hiero-ledger/hiero-mirror-node 77f437d8, rest/api/v1/openapi.yml:674-699 and :2603-2623: result, status, and nonce, the wrapped transaction's own), constructed, null for its 404; and oldestBlock, the number of its oldest block or archival. Only a transaction executed in the EVM takes the sender nonce it signed, one that failed the node's validations before the EVM leaving it as it was (HIP-844, hiero-ledger/hiero-improvement-proposals 0c4f195b, HIP/hip-844.md:27-29), and INSUFFICIENT_GAS comes both before and in the EVM (:69): a revert is read as executed in the EVM only where result is CONTRACT_REVERT_EXECUTED. HS4's receipt is the live testnet read the file names; every other receipt is constructed, marked so here: HS3's ChannelOpened log, whose channel id HS1 computes with eth-abi and eth-utils, behind the token's Transfer to the escrow, in block 40845556. The account ids are constructed. Positions are block numbers, in decimal; a failed answer states as through the newest block the read reached, the relay's head or the receipt's block where that is higher, and a position above it places no opening. Each expected answer was written by hand from read-status.md and mpp-session-hedera-solana-xrpl.md, clause 1; the asked act is payment at finalized.",
   "rows": [
    {
     "case": "the opening's receipt holds one ChannelOpened from the escrow naming the channel, its payer resolving to 0.0.5005 and its payee the challenge's recipient: settled, the deposit what moved, by the log's place among the receipt's logs",
@@ -994,6 +1009,7 @@
      "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 1,
       "blockNumber": "40845556",
@@ -1057,6 +1073,7 @@
      "payee": "0x00000000000000000000000000000000000017ce"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 1,
       "blockNumber": "40845556",
@@ -1121,6 +1138,7 @@
      "payee": "0x00000000000000000000000000000000000017cf"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 1,
       "blockNumber": "40845556",
@@ -1172,7 +1190,7 @@
       }
      ],
      "signer": "0.0.5005",
-     "through": "40845556",
+     "through": "40845560",
      "foreign": []
     }
    },
@@ -1186,6 +1204,7 @@
      "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 1,
       "blockNumber": "40845556",
@@ -1236,7 +1255,7 @@
       }
      ],
      "signer": "0.0.6006",
-     "through": "40845556",
+     "through": "40845560",
      "foreign": []
     }
    },
@@ -1250,6 +1269,7 @@
      "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 1,
       "blockNumber": "40845556",
@@ -1312,6 +1332,7 @@
      "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 1,
       "blockNumber": "40845556",
@@ -1359,7 +1380,7 @@
       }
      ],
      "signer": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00",
-     "through": "40845556",
+     "through": "40845560",
      "foreign": []
     }
    },
@@ -1373,6 +1394,7 @@
      "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 0,
       "blockNumber": "40845556",
@@ -1403,7 +1425,7 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "position": "40845556",
      "finality": "finalized",
-     "through": "40845556",
+     "through": "40845560",
      "foreign": []
     }
    },
@@ -1417,6 +1439,7 @@
      "payee": "0x00000000000000000000000000000000000017cf"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 0,
       "blockNumber": "40845556",
@@ -1448,7 +1471,7 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "position": "40845556",
      "finality": "finalized",
-     "through": "40845556",
+     "through": "40845560",
      "foreign": []
     }
    },
@@ -1462,6 +1485,7 @@
      "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 0,
       "blockNumber": "40845556",
@@ -1503,6 +1527,7 @@
      "payee": "0x00000000000000000000000000000000000017cf"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 0,
       "blockNumber": "40845556",
@@ -1545,6 +1570,7 @@
      "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 0,
       "blockNumber": "40845556",
@@ -1583,6 +1609,7 @@
      "after": "40845556"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 0,
       "blockNumber": "40845556",
@@ -1624,6 +1651,7 @@
      "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 1,
       "blockNumber": "40845556",
@@ -1663,7 +1691,7 @@
      "transaction": "0x109d8a611ce3a54019be191c7992faf5798b498af0904cf185282cca5f806f66",
      "position": "40845556",
      "finality": "finalized",
-     "through": "40845556",
+     "through": "40845560",
      "foreign": []
     }
    },
@@ -1677,6 +1705,7 @@
      "payee": "0x0080f617e5f61f60d7b195dcc955287d4f8df1d0"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 1,
       "blockNumber": "40845556",
@@ -1726,7 +1755,7 @@
       }
      ],
      "signer": "0.0.4307",
-     "through": "40845556",
+     "through": "40845560",
      "foreign": []
     }
    },
@@ -1743,6 +1772,7 @@
      "after": "40845556"
     },
     "relay": {
+     "head": "40845560",
      "receipt": {
       "status": 1,
       "blockNumber": "40845556",
@@ -1793,7 +1823,7 @@
       }
      ],
      "signer": "0.0.5005",
-     "through": "40845556",
+     "through": "40845560",
      "foreign": []
     }
    },
@@ -1810,6 +1840,7 @@
      "after": "40845000"
     },
     "relay": {
+     "head": "40845560",
      "receipt": null
     },
     "mirror": {
@@ -1839,6 +1870,7 @@
      "after": "40845000"
     },
     "relay": {
+     "head": "40845560",
      "receipt": null
     },
     "mirror": {
@@ -1864,6 +1896,7 @@
      "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
     },
     "relay": {
+     "head": "40845560",
      "receipt": "reader-error"
     },
     "mirror": {
@@ -1876,6 +1909,87 @@
     "expect": {
      "state": "unreadable",
      "reason": "transport",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the opening's receipt at block 40845556, the position given 40945556 above the newest block the relay serves, 40845560: a range the relay has not reached, pending, search-incomplete, with range left, never before-position, the receipt placing no opening (read-status rules 16 and 18)",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "query": {
+     "after": "40945556"
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": {
+      "status": 1,
+      "blockNumber": "40845556",
+      "logs": [
+       {
+        "address": "0x0000000000000000000000000000000000001549",
+        "topics": [
+         "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x0000000000000000000000008aaf6690c2a6397d595f97e224fc19759de6fdae"
+        ],
+        "data": "0x0000000000000000000000000000000000000000000000000000000000989680"
+       },
+       {
+        "address": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+        "topics": [
+         "0xcd6e60364f8ee4c2b0d62afc07a1fb04fd267ce94693f93f8f85daaa099b5c94",
+         "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+         "0x000000000000000000000000f39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+         "0x000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe00"
+        ],
+        "data": "0x00000000000000000000000000000000000000000000000000000000000015490000000000000000000000000000000000000000000000000000000000000000ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad0000000000000000000000000000000000000000000000000000000000989680"
+       }
+      ]
+     }
+    },
+    "mirror": {
+     "accounts": {
+      "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266": "0.0.5005",
+      "0x742d35cc6634c0532925a3b844bc9e7595f8fe00": "0.0.6006"
+     },
+     "oldestBlock": "archival"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": true,
+     "foreign": []
+    }
+   },
+   {
+    "case": "no receipt, the position given 40945556 above the newest block the relay serves, 40845560: a range the relay has not reached, pending, search-incomplete, with range left, never not-found or history-gap (read-status rule 18)",
+    "reference": {
+     "network": "hedera:testnet",
+     "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
+     "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
+     "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
+    },
+    "query": {
+     "after": "40945556"
+    },
+    "relay": {
+     "head": "40845560",
+     "receipt": null
+    },
+    "mirror": {
+     "accounts": {},
+     "oldestBlock": "40845000"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": []
     }
    }
