@@ -12,22 +12,36 @@ const read = {
   search:
     "Keyed by the transaction id (the Blake2b-256 of the signed body) and the input `payload.nonce` names. Before every " +
     "`failed`, `before-position` included, the search for H over the transactions of the payment credential that holds " +
-    "that input, from the block after the position given, or from the genesis block where none is given, to the tip " +
+    "that input, from the block after the position at issue the option states, as issued, or from the genesis block " +
+    "where the option states none, to the tip " +
     "read first, each read whole. The listing can answer short without saying so, so the search proves no absence: read " +
     "to the tip, it answers `pending`, `absence-unproven` where it would answer any `failed`, or `instrument-live` on " +
-    "the input read unspent, which only the indexer and that search count unconsumed; the payee is never a key. With no " +
-    "position given, the listing from the genesis block reads every transaction of the payer's credential, 1,000 a call.",
+    "the input read unspent, which only the indexer and that search count unconsumed; the payee is never a key. Where " +
+    "the option states no position, the listing from the genesis block reads every transaction of the payer's " +
+    "credential, 1,000 a call.",
   history:
-    "the endpoint answers a read of the block at the position given, at or below the tip read first; where it answers " +
-    "none, `history-gap`. A position above that tip is a range the indexer has not reached: `pending`, " +
-    "`search-incomplete`, with range left, and no search. With no position given the read reads no history, and where " +
-    "it would state an absence answers `pending`, `absence-unproven`",
+    "the endpoint answers a read of the block at the position at issue, a block height, at or below the tip read " +
+    "first; where it answers none, `history-gap`. A position above that tip is a range the indexer has not reached: " +
+    "`pending`, `search-incomplete`, with range left, and no search. Where the option states no position the read " +
+    "reads no history, and where it would state an absence answers `pending`, `absence-unproven`",
   contracts: [],
   lapse:
     "the slot of the block the security parameter below the tip at or past the body's TTL with the input `payload.nonce` " +
     "names unspent, and the search for H read whole with no act of the payer found; a body with no TTL never lapses. " +
     "The input read unspent is counted unconsumed only from the indexer and the search, which prove no absence, so " +
     "before the lapse the read answers `pending`, `absence-unproven`, the search read to the tip, never `instrument-live`",
+} as const;
+
+/**
+ * The lock's read: the address method's, and on a Masumi lock no position, since the stock software that issues its
+ * option rebuilds `extra` and its facilitator refuses a member it does not know.
+ */
+const lockRead = {
+  ...read,
+  history:
+    read.history +
+    ". A Masumi lock's option as its stock software issues it states no position, since that software rebuilds " +
+    "`extra` and its facilitator refuses a member it does not know: its read is the read with no position at issue",
 } as const;
 
 export const CARDANO = /* @__PURE__ */ freeze({
@@ -66,7 +80,7 @@ export const CARDANO = /* @__PURE__ */ freeze({
     source: "lcp's client; no stock client writes it",
     nonce: "single-use",
     broadcasts: "payee",
-    read,
+    read: lockRead,
     destination:
       "the signed body's outputs to addresses other than the payer's credential, recorded as observed; on a Masumi lock " +
       "a deposit into the escrow, the option's `payTo`, which the reference keeps, names by its inline datum's field 2, " +

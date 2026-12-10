@@ -122,13 +122,22 @@ const indexedFx = (t: Fx, h: AvmRef["h"]): AvmIndexed => ({
       : { ...t.transfer, assetId: BigInt(t.transfer.assetId), amount: BigInt(t.transfer.amount), closeAmount: BigInt(t.transfer.closeAmount) },
   inner: t.inner.map((i) => indexedFx(i, h)),
 });
-type Row = { case: string; reference?: Partial<AvmRef>; query: { after?: string; search?: Record<string, string> }; reader: ReaderFx; calls: unknown[]; asked?: string[] };
+type Row = {
+  case: string;
+  reference?: Partial<Omit<AvmRef, "position">> & { position?: { number: string; hash: string } };
+  query: { search?: Record<string, string> };
+  reader: ReaderFx;
+  calls: unknown[];
+  asked?: string[];
+};
 const decimals = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, BigInt(v)]));
 
 describe("V5 · rows: status over the recorded blocks", () => {
   for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 22 })) {
     it(row.case, async () => {
-      const ref: AvmRef = { ...V.reference, ...row.reference };
+      // The position at issue the row's reference states, as `reference` takes it from the option: its round a bigint.
+      const { position, ...members } = row.reference ?? {};
+      const ref: AvmRef = { ...V.reference, ...members, ...(position === undefined ? {} : { position: { number: BigInt(position.number), hash: position.hash } }) };
       const head = BigInt(row.reader.head);
       const asked: string[] = [];
       let search = row.query.search === undefined ? undefined : decimals(row.query.search);
@@ -152,7 +161,7 @@ describe("V5 · rows: status over the recorded blocks", () => {
             return round > head ? null : (storedAnswer(ref.network as AlgorandNetwork, round) ?? null);
           },
         };
-        const query = { act: "payment", finality: "final", ...(row.query.after === undefined ? {} : { after: BigInt(row.query.after) }), ...(search === undefined ? {} : { search }) };
+        const query = { act: "payment", finality: "final", ...(search === undefined ? {} : { search }) };
         const a = await avmStatus(ref, reader, query as never);
         answers.push(show(a));
         search = a.state === "pending" && a.search !== undefined ? (a.search as never) : undefined;
@@ -164,7 +173,7 @@ describe("V5 · rows: status over the recorded blocks", () => {
 });
 
 describe("no position", () => {
-  it("C11: no position given, the lookup finding nothing: the Indexer's listing, read whole, proves no absence", async () => {
+  it("C11: the reference stating no position, the lookup finding nothing: the Indexer's listing, read whole, proves no absence", async () => {
     const r: AvmReader = {
       ...testnetReader({ head: 70043023n, lookup: { currentRound: 70046693n, found: null } }),
       accountPage: async (_account, q) => {

@@ -32,6 +32,8 @@ const H: `0x${string}` = V.fixed.H;
 const O = V.fixed.O;
 const LINK: string = V.fixed.link;
 const TX: Record<string, string> = { V2: V.V2.transactionBase64, V3: V.V3.transactionBase64 };
+/** A block's hash in Cardano's spelling, 64 hex digits in lower case, for a position at issue; no read checks it yet. */
+const POSITION_HASH = "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b";
 function payment(transaction: string, accepted = O) {
   return { x402Version: 2, accepted, payload: { transaction, nonce: V.fixed.nonce } };
 }
@@ -191,8 +193,9 @@ describe("V4 · refusals", () => {
 });
 
 // The read over a constructed ledger (test/cardano-world.ts, every answer constructed and marked so): security
-// parameter 10, the tip at height 1100, 20 slots a block, the position given 1000. The read kit's common cases run
-// through the same read in test/read-kit/forms/cardano.ts; these are the cases particular to Cardano's read.
+// parameter 10, the tip at height 1100, 20 slots a block, the position at issue 1000, which each reference states. The
+// read kit's common cases run through the same read in test/read-kit/forms/cardano.ts; these are the cases particular
+// to Cardano's read.
 describe("status over a constructed ledger", () => {
   const TTL = 1200n * 20n;
   const pay = (over: Partial<Parameters<typeof txOf>[0]> = {}) =>
@@ -215,15 +218,17 @@ describe("status over a constructed ledger", () => {
     through: 1100n,
     ...over,
   });
-  const q = (act: "payment" | "agreement" = "payment", more: object = {}) => ({ act, finality: 10n, after: 1000n, ...more });
-  const read = async (w: World, ref: CardanoRef = refFor(P.id, H, "default", TTL), query: object = q()) =>
+  const q = (act: "payment" | "agreement" = "payment", more: object = {}) => ({ act, finality: 10n, ...more });
+  // The position at issue every reference here carries, as the option states it: height 1000 and its block's hash.
+  const refAt = (...a: Parameters<typeof refFor>): CardanoRef => ({ ...refFor(...a), position: { number: 1000n, hash: POSITION_HASH } });
+  const read = async (w: World, ref: CardanoRef = refAt(P.id, H, "default", TTL), query: object = q()) =>
     plain(await (ref.method === "default" ? exactCardano : exactCardanoLock).status(ref, readerOf(w), query as never));
 
   it("settles on the presented body, presented yes, each output named by its index; a payee address with a stake part is the payee's", async () => {
     const S = pay({ outputs: [{ to: "payer", coin: 5n }, { to: addressOf("payee", 0x55), coin: 7n }] });
     for (const [body, output, amount] of [[P, 0, "2000000"], [S, 1, "7"]] as const) {
       const w = world({ txs: new Map([[body.id, at(body, 1050n)]]), output: { address: bech(addressOf("payer")), spentBy: body.id } });
-      expect(await read(w, refFor(body.id, H, "default", TTL))).toMatchObject({
+      expect(await read(w, refAt(body.id, H, "default", TTL))).toMatchObject({
         state: "settled",
         transaction: body.id,
         presented: "yes",
@@ -244,19 +249,19 @@ describe("status over a constructed ledger", () => {
     expect(await read(spent(X), undefined, q("agreement"))).toMatchObject({ state: "settled", transaction: X.id, presented: "no" });
   });
   it("an absent body past its TTL with the input unspent: absence-unproven where the search reads to the tip, never instrument-unused", async () => {
-    const past = refFor(P.id, H, "default", 1090n * 20n);
+    const past = refAt(P.id, H, "default", 1090n * 20n);
     // Read to the tip, the search is whole, proves no absence (the profile's rule 20) and gives the first block above the
     // final mark (the tip 1100 less the security parameter 10, plus one); stopped below it, it is held at the block after
     // the one it read to, with range left.
     expect(await read(world(), past)).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
     expect(await read(world({ through: 1095n }), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1096" }, rangeLeft: true, foreign: [] });
     // Past the tip's slot and not the final block's: below the final mark.
-    expect(await read(world(), refFor(P.id, H, "default", 1095n * 20n))).toMatchObject({ state: "pending", reason: "below-mark" });
+    expect(await read(world(), refAt(P.id, H, "default", 1095n * 20n))).toMatchObject({ state: "pending", reason: "below-mark" });
   });
   // An indexer behind the search's range answered pending at the position the call began from, with no reason, for as
   // long as it stayed behind. It does not hold what the read asks: history-gap there (read-status rule 19).
   it("an indexer behind the range the search resumes in is history-gap at the position the call began from", async () => {
-    const past = refFor(P.id, H, "default", 1090n * 20n);
+    const past = refAt(P.id, H, "default", 1090n * 20n);
     let asked = 0;
     const counted = (w: World) => {
       const reader = readerOf(w);
@@ -274,34 +279,34 @@ describe("status over a constructed ledger", () => {
   // The input read unspent is counted unconsumed only from the indexer and the search, which prove no absence (the
   // profile, rules 17 and 20; read-status rule 22): read to the tip, the answer is absence-unproven, never instrument-live.
   it("a body with no TTL, its input unspent at the latest head: absence-unproven, the search read to the tip, never instrument-live", async () => {
-    expect(await read(world(), refFor(P.id, H, "default"))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
+    expect(await read(world(), refAt(P.id, H, "default"))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
     // An indexer behind the tip read first has not read the input at the latest head.
     const behind = world({ output: { address: bech(addressOf("payer")), slot: 1099n * 20n } });
-    expect(await read(behind, refFor(P.id, H, "default"))).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(await read(behind, refAt(P.id, H, "default"))).toMatchObject({ state: "pending", reason: "search-incomplete" });
   });
   it("the presented body included with valid_contract false and its input unspent: absence-unproven before the TTL, the input counted unconsumed only from the indexer and the search, and after it", async () => {
     const F = pay({ valid: false, collateral: [inputN(9)] });
     const w = world({ txs: new Map([[F.id, at(F, 1050n, false)]]) });
-    expect(await read(w, refFor(F.id, H, "default", TTL))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
-    expect(await read(w, refFor(F.id, H, "default", 1000n * 20n))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
+    expect(await read(w, refAt(F.id, H, "default", TTL))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
+    expect(await read(w, refAt(F.id, H, "default", 1000n * 20n))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
   });
   it("the presented body included with valid_contract false, its input taken as collateral, below the final mark: below-mark, naming it, having moved nothing", async () => {
     const F = pay({ valid: false, collateral: [REF_INPUT] });
     const w = world({ txs: new Map([[F.id, at(F, 1095n, false)]]), output: { address: bech(addressOf("payer")), spentBy: F.id } });
-    expect(await read(w, refFor(F.id, H, "default", TTL))).toMatchObject({ state: "pending", reason: "below-mark", transaction: F.id, moved: [] });
+    expect(await read(w, refAt(F.id, H, "default", TTL))).toMatchObject({ state: "pending", reason: "below-mark", transaction: F.id, moved: [] });
   });
   it("a body from another input of the payer carrying H, found by the search, settles; above the final head it is below-mark", async () => {
     const A = pay({ inputs: [inputN(1)] });
-    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const past = refAt(P.id, H, "default", 1000n * 20n);
     for (const [height, want] of [[1080n, { state: "settled", transaction: A.id, presented: "no" }], [1095n, { state: "pending", reason: "below-mark", transaction: A.id }]] as const) {
       const w = world({ txs: new Map([[A.id, at(A, height)]]), listed: [{ txId: A.id, blockHeight: height }] });
       expect(await read(w, past)).toMatchObject(want);
     }
   });
-  it("a listed transaction that does not decode is named and the search reads on past it; the search resumes from the position given", async () => {
+  it("a listed transaction that does not decode is named and the search reads on past it; the search resumes from the search position given", async () => {
     const bad = `0x${"9a".repeat(32)}` as const;
     const A = pay({ inputs: [inputN(1)] });
-    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const past = refAt(P.id, H, "default", 1000n * 20n);
     const w = world({
       txs: new Map([[bad, { bytes: Uint8Array.from([0x80]), height: 1060n, valid: true, holders: [] }], [A.id, at(A, 1070n)]]),
       listed: [{ txId: bad, blockHeight: 1060n }, { txId: A.id, blockHeight: 1070n }],
@@ -321,7 +326,7 @@ describe("status over a constructed ledger", () => {
   it("a listed transaction answered over the bound or as another body ends the search at it; the next call, answered whole, settles on it", async () => {
     const A = pay({ inputs: [inputN(1)] });
     const B = pay({ inputs: [inputN(2)] });
-    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const past = refAt(P.id, H, "default", 1000n * 20n);
     // The endpoint named 1070 before its page: a search read past A gives the block after it.
     const answered = (bytes: Uint8Array) => world({ txs: new Map([[A.id, { ...at(A, 1060n), bytes }]]), listed: [{ txId: A.id, blockHeight: 1060n }], through: 1070n });
     for (const [bytes, reason] of [[B.bytes, "unparseable"], [new Uint8Array(64 * 1024 + 1), "too-large"]] as const) {
@@ -331,7 +336,7 @@ describe("status over a constructed ledger", () => {
       expect(await read(answered(bytes), past, q("payment", { search: { from: 1060n } }))).toEqual({ state: "unreadable", reason, foreign: [] });
     }
   });
-  it("history-gap where the endpoint holds no block at the position given", async () => {
+  it("history-gap where the endpoint holds no block at the position at issue", async () => {
     expect(await read(world({ held: 1001n }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
   it("a Masumi lock pays where its escrow datum's seller (V7, the scheme's own vector) has the payee's payment credential, recorded as the deposit's beneficiary, the escrow's script address its contract", async () => {
@@ -340,15 +345,15 @@ describe("status over a constructed ledger", () => {
     const w = world({ txs: new Map([[L.id, at(L, 1050n)]]), output: { address: bech(addressOf("payer")), spentBy: L.id } });
     const seller = new Uint8Array(28).fill(0x22);
     expect(V.V7.expectSeller).toBe(credOf(seller));
-    expect(await read(w, { ...refFor(L.id, H, "masumi", TTL), payee: bech(addressOf(seller)) })).toMatchObject({
+    expect(await read(w, { ...refAt(L.id, H, "masumi", TTL), payee: bech(addressOf(seller)) })).toMatchObject({
       state: "settled",
       moved: [{ asset: "lovelace", amount: "3000000", to: V.V7.expectSeller, contract: bech(addressOf("escrow")), beneficiary: V.V7.expectSeller, transaction: L.id, place: 0 }],
     });
     // The spender is not the act, and the search, read to the tip, proves no absence (the profile's rules 20 and 21).
     const held = { state: "pending", reason: "absence-unproven" } as const;
-    expect(await read(w, refFor(L.id, H, "masumi", TTL))).toMatchObject({ ...held, foreign: [{ transaction: L.id, reason: "other-account" }] });
+    expect(await read(w, refAt(L.id, H, "masumi", TTL))).toMatchObject({ ...held, foreign: [{ transaction: L.id, reason: "other-account" }] });
     // On the address method the same transaction is a deposit, another pairing's act.
-    expect(await read(w, refFor(L.id, H, "default", TTL))).toMatchObject({ ...held, foreign: [{ transaction: L.id, reason: "other-kind" }] });
+    expect(await read(w, refAt(L.id, H, "default", TTL))).toMatchObject({ ...held, foreign: [{ transaction: L.id, reason: "other-kind" }] });
   });
   // A script's address the payer controls, not the escrow, and another key of the payer's.
   const MINE = Uint8Array.from([0x70, ...new Uint8Array(28).fill(0x99)]);
@@ -357,7 +362,7 @@ describe("status over a constructed ledger", () => {
     world({ txs: new Map([[b.id, at(b, height)]]), output: { address: bech(addressOf("payer")), spentBy: b.id } });
   it("a Masumi lock's seller is read only from a deposit into the reference's escrow: a datum naming the seller anywhere else pays no one", async () => {
     const seller = masumiDatum(CRED.payee);
-    const ref = (id: `0x${string}`) => refFor(id, H, "masumi", TTL);
+    const ref = (id: `0x${string}`) => refAt(id, H, "masumi", TTL);
     // A deposit into another script, its datum naming the seller; a key output carrying that datum beside one.
     const A = pay({ outputs: [{ to: MINE, coin: 1500000n, datum: seller }] });
     const B = pay({ outputs: [{ to: OTHER_KEY, coin: 1500000n, datum: seller }, { to: MINE, coin: 1500000n, datum: masumiDatum(CRED.other) }] });
@@ -375,12 +380,12 @@ describe("status over a constructed ledger", () => {
     expect(await read(spentBy(D), ref(D.id))).toMatchObject({ state: "settled", moved: [{ to: credOf("other") }, { to: credOf("payee"), place: 1 }] });
   });
   it("the script lock: every act is of its kind, and item 3 tests it by payTo", async () => {
-    const ref = (id: `0x${string}`) => ({ ...refFor(id, H, "script", TTL), payee: bech(addressOf("escrow")) });
+    const ref = (id: `0x${string}`) => ({ ...refAt(id, H, "script", TTL), payee: bech(addressOf("escrow")) });
     // To payTo, a script's address, with no datum and with one; and to a key-address payTo, a plain output.
     const S = pay({ outputs: [{ to: "escrow", coin: 1500000n }] });
     const T = pay({ outputs: [{ to: "escrow", coin: 1500000n, datum: [42] }] });
     const K = pay({ outputs: [{ to: "payee", coin: 1500000n }] });
-    for (const [b, r] of [[S, ref(S.id)], [T, ref(T.id)], [K, refFor(K.id, H, "script", TTL)]] as const) {
+    for (const [b, r] of [[S, ref(S.id)], [T, ref(T.id)], [K, refAt(K.id, H, "script", TTL)]] as const) {
       expect(await read(spentBy(b), r)).toMatchObject({ state: "settled", transaction: b.id, moved: [{ place: 0 }] });
     }
     // A deposit into another script pays another account.
@@ -390,7 +395,7 @@ describe("status over a constructed ledger", () => {
   it("a payer whose address holds no payment credential (a Byron address) gives no search, so the read, its lookups read to their end, proves no absence: absence-unproven, never failed (read-status rule 26)", async () => {
     // A Byron address in base58, which holds no payment credential (the reader's contract).
     const BYRON = "Ae2tdPwUPEZFRbyhz3cpfC2CumGzNkFBN2L42rcUc2yjQpEkxDbkPodpMAi";
-    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const past = refAt(P.id, H, "default", 1000n * 20n);
     // The own id absent from a lookup that covers the tip, the TTL passed at the final mark, the input unspent.
     expect(await read(world({ output: { address: BYRON, slot: 1100n * 20n } }), past)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
     // The input spent by a transaction that carries no H.
@@ -399,7 +404,7 @@ describe("status over a constructed ledger", () => {
     expect(await read(spent, past)).toMatchObject({ state: "pending", reason: "absence-unproven" });
   });
   it("a listing a block behind the tip is read to its last page, and the search is held below the tip only after it", async () => {
-    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const past = refAt(P.id, H, "default", 1000n * 20n);
     const other = `0x${"cd".repeat(32)}` as AtrHash;
     const [N1, N2, N3] = [1, 2, 3].map((n) => pay({ inputs: [inputN(n)], h: other }));
     const A = pay({ inputs: [inputN(4)] });
@@ -416,7 +421,7 @@ describe("status over a constructed ledger", () => {
   it("keeps each page as it is read: an endpoint that serves one page a call still moves the search on", async () => {
     // The search answered `unreadable` where a later page failed, so a caller resuming read the same pages again, and
     // an endpoint that serves fewer pages a call than the search needs, as a rate limit makes it, never reached the act.
-    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const past = refAt(P.id, H, "default", 1000n * 20n);
     const other = `0x${"cd".repeat(32)}` as AtrHash;
     const [N1, N2] = [1, 2].map((n) => pay({ inputs: [inputN(n)], h: other }));
     const A = pay({ inputs: [inputN(4)] });
@@ -442,7 +447,7 @@ describe("status over a constructed ledger", () => {
   it("keeps the pages read where a listed transaction's read fails: the next call reads it again", async () => {
     // The search answered `unreadable` where the endpoint failed the read of a transaction a page listed, discarding
     // the pages read, so an endpoint whose rate limit fails that read never moved the search on.
-    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const past = refAt(P.id, H, "default", 1000n * 20n);
     const other = `0x${"cd".repeat(32)}` as AtrHash;
     const [N1, N2] = [1, 2].map((n) => pay({ inputs: [inputN(n)], h: other }));
     const A = pay({ inputs: [inputN(4)] });
@@ -470,7 +475,7 @@ describe("status over a constructed ledger", () => {
   // was read, and the answer is unreadable by its reason unless what was read decides.
   describe("a read that ends the search", () => {
     type Built = { id: `0x${string}`; bytes: Uint8Array };
-    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const past = refAt(P.id, H, "default", 1000n * 20n);
     const other = `0x${"cd".repeat(32)}` as AtrHash;
     const [N1, N2, N3] = [1, 2, 3].map((n) => pay({ inputs: [inputN(n)], h: other })) as [Built, Built, Built];
     const A = pay({ inputs: [inputN(4)] });
@@ -526,14 +531,14 @@ describe("status over a constructed ledger", () => {
       reader.credentialTransactions = async () => {
         throw new ReaderError("transport", "rate limited");
       };
-      expect(plain(await exactCardano.status(refFor(P.id, H, "default", TTL), reader, q() as never))).toMatchObject({
+      expect(plain(await exactCardano.status(refAt(P.id, H, "default", TTL), reader, q() as never))).toMatchObject({
         state: "settled",
         transaction: P.id,
         presented: "yes",
       });
     });
-    it("a read that ends the search where it started settles on the act at or before the position given, and answers no before-position", async () => {
-      // An act found decides first, wherever it lies, at or before the position given included, and no read left
+    it("a read that ends the search where it started settles on the act at or before the position at issue, and answers no before-position", async () => {
+      // An act found decides first, wherever it lies, at or before the position at issue included, and no read left
       // unread changes it; a transaction there that is not the act answers `before-position` only from a search read
       // whole that proves absence, which a search a read ended is not (read-status rules 16 and 24).
       const ended = (b: { id: `0x${string}`; bytes: Uint8Array }) => {
@@ -543,15 +548,15 @@ describe("status over a constructed ledger", () => {
         };
         return reader;
       };
-      expect(plain(await exactCardano.status(refFor(P.id, H, "default", TTL), ended(P), q() as never))).toMatchObject({
+      expect(plain(await exactCardano.status(refAt(P.id, H, "default", TTL), ended(P), q() as never))).toMatchObject({
         state: "settled",
         transaction: P.id,
         presented: "yes",
       });
       // The payer's body carrying H to another account: the act of an agreement, and no act of a payment.
       const X = pay({ outputs: [{ to: "other", coin: 1n }] });
-      expect(plain(await exactCardano.status(refFor(X.id, H, "default", TTL), ended(X), q() as never))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
-      expect(plain(await exactCardano.status(refFor(X.id, H, "default", TTL), ended(X), q("agreement") as never))).toMatchObject({
+      expect(plain(await exactCardano.status(refAt(X.id, H, "default", TTL), ended(X), q() as never))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+      expect(plain(await exactCardano.status(refAt(X.id, H, "default", TTL), ended(X), q("agreement") as never))).toMatchObject({
         state: "settled",
         transaction: X.id,
       });
@@ -569,7 +574,7 @@ describe("status over a constructed ledger", () => {
         };
         return reader;
       };
-      const own = refFor(P.id, H, "default", TTL);
+      const own = refAt(P.id, H, "default", TTL);
       expect(plain(await exactCardano.status(own, lagging(new Map([[P.id, at(P, 1050n)]])), q() as never))).toMatchObject({
         state: "settled",
         transaction: P.id,
@@ -647,7 +652,7 @@ describe("status over a constructed ledger", () => {
       return reader;
     };
     it("a search read to the tip gives the first block above the final mark, from which the next call reads on: it never starts again", async () => {
-      // A search read to the tip gave no position, so the call after it began again at the position given: through a
+      // A search read to the tip gave no position, so the call after it began again at the position at issue: through a
       // node that serves fewer pages a call than the range needs, the search moved on for some calls and then started
       // again, for ever.
       const w = ledger(N1, N2, N3);
@@ -701,14 +706,14 @@ describe("status over a constructed ledger", () => {
     const aux = Uint8Array.from([...message.subarray(0, 5), 0xa2, ...message.subarray(6), 0x01, ...new Array(70).fill(0x81), 0x00]);
     const D = pay({ inputs: [inputN(4)], aux });
     const w = world({ txs: new Map([[D.id, at(D, 1060n)]]), listed: [{ txId: D.id, blockHeight: 1060n }] });
-    expect(await read(w, refFor(P.id, H, "default", 1000n * 20n))).toMatchObject({ state: "settled", transaction: D.id, presented: "no" });
+    expect(await read(w, refAt(P.id, H, "default", 1000n * 20n))).toMatchObject({ state: "settled", transaction: D.id, presented: "no" });
     expect(await exactCardano.recover({ network: "cardano:preprod", tx: D.id, option: O }, readerOf(w))).toBe(H);
   });
   it("the input's spender, read by the id its output names, whose bytes are no transaction body is unreadable, unparseable", async () => {
     // It was named as an item the search could not decode, and the search read on past it: a lookup the read makes by
     // an id before the search, answered out of the reader's form, held every call pending (read-status rule 19).
     const bad = `0x${"9b".repeat(32)}` as const;
-    const past = refFor(P.id, H, "default", 1000n * 20n);
+    const past = refAt(P.id, H, "default", 1000n * 20n);
     const w = world({
       txs: new Map([[bad, { bytes: Uint8Array.from([0x80]), height: 1080n, valid: true, holders: [] }]]),
       output: { address: bech(addressOf("payer")), spentBy: bad },
@@ -752,6 +757,27 @@ describe("V6, V8 · the reference's members, a body with no TTL, the floor", () 
     expect(at((BigInt(floor) - 1n).toString(), COINS_PER_UTXO_BYTE)).toEqual(refused("cardano/amount-below-floor"));
     expect(at(floor, 0n)).toEqual(refused("cardano/floor-input"));
     expect(at(floor, undefined as unknown as bigint)).toEqual(refused("cardano/floor-input"));
+  });
+});
+
+describe("positionAtIssue · the position at issue the option states, in the reference", () => {
+  const rows = rowsOf(V.positionAtIssue.rows, "x402-exact-cardano.json positionAtIssue.rows", { exact: 8 });
+  for (const row of rows) {
+    it(row.case, async () => {
+      const pairing = row.pairing === "x402/exact/cardano" ? exactCardano : exactCardanoLock;
+      const got = await pairing.reference(payment(V.V2.transactionBase64, row.accepted ?? row.option), row.option);
+      expect(plain(got)).toEqual(typeof row.expect === "string" ? refused(row.expect) : row.expect);
+    });
+  }
+  it("a Masumi lock's option that states no position is advertised, read and built as any other", async () => {
+    const masumi = rows.find((r) => r.option.extra?.assetTransferMethod === "masumi")!.option as PaymentRequirements;
+    const required = exactCardanoLock.advertise({ x402Version: 2, resource: V.fixed.resource, accepts: [masumi] }, H, LINK, masumi);
+    if ("refused" in required) throw new Error(required.code);
+    const r = exactCardanoLock.read(required);
+    expect("refused" in r ? r.code : r.offer.options).toEqual([masumi]);
+    const u = await exactCardanoLock.build({ required, accepted: masumi }, H);
+    expect("refused" in u ? u.code : u.request.kind).toBe("cardano-transaction");
+    expect(await exactCardanoLock.bound(payment(V.V2.transactionBase64, masumi))).toBe(V.V2.expectBound);
   });
 });
 

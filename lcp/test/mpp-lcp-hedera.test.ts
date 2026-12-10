@@ -118,6 +118,26 @@ describe("mpp-method-lcp-hedera.json: reference", () => {
   });
 });
 
+// read-status rule 4: reference takes the position at issue from the challenge it is given, the seller's, in its opaque;
+// a credential whose echoed challenge differs from it there is refused as in any other member MPP binds the id to.
+describe("mpp-method-lcp-hedera.json: positionAtIssue", () => {
+  type Row = { case: string; member?: string; echoed?: string; expect: { position: { number: string; hash: string } | null } | string };
+  /** The file's challenge for the submitter's request, its opaque holding `member` as `legalContextPosition` where given. */
+  const stating = (member: string | undefined): MppChallenge & { id: string } => {
+    const c = challengeFor(requestOf("settlerPays"));
+    if (member === undefined) return c;
+    const members = JSON.parse(Buffer.from(OPAQUE, "base64url").toString("utf8")) as Record<string, string>;
+    return { ...c, opaque: Buffer.from(canonicalize({ ...members, legalContextPosition: member }) as string, "utf8").toString("base64url") };
+  };
+  it.each(rowsOf(V.positionAtIssue.rows as Row[], "mpp-method-lcp-hedera.json positionAtIssue.rows", { exact: 6 }).map((r) => [r.case, r] as const))("%s", async (_, r) => {
+    const c: MppCredential = { challenge: stating(r.echoed), payload: { type: "transaction", transaction: V.accepted[0].transactionBase64 } };
+    const ref = await chargeLcpHedera.reference(c, stating(r.member));
+    const answer = "refused" in ref ? ref.code : { position: ref.position === undefined ? null : { number: ref.position.number.toString(), hash: ref.position.hash } };
+    expect(answer).toEqual(r.expect);
+    if (typeof r.expect !== "string" && r.expect.position !== null && !("refused" in ref)) expect(typeof ref.position!.number).toBe("bigint");
+  });
+});
+
 describe("mpp-method-lcp-hedera.json: a payment its payer broadcast", () => {
   const L = V.landed;
   const reader = (byId: readonly MirrorEntry[] | null | "throw", net = "hedera:testnet"): HederaReader => ({

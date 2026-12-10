@@ -2,12 +2,13 @@
 // (test/cardano-world.ts, every answer constructed and marked so) and read through the pairing's own `status`.
 //
 // The mapping. Marks are counts of confirmations under a security parameter of 10: `included` 0, `safe` 5, `final` 10.
-// A case's position p is the height 1000 + p, given as the position; a case that states none is given 999, below
-// every transaction it names, unless its facts give no position (`start` `none`), which runs with none given. The tip
+// A case's position p is the height 1000 + p, the position at issue the reference states, as the option states it,
+// with a hash in Cardano's spelling; a case that states none is given 999, below every transaction it names, unless its
+// facts give no position (`start` `none`), whose reference states none. The tip
 // is the lowest height that gives each transaction its mark, at least the head the case states the read reached
 // (`through`), which an answer's `through` maps back to; a case whose position is above the head is an indexer whose
 // tip is that head, below the position. A case whose reader does not show its history holds no block at the position
-// given. The
+// at issue. The
 // single-use value is the input the reference names, held by the payer. A transaction that consumed it is the one the
 // endpoint names as its spender (a second one is listed with an input of its own); a transaction that failed and
 // consumed it takes it as collateral; the others are listed among the payer's credential's transactions, each spending
@@ -63,6 +64,8 @@ import { ACTS, READ_STATUS, answering, opening } from "../harness.js";
 
 const H = `0x${"ab".repeat(32)}` as AtrHash;
 const BASE = 1000n;
+/** The hash the position at issue states, in Cardano's spelling, 64 hex digits in lower case; no read checks it yet. */
+const POSITION_HASH = "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b";
 const K = 10n;
 /** The native token that stands for any asset other than the case's `A`, which is lovelace. */
 const TOKEN = "ff".repeat(28);
@@ -79,8 +82,8 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   const f = c.facts;
   const seen = f.seen as readonly Seen<number, CaseMark>[];
   const heightOf = (s: Seen<number, CaseMark>): bigint => BASE + BigInt(s.position ?? 0);
-  // The position given: the case's, or, where its facts give the position but the case states none, one below every
-  // transaction it names; none where its facts give no position (`start` `none`).
+  // The position at issue the reference states: the case's, or, where its facts give the position but the case states
+  // none, one below every transaction it names; none where its facts give no position (`start` `none`).
   const position = c.position ?? (f.start === "none" ? undefined : -1);
   // The tip: the lowest height that gives each transaction its mark, and, where the case states the head the read
   // reached (`through`), at least that head; with no transaction, that head, or 50 blocks above the base.
@@ -151,7 +154,7 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
     else if (!isSpender && s.position !== undefined) listed.push({ txId: tx.id, blockHeight: ledger.height });
   });
   // An item the search cannot decode: listed bytes that are no transaction body, at its position, or, where the case
-  // gives none, in the block after the position given. The search reads on past it.
+  // gives none, in the block after the position at issue. The search reads on past it.
   undecoded.forEach((u, n) => {
     const id = `0x${(n + 1).toString(16).padStart(2, "0").repeat(32)}` as `0x${string}`;
     const height = BASE + BigInt(u.at ?? (c.position ?? 0) + 1);
@@ -165,12 +168,15 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   const ttl = !passed ? (tip + 100n) * 20n : f.value !== undefined && f.value.mark !== "final" ? tip * 20n : (tip - K) * 20n;
   // The act whose case states presented `yes` is the body the reference names.
   const shown = seen.find((s) => s.presented === "yes");
-  const ref = refFor(ownId ?? (shown === undefined ? presented.id : ids.get(shown.transaction)!), H, method, ttl);
+  const ref: CardanoRef = {
+    ...refFor(ownId ?? (shown === undefined ? presented.id : ids.get(shown.transaction)!), H, method, ttl),
+    ...(position === undefined ? {} : { position: { number: BASE + BigInt(position), hash: POSITION_HASH } }),
+  };
   const consumed = spender !== undefined || f.value?.consumed === true || f.value?.head?.consumed === true;
   const world: World = {
     k: K,
     tip,
-    // A case whose reader does not show the history holds no block at the position given.
+    // A case whose reader does not show the history holds no block at the position at issue.
     held: f.history || position === undefined ? BASE - 100n : BASE + BigInt(position) + 1n,
     genesis: f.history,
     txs: own,
@@ -194,7 +200,6 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   const query = {
     act,
     finality: CONF[q.finality],
-    ...(position === undefined ? {} : { after: BASE + BigInt(position) }),
     ...(q.others === undefined
       ? {}
       : { others: q.others.map((o) => ("transaction" in o ? { transaction: ids.get(o.transaction) ?? o.transaction } : o)) }),

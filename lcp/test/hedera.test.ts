@@ -16,6 +16,7 @@ import {
   type HederaReader,
   type HederaStatus,
   type HederaUnsigned,
+  type MirrorBlock,
   type MirrorEntry,
 } from "../src/hedera.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
@@ -41,6 +42,34 @@ export interface Mirror {
   /** The transactions the mirror lists as the newest at or before a timestamp; none where a row gives none. */
   newest?: MirrorEntry[];
   pages?: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[];
+  /**
+   * The blocks the mirror lists by number, where a row gives them: the block a reference's position at issue names. The
+   * newest block is then numbered one past the last of them; a row that gives none lists no block by number.
+   */
+  blocks?: MirrorBlock[];
+}
+
+/**
+ * A reference as a vector row writes it, with a row's members replacing the base's: its position at issue's `number`,
+ * a decimal string as the offer states it, read as the reference carries it, a bigint.
+ */
+function refOf<R>(base: R, row: object | undefined): R {
+  const ref = { ...base, ...(row ?? {}) } as R & { position?: { number: string | bigint; hash: string } };
+  return ref.position === undefined ? ref : { ...ref, position: { ...ref.position, number: BigInt(ref.position.number) } };
+}
+
+/** A row of a file's `positionAtIssue`: the option, the payment's accepted, and the position reference gives or its code. */
+interface PositionRow {
+  case: string;
+  option: PaymentRequirements;
+  accepted: PaymentRequirements;
+  expect: { position: { number: string; hash: string } | null } | string;
+}
+
+/** What `reference` answers for a row, in the row's terms: the position it gives, null for none, or the code it refuses with. */
+function positionAnswer(ref: { position?: { number: bigint; hash: string } } | { refused: true; code: string }): unknown {
+  if ("refused" in ref) return ref.code;
+  return { position: ref.position === undefined ? null : { number: ref.position.number.toString(), hash: ref.position.hash } };
 }
 
 /**
@@ -59,9 +88,10 @@ function mirrorReader(m: Mirror, network = "hedera:testnet"): HederaReader {
     },
     newestBlock: async () => {
       if (m.latest === "reader-error") throw new Error("transport");
-      return blockEndingAt(m.latest ?? "1700000010.000000000");
+      return blockEndingAt(m.latest ?? "1700000010.000000000", (m.blocks?.at(-1)?.number ?? 0) + 1);
     },
     ...NO_WALK,
+    ...(m.blocks === undefined ? {} : { blocks: async ({ first, last }) => m.blocks!.filter((b) => b.number >= first && b.number <= last) }),
     oldest: async () => m.oldest ?? "archival",
     accountTransactions: async () => {
       const p = m.pages?.[page++];
@@ -204,7 +234,7 @@ describe("x402-exact-hedera.json", () => {
   // A row's reference members replace V5's.
   for (const [i, row] of rowsOf(V.V5.rows as { case?: string; reference?: object; query?: object; mirror: Mirror; expect: unknown }[], "x402-exact-hedera.json V5.rows").entries()) {
     it(`V5: status, ${row.case ?? `row ${i}`}`, async () => {
-      const ref = { ...V.V5.reference, ...(row.reference ?? {}) };
+      const ref = refOf(V.V5.reference, row.reference);
       expect(await hederaStatus(ref, mirrorReader(row.mirror), (row.query ?? asked) as never)).toEqual(row.expect);
     });
   }
@@ -372,16 +402,34 @@ describe("x402-exact-hedera.json", () => {
       undecoded: resumed.search.undecoded,
       foreign: [],
     });
-    // The walk's position and the listing's are not mixed (rule 13): a position carrying `walk` given to a read with no
-    // position, and one carrying none given to a read with a position, are unparseable too.
-    const walked = { at: lapsed.mirror.latest, walk: { target: 2, next: 2 } };
+    // The walk's position and the listing's are not mixed (rule 13): a position carrying `walk` given to a read whose
+    // reference states no position, and one carrying none given to a read whose reference states one, are unparseable
+    // too, and so is a walk that names another block than the reference's position, or names none, and a reference whose
+    // position is not a block number and a hash.
+    const issued = { number: 2, at: "1699999999.000000000" };
+    const walked = { at: lapsed.mirror.latest, walk: { target: 2, next: 2, issued } };
     for (const search of [lapsed.mirror.latest, { at: "1700000200x" }, { at: lapsed.mirror.latest, undecoded: [""] }, { at: lapsed.mirror.latest, undecoded: "u" }, walked]) {
       const reader = { ...mirrorReader(lapsed.mirror), newestBlock: () => Promise.reject(new Error("read")) };
       expect(await hederaStatus(V.V5.reference, reader, { ...lapsed.query, search } as never), JSON.stringify(search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     }
     const reader = { ...mirrorReader(lapsed.mirror), newestBlock: () => Promise.reject(new Error("read")) };
-    const positioned = { ...lapsed.query, after: "1699999999.000000000", search: { at: lapsed.mirror.latest } };
-    expect(await hederaStatus(V.V5.reference, reader, positioned as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    const hash = `0x${"ab".repeat(48)}` as const;
+    const positioned = { ...V.V5.reference, position: { number: 2n, hash } };
+    const searches = [
+      { at: lapsed.mirror.latest },
+      { at: lapsed.mirror.latest, walk: { target: 2, next: 2, issued: { ...issued, number: 3 } } },
+      { at: lapsed.mirror.latest, walk: { target: 2, next: 2 } },
+    ];
+    for (const search of searches) {
+      expect(await hederaStatus(positioned, reader, { ...lapsed.query, search } as never), JSON.stringify(search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    }
+    for (const position of [{ number: 2, hash }, { number: -1n, hash }, { number: 2n }, "2"]) {
+      expect(await hederaStatus({ ...V.V5.reference, position } as never, reader, lapsed.query as never), JSON.stringify(position, (_k, v) => (typeof v === "bigint" ? `${v}n` : v))).toEqual({
+        state: "unreadable",
+        reason: "unparseable",
+        foreign: [],
+      });
+    }
   });
 
   it("plant 2: a transfer with no memo is refused before anything is sent, though it echoes the extension", async () => {
@@ -406,6 +454,18 @@ describe("x402-exact-hedera.json", () => {
       }
     }
   });
+
+  // read-status rule 4: reference takes the position at issue from the option it is given, the seller's, and an
+  // accepted that differs from it in that member is refused as in any other.
+  for (const row of rowsOf(V.positionAtIssue.rows as PositionRow[], "x402-exact-hedera.json positionAtIssue.rows", { exact: 7 })) {
+    it(`positionAtIssue: ${row.case}`, async () => {
+      const presented = presentedOf(V.V2.expectTransactionBase64, row.accepted);
+      const ref = await exactHedera.reference(presented, row.option);
+      expect(positionAnswer(ref as never)).toEqual(row.expect);
+      if (row.expect === "x402/position-malformed") expect(await exactHedera.bound(presented)).toEqual({ refused: true, code: row.expect });
+      if (typeof row.expect !== "string" && row.expect.position !== null) expect(typeof (ref as { position: { number: unknown } }).position.number).toBe("bigint");
+    });
+  }
 
   it("the chain's longest valid duration, 180 seconds, is taken; reference refuses a fee payer's debit, two debits and another option", async () => {
     expect(await exactHedera.bound(presentedOf(V.life.transactionBase64))).toBe(V.life.expectBound);
@@ -610,6 +670,18 @@ describe("x402-exact-hedera-transfer-executor.json", () => {
     expect(await hederaIdDigest(X.fixed.payload.payer)).toBe(X.reference.expectIdDigest);
   });
 
+  // read-status rule 4: reference takes the position at issue from the option it is given, the seller's; the payment's
+  // accepted is the row's, in place of the one it was built with, since nothing the payer signs holds it.
+  for (const row of rowsOf(X.positionAtIssue.rows as PositionRow[], "x402-exact-hedera-transfer-executor.json positionAtIssue.rows", { exact: 7 })) {
+    it(`positionAtIssue: ${row.case}`, async () => {
+      const payment = (await built()).complete(X.fixed.payload);
+      if ("refused" in payment) throw new Error(payment.code);
+      const presented = { ...payment, accepted: row.accepted };
+      expect(positionAnswer((await exactHederaExecutor.reference(presented, row.option)) as never)).toEqual(row.expect);
+      if (row.expect === "x402/position-malformed") expect(await exactHederaExecutor.bound(presented)).toEqual({ refused: true, code: row.expect });
+    });
+  }
+
   it("reference refuses a payment whose accepted is not the option it is given", async () => {
     const payment = (await built()).complete(X.fixed.payload);
     if ("refused" in payment) throw new Error(payment.code);
@@ -622,7 +694,7 @@ describe("x402-exact-hedera-transfer-executor.json", () => {
   const asked = { act: "payment", finality: "consensus" } as const;
   for (const [i, row] of rowsOf(X.status.rows as { case?: string; reference?: object; mirror?: object; query?: object; entries: MirrorEntry[] | null; expect: unknown }[], "x402-exact-hedera-transfer-executor.json status.rows").entries()) {
     it(`executorStatus: ${row.case ?? `row ${i}`}`, async () => {
-      const ref = { ...X.status.reference, ...(row.reference ?? {}) };
+      const ref = refOf(X.status.reference, row.reference);
       const mirror = { ...X.status.mirror, ...(row.mirror ?? {}) };
       expect(await executorStatus(ref, readerOf(row.entries, "hedera:testnet", mirror), (row.query ?? asked) as never)).toEqual(row.expect);
     });

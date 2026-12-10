@@ -6,22 +6,22 @@
 // rule 15 reads them: by the `next` token, at or past the sub-range's top, to the page that holds none, a short page
 // not being its end. The recording shows each: the payer's pages; algod's header of the position, which is the one the
 // Indexer answered; algod's blocks for 71 rounds after it, whose every transaction that names the payer is on those
-// pages under algod's own id; and an account that only inner transactions name, whose pages each hold one root, under
-// a `limit` of 3, and a token, before the page that holds none. That shows how this Indexer pages, and that it held
-// those rounds whole when it answered; it shows no witness that every answer is whole, so the search proves no absence
-// (the profile's rule 16): the read makes it only where the caller gives no position. A landed payment whose note is
-// its H is read twice through `avmStatus`, from the recorded position: by its id, as the act asked about; and given by
-// the caller as another act under that H, which sends the read through its search, which with a position is the walk
-// of algod's blocks (vectors/algorand-blocks.json), read whole to the recorded window's last round and finding no other
-// act, so it answers `failed`, `instrument-consumed`, naming the payment the caller gave, `given` (read-status rules 14,
-// 21 and 24). The reader answers as `AvmReader` documents from the recorded answers alone, refusing a request not
-// recorded, and the last case checks which recorded requests the reads asked.
+// pages under algod's own id; and an account that only inner transactions name, whose pages each hold one root, under a
+// `limit` of 3, and a token, before the page that holds none. That shows how this Indexer pages, and that it held those
+// rounds whole when it answered; it shows no witness that every answer is whole, so the search proves no absence (the
+// profile's rule 16): the read makes it only where the reference states no position. A landed payment whose note is its
+// H is read twice through `avmStatus`, from the recorded position, which its reference states: by its id, as the act
+// asked about; and given by the caller as another act under that H, which sends the read through its search, which with
+// a position is the walk of algod's blocks (vectors/algorand-blocks.json), read whole to the recorded window's last
+// round and finding no other act, so it answers `failed`, `instrument-consumed`, naming the payment the caller gave,
+// `given` (read-status rules 14, 21 and 24). The reader answers as `AvmReader` documents from the recorded answers
+// alone, refusing a request not recorded, and the last case checks which recorded requests the reads asked.
 import { readFileSync } from "node:fs";
 import { getApplicationAddress } from "algosdk";
 import { expect, it } from "vitest";
 import { fromLcpString } from "../src/core.js";
 import { avmStatus, type AlgorandNetwork, type AvmIndexed, type AvmReader, type AvmRef } from "../src/avm.js";
-import { WINDOW, testnetAnswer } from "./avm-blocks.js";
+import { WINDOW, positionAt, testnetAnswer } from "./avm-blocks.js";
 
 interface Call<T = unknown> {
   request: string;
@@ -174,6 +174,8 @@ const REF: AvmRef = {
   sender: LANDED.sender,
   signer: LANDED["auth-addr"] ?? LANDED.sender,
   payee: TRANSFER.receiver,
+  // The position the option states, as issued: the round of the recorded header, and its block's hash.
+  position: positionAt(BigInt(F.after), F.network),
 };
 const AFTER = BigInt(F.after);
 const MOVED = [{ asset: String(TRANSFER["asset-id"]), amount: String(TRANSFER.amount), to: TRANSFER.receiver, transaction: F.payment, place: "arcv" }];
@@ -192,7 +194,7 @@ it("the network is the recorded genesis hash's, and the payment is the payer's k
 
 it("read by its id, the payment is the act asked about: settled, presented yes, with no search", async () => {
   log.length = 0;
-  const a = await avmStatus(REF, reader, { act: "payment", finality: "final", after: AFTER });
+  const a = await avmStatus(REF, reader, { act: "payment", finality: "final" });
   expect(a).toEqual({
     state: "settled",
     transaction: F.payment,
@@ -209,7 +211,7 @@ it("read by its id, the payment is the act asked about: settled, presented yes, 
 
 it("given as another act under its H, the payment sends the read through the walk, read whole to the head: failed, instrument-consumed, given", async () => {
   log.length = 0;
-  const query = { act: "payment", finality: "final", after: AFTER, others: [{ transaction: F.payment }] } as const;
+  const query = { act: "payment", finality: "final", others: [{ transaction: F.payment }] } as const;
   // The walk reads every block from the payment's first valid round, below the position, to algod's head, at most 64 a
   // call, each call from the position the one before answered.
   let a = await avmStatus(REF, reader, query);

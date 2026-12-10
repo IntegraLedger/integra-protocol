@@ -291,6 +291,50 @@
    }
   }
  },
+ "HS8": {
+  "about": "The position at issue (read-status rule 4), which the challenge states in its opaque as legalContextPosition, one string holding the JSON text of an object of number, a block number of the relay, here 40845556, HS7's block, and a constructed hash, 0x and 64 hex digits, as the relay writes a block's, a decimal string, and hash, that block's hash. Each row gives the member as the challenge the payment answers states it and as the credential's echoed challenge states it, each added to the opaque of the file's challenge (absent where the row gives none), and the position reference gives (null for none), its number a bigint, or the code it refuses with: reference reads the position from the challenge it is given, the seller's, and an echoed challenge whose opaque differs from it is mpp/challenge-not-option. The challenge is SS1's hedera challenge as placed, and the credential HS7's first opening.",
+  "rows": [
+   {
+    "case": "the challenge states the position and the credential echoes it: reference gives it as position",
+    "member": "{\"number\":\"40845556\",\"hash\":\"0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"}",
+    "echoed": "{\"number\":\"40845556\",\"hash\":\"0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"}",
+    "expect": {
+     "position": {
+      "number": "40845556",
+      "hash": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     }
+    }
+   },
+   {
+    "case": "the challenge states none: reference gives no position",
+    "expect": {
+     "position": null
+    }
+   },
+   {
+    "case": "the echoed challenge states another block number than the challenge: mpp/challenge-not-option",
+    "member": "{\"number\":\"40845556\",\"hash\":\"0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"}",
+    "echoed": "{\"number\":\"40845557\",\"hash\":\"0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"}",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge leaves out the position the challenge states: mpp/challenge-not-option",
+    "member": "{\"number\":\"40845556\",\"hash\":\"0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"}",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states a position where the challenge states none: mpp/challenge-not-option",
+    "echoed": "{\"number\":\"40845556\",\"hash\":\"0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"}",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the challenge and the echoed challenge state a hash of 31 bytes, which is no block hash of the ledger: mpp/position-malformed",
+    "member": "{\"number\":\"40845556\",\"hash\":\"0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"}",
+    "echoed": "{\"number\":\"40845556\",\"hash\":\"0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e\"}",
+    "expect": "mpp/position-malformed"
+   }
+  ]
+ },
  "SV1": {
   "case": "The salt of SV2's open: H's first 8 bytes read as a little-endian u64, so the salt's encoded bytes in the open instruction's data are exactly H's first 8 bytes. The draft leaves the salt to the client, a u64 written little-endian after the instruction discriminator (draft-solana-session-00 L447 and L455-459 at tempoxyz/mpp-specs 08e7dd87). expectSalt and expectSaltHex are computed with @solana/kit 8.4.0's getU64Decoder of H's first 8 bytes, Python 3.12.3's int.from_bytes(H[:8], \"little\") agreeing by hand; plants.solana.expectSaltH2 is the same of H2.",
   "expectSalt": "16919744041952114874",
@@ -982,7 +1026,7 @@
  },
  "HS7": {
   "case": "status of mpp/session/hedera/stock, the stock client's opening read by its transaction hash through the relay, its payer and payee resolved through the mirror (mpp-session-hedera-solana-xrpl.md, clause 1)",
-  "about": "Each row gives the reference, the relay's eth_getTransactionReceipt answer (null for none) and, for a revert, its eth_getTransactionByHash answer and the mirror's answers: accounts, the account id GET /api/v1/accounts/{address} names for each address (absent for its 404); for a revert, contractResult, the answer of GET /api/v1/contracts/results/{transactionIdOrHash} for the hash, in the ContractResultDetails shape of the Mirror Node REST interface's OpenAPI description (hiero-ledger/hiero-mirror-node 77f437d8, rest/api/v1/openapi.yml:674-699 and :2603-2623: result, status, and nonce, the wrapped transaction's own), constructed, null for its 404; and oldestBlock, the number of its oldest block or archival. Only a transaction executed in the EVM takes the sender nonce it signed, one that failed the node's validations before the EVM leaving it as it was (HIP-844, hiero-ledger/hiero-improvement-proposals 0c4f195b, HIP/hip-844.md:27-29), and INSUFFICIENT_GAS comes both before and in the EVM (:69): a revert is read as executed in the EVM only where result is CONTRACT_REVERT_EXECUTED. HS4's receipt is the live testnet read the file names; every other receipt is constructed, marked so here: HS3's ChannelOpened log, whose channel id HS1 computes with eth-abi and eth-utils, behind the token's Transfer to the escrow, in block 40845556. The account ids are constructed. Positions are block numbers, in decimal. Each expected answer was written by hand from read-status.md and mpp-session-hedera-solana-xrpl.md, clause 1; the asked act is payment at finalized.",
+  "about": "Each row gives the reference, the relay's eth_getTransactionReceipt answer (null for none) and, for a revert, its eth_getTransactionByHash answer and the mirror's answers: accounts, the account id GET /api/v1/accounts/{address} names for each address (absent for its 404); for a revert, contractResult, the answer of GET /api/v1/contracts/results/{transactionIdOrHash} for the hash, in the ContractResultDetails shape of the Mirror Node REST interface's OpenAPI description (hiero-ledger/hiero-mirror-node 77f437d8, rest/api/v1/openapi.yml:674-699 and :2603-2623: result, status, and nonce, the wrapped transaction's own), constructed, null for its 404; and oldestBlock, the number of its oldest block or archival. Only a transaction executed in the EVM takes the sender nonce it signed, one that failed the node's validations before the EVM leaving it as it was (HIP-844, hiero-ledger/hiero-improvement-proposals 0c4f195b, HIP/hip-844.md:27-29), and INSUFFICIENT_GAS comes both before and in the EVM (:69): a revert is read as executed in the EVM only where result is CONTRACT_REVERT_EXECUTED. HS4's receipt is the live testnet read the file names; every other receipt is constructed, marked so here: HS3's ChannelOpened log, whose channel id HS1 computes with eth-abi and eth-utils, behind the token's Transfer to the escrow, in block 40845556. The account ids are constructed. Positions are block numbers, in decimal. A row whose reference states a position at issue, the agreement's bound, gives it as the challenge's opaque states it in legalContextPosition and reference reads it: number, the relay's block number as a decimal string, which the read takes as a bigint, and hash, constructed, as the relay writes a block's hash, 0x and 64 hex digits, which no read checks yet. Each expected answer was written by hand from read-status.md and mpp-session-hedera-solana-xrpl.md, clause 1; the asked act is payment at finalized.",
   "rows": [
    {
     "case": "the opening's receipt holds one ChannelOpened from the escrow naming the channel, its payer resolving to 0.0.5005 and its payee the challenge's recipient: settled, the deposit what moved, by the log's place among the receipt's logs",
@@ -1577,10 +1621,11 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
      "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
-     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
-    },
-    "query": {
-     "after": "40845556"
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00",
+     "position": {
+      "number": "40845556",
+      "hash": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     }
     },
     "relay": {
      "receipt": {
@@ -1737,10 +1782,11 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
      "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
-     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
-    },
-    "query": {
-     "after": "40845556"
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00",
+     "position": {
+      "number": "40845556",
+      "hash": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     }
     },
     "relay": {
      "receipt": {
@@ -1804,10 +1850,11 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
      "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
-     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
-    },
-    "query": {
-     "after": "40845000"
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00",
+     "position": {
+      "number": "40845000",
+      "hash": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     }
     },
     "relay": {
      "receipt": null
@@ -1833,10 +1880,11 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "escrow": "0x8aaf6690c2a6397d595f97e224fc19759de6fdae",
      "channel": "0x39ab481e648491b740d74c3da0bb2ad9ffbf38fdde55be65b1e38678c24ba815",
-     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00"
-    },
-    "query": {
-     "after": "40845000"
+     "payee": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00",
+     "position": {
+      "number": "40845000",
+      "hash": "0x5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e"
+     }
     },
     "relay": {
      "receipt": null

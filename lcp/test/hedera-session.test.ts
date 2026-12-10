@@ -17,8 +17,8 @@ const PLACED: MppChallenge = V.SS1.hedera.placed;
 
 interface Row {
   case: string;
-  reference: HederaStockRef;
-  query?: { after?: string };
+  /** The reference, its position at issue's `number` a decimal string as the challenge states it. */
+  reference: Omit<HederaStockRef, "position"> & { position?: { number: string; hash: `0x${string}` } };
   relay: {
     receipt: (Omit<EvmReceipt, "blockNumber" | "transactionHash"> & { blockNumber: string }) | null | "reader-error";
     transaction?: { to: string | null; input: string } | null;
@@ -57,11 +57,13 @@ function readerOf(row: Row, network = "hedera:testnet"): HederaStockReader {
 /** The answer with its block numbers in decimal, as the file writes them. */
 const plain = (a: unknown): unknown => JSON.parse(JSON.stringify(a, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 
-const asked = (row: Row) => ({
-  act: "payment" as const,
-  finality: "finalized" as const,
-  ...(row.query?.after === undefined ? {} : { after: BigInt(row.query.after) }),
-});
+const asked = { act: "payment" as const, finality: "finalized" as const };
+
+/** A row's reference as the read takes it: its position's number a bigint. */
+const refOf = (row: Row): HederaStockRef => {
+  const { position, ...ref } = row.reference;
+  return position === undefined ? ref : { ...ref, position: { number: BigInt(position.number), hash: position.hash } };
+};
 
 describe("mpp/session/hedera/stock", () => {
   it("pairingsOf names the stock session for a Hedera session challenge, and refuses one that names a channel", () => {
@@ -114,20 +116,39 @@ describe("mpp/session/hedera/stock", () => {
     });
   });
 
+  // read-status rule 4: reference takes the position at issue from the challenge it is given, the seller's, in its
+  // opaque, the agreement's bound the opening must come after; an echoed challenge whose opaque differs is refused.
+  type PositionRow = { case: string; member?: string; echoed?: string; expect: { position: { number: string; hash: string } | null } | string };
+  /** SS1's challenge as placed, its opaque holding `member` as `legalContextPosition` where given, in its RFC 8785 form. */
+  const stating = (member: string | undefined): MppChallenge => {
+    if (member === undefined) return PLACED;
+    const members = { ...JSON.parse(Buffer.from(PLACED.opaque!, "base64url").toString("utf8")), legalContextPosition: member } as Record<string, string>;
+    const sorted = Object.fromEntries(Object.entries(members).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+    return { ...PLACED, opaque: Buffer.from(JSON.stringify(sorted), "utf8").toString("base64url") };
+  };
+  for (const row of rowsOf(V.HS8.rows as PositionRow[], "mpp-session-hedera-solana-xrpl.json HS8.rows", { exact: 6 })) {
+    it(`HS8: ${row.case}`, async () => {
+      const ref = await sessionHederaStock.reference({ ...opening, challenge: stating(row.echoed) as MppCredential["challenge"] }, stating(row.member));
+      const answer = "refused" in ref ? ref.code : { position: ref.position === undefined ? null : { number: ref.position.number.toString(), hash: ref.position.hash } };
+      expect(answer).toEqual(row.expect);
+      if (!("refused" in ref) && ref.position !== undefined) expect(ref).toEqual({ ...V.HS7.rows[0].reference, position: ref.position });
+    });
+  }
+
   for (const row of rowsOf(V.HS7.rows as Row[], "mpp-session-hedera-solana-xrpl.json HS7.rows")) {
     it(`HS7: ${row.case}`, async () => {
-      expect(plain(await hederaStockStatus(row.reference, readerOf(row), asked(row)))).toEqual(row.expect);
+      expect(plain(await hederaStockStatus(refOf(row), readerOf(row), asked))).toEqual(row.expect);
     });
   }
 
   it("a reader for another network is chain-mismatch, and a query at another mark unparseable, with nothing read", async () => {
     const row = V.HS7.rows[0] as Row;
-    expect(await hederaStockStatus(row.reference, readerOf(row, "hedera:mainnet"), asked(row))).toEqual({
+    expect(await hederaStockStatus(refOf(row), readerOf(row, "hedera:mainnet"), asked)).toEqual({
       state: "unreadable",
       reason: "chain-mismatch",
       foreign: [],
     });
-    expect(await hederaStockStatus(row.reference, readerOf(row), { act: "payment", finality: "latest" } as never)).toEqual({
+    expect(await hederaStockStatus(refOf(row), readerOf(row), { act: "payment", finality: "latest" } as never)).toEqual({
       state: "unreadable",
       reason: "unparseable",
       foreign: [],

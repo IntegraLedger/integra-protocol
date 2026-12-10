@@ -6,7 +6,7 @@ import { sha512_256 } from "@noble/hashes/sha2.js";
 import { base32 } from "@scure/base";
 import { decodeSignedTransaction, encodeAddress, isValidAddress, msgpackRawDecodeAsMap } from "algosdk";
 import { pairingOf, type AtrHash } from "../src/index.js";
-import { avmCarrier, avmStatus, exactAvm, type AvmIndexed, type AvmParams, type AvmReader, type AvmSearch, type AvmUnsigned } from "../src/avm.js";
+import { avmCarrier, avmStatus, exactAvm, type AvmIndexed, type AvmParams, type AvmReader, type AvmRef, type AvmSearch, type AvmUnsigned } from "../src/avm.js";
 import { isAlgorandAddress } from "../src/internal/avm.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
@@ -40,7 +40,8 @@ type Fx = {
 };
 type Lookup = { currentRound: string; found: Fx | null } | "reader-error";
 type PageFx = { asks: { minRound: string; maxRound?: string; next?: string }; answer: "reader-error" | "out-of-form" | { currentRound: string; transactions: (Fx | { unparseable: true; id: string })[]; next?: string } };
-type V4Row = { case: string; query?: QueryFx; lookup: Lookup; pages?: PageFx[]; expect: unknown };
+/** A V4 row: `reference`, where given, holds the position at issue the option states, as issued, which V4's reference takes. */
+type V4Row = { case: string; reference?: { position: { number: string; hash: string } }; query?: QueryFx; lookup: Lookup; pages?: PageFx[]; expect: unknown };
 const H_NOTE = Buffer.from(`lcp:sha256:${V.fixed.H}`, "ascii");
 function indexed(t: Fx): AvmIndexed {
   return {
@@ -98,7 +99,7 @@ function readerOf(row: Pick<V4Row, "lookup" | "pages">, network = V.V4.readerNet
     left: () => pages.length,
   };
 }
-type QueryFx = { act?: "payment" | "agreement"; after?: string; search?: { through: string; top?: string; next?: string }; others?: unknown[] };
+type QueryFx = { act?: "payment" | "agreement"; search?: { through: string; top?: string; next?: string }; others?: unknown[] };
 /** The query a row asks: the act payment at the one mark unless the row's query says otherwise, its positions rounds. */
 const paymentAct = { act: "payment", finality: "final" } as const;
 function queryOf(q?: QueryFx) {
@@ -107,7 +108,6 @@ function queryOf(q?: QueryFx) {
   return {
     act: q.act ?? "payment",
     finality: "final",
-    ...(q.after === undefined ? {} : { after: BigInt(q.after) }),
     ...(s === undefined
       ? {}
       : { search: { through: BigInt(s.through), ...(s.top === undefined ? {} : { top: BigInt(s.top) }), ...(s.next === undefined ? {} : { next: s.next }) } }),
@@ -355,7 +355,9 @@ describe("x402-exact-algorand.json", () => {
     const ref = V.V4.reference;
     for (const row of rowsOf(V.V4.rows as V4Row[], "x402-exact-algorand.json V4.rows")) {
       const reader = readerOf(row);
-      expect(withStrings(await avmStatus(ref, reader, queryOf(row.query) as never)), row.case).toEqual(row.expect);
+      const p = row.reference?.position;
+      const stated: AvmRef = p === undefined ? ref : { ...ref, position: { number: BigInt(p.number), hash: p.hash } };
+      expect(withStrings(await avmStatus(stated, reader, queryOf(row.query) as never)), row.case).toEqual(row.expect);
       expect(reader.left(), `${row.case}: every page read`).toBe(0);
     }
     const input = { network: ref.network, tx: ref.txid, option: O };
@@ -486,7 +488,8 @@ describe("x402-exact-algorand.json", () => {
 
   // An Algorand transaction id is the base32 of its SHA-512/256 hash, without padding: 52 characters (the file's
   // txids, from py-algorand-sdk). Each ref below holds V4's id or last valid round in another form, or another member
-  // out of its form, beside a reader that answers V4's first row for any id; none is read.
+  // out of its form, a position at issue that is not a bigint round and a string hash among them, beside a reader that
+  // answers V4's first row for any id; none is read.
   it("V4: a ref whose members are not in the form reference writes is unreadable unparseable, with nothing read", async () => {
     const ref = V.V4.reference;
     const row = (V.V4.rows as V4Row[])[0]!;
@@ -526,7 +529,11 @@ describe("x402-exact-algorand.json", () => {
     }
     expect(await avmStatus({ ...ref, sender: ref.payee.slice(0, 57) + "A" }, reader, paymentAct)).toEqual(unparseable);
     expect(await avmStatus({ ...ref, payee: ref.payee.slice(0, 57) + "A" }, reader, paymentAct)).toEqual(unparseable);
-    for (const query of [{ ...paymentAct, after: 5 }, { ...paymentAct, search: { through: "5" } }, null]) {
+    const hash = "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU";
+    for (const position of [{ number: 5, hash }, { number: "5", hash }, { number: -1n, hash }, { number: 5n, hash: null }, { number: 5n }, "5", null]) {
+      expect(await avmStatus({ ...ref, position } as never, reader, paymentAct)).toEqual(unparseable);
+    }
+    for (const query of [{ ...paymentAct, search: { through: "5" } }, null]) {
       expect(await avmStatus(ref, reader, query as never)).toEqual(unparseable);
     }
     expect(searched).toEqual([]);
@@ -619,6 +626,26 @@ describe("x402-exact-algorand.json", () => {
     const payment = await completed();
     expect(await exactAvm.reference(payment, O)).toEqual(V.V3.expectReference);
     expect(await exactAvm.reference(payment, { ...O, amount: "10001" })).toEqual({ refused: true, code: "x402/accepted-not-option" });
+  });
+
+  // The position at issue rides in the option's extra.legalContextPosition, and reference reads it from the option it is
+  // given, the seller's, never from the payment's accepted (read-status rule 4): a buyer that changes, adds or leaves out
+  // the member presents an accepted that is not the option.
+  it("position: reference gives the position at issue the option states, and refuses one the buyer changed or a malformed one", async () => {
+    const payment = await completed();
+    type PositionRow = { case: string; option: PaymentRequirements; accepted: PaymentRequirements; expect: unknown };
+    for (const row of rowsOf(V.position.rows as PositionRow[], "x402-exact-algorand.json position.rows", { exact: 7 })) {
+      const presented = { ...payment, accepted: row.accepted };
+      const ref = await exactAvm.reference(presented, row.option);
+      if (typeof row.expect === "string") {
+        expect(ref, row.case).toEqual({ refused: true, code: row.expect });
+        if (row.expect === "x402/position-malformed") expect(await exactAvm.bound(presented), row.case).toEqual({ refused: true, code: row.expect });
+      } else {
+        expect(typeof (ref as AvmRef).position?.number, row.case).toBe("bigint");
+        expect(withStrings(ref), row.case).toEqual(row.expect);
+        expect(await exactAvm.bound(presented), row.case).toBe(V.V3.expectBound);
+      }
+    }
   });
 
   it("the option filter, advertise and read", () => {

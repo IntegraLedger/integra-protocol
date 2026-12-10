@@ -877,5 +877,49 @@
     "note": "presented is this file's first build row's transaction, as the file holds it; no signature was made for this row."
    }
   ]
+ },
+ "positionAtIssue": {
+  "about": "The position at issue (read-status rule 4), which the challenge states in its opaque as legalContextPosition, one string holding the JSON text of an object of number, a mirror block's number, here testnet block 43,220,787, its hash the one the Mirror Node lists for it (test/fixtures/hedera-walk.json.gz), 0x and the hex of 48 bytes, a decimal string, and hash, that block's hash. Each row gives the member as the challenge the payment answers states it and as the credential's echoed challenge states it, each added to the opaque of the file's challenge (absent where the row gives none), and the position reference gives (null for none), its number a bigint, or the code it refuses with: reference reads the position from the challenge it is given, the seller's, and an echoed challenge whose opaque differs from it is mpp/challenge-not-option.",
+  "rows": [
+   {
+    "case": "the challenge states the position and the credential echoes it: reference gives it as position",
+    "member": "{\"number\":\"43220787\",\"hash\":\"0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889\"}",
+    "echoed": "{\"number\":\"43220787\",\"hash\":\"0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889\"}",
+    "expect": {
+     "position": {
+      "number": "43220787",
+      "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+     }
+    }
+   },
+   {
+    "case": "the challenge states none: reference gives no position",
+    "expect": {
+     "position": null
+    }
+   },
+   {
+    "case": "the echoed challenge states another block number than the challenge: mpp/challenge-not-option",
+    "member": "{\"number\":\"43220787\",\"hash\":\"0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889\"}",
+    "echoed": "{\"number\":\"43220788\",\"hash\":\"0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889\"}",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge leaves out the position the challenge states: mpp/challenge-not-option",
+    "member": "{\"number\":\"43220787\",\"hash\":\"0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889\"}",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states a position where the challenge states none: mpp/challenge-not-option",
+    "echoed": "{\"number\":\"43220787\",\"hash\":\"0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889\"}",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the challenge and the echoed challenge state a hash of 31 bytes, which is no block hash of the ledger: mpp/position-malformed",
+    "member": "{\"number\":\"43220787\",\"hash\":\"0xababababababababababababababababababababababababababababababab\"}",
+    "echoed": "{\"number\":\"43220787\",\"hash\":\"0xababababababababababababababababababababababababababababababab\"}",
+    "expect": "mpp/position-malformed"
+   }
+  ]
  }
 }

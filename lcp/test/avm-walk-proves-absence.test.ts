@@ -1,11 +1,12 @@
-// The Algorand read proves absence where the caller gives a position: it walks algod's blocks from the position to the
-// head, each held to its round, its network and its transaction commitment (the profile x402-exact-algorand-note.md,
-// rules 14 to 16; read-status rules 22, 24 and 25). Before, its only search was the payer's transactions on the
-// Indexer, an index's listing that proves no absence, so a payment that never landed, an id consumed by a transaction
-// that is not the act, and an id still payable each answered `pending`, `absence-unproven`, at every read: the seller
-// held each such sale with no end. Each case below is read through one reader that serves both the Indexer's calls
-// (the recorded answers of fixtures/avm-search-testnet.json) and algod's (the recorded blocks of
-// vectors/algorand-blocks.json), so that the same case runs through the read before and after the walk.
+// The Algorand read proves absence where the reference states a position, as the option it answers states it: it walks
+// algod's blocks from the position to the head, each held to its round, its network and its transaction commitment (the
+// profile x402-exact-algorand-note.md, rules 14 to 16; read-status rules 22, 24 and 25). Before, its only search was
+// the payer's transactions on the Indexer, an index's listing that proves no absence, so a payment that never landed,
+// an id consumed by a transaction that is not the act, and an id still payable each answered `pending`,
+// `absence-unproven`, at every read: the seller held each such sale with no end. Each case below is read through one
+// reader that serves both the Indexer's calls (the recorded answers of fixtures/avm-search-testnet.json) and algod's
+// (the recorded blocks of vectors/algorand-blocks.json), so that the same case runs through the read before and after
+// the walk.
 //
 // The payment presented is OBNAVMFO…, the payer's key-signed transfer whose note is H, valid from round 70043016 to
 // 70043316, which landed in round 70043020. Each case edits what it names, and nothing else:
@@ -18,7 +19,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { avmStatus, type AvmIndexed, type AvmReader, type AvmRef } from "../src/avm.js";
-import { PAYMENT, WINDOW, idOf, show, testnetAnswer } from "./avm-blocks.js";
+import { PAYMENT, WINDOW, idOf, positionAt, show, testnetAnswer } from "./avm-blocks.js";
 
 interface Indexed {
   id?: string;
@@ -117,11 +118,15 @@ function reader(head: bigint, asOf?: bigint): AvmReader & { blocks: () => number
   return r as unknown as AvmReader & { blocks: () => number };
 }
 
-/** The read from `after`, each call from the position the call before answered, until it answers other than search-incomplete. */
+/**
+ * The read of `ref` stating the position at `after`, each call from the position the call before answered, until it
+ * answers other than search-incomplete.
+ */
 async function readUntilDecided(ref: AvmRef, r: AvmReader, after: bigint) {
   let search: unknown;
+  const stated: AvmRef = { ...ref, position: positionAt(after) };
   for (let call = 1; ; call++) {
-    const a = await avmStatus(ref, r, { act: "payment", finality: "final", after, ...(search === undefined ? {} : { search }) } as never);
+    const a = await avmStatus(stated, r, { act: "payment", finality: "final", ...(search === undefined ? {} : { search }) } as never);
     if (a.state !== "pending" || a.reason !== "search-incomplete" || call > 10) return { answer: a, calls: call };
     search = a.search;
   }

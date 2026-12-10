@@ -2,8 +2,8 @@
 // leave it out, is never answered `instrument-live` (the profile x402-exact-algorand-note.md, rules 14 to 16;
 // read-status rules 22 and 25). The read once answered `instrument-live` from the lookup alone, making no search, so a
 // payment that landed and is final read as one that can still land; lcp 0.8.0 then searched the payer's pages, which
-// prove no absence, and answered `pending`, `absence-unproven`. Where the caller gives a position, the read now walks
-// algod's blocks, which hold the payment whatever the Indexer answers, and reads no page. Replays
+// prove no absence, and answered `pending`, `absence-unproven`. Where the reference states a position, the read now
+// walks algod's blocks, which hold the payment whatever the Indexer answers, and reads no page. Replays
 // fixtures/avm-search-testnet.json, the recorded TestNet Indexer's answers, and vectors/algorand-blocks.json, algod's
 // recorded blocks: the one payment, OBNAVMFO…, confirmed in round 70043020 with last valid round 70043316; here the
 // lookup answers no transaction at that last valid round, not past it, and the page that holds the payment answers
@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { fromLcpString } from "../src/core.js";
 import { avmStatus, type AlgorandNetwork, type AvmIndexed, type AvmPage, type AvmReader, type AvmRef } from "../src/avm.js";
-import { testnetAnswer } from "./avm-blocks.js";
+import { positionAt, testnetAnswer } from "./avm-blocks.js";
 
 interface Indexed {
   id?: string;
@@ -89,8 +89,10 @@ const REF: AvmRef = {
   sender: LANDED.sender,
   signer: LANDED["auth-addr"] ?? LANDED.sender,
   payee: LANDED["asset-transfer-transaction"]!.receiver,
+  // The position the option states, as issued: the round the recording read from, and its block's hash.
+  position: positionAt(BigInt(F.after), F.network),
 };
-const QUERY = { act: "payment" as const, finality: "final" as const, after: BigInt(F.after) };
+const QUERY = { act: "payment" as const, finality: "final" as const };
 const isPayment = (t: AvmPage["transactions"][number]) => "id" in t && t.id === F.payment;
 const show = (x: unknown) => JSON.parse(JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 
