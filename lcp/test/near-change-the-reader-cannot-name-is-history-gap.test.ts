@@ -8,7 +8,7 @@
 // `history-gap`.
 import { describe, expect, it } from "vitest";
 import { exactNear, type NearCursor, type NearReader, type NearRef } from "../src/near.js";
-import { ledgerReader, outcomeOf, REF, type LedgerJson } from "./read-kit/forms/near.js";
+import { ledgerReader, outcomeOf, REF, REF_AT, type LedgerJson } from "./read-kit/forms/near.js";
 
 const KEY2 = "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR";
 const KEY3 = "ed25519:GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq";
@@ -46,8 +46,8 @@ function watched(asked: string[]): NearReader {
 describe("a change of the payer's keys whose transaction the reader cannot name", () => {
   it("moves the search on where it can, and the call that begins at that change answers unreadable, history-gap", async () => {
     expect(outcomeOf(LEDGER.txs["N1"]!).delegate).toBeNull();
-    const ref: NearRef = REF;
-    const query = { act: "payment" as const, finality: "final" as const, after: 200000000n };
+    const ref: NearRef = REF_AT;
+    const query = { act: "payment" as const, finality: "final" as const };
     const first: string[] = [];
     const a = await exactNear.status(ref, watched(first), query);
     // The first call read the named change's transaction, and held the search at the change it could not name.

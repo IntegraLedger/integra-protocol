@@ -12,7 +12,7 @@
 // shapes of NEAR's RPC, marked so.
 import { describe, expect, it } from "vitest";
 import { exactNear, type NearOutcome, type NearReader } from "../src/near.js";
-import { ledgerReader, REF, type LedgerJson } from "./read-kit/forms/near.js";
+import { ledgerReader, REF, REF_AT, type LedgerJson } from "./read-kit/forms/near.js";
 
 const KEY2 = "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR";
 const RELAYER_KEY = "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC";
@@ -81,7 +81,7 @@ async function read(outcome: NearOutcome): Promise<{ answer: unknown; asked: str
   const base = ledgerReader(l, REF.payer, REF.publicKey);
   const asked: string[] = [];
   const reader: NearReader = { ...base, txStatus: async (hash) => (asked.push(hash), hash === "C2" ? outcome : null) };
-  return { answer: await exactNear.status(REF, reader, { act: "payment", finality: "final", after: 200000000n }), asked };
+  return { answer: await exactNear.status(REF_AT, reader, { act: "payment", finality: "final" }), asked };
 }
 
 describe("an ft_transfer_call that is not its receipt's last action", () => {

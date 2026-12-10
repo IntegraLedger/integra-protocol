@@ -7,7 +7,7 @@
 // `unreadable`, `history-gap`.
 import { describe, expect, it } from "vitest";
 import { exactNear, type NearCursor, type NearReader } from "../src/near.js";
-import { ledgerReader, REF, type LedgerJson } from "./read-kit/forms/near.js";
+import { ledgerReader, REF, REF_AT, type LedgerJson } from "./read-kit/forms/near.js";
 
 const KEY2 = "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR";
 /**
@@ -41,16 +41,16 @@ function watched(l: LedgerJson, asked: string[]): NearReader {
 
 describe("a node behind the search position given", () => {
   it("answers unreadable, history-gap, at the call that begins at a position above its latest head", async () => {
-    const query = { act: "payment" as const, finality: "final" as const, after: 200000000n };
+    const query = { act: "payment" as const, finality: "final" as const };
     // Through the node ahead, final at 200000070, the search reads to its latest head and answers its final height.
     const ahead: string[] = [];
-    const a = await exactNear.status(REF, watched(ledgerAt("200000070", "200000075"), ahead), query);
+    const a = await exactNear.status(REF_AT, watched(ledgerAt("200000070", "200000075"), ahead), query);
     expect(ahead).toContain("changes 200000001");
     expect(a).toMatchObject({ state: "pending", search: { height: 200000070n } });
     if (a.state !== "pending" || a.search === undefined) throw new Error("no search position");
     // Through a node behind it, its latest head at 200000068.
     const behind: string[] = [];
-    const b = await exactNear.status(REF, watched(ledgerAt("200000066", "200000068"), behind), { ...query, search: a.search as NearCursor });
+    const b = await exactNear.status(REF_AT, watched(ledgerAt("200000066", "200000068"), behind), { ...query, search: a.search as NearCursor });
     expect(behind).toEqual(["key final", "key optimistic"]);
     expect(b).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });

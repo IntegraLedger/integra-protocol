@@ -158,6 +158,13 @@ export function outcomeOf(t: TxJson): NearOutcome {
 /** The reference the cases read: V2's, the delegate the vectors sign, its window ending at BASE + 60. */
 export const REF: NearRef = V.V2.expectReference;
 const BASE = 200_000_000n;
+/**
+ * The hash of the position at issue a case's reference states: any block hash in base58, no read checking it at this
+ * release (the base58 of SHA-256 over the ASCII bytes `near block 200000000`, as the vector file's read rows state it).
+ */
+export const AT_HASH = "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7";
+/** V2's reference stating the position at issue BASE, the block from which the vector file's read rows mostly read. */
+export const REF_AT: NearRef = { ...REF, position: { number: BASE, hash: AT_HASH } };
 const SIGNED = BigInt(REF.nonce);
 const PAYER = REF.payer;
 const KEY = REF.publicKey;
@@ -228,8 +235,8 @@ export function onNear(c: ReadCase, act: Act): {
   let hint: string | undefined;
   /** The case's transactions outside the payer's key changes after the position given: the read meets one, the hint. */
   const outside: string[] = [];
-  // A case that gives no position reads after the case's position 0, save one whose facts give none, which runs with no
-  // position given (read-status rule 18).
+  // The case's position is the position at issue the reference states. A case that gives no position reads after the
+  // case's position 0, save one whose facts give none, which runs with a reference that states none (read-status rule 18).
   const after = c.position ?? (f.start === "none" ? undefined : 0);
 
   f.seen.forEach((s: CaseSeen, i) => {
@@ -333,12 +340,15 @@ export function onNear(c: ReadCase, act: Act): {
   const query: NearQuery = {
     act,
     finality: c.query.finality === "final" ? "final" : "optimistic",
-    ...(after === undefined ? {} : { after: BASE + BigInt(after) }),
     ...(c.query.others === undefined
       ? {}
       : { others: c.query.others.map((o) => ("transaction" in o ? { transaction: hashOf.get(o.transaction) ?? o.transaction } : o)) }),
   };
-  const ref: NearRef = hint === undefined ? REF : { ...REF, transaction: hint };
+  const ref: NearRef = {
+    ...REF,
+    ...(hint === undefined ? {} : { transaction: hint }),
+    ...(after === undefined ? {} : { position: { number: BASE + BigInt(after), hash: AT_HASH } }),
+  };
   const markOf = (tx: string | undefined, m: NearMark): CaseMark =>
     m === "final" ? "final" : (f.seen.find((s) => s.transaction === tx)?.mark ?? c.query.finality);
   const back = (a: NearStatus): CaseAnswer => {

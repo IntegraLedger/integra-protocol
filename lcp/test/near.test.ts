@@ -48,15 +48,22 @@ const payment = (signedDelegateAction: string) => ({
   accepted: O,
   payload: { signedDelegateAction },
 });
-/** A row of the vector file's `read`: a constructed ledger, the query, and the answer on each act. */
+/**
+ * A row of the vector file's `read`: a constructed ledger, the position at issue its reference states, the query, and
+ * the answer on each act.
+ */
 type ReadRow = {
   case: string;
   ledger: LedgerJson;
-  query: { finality: "optimistic" | "final"; after?: string; search?: CursorJson; others?: { ref: NearRef }[] };
+  position?: { number: string; hash: string };
+  query: { finality: "optimistic" | "final"; search?: CursorJson; others?: { ref: NearRef }[] };
   transaction?: string;
   expect: { payment: unknown; agreement: unknown };
 };
 const REF: NearRef = V.V2.expectReference;
+/** V2's reference stating the position at issue of most read rows, block 200000000, in the read's own form. */
+const ROW_POSITION = (V.read.rows as ReadRow[])[0]!.position!;
+const REF_AT: NearRef = { ...REF, position: { number: BigInt(ROW_POSITION.number), hash: ROW_POSITION.hash } };
 const Q = { act: "payment", finality: "final" } as const;
 const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 const readerOf = (l: LedgerJson): NearReader => ledgerReader(l, REF.payer, REF.publicKey);
@@ -70,9 +77,14 @@ const cursorOf = (c: CursorJson): NearCursor => ({
 const queryOf = (q: ReadRow["query"], act: "payment" | "agreement"): NearQuery => ({
   act,
   finality: q.finality,
-  ...(q.after === undefined ? {} : { after: BigInt(q.after) }),
   ...(q.search === undefined ? {} : { search: cursorOf(q.search) }),
   ...(q.others === undefined ? {} : { others: q.others }),
+});
+/** The reference a read row reads: V2's, with the row's transaction as its hint and the row's position at issue. */
+const refFor = (row: ReadRow): NearRef => ({
+  ...REF,
+  ...(row.transaction === undefined ? {} : { transaction: row.transaction }),
+  ...(row.position === undefined ? {} : { position: { number: BigInt(row.position.number), hash: row.position.hash } }),
 });
 /** An answer with its block heights written as decimal strings, as the vector file writes them. */
 const written = (a: unknown): unknown => JSON.parse(JSON.stringify(a, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)));
@@ -366,7 +378,7 @@ describe("x402-exact-near.json", () => {
 
   it("read: each row through status, on both acts, and recover", async () => {
     for (const row of rowsOf(ROWS, "x402-exact-near.json read.rows", { exact: 31 })) {
-      const ref = row.transaction === undefined ? REF : { ...REF, transaction: row.transaction };
+      const ref = refFor(row);
       for (const act of ["payment", "agreement"] as const) {
         const got = written(await exactNear.status(ref, readerOf(row.ledger), queryOf(row.query, act)));
         expect.soft([row.case, act, got]).toEqual([row.case, act, row.expect[act]]);
@@ -441,7 +453,7 @@ describe("x402-exact-near.json", () => {
       // B1's arguments are not base64: an item the search could not decode by what it holds.
       txs: { B1: { ...ROWS[0]!.ledger.txs["T1"]!, delegate: { ...ROWS[0]!.ledger.txs["T1"]!.delegate!, actions: [{ ...ROWS[0]!.ledger.txs["T1"]!.delegate!.actions[0]!, argsBase64: "not base64!" }] } } },
     };
-    expect(written(await exactNear.status(REF, readerOf(ledger), { ...Q, after: 200000000n }))).toEqual({
+    expect(written(await exactNear.status(REF_AT, readerOf(ledger), Q))).toEqual({
       state: "pending",
       reason: "search-incomplete",
       search: { height: "200000009", undecoded: ["B1"] },
@@ -460,7 +472,7 @@ describe("x402-exact-near.json", () => {
     const row = ROWS.find((r) => r.case.startsWith("a delegate carrying H signed with another key of the payer's account, found by the search for H, then a later change"))!;
     const unnamed = { account: REF.payer, height: "200000001", publicKey: row.ledger.changes[0]!.publicKey, nonce: "6" };
     const ledger: LedgerJson = { ...row.ledger, changes: [unnamed, ...row.ledger.changes.slice(1)], txs: {} };
-    expect(await exactNear.status(REF, readerOf(ledger), queryOf(row.query, "payment"))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(await exactNear.status(refFor(row), readerOf(ledger), queryOf(row.query, "payment"))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
   // A transaction the node does not know was named as an item the search could not decode, and the search read on past
@@ -469,15 +481,15 @@ describe("x402-exact-near.json", () => {
   it("a transaction the node does not know on one call and knows on the next: the search ends at its change, then settles on it", async () => {
     const row = ROWS.find((r) => r.case.startsWith("a delegate carrying H signed with another key of the payer's account, found by the search for H: settled"))!;
     const { T3: _, ...lagging } = row.ledger.txs;
-    const first = await exactNear.status(REF, readerOf({ ...row.ledger, txs: lagging }), queryOf(row.query, "payment"));
+    const first = await exactNear.status(refFor(row), readerOf({ ...row.ledger, txs: lagging }), queryOf(row.query, "payment"));
     // The key's nonce is below the signed one, its window open: instrument-live, at the change the search reached.
     expect(written(first)).toEqual({ state: "pending", reason: "instrument-live", search: { height: "200000019" }, rangeLeft: true, foreign: [] });
     if (first.state !== "pending" || first.search === undefined) throw new Error("no search position");
-    const next = await exactNear.status(REF, readerOf(row.ledger), { ...queryOf(row.query, "payment"), search: first.search });
+    const next = await exactNear.status(refFor(row), readerOf(row.ledger), { ...queryOf(row.query, "payment"), search: first.search });
     expect(written(next)).toEqual(row.expect.payment);
     // Where nothing was read before it, the call is unreadable by that reason, and the next call reads it again.
     const resumed = { ...queryOf(row.query, "payment"), search: first.search };
-    expect(await exactNear.status(REF, readerOf({ ...row.ledger, txs: lagging }), resumed)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(await exactNear.status(refFor(row), readerOf({ ...row.ledger, txs: lagging }), resumed)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
   // A node that serves one transaction-status read a call, as a rate limit makes it. Each call moves the search on from
@@ -521,7 +533,7 @@ describe("x402-exact-near.json", () => {
       let search: NearCursor | undefined;
       for (let call = 0; call < 5; call++) {
         served = 0;
-        const a = await exactNear.status(REF, limited, { ...Q, after: 200000000n, ...(search === undefined ? {} : { search }) });
+        const a = await exactNear.status(REF_AT, limited, { ...Q, ...(search === undefined ? {} : { search }) });
         answered.push(written(a));
         // The next call takes the position a pending answer gives, none where it gives none; after an unreadable answer
         // it gives the position it gave.
@@ -566,10 +578,24 @@ describe("x402-exact-near.json", () => {
     expect(await exactNear.reference(p, { ...O })).toEqual(V.V2.expectReference);
   });
 
+  // The position at issue is the option's (the profile, rule 10; read-status rule 4): reference reads it from the
+  // option it is given, after holding the payment's accepted to that option, so a buyer who changes, drops or adds it is
+  // refused as for any other member.
+  it("issuePosition: reference gives the option's position at issue, and refuses an accepted that changes it", async () => {
+    for (const row of rowsOf(V.issuePosition.rows, "x402-exact-near.json issuePosition.rows", { exact: 5 })) {
+      const ref = await exactNear.reference({ ...payment(V.V2.expectSignedDelegateAction), accepted: row.accepted }, row.option);
+      const want =
+        typeof row.expect === "string"
+          ? { refused: true, code: row.expect }
+          : { ...row.expect, position: { ...row.expect.position, number: BigInt(row.expect.position.number) } };
+      expect([row.case, ref]).toEqual([row.case, want]);
+    }
+  });
+
   // A ref that cannot name the delegate is unreadable before any read. A NEAR account id's letters are lowercase, and a
   // separator is never first, last or doubled (near-account-id's validate); a public key is written `ed25519:` and the
   // base58 of its 32 bytes (near-api-js PublicKey.toString), as nearCarrier and nearcore's RPC write it.
-  it("a ref whose payee, nonce, asset, payer, key, digest, gas, deposit, H or hint is malformed is unreadable unparseable, with nothing read", async () => {
+  it("a ref whose payee, nonce, asset, payer, key, digest, gas, deposit, H, hint or position is malformed is unreadable unparseable, with nothing read", async () => {
     const [, key] = REF.publicKey.split(":") as [string, string];
     const malformed = [
       { nonce: "x" }, { asset: "USDC.testnet" }, { asset: "usdc..testnet" }, { argsDigest: "0x12" }, { payee: "Merchant.testnet" },
@@ -577,6 +603,7 @@ describe("x402-exact-near.json", () => {
       { publicKey: `ED25519:${key}` }, { publicKey: undefined }, { publicKey: key }, { publicKey: `ed25519:${key.slice(0, -2)}` },
       { publicKey: `secp256k1:${key}` }, { gas: "-1" }, { gas: undefined }, { deposit: "1.5" }, { h: "0x12" }, { h: undefined },
       { maxBlockHeight: "18446744073709551616" }, { transaction: "" }, { transaction: 7 },
+      { position: { number: 200000000, hash: ROW_POSITION.hash } }, { position: { number: 200000000n, hash: `0x${"ab".repeat(32)}` } },
     ];
     for (const change of malformed) {
       const { reader, calls } = counting(readerOf(SETTLED.ledger));
@@ -604,8 +631,7 @@ describe("x402-exact-near.json", () => {
     const other = { ...readerOf(SETTLED.ledger), network: "near:mainnet" as const };
     expect(await exactNear.status(REF, other, Q)).toEqual({ state: "unreadable", reason: "chain-mismatch", foreign: [] });
     for (const query of [
-      undefined, {}, { act: "payment" }, { act: "sale", finality: "final" }, { ...Q, finality: "safe" }, { ...Q, after: 1 },
-      { ...Q, search: 1 }, { ...Q, search: -1n }, { ...Q, search: 200000009n }, { ...Q, others: [7] },
+      undefined, {}, { act: "payment" }, { act: "sale", finality: "final" }, { ...Q, finality: "safe" }, { ...Q, search: 1 }, { ...Q, search: -1n }, { ...Q, search: 200000009n }, { ...Q, others: [7] },
     ]) {
       const { reader, calls } = counting(readerOf(SETTLED.ledger));
       expect(await exactNear.status(REF, reader, query as never), JSON.stringify(query, (_k, v) => (typeof v === "bigint" ? `${v}n` : v))).toEqual(UNPARSEABLE);
