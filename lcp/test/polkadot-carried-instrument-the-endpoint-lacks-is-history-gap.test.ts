@@ -36,20 +36,23 @@ function ledger(finalized: bigint, head: bigint, endpoint: { pruned?: true; noRe
   };
 }
 
-/** The first call, from block 99: the search finds the consumer at block 100 and reads to the head. */
+/**
+ * The first call, from block 99, the position at issue each reference states: the search finds the consumer at block
+ * 100 and reads to the head.
+ */
 async function first(ref: PolkadotLanded): Promise<PolkadotQuery> {
   const asked: Asked = [];
-  const a = await polkadotStatus(ref, readerOf(ledger(100n, 102n), asked), { act: "payment", finality: "finalized", after: 99n });
+  const a = await polkadotStatus(ref, readerOf(ledger(100n, 102n), asked), { act: "payment", finality: "finalized" });
   expect(asked).toContain("extrinsic 100 0");
   // The consumer carries no H: instrument-consumed, which the search, proving no absence, answers absence-unproven.
   expect(plain(a)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { next: "101", instrument: T, validated: "98" }, foreign: [] });
   if (a.state !== "pending" || a.search === undefined) throw new Error("no search position");
-  return { act: "payment", finality: "finalized", after: 99n, search: a.search };
+  return { act: "payment", finality: "finalized", search: a.search };
 }
 
 describe("the instrument's extrinsic a search position carries, which the endpoint answers it does not hold", () => {
   it("its block pruned, while the head moves on: unreadable, history-gap, at every call, the position kept, until an endpoint holds it", async () => {
-    const ref = refOf(PRESENTED);
+    const ref = refOf(PRESENTED, 99n);
     let query = await first(ref);
     const answers: unknown[] = [];
     const asked: Asked[] = [];
@@ -76,7 +79,7 @@ describe("the instrument's extrinsic a search position carries, which the endpoi
   });
 
   it("its block held and its record answered absent: unreadable, history-gap", async () => {
-    const ref = refOf(PRESENTED);
+    const ref = refOf(PRESENTED, 99n);
     const query = await first(ref);
     const asked: Asked = [];
     const a = await polkadotStatus(ref, readerOf(ledger(105n, 108n, { noRecord: true }), asked), query);
@@ -86,7 +89,7 @@ describe("the instrument's extrinsic a search position carries, which the endpoi
   });
 
   it("the timepoint a settler named being that same extrinsic, its block pruned: unreadable, history-gap, never passed over as a hint", async () => {
-    const ref: PolkadotLanded = { ...refOf(PRESENTED), transaction: T };
+    const ref: PolkadotLanded = { ...refOf(PRESENTED, 99n), transaction: T };
     const query = await first(ref);
     const asked: Asked = [];
     const a = await polkadotStatus(ref, readerOf(ledger(105n, 108n, { pruned: true }), asked), query);

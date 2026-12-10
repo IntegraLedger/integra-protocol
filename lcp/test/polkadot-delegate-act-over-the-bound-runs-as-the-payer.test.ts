@@ -27,7 +27,7 @@ describe("a delegate's act for the payer over the extrinsic bound", () => {
     const ledger: Ledger = { blocks: new Map([[100n, [{ raw, events }]]]), finalized: 100n, head: 100n, nonce: { finalized: BigInt(NONCE), head: BigInt(NONCE) } };
     const presented = signed(PAYER, NONCE, call.batchAll([call.transferKeepAlive(PAYEE, 99_999), call.remarkWithEvent()]));
     const asked: Asked = [];
-    const answer = await polkadotStatus(refOf(presented), readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 99n });
+    const answer = await polkadotStatus(refOf(presented, 99n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
     // The search read block 100 and the record of the delegate's extrinsic, which holds the remark.
     expect(asked).toContain("raw 100");
     expect(asked).toContain("extrinsic 100 0");

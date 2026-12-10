@@ -45,8 +45,8 @@ function endpoint(l: Ledger, asked: Asked): PolkadotReader {
 
 describe("a record of another item than the block lists, at or below the finalized height", () => {
   it("ends the search there, history-gap: unreadable at every call that begins at it, as the head moves on", async () => {
-    const ref = refOf(PRESENTED);
-    let query: PolkadotQuery = { act: "payment", finality: "finalized", after: 97n };
+    const ref = refOf(PRESENTED, 97n);
+    let query: PolkadotQuery = { act: "payment", finality: "finalized" };
     const answers: unknown[] = [];
     const asked: Asked[] = [];
     for (const l of [ledger(105n, 108n), ledger(110n, 112n), ledger(115n, 118n)]) {

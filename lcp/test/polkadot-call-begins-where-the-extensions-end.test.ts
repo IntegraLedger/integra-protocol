@@ -38,7 +38,7 @@ describe("the payer's act whose call holds a call the read does not decode, endi
     const events = [ev.itemCompleted(), ev.remarked(PAYER), ev.itemCompleted(), ev.batchCompleted(), ev.success()];
     const ledger: Ledger = { blocks: new Map([[100n, [{ raw, events }]]]), finalized: 100n, head: 100n, nonce: CONSUMED };
     const asked: Asked = [];
-    const answer = await polkadotStatus(refOf(PRESENTED), readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 99n });
+    const answer = await polkadotStatus(refOf(PRESENTED, 99n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
     // The search read the record of the payer's extrinsic at the signed nonce, which holds the remark.
     expect(asked).toContain("extrinsic 100 0");
     // Its zero transfer, which emits no event, is in a call the read does not decode, and no event names the payee: it
@@ -63,9 +63,9 @@ describe("an extrinsic whose extensions name a fee asset, as V1's real extrinsic
     const events = [ev.itemCompleted(), ev.remarked(signer), ev.itemCompleted(), ev.batchCompleted(), ev.success()];
     const ledger: Ledger = { blocks: new Map([[100n, [{ raw, events }]]]), finalized: 100n, head: 100n, nonce: { finalized: 1n, head: 1n } };
     // The reference is the one this extrinsic gives: its signer, its era and its nonce, 0.
-    const ref = { ...refOf(raw), signer: `0x${Buffer.from(signer).toString("hex")}` as const, nonce: "0", era: V1_ERA };
+    const ref = { ...refOf(raw, 99n), signer: `0x${Buffer.from(signer).toString("hex")}` as const, nonce: "0", era: V1_ERA };
     const asked: Asked = [];
-    const answer = await polkadotStatus(ref, readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 99n });
+    const answer = await polkadotStatus(ref, readerOf(ledger, asked), { act: "payment", finality: "finalized" });
     expect(asked).toContain("runtime 100");
     const transaction = `${blockHash(100n)}-0`;
     expect(plain(answer)).toEqual({
@@ -96,7 +96,7 @@ describe("a block executed by a runtime whose metadata lcp does not decode", () 
       metadata: `0x${Buffer.from(v13).toString("hex")}`,
     };
     const asked: Asked = [];
-    const answer = await polkadotStatus(refOf(PRESENTED), readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 99n });
+    const answer = await polkadotStatus(refOf(PRESENTED, 99n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
     expect(plain(answer)).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [`${blockHash(100n)}-0`], foreign: [] });
     // The runtime of the block and its metadata were read, and the metadata is of a version lcp does not decode.
     expect(asked).toEqual(expect.arrayContaining(["runtime 100", "metadata 100"]));
@@ -107,7 +107,7 @@ describe("a block executed by a runtime whose metadata lcp does not decode", () 
     const events = [ev.itemCompleted(), ev.remarked(PAYER), ev.itemCompleted(), ev.batchCompleted(), ev.success()];
     const ledger: Ledger = { blocks: new Map([[100n, [{ raw, events }]]]), finalized: 100n, head: 100n, nonce: CONSUMED };
     const asked: Asked = [];
-    const answer = await polkadotStatus(refOf(PRESENTED), readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 99n });
+    const answer = await polkadotStatus(refOf(PRESENTED, 99n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
     expect(asked).toContain("runtime 100");
     const transaction = `${blockHash(100n)}-0`;
     expect(plain(answer)).toEqual({

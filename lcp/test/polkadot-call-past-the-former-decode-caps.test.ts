@@ -17,7 +17,7 @@ async function readOf(callBytes: number[], events: ReturnType<typeof ev.success>
   expect(raw.length).toBeLessThanOrEqual(POLKADOT_BOUNDS.extrinsic);
   const ledger: Ledger = { blocks: new Map([[100n, [{ raw, events }]]]), finalized: 100n, head: 100n, nonce: { finalized: BigInt(NONCE + 1), head: BigInt(NONCE + 1) } };
   const asked: Asked = [];
-  const answer = await polkadotStatus(refOf(PRESENTED), readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 99n });
+  const answer = await polkadotStatus(refOf(PRESENTED, 99n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
   // The search read the record of the payer's extrinsic, the one that consumed the nonce.
   expect(asked).toContain("extrinsic 100 0");
   return plain(answer);

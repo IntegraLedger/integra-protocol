@@ -15,10 +15,12 @@
 // signer and is passed.
 import { describe, expect, it } from "vitest";
 import { polkadotStatus } from "../src/polkadot.js";
-import { blockHash, call, ev, hex, NONCE, PAYEE, PAYER, plain, readerOf, refOf, signed, type Ledger } from "./polkadot-ledger.js";
+import { blockHash, call, ev, hex, issuedAt, NONCE, PAYEE, PAYER, plain, readerOf, refOf, signed, type Ledger } from "./polkadot-ledger.js";
 import { bytesOf, rowOf, W1, WESTEND } from "./polkadot-rows.js";
 
-const Q = { act: "payment", finality: "finalized", after: 99n } as const;
+const Q = { act: "payment", finality: "finalized" } as const;
+/** W1's reference, with the position at issue its option states: block 99. */
+const W1_REF = { ...W1.ref, position: issuedAt(99n) };
 type Events = Ledger extends { blocks: Map<bigint, (infer I)[]> } ? (I extends { events: infer E } ? E : never) : never;
 
 describe("W1, the payer's real profile payment under westmint 1026003", () => {
@@ -33,7 +35,7 @@ describe("W1, the payer's real profile payment under westmint 1026003", () => {
   });
 
   it("W1 that failed: its signed call names the payee, transaction-failed, which the search answers absence-unproven", async () => {
-    const answer = await polkadotStatus(W1.ref, readerOf(westend(W1.xt, [{ pallet: "system", method: "ExtrinsicFailed", data: [] }], false)), Q);
+    const answer = await polkadotStatus(W1_REF, readerOf(westend(W1.xt, [{ pallet: "system", method: "ExtrinsicFailed", data: [] }], false)), Q);
     expect(plain(answer)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
   });
 
@@ -41,7 +43,7 @@ describe("W1, the payer's real profile payment under westmint 1026003", () => {
     const events = [ev.itemCompleted(), W1.remarked, ev.itemCompleted(), ev.batchCompleted(), ev.success()];
     const transaction = `${blockHash(100n)}-0`;
     const asset = `assets:${W1.row.expect.profileCall!.assetId}`;
-    expect(plain(await polkadotStatus(W1.ref, readerOf(westend(W1.zero, events)), Q))).toEqual({
+    expect(plain(await polkadotStatus(W1_REF, readerOf(westend(W1.zero, events)), Q))).toEqual({
       state: "settled",
       transaction,
       position: "100",
@@ -66,7 +68,7 @@ describe("P2, a real general transaction an AsPgas claim authorizes, VerifyMulti
     };
     // The era (4, 0) validated at 50 ends at block 51: past it at finalized 110, the nonce unconsumed and the search
     // whole, instrument-unused, which the search, proving no absence, answers absence-unproven; no item undecoded.
-    expect(plain(await polkadotStatus(refOf(presented), readerOf(ledger), Q))).toEqual({
+    expect(plain(await polkadotStatus(refOf(presented, 99n), readerOf(ledger), Q))).toEqual({
       state: "pending",
       reason: "absence-unproven",
       rangeLeft: false,

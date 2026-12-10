@@ -15,7 +15,7 @@ describe("an endpoint behind what the read asks, at the position the call began 
   it("a block above the finalized height that the endpoint does not hold, the first the call reads: unreadable, history-gap", async () => {
     const ledger: Ledger = { blocks: new Map(), finalized: 100n, head: 105n, nonce: UNCONSUMED, missing: [101n] };
     const asked: Asked = [];
-    const answer = await polkadotStatus(refOf(PRESENTED), readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 100n });
+    const answer = await polkadotStatus(refOf(PRESENTED, 100n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
     expect(asked).toContain("raw 101");
     expect(plain(answer)).toEqual(GAP);
   });
@@ -23,10 +23,9 @@ describe("an endpoint behind what the read asks, at the position the call began 
   it("a search position past the head the endpoint serves: unreadable, history-gap", async () => {
     const ledger: Ledger = { blocks: new Map(), finalized: 100n, head: 100n, nonce: UNCONSUMED };
     const asked: Asked = [];
-    const answer = await polkadotStatus(refOf(PRESENTED), readerOf(ledger, asked), {
+    const answer = await polkadotStatus(refOf(PRESENTED, 90n), readerOf(ledger, asked), {
       act: "payment",
       finality: "finalized",
-      after: 90n,
       search: { next: 120n },
     });
     // The endpoint's heights were read, and no block and no runtime: the position names blocks it does not serve, and
@@ -44,7 +43,7 @@ describe("an endpoint behind what the read asks, at the position the call began 
       nonce: UNCONSUMED,
     };
     const asked: Asked = [];
-    const answer = await polkadotStatus(refOf(PRESENTED), readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 100n });
+    const answer = await polkadotStatus(refOf(PRESENTED, 100n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
     expect(asked).toContain("extrinsic 101 0");
     expect(plain(answer)).toEqual(GAP);
   });

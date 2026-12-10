@@ -26,7 +26,7 @@ describe("an item whose call does not end where it ends", () => {
       nonce: { finalized: BigInt(NONCE + 1), head: BigInt(NONCE + 1) },
     };
     const T = `${blockHash(100n)}-0`;
-    const answer = plain(await polkadotStatus({ ...refOf(PRESENTED), transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized", after: 100n }));
+    const answer = plain(await polkadotStatus({ ...refOf(PRESENTED, 100n), transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized" }));
     expect(answer).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [T], foreign: [] });
   });
 
@@ -39,7 +39,7 @@ describe("an item whose call does not end where it ends", () => {
       nonce: { finalized: BigInt(NONCE + 1), head: BigInt(NONCE + 1) },
     };
     const T = `${blockHash(100n)}-0`;
-    const answer = plain(await polkadotStatus({ ...refOf(PRESENTED), transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized", after: 100n }));
+    const answer = plain(await polkadotStatus({ ...refOf(PRESENTED, 100n), transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized" }));
     // Read as the instrument's consumer at the position given, it would answer `failed`, `before-position`, where the
     // search proves absence, which it does not (the profile's rule 8): absence-unproven. An item not read as the
     // consumer would leave the nonce read consumed with no consumer found: search-incomplete (read-status rule 23).

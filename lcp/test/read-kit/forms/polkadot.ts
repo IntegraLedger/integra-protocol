@@ -4,9 +4,10 @@
 // v4 extrinsic is its length, 0x84, `MultiAddress::Id` and the signer, an Ed25519 signature of zeros (the read verifies
 // no signature), the era (period 4, phase 0), the compact nonce, a zero tip, no fee asset and the metadata-hash mode 0,
 // then the call: the profile call, or `system.remark_with_event` of the remark alone for an act that names no account.
-// A case whose facts give no position runs with none given, and one whose position is above the final head the reader
-// serves runs through an endpoint whose finalized height is the block before it (read-status rule 28); every other case
-// is read from the position given, or from block 1.
+// A case whose facts give no position runs with a reference that states none, and one whose position is above the final
+// head the reader serves runs through an endpoint whose finalized height is the block before it (read-status rule 28);
+// every other case is read from the position at issue its reference states, the case's, or block 1, with the ledger's
+// hash of that block.
 import { blake2b } from "@noble/hashes/blake2.js";
 import { toLcpString, type AtrHash } from "../../../src/core.js";
 import type { Act, Moved } from "../../../src/internal/read.js";
@@ -58,13 +59,15 @@ const transferOnly = (asset: number, dest: Uint8Array, amount: number): Uint8Arr
 /** The runtime the profile's call is built by: Polkadot Asset Hub's at spec 2007000, from the store. */
 const RUNTIME = await runtimeFor("statemint-2007000-v16");
 const NOT_LANDED = signed(PAYER, NONCE, encodeProfileCall({ assetId: 1337, dest: PAYEE, amount: 99_999n, remark: REMARK }, RUNTIME));
-const refOf = (presented: Uint8Array): PolkadotRef => ({
+/** The reference of the presented extrinsic, with the position at issue its option states where one is given. */
+const refOf = (presented: Uint8Array, position?: bigint): PolkadotRef => ({
   network: NETWORK,
   payee: PAYEE_SS58,
   signer: hex(PAYER),
   nonce: String(NONCE),
   era: { period: 4, phase: 0 },
   extrinsic: hex(presented),
+  ...(position === undefined ? {} : { position: { number: position, hash: blockHash(position) } }),
 });
 
 type Item = { raw: Uint8Array; record: Omit<PolkadotExtrinsic, "at"> };
@@ -171,7 +174,7 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
   if (f.value?.lapsed && f.value.mark !== "final") finalized = 6n;
   for (const p of finals) if (p > finalized) finalized = p;
   // A position above the final head the reader serves: the finalized height, and the head with it, the block before the
-  // position given.
+  // position at issue.
   if (f.start === "above-head") finalized = after - 1n;
   const top = [finalized, ...finals, ...nonFinals].reduce((a, b) => (a > b ? a : b));
   const head = f.start === "above-head" ? finalized : f.search.whole ? (f.value?.lapsed && f.value.mark !== "final" ? 8n : top + 1n) : 200n;
@@ -369,11 +372,11 @@ export const forms: readonly DeclaredForm[] = [
             const others = (c.query.others ?? []).map((o) =>
               "transaction" in o ? { transaction: [...m.names].find(([, v]) => v === o.transaction)?.[0] ?? o.transaction } : o,
             );
-            const answer = await polkadotStatus({ ...refOf(m.presented), h: H, ...(m.hint === undefined ? {} : { transaction: m.hint }) }, readerOf(m.ledger), {
+            // A case whose facts give no position runs with a reference that states none (read-status rule 28).
+            const ref = refOf(m.presented, c.facts.start === "none" ? undefined : m.after);
+            const answer = await polkadotStatus({ ...ref, h: H, ...(m.hint === undefined ? {} : { transaction: m.hint }) }, readerOf(m.ledger), {
               act,
               finality: c.query.finality === "final" ? "finalized" : "head",
-              // A case whose facts give no position runs with none given (read-status rule 28).
-              ...(c.facts.start === "none" ? {} : { after: m.after }),
               ...(others.length === 0 ? {} : { others: others as never }),
             });
             return back(answer, m, c);

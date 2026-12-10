@@ -19,7 +19,8 @@ export const POLKADOT = /* @__PURE__ */ freeze({
         "`rest-api` is polkadot-rest-api; the `json-rpc` side endpoint serves the genesis hash, the head, the " +
         "validation of a presented extrinsic, and the version, code hash and metadata of the runtime that executed a block",
       search:
-        "By the signer and its signed account nonce, decoding each extrinsic from the issue position to the latest head " +
+        "By the signer and its signed account nonce, decoding each extrinsic from the position the option states, as " +
+        "issued, to the latest head " +
         "the endpoint serves, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, never by the extrinsic's hash; every " +
         "extrinsic whose bytes hold the remark of H is read for the search for H, which every `failed` waits for. Read " +
         "whole, it proves no absence: a call that runs as the payer and holds the remark can land through an XCM alias the " +
@@ -29,10 +30,11 @@ export const POLKADOT = /* @__PURE__ */ freeze({
         "extrinsic is decoded by the metadata of the runtime that executed its block, which the reader serves: its call " +
         "begins where its transaction extensions end, and its signer, era and nonce are read by identifier and shape; " +
         "one that does not decode so is named among the items the search could not decode. A position above the " +
-        "finalized height is a range the endpoint has not reached, `pending`, `search-incomplete`, with range left; with " +
-        "no position, no search is made, and an absence the read would state is `pending`, `absence-unproven`.",
+        "finalized height is a range the endpoint has not reached, `pending`, `search-incomplete`, with range left; where " +
+        "the option states none, no search is made, and an absence the read would state is `pending`, `absence-unproven`.",
       history:
-        "every block from the issue position to the latest head (finalized for a `failed`); a block of the range at or below " +
+        "every block from the position the option states, as issued, to the latest head (finalized for a `failed`); a " +
+        "block of the range at or below " +
         "finalized that the endpoint does not hold is `unreadable`, `history-gap`",
       contracts: [],
       lapse:

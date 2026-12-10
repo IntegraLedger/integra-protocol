@@ -181,17 +181,20 @@ function readerOf(row: Row): PolkadotReader {
 }
 
 /**
- * The status query of a V4 row: its act, the act payment where it names none, at its finality, after its position, and
- * from the search position it gives.
+ * The status query of a V4 row: its act, the act payment where it names none, at its finality, and from the search
+ * position it gives.
  */
-const queryOf = (row: { act?: string; finality?: string; after?: string; search?: { next: string; skip?: number; instrument?: string } }) =>
+const queryOf = (row: { act?: string; finality?: string; search?: { next: string; skip?: number; instrument?: string } }) =>
   ({
     ...Q,
     act: (row.act ?? "payment") as "payment",
     finality: (row.finality ?? "finalized") as "finalized",
-    ...(row.after === undefined ? {} : { after: BigInt(row.after) }),
     ...(row.search === undefined ? {} : { search: { ...row.search, next: BigInt(row.search.next) } }),
   });
+
+/** The position at issue a V4 row's reference states, as `reference` gives it from the option: its height a bigint. */
+const rowPosition = (row: { position?: { number: string; hash: string } }) =>
+  row.position === undefined ? {} : { position: { number: BigInt(row.position.number), hash: row.position.hash as `0x${string}` } };
 
 /** The runtime the profile's call is built for and decoded by: Polkadot Asset Hub's at spec 2007000, from the store. */
 const RUNTIME = await runtimeFor("statemint-2007000-v16");
@@ -386,7 +389,7 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
       const nonce = row.nonce === undefined ? {} : { nonce: row.nonce };
       // And then the presented extrinsic its reference reads: V3's, with that signer and nonce, constructed.
       const presented = row.presented === undefined ? {} : { extrinsic: row.presented as `0x${string}` };
-      const ref = { ...V.V4.reference, ...signer, ...nonce, ...presented, h: H, ...(row.hint ? { transaction: `${V.V4.block}-${V.V4.index}` } : {}) };
+      const ref = { ...V.V4.reference, ...signer, ...nonce, ...presented, h: H, ...rowPosition(row), ...(row.hint ? { transaction: `${V.V4.block}-${V.V4.index}` } : {}) };
       // Soft, so that a run reports every row that fails, each by its case.
       expect.soft(withStrings(await polkadotStatus(ref, readerOf(row), queryOf(row))), row.case).toEqual(row.expect);
     }
@@ -421,10 +424,12 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
   });
 
   it("V4: a ref whose signer, nonce, era or extrinsic is not of the form reference writes is unreadable unparseable, with nothing read", async () => {
-    const ref = { ...V.V4.reference, h: H };
     const row = V.V4.status[0];
+    const ref = { ...V.V4.reference, h: H, ...rowPosition(row) };
     expect(withStrings(await polkadotStatus(ref, readerOf(row), queryOf(row)))).toEqual(row.expect);
-    for (const [k, v] of [["signer", null], ["signer", "0x12"], ["nonce", 1], ["nonce", "01"], ["era", { period: 3, phase: 0 }], ["extrinsic", "0xZZ"], ["transaction", "x"]] as const) {
+    // A position whose height is the decimal string a JSON copy of the reference holds is not the reference's form.
+    const stored = { number: row.position.number, hash: row.position.hash };
+    for (const [k, v] of [["signer", null], ["signer", "0x12"], ["nonce", 1], ["nonce", "01"], ["era", { period: 3, phase: 0 }], ["extrinsic", "0xZZ"], ["transaction", "x"], ["position", stored]] as const) {
       let reads = 0;
       const counted = new Proxy(readerOf(row), {
         get: (t, p) => (p === "network" ? t.network : (...a: never[]) => (reads++, (t as never as Record<string, (...x: never[]) => unknown>)[p as string]!(...a))),
@@ -489,13 +494,13 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
   });
 
   it("plant: a record with no Remarked event is never the settlement", async () => {
-    const ref = { ...V.V4.reference, h: H };
+    const ref = { ...V.V4.reference, h: H, ...rowPosition(V.plant) };
     expect(withStrings(await polkadotStatus(ref, readerOf(V.plant), queryOf(V.plant)))).toEqual(V.plant.expect);
   });
 
   it("status on the act agreement, and against a reader of another network", async () => {
-    const ref = { ...V.V4.reference, h: H };
     const row = V.V4.status[0];
+    const ref = { ...V.V4.reference, h: H, ...rowPosition(row) };
     const reader = readerOf(row);
     expect(withStrings(await polkadotStatus(ref, reader, { ...queryOf(row), act: "agreement" }))).toEqual(row.expect);
     const other = { ...reader, network: "polkadot:67f9723393ef76214df0118c34bbbd3d" as const };
@@ -504,6 +509,20 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
     // A presented `accepted` that is not the option the reference is given is refused.
     const pay = presentedOf(V.V3.extrinsic, V.V2.expectCall);
     expect(await exactPolkadotRemark.reference(pay, { ...O, amount: "1" })).toEqual({ refused: true, code: "x402/accepted-not-option" });
+  });
+
+  it("issued: reference gives the position the option states, never the accepted's, and refuses a changed or malformed one", async () => {
+    type Stated = { number: string; hash: string } | null;
+    const stating = (p: Stated): PaymentRequirements => (p === null ? O : { ...O, extra: { ...O.extra, legalContextPosition: p } });
+    const rows: { case: string; option: Stated; accepted: Stated; expect: Stated | string }[] = V.issued.rows;
+    for (const row of rowsOf(rows, "x402-exact-polkadot-lcp-assets-remark.json issued", { exact: 7 })) {
+      const pay = { x402Version: 2 as const, accepted: stating(row.accepted), payload: { extrinsic: V.V3.extrinsic, call: V.V2.expectCall } } as never;
+      const want =
+        typeof row.expect === "string"
+          ? { refused: true, code: row.expect }
+          : { ...V.V3.expectReference, ...(row.expect === null ? {} : { position: { number: BigInt(row.expect.number), hash: row.expect.hash } }) };
+      expect(await exactPolkadotRemark.reference(pay, stating(row.option)), row.case).toEqual(want);
+    }
   });
 
   it("the option filter, advertise and read", () => {
