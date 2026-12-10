@@ -66,8 +66,8 @@ const unreadable = (reason: UnreadableReason): CcdStatus => ({ state: "unreadabl
  * there and the answer would be `failed`, the search for H reads the sender's items at every other number from the
  * position given to the latest head. A hash the reference names is a hint: an item it names that is committed and not
  * finalized is read at `committed`, below the final mark. The facts the search rests on are not yet shown by a run (the
- * profile's rule 15), so a search read to its end proves no absence: the read reports it not whole, at the number it
- * reached, and answers `pending`, `search-incomplete`, where it would answer `failed` for any reason but
+ * profile's rule 15), so a search read to its end proves no absence: the read reports it whole and not proven, at the
+ * number it reached, and answers `pending`, `absence-unproven`, where it would answer `failed` for any reason but
  * `before-position` (`read-status`, rule 25). An item of the sender's the search cannot decode, its payload or its
  * outcome, is named, and the search reads on past it. A read of the search's that the node rejects, that answers out
  * of the reader's form, or that finds a block or an item's outcome the node does not hold ends the search at the number
@@ -75,8 +75,10 @@ const unreadable = (reason: UnreadableReason): CcdStatus => ({ state: "unreadabl
  * carried one, from which the next call reads it again, and what was read stands; where the position it answers is
  * the one it began from, it is `unreadable` by its reason, unless what was read decides the answer:
  * the act found, `settled` or `pending`, `below-mark`, or a transaction at or before the position given, `failed`,
- * `before-position`. A failure of a read before the search, the bisection that locates the signed number among them,
- * is `unreadable` by its reason.
+ * `before-position`. So does a block, located by the bisection as the one at which the sender's next number passed a
+ * number, that lists no item of the sender's at that number and none the reader cannot decode: the node's own state
+ * names an item there that its block does not hold, `history-gap`. A failure of a read before the search, the
+ * bisection that locates the signed number and the read of its block among them, is `unreadable` by its reason.
  */
 export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: CcdReader, query: Query): Promise<CcdStatus> {
   if (!isRef(ref)) return unreadable("unparseable");
@@ -166,15 +168,21 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
     const undecoded: Undecoded[] = [];
 
     // The item at a number of the sender's, located at a height: its Seen; `passed`, an item of the search's that
-    // carries no H; `absent`, no item of the sender's at that number in the block; or `undecoded`, an item the read could
-    // not decode, which may be it: it is named, and the search reads on past it.
-    const readAt = async (n: bigint, height: bigint, outcomeUnknown: "unparseable" | "name"): Promise<Seen | "absent" | "passed" | "undecoded"> => {
+    // carries no H; or `undecoded`, an item the read could not decode, which may be it: it is named, and the search reads
+    // on past it. A block that lists neither an item of the sender's at that number nor one the reader cannot decode is
+    // `history-gap`: the bisection located the number there by the node's own state, and the scheduler moves an
+    // account's next number only by committing the sender's transaction at it to a block, success or reject
+    // (concordium-node `concordium-consensus/src/Concordium/Scheduler.hs` at 57ab504c, L202-206 and L320-325), so the
+    // node does not hold an item its own state names, and the next call, reading the same finalized block, would find
+    // the same (read-status rule 19).
+    const readAt = async (n: bigint, height: bigint, outcomeUnknown: "unparseable" | "name"): Promise<Seen | "passed" | "undecoded"> => {
       const items = await itemsAt(height);
       const it = items.find((i): i is Extract<CcdBlockItem, { sender: Uint8Array }> => !("undecoded" in i) && i.nonce === n && sameAccount(i.sender, sender));
       if (it === undefined) {
         const unread = items.filter((i) => "undecoded" in i);
+        if (unread.length === 0) throw new Stop("history-gap");
         for (const u of unread) undecoded.push({ transaction: u.hash });
-        return unread.length > 0 ? "undecoded" : "absent";
+        return "undecoded";
       }
       const payload = decodePayload(it.payload);
       if (payload === null) {
@@ -202,9 +210,9 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
         consumed: n === nonce,
         carries: signed.carries,
         party: sameAccount(it.sender, payee) ? "payee" : sameAccount(it.sender, sender) ? "payer" : "other",
-        kind: signed.one ? "same" : "other",
-        // The account the signed payload names, whatever its result moved.
-        account: signed.receiver === null ? "none" : sameAccount(signed.receiver, payee) ? "payee" : "other",
+        kind: signed.transfer ? "same" : "other",
+        // The account the signed payload names, whatever its result moved: the payee's where one of its transfers names it.
+        account: signed.receivers.length === 0 ? "none" : signed.receivers.some((r) => sameAccount(r, payee)) ? "payee" : "other",
         ...(isGiven(it.hash, it.sender, n) ? { given: true } : {}),
         presented: presented ? "yes" : "no",
         moved: movedOf(outcome, it.hash),
@@ -230,16 +238,17 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       }
     }
 
-    // The item at the signed number, where the last finalized height reads it consumed.
+    // The item at the signed number, where the last finalized height reads it consumed: a lookup before the search, whose
+    // failure, a block that does not list the item the node's state names among them, is `unreadable` by its reason.
     const before = nAfter !== undefined && nAfter > nonce;
-    let atNumber: Seen | "absent" | "passed" | "undecoded" | undefined;
+    let atNumber: Seen | "passed" | "undecoded" | undefined;
     if (value.consumed) {
       const height = await locate(nonce, before ? { lo: -1n, hi: after! } : { lo: after ?? -1n, hi: final });
       atNumber = await readAt(nonce, height, "unparseable");
       if (typeof atNumber === "object") seen.push(atNumber);
     }
 
-    const settles = (s: Seen | "absent" | "passed" | "undecoded" | undefined): boolean =>
+    const settles = (s: Seen | "passed" | "undecoded" | undefined): boolean =>
       typeof s === "object" &&
       s.result === "succeeded" &&
       s.carries &&
@@ -261,36 +270,56 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       let located = 0;
       // Where a read ends the search inside a number's bisection, the range the probes before it narrowed.
       let within: { lo: bigint; hi: bigint } | undefined;
-      for (; n < nHead && located < CCD_SEARCH_NUMBERS; n++) {
+      // Whether the search stopped before the number after the sender's last at the latest head.
+      let stopped = false;
+      // A position past the number after the sender's last at the latest head the node serves: an earlier call located
+      // numbers, each passed at a finalized height, that this node's state at its head does not hold, so the node is
+      // behind what the search read, and its answer shows it does not hold what the read asks. The search reads nothing
+      // and ends where the call began: `decide` answers `unreadable`, `history-gap`, unless what was read decides
+      // (read-status rule 19).
+      if (cursor !== undefined && cursor.next > nHead) {
+        ended = "history-gap";
+        stopped = true;
+        if (cursor.to !== undefined) within = { lo: cursor.from! - 1n, hi: cursor.to };
+      }
+      for (; !stopped && n < nHead && located < CCD_SEARCH_NUMBERS; n++) {
         if (n === nonce) continue;
         // A number not passed at the last finalized height has its item above it, which the bisection does not reach.
-        if (nFinal <= n) break;
+        if (nFinal <= n) {
+          stopped = true;
+          break;
+        }
         located++;
         // The bisection's range: the one the position carries, where the search resumes inside it at this number and
         // the range is at or below the last finalized height; otherwise from the position given to that height.
         const carried = cursor !== undefined && cursor.next === n && cursor.to !== undefined && cursor.to <= final;
         const range = carried ? { lo: cursor.from! - 1n, hi: cursor.to! } : { lo: after !== undefined && nAfter! <= n ? after : -1n, hi: final };
         const wide = range.hi - range.lo;
-        let found: Seen | "absent" | "passed" | "undecoded";
+        let found: Seen | "passed" | "undecoded";
         try {
           found = await readAt(n, await locate(n, range), "name");
         } catch (e) {
-          // Whatever ends a number's reads, a rejection, an answer out of the reader's form or a block the node does
-          // not hold, ends the search at this number, inside its bisection where a probe narrowed the range or the
-          // position carried one, from which the next call reads it again; the numbers and the probes read before it
-          // stand, so a node that serves fewer reads a call than the search needs, as a rate limit makes it, still
-          // moves the search on. It moved on where the position it answers is past the one it began from: a number
-          // before this one read or passed over, the signed number among them, or the range narrowed.
+          // Whatever ends a number's reads, a rejection, an answer out of the reader's form, a block the node does not
+          // hold, or a block that does not list the item the node's state names at this number, ends the search at this
+          // number, inside its bisection where a probe narrowed the range or the position carried one, from which the
+          // next call reads it again; the numbers and the probes read before it stand, so a node that serves fewer
+          // reads a call than the search needs, as a rate limit makes it, still moves the search on. It moved on where
+          // the position it answers is past the one it began from: a number before this one read or passed over, the
+          // signed number among them, or the range narrowed. Where it did not, the next call would make the reads this
+          // one made: `decide` answers `unreadable` by the reason of the read that ended it, a block that does not list
+          // the item its node's state names `history-gap`, unless what was read decides (read-status rule 19).
           within = carried || range.hi - range.lo < wide ? range : undefined;
           if (n === begun && range.hi - range.lo >= wide) ended = rejected(e);
+          stopped = true;
           break;
         }
-        // A number located with no item of the sender's at it leaves the search incomplete there.
-        if (found === "absent") break;
         if (typeof found === "object") seen.push(found);
       }
-      // Read to its end or not, the search proves no absence until a run shows the facts it rests on (rule 15).
-      search = { whole: false, at: within === undefined ? { next: n } : { next: n, from: within.lo + 1n, to: within.hi } };
+      // Read to its end where it reached the number after the sender's last at the latest head, it proves no absence all
+      // the same, never `proven`, until a run shows the facts it rests on (the profile's rule 15): `decide` answers it
+      // `pending`, `absence-unproven`, where it would answer `failed` for any reason but `before-position`.
+      const whole = !stopped && n >= nHead;
+      search = { whole, at: within === undefined ? { next: n } : { next: n, from: within.lo + 1n, to: within.hi } };
     }
 
     const facts = {
@@ -308,25 +337,21 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
 }
 
 /**
- * What a signed payload carries: whether it holds H's memo, whether it is one transfer (the pairing's act), and the
- * account that transfer names.
+ * What a signed payload carries: whether it holds H's memo; whether it is a transfer of the sender's, of CCD or of a
+ * token, scheduled or encrypted or not, of one transfer or several, and so of the pairing's kind; and the accounts its
+ * transfers name. An act of the payer's carrying H that names the payee's account is the act asked about whatever
+ * instrument, asset or amount it moved, and whatever else it holds (read-status rules 7 to 10): a scheduled transfer, or
+ * a token update of several transfers one of which pays the payee, is never another kind for its form.
  */
-function carriesOf(p: CcdPayload, h: CcdRef["h"]): { carries: boolean; one: boolean; receiver: Uint8Array | null } {
+function carriesOf(p: CcdPayload, h: CcdRef["h"]): { carries: boolean; transfer: boolean; receivers: readonly Uint8Array[] } {
   switch (p.kind) {
     case "ccd":
-      return { carries: memoCarries(p.memo, h), one: true, receiver: p.receiver };
-    case "plt": {
-      const one = !p.others && p.transfers.length === 1;
-      return {
-        carries: p.transfers.some((t) => memoCarries(t.memo, h)),
-        one,
-        receiver: one ? p.transfers[0]!.receiver : (p.transfers.find((t) => memoCarries(t.memo, h))?.receiver ?? null),
-      };
-    }
     case "memo":
-      return { carries: memoCarries(p.memo, h), one: false, receiver: p.receiver };
+      return { carries: memoCarries(p.memo, h), transfer: true, receivers: [p.receiver] };
+    case "plt":
+      return { carries: p.transfers.some((t) => memoCarries(t.memo, h)), transfer: true, receivers: p.transfers.flatMap((t) => (t.receiver === null ? [] : [t.receiver])) };
     case "other":
-      return { carries: false, one: false, receiver: null };
+      return { carries: false, transfer: false, receivers: [] };
   }
 }
 

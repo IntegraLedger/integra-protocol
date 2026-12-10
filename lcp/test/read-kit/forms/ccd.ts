@@ -1,6 +1,7 @@
 // The read kit's form for x402/exact/ccd: each case of read-status.json made on a constructed Concordium node and run
 // through the pairing's own read, as it ships: the facts its search rests on not yet shown (the profile's rule 15), so
-// the cases its gate holds are declared. The sender's signed sequence number is consumed by the item at it where the case
+// its search proves no absence, the cases its gate holds are declared, and the cases of a search read whole that proves
+// no absence run through the read. The sender's signed sequence number is consumed by the item at it where the case
 // reads the value consumed, or reads no value and names no act that consumed it (then by a plain transfer, so that the
 // search runs); every other act of the sender's the case names, and each item it could not decode, sits at another of
 // the sender's numbers, after the signed one where that is consumed and before it where not. An act under another
@@ -139,17 +140,23 @@ const inapplicable: Inapplicable[] = once([
   ...byWords("a read that did not read the value at the latest head", HOLDS),
   ...byWords(
     "a value read consumed whose transaction the search has not found",
-    "since the search locates the item behind every number the account consumed after the position, so one not located " +
-      "leaves the search with range left, held at that number, and a search read whole has found the transaction",
+    "since the read locates the item at the signed number wherever the last finalized height reads it consumed, by the " +
+      "bisection of rule 11, and a block located there that does not list it is `unreadable`, `history-gap` (rules 11 and 12)",
   ),
   ...byWords(
     "the validity passed with the value unconsumed, read below the final mark",
     "since the `expiry` is compared with a finalized block's own timestamp alone",
   ),
   ...byWords("an act the read cannot place against the position given", PLACED),
+  ...byWords(
+    "an act of another pairing or kind carrying H",
+    "since an act of the sender's carrying H in a transfer's memo is a transfer of the pairing's kind, of CCD or of a " +
+      "token, scheduled or not, of one transfer or several, and is the act asked about where one of its transfers " +
+      "names the payee's account; and the pairing's agreement is its payment, with no value of its own (rules 7 and 13)",
+  ),
   ...gate(
-    "while the search proves no absence (rule 15), the cases its gate holds: its failed answers but before-position, " +
-      "which the read answers pending, search-incomplete",
+    "while the search proves no absence (rule 15; read-status rule 28), the cases its gate holds: its failed answers " +
+      "but before-position, which the read answers pending, absence-unproven",
   ),
 ]);
 const declared = (c: ReadCase, act: Act): Inapplicable | undefined =>
@@ -162,9 +169,6 @@ const text = (s: string): number[] => [0x60 + s.length, ...new TextEncoder().enc
 /** `transferWithMemo` (22): the receiver, the memo with a 2-byte length, the amount as 8 bytes. */
 const p22 = (to: Uint8Array, memo: Uint8Array, amount: bigint): Uint8Array =>
   new Uint8Array([22, ...to, ...be(BigInt(memo.length), 2), ...memo, ...be(amount, 8)]);
-/** `transferWithScheduleAndMemo` (24): another kind of act, whose memo the read reads. */
-const p24 = (to: Uint8Array, memo: Uint8Array): Uint8Array =>
-  new Uint8Array([24, ...to, ...be(BigInt(memo.length), 2), ...memo, 1, ...be(EXPIRY * 1000n, 8), ...be(1n, 8)]);
 /** `transfer` (3): a plain CCD transfer, no memo. */
 const p3 = (to: Uint8Array, amount: bigint): Uint8Array => new Uint8Array([3, ...to, ...be(amount, 8)]);
 /**
@@ -227,12 +231,14 @@ function arrange(c: ReadCase, act: Act): Arranged {
       };
     });
   };
-  // What the sender signed for an act the case names: one transfer whose memo is H (of its first asset), an act of
-  // another kind (a scheduled transfer whose memo is H), or a transfer whose memo is not H.
+  // What the sender signed for an act the case names: one transfer whose memo is H (of its first asset), a transfer of
+  // another kind that carries nothing (a plain transfer), or a transfer whose memo is not H. An act of the sender's of
+  // another kind carrying H is none the read can meet (the profile, rule 13), and its case is stated.
   const payloadOf = (s: CaseSeen): Uint8Array => {
     const first = s.moved?.[0];
     const to = accountOf(s);
-    if (s.kind === "other") return s.carries ? p24(to, MEMO) : p3(to, 1n);
+    if (s.kind === "other" && s.carries) throw new Error(`${s.transaction}: no act of the sender's carrying H is of another kind`);
+    if (s.kind === "other") return p3(to, 1n);
     if (!s.carries) return p22(to, OTHER_MEMO, BigInt(first?.amount ?? "1"));
     const token = first === undefined ? undefined : tokenOf(first.asset);
     return token === undefined ? p22(to, MEMO, BigInt(first?.amount ?? "1")) : p27(token, to);
@@ -261,10 +267,13 @@ function arrange(c: ReadCase, act: Act): Arranged {
   const consumedHead = f.value?.head?.consumed ?? (consumedFinal || atN !== undefined);
   const lapsed = f.value?.lapsed ?? false;
 
-  // Numbers: the sender's other items after the signed one where it is consumed, before it where not.
+  // Numbers: the sender's other items after the signed one where it is consumed, before it where not. A search the case
+  // states not read whole has range left: an item of the sender's at the number after those, above the last finalized
+  // height, where the search stops (the profile, rule 13), its position the case's.
   const undecoded = f.undecoded ?? [];
   const after = consumedFinal || consumedHead;
-  const nonce = after ? 1n : BigInt(others.length + undecoded.length + 1);
+  const short = !f.search.whole;
+  const nonce = after ? 1n : BigInt(others.length + undecoded.length + (short ? 2 : 1));
   let next = after ? 2n : 1n;
   const items: NodeItem[] = [];
   const cursors = new Map<bigint, number>();
@@ -295,6 +304,18 @@ function arrange(c: ReadCase, act: Act): Arranged {
     items.push({ hash: id(u.transaction), height: BASE + 50n + BigInt(i), nonce: next, sender: PAYER, payload: new Uint8Array(), outcome: { success: true, transfers: [] }, undecoded: true });
     next++;
   });
+  if (short) {
+    items.push({
+      hash: id("the sender's item above the last finalized height"),
+      height: FINAL + 90n,
+      nonce: next,
+      sender: PAYER,
+      payload: p3(ELSEWHERE[1]!, 5n),
+      outcome: { success: true, transfers: [{ kind: "ccd", receiver: ELSEWHERE[1]!, amount: 5n, memo: null }] },
+    });
+    if (f.search.at !== undefined) cursors.set(next, f.search.at as number);
+    next++;
+  }
   const nHead = items.reduce((m, i) => (i.nonce >= m ? i.nonce + 1n : m), 1n);
   if (f.search.at !== undefined) cursors.set(nHead, f.search.at as number);
 

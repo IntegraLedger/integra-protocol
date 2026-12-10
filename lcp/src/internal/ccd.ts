@@ -146,7 +146,7 @@ export type CcdPayload =
       readonly transfers: readonly { readonly receiver: Uint8Array | null; readonly memo: Uint8Array | null }[];
       readonly others: boolean;
     }
-  /** An encrypted (23) or scheduled (24) transfer with a memo: another kind of act, its receiver and memo read. */
+  /** An encrypted (23) or scheduled (24) transfer with a memo: a transfer of the sender's, its receiver and memo read. */
   | { readonly kind: "memo"; readonly receiver: Uint8Array; readonly memo: Uint8Array }
   /** Any other payload type the chain writes, which carries no memo. */
   | { readonly kind: "other" };
