@@ -44,6 +44,22 @@ payment-channels pieces are its instructions and PDAs, the voucher, the session 
 
 ***
 
+### SvmBlock
+
+One block of the chain, as `getBlock` answers it.
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-blockhash"></a> `blockhash` | `string` | `blockhash`: the hash of the block's last entry. |
+| <a id="property-parent"></a> `parent` | `bigint` | `parentSlot`: the slot of the block before it on its chain; the slots between them are skipped on that chain. |
+| <a id="property-previousblockhash"></a> `previousBlockhash` | `string` | `previousBlockhash`: the blockhash of the block at `parent`. |
+| <a id="property-slot"></a> `slot` | `bigint` | The slot asked. |
+| <a id="property-transactions"></a> `transactions` | readonly [`SvmLanded`](#svmlanded)[] | Every transaction of the block, in the block's order, each as `SvmLanded` gives one, `slot` the block's: a transaction the node answered with no `meta` has `err` undefined. |
+
+***
+
 ### SvmBuildInput
 
 #### Properties
@@ -75,14 +91,22 @@ the range ending where its listing lists it; `head`, the newest signature an ear
 once it has read the range below `before`, reads from the head down until it lists that signature; `met`, the
 signatures of the transactions carrying H an earlier pass met that the answer rests on, each a transaction that
 consumed the value or one the payer signed, other than those the caller gave and the transaction the reference names,
-which the next pass looks up by signature, since the ranges it resumes no longer list them; `validAt`, the context
-slot of the first `isBlockhashValid` answer of `true` at `confirmed`, as a decimal string, which bounds the
-blockhash's own slot from above; and `undecoded`, the items the search could not decode, by their signatures, which
-`decide` writes (read-status rule 19): the search reads on past each, and the next call names it again. Only
-`before` moves the search on (read-status rule 19): a pass moves it where the handle it answers resumes below a
-signature that pass listed other than the `before` the handle given resumes below (a handle with no `head` resumes
-below none, its pass reading from the head), or where it read to its end the range below that `before`, or from a
-handle with no `head` the whole listing; `to`, `head`, `met`, `validAt` and `undecoded` move it nowhere.
+which the next pass looks up by signature, since the ranges it resumes no longer list them, and the transactions the
+walk met that the answer rests on; `undecoded`, the items the search could not decode, by their signatures, which
+`decide` writes (read-status rule 19): the search reads on past each, and the next call names it again; and the walk
+of the chain's blocks (`anchor`, `top`, `base`, `walk`). Of the listing, only `before` moves the search on
+(read-status rule 19): a pass moves it where the handle it answers resumes below a signature that pass listed other than the `before`
+the handle given resumes below (a handle with no `head` resumes below none, its pass reading from the head), or where
+it read to its end the range below that `before`, or from a handle with no `head` the whole listing; `to`, `head`,
+`met` and `undecoded` move it nowhere. Of the walk, each block it reads moves the search on.
+
+A handle that carries the walk is bound to the read it was made for: `after`, the position given; `for`, the search's
+keys; the walk's `anchor`; and `check`, over every member but `undecoded`. The read refuses, `unreadable`,
+`unparseable`, a handle given that carries any member of the walk, any of these four among them, where `after` is not
+the position the query gives, `for` is not the reference's, the anchor does not lie above that position with its parent
+at or below it, `top` lies below the anchor, or `check` is not the handle's own. So a handle made for another payment,
+another position, or edited in one member, never moves the walk. The handle is the read's own state, and the check is
+no secret: one a writer edits and checks again is read as given, and can turn absence into a wrong `failed`.
 
 #### Extends
 
@@ -90,14 +114,36 @@ handle with no `head` the whole listing; `to`, `head`, `met`, `validAt` and `und
 
 #### Properties
 
-| Property | Modifier | Type | Inherited from |
-| ------ | ------ | ------ | ------ |
-| <a id="property-before"></a> `before?` | `readonly` | `string` | - |
-| <a id="property-head"></a> `head?` | `readonly` | `string` | - |
-| <a id="property-met"></a> `met?` | `readonly` | readonly `string`[] | - |
-| <a id="property-to"></a> `to?` | `readonly` | `string` | - |
-| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
-| <a id="property-validat"></a> `validAt?` | `readonly` | `string` | - |
+| Property | Modifier | Type | Description | Inherited from |
+| ------ | ------ | ------ | ------ | ------ |
+| <a id="property-after"></a> `after?` | `readonly` | `string` | The position the query gave when the walk began, as a decimal string, wherever the handle carries the walk. | - |
+| <a id="property-anchor"></a> `anchor?` | `readonly` | `object` | The first block above the position given: its slot, its blockhash, and `parent`, its parent's slot, at or below the position, each slot as a decimal string: the block the walk's range begins at, once the first descent reads it. | - |
+| `anchor.blockhash` | `readonly` | `string` | - | - |
+| `anchor.parent` | `readonly` | `string` | - | - |
+| `anchor.slot` | `readonly` | `string` | - | - |
+| <a id="property-base"></a> `base?` | `readonly` | `object` | For a message whose lifetime is a recent blockhash: the block whose blockhash it is, where the walk has met it (the slot as a decimal string), and how many blocks above it the walk has read, linked, counted up to 151, the blocks in which the message can land. | - |
+| `base.above` | `readonly` | `number` | - | - |
+| `base.slot` | `readonly` | `string` | - | - |
+| <a id="property-before"></a> `before?` | `readonly` | `string` | - | - |
+| <a id="property-check"></a> `check?` | `readonly` | `string` | `0x` and the SHA-256, as lowercase hex, of the handle written as canonical JSON (members in name order, a member absent where undefined), every member but `check` and `undecoded`, which `decide` writes after the read. | - |
+| <a id="property-for"></a> `for?` | `readonly` | `string` | The search the walk is for: `0x` and the SHA-256, as lowercase hex, of the reference's search keys written as canonical JSON: `network`, `payer`, `h`, and where the reference holds them `digest`, `transaction`, `blockhash` and `nonce` (`account`, `value`), `h` and `digest` in lowercase. | - |
+| <a id="property-head"></a> `head?` | `readonly` | `string` | - | - |
+| <a id="property-met"></a> `met?` | `readonly` | readonly `string`[] | - | - |
+| <a id="property-to"></a> `to?` | `readonly` | `string` | - | - |
+| <a id="property-top"></a> `top?` | `readonly` | `object` | The walk's top: the highest block of the range the walk has read whole, every block linked to its child by the parent's slot and blockhash the child names, from the first block above the position given; the slot as a decimal string. | - |
+| `top.blockhash` | `readonly` | `string` | - | - |
+| `top.slot` | `readonly` | `string` | - | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | - | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
+| <a id="property-walk"></a> `walk?` | `readonly` | `object` | The walk's pass in progress: `until`, the slot `getSlot` named at `confirmed` when the pass began, the pass being read whole once `top` is at or past it; and the descent in progress, from `from`, the block at `finalized` it began at: `next`, the block it reads next, by the slot and blockhash its child named (no blockhash for `from` itself), and `read`, the blocks it has read; and, on the first descent, below the first block above the position, `below`, how many of that block's ancestors it has read looking for the blockhash's own block. | - |
+| `walk.below?` | `readonly` | `number` | - | - |
+| `walk.from?` | `readonly` | `object` | - | - |
+| `walk.from.blockhash` | `readonly` | `string` | - | - |
+| `walk.from.slot` | `readonly` | `string` | - | - |
+| `walk.next?` | `readonly` | `object` | - | - |
+| `walk.next.blockhash?` | `readonly` | `string` | - | - |
+| `walk.next.slot` | `readonly` | `string` | - | - |
+| `walk.read?` | `readonly` | `number` | - | - |
+| `walk.until` | `readonly` | `string` | - | - |
 
 ***
 
@@ -139,20 +185,20 @@ One compiled instruction of an `SvmTx`; `B` is what its data is backed by, as fo
 ### SvmLanded
 
 A landed transaction as `getTransaction` returns it with encoding `base64` and `maxSupportedTransactionVersion` 1,
-the highest message version this package decodes.
+the highest message version this package decodes, or as `getBlock` returns each of a block's transactions.
 
 #### Properties
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-err"></a> `err` | `unknown` | - |
+| <a id="property-err"></a> `err` | `unknown` | `meta.err`: null where the transaction succeeded. Undefined only in a block's transaction the node answered with no `meta`, whose result and balances the read cannot read. |
 | <a id="property-inner"></a> `inner` | readonly [`SvmInner`](#svminner)[] | `meta.innerInstructions`, in the node's order, each with the top-level instruction it ran under. |
 | <a id="property-loaded"></a> `loaded` | `object` | - |
 | `loaded.readonly` | readonly `Uint8Array`\<`ArrayBufferLike`\>[] | - |
 | `loaded.writable` | readonly `Uint8Array`\<`ArrayBufferLike`\>[] | - |
 | <a id="property-post"></a> `post?` | readonly [`SvmTokenBalance`](#svmtokenbalance)[] | `meta.postTokenBalances`; absent read as none. |
 | <a id="property-pre"></a> `pre?` | readonly [`SvmTokenBalance`](#svmtokenbalance)[] | `meta.preTokenBalances`; absent read as none. |
-| <a id="property-slot"></a> `slot?` | `bigint` | The slot of the block that holds it, as `getTransaction` gives it; absent where the endpoint gives none. |
+| <a id="property-slot-1"></a> `slot?` | `bigint` | The slot of the block that holds it, as `getTransaction` gives it; absent where the endpoint gives none. |
 | <a id="property-wire"></a> `wire` | `Uint8Array` | - |
 
 ***
@@ -205,23 +251,29 @@ data, or null when no account exists at that address.
 
 `Promise`\<\{ `slot`: `bigint`; `value`: \{ `data`: `Uint8Array`; `owner`: `string`; \} \| `null`; \}\>
 
-##### blockhashValid()
+##### block()
 
-> **blockhashValid**(`blockhash`, `commitment`): `Promise`\<\{ `slot`: `bigint`; `valid`: `boolean`; \}\>
+> **block**(`slot`): `Promise`\<[`SvmBlock`](#svmblock) \| \{ `noBlock`: `true`; \}\>
 
-`isBlockhashValid` at that commitment: `valid` is the response's `value`, and `slot` its context slot, the slot the
-node evaluated it at.
+`getBlock(slot, { commitment: "finalized", transactionDetails: "full", encoding: "base64", rewards: false,
+maxSupportedTransactionVersion: 255 })`: the block, its transactions in the form `SvmLanded` gives, or `{ noBlock:
+true }` where the node answers that it holds no block at the slot: the errors -32001 (cleaned up), -32004 (not
+available), -32007 (skipped, or missing after a ledger jump), -32009 (skipped, or missing in long-term storage) and
+-32014 (its status not yet available), and a `null` result. Any other failure rejects, an RPC that does not serve the
+method, as Firedancer's answers HTTP 501, among them. A reader asks with 255: a node asked with a lower version
+refuses a whole block that holds a later one (-32015), while asked with 255 it answers that transaction, which the
+read names as one it could not decode, and reads on. The read never takes `noBlock` as a skipped slot: it asks only
+for a slot a block it read names as its parent, or one `getSlot` named at `finalized`.
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
-| `blockhash` | `string` |
-| `commitment` | [`SvmCommitment`](#svmcommitment) |
+| `slot` | `bigint` |
 
 ###### Returns
 
-`Promise`\<\{ `slot`: `bigint`; `valid`: `boolean`; \}\>
+`Promise`\<[`SvmBlock`](#svmblock) \| \{ `noBlock`: `true`; \}\>
 
 ##### firstAvailableBlock()
 
@@ -266,15 +318,17 @@ ledger from that storage, which its upload fills behind the node. So no listing 
 
 ##### slot()
 
-> **slot**(`commitment`): `Promise`\<`bigint`\>
+> **slot**(`commitment`, `minContextSlot?`): `Promise`\<`bigint`\>
 
-`getSlot` at that commitment.
+`getSlot` at that commitment, with `minContextSlot` where it is given, so that a node that has not reached that slot
+fails the call.
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
 | `commitment` | [`SvmCommitment`](#svmcommitment) |
+| `minContextSlot?` | `bigint` |
 
 ###### Returns
 
@@ -314,7 +368,7 @@ durable nonce it uses.
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-blockhash"></a> `blockhash?` | `string` | The recent blockhash; absent for a durable-nonce message and for a transaction alone. |
+| <a id="property-blockhash-1"></a> `blockhash?` | `string` | The recent blockhash; absent for a durable-nonce message and for a transaction alone. |
 | <a id="property-digest"></a> `digest?` | `` `0x${string}` `` | - |
 | <a id="property-feepayer-2"></a> `feePayer?` | `string` | - |
 | <a id="property-h"></a> `h` | `` `0x${string}` `` | - |
@@ -336,7 +390,7 @@ One entry of `getSignaturesForAddress`.
 | ------ | ------ | ------ |
 | <a id="property-memo-2"></a> `memo` | `string` \| `null` | The RPC's rendering of the transaction's memos (`[len] text`, joined by `; `), or null when it has none. |
 | <a id="property-signature"></a> `signature` | `string` | - |
-| <a id="property-slot-1"></a> `slot` | `bigint` | - |
+| <a id="property-slot-2"></a> `slot` | `bigint` | - |
 
 ***
 
@@ -369,7 +423,7 @@ field in its own fresh `ArrayBuffer`, and a function that reads one takes any ba
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-blockhash-1"></a> `blockhash` | `Uint8Array`\<`B`\> | - |
+| <a id="property-blockhash-2"></a> `blockhash` | `Uint8Array`\<`B`\> | - |
 | <a id="property-instructions"></a> `instructions` | readonly [`SvmInstruction`](#svminstruction)\<`B`\>[] | - |
 | <a id="property-keys"></a> `keys` | readonly `Uint8Array`\<`B`\>[] | The static account keys, in order. |
 | <a id="property-message"></a> `message` | `Uint8Array`\<`B`\> | Exactly the bytes every signer signed. |
@@ -544,6 +598,16 @@ The Rent sysvar id.
 The most candidates one pass of the search reads: lcp's own bound, since each candidate costs up to two
 `getTransaction` calls, so one pass makes at most 100 lookups beside its 10 pages. A pass that meets more is not read
 whole, and the next call resumes it.
+
+***
+
+### SVM\_WALK\_CALLS
+
+> `const` **SVM\_WALK\_CALLS**: `32` = `32`
+
+The most reader calls the walk of the chain's blocks makes in one call, `getSlot` and `getBlock` together: lcp's own
+pace, which holds the walk and never fails it. A call that meets it answers `pending`, `search-incomplete`, with the
+walk's position, from which the next call reads on.
 
 ***
 

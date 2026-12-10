@@ -30,7 +30,9 @@ values.
 
 > **complete**(`accountSignature`): [`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)\<[`MppChallenge`](mpp.md#mppchallenge)\>
 
-The credential for the account's signature over `digest`, checked in `bound`'s order: a credential over the
+The credential for the account's signature over `digest`, a 65-byte secp256k1 signature's `v` written 27 or 28
+whatever the signer gave (0, 1, 27, 28, or 35 and above), as Tempo's node writes it back, so that the credential's
+key authorization is byte for byte the one a landed transaction carries; checked in `bound`'s order: a credential over the
 credential size bound, 64 KiB, its echoed challenge included, is `mpp/credential-malformed`, then a signed key
 authorization over 8,192 bytes is `tempo/key-authorization-malformed`, as `bound` refuses each.
 
@@ -93,7 +95,10 @@ authorization over 8,192 bytes is `tempo/key-authorization-malformed`, as `bound
 ### TempoSearchReader
 
 A reader of a Tempo network: an `EvmSearchReader` that also reads a storage slot, an account's protocol nonce and the
-transactions of a block, each in the state after the block named. Every failure rejects.
+transactions of a block, each in the state after the block named. Every failure rejects. Where it also has `headers`
+and `blockReceipts`, which it takes from `EvmReader`, the Tempo reads walk the blocks from a position the caller gives
+where their log listing proves no absence (the profile `eip155-block-walk`), each receipt the walk keeps held to its
+transaction through `receipt` and `raw`, a receipt naming its block's hash and its index in it.
 
 #### Extends
 
@@ -117,7 +122,7 @@ transactions of a block, each in the state after the block named. Every failure 
 
 | Parameter | Type |
 | ------ | ------ |
-| `at` | `bigint` \| `"safe"` \| `"finalized"` \| `"latest"` |
+| `at` | `bigint` \| `"latest"` \| `"safe"` \| `"finalized"` |
 
 ###### Returns
 
@@ -146,6 +151,31 @@ transactions of a block, each in the state after the block named. Every failure 
 ###### Inherited from
 
 [`EvmSearchReader`](mpp.md#evmsearchreader).[`blockNumber`](mpp.md#blocknumber)
+
+##### blockReceipts()?
+
+> `optional` **blockReceipts**(`header`): `Promise`\<readonly [`EvmBlockReceipt`](evm.md#evmblockreceipt)[] \| `null`\>
+
+`eth_getBlockReceipts(header.hash)`: the receipts of the block `header` names, in order; `null` where the endpoint
+holds none. The walk holds the answer whole to the header's `receiptsRoot`, so lcp sets no bound on it and derives
+none: a bound derived from the header's `gasUsed` would not admit what a chain adds outside its gas, as Polygon's
+state-sync receipt (`0x7f`) holds logs and uses none (block 98,792,256: 18 logs, `gasUsed` 0). A reader that bounds
+the answer, or the time it takes, ends the walk at a block whose answer is over its bound, `too-large` or `timeout`,
+at every later call. Absent where the reader reads no block's receipts: the read makes no walk.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `header` | [`EvmHeader`](evm.md#evmheader) |
+
+###### Returns
+
+`Promise`\<readonly [`EvmBlockReceipt`](evm.md#evmblockreceipt)[] \| `null`\>
+
+###### Inherited from
+
+[`EvmSearchReader`](mpp.md#evmsearchreader).[`blockReceipts`](mpp.md#blockreceipts)
 
 ##### blockTransactions()
 
@@ -184,6 +214,31 @@ transactions of a block, each in the state after the block named. Every failure 
 ###### Inherited from
 
 [`EvmSearchReader`](mpp.md#evmsearchreader).[`call`](mpp.md#call)
+
+##### headers()?
+
+> `optional` **headers**(`from`, `to`): `Promise`\<readonly ([`EvmHeader`](evm.md#evmheader) \| `null`)[]\>
+
+The headers of blocks `from` to `to`, in order from `from`: as many as the reader serves in one call and at least
+one, `null` in place of a block the endpoint does not hold (`eth_getHeaderByNumber`, or `eth_getBlockByNumber(n,
+false)`). With `blockReceipts` and `raw`, it lets a read make the block walk of the profile `eip155-block-walk` on a
+network that profile lists, whose search proves absence. Absent where the reader reads no headers: the read makes no
+walk, and its log search proves no absence.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `from` | `bigint` |
+| `to` | `bigint` |
+
+###### Returns
+
+`Promise`\<readonly ([`EvmHeader`](evm.md#evmheader) \| `null`)[]\>
+
+###### Inherited from
+
+[`EvmSearchReader`](mpp.md#evmsearchreader).[`headers`](mpp.md#headers)
 
 ##### logs()
 

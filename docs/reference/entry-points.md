@@ -142,9 +142,9 @@ import { AVM_MAX_ENTRY, AVM_MAX_GROUP, AVM_MAX_LIFE, … } from "@integraledger/
 
 **Pairings:** `x402/exact/algorand`.
 
-**Values (10):** `AVM_MAX_ENTRY`, `AVM_MAX_GROUP`, `AVM_MAX_LIFE`, `AVM_MAX_NOTE`, `AVM_SEARCH_PAGES`, `avmCarrier`, `avmRecover`, `avmStatus`, `exactAvm`, `MSGPACK_MAX_DEPTH`.
+**Values (11):** `AVM_MAX_ENTRY`, `AVM_MAX_GROUP`, `AVM_MAX_LIFE`, `AVM_MAX_NOTE`, `AVM_SEARCH_PAGES`, `AVM_WALK_BLOCKS`, `avmCarrier`, `avmRecover`, `avmStatus`, `exactAvm`, `MSGPACK_MAX_DEPTH`.
 
-**Types (15):** `AlgorandNetwork`, `AvmAssetTransfer`, `AvmIndexed`, `AvmPage`, `AvmParams`, `AvmPaymentPayload`, `AvmPresented`, `AvmReader`, `AvmRef`, `AvmSearch`, `AvmStatus`, `AvmUnsigned`, `Broadcaster`, `X402Payment`, `X402Read`.
+**Types (17):** `AlgorandNetwork`, `AvmAssetTransfer`, `AvmCursor`, `AvmIndexed`, `AvmPage`, `AvmParams`, `AvmPaymentPayload`, `AvmPresented`, `AvmReader`, `AvmRef`, `AvmSearch`, `AvmStatus`, `AvmUnsigned`, `AvmWalk`, `Broadcaster`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/bounds`
 
@@ -244,9 +244,9 @@ eip155 rail pieces: EIP-3009 and Permit2 typed data, the settlement read from a 
 import { AUTHORIZATION_CANCELED_TOPIC, AUTHORIZATION_STATE_SELECTOR, AUTHORIZATION_USED_TOPIC, … } from "@integraledger/lcp/evm";
 ```
 
-**Values (31):** `AUTHORIZATION_CANCELED_TOPIC`, `AUTHORIZATION_STATE_SELECTOR`, `AUTHORIZATION_USED_TOPIC`, `authorizationIdDigest`, `authorizationUsed`, `bindSalt`, `decodePermissionContext`, `DELEGATION_MANAGER`, `DELEGATION_MANAGER_CHAINS`, `eip3009Recover`, `eip3009Status`, `eip3009TypedData`, `ESCROW`, `evmStatus`, `EXACT_PERMIT2_PROXY`, `MAX_SEARCH_PAGES`, `NONCE_BITMAP_SELECTOR`, `PAYMENT_AUTHORIZED_TOPIC`, `PAYMENT_INFO_TYPEHASH`, `paymentHash`, `PERMIT2`, `permit2TypedData`, `ReaderError`, `REDEEMED_DELEGATION_TOPIC`, `SALT_BINDING_TYPEHASH`, `SEARCH_PAGE_BLOCKS`, `TRANSFER_TOPIC`, `TRANSFER_WITH_AUTHORIZATION_TYPEHASH`, `transferDigest`, `UNORDERED_NONCE_INVALIDATION_TOPIC`, `UPTO_PERMIT2_PROXY`.
+**Values (33):** `AUTHORIZATION_CANCELED_TOPIC`, `AUTHORIZATION_STATE_SELECTOR`, `AUTHORIZATION_USED_TOPIC`, `authorizationIdDigest`, `authorizationUsed`, `bindSalt`, `BLOCK_WALK_NETWORKS`, `decodePermissionContext`, `DELEGATION_MANAGER`, `DELEGATION_MANAGER_CHAINS`, `eip3009Recover`, `eip3009Status`, `eip3009TypedData`, `ESCROW`, `evmStatus`, `EXACT_PERMIT2_PROXY`, `MAX_SEARCH_PAGES`, `MAX_WALK_CALLS`, `NONCE_BITMAP_SELECTOR`, `PAYMENT_AUTHORIZED_TOPIC`, `PAYMENT_INFO_TYPEHASH`, `paymentHash`, `PERMIT2`, `permit2TypedData`, `ReaderError`, `REDEEMED_DELEGATION_TOPIC`, `SALT_BINDING_TYPEHASH`, `SEARCH_PAGE_BLOCKS`, `TRANSFER_TOPIC`, `TRANSFER_WITH_AUTHORIZATION_TYPEHASH`, `transferDigest`, `UNORDERED_NONCE_INVALIDATION_TOPIC`, `UPTO_PERMIT2_PROXY`.
 
-**Types (32):** `AuthCaptureRef`, `BatchEvmRef`, `Delegation`, `Eip155`, `Eip3009Ref`, `Eip3009TypedData`, `Erc7710Ref`, `EvmBreadthStatus`, `EvmCursor`, `EvmLog`, `EvmLogEntry`, `EvmMark`, `EvmQuery`, `EvmReader`, `EvmReadRefBase`, `EvmReceipt`, `EvmRef`, `EvmStatus`, `EvmTransaction`, `EvmTxRef`, `EvmWalk`, `Field`, `HederaNetwork`, `Hex`, `PaymentInfo`, `Permit2Ref`, `Permit2TypedData`, `PullAuthorization`, `Signed`, `TransferIdentity`, `TransferLog`, `X402EvmRefBase`.
+**Types (35):** `AuthCaptureRef`, `BatchEvmRef`, `Delegation`, `Eip155`, `Eip3009Ref`, `Eip3009TypedData`, `Erc7710Ref`, `EvmBlockReceipt`, `EvmBreadthStatus`, `EvmCursor`, `EvmHeader`, `EvmLog`, `EvmLogEntry`, `EvmMark`, `EvmProof`, `EvmQuery`, `EvmReader`, `EvmReadRefBase`, `EvmReceipt`, `EvmRef`, `EvmStatus`, `EvmTransaction`, `EvmTxRef`, `EvmWalk`, `Field`, `HederaNetwork`, `Hex`, `PaymentInfo`, `Permit2Ref`, `Permit2TypedData`, `PullAuthorization`, `Signed`, `TransferIdentity`, `TransferLog`, `X402EvmRefBase`.
 
 ## `@integraledger/lcp/hedera`
 
@@ -260,7 +260,7 @@ import { CHANNEL_CLOSED_TOPIC, CHANNEL_OPENED_TOPIC, decodeHederaTx, … } from 
 
 **Values (13):** `CHANNEL_CLOSED_TOPIC`, `CHANNEL_OPENED_TOPIC`, `decodeHederaTx`, `exactHedera`, `exactHederaExecutor`, `executorStatus`, `FETCHED`, `hederaChannelId`, `hederaIdDigest`, `hederaStatus`, `hederaVoucher`, `txIdMirror`, `txIdText`.
 
-**Types (24):** `Broadcaster`, `ExecutorPayload`, `ExecutorPaymentPayload`, `ExecutorRef`, `HederaBody`, `HederaChannelConfig`, `HederaCloseRef`, `HederaCursor`, `HederaNetwork`, `HederaPresented`, `HederaQuery`, `HederaReader`, `HederaRef`, `HederaRow`, `HederaStatus`, `HederaTransfer`, `HederaTxId`, `HederaUnsigned`, `HederaVoucherTypedData`, `MirrorEntry`, `MirrorPage`, `MirrorRow`, `X402Payment`, `X402Read`.
+**Types (27):** `Broadcaster`, `ExecutorPayload`, `ExecutorPaymentPayload`, `ExecutorRef`, `HederaBody`, `HederaChannelConfig`, `HederaCloseRef`, `HederaCursor`, `HederaNetwork`, `HederaPresented`, `HederaQuery`, `HederaReader`, `HederaRef`, `HederaRow`, `HederaStatus`, `HederaTransfer`, `HederaTxId`, `HederaUnsigned`, `HederaVoucherTypedData`, `HederaWalk`, `MirrorBlock`, `MirrorEntry`, `MirrorNftRow`, `MirrorPage`, `MirrorRow`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/legal-context-return`
 
@@ -321,14 +321,14 @@ import { exactNear, FT_TRANSFER_GAS, ftTransferArgs, … } from "@integraledger/
 Polkadot Asset Hub: the profile pairing `x402/exact/polkadot/lcp-assets-remark`, in which the payer signs one extrinsic that transfers an asset and remarks the ATR hash's LCP string.
 
 ```ts no-check
-import { CALL, decodeProfileCall, encodeProfileCall, … } from "@integraledger/lcp/polkadot";
+import { decodeProfileCall, encodeProfileCall, exactPolkadotRemark, … } from "@integraledger/lcp/polkadot";
 ```
 
 **Pairings:** `x402/exact/polkadot/lcp-assets-remark`.
 
-**Values (11):** `CALL`, `decodeProfileCall`, `encodeProfileCall`, `exactPolkadotRemark`, `extrinsicHash`, `LCP_ASSETS_REMARK`, `POLKADOT_BOUNDS`, `polkadotRecover`, `polkadotStatus`, `splitSigned`, `ss58Decode`.
+**Values (11):** `decodeProfileCall`, `encodeProfileCall`, `exactPolkadotRemark`, `extrinsicHash`, `LCP_ASSETS_REMARK`, `POLKADOT_BOUNDS`, `polkadotRecover`, `polkadotRuntime`, `polkadotStatus`, `splitSigned`, `ss58Decode`.
 
-**Types (17):** `Broadcaster`, `PolkadotCursor`, `PolkadotEra`, `PolkadotExtrinsic`, `PolkadotLanded`, `PolkadotMark`, `PolkadotNetwork`, `PolkadotPayload`, `PolkadotPaymentPayload`, `PolkadotQuery`, `PolkadotReader`, `PolkadotRef`, `PolkadotStatus`, `PolkadotUnsigned`, `ProfileCall`, `X402Payment`, `X402Read`.
+**Types (19):** `Broadcaster`, `PolkadotCursor`, `PolkadotEra`, `PolkadotExtrinsic`, `PolkadotLanded`, `PolkadotMark`, `PolkadotNetwork`, `PolkadotPayload`, `PolkadotPaymentPayload`, `PolkadotQuery`, `PolkadotReader`, `PolkadotRef`, `PolkadotRuntime`, `PolkadotState`, `PolkadotStatus`, `PolkadotUnsigned`, `ProfileCall`, `X402Payment`, `X402Read`.
 
 ## `@integraledger/lcp/registry`
 
@@ -414,9 +414,9 @@ Solana rail pieces: the wire transaction and its one Memo instruction carrying t
 import { ATA_PROGRAM, buildChannelMessage, buildSvmMessage, … } from "@integraledger/lcp/svm";
 ```
 
-**Values (31):** `ATA_PROGRAM`, `buildChannelMessage`, `buildSvmMessage`, `channelInstruction`, `channelPda`, `channelVoucherMessage`, `COMPUTE_BUDGET`, `decodeSvmTx`, `findPda`, `isKey`, `MEMO_V3`, `MEMO_V4`, `OPEN_DISCRIMINATOR`, `openInstructionData`, `openOf`, `PAYMENT_CHANNELS`, `RENT_SYSVAR`, `SEAL_DISCRIMINATOR`, `sessionProof`, `SETTLE_AND_SEAL_DISCRIMINATOR`, `solanaVoucher`, `SVM_MAX_CANDIDATES`, `svmCarrier`, `svmChannelStatus`, `svmDigest`, `svmOpeningStatus`, `svmRecover`, `svmStatus`, `SYSTEM`, `TOKEN`, `TOKEN_2022`.
+**Values (32):** `ATA_PROGRAM`, `buildChannelMessage`, `buildSvmMessage`, `channelInstruction`, `channelPda`, `channelVoucherMessage`, `COMPUTE_BUDGET`, `decodeSvmTx`, `findPda`, `isKey`, `MEMO_V3`, `MEMO_V4`, `OPEN_DISCRIMINATOR`, `openInstructionData`, `openOf`, `PAYMENT_CHANNELS`, `RENT_SYSVAR`, `SEAL_DISCRIMINATOR`, `sessionProof`, `SETTLE_AND_SEAL_DISCRIMINATOR`, `solanaVoucher`, `SVM_MAX_CANDIDATES`, `SVM_WALK_CALLS`, `svmCarrier`, `svmChannelStatus`, `svmDigest`, `svmOpeningStatus`, `svmRecover`, `svmStatus`, `SYSTEM`, `TOKEN`, `TOKEN_2022`.
 
-**Types (22):** `ChannelBuildInput`, `ChannelIx`, `ChannelStatus`, `SolanaNetwork`, `SvmBuildInput`, `SvmCloseRef`, `SvmCloseStatus`, `SvmCommitment`, `SvmCursor`, `SvmInner`, `SvmInstruction`, `SvmLanded`, `SvmMark`, `SvmNonce`, `SvmQuery`, `SvmReader`, `SvmRef`, `SvmSignature`, `SvmStatus`, `SvmTokenBalance`, `SvmTx`, `SvmV1Header`.
+**Types (23):** `ChannelBuildInput`, `ChannelIx`, `ChannelStatus`, `SolanaNetwork`, `SvmBlock`, `SvmBuildInput`, `SvmCloseRef`, `SvmCloseStatus`, `SvmCommitment`, `SvmCursor`, `SvmInner`, `SvmInstruction`, `SvmLanded`, `SvmMark`, `SvmNonce`, `SvmQuery`, `SvmReader`, `SvmRef`, `SvmSignature`, `SvmStatus`, `SvmTokenBalance`, `SvmTx`, `SvmV1Header`.
 
 ## `@integraledger/lcp/tempo`
 

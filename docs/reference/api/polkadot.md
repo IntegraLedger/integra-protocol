@@ -9,8 +9,9 @@ Polkadot Asset Hub: the profile pairing `x402/exact/polkadot/lcp-assets-remark`,
 extrinsic that transfers an asset and remarks the ATR hash's LCP string.
 
 Its call is `utility.batch_all([assets.transfer_keep_alive, system.remark_with_event])`, the remark the hash's LCP
-string; the settlement is read by the signer's account nonce through polkadot-rest-api. SCALE is encoded and decoded
-here for these shapes only.
+string; the settlement is read by the signer's account nonce through polkadot-rest-api. An extrinsic is decoded by
+the metadata of the runtime that executed its block, and the profile's call is built by the metadata of the runtime
+it is built for (`polkadotRuntime`): lcp holds no pallet or call index and no list of runtimes.
 
 ## Interfaces
 
@@ -30,7 +31,7 @@ call reads again; and `undecoded`, the items the search could not decode, by the
 
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
-| <a id="property-instrument"></a> `instrument?` | `readonly` | `string` | The timepoint of the signer's extrinsic at the signed nonce, the one item that consumed the single-use value, where the search found it at or below the finalized height: the next call reads it again, the search being past it, since `failed`, but `before-position` and `instrument-unused`, is answered on it alone. A read of it that fails ends that call at the position it began from, this one standing: one the endpoint rejects or answers out of its shape, and one that does not locate it, which the finalized chain holds, `history-gap` (read-status rule 19). No other item the search met is carried but those it could not decode (`undecoded`): each is named in the answer of the call that met it. | - |
+| <a id="property-instrument"></a> `instrument?` | `readonly` | `string` | The timepoint of the signer's extrinsic at the signed nonce, the one item that consumed the single-use value where the reference is confirmed (`polkadotStatus`), where the search found it at or below the finalized height, confirmed or not: the next call reads it again, the search being past it, since `failed`, but `before-position` and `instrument-unused`, is answered on it alone. A read of it that fails ends that call at the position it began from, this one standing: one the endpoint rejects or answers out of its shape, and one that does not locate it, which the finalized chain holds, `history-gap` (read-status rule 19). No other item the search met is carried but those it could not decode (`undecoded`): each is named in the answer of the call that met it. | - |
 | <a id="property-next"></a> `next` | `readonly` | `bigint` | - | - |
 | <a id="property-skip"></a> `skip?` | `readonly` | `number` | The items of block `next` already read, in the block's order, where a read ended the search inside that block and it is at or below the finalized height: the next call passes over them where it reads that block at or below the finalized height. A positive integer; absent where no item of the block was read. | - |
 | <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | - | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
@@ -56,7 +57,8 @@ call reads again; and `undecoded`, the items the search could not decode, by the
 ### PolkadotReader
 
 Bounded, read-only calls against one network's `polkadot-rest-api`, and its declared `json-rpc` side endpoint for the
-validation of a presented extrinsic. Every failure rejects.
+validation of a presented extrinsic and for a block's hash and a runtime's version and metadata. Every failure
+rejects. A block is named by its hash, or by its height: the block the endpoint holds at that height.
 
 #### Properties
 
@@ -82,6 +84,24 @@ validation of a presented extrinsic. Every failure rejects.
 ###### Returns
 
 `Promise`\<`bigint`\>
+
+##### blockHash()
+
+> **blockHash**(`height`): `Promise`\<`` `0x${string}` `` \| `null`\>
+
+The hash of the block the endpoint holds at `height` (`chain_getBlockHash`), `0x` and 64 hex digits; null where it
+holds none. The read resolves each height it reads once, and reads that block's extrinsics, runtime and records by
+the hash, so that a reorganisation between two reads cannot pair one block's items with another's runtime.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `height` | `bigint` |
+
+###### Returns
+
+`Promise`\<`` `0x${string}` `` \| `null`\>
 
 ##### extrinsic()
 
@@ -120,6 +140,27 @@ validation of a presented extrinsic. Every failure rejects.
 
 `Promise`\<`bigint`\>
 
+##### metadata()
+
+> **metadata**(`state`): `Promise`\<`` `0x${string}` `` \| `null`\>
+
+The metadata of that runtime, read in the same state: the SCALE `RuntimeMetadataPrefixed` as hex, at version 16
+where `Metadata_metadata_versions` lists 16 (`state_call` of `Metadata_metadata_at_version` with `0x10000000`), else
+at 15 where it lists 15, else `state_getMetadata`'s, version 14; never the unstable version `u32::MAX`; the `Option`
+and the length `Metadata_metadata_at_version` answers with stripped. `Metadata_metadata_versions` is the runtime's
+from version 2 of its `Metadata` API, which its version's `apis` names; a runtime below it is read by
+`state_getMetadata`. Null where the endpoint holds no such block, or answers that it no longer holds that state.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `state` | [`PolkadotState`](#polkadotstate) |
+
+###### Returns
+
+`Promise`\<`` `0x${string}` `` \| `null`\>
+
 ##### rawExtrinsics()
 
 > **rawExtrinsics**(`block`): `Promise`\<readonly `` `0x${string}` ``[] \| `null`\>
@@ -138,23 +179,25 @@ validation of a presented extrinsic. Every failure rejects.
 
 ##### runtime()
 
-> **runtime**(`block`): `Promise`\<\{ `specName`: `string`; `specVersion`: `number`; \} \| `null`\>
+> **runtime**(`state`): `Promise`\<\{ `codeHash`: `` `0x${string}` ``; `specName`: `string`; `specVersion`: `number`; \} \| `null`\>
 
-The version of the runtime that executed the block with hash `block`, which decoded its extrinsics: its `specName`
-and `specVersion`, as `state_getRuntimeVersion` answers at the block's parent's hash (polkadot-rest-api:
-`GET /runtime/spec?at=` that hash), a block running the runtime its parent's state holds; null where the endpoint
-holds no block with that hash. The read decodes an item's call only under a runtime whose transaction extensions
-it knows.
+The version of the runtime the state `state` holds (`PolkadotState`): for a block, the runtime that executed it,
+which decoded its extrinsics, read in the state of the block's parent; for `{ after: block }`, the runtime that
+executes the blocks after it, read in the state of that block. Its `specName` and `specVersion`
+(`state_getRuntimeVersion` at that state's block hash; polkadot-rest-api: `GET /runtime/spec?at=` that hash), and
+`codeHash`, the BLAKE2b-256 of the runtime's code in that state (`state_getStorageHash` of `:code`, the key
+`0x3a636f6465`, at that hash), `0x` and 64 hex digits. Null where the endpoint holds no such block, or answers that it
+no longer holds that state.
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
-| `block` | `` `0x${string}` `` |
+| `state` | [`PolkadotState`](#polkadotstate) |
 
 ###### Returns
 
-`Promise`\<\{ `specName`: `string`; `specVersion`: `number`; \} \| `null`\>
+`Promise`\<\{ `codeHash`: `` `0x${string}` ``; `specName`: `string`; `specVersion`: `number`; \} \| `null`\>
 
 ##### validate()
 
@@ -193,6 +236,23 @@ tests and no search key.
 | <a id="property-nonce"></a> `nonce` | `string` |
 | <a id="property-payee"></a> `payee` | `string` |
 | <a id="property-signer"></a> `signer` | `` `0x${string}` `` |
+
+***
+
+### PolkadotRuntime
+
+A runtime the profile's call is built for: the network, and the runtime `polkadotRuntime` read there, its `specName`,
+`specVersion` and `codeHash` as the reader's `runtime` named them. Only `polkadotRuntime` makes one, holding what it
+read of the runtime's metadata; `build`, `encodeProfileCall` and `decodeProfileCall` take no other.
+
+#### Properties
+
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-codehash"></a> `codeHash` | `readonly` | `` `0x${string}` `` |
+| <a id="property-network-2"></a> `network` | `readonly` | [`PolkadotNetwork`](#polkadotnetwork) |
+| <a id="property-specname"></a> `specName` | `readonly` | `string` |
+| <a id="property-specversion"></a> `specVersion` | `readonly` | `number` |
 
 ***
 
@@ -292,6 +352,16 @@ What `polkadotStatus` takes beside the reference and the reader: the profile `re
 
 ***
 
+### PolkadotState
+
+> **PolkadotState** = [`Hex`](evm.md#hex) \| `bigint` \| \{ `after`: [`Hex`](evm.md#hex) \| `bigint`; \}
+
+The state a runtime is read in: a block, by its hash or its height, names the runtime that executed it, read in the
+state of the block's parent, the state a block is executed in; `{ after: block }` names the runtime that executes the
+blocks after it, read in the state of that block itself, which holds a runtime upgrade the block enacted.
+
+***
+
 ### PolkadotStatus
 
 > **PolkadotStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`PolkadotMark`](#polkadotmark), [`PolkadotCursor`](#polkadotcursor)\>
@@ -307,14 +377,6 @@ index of each call on the path from the extrinsic's own call down to it (`call 0
 extrinsic answered valid keeps it in its search position, `validated`, for the next call.
 
 ## Variables
-
-### CALL
-
-> `const` **CALL**: `Readonly`\<\{ `batchAll`: readonly `number`[]; `remarkWithEvent`: readonly `number`[]; `transferKeepAlive`: readonly `number`[]; \}\>
-
-Pallet and call indices, the same on both networks.
-
-***
 
 ### exactPolkadotRemark
 
@@ -336,34 +398,35 @@ The profile's `assetTransferMethod`.
 
 ### POLKADOT\_BOUNDS
 
-> `const` **POLKADOT\_BOUNDS**: `Readonly`\<\{ `blockHashCount`: `4096`; `call`: `141`; `extrinsic`: `4096`; `remark`: `77`; `searchBlocks`: `64`; \}\>
+> `const` **POLKADOT\_BOUNDS**: `Readonly`\<\{ `call`: `141`; `extrinsic`: `4096`; `remark`: `77`; `searchBlocks`: `64`; \}\>
 
-The pairing's bounds, each lcp's own or the chain's, with its reason. `extrinsic`: lcp's bound on the bytes of the
-presented extrinsic, length prefix included, which the profile's extrinsic fits many times over. `remark`: the 77
-ASCII bytes `lcp:sha256:` and H. `call`: the longest profile call, both compacts in their widest form, a `u32` asset
-id and a `u128` amount. `blockHashCount`: the chain's `BlockHashCount`, the number of block hashes an extrinsic's era
-can name (the profile's rule 7). `searchBlocks`: lcp's resource bound, the blocks one call of `polkadotStatus` reads
-of its search, so that each call's reads are bounded; the next call takes the search's position. The search reads
-every item's preamble, its signer, era and nonce, which its first bytes hold whatever its size, and who an act ran as
-from the chain's `Remarked` event; it decodes an item's call whatever its size, where the transaction extensions of
-the runtime that executed its block end, in time linear in its bytes. An act of the payer's holding the remark whose
-call it does not decode, under a runtime whose extensions it does not know or holding a call it does not read, and
-whose events name no transfer to the payee, is named among the items the search could not decode, since a transfer
-of zero in its call would name the payee and emits no event.
+The pairing's bounds, each lcp's own with its reason. `extrinsic`: lcp's bound on the bytes of the presented
+extrinsic, length prefix included, which the profile's extrinsic fits many times over. `remark`: the 77 ASCII bytes
+`lcp:sha256:` and H. `call`: the longest profile call, both compacts in their widest form, a `u32` asset id and a
+`u128` amount. `searchBlocks`: lcp's resource bound, the blocks one call of `polkadotStatus` reads of its search, so
+that each call's reads are bounded; the next call takes the search's position. The search reads every item whatever
+its size: an item's preamble is decoded by the metadata of the runtime that executed its block, in time linear in its
+bytes, and so is its call. An act of the payer's holding the remark whose call it does not decode, holding a call it
+does not read, and whose events name no transfer to the payee, is named among the items the search could not decode,
+since a transfer of zero in its call would name the payee and emits no event. The era's longest life is the chain's
+own `System.BlockHashCount`, read from the runtime's metadata.
 
 ## Functions
 
 ### decodeProfileCall()
 
-> **decodeProfileCall**(`call`): [`Refusal`](index.md#refusal) \| [`ProfileCall`](#profilecall)\<`ArrayBuffer`\>
+> **decodeProfileCall**(`call`, `runtime`): [`Refusal`](index.md#refusal) \| [`ProfileCall`](#profilecall)\<`ArrayBuffer`\>
 
-The profile's call, exactly, with canonical compacts and no trailing byte. Its bytes are copies of `call`'s.
+The profile's call, exactly, for `runtime`: by the pallet and call indices its metadata names, with canonical
+compacts and no trailing byte. Its bytes are copies of `call`'s. A call that is not is `polkadot/call-not-profile`,
+and a runtime `polkadotRuntime` did not make `polkadot/wrong-reader`.
 
 #### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
 | `call` | `Uint8Array` |
+| `runtime` | [`PolkadotRuntime`](#polkadotruntime) |
 
 #### Returns
 
@@ -373,17 +436,20 @@ The profile's call, exactly, with canonical compacts and no trailing byte. Its b
 
 ### encodeProfileCall()
 
-> **encodeProfileCall**(`c`): `Uint8Array`\<`ArrayBuffer`\>
+> **encodeProfileCall**(`c`, `runtime`): `Uint8Array`\<`ArrayBuffer`\>
 
-`batch_all([transfer_keep_alive(assetId, Id(dest), amount), remark_with_event(remark)])`, the inverse of
-`decodeProfileCall`. Throws TypeError on a call that `decodeProfileCall` never gives: `assetId` must be an integer
-from 0 to 2^32 − 1, `dest` 32 bytes, `amount` a bigint from 0 to 2^128 − 1, and `remark` 77 bytes.
+`batch_all([transfer_keep_alive(assetId, Id(dest), amount), remark_with_event(remark)])` for `runtime`, by the pallet
+and call indices its metadata names for `Utility.batch_all`, `Assets.transfer_keep_alive` and
+`System.remark_with_event`, the inverse of `decodeProfileCall`. Throws TypeError on a runtime `polkadotRuntime` did not
+make, and on a call that `decodeProfileCall` never gives: `assetId` must be an integer from 0 to 2^32 − 1, `dest` 32
+bytes, `amount` a bigint from 0 to 2^128 − 1, and `remark` 77 bytes.
 
 #### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
 | `c` | [`ProfileCall`](#profilecall) |
+| `runtime` | [`PolkadotRuntime`](#polkadotruntime) |
 
 #### Returns
 
@@ -419,15 +485,23 @@ the chain's record of the extrinsic at the index, and ties the two before anythi
 must be the record's hash. A block or a record the reader does not have is `polkadot/not-found`, and a block whose
 extrinsics hold no entry at the index is `polkadot/not-located`. Extrinsics that are not an array, an entry that is
 not a hex string, a record that is not an extrinsic's, or raw bytes whose hash is not the record's are
-`polkadot/unreadable`. The bytes so tied must end with the profile call, after the signature, whose remark is the
-hash's LCP string with lowercase hex. The record read is then chosen as `polkadotStatus` chooses it, and a named
-block that the finalized chain does not hold, with no copy of the extrinsic at that index of the canonical block at
-its height, is `polkadot/not-located`. That record must show the extrinsic dispatched with the `Remarked` event for
-the remark, whatever it moved: one that does not is `polkadot/no-remark` once the finalized chain holds its block, and
-`polkadot/not-final` while the block is above the finalized height, since that block can be replaced. The input's `tx` is the timepoint, and its `option` the option
-the payment answers, an object, of which the read needs no member. An input whose `tx` is not a
-`<block hash>-<index>` timepoint, or whose option is not an object, is `polkadot/wrong-reader`, with nothing read. At
-most four calls.
+`polkadot/unreadable`. The bytes so tied, whatever their size, must be a signed v4 extrinsic or a version 5 general
+transaction under their length prefix (`polkadot/extrinsic-malformed`, `polkadot/not-signed-v4`), decoded whole by the
+metadata of the runtime that executed the block (the reader's `runtime` and `metadata`), its call ending where it
+ends: a read of either that rejects, an answer out of its shape, metadata that does not parse or names another
+runtime, or bytes that do not decode whole by it, are `polkadot/unreadable`; a runtime or metadata the reader does
+not hold is `polkadot/not-found`; metadata of a version lcp does not decode, or no decoding of the item's format, its
+extension version or the runtime's call type, `polkadot/runtime-unsupported`. Its call, read by that metadata's
+calls through every `proxy.proxy` and `multisig.as_multi_threshold_1` wrapper it holds, must end with the profile call
+by that metadata's indices, the call the last wrapper holds or the extrinsic's own call, exactly
+(`polkadot/call-not-profile`), whose remark is the hash's LCP string with lowercase hex. The record read is then
+chosen as `polkadotStatus` chooses it, and a named block that the finalized chain does not hold, with no copy of the
+extrinsic at that index of the canonical block at its height, is `polkadot/not-located`. That record must show the
+extrinsic dispatched with the `Remarked` event for the remark, whatever it moved: one that does not is
+`polkadot/no-remark` once the finalized chain holds its block, and `polkadot/not-final` while the block is above the
+finalized height, since that block can be replaced. The input's `tx` is the timepoint, and its `option` the option
+the payment answers, an object, of which the read needs no member. An input whose `tx` is not a `<block hash>-<index>`
+timepoint, or whose option is not an object, is `polkadot/wrong-reader`, with nothing read. At most six calls.
 
 #### Parameters
 
@@ -442,6 +516,35 @@ most four calls.
 
 ***
 
+### polkadotRuntime()
+
+> **polkadotRuntime**(`reader`, `block`): `Promise`\<[`Refusal`](index.md#refusal) \| [`PolkadotRuntime`](#polkadotruntime)\>
+
+The runtime that executes the blocks after `block`, a block hash or a height, read through `reader` in that block's
+own state (`{ after: block }`), for building the profile's call (`build`, `encodeProfileCall`): its version, and its
+metadata, parsed and held to the runtime's own `System.Version`. A payer builds for the runtime the chain runs by
+naming the latest block it knows, whose state holds the runtime that executes the next block, an upgrade that block
+enacted included; a call built across a later runtime upgrade that changes the profile's calls is refused by a
+facilitator's `/verify`, which decodes it with the network's metadata (the profile's rule 5). A reader or block that
+is not one is `polkadot/wrong-reader`; a read that rejects, an answer
+out of its shape, or metadata that does not parse or names another runtime, `polkadot/unreadable`; a block the
+endpoint does not hold, `polkadot/not-found`; metadata of a version lcp does not decode, or one that does not name
+the profile's calls (`Utility.batch_all`, `Assets.transfer_keep_alive` and `System.remark_with_event`) with the
+arguments the profile's rule 3 encodes, `polkadot/runtime-unsupported`.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `reader` | [`PolkadotReader`](#polkadotreader) |
+| `block` | `bigint` \| `` `0x${string}` `` |
+
+#### Returns
+
+`Promise`\<[`Refusal`](index.md#refusal) \| [`PolkadotRuntime`](#polkadotruntime)\>
+
+***
+
 ### polkadotStatus()
 
 > **polkadotStatus**(`ref`, `reader`, `query`): `Promise`\<[`PolkadotStatus`](#polkadotstatus)\>
@@ -451,25 +554,42 @@ Answers the read of the act the query asks about as the profile `read-status` gi
 height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the hint, and the
 instrument's extrinsic an earlier call's search found (the search position's `instrument`), the one item a search
 position carries that the read reads again; then searches every block after the position the caller gave up to the
-latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, decoding each item's
-preamble, a signed v4 extrinsic's or, on Polkadot Asset Hub, that of a v5 general transaction `VerifyMultiSignature`
-signs, whatever its size: the signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose
+latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, each height resolved to
+the hash of the block the endpoint holds there once (the reader's `blockHash`) and that block read by it, decoding
+each signed v4 and v5 general item whole, whatever its size, by the metadata of the runtime that executed its block
+(the reader's `runtime` and `metadata`, the runtime its parent's state holds): every explicit type before the call
+skipped by its type, then the call by the runtime's call type, which must end where the item ends before any value of
+it is read, and the signer, era and nonce read only from the extensions and the address whose identifier and shape the
+metadata gives (`CheckMortality`, `CheckNonce`, a v4 item's `MultiAddress::Id`, a v5 item's `VerifyMultiSignature`);
+a v4 item whose first address byte is `MultiAddress::Id`'s and names another account, holding no remark of H, is
+passed by that address before any metadata is read, and so is a v4 item whose address is another variant. The signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose
 bytes hold the remark of H is read for the search for H. An item whose preamble the read does not decode, which could
 be the signer's, is named among the items the search could not decode, and the search reads on past it, its position
 carrying it (read-status rule 19). An extrinsic meets the profile's success where it dispatched (`success`) with
 `Remarked` for the remark, and it is the payer's act where the payer signed it or a `Remarked` for the remark names
 the payer as its sender, whoever signed it; on the act `payment` it names the payee's account where a transfer it
 made reaches `payTo`'s 32-byte account, a transfer of zero being read from its call. The call begins where the
-transaction extensions of the runtime that executed its block end, read by `reader.runtime` and decoded as each
-runtime `KNOWN_RUNTIMES` names encodes them, and ends where the extrinsic ends; a destination other than
-`MultiAddress::Id` names no account, the runtimes resolving no other. An act of the payer's whose call it does not
-decode, under a runtime it does not know or holding a call it does not read, and whose events name no transfer to the
-payee, is named among the items the search could not decode. The search, read whole, proves no
-absence (the profile's rule 8): an act of the payer can land through an XCM alias with no extrinsic whose bytes hold
-the remark, so where the read would answer a `failed` but `before-position` it answers `pending`,
+item's extensions end and must end where the extrinsic ends; its pallet and call indices and argument shapes are the
+metadata's, by name; a destination or a `proxy.proxy`'s `real` other than `MultiAddress::Id` leaves the call unread,
+since the runtime's address lookup is not in its metadata. An act of the payer's whose call it does not decode,
+holding a call it does not read, and whose events name no transfer to the payee, is named among the items the search
+could not decode, and so is any item that does not decode whole by its runtime's metadata, whose signer, or, for the
+signer's own, whose nonce, that metadata gives no single slot of the expected shape for, or that a runtime executed
+whose metadata is of a version lcp does not decode. The reference's signer, era and nonce, read from the presented
+bytes with no metadata, are held to the chain's own decoding of those bytes: a landed copy of the presented
+extrinsic, its signed body the presented one's, as the runtime that executed its block decodes it whole; and, where an
+answer needs the reference, where the search met the signer's item at the signed nonce or the lapse is asked, the
+presented extrinsic as the runtime after the finalized block decodes it whole (the reader's `runtime` and `metadata`
+of `{ after }` that block). A decoding that names another signer, era or nonce is unreadable `unparseable`; while
+none names all three as the reference does, which a decoding that names none of them, a presented extrinsic that does
+not decode whole, and a read of that runtime that fails leave so, no item is the instrument's consumer by the
+reference's nonce, so none answers `failed`, `before-position`, and the lapse is not answered. The search, read
+whole, proves no absence (the profile's rule 8): an act of the payer can land through an XCM alias with no extrinsic
+whose bytes hold the remark, so where the read would answer a `failed` but `before-position` it answers `pending`,
 `absence-unproven`. The era's last block is proven only by the chain's validation of the presented extrinsic
-answering valid, at the head it names (the search position's `validated`), and the lapse is the finalized height past
-it with the account nonce not past the signed one. A ref, a reader or a query that is not one is unreadable
+answering valid, at the head it names (the search position's `validated`), and is no later than
+`System.BlockHashCount` + 1 blocks after its birth, that of the runtime after the finalized block; the lapse is the
+finalized height past it with the account nonce not past the signed one and the reference confirmed. A ref, a reader or a query that is not one is unreadable
 `unparseable`, with nothing read; a reader for another network `chain-mismatch`; a read that rejects `transport`, and
 an answer out of the endpoint's documented shape `unparseable`. A lookup before the search, of the hint or of the
 position's `instrument`, that fails so ends the read at the position the call began from, the search not made: it is
@@ -479,7 +599,8 @@ found at or below the finalized height, which the endpoint shows it does not hol
 position past the block after the latest head the endpoint serves, `history-gap`. A hint the endpoint does not
 locate is passed over, and one that names the position's `instrument` is read as that. In the search, a read that
 ends it, one the endpoint rejects, one out of its documented shape, or a block, or the record of an item of a block
-it served, or the runtime of such a block, that the endpoint answers it does not hold, `history-gap`, and so a
+it served, or the runtime of such a block or its metadata, that the endpoint answers it does not hold, `history-gap`, metadata
+that does not parse or whose own `System.Version` is not the runtime the reader named, `unparseable`, and so a
 record of an item of a block at or below the finalized height that is of another item, or that the finalized chain
 at its height does not hold, the block being one the chain never gives up, keeps what was read and holds the search
 at that block, which the next call reads again, and, where the block is at or below the finalized height, at the

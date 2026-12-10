@@ -265,9 +265,11 @@ before the merchant saw them. Nothing here reads the payment. A value outside `b
 credential to its payment processor, which submits the authorization. `status` reads it by this pairing's
 `reference` as `x402/exact/eip155/eip3009`'s read does, the authorization's own nonce standing where that pairing has
 H: the payer's use of that nonce on whatever token is the act, and a `failed` but `before-position` comes only once
-the search for those uses is read whole and proves absence, which a listing of logs never does, so that the read
-answers `pending`, `search-incomplete` with range left and `absence-unproven` read whole, where it would answer
-`failed`. A value that is not a JSON object gets `ap2/mandate-malformed`, as `bound` refuses it.
+the search for those uses is read whole and proves absence, which a listing of logs never does: the read answers
+`pending`, `search-incomplete` with range left and `absence-unproven` read whole, where it would answer `failed`, but
+through a reader with `headers`, `blockReceipts` and `raw`, from a position the caller gives, on a network the profile
+`eip155-block-walk` lists, where it then walks the blocks, and the walk, read whole, proves absence. A value that is not a JSON object gets
+`ap2/mandate-malformed`, as `bound` refuses it.
 
 ***
 

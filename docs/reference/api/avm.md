@@ -54,7 +54,7 @@ A transaction as the Indexer reports it, with the members the read needs.
 
 ### AvmPage
 
-One page of an account's transactions, as the Indexer answers it.
+One page of an account's transactions, as the Indexer answers it: the search for H where no position is given.
 
 #### Properties
 
@@ -97,14 +97,15 @@ The x402 payload on Algorand.
 
 ### AvmReader
 
-Bounded, read-only calls against one network's Indexer. Every failure rejects.
+Bounded, read-only calls against one network's Indexer and algod. Every failure rejects. lcp sets no time bound and
+no bound on an answer's size: a reader that caps its answers must admit every block the network makes, or the walk
+ends `too-large` at the first block over its cap (the profile's rule 20).
 
 #### Properties
 
-| Property | Modifier | Type | Description |
-| ------ | ------ | ------ | ------ |
-| <a id="property-archival"></a> `archival?` | `readonly` | `boolean` | True where the Indexer is declared archival: it holds every round, so the history is shown without a read. |
-| <a id="property-network"></a> `network` | `readonly` | `` `algorand:${string}` `` | - |
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-network"></a> `network` | `readonly` | `` `algorand:${string}` `` |
 
 #### Methods
 
@@ -112,7 +113,8 @@ Bounded, read-only calls against one network's Indexer. Every failure rejects.
 
 > **accountPage**(`account`, `q`): `Promise`\<[`AvmPage`](#avmpage)\>
 
-`GET /v2/accounts/{account}/transactions` with `min-round`, and `max-round` and `next` where given.
+Indexer `GET /v2/accounts/{account}/transactions` with `min-round`, and `max-round` and `next` where given: the
+search for H where the caller gives no position, and never asked where it gives one.
 
 ###### Parameters
 
@@ -128,11 +130,14 @@ Bounded, read-only calls against one network's Indexer. Every failure rejects.
 
 `Promise`\<[`AvmPage`](#avmpage)\>
 
-##### header()
+##### block()
 
-> **header**(`round`): `Promise`\<`boolean`\>
+> **block**(`round`): `Promise`\<`Uint8Array`\<`ArrayBufferLike`\> \| `null`\>
 
-`GET /v2/blocks/{round}?header-only=true`: true where it answers the block's header, false where it holds none.
+algod `GET /v2/blocks/{round}?format=msgpack`: the answer's bytes exactly as algod sent them, the msgpack map
+`{ block, cert }`; null where algod answers 404, holding no such block (above its head, below what it keeps, or
+stored without its certificate). Never `header-only`, never JSON, and never an Indexer's `/v2/blocks`, which builds
+the block from the transactions it still holds. The walk where the caller gives a position.
 
 ###### Parameters
 
@@ -142,13 +147,26 @@ Bounded, read-only calls against one network's Indexer. Every failure rejects.
 
 ###### Returns
 
-`Promise`\<`boolean`\>
+`Promise`\<`Uint8Array`\<`ArrayBufferLike`\> \| `null`\>
+
+##### head()
+
+> **head**(): `Promise`\<`bigint`\>
+
+algod `GET /v2/status`: `last-round`, the latest round the node holds, the head the walk reads to.
+
+###### Returns
+
+`Promise`\<`bigint`\>
 
 ##### transaction()
 
 > **transaction**(`txid`): `Promise`\<\{ `currentRound`: `bigint`; `found`: [`AvmIndexed`](#avmindexed) \| `null`; \}\>
 
-`GET /v2/transactions?txid=…`: the answer's `current-round`, and the transaction, or null where it holds none.
+Indexer `GET /v2/transactions?txid=…`: the answer's `current-round`, and the transaction, or null where it holds
+none. The lookup the read makes first, and `recover`'s read. Where the caller gives a position, a lookup this
+rejects, or answers out of this form, is unread and the walk decides alone, so a reader with no Indexer may reject
+it; where the caller gives none, it ends the read, `unreadable` by its reason.
 
 ###### Parameters
 
@@ -165,15 +183,16 @@ Bounded, read-only calls against one network's Indexer. Every failure rejects.
 ### AvmRef
 
 The read keys `reference` returns, computed from the signed bytes with no network: the network, the transaction id,
-its last valid round as a decimal string, H, the payer `snd`, the signer the payment entry names (`sgnr` where set,
-else `snd`), and the option's payee.
+its first and last valid rounds as decimal strings, H, the payer `snd`, the signer the payment entry names (`sgnr`
+where set, else `snd`), and the option's payee.
 
 #### Properties
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
+| <a id="property-firstvalid-1"></a> `firstValid` | `string` | `fv`: the first round the transaction can land in. |
 | <a id="property-h"></a> `h` | `` `0x${string}` `` | The hash the payment's note carries: the search for H's key. |
-| <a id="property-lastvalid"></a> `lastValid` | `string` | - |
+| <a id="property-lastvalid"></a> `lastValid` | `string` | `lv`: the last round the transaction can land in. |
 | <a id="property-network-1"></a> `network` | `` `algorand:${string}` `` | - |
 | <a id="property-payee"></a> `payee` | `string` | The option's `payTo`. |
 | <a id="property-sender-1"></a> `sender` | `string` | The payer, `snd`: the account whose transactions the search for H reads. |
@@ -184,13 +203,13 @@ else `snd`), and the option's payee.
 
 ### AvmSearch
 
-The search's position: the round through which it is read whole, and, for a sub-range under way, its top, past that
-round, and the `next` token of the last page read; a position given in any other form is `unreadable`, `unparseable`,
-with nothing read. A call moves the search on where the position it answers is read through a later
-round, or, through the same one, begins a sub-range or names a later page of the one under way (read-status rule
-19). `undecoded` holds the items the search could not decode, by their ids, which `decide` writes (read-status rule
-19): the search reads on past each, and the next call names it again without reading it again; absent where the
-search met none.
+The position of the search through the Indexer's listing, made where the caller gives no position: the round through
+which it is read whole, and, for a sub-range under way, its top, past that round, and the `next` token of the last
+page read; a position given in any other form, or with a position, is `unreadable`, `unparseable`, with nothing read.
+A call moves the search on where the position it answers is read through a later round, or, through the same one,
+begins a sub-range or names a later page of the one under way (read-status rule 19). `undecoded` holds the items the
+search could not decode, by their ids, which `decide` writes (read-status rule 19): the search reads on past each,
+and the next call names it again without reading it again; absent where the search met none.
 
 #### Extends
 
@@ -238,6 +257,37 @@ length is `avm/signature-malformed`.
 
 [`Refusal`](index.md#refusal) \| [`AvmPaymentPayload`](index.md#avmpaymentpayload)
 
+***
+
+### AvmWalk
+
+The position of the walk of algod's blocks, made where the caller gives a position: `walked`, the round through which
+the walk has read every block it reads; `after`, the position the caller gave, from which the walk's rounds follow;
+`consumer`, the round of the block in which it met the transaction id presented as a transaction that is not the act
+asked about, read again whatever the Indexer's lookup finds; and `wholeAt`, where the call that wrote the position
+read the range whole with `consumer` carried, the head it was whole at, `walked`: the next call reads the `consumer`
+block first, then the rounds since. A call that begins without `wholeAt` reads the range on, and not that block. A
+position the walk does not write for the reference and the position given is `unreadable`, `unparseable`, with
+nothing read: one in any other form, one given with no position, one whose `after` is not the position given, one
+whose `wholeAt` is not its `walked` or comes with no `consumer`, and one at a round the walk writes no position at,
+such as a round above `lastValid` and at or below the position given, which the walk skips. A position forged in the
+form the walk writes is not told from its own. A call moves the walk on where `walked` is past the one it began from
+(read-status rule 19). `undecoded` holds the entries the walk could not read, by their ids, as `AvmSearch`'s does.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
+
+#### Properties
+
+| Property | Modifier | Type | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-after"></a> `after` | `public` | `bigint` | - |
+| <a id="property-consumer"></a> `consumer?` | `public` | `bigint` | - |
+| <a id="property-undecoded-1"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
+| <a id="property-walked"></a> `walked` | `public` | `bigint` | - |
+| <a id="property-wholeat"></a> `wholeAt?` | `public` | `bigint` | - |
+
 ## Type Aliases
 
 ### AlgorandNetwork
@@ -248,14 +298,23 @@ CAIP-2: the first 32 characters of the URL-safe base64 genesis hash.
 
 ***
 
+### AvmCursor
+
+> **AvmCursor** = [`AvmWalk`](#avmwalk) \| [`AvmSearch`](#avmsearch)
+
+A search position of `avmStatus`: the walk's where the caller gives a position, the listing's where it gives none.
+
+***
+
 ### AvmStatus
 
-> **AvmStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, `"final"`, [`AvmSearch`](#avmsearch)\>
+> **AvmStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, `"final"`, [`AvmCursor`](#avmcursor)\>
 
 The answer of `avmStatus`: positions are confirmed rounds, the one mark is `final`, and the search's position is
-`AvmSearch`. A `settled` answer states `presented`: `yes` where the act is the transaction the reference was built
-from, `no` where it is another. Each transfer of what moved is named by its transaction id and its place, the member
-naming the account it reached (`arcv`, or `aclose` for a holding closed to it).
+`AvmWalk` where the caller gives a position and `AvmSearch` where it gives none. A `settled` answer states
+`presented`: `yes` where the act is the transaction the reference was built from, `no` where it is another. Each
+transfer of what moved is named by its transaction id and its place, the member naming the account it reached
+(`arcv`, or `aclose` for a holding closed to it).
 
 ## Variables
 
@@ -298,8 +357,19 @@ no note algod could take and reads no unbounded one.
 
 > `const` **AVM\_SEARCH\_PAGES**: `32` = `32`
 
-lcp's own resource bound on one read: the search for H reads at most 32 pages of the payer's transactions in one
-call, and an answer that stops there carries the search's position, from which the next call resumes.
+lcp's own resource bound on one read without a position: the search for H reads at most 32 pages of the payer's
+transactions in one call, and an answer that stops there carries the search's position, from which the next call
+resumes.
+
+***
+
+### AVM\_WALK\_BLOCKS
+
+> `const` **AVM\_WALK\_BLOCKS**: `64` = `64`
+
+lcp's own resource bound on one read with a position: the walk reads at most 64 of algod's blocks in one call, and an
+answer that stops there carries the walk's position, from which the next call resumes. It paces the walk and fails
+nothing: every call that reads a block moves the walk on.
 
 ***
 
@@ -324,10 +394,10 @@ array of numbers), so the cap refuses no entry algod decodes.
 
 ### avmCarrier()
 
-> **avmCarrier**(`p`): [`Refusal`](index.md#refusal) \| \{ `h`: `` `0x${string}` ``; `lastValid`: `bigint`; `sender`: `string`; `signer`: `string`; `txid`: `string`; \}
+> **avmCarrier**(`p`): [`Refusal`](index.md#refusal) \| \{ `firstValid`: `bigint`; `h`: `` `0x${string}` ``; `lastValid`: `bigint`; `sender`: `string`; `signer`: `string`; `txid`: `string`; \}
 
 The payment transaction of an x402 Algorand payload: `paymentGroup[paymentIndex]`, read as a signed asset transfer
-whose note is an LCP string. Gives the hash, the transaction id and the last valid round. On the x402 path the entry
+whose note is an LCP string. Gives the hash, the transaction id and the validity rounds. On the x402 path the entry
 has two readers: the facilitator decodes it, and algod decodes the bytes the facilitator submits, which are the
 entry's own. The entry is read only when it is one msgpack value nesting at most `MSGPACK_MAX_DEPTH` deep, algod's
 decoder takes it as a signed transaction of a type algod knows with no member of another type set, the
@@ -347,8 +417,8 @@ facilitator reads as other text. Each answer is a function of the entry's bytes 
 own (`readEntry`), so nothing here needs algosdk: every answer is the same without it. Then, the note carrying H, an
 entry a logic signature authorises is `avm/logic-signature` and one that names an asset sender, `asnd`, is
 `avm/clawback`: under a logic signature no key signs the transaction, and a transfer that names `asnd` is the act of
-the asset's clawback address, so neither is the payer's signed act. Gives H, the transaction id, the last valid
-round, the sender `snd` and the signer, `sgnr` where the payment entry names one and `snd` otherwise.
+the asset's clawback address, so neither is the payer's signed act. Gives H, the transaction id, the first and last
+valid rounds, the sender `snd` and the signer, `sgnr` where the payment entry names one and `snd` otherwise.
 
 #### Parameters
 
@@ -358,7 +428,7 @@ round, the sender `snd` and the signer, `sgnr` where the payment entry names one
 
 #### Returns
 
-[`Refusal`](index.md#refusal) \| \{ `h`: `` `0x${string}` ``; `lastValid`: `bigint`; `sender`: `string`; `signer`: `string`; `txid`: `string`; \}
+[`Refusal`](index.md#refusal) \| \{ `firstValid`: `bigint`; `h`: `` `0x${string}` ``; `lastValid`: `bigint`; `sender`: `string`; `signer`: `string`; `txid`: `string`; \}
 
 ***
 
@@ -388,14 +458,14 @@ option is not read further. One call.
 > **avmStatus**(`ref`, `reader`, `query`): `Promise`\<[`AvmStatus`](#avmstatus)\>
 
 The read of the payment by the transaction id and, where it decides, the search for H, as the profiles
-`read-status` and `x402/exact/algorand/note` answer it. The search pages the payer's transactions on the Indexer, an
-index's listing that it can answer short without saying so, so a search read whole proves no absence: where the read
-would answer `failed`, `instrument-unused` or `instrument-consumed`, it answers `pending`, `absence-unproven` (the
-profile's rule 16). The transaction id is counted unconsumed only by its lookup and by that search, neither a read of
-its state, so the search runs wherever the id is not found, and the read never answers `instrument-live`: where it
-would, it answers `pending`, `absence-unproven`, the search read whole, and `pending`, `search-incomplete`, before
-(read-status rule 22; the profile's rule 14). A page the Indexer answers from behind the round it asks ends the search at that page, and is
-`unreadable`, `history-gap`, where it ends it at the position the call began from.
+`read-status` and `x402/exact/algorand/note` answer it. The Indexer's lookup of the id is made first. Where the
+caller gives a position, the search is the walk of algod's blocks from it to the head, at most `AVM_WALK_BLOCKS` a
+call, each held to its round, its network and its transaction commitment, which proves absence (the profile's rules
+15 and 16): the read answers `failed`, `instrument-unused` or `instrument-consumed`, and `pending`, `instrument-live`,
+once the walk is read whole. Where it gives none, the search pages the payer's transactions on the Indexer, an
+index's listing that it can answer short without saying so, which proves no absence: where the read would answer
+`failed` or `instrument-live` it answers `pending`, `absence-unproven`, the search read whole, and `pending`,
+`search-incomplete`, before (read-status rules 22 and 25; the profile's rule 14).
 
 #### Parameters
 
@@ -403,7 +473,7 @@ would, it answers `pending`, `absence-unproven`, the search read whole, and `pen
 | ------ | ------ |
 | `ref` | [`AvmRef`](#avmref) |
 | `reader` | [`AvmReader`](#avmreader) |
-| `query` | [`StatusQuery`](index.md#statusquery)\<[`AvmRef`](#avmref), `bigint`, `"final"`, [`AvmSearch`](#avmsearch)\> |
+| `query` | [`StatusQuery`](index.md#statusquery)\<[`AvmRef`](#avmref), `bigint`, `"final"`, [`AvmCursor`](#avmcursor)\> |
 
 #### Returns
 

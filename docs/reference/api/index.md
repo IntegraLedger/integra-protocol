@@ -107,6 +107,7 @@ read can meet an item it cannot decode gives its search position as an object.
 #### Extended by
 
 - [`AvmSearch`](avm.md#avmsearch)
+- [`AvmWalk`](avm.md#avmwalk)
 - [`CardanoCursor`](cardano.md#cardanocursor)
 - [`CasperCursor`](casper.md#caspercursor)
 - [`CcdSearch`](ccd.md#ccdsearch)
@@ -334,6 +335,7 @@ two answers that name one transfer are told from two transfers.
 | <a id="property-moved-1"></a> `moved?` | `readonly` | readonly [`Moved`](#moved)[] | - |
 | <a id="property-named-1"></a> `named?` | `readonly` | `string` | The account the act names apart from what it moved, where the read records one: on an activation, the one recipient the key authorization it carries lets its key pay, whether or not the act moved anything to it. Absent where the act names no such account. Observed, and never judged. |
 | <a id="property-position-1"></a> `position?` | `readonly` | `Position` | - |
+| <a id="property-reverted"></a> `reverted?` | `readonly` | `true` | True where the act stands though its transaction's calls reverted, as its pairing's profile states one can: on `mpp/subscription/tempo`, a key authorization the keychain registered before the calls ran, which their revert keeps. Absent otherwise. Observed, and never judged. |
 | <a id="property-signer-1"></a> `signer?` | `readonly` | `string` | - |
 | <a id="property-transaction-2"></a> `transaction?` | `readonly` | `string` | - |
 
@@ -616,7 +618,7 @@ or on Starknet H's low 250 bits. `none`: no public payer-signed act carries H.
 
 ### EndpointKind
 
-> **EndpointKind** = `"fullnode-http"` \| `"fullnode-rest"` \| `"graphql"` \| `"grpc-v2"` \| `"indexer-rest"` \| `"json-rpc"` \| `"mirror-rest"` \| `"rest-api"` \| `"rippled"` \| `"stacks-api-rest"` \| `"toncenter-v3"`
+> **EndpointKind** = `"algod-rest"` \| `"fullnode-http"` \| `"fullnode-rest"` \| `"graphql"` \| `"grpc-v2"` \| `"indexer-rest"` \| `"json-rpc"` \| `"mirror-rest"` \| `"rest-api"` \| `"rippled"` \| `"stacks-api-rest"` \| `"toncenter-v3"`
 
 A kind of endpoint a read goes through, as the pairing's chain names it.
 

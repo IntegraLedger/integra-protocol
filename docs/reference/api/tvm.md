@@ -100,8 +100,12 @@ A transaction's out message: its hash, its body's opcode (null where it has none
 
 ### TonTx
 
-A transaction as a TON Center v3 endpoint reports it. `inBody` is the inbound message body as a BoC, or null when the
-transaction has no inbound message body (its `in_msg`, or that message's `message_content.body`, is null). The members
+A transaction as a TON Center v3 endpoint reports it. `inBody` is the inbound message body as a BoC
+(`in_msg.message_content.body`), or null when the transaction has no inbound message (`in_msg` is null). TON Center
+gives the body of every message it indexes, an empty cell's where the message carries none: its worker writes each
+message's body in the database transaction that writes the message, and its API joins it to the message by the body's
+hash (toncenter/ton-indexer at `609951b4`, `ton-index-worker/ton-index-postgres/src/InsertManagerPostgres.cpp`,
+`collect_and_prepare_batch_rows` and `commit_prepared_batch`; `ton-index-go/index/crud/crud_transactions.go:232`). The members
 after `outMsgs` are the ones the expiry read takes, from `/api/v3/transactions`. A listed transaction without
 `mcSeqno`, `lt` or `prev` is out of the reader's form, and one without `before` or `after` shows that the index holds
 no state for it: either ends the search there (`unparseable`, `history-gap`), as does an extension's action without
@@ -118,6 +122,7 @@ no state for it: either ends the search there (`unparseable`, `history-gap`), as
 | <a id="property-finality"></a> `finality` | `0` \| `1` \| `2` | TON Center v3's `FinalityState`: 0 pending, 1 confirmed, 2 finalized. A pending transaction is one TON Center's emulator predicts for a message not yet in a block, which no block holds: the read takes none as a transaction of the ledger, so a message taken only by a pending one is not yet taken, and a request found only so has not run. The wallet's list holds none, and a listed one is out of the reader's form. |
 | <a id="property-hash-2"></a> `hash` | `string` | - |
 | <a id="property-inbody"></a> `inBody` | `Uint8Array`\<`ArrayBufferLike`\> \| `null` | - |
+| <a id="property-inmsghash"></a> `inMsgHash?` | `string` | The inbound message's hash as the index names it (`in_msg.hash`), in its spelling: hex or base64. Each transaction `byInMessage` answers carries the hash asked, which commits to the message's destination and body; elsewhere it may be absent. |
 | <a id="property-insource"></a> `inSource?` | `string` \| `null` | The inbound message's source, raw (`in_msg.source`); null for an external message. |
 | <a id="property-lt-1"></a> `lt?` | `string` | Its logical time, in decimal (`lt`). |
 | <a id="property-mcseqno"></a> `mcSeqno?` | `bigint` \| `null` | The masterchain block that holds it (`mc_block_seqno`); null while none does. |
@@ -177,7 +182,7 @@ Bounded, read-only calls against one network's TON Center v3 endpoint. Every fai
 
 > **byHash**(`txHash`): `Promise`\<[`TonTx`](#tontx) \| `null`\>
 
-GET /api/v3/transactions?hash=…
+GET /api/v3/transactions?hash=…: the transaction with this hash; one with another hash is out of the reader's form.
 
 ###### Parameters
 
@@ -194,7 +199,9 @@ GET /api/v3/transactions?hash=…
 > **byInBody**(`bodyHash`): `Promise`\<readonly [`TonTx`](#tontx)[]\>
 
 GET /api/v3/transactionsByMessage?body_hash=…&direction=in: the transactions that took a message with this body,
-each with `before` and `after` as `transactions` gives them, which TON Center's answer holds.
+each with `before` and `after` as `transactions` gives them, which TON Center's answer holds, and with its `inBody`,
+which TON Center gives for every message it indexes (`TonTx`). An answer listing a transaction whose `inBody` is
+absent, or has another representation hash, is out of the reader's form.
 
 ###### Parameters
 
@@ -210,7 +217,9 @@ each with `before` and `after` as `transactions` gives them, which TON Center's 
 
 > **byInMessage**(`msgHash`): `Promise`\<readonly [`TonTx`](#tontx)[]\>
 
-GET /api/v3/transactionsByMessage?msg_hash=…&direction=in
+GET /api/v3/transactionsByMessage?msg_hash=…&direction=in: the transactions that took the message with this hash,
+each with `inMsgHash`, its inbound message's hash (`in_msg.hash`). An answer listing a transaction whose `inMsgHash`
+is absent, or names another message, is out of the reader's form.
 
 ###### Parameters
 
@@ -597,7 +606,8 @@ its CRC32C need no peer: without @ton/core they give the codes they give with it
 
 Recovers the hash from the payer Jetton wallet's transaction: the comment in its inbound Jetton transfer. A
 transaction with no inbound message body, or whose body is not a Jetton `transfer`, is `tvm/not-jetton-transfer`. A
-body that is not a bag of cells with one root is an answer out of the reader's documented form, `tvm/unreadable`. A
+transaction whose hash is not the one asked, whatever its spelling (hex or base64), or a body that is not a bag of
+cells with one root, is an answer out of the reader's documented form, `tvm/unreadable`. A
 ref that names no `transaction` string is `tvm/wrong-reader`, with nothing read. Without @ton/core the body's cells
 cannot be read: a transaction with an inbound message body is `tvm/peer-missing`, after the ref, the reader, the read
 and the body's size, bag-of-cells layout and CRC32C are checked, which need no peer, so an empty body is

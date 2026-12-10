@@ -115,7 +115,7 @@ failure rejects, as `EvmReader`'s do: a range the endpoint refuses rejects, and 
 
 | Parameter | Type |
 | ------ | ------ |
-| `at` | `bigint` \| `"safe"` \| `"finalized"` \| `"latest"` |
+| `at` | `bigint` \| `"latest"` \| `"safe"` \| `"finalized"` |
 
 ###### Returns
 
@@ -145,6 +145,31 @@ failure rejects, as `EvmReader`'s do: a range the endpoint refuses rejects, and 
 
 [`EvmReader`](evm.md#evmreader).[`blockNumber`](evm.md#blocknumber)
 
+##### blockReceipts()?
+
+> `optional` **blockReceipts**(`header`): `Promise`\<readonly [`EvmBlockReceipt`](evm.md#evmblockreceipt)[] \| `null`\>
+
+`eth_getBlockReceipts(header.hash)`: the receipts of the block `header` names, in order; `null` where the endpoint
+holds none. The walk holds the answer whole to the header's `receiptsRoot`, so lcp sets no bound on it and derives
+none: a bound derived from the header's `gasUsed` would not admit what a chain adds outside its gas, as Polygon's
+state-sync receipt (`0x7f`) holds logs and uses none (block 98,792,256: 18 logs, `gasUsed` 0). A reader that bounds
+the answer, or the time it takes, ends the walk at a block whose answer is over its bound, `too-large` or `timeout`,
+at every later call. Absent where the reader reads no block's receipts: the read makes no walk.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `header` | [`EvmHeader`](evm.md#evmheader) |
+
+###### Returns
+
+`Promise`\<readonly [`EvmBlockReceipt`](evm.md#evmblockreceipt)[] \| `null`\>
+
+###### Inherited from
+
+[`EvmReader`](evm.md#evmreader).[`blockReceipts`](evm.md#blockreceipts)
+
 ##### call()
 
 > **call**(`to`, `data`, `block`): `Promise`\<`` `0x${string}` ``\>
@@ -166,6 +191,31 @@ failure rejects, as `EvmReader`'s do: a range the endpoint refuses rejects, and 
 ###### Inherited from
 
 [`EvmReader`](evm.md#evmreader).[`call`](evm.md#call)
+
+##### headers()?
+
+> `optional` **headers**(`from`, `to`): `Promise`\<readonly ([`EvmHeader`](evm.md#evmheader) \| `null`)[]\>
+
+The headers of blocks `from` to `to`, in order from `from`: as many as the reader serves in one call and at least
+one, `null` in place of a block the endpoint does not hold (`eth_getHeaderByNumber`, or `eth_getBlockByNumber(n,
+false)`). With `blockReceipts` and `raw`, it lets a read make the block walk of the profile `eip155-block-walk` on a
+network that profile lists, whose search proves absence. Absent where the reader reads no headers: the read makes no
+walk, and its log search proves no absence.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `from` | `bigint` |
+| `to` | `bigint` |
+
+###### Returns
+
+`Promise`\<readonly ([`EvmHeader`](evm.md#evmheader) \| `null`)[]\>
+
+###### Inherited from
+
+[`EvmReader`](evm.md#evmreader).[`headers`](evm.md#headers)
 
 ##### logs()
 
@@ -207,6 +257,10 @@ position, `null` matching any.
 ###### Returns
 
 `Promise`\<`` `0x${string}` `` \| `null`\>
+
+###### Overrides
+
+[`EvmReader`](evm.md#evmreader).[`raw`](evm.md#raw)
 
 ##### receipt()
 
@@ -816,6 +870,7 @@ A transaction a read met, as the pairing's read classified it against the refere
 | <a id="property-presented-3"></a> `presented` | `readonly` | `"no"` \| `"yes"` \| `"unshown"` | Whether the message signed in it equals, member by member as the pairing's form names them, the payment presented: `yes`; `no` where a member differs; `unshown` where the read could not read every member. A `settled` answer states the act's. |
 | <a id="property-referenced"></a> `referenced?` | `readonly` | `boolean` | True where it is the transaction the reference names, as a settler names the one it sent. Among the acts found at one finality, `decide` settles on it first (read-status rule 15); it makes no transaction an act. |
 | <a id="property-result"></a> `result` | `readonly` | `"failed"` \| `"succeeded"` | `succeeded`, or included with a failed result. |
+| <a id="property-reverted"></a> `reverted?` | `readonly` | `true` | True where it is an act that stands though its transaction's calls reverted, as `Named.reverted` states it. |
 | <a id="property-signer"></a> `signer?` | `readonly` | `string` | - |
 | <a id="property-transaction-7"></a> `transaction` | `readonly` | `string` | - |
 
@@ -878,7 +933,7 @@ The settlement read keys of these pairings.
 | `funding.token` | `readonly` | `` `0x${string}` `` | - | - |
 | `funding.type` | `readonly` | `"permit2"` \| `"authorization"` | - | - |
 | <a id="property-network-9"></a> `network` | `public` | `` `eip155:${string}` `` \| [`HederaNetwork`](evm.md#hederanetwork) | - | [`EvmRef`](evm.md#evmref).[`network`](evm.md#property-network-6) |
-| <a id="property-nonce"></a> `nonce?` | `public` | `object` | On a Tempo session, the opening transaction's single-use value: its nonce key and nonce, in decimal, and its signed `validBefore` in decimal Unix seconds, absent where it signs none. `status` reads the value by its key at the final mark and at the latest head, through a reader that reads a block's state (`TempoSearchReader`). | - |
+| <a id="property-nonce"></a> `nonce?` | `public` | `object` | On a Tempo session, the opening transaction's single-use value: its nonce key and nonce, in decimal, and its signed `validBefore` in decimal Unix seconds, absent where it signs none, which only a transaction on the protocol nonce or a 2D lane can be: a reference naming the expiring nonce key without it is `unparseable`. `status` reads the value by its key at the final mark and at the latest head, through a reader that reads a block's state (`TempoSearchReader`). | - |
 | `nonce.key` | `public` | `string` | - | - |
 | `nonce.value` | `public` | `string` | - | - |
 | <a id="property-opened"></a> `opened?` | `public` | `object` | - | - |
@@ -893,7 +948,7 @@ The settlement read keys of these pairings.
 | `opens.escrow` | `public` | `` `0x${string}` `` | - | - |
 | `opens.h` | `public` | `` `0x${string}` `` | - | - |
 | <a id="property-payee-6"></a> `payee` | `public` | `string` | The option's payee, which `reference` takes from the option the payment answers. | [`EvmRef`](evm.md#evmref).[`payee`](evm.md#property-payee-5) |
-| <a id="property-payer-6"></a> `payer?` | `public` | `` `0x${string}` `` | The payer: on a Tempo session the sender of the opening's transaction, read from its `0x76` form (`tempoSender`: a secp256k1 signature's signer, recovered, the address of the key a P256 or WebAuthn signature carries, or the account a keychain (`0x04`) or configurable account (`0x05`) signature names, these four not verified offline), on an EVM session the account its authorization or permit is signed by, and on a subscription the account that signed the key authorization (`keyAuthorizationSigner`, read as the session's sender is, the keychain form excepted). With `opened`, `status` reads the Tempo opening by the search for its `ChannelOpened` (`tempoOpeningStatus`); with a binding log under `KeyAuthorizationWitness`, the activation by the search for that log (`activationStatus`). | - |
+| <a id="property-payer-6"></a> `payer?` | `public` | `` `0x${string}` `` | The payer: on a Tempo session the sender of the opening's transaction, read from its `0x76` form as Tempo's node reads it (`tempoSender`: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn signature carries, not verified offline; the account a configurable account (`0x05`) signature approves the transaction for, its owners' quorum verified; or the account a keychain (`0x04`) signature names, its approval verified so), on an EVM session the account its authorization or permit is signed by, and on a subscription the account that signed the key authorization (`keyAuthorizationSigner`, read as the session's sender is, the keychain form excepted). With `opened`, `status` reads the Tempo opening by the search for its `ChannelOpened` (`tempoOpeningStatus`); with a binding log under `KeyAuthorizationWitness`, the activation by the search for that log (`activationStatus`). | - |
 | <a id="property-presented-4"></a> `presented?` | `public` | `Readonly`\<`Record`\<`string`, `string`\>\> | The members of the EVM opening's payment presented, as `MppSessionOpeningRef` names them. | - |
 | <a id="property-revokes"></a> `revokes?` | `public` | `object` | The close of a subscription: the account keychain's `KeyRevoked` whose topic 1 is `account` and topic 2 `keyId`. | - |
 | `revokes.account` | `public` | `` `0x${string}` `` | - | - |
@@ -1116,7 +1171,9 @@ the opening.
 
 ### TempoLandedCredential
 
-A push credential with the named transaction's receipt and signed bytes under `FETCHED`.
+A push credential with the named transaction's receipt and signed bytes under `FETCHED`, and the timestamp of the
+block that includes it where its read depends on that block (`readsByInclusion`, a keychain signature of type
+`0x03`).
 
 #### Extends
 
@@ -1130,6 +1187,7 @@ A push credential with the named transaction's receipt and signed bytes under `F
 | `[FETCHED].blockNumber` | `bigint` | - |
 | `[FETCHED].logs` | readonly [`EvmLog`](evm.md#evmlog)[] | - |
 | `[FETCHED].raw` | `` `0x${string}` `` | - |
+| `[FETCHED].timestamp?` | `bigint` | - |
 | `[FETCHED].transaction` | `` `0x${string}` `` | - |
 | <a id="property-challenge-12"></a> `challenge` | [`MppEchoedChallenge`](#mppechoedchallenge) & `object` | [`MppCredential`](#mppcredential).[`challenge`](#property-challenge-4) |
 | <a id="property-payload-3"></a> `payload` | `object` | [`MppCredential`](#mppcredential).[`payload`](#property-payload-1) |
@@ -1139,7 +1197,9 @@ A push credential with the named transaction's receipt and signed bytes under `F
 
 ### TempoSplitLanded
 
-What the caller adds to the reference: the act's own transaction where it knows it, on pull the one it broadcast.
+What the caller adds to the reference: the act's own transaction where it knows it, on pull the one it broadcast. Its
+hash also reads an expiring nonce that Tempo may have marked before T1B, under the transaction's hash: without it,
+such a value is not read (`expiringMarks`).
 
 #### Properties
 
@@ -1153,7 +1213,8 @@ What the caller adds to the reference: the act's own transaction where it knows 
 
 The read keys of a split-memo payment: the network, the payer (the transaction's sender), the option's payee (the
 request's `recipient`), the token the split names (`currency`), H, the signed `validBefore` in decimal Unix seconds
-(absent where the transaction signs none), the transaction's own nonce, its key and value in decimal, and the payment
+(absent where the transaction signs none, which only a transaction on the protocol nonce or a 2D lane can be), the
+transaction's own nonce, its key and value in decimal, and the payment
 presented: `signed`, the hash over the fields the sender signed, in the `0x76` form whatever envelope carried them,
 as `expiringNonceHash` computes it; on push also `named`, the transaction the credential names.
 
@@ -1999,7 +2060,8 @@ credential of any other type gets `mpp/credential-type`, as `bound` refuses it.
 > `const` **tempoSplitMemoPush**: `Readonly`\<\{ `advertise`: (`doc`, `h`, `link`, `offer`, `position`, `act?`, `agreementUrl?`) => [`Refusal`](index.md#refusal) \| [`MppChallenge`](#mppchallenge)[]; `bound`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| `` `0x${string}` ``\>; `broadcaster`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`Broadcaster`](index.md#broadcaster)\>; `claims`: `boolean`; `data`: [`PairingData`](index.md#pairingdata); `fetchPresented`: (`presented`, `reader`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`TempoLandedCredential`](#tempolandedcredential)\>; `id`: `"mpp/charge/tempo/split-memo/push"`; `landedTx`: (`presented`) => `string` \| `undefined`; `pattern`: [`LcpPattern`](x402.md#lcppattern); `read`: (`doc`) => [`Refusal`](index.md#refusal) \| \{ `agreement?`: `string`; `h`: `` `0x${string}` ``; `link`: `string`; `offer`: \{ `challenges`: [`MppChallenge`](#mppchallenge)[]; \}; \}; `reference`: (`presented`, `option`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`TempoSplitRef`](#temposplitref)\>; `status`: (`ref`, `reader`, `query`) => `Promise`\<[`TempoSplitStatus`](#temposplitstatus)\>; `tie`: (`options`) => \[`"mpp"`, \{ `challenges`: [`MppChallenge`](#mppchallenge)[]; \}\]; `unplaced`: (`option`) => [`Refusal`](index.md#refusal) \| [`MppChallenge`](#mppchallenge); \}\>
 
 `mpp/charge/tempo/split-memo/push`. The payer broadcasts (`broadcaster` answers `"payer"` for a credential of `type`
-`hash`) and names the transaction by its hash: `fetchPresented` reads it, then `bound` reads H in its signed bytes.
+`hash`) and names the transaction by its hash: `fetchPresented` reads it, then `bound` reads H in its signed bytes, a
+Tempo transaction's calls, or, for a transaction of another type, its signed bytes and its receipt (`pushRead`).
 A credential of any other type gets `mpp/credential-type`, as `bound` refuses it.
 
 ## Functions
@@ -2102,7 +2164,7 @@ only fault is an `opaque` object that is not a map of strings of at most 8 KiB a
 > **decodeReceipt**(`fieldValue`): [`Refusal`](index.md#refusal) \| [`MppReceipt`](#mppreceipt)
 
 The receipt a `Payment-Receipt` field value carries, the inverse of `encodeReceipt`: base64url without padding in its
-canonical form only, the form `mppx` 0.17.6's `Receipt.serialize` writes and the one `decodeCredential` reads (padded
+canonical form only, the form `mppx` 0.22.10's `Receipt.serialize` writes and the one `decodeCredential` reads (padded
 base64 is refused), of at most 65,536 bytes (`MAX_HEADER_BYTES`, the bound lcp applies to a header field value),
 measured before it decodes, of well-formed UTF-8 of one JSON object nested at most 64 levels deep, held to the
 receipt `encodeReceipt` writes: `status` `success`, a `method` of lowercase ASCII letters, an RFC 3339 `timestamp`
@@ -2129,12 +2191,13 @@ response; the receipt says what the seller reports, and nothing here reads the p
 One `Payment` challenge as a `WWW-Authenticate` field value: `Payment`, a space, then each member the challenge holds
 as an auth-param whose value is a quoted-string, `"` and `\` written as quoted-pairs, joined by `, `, in the order
 `id`, `realm`, `method`, `intent`, `request`, `description`, `digest`, `expires`, `header`, `opaque`: the form
-`mppx` 0.17.6's `Challenge.serialize` writes. The challenge is read as its JSON form carries it, its own members only
+`mppx` 0.22.10's `Challenge.serialize` writes. The challenge is read as its JSON form carries it, its own members only
 (as a pairing's `build` reads a chosen challenge), and each member is written as given: `request` and `opaque` stay
 the base64url that `place` and each pairing's `advertise` write. `parseChallenges` reads the value back as the same
 members. A challenge that is not an object, carries a `refused` member, lacks a string `id`, `realm`, `method`,
 `intent` or `request` or holds one empty, has another member that is not a string, has a `header` other than
-`Payment-Authorization`, the one value MPP allows it, holds a character no quoted-string carries (a control
+`Payment-Authorization` in any ASCII case, the one value MPP allows it, written as given, holds a character no
+quoted-string carries (a control
 character other than tab, DEL, or one above U+00FF), or whose field value is over 8,192 characters, which
 `parseChallenges` refuses, is `mpp/challenge-malformed`. A response offering several challenges sends one
 `WWW-Authenticate` field line for each.
@@ -2156,13 +2219,13 @@ character other than tab, DEL, or one above U+00FF), or whose field value is ove
 > **encodeCredential**(`credential`): `string` \| [`Refusal`](index.md#refusal)
 
 A credential as a `Payment` credential field value, which `decodeCredential` reads back: `Payment`, a space, then
-base64url without padding of the UTF-8 of its JSON, in the form `mppx` 0.17.6's `Credential.serialize` writes:
+base64url without padding of the UTF-8 of its JSON, in the form `mppx` 0.22.10's `Credential.serialize` writes:
 `challenge`, its own members in their order but `meta`, which is left out, with `opaque` and then `request` last,
 then `payload`, then `source` where the credential has one that is not empty, an empty `source` being left out. Each
 other member is written as given: `request` stays the base64url the challenge carries, and a member whose value is
 `undefined` is left out of the challenge. `opaque` is written as the base64url string the Payment scheme's credential
 carries: the string the challenge carries, or for one that carries the object of its members, base64url of its RFC
-8785 form (`asWire`), the string `mppx` 0.17.6's `Credential.deserialize` normalizes that object to. The client
+8785 form (`asWire`), the string `mppx` 0.22.10's `Credential.deserialize` normalizes that object to. The client
 sends it in the field its challenge selects, `Authorization`, or `Payment-Authorization` where the challenge carries
 `header`. A credential `credentialShape`'s gate refuses gets its refusal; one that is not then JSON (an `undefined`
 inside the payload, a function, a `bigint`, a non-finite number, a lone surrogate or an instance of a class), and one
@@ -2185,7 +2248,7 @@ whose value `decodeCredential` refuses, over 65,536 bytes among them, is `mpp/cr
 > **encodeReceipt**(`receipt`): `string` \| [`Refusal`](index.md#refusal)
 
 A receipt as a `Payment-Receipt` field value: `JSON.stringify` of the receipt, in its own member order, as UTF-8, in
-base64url without padding, the form `mppx` 0.17.6's `Receipt.serialize` writes. A member whose value is `undefined`
+base64url without padding, the form `mppx` 0.22.10's `Receipt.serialize` writes. A member whose value is `undefined`
 is left out, as `JSON.stringify` leaves it out, and every other member is written as given. A receipt is issued on
 success alone: one whose `status` is not `success`, whose `method` is not a method identifier (lowercase ASCII
 letters), whose `timestamp` is not an RFC 3339 date-time or whose `reference` is not a string, one that carries a
@@ -2397,10 +2460,13 @@ Checks a challenge as issued (no LCP member in `opaque`) and names its pairings,
 `expires` that is present must be an RFC 3339 date-time, else `mpp/expires-required`. Without `expires`, the pairings
 whose `build` writes it into what the payer signs, and the NEAR Intents and XRP Ledger charges, whose drafts require
 it, are left out, and a challenge left with no pairing is `mpp/expires-required`; a `charge` on the `lcp` method whose
-`rail` is `hedera` or `stellar` is `mpp/expires-required` without it, by the method's own filter. These checks are
-each pairing's one filter: they include every check its `build`, `bound` and `reference` make on the challenge alone,
-and those take only a challenge `pairingsOfPlaced` names for the pairing, refusing any other with the code these
-checks give it (`mpp/not-this-pairing` where they name only other pairings).
+`rail` is `hedera` or `stellar` is `mpp/expires-required` without it, by the method's own filter. A `header` other
+than `Payment-Authorization`, matched without regard to ASCII case, is `mpp/challenge-malformed`: it selects a field
+MPP does not carry the credential in. These checks are each pairing's one filter: they include every check its
+`build`, `bound` and `reference` make on the challenge alone, and those take only a challenge `pairingsOfPlaced` names
+for the pairing, refusing any other with the code these checks give it (`mpp/not-this-pairing` where they name only
+other pairings), save that the Tempo charge's push form also reads a payment that already moved by push under a
+challenge offering no push form (profile `mpp/charge/tempo/split-memo`, rule 3).
 
 #### Parameters
 

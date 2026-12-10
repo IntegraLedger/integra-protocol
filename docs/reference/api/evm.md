@@ -10,7 +10,9 @@ pull authorization's use, ERC-7710 permission contexts, the commerce-payments es
 proxy addresses.
 
 The settlement read is from the token's `AuthorizationUsed` event and the transfer it produced, and a pull
-authorization's use is read before any transaction is named. It also holds the identity digest of a transfer; the
+authorization's use is read before any transaction is named. A reader that serves block headers and a block's
+receipts lets the reads whose search reaches every act carrying H walk the blocks on the networks the profile
+`eip155-block-walk` lists (`BLOCK_WALK_NETWORKS`), which proves absence. It also holds the identity digest of a transfer; the
 ERC-7710 permission-context decoder and MetaMask's DelegationManager address; and the commerce-payments escrow's
 payment hash and the salt commitment to a receiver authorizer and policy.
 
@@ -296,6 +298,29 @@ The reference the ERC-7710 reads take.
 
 ***
 
+### EvmBlockReceipt
+
+A receipt as `eth_getBlockReceipts` gives it: the members of its consensus encoding, and the transaction and block it
+names. `type` is the EIP-2718 type, 0 for a legacy receipt and where the answer names none. `status` is 1 or 0; a
+receipt from before Byzantium gives `root`, the state root after its transaction, in its place. `depositNonce` and
+`depositReceiptVersion` are an OP Stack deposit receipt's (type `0x7e`), where the answer gives them.
+
+#### Properties
+
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-blockhash"></a> `blockHash` | `readonly` | `` `0x${string}` `` |
+| <a id="property-cumulativegasused"></a> `cumulativeGasUsed` | `readonly` | `bigint` |
+| <a id="property-depositnonce"></a> `depositNonce?` | `readonly` | `bigint` |
+| <a id="property-depositreceiptversion"></a> `depositReceiptVersion?` | `readonly` | `bigint` |
+| <a id="property-logs"></a> `logs` | `readonly` | readonly [`EvmLog`](#evmlog)[] |
+| <a id="property-root"></a> `root?` | `readonly` | `` `0x${string}` `` |
+| <a id="property-status"></a> `status?` | `readonly` | `0` \| `1` |
+| <a id="property-transactionhash"></a> `transactionHash` | `readonly` | `` `0x${string}` `` |
+| <a id="property-type"></a> `type` | `readonly` | `number` |
+
+***
+
 ### EvmCursor
 
 The search's position, which a `pending` answer returns and the next call takes: `block`, the block the search
@@ -310,12 +335,16 @@ the transactions the search met in the calls before and could not decode, in the
 writes (read-status rule 19): the search reads on past each, and the next call names each again without reading it
 again; and `walk`, on a Tempo read whose value reads consumed and whose search met no transaction that consumed it,
 how far the walk down from the head to the block that consumed it, and through that block's transactions, has read
-(`EvmWalk`), so that the next call resumes it there. `found` is absent where no call met such a transaction, and on a
-read that carries none; `span` where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read
-has not begun to read below the position given; `undecoded` where the search met no transaction it could not decode;
-`walk` where no walk has begun, or where one found the transaction that consumed the value and read it. Only `block`,
-`below` and `walk` move the search: a position is past another where its `block` is later, or, at the same block, its
-`below` lower, or, at the same block and `below`, its `walk` further on (`movedOn`).
+(`EvmWalk`), so that the next call resumes it there; and `proof`, where the read has begun the block walk of the
+profile `eip155-block-walk`, which then is the search for H from the block after the position given to the latest
+head, the log listing no longer read, how far it has read and the search it walks (`EvmProof`), the transaction
+`found` carries then lying below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
+where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below
+the position given; `undecoded` where the search met no transaction it could not decode; `walk` where no walk has
+begun, or where one found the transaction that consumed the value and read it; `proof` where no block walk has begun.
+Only `block`, `below`, `walk` and `proof` move the search: a position is past another where its `block` is later, or,
+at the same block, its `below` lower, or, at the same block and `below`, its `walk` further on, or, at the same block,
+`below` and `walk`, its `proof` further on (`movedOn`).
 
 #### Extends
 
@@ -328,9 +357,28 @@ has not begun to read below the position given; `undecoded` where the search met
 | <a id="property-below"></a> `below?` | `readonly` | `bigint` | - |
 | <a id="property-block"></a> `block` | `readonly` | `bigint` | - |
 | <a id="property-found"></a> `found?` | `readonly` | `` `0x${string}` `` | - |
+| <a id="property-proof"></a> `proof?` | `readonly` | [`EvmProof`](#evmproof) | - |
 | <a id="property-span"></a> `span?` | `readonly` | `bigint` | - |
 | <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
 | <a id="property-walk"></a> `walk?` | `readonly` | [`EvmWalk`](#evmwalk) | - |
+
+***
+
+### EvmHeader
+
+A block header as the walk reads it, from `eth_getHeaderByNumber` or `eth_getBlockByNumber(n, false)`: its number,
+its hash, its parent's hash, its `logsBloom` as the endpoint gives it, its `receiptsRoot` and its `gasUsed`.
+
+#### Properties
+
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-gasused"></a> `gasUsed` | `readonly` | `bigint` | - |
+| <a id="property-hash"></a> `hash` | `readonly` | `` `0x${string}` `` | - |
+| <a id="property-logsbloom"></a> `logsBloom` | `readonly` | `` `0x${string}` `` | The bloom as the endpoint gives it, in hex; the walk tests a block against it only where it is 256 bytes. |
+| <a id="property-number"></a> `number` | `readonly` | `bigint` | - |
+| <a id="property-parenthash"></a> `parentHash` | `readonly` | `` `0x${string}` `` | - |
+| <a id="property-receiptsroot"></a> `receiptsRoot` | `readonly` | `` `0x${string}` `` | - |
 
 ***
 
@@ -349,6 +397,31 @@ One receipt log: the emitter, its topics and its data.
 | <a id="property-address"></a> `address` | `` `0x${string}` `` |
 | <a id="property-data"></a> `data` | `` `0x${string}` `` |
 | <a id="property-topics"></a> `topics` | readonly `` `0x${string}` ``[] |
+
+***
+
+### EvmProof
+
+The block walk's position, carried in `EvmCursor.proof`: `from`, the block it began at, the block after the position
+the caller gave; `filters`, the digest of the network, the search's filters and the values the read binds the search
+to, where it binds any (`searchDigest`); `next`, the next block it reads; `parent`, the hash of block `next − 1` as it
+read it, absent where it has read nothing; and `settled`, the highest block it read at or below the final head of the
+call that read it, with its hash, absent where it has read none. Every block from `from` to `next − 1` has been read,
+each linked to the one before it, and every log a filter matches in it was found. A read refuses a position whose
+`from` or `filters` is not its own (`unparseable`), so that a position carried from another sale's search, or given
+with another position, is never read as this search's.
+
+#### Properties
+
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-filters"></a> `filters` | `readonly` | `` `0x${string}` `` |
+| <a id="property-from"></a> `from` | `readonly` | `bigint` |
+| <a id="property-next"></a> `next` | `readonly` | `bigint` |
+| <a id="property-parent"></a> `parent?` | `readonly` | `` `0x${string}` `` |
+| <a id="property-settled"></a> `settled?` | `readonly` | `object` |
+| `settled.block` | `readonly` | `bigint` |
+| `settled.hash` | `readonly` | `` `0x${string}` `` |
 
 ***
 
@@ -384,7 +457,7 @@ reads no lapse.
 
 | Parameter | Type |
 | ------ | ------ |
-| `at` | `bigint` \| `"safe"` \| `"finalized"` \| `"latest"` |
+| `at` | `bigint` \| `"latest"` \| `"safe"` \| `"finalized"` |
 
 ###### Returns
 
@@ -406,6 +479,27 @@ reads no lapse.
 
 `Promise`\<`bigint`\>
 
+##### blockReceipts()?
+
+> `optional` **blockReceipts**(`header`): `Promise`\<readonly [`EvmBlockReceipt`](#evmblockreceipt)[] \| `null`\>
+
+`eth_getBlockReceipts(header.hash)`: the receipts of the block `header` names, in order; `null` where the endpoint
+holds none. The walk holds the answer whole to the header's `receiptsRoot`, so lcp sets no bound on it and derives
+none: a bound derived from the header's `gasUsed` would not admit what a chain adds outside its gas, as Polygon's
+state-sync receipt (`0x7f`) holds logs and uses none (block 98,792,256: 18 logs, `gasUsed` 0). A reader that bounds
+the answer, or the time it takes, ends the walk at a block whose answer is over its bound, `too-large` or `timeout`,
+at every later call. Absent where the reader reads no block's receipts: the read makes no walk.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `header` | [`EvmHeader`](#evmheader) |
+
+###### Returns
+
+`Promise`\<readonly [`EvmBlockReceipt`](#evmblockreceipt)[] \| `null`\>
+
 ##### call()
 
 > **call**(`to`, `data`, `block`): `Promise`\<`` `0x${string}` ``\>
@@ -423,6 +517,27 @@ reads no lapse.
 ###### Returns
 
 `Promise`\<`` `0x${string}` ``\>
+
+##### headers()?
+
+> `optional` **headers**(`from`, `to`): `Promise`\<readonly ([`EvmHeader`](#evmheader) \| `null`)[]\>
+
+The headers of blocks `from` to `to`, in order from `from`: as many as the reader serves in one call and at least
+one, `null` in place of a block the endpoint does not hold (`eth_getHeaderByNumber`, or `eth_getBlockByNumber(n,
+false)`). With `blockReceipts` and `raw`, it lets a read make the block walk of the profile `eip155-block-walk` on a
+network that profile lists, whose search proves absence. Absent where the reader reads no headers: the read makes no
+walk, and its log search proves no absence.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `from` | `bigint` |
+| `to` | `bigint` |
+
+###### Returns
+
+`Promise`\<readonly ([`EvmHeader`](#evmheader) \| `null`)[]\>
 
 ##### logs()?
 
@@ -446,6 +561,24 @@ search then holds its search open and answers no `failed` that rests on one.
 ###### Returns
 
 `Promise`\<readonly [`EvmLogEntry`](#evmlogentry)[]\>
+
+##### raw()?
+
+> `optional` **raw**(`tx`): `Promise`\<`` `0x${string}` `` \| `null`\>
+
+`eth_getRawTransactionByHash`: the signed transaction's bytes, whose keccak-256 is its hash; `null`, or `0x`, where
+the endpoint holds none. The block walk reads it for each receipt it keeps, to hold the hash the endpoint names the
+receipt by to the transaction's own bytes. Absent where the reader reads no signed bytes: the read makes no walk.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `tx` | `` `0x${string}` `` |
+
+###### Returns
+
+`Promise`\<`` `0x${string}` `` \| `null`\>
 
 ##### receipt()
 
@@ -507,16 +640,21 @@ The reference every read over `statusOf` takes: the network, the option's payee,
 
 A receipt as `eth_getTransactionReceipt` gives it: `transactionHash`, the hash it names its transaction by, which is
 the transaction asked; `status`, 1 where the transaction succeeded and 0 where it reverted; the block that holds it;
-and its logs. A receipt that names another transaction than the one asked is out of the reader's form.
+its logs; and, where the reader gives them, the hash of that block (`blockHash`) and the transaction's index in it
+(`transactionIndex`). A receipt that names another transaction than the one asked is out of the reader's form. The
+block walk of the profile `eip155-block-walk` reads `blockHash` and `transactionIndex`, and a receipt it reads by hash
+without them is out of the form it needs.
 
 #### Properties
 
 | Property | Type |
 | ------ | ------ |
+| <a id="property-blockhash-1"></a> `blockHash?` | `` `0x${string}` `` |
 | <a id="property-blocknumber"></a> `blockNumber` | `bigint` |
-| <a id="property-logs"></a> `logs` | readonly [`EvmLog`](#evmlog)[] |
-| <a id="property-status"></a> `status` | `0` \| `1` |
-| <a id="property-transactionhash"></a> `transactionHash` | `` `0x${string}` `` |
+| <a id="property-logs-1"></a> `logs` | readonly [`EvmLog`](#evmlog)[] |
+| <a id="property-status-1"></a> `status` | `0` \| `1` |
+| <a id="property-transactionhash-1"></a> `transactionHash` | `` `0x${string}` `` |
+| <a id="property-transactionindex"></a> `transactionIndex?` | `number` |
 
 ***
 
@@ -554,8 +692,8 @@ out of the reader's form.
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-from"></a> `from` | `` `0x${string}` `` |
-| <a id="property-hash"></a> `hash` | `` `0x${string}` `` |
+| <a id="property-from-1"></a> `from` | `` `0x${string}` `` |
+| <a id="property-hash-1"></a> `hash` | `` `0x${string}` `` |
 | <a id="property-input"></a> `input` | `` `0x${string}` `` |
 | <a id="property-to"></a> `to` | `` `0x${string}` `` \| `null` |
 
@@ -606,7 +744,7 @@ block, so the bracket holds while the head moves on.
 | Property | Type |
 | ------ | ------ |
 | <a id="property-name-1"></a> `name` | `string` |
-| <a id="property-type"></a> `type` | `string` |
+| <a id="property-type-1"></a> `type` | `string` |
 
 ***
 
@@ -834,6 +972,19 @@ keccak256("AuthorizationUsed(address,bytes32)")
 
 ***
 
+### BLOCK\_WALK\_NETWORKS
+
+> `const` **BLOCK\_WALK\_NETWORKS**: `Readonly`\<`Record`\<`string`, `bigint`\>\>
+
+The networks the walk proves absence on, each with the first block from which its source shows that the header's
+`logsBloom` is computed over every log of the block's receipts and every receipt is in an encoding the walk reads, as
+the profile `eip155-block-walk` states for each: Ethereum from Byzantium, before which a receipt commits to a state
+root endpoints no longer give; OP Mainnet from Bedrock; Arbitrum One from its Nitro genesis; and Polygon PoS and Amoy
+from Madhugiri, whose state-sync logs before it are in no receipt and outside the bloom. A search on any other
+network, or one that starts below its network's block, makes no walk and proves no absence.
+
+***
+
 ### DELEGATION\_MANAGER
 
 > `const` **DELEGATION\_MANAGER**: `"0xdb9B1e94B5b69Df7e401DDbedE43491141047dB3"`
@@ -855,7 +1006,10 @@ The chain ids on which an `erc7710` payment through `DELEGATION_MANAGER` is read
 
 > `const` **eip3009Status**: (`ref`, `reader`, `query`) => `Promise`\<[`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark), [`EvmCursor`](#evmcursor)\>\>
 
-`status` of `x402/exact/eip155/eip3009`.
+`status` of `x402/exact/eip155/eip3009`. Its search is a listing of logs, which proves no absence; through a reader
+with `headers`, `blockReceipts` and `raw`, from a position the caller gives, on a network the profile
+`eip155-block-walk` lists, the read walks the blocks where it would otherwise answer `absence-unproven`, and the walk,
+read whole, proves absence.
 
 #### Parameters
 
@@ -891,6 +1045,17 @@ The commerce-payments escrow's two deployments: the escrow, its two token collec
 
 lcp's own bound on the pages one `status` call reads, so that one call makes a bounded number of reader calls; a
 search with range left answers its position, from which the next call resumes.
+
+***
+
+### MAX\_WALK\_CALLS
+
+> `const` **MAX\_WALK\_CALLS**: `64` = `64`
+
+The most reader calls the walk makes in one `status` call: header pages and receipts reads together. It only paces
+the walk: every call that reads moves it on by at least one block, and its position carries it to the next call. The
+two reads that hold a kept receipt's transaction hash (`walkBlocks`) are made for every receipt a block read keeps,
+outside this count, so that no block whose receipts were read is left half held.
 
 ***
 
@@ -1185,7 +1350,9 @@ witness gives `PermitWitnessTransferFrom`, or `PermitBatchWitnessTransferFrom` w
 `permitted` array, one of more than 32 entries, and an array with no witness are refused `evm/field-malformed`. So is
 a witness that is not an object; whose `type` is not an upper-case letter followed by up to 63 letters and digits, or
 is `TokenPermissions` or starts with `Permit`; whose `fields` is not an array of objects with a string `name` and
-`type`; or whose `value` is not an object. Every address it writes, the domain's `verifyingContract`, each token, the
+`type`; whose `value` is not an object; or whose `value` holds, for a field of type `address`, a member that is not an
+address (`isAddress`: one whose letters mix cases is its EIP-55 checksum). Every address it writes, the domain's
+`verifyingContract`, each token, the
 `spender` and each witness member whose field type is `address`, is written as `signableAddress` gives it.
 
 #### Parameters

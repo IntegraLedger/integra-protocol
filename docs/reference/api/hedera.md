@@ -65,11 +65,12 @@ the seller's read onto a credential.
 ### HederaCursor
 
 The search position of the search for H (the profile `x402/exact/hedera`, rule 13), which a `pending` answer of
-`hederaStatus` returns and the next call takes: `at`, the consensus timestamp (`seconds.nanos`) of the last entry a
-page listed, a point the view that answered the page had reached, from which the next call reads on; and
-`undecoded`, the entries the search could not decode, each by
-its transaction id, or by its consensus timestamp where its id is not in the mirror's form, which `decide` writes
-(read-status rule 19): the search reads on past each, and the next call names it again.
+`hederaStatus` returns and the next call takes. With `walk`, the walk of a read given a position: `at`, the end of the
+last block the walk showed whole, and `walk`, where it stands. Without it, the listing search of a read given none:
+`at`, the consensus timestamp (`seconds.nanos`) of the last entry a page listed, a point the view that answered the
+page had reached, from which the next call reads on. `undecoded`, on either, holds the entries the search could not
+decode, each by its transaction id, or by its consensus timestamp where its id is not in the mirror's form, which
+`decide` writes (read-status rule 19): the search reads on past each, and the next call names it again.
 
 #### Extends
 
@@ -81,6 +82,7 @@ its transaction id, or by its consensus timestamp where its id is not in the mir
 | ------ | ------ | ------ | ------ |
 | <a id="property-at"></a> `at` | `readonly` | `string` | - |
 | <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
+| <a id="property-walk"></a> `walk?` | `readonly` | [`HederaWalk`](#hederawalk) | - |
 
 ***
 
@@ -134,6 +136,45 @@ transaction, never that it holds every row before it (the profile `x402/exact/he
 
 `Promise`\<[`MirrorPage`](#mirrorpage)\>
 
+##### blockEndingBy()
+
+> **blockEndingBy**(`t`): `Promise`\<[`MirrorBlock`](#mirrorblock) \| `null`\>
+
+The newest block that ends at or before `t`: `blocks[0]` of `GET /api/v1/blocks?timestamp=lte:{t}&order=desc&limit=1`,
+whose `timestamp` filter is on the block's end; null where the answer lists no block. The walk of the search for H
+starts after it (the profile `x402/exact/hedera`, rule 13).
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `t` | `string` |
+
+###### Returns
+
+`Promise`\<[`MirrorBlock`](#mirrorblock) \| `null`\>
+
+##### blocks()
+
+> **blocks**(`q`): `Promise`\<readonly [`MirrorBlock`](#mirrorblock)[]\>
+
+The blocks numbered `first` to `last`, oldest first, at most 100: the answer's `blocks` to
+`GET /api/v1/blocks?block.number=gte:{first}&block.number=lte:{last}&order=asc&limit=100`. A mirror that serves
+fewer a page answers fewer. The walk takes the count of each block the page lists but the last, a block's count
+being taken only from a page that also lists the block after it, and asks the next page from the last.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `q` | \{ `first`: `number`; `last`: `number`; \} |
+| `q.first` | `number` |
+| `q.last` | `number` |
+
+###### Returns
+
+`Promise`\<readonly [`MirrorBlock`](#mirrorblock)[]\>
+
 ##### created()
 
 > **created**(`t`): `Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
@@ -153,17 +194,6 @@ with `transactiontype` `CRYPTOCREATEACCOUNT`, `result` `success`, `timestamp` `l
 
 `Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
 
-##### latest()
-
-> **latest**(): `Promise`\<`string`\>
-
-The mirror's latest consensus timestamp: the end of its newest block, `timestamp.to` of
-`GET /api/v1/blocks?order=desc&limit=1`, which is the consensus timestamp of the block's last transaction.
-
-###### Returns
-
-`Promise`\<`string`\>
-
 ##### newest()
 
 > **newest**(`t`): `Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
@@ -182,12 +212,24 @@ transaction at the mirror's latest consensus timestamp (the profile `x402/exact/
 
 `Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
 
+##### newestBlock()
+
+> **newestBlock**(): `Promise`\<[`MirrorBlock`](#mirrorblock)\>
+
+The mirror's newest block: `blocks[0]` of `GET /api/v1/blocks?order=desc&limit=1`. Its `timestamp.to`, the
+consensus timestamp of its last transaction, is the mirror's latest consensus timestamp.
+
+###### Returns
+
+`Promise`\<[`MirrorBlock`](#mirrorblock)\>
+
 ##### oldest()
 
 > **oldest**(): `Promise`\<`string`\>
 
 How far back the mirror holds records: the start of its oldest block, `timestamp.from` of
-`GET /api/v1/blocks?order=asc&limit=1`, or `archival` where the endpoint is declared archival.
+`GET /api/v1/blocks?order=asc&limit=1`, or `archival` where the endpoint is declared archival. Read by a read given
+no position, and by the transfer-executor's.
 
 ###### Returns
 
@@ -208,6 +250,26 @@ How far back the mirror holds records: the start of its oldest block, `timestamp
 ###### Returns
 
 `Promise`\<readonly [`MirrorEntry`](#mirrorentry)[] \| `null`\>
+
+##### transactionsIn()
+
+> **transactionsIn**(`q`): `Promise`\<[`MirrorPage`](#mirrorpage)\>
+
+One page of every transaction after `after` and at or before `until`, oldest first: the answer's `transactions` and
+`links.next` to `GET /api/v1/transactions?timestamp=gt:{after}&timestamp=lte:{until}&order=asc&limit=100`. The walk
+of the search for H holds each block's listing to the block's `count` (the profile `x402/exact/hedera`, rule 13).
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `q` | \{ `after`: `string`; `until`: `string`; \} |
+| `q.after` | `string` |
+| `q.until` | `string` |
+
+###### Returns
+
+`Promise`\<[`MirrorPage`](#mirrorpage)\>
 
 ***
 
@@ -326,6 +388,42 @@ The EIP-712 voucher a Hedera session's payer signs: `Voucher(bytes32 channelId,u
 
 ***
 
+### HederaWalk
+
+Where the walk of the search for H stands (the profile `x402/exact/hedera`, rule 13), carried by the search position
+from one call to the next: what the next call reads, and nothing it would read again.
+
+#### Properties
+
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-after"></a> `after?` | `readonly` | `string` | How far the listing of block `next` has read: the last entry it listed, or the end of a window the mirror cut a page at; absent where it has read nothing of block `next`, the listing then reading on from the cursor's `at`. |
+| <a id="property-blocks"></a> `blocks?` | `readonly` | readonly `object`[] | The blocks read from `next` on and not yet shown whole, in order: each one's range and `count`. |
+| <a id="property-id-1"></a> `id?` | `readonly` | `string` | The consensus timestamp of the deciding entry under the presented transaction id, where a read met it. |
+| <a id="property-listed"></a> `listed?` | `readonly` | `number` | How many entries of block `next` the listing has listed. |
+| <a id="property-next"></a> `next` | `readonly` | `number` | The first block not yet shown whole. |
+| <a id="property-target"></a> `target` | `readonly` | `number` | The newest block the walk has read. A call that shows every block below it whole reads the newest block, where it has not read it yet: the walk is whole where that block is this one, a later one becomes the target, and an earlier one, from a view behind, holds the walk, the head being the one the endpoint serves at the read. |
+| <a id="property-window"></a> `window?` | `readonly` | `true` | True while the walk reads the presented id's validity window, which ends before the position the read was given: once the block that ends at or after the window's end is shown whole, the walk goes on after the block that ends at or before the position, which it reads then. Absent once it does, and where the window does not end before the position. |
+
+***
+
+### MirrorBlock
+
+A block as the Mirror Node lists it (`GET /api/v1/blocks`): the members the walk of the search for H reads (the
+profile `x402/exact/hedera`, rule 13).
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-count"></a> `count` | `number` | The number of transactions the mirror's importer handled in the block, counted as it hands each to the listener that writes its row, a transaction its filter drops included, and written in the same database transaction as those rows (hiero-mirror-node 0.168.0, `RecordFileParser` and `EntityRecordItemListener`). |
+| <a id="property-number"></a> `number` | `number` | The block's number, consecutive across the cutover from record files to block streams. |
+| <a id="property-timestamp"></a> `timestamp` | `object` | The consensus timestamps of the block's first and last transactions; equal for a block that holds none. |
+| `timestamp.from` | `string` | - |
+| `timestamp.to` | `string` | - |
+
+***
+
 ### MirrorEntry
 
 The Mirror Node's `Transaction` entry: the fields read here.
@@ -341,6 +439,7 @@ The Mirror Node's `Transaction` entry: the fields read here.
 | <a id="property-max_fee"></a> `max_fee?` | `string` | - |
 | <a id="property-memo_base64"></a> `memo_base64` | `string` \| `null` | - |
 | <a id="property-name"></a> `name?` | `string` | The transaction's type: `CRYPTOTRANSFER` for a transfer. |
+| <a id="property-nft_transfers"></a> `nft_transfers?` | readonly [`MirrorNftRow`](#mirrornftrow)[] | The NFTs the transaction moved, each serial with its sender and receiver; read as transfers. |
 | <a id="property-node-1"></a> `node?` | `string` \| `null` | The node the transaction was submitted through. |
 | <a id="property-nonce"></a> `nonce` | `number` | - |
 | <a id="property-result"></a> `result` | `string` | - |
@@ -354,6 +453,22 @@ The Mirror Node's `Transaction` entry: the fields read here.
 
 ***
 
+### MirrorNftRow
+
+A row of a Mirror Node entry's `nft_transfers`: one serial of an NFT, from its sender to its receiver.
+
+#### Properties
+
+| Property | Type | Description |
+| ------ | ------ | ------ |
+| <a id="property-is_approval"></a> `is_approval?` | `boolean` | True where the sender's debit spends an allowance the sender granted. |
+| <a id="property-receiver_account_id"></a> `receiver_account_id` | `string` \| `null` | Null on a burn. |
+| <a id="property-sender_account_id"></a> `sender_account_id` | `string` \| `null` | Null on a mint. |
+| <a id="property-serial_number"></a> `serial_number` | `number` | - |
+| <a id="property-token_id"></a> `token_id` | `string` | - |
+
+***
+
 ### MirrorPage
 
 One page of the account's transactions: the answer's `transactions` and its `links.next`.
@@ -362,7 +477,7 @@ One page of the account's transactions: the answer's `transactions` and its `lin
 
 | Property | Type |
 | ------ | ------ |
-| <a id="property-next"></a> `next` | `string` \| `null` |
+| <a id="property-next-1"></a> `next` | `string` \| `null` |
 | <a id="property-transactions"></a> `transactions` | readonly [`MirrorEntry`](#mirrorentry)[] |
 
 ***
@@ -377,8 +492,8 @@ A transfer row of a Mirror Node entry: `transfers`, `token_transfers` (with `tok
 | ------ | ------ |
 | <a id="property-account-2"></a> `account` | `string` |
 | <a id="property-amount-1"></a> `amount` | `number` |
-| <a id="property-is_approval"></a> `is_approval?` | `boolean` |
-| <a id="property-token_id"></a> `token_id?` | `string` |
+| <a id="property-is_approval-1"></a> `is_approval?` | `boolean` |
+| <a id="property-token_id-1"></a> `token_id?` | `string` |
 
 ## Type Aliases
 
@@ -564,37 +679,48 @@ The core's hash over the ASCII of `payer`: the payer's identity, never shown in 
 
 > **hederaStatus**(`ref`, `reader`, `query`): `Promise`\<[`HederaStatus`](#hederastatus)\>
 
-The read of the act the query asks about (the profiles `read-status` and `x402/exact/hedera`). The mirror's latest
-consensus timestamp is read first, then the entries under the presented transaction id, its single-use value. An
-entry under the id that decides consumed the id: it is the act where it succeeded, its memo is H's string, it is the
+The read of the act the query asks about (the profiles `read-status` and `x402/exact/hedera`, rules 11 to 14). The
+entries under the presented transaction id, its single-use value, are read first after the mirror's newest block: an
+entry under the id that decides consumed the id, and is the act where it succeeded, its memo is H's string, it is the
 payer's own transfer and, for the act `payment`, it credits the option's payee; a failed result under the id is the
-act's own failed result. With no such entry the id is unconsumed while the valid start plus the valid duration is
-not strictly before the timestamp read first, and lapsed after it; but no read shows the id's state, the entries under
-it being a lookup that a view behind the head, or one that left the entry out, answers alike, so the id is counted
-unconsumed only by that lookup and by the search (`fromSearch`), which prove no absence: the read never answers
-`instrument-live`, which `decide` answers `absence-unproven` where the search is read whole and `search-incomplete`
-where it is not (read-status rule 22). Wherever no entry under the id is the act asked about, the search for H over
-the payer's transactions, from the position the caller gives, or the search position an earlier answer returned, to that timestamp, the head;
-an act it finds, under whatever transaction id, is the act. Each page names beside the payer's account a witness's,
-and the search's position is the last entry a page lists, a point the view that answered the page had reached: it is
-read to the newest account creation at or before the head that credits the account it creates, and then to the
-transaction at the head, and is read whole where a page lists that transaction. The search reads the mirror's
-listing, which a view behind the head or one that left a row out answers short without saying so, so it proves no
-absence (read-status rule 25): where it is read whole and finds no act,
-and the entry under the id lies at or before its position, the answer is `pending`, `absence-unproven`, at that
-position, and never `failed` but `before-position`; otherwise `pending`, `search-incomplete`, at the search's position, from
-which the next call resumes. An entry the search cannot decode is named by its transaction id, or by
-its consensus timestamp where its id is not in the mirror's form, and the search reads on past it; the search
-position carries it, and while one stands, met in this call or carried by the position given, the answer is never
-`failed` but `before-position` (read-status rule 19). A page the mirror refuses or answers out of its form, a `next`
-the read cannot follow among it, ends the search there, and so do a witness read that fails where the search has no other witness to read to and a read of a
-window's witness that fails. The search moves on where its position, the last entry a page listed, is past the one
-the call began from, the search position given or, with none, the search's start; the read of the entries under the
-id moves it nowhere. Where it moved on, what it read stands, an act found settles, and the answer is otherwise
-`pending`, `search-incomplete`, at the last entry read; where it did not, the answer is `unreadable` by the reason of
-the read that ended it, `transport` for a refused read, unless what was read settles the act or answers `failed`,
-`before-position` (read-status rule 19). A search position given that is not a `HederaCursor` is `unreadable`,
-`unparseable`, with nothing read. A `settled` answer states `presented`.
+act's own failed result. Wherever no entry under the id is the act asked about, the search for H looks for the act
+under whatever transaction id. Which search it makes turns on the position the caller gives.
+
+With a position (`query.after`), the search is the walk of the mirror's blocks, which proves absence: from the block
+after the newest that ends at or before the earlier of the position and the valid start, to the end of the block
+before the newest block the walk read, its head; below the position it reads the presented id's validity window
+alone, and where that window ends before the position, it goes on after the block that ends at or before the
+position once the window is shown whole. Each block's listing of every transaction in its range is held to the
+block's `count`, taken only from a block page that also lists the block after it, its numbers consecutive; a listing
+short of a count is `history-gap`, one past it, an entry outside every block or a page out of its form `unparseable`,
+and a block page that lists no block after the first it asks holds the walk where it is. Each entry that carries H
+and decides or is a transaction a schedule executed, or is under the presented id, is classified, a scheduled
+execution read with no fee added back and held where its rows do not debit the payer alone; an entry whose rows may
+hide that it is the act is held as one the search could not decode, and named by the lookup by id it is
+`unparseable`. The id is
+unconsumed while the walk meets no entry under it that decides: `pending`, `instrument-live` until the valid start plus
+the valid duration is strictly before the head, and `failed`, `instrument-unused` after it; a deciding entry under the
+id that is not the act answers `failed`, `instrument-consumed` or `transaction-failed`, each once the walk is whole and
+found no act. A call makes at most 16 reader calls on the walk, and the search position, `walk`, carries it to the next
+call, which reads on where this one stopped and reads the newest block again only once the walk reaches the block it
+carries, holding where that newest block is an earlier one, since the head is the one the endpoint serves at the
+read; an id's entry an earlier call met is read again by the lookup once the walk is whole, to name it.
+
+With no position, the search is the listing of the payer's transactions, from the start of the chain or the search
+position an earlier answer returned to the end of the newest block, read to the newest account creation at or before
+it that credits the account it creates and then to the transaction at the head, a witness's account named on each
+page: it proves no absence, the listing able to leave a row out, so where it is read whole and finds no act the answer
+is `pending`, `absence-unproven`, and never `failed`; an id with no deciding entry is counted unconsumed only by that
+search, so the read never answers `instrument-live`.
+
+On either search, an entry the search cannot decode is named by its transaction id, or by its consensus timestamp
+where its id is not in the mirror's form, and the search reads on past it; the search position carries it, and while
+one stands no answer states absence (read-status rule 19). A read that ends the search where the call began is
+`unreadable` by its reason, `transport` for a refused read, unless what was read settles the act or answers
+`failed`, `before-position`; where the search moved on, the answer is `pending`, `search-incomplete`, at its position.
+A search position given that is not a `HederaCursor`, one that carries `walk` given to a read with no position, or
+one that carries none given to a read with a position, is `unreadable`, `unparseable`, with nothing read, and so is a
+position that is not a consensus timestamp. A `settled` answer states `presented`.
 
 #### Parameters
 

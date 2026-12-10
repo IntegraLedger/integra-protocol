@@ -270,7 +270,7 @@ For each pairing, where H rides, from its data's `carrier`: `signed`, the field 
 
 ### `mpp/charge/tempo/split-memo/push`
 
-**Where H rides:** the `memo` of the one `transferWithMemo` call to `currency` whose memo is H, in the Tempo transaction the payer signed and broadcast; all of H. The seller writes H into the challenge request's `methodDetails.splits`.
+**Where H rides:** the `memo` of the one `transferWithMemo` call to `currency` whose memo is H, in the Tempo transaction the payer signed and broadcast; or, where the payer's wallet landed the calls in a transaction of another type it signed and sent, H in its signed bytes and the one transfer from the payer carrying H in `currency` its receipt shows; all of H. The seller writes H into the challenge request's `methodDetails.splits`.
 
 **What it proves:** The ATR's hash is in the MPP Tempo charge challenge the payer answered: its id is the hash in base64url with the challenge's position, and one of its splits carries the hash as its memo. The payer's own signed Tempo transaction carries all of the hash as the memo of a `transferWithMemo` call, and the chain verified the payer's signature when it executed the call. The record states "paid" where value moved, with the account it reached, and "signed" where nothing moved. This does not show that amount, payee, asset or timing match the ATR's content.
 

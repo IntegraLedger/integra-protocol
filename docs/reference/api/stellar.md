@@ -588,7 +588,8 @@ that is not a ledger sequence, or an `order` that is not an integer from 1 to 2^
 H as the landed transaction `tx` carries it: the first 32 bytes of the one signed-payload signer of its
 preconditions, whose payload is 40 bytes. A transaction with none or more than one is `stellar/no-carrier`, and a
 payload of another length `stellar/carrier-mismatch`; a transaction the reader does not know is `stellar/not-found`;
-a rejected read, or an answer out of the reader's form, is `stellar/unreadable`. An input that is not one, a `tx`
+a rejected read, or an answer out of the reader's form, an envelope of another transaction than `tx` among them
+(its hash, as stellar-base computes it, not `tx`), is `stellar/unreadable`. An input that is not one, a `tx`
 that is not 64 hex digits, or a reader whose passphrase is not the network's, is `stellar/wrong-reader`. The
 envelope is read as `scanEnvelope` reads it. H is recovered whatever the transaction's result.
 
