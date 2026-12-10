@@ -17,7 +17,9 @@ import { REF_INPUT, addressOf, bech, readerOf, refFor, txOf, type World } from "
 const H = `0x${"ab".repeat(32)}` as AtrHash;
 const TTL = 1200n * 20n;
 const P = txOf({ inputs: [REF_INPUT], outputs: [{ to: "payee", coin: 2000000n }, { to: "payer", coin: 5n }], h: H, ttl: TTL });
-const QUERY = { act: "payment" as const, finality: 10n, after: 1000n };
+const QUERY = { act: "payment" as const, finality: 10n };
+/** The position at issue the option states, as issued, which the reference carries: height 1000 and its block's hash. */
+const AT = { number: 1000n, hash: "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b" };
 const plain = (x: unknown) => JSON.parse(JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 
 /** The ledger at tip 1100, the input read unspent at the tip; the body landed at 1050 where `holds` is set. */
@@ -35,13 +37,13 @@ const world = (holds: boolean): World => ({
 describe("a Cardano payment whose input the indexer reads unspent before the TTL", () => {
   it("the indexer holds the body that spent it: the read finds it and settles", async () => {
     const reader = readerOf(world(true));
-    const a = plain(await exactCardano.status(refFor(P.id, H, "default", TTL), reader, QUERY as never));
+    const a = plain(await exactCardano.status({ ...refFor(P.id, H, "default", TTL), position: AT }, reader, QUERY as never));
     expect(a).toMatchObject({ state: "settled", transaction: P.id, presented: "yes" });
   });
 
   it("the indexer left the body out, its listing too: absence-unproven at the first block above the final mark, never instrument-live", async () => {
     const reader = readerOf(world(false));
-    const a = plain(await exactCardano.status(refFor(P.id, H, "default", TTL), reader, QUERY as never));
+    const a = plain(await exactCardano.status({ ...refFor(P.id, H, "default", TTL), position: AT }, reader, QUERY as never));
     expect(a.reason).not.toBe("instrument-live");
     expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
     // The read read the input and asked for the payer's credential's listing, which left the body out.

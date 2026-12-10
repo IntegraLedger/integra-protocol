@@ -22,6 +22,7 @@ import {
   isAmount,
   isTimeoutSeconds,
   paymentWith,
+  positionOf,
   presentedWith,
   readFor,
   type OptionFilter,
@@ -39,8 +40,10 @@ import {
 } from "./x402.js";
 import { CARDANO } from "./internal/data/cardano.js";
 import { x402Payee } from "./internal/payee.js";
+import { bigintAtIssue, type AtIssue } from "./internal/position.js";
 import {
   decide,
+  fromReference,
   type CarriesUndecoded,
   type Facts,
   type Ledger,
@@ -57,6 +60,7 @@ import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { CardanoPaymentPayload } from "./internal/cardano.js";
 export type { X402Read } from "./internal/x402.js";
+export type { AtIssue } from "./internal/position.js";
 
 export type CardanoNetwork = "cardano:mainnet" | "cardano:preprod" | "cardano:preview";
 
@@ -156,7 +160,8 @@ export type CardanoMethod = "default" | "masumi" | "script";
  * none. `input` is the input `payload.nonce` names, the single-use value. `payee` is the option's payee, the key of the
  * read's two party tests: its `payTo`, or on a Masumi lock the seller its `extra.terms.sellerAddress` names. `escrow`,
  * on a Masumi lock alone, is the option's `payTo`, the escrow every seller of the deployment shares: only a deposit
- * into it names, by its datum, the seller. `h` is the hash the body carries, the key of the search for H.
+ * into it names, by its datum, the seller. `h` is the hash the body carries, the key of the search for H. `position` is
+ * the position at issue the option states, from which the read starts.
  */
 export interface CardanoRef {
   network: CardanoNetwork;
@@ -167,6 +172,12 @@ export interface CardanoRef {
   escrow?: string;
   method: CardanoMethod;
   h: AtrHash;
+  /**
+   * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block
+   * height, not a slot, and that block's hash, 64 hex digits in lower case. `reference` takes it from that option alone
+   * (`positionOf`); absent where the option states none, as a Masumi lock's option issued by the stock software does.
+   */
+  readonly position?: AtIssue<bigint, string>;
 }
 
 /**
@@ -310,19 +321,26 @@ function bigintOf(v: unknown): bigint {
   return v;
 }
 
-/** The reference as `status` reads it, or undefined where a member is not in its form. */
+/**
+ * The reference as `status` reads it, or undefined where a member is not in its form: a `position`, where it has one,
+ * is a block height of 0 or more and a hash given as a string.
+ */
 function refOf(ref: unknown): CardanoRef | undefined {
   if (!isObject(ref)) return undefined;
   const txId = normalHash(ref["txId"]);
   const h = normalHash(ref["h"]);
   const ttl = ref["ttlSlot"];
-  const { input, payee, method, network, escrow } = ref;
+  const { input, payee, method, network, escrow, position } = ref;
   if (txId === null || h === null || (ttl !== undefined && (typeof ttl !== "string" || !DECIMAL.test(ttl)))) return undefined;
   if (typeof input !== "string" || !INPUT.test(input) || typeof payee !== "string") return undefined;
   if (method !== "default" && method !== "masumi" && method !== "script") return undefined;
   // A Masumi lock's reference names its escrow; no other names one.
   if (method === "masumi" ? typeof escrow !== "string" : escrow !== undefined) return undefined;
   if (typeof network !== "string" || !Object.hasOwn(NETWORKS, network)) return undefined;
+  const number = isObject(position) ? position["number"] : undefined;
+  const hash = isObject(position) ? position["hash"] : undefined;
+  const wellFormed = typeof number === "bigint" && number >= 0n && typeof hash === "string";
+  if (position !== undefined && !wellFormed) return undefined;
   return {
     network: network as CardanoNetwork,
     txId,
@@ -332,6 +350,7 @@ function refOf(ref: unknown): CardanoRef | undefined {
     ...(method === "masumi" ? { escrow: escrow as string } : {}),
     method,
     h,
+    ...(position === undefined ? {} : { position: { number: number as bigint, hash: hash as string } }),
   };
 }
 
@@ -339,15 +358,15 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * The read of the act the query asks about, as the profile `read-status` answers it. Positions are block heights and
  * marks counts of confirmations, from 0, the transaction included at the tip, to the ledger's security parameter, the
  * final mark, read from the reader. It reads, in order: the security parameter; the tip, read first; the block at the
- * position the caller gives, at or below that tip, where the endpoint answers no such block the answer being
- * `unreadable`, `history-gap`; the output the reference's input names, with the payment credential that holds it, the
- * payer's, and the transaction that spent it; the transaction the reference names, by its id; the spending
- * transaction; where the input is unspent and the body has a TTL, the block the security parameter below the tip; and
- * the search for H: the transactions of the payer's payment credential from the block after the position given, or from
- * the genesis block where none is given, or from the search position an earlier answer returned, to the tip read
- * first, each read whole, at most `CARDANO_SEARCH_BOUND` of them a call. Each transaction met is classified from what
- * landed: it carries H where its label 674 holds the reference's H; it consumed the input where it
- * is valid and spends it, or is invalid and takes it as collateral; its signer is the option's payee where an input of
+ * position at issue the reference states, the one the option states as issued, at or below that tip, where the
+ * endpoint answers no such block the answer being `unreadable`, `history-gap`; the output the reference's input names,
+ * with the payment credential that holds it, the payer's, and the transaction that spent it; the transaction the
+ * reference names, by its id; the spending transaction; where the input is unspent and the body has a TTL, the block
+ * the security parameter below the tip; and the search for H: the transactions of the payer's payment credential from
+ * the block after the position at issue, or from the genesis block where the reference states none, or from the
+ * search position an earlier answer returned, to the tip read first, each read whole, at most `CARDANO_SEARCH_BOUND`
+ * of them a call. Each transaction met is classified from what landed: it carries H where its label 674 holds the
+ * reference's H; it consumed the input where it is valid and spends it, or is invalid and takes it as collateral; its signer is the option's payee where an input of
  * the payee's payment credential is among its inputs, the payer where one of the payer's is, and another account
  * otherwise; it is of another kind where it deposits into a contract (an output to a script credential with an inline datum)
  * and the reference is the address method, or deposits into none and the reference is a Masumi lock; and it names the payee's account where an output's address has the payee's
@@ -361,13 +380,13 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * is another. The search rests on a listing an endpoint can answer short without saying so, so it proves no absence
  * (the profile `x402-exact-cardano`, rule 20): read to the tip it is whole, and every `failed`, `before-position`
  * included, answers `pending`, `absence-unproven`; the head the read reached, which a `failed` answer would state as
- * `through`, is the tip read first. A position given above that tip is a range the indexer has not reached: the read
+ * `through`, is the tip read first. A position at issue above that tip is a range the indexer has not reached: the read
  * makes no search from it, carries back the search position given, and, unless a lookup finds the act, answers
- * `pending`, `search-incomplete`, with range left (read-status rules 4 and 19). With no position given the read has no
- * position (read-status rule 18): it reads no history, lists the credential's transactions from the genesis block, and
- * where it would state an absence answers `pending`, `absence-unproven`, never `not-found` or `history-gap`. The input
- * read unspent is counted unconsumed only from the indexer and that
- * search, so the read never answers `instrument-live`, but `absence-unproven` where the search is read whole and
+ * `pending`, `search-incomplete`, with range left (read-status rules 4 and 19). Where the reference states none, as
+ * where the option states none, the read has no position at issue (read-status rule 18): it reads no history, lists
+ * the credential's transactions from the genesis block, and where it would state an absence answers `pending`,
+ * `absence-unproven`, never `not-found` or `history-gap`. The input read unspent is counted unconsumed only from the
+ * indexer and that search, so the read never answers `instrument-live`, but `absence-unproven` where the search is read whole and
  * `search-incomplete` where it is not (the profile, rule 17; read-status rule 22). The search's position, a `CardanoCursor`, is the listing's next read: a block's height and the
  * count of that block's listed transactions already read, so that it can stand inside a block. Every page is read to
  * the last; the search is held at the first listed transaction it did not read where `CARDANO_SEARCH_BOUND` stopped
@@ -390,9 +409,9 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * that is not a bigint of 0 or more, a `skip` that is not a whole number of 0 or more, an `undecoded` that is not a
  * list of transaction ids) is `unparseable`, with nothing read.
  * The reads before the search are no part of it and move it nowhere. Those up to the transaction the reference names,
- * by its id, that lookup among them (the security parameter, the tip, the block at the position given, the input's
+ * by its id, that lookup among them (the security parameter, the tip, the block at the position at issue, the input's
  * output), are `unreadable` by their reason where they fail: a rejection by its kind, an answer out of the reader's
- * form `unparseable`, no block at the position given `history-gap`. One after it, of the transaction that spent the
+ * form `unparseable`, no block at the position at issue `history-gap`. One after it, of the transaction that spent the
  * input or of the block the security parameter below the tip, that fails ends the search at the position the call began
  * from, keeping what was read: `unreadable` by its reason unless what was read decides, as above. The spender's bytes,
  * read by the id the output names, that are no transaction body are such an answer out of the reader's form,
@@ -402,7 +421,6 @@ export async function cardanoStatus(ref: CardanoRef, reader: CardanoReader, quer
   const unparseable = { state: "unreadable", reason: "unparseable", foreign: [] } as const;
   const r = refOf(ref);
   if (r === undefined || !isObject(query) || typeof query.finality !== "bigint" || query.finality < 0n) return unparseable;
-  if (query.after !== undefined && typeof query.after !== "bigint") return unparseable;
   if (query.search !== undefined && !isCursor(query.search)) return unparseable;
   if (!isObject(reader) || reader.network !== r.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
   try {
@@ -423,12 +441,13 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     const slot: unknown = await reader.slotAt(height);
     return slot === null ? null : bigintOf(slot);
   };
-  // The position at issue, held to the tip read first (read-status rules 4, 18 and 19). One above that tip is a range
-  // the indexer has not reached: the read makes no search from it, and answers `pending`, `search-incomplete`, with
-  // range left, unless a lookup finds the act. One at or below it shows the history the act would be in by the block
-  // the indexer serves at it, and where it serves none, the answer is `unreadable`, `history-gap`. With none given the
-  // read has no position: it reads no history, and states no absence that no read of state proves (`start` `none`).
-  const after = query.after;
+  // The position at issue, the one the reference states as the option states it, and never one the caller writes into
+  // its query, held to the tip read first (read-status rules 4, 18 and 19). One above that tip is a range the indexer
+  // has not reached: the read makes no search from it, and answers `pending`, `search-incomplete`, with range left,
+  // unless a lookup finds the act. One at or below it shows the history the act would be in by the block the indexer
+  // serves at it, and where it serves none, the answer is `unreadable`, `history-gap`. Where the reference states none
+  // the read has no position: it reads no history, and states no absence that no read of state proves (`start` `none`).
+  const after = r.position?.number;
   const above = after !== undefined && after > tipHeight;
   if (after !== undefined && !above && (await slotAt(after)) === null) return { state: "unreadable", reason: "history-gap", foreign: [] };
   const history = after !== undefined && !above;
@@ -586,12 +605,12 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     ended = rejected(e);
   }
 
-  // The search for H over the payer's payment credential, from the position given to the tip read first. It is held
+  // The search for H over the payer's payment credential, from the position at issue to the tip read first. It is held
   // where it stopped before the tip; read to the tip it is whole, and gives the first block above the final mark, from
   // which the next call reads on. It rests on a listing an endpoint can answer short without saying so, so it never
   // proves absence (`Facts.search.proven` absent; the profile `x402-exact-cardano`).
-  // With no position given, it lists the credential's transactions from the genesis block, the earliest history the
-  // endpoint serves, which proves no absence either.
+  // Where the reference states none, it lists the credential's transactions from the genesis block, the earliest
+  // history the endpoint serves, which proves no absence either.
   const start: CardanoCursor = query.search ?? { from: after === undefined ? 0n : after + 1n };
   let at: CardanoCursor | undefined;
   // Whether the search read its range to the tip read first: every page to the last, the endpoint naming no height
@@ -704,7 +723,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     }
     // Read to the tip, the search gives the first block above the final mark (the tip less the security parameter,
     // plus one), so that the next call reads on from there, reading again every block that can still change, and never
-    // starts again from the position given.
+    // starts again from the position at issue.
     if (at === undefined) at = notBefore({ from: tipHeight >= k ? tipHeight - k + 1n : 0n });
     if (held !== undefined && cursorOrder(held, at) < 0) at = held;
     // A position not past the one the call began from: the search did not move on, and the next call would make the
@@ -764,7 +783,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
       ? {}
       : { others: query.others.map((o) => ("transaction" in o ? { transaction: normalHash(o.transaction) ?? String(o.transaction) } : o)) }),
   };
-  return decide(facts, normalised, ledger);
+  return decide(facts, fromReference(normalised, after), ledger);
 }
 
 function order(a: bigint, b: bigint): number {
@@ -885,10 +904,13 @@ function codecOf(filter: OptionFilter, lock: boolean) {
 
   /**
    * The read keys of a presented payment, given the option it answers: the network, the body's id, its TTL where it
-   * has one, the input `payload.nonce` names, which must be one the body spends, the method, H, and the payee. A
-   * presented `accepted` that is not the option given is `x402/accepted-not-option`. The address method admits a body
-   * with no TTL, as the published verifier does; a lock refuses one, `cardano/ttl-missing`, since the scheme requires
-   * it of a lock.
+   * has one, the input `payload.nonce` names, which must be one the body spends, the method, H, the payee, and the
+   * position at issue the option states, as issued, in its `extra.legalContextPosition` (`positionOf`): a block height,
+   * not a slot, and that block's hash, 64 hex digits in lower case; none where the option states none, as a Masumi
+   * lock's option issued by the stock software states none. A presented `accepted` that is not the option given is
+   * `x402/accepted-not-option`, a position it states other than the option's among them, and the position is read from
+   * the option, never from `accepted`. The address method admits a body with no TTL, as the published verifier does; a
+   * lock refuses one, `cardano/ttl-missing`, since the scheme requires it of a lock.
    */
   const reference = async (presented: unknown, option: PaymentRequirements): Promise<CardanoRef | Refusal> => {
     const tx = await presentedTx(presented);
@@ -919,6 +941,9 @@ function codecOf(filter: OptionFilter, lock: boolean) {
     const a = canonicalJson(same(tx.accepted));
     const o = canonicalJson(same(option));
     if (typeof a !== "string" || typeof o !== "string" || a !== o) return refusal("x402/accepted-not-option");
+    // The position at issue, from the seller's option alone (read-status rule 4).
+    const position = positionOf(option);
+    if (isRefusal(position)) return position;
     if (tx.tx.ttlSlot === null && lock) return refusal("cardano/ttl-missing");
     return {
       network: tx.network,
@@ -929,6 +954,7 @@ function codecOf(filter: OptionFilter, lock: boolean) {
       ...(escrow === undefined ? {} : { escrow }),
       method,
       h: tx.tx.h,
+      ...(position === undefined ? {} : { position: bigintAtIssue(position)! }),
     };
   };
 
