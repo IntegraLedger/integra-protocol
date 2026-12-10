@@ -9,10 +9,12 @@
  * gives the same digest and another sale's gives another, whether or not its filters name H: the session's search reads
  * every opening of the payer at the escrow, and two sales of one payer there have the same filters.
  */
+import { isObject } from "../fields.js";
 import type { Hex } from "../evm-abi.js";
-import type { EvmCursor } from "./evm.js";
+import { rejected, type EvmCursor } from "./evm.js";
 import { searchDigest, walkFloor, type EvmBlockReader, type EvmProof, type WalkFilter } from "./evm-block-walk.js";
 import type { EvmSearchReader } from "./evm-search.js";
+import type { StatusAnswer, UnreadableReason } from "./read.js";
 
 /** Where a Tempo read walks, and the walk position it carries. */
 export interface TempoWalk {
@@ -120,4 +122,86 @@ export function offChain(
     if (read !== undefined && (named === null || named === undefined || named.toLowerCase() !== read.toLowerCase())) out.push({ transaction: s.transaction, block: s.position });
   }
   return out.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
+}
+
+/**
+ * The transactions a read classed by a receipt it read by their hash that names a block the walk read in an earlier
+ * call, from the start of the walk position the call was given (`carried.from`) to below the block it carries next
+ * (`carried.next`), and did not read in this call, each with that block and the reason it does not hold: that block's
+ * header is read again by its number, once in the call (`reader.headers(n, n)`), and the receipt holds only where the
+ * hash it names is that header's, as `offChain` holds one to a block the walk read in the call. `unparseable` where the
+ * hashes differ, the receipt names none, or the header is out of form; `history-gap` where the endpoint does not hold
+ * the header; the reader's reason where the read fails. The walk position keeps no list of the hashes it read: one
+ * header read for each such block, rarely more than one a call, holds the receipt instead.
+ */
+export async function offEarlierChain(
+  placed: ReadonlyMap<string, string | null>,
+  seen: readonly { readonly transaction: string; readonly position?: bigint }[],
+  hashes: ReadonlyMap<bigint, Hex>,
+  carried: EvmProof | undefined,
+  reader: EvmBlockReader | undefined,
+): Promise<{ readonly transaction: string; readonly block: bigint; readonly why: UnreadableReason }[]> {
+  if (carried === undefined || reader === undefined) return [];
+  const read = new Map<bigint, Hex | UnreadableReason>();
+  const out: { transaction: string; block: bigint; why: UnreadableReason }[] = [];
+  for (const s of seen) {
+    const key = s.transaction.toLowerCase();
+    const b = s.position;
+    if (!placed.has(key) || b === undefined || b < carried.from || b >= carried.next || hashes.has(b)) continue;
+    if (out.some((o) => o.transaction.toLowerCase() === key)) continue;
+    if (!read.has(b)) {
+      let got: Hex | UnreadableReason;
+      try {
+        const page: unknown = await reader.headers(b, b);
+        const h: unknown = Array.isArray(page) ? page[0] : undefined;
+        got =
+          h === null
+            ? "history-gap"
+            : isObject(h) && h["number"] === b && typeof h["hash"] === "string" && /^0x[0-9a-fA-F]{64}$/.test(h["hash"])
+              ? (h["hash"] as Hex)
+              : "unparseable";
+      } catch (e) {
+        got = rejected(e);
+      }
+      read.set(b, got);
+    }
+    const got = read.get(b)!;
+    const named = placed.get(key);
+    if (!got.startsWith("0x")) out.push({ transaction: s.transaction, block: b, why: got as UnreadableReason });
+    else if (named === null || named === undefined || named.toLowerCase() !== got.toLowerCase()) out.push({ transaction: s.transaction, block: b, why: "unparseable" });
+  }
+  return out.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
+}
+
+/**
+ * `read-status` rule 16's reading of a position given past the instrument's lapse (mpp-charge-tempo-split-memo.md rule
+ * 13): where the query gives a position (`after`) whose block's timestamp is at or past the instrument's bound `bound`
+ * (a `validBefore`, or a key authorization's `expiry`), no block at or after the position can include the instrument,
+ * Tempo's node refusing it there (tempoxyz/tempo `tempo/v1.19.3` `crates/evm/src/handler.rs:466-471`;
+ * `crates/precompiles/src/account_keychain/mod.rs:316-321`) and no block after it being earlier in seconds, so the
+ * position given is above every act under the instrument. A read that would answer `failed` for any reason but
+ * `before-position` answers `failed`, `before-position`, at the final mark `final`, naming no transaction, with the
+ * foreign items it met: it states that the instrument could land only before the position given, and claims nothing of
+ * what happened there, so it never answers `instrument-unused` there, whose mark a replay ring can have evicted. Any
+ * other answer stands. The position's header is read only then, once; a read of it that fails is `unreadable` by its
+ * reason, and one out of form `unparseable`.
+ */
+export async function pastLapse<P, M, C>(
+  answer: StatusAnswer<P, M, C>,
+  query: unknown,
+  bound: bigint | null | undefined,
+  final: M,
+  reader: Pick<EvmSearchReader, "block">,
+): Promise<StatusAnswer<P, M, C>> {
+  const after = isObject(query) ? query["after"] : undefined;
+  if (answer.state !== "failed" || answer.reason === "before-position" || typeof after !== "bigint" || bound === undefined || bound === null) return answer;
+  let at: unknown;
+  try {
+    at = await reader.block(after);
+  } catch (e) {
+    return { state: "unreadable", reason: rejected(e), foreign: [] };
+  }
+  if (!isObject(at) || at["number"] !== after || typeof at["timestamp"] !== "bigint") return { state: "unreadable", reason: "unparseable", foreign: [] };
+  if (at["timestamp"] < bound) return answer;
+  return { state: "failed", reason: "before-position", finality: final, foreign: answer.foreign };
 }

@@ -100,13 +100,22 @@ import { decide, type Act, type Facts, type Moved, type Presented, type RecoverI
 import type { EvmLogEntry, EvmSearchReader } from "./internal/evm-search.js";
 import { SEARCH_PAGE_BLOCKS, search } from "./internal/evm-x402.js";
 import { walkBlocks, type EvmProof, type WalkFilter, type Walked as BlocksWalked } from "./internal/evm-block-walk.js";
-import { contradicts, offChain, tempoWalk, walkHold } from "./internal/tempo-walk.js";
+import { contradicts, offChain, offEarlierChain, pastLapse, tempoWalk, walkHold } from "./internal/tempo-walk.js";
 import type { Broadcaster } from "./internal/broadcaster.js";
 import type { HederaVoucherTypedData } from "./internal/hedera-session.js";
 import { readKeyAuthorization, type KeyAuthorizationRead } from "./internal/key-authorization.js";
-import { keyAccount } from "./internal/tempo.js";
+import { KEY_AUTHORIZED_TOPIC, keyAccount } from "./internal/tempo.js";
 import { consumerOf, inclusionIn, laneFilter, NONCE_PRECOMPILE, readValue, sameValue, takesLane, takesProtocolNonce, tempoValueOf, type TempoSearchReader, type TempoValue } from "./internal/tempo-nonce.js";
-import { KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, burnConsumer, burnFilter, readSlot, slotConsumer, type KeySlot, type SlotRead } from "./internal/tempo-key-slot.js";
+import {
+  KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC,
+  burnConsumer,
+  burnFilter,
+  keyInForceAt,
+  readSlot,
+  slotConsumer,
+  type KeySlot,
+  type SlotRead,
+} from "./internal/tempo-key-slot.js";
 import {
   asTempoWrites,
   authorizationSignatures,
@@ -928,9 +937,10 @@ async function tempoTxOf(
  * the walk, read whole, proves absence (`proven`); with no position given, or a reader without `headers`,
  * `blockReceipts` and `raw`, no walk, and where the read would answer `failed` for any reason but `before-position` it
  * answers `pending`, `absence-unproven`. A transaction its receipt read by its hash alone places is held to the blocks
- * the walk read (`offChain`) and to the value's read (`contradicts`), as the split-memo charge's read holds one. The one
- * the reference names and the carried one are
- * read by their hash before the pages, moving the search nowhere: a read of one that fails is one no call passes by
+ * the walk read (`offChain`), to a block an earlier call's walk read (`offEarlierChain`) and to the value's read
+ * (`contradicts`), as the split-memo charge's read holds one; and a position given past the opening's `validBefore`
+ * answers `failed`, `before-position`, naming no transaction, where the read would answer `failed` (`pastLapse`). The
+ * one the reference names and the carried one are read by their hash before the pages, moving the search nowhere: a read of one that fails is one no call passes by
  * moving the search on, and the answer is `unreadable` by its reason unless what was read decides it, as it is where the
  * endpoint's latest head is below the block the position given has reached (`history-gap`). The walk to the consumer
  * (`consumerOf`) keeps its progress in the search position (`EvmCursor.walk`, of `nonce`), resumed by the next call,
@@ -948,7 +958,9 @@ async function tempoOpeningStatus(
   if (query.finality !== "finalized") return { state: "unreadable", reason: "unparseable", foreign: [] };
   const facts = await tempoOpeningFacts(ref, reader, query);
   if ("unreadable" in facts) return { state: "unreadable", reason: facts.unreadable, foreign: [] };
-  return decide(facts.facts, query, evmLedger(EIP155_TEMPO_MPP[SESSION_TEMPO].coverage));
+  // A position given past the opening's `validBefore` answers by rule 16's reading (`pastLapse`).
+  const bound = ref.nonce === undefined || ref.validBefore === undefined ? undefined : BigInt(ref.validBefore);
+  return pastLapse(decide(facts.facts, query, evmLedger(EIP155_TEMPO_MPP[SESSION_TEMPO].coverage)), query, bound, "finalized", reader);
 }
 
 /**
@@ -1335,7 +1347,11 @@ async function tempoOpeningFacts(
     // A transaction classed as taking the value at or below the final head, while the value reads unconsumed there,
     // contradicts the value's read: the search it stands in is not read whole, and proves nothing (`contradicts`).
     const whole =
-      (walked !== undefined ? walked.whole : listed.whole) && held === undefined && walkFault === undefined && !contradicts(read?.value, seen, heads.final);
+      (walked !== undefined ? walked.whole : listed.whole) &&
+      held === undefined &&
+      byHash === undefined &&
+      walkFault === undefined &&
+      !contradicts(read?.value, seen, heads.final);
     inOrder();
     undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
     // The position carries the transaction that took the value where it lies below it, so the next call reads it again:
@@ -1380,6 +1396,15 @@ async function tempoOpeningFacts(
       },
     };
   };
+  // A receipt read by hash that names a block the walk read in an earlier call, not in this one, held to that block's
+  // header read again (`offEarlierChain`): one that does not hold is not read as it states, and ends the search where
+  // the call began, a fault no call passes by moving the search on (read-status rule 19).
+  if (walked !== undefined) {
+    for (const off of await offEarlierChain(placed, seen, walked.hashes, plan.carried, plan.reader)) {
+      for (let i = seen.length - 1; i >= 0; i--) if (sameBytes(seen[i]!.transaction, off.transaction)) seen.splice(i, 1);
+      byHash ??= off.why;
+    }
+  }
   const composed = compose();
   // The walk begins where the read would otherwise answer `absence-unproven`: the pages read whole, and nothing they
   // found decides the answer. It reads from the block after the position given to the latest head, within the calls one
@@ -1418,10 +1443,14 @@ async function tempoOpeningFacts(
  * where none is found, is an item the search could not decode (read-status rule 19). The transaction so found is read
  * as the search's are, its receipt deciding: a reverted activation carrying H is the act asked about but for its
  * result, any other the consumer of the value; the position carries it where it lies below the position's block
- * (`found`), the next call reading it again by its hash. A reverted activation that is the act asked about but for its
- * result, under the presented key or another, never answers `failed`: the keychain keeps its key, limits, scopes and
- * logs through the revert, and keeps no witness in state for a key it authorizes, so no read of state shows the
- * authorization carrying H in force, and the read proves no absence beside it (`pending`, `absence-unproven`).
+ * (`found`), the next call reading it again by its hash. A reverted activation never answers `failed`: the keychain
+ * keeps its key, limits, scopes and logs through the revert. Where the walk held its receipt to the root and the receipt
+ * keeps the keychain's `KeyAuthorizationWitness` of the account and H and its `KeyAuthorized` of the account and the key
+ * the carried authorization names, and the key reads in force at the final mark (`keyInForceAt`), it is read as the
+ * authorization landed, the act where it meets every test of it (`settled`, `reverted`). Otherwise, the keychain keeping
+ * no witness in state for a key it authorizes, the act asked about but for its result proves no absence beside it
+ * (`pending`, `absence-unproven`). A position given past the key authorization's `expiry` answers `failed`,
+ * `before-position`, naming no transaction, where the read would answer `failed` (`pastLapse`).
  * Whatever ends the search keeps what was read (read-status rule 19): a read that fails or answers out of the reader's
  * form; a receipt, signed bytes or a body the endpoint does not return for a transaction the search met, the carried
  * one or one found below the heads, or signed bytes it does not return for the one the reference names whose receipt
@@ -1456,8 +1485,8 @@ async function tempoOpeningFacts(
  * (`walkBlocks`), and the walk, read whole, proves absence (`proven`); with no position given, or a reader without
  * `headers`, `blockReceipts` and `raw`, no walk, and where the read would answer `failed` for any reason but
  * `before-position` it answers `pending`, `absence-unproven`. A transaction its receipt read by its hash alone places is
- * held to the blocks the walk read (`offChain`) and to the slot's and the burn mark's read (`contradicts`), as the
- * split-memo charge's read holds one. It names the one account the key authorization it carries lets the key pay, its one recipient across its
+ * held to the blocks the walk read (`offChain`), to a block an earlier call's walk read (`offEarlierChain`) and to the
+ * slot's and the burn mark's read (`contradicts`), as the split-memo charge's read holds one. It names the one account the key authorization it carries lets the key pay, its one recipient across its
  * `transfer` and `transferWithMemo` rules, compared with the option's payee; one that names none or several, or allows
  * any recipient, names no account. It moved every token transfer from its account the receipt shows (`movedFrom`), a
  * held transfer recorded as moved to the guard, nothing where there is none. `presented` is `yes` where the key
@@ -1476,7 +1505,10 @@ async function activationStatus(ref: SessionRef, reader: EvmSearchReader, query:
   if (query.finality !== "finalized") return { state: "unreadable", reason: "unparseable", foreign: [] };
   const facts = await activationFacts(ref, reader, query);
   if ("unreadable" in facts) return { state: "unreadable", reason: facts.unreadable, foreign: [] };
-  return decide(facts.facts, query, evmLedger(EIP155_TEMPO_MPP[SUBSCRIPTION].coverage));
+  // A position given past the key authorization's `expiry` answers by rule 16's reading (`pastLapse`).
+  const expiry: unknown = isObject(ref.accessKey) ? ref.accessKey.expiry : undefined;
+  const bound = typeof expiry === "string" ? BigInt(expiry) : undefined;
+  return pastLapse(decide(facts.facts, query, evmLedger(EIP155_TEMPO_MPP[SUBSCRIPTION].coverage)), query, bound, "finalized", reader);
 }
 
 /**
@@ -1540,8 +1572,11 @@ async function activationFacts(
     history = false;
   }
   let read: SlotRead;
+  // The final head, its number and timestamp, at which a key reads in force.
+  let finalHead: { readonly number: bigint; readonly timestamp: bigint };
   try {
-    read = await readSlot(slot, reader, await reader.block("finalized"), await reader.block("latest"));
+    finalHead = await reader.block("finalized");
+    read = await readSlot(slot, reader, finalHead, await reader.block("latest"));
   } catch (e) {
     return { unreadable: e instanceof ReaderError && e.kind === "malformed" ? "unparseable" : !history ? "history-gap" : rejected(e) };
   }
@@ -1630,11 +1665,39 @@ async function activationFacts(
     const recipient = landed === undefined ? undefined : landedRecipient(landed);
     const own = landed !== undefined && sameBytes(landed.keyId, keyId);
     const landedSigned = typeof carried === "string" ? keccakHex(bytesOf(carried)!) : undefined;
+    // A reverted activation whose key authorization stands as the chain holds it (mpp-session-evm-tempo.md rule 7): the
+    // walk held its receipt whole to its block's receipts root (`verified`); the receipt keeps the keychain's
+    // `KeyAuthorizationWitness` of the account and H and its `KeyAuthorized` of the account and the key the carried
+    // authorization names, both written before the calls ran and kept by their revert; and the key reads in force at
+    // the final mark (`keyInForceAt`). It is read as the authorization it carries landed, `reverted` stating that its
+    // calls did not. Where H is in a receipt read by hash alone, which the walk did not hold to a root, it is not.
+    let stood = false;
+    if (
+      receipt.status === 0 &&
+      verified !== undefined &&
+      witness !== undefined &&
+      landed !== undefined &&
+      receipt.logs.some(
+        (l) =>
+          l.topics.length === 3 &&
+          sameBytes(l.address, ACCOUNT_KEYCHAIN) &&
+          sameBytes(l.topics[0], KEY_AUTHORIZED_TOPIC) &&
+          sameBytes(addressIn(l.topics[1]) ?? "0x", account) &&
+          sameBytes(addressIn(l.topics[2]) ?? "0x", landed.keyId),
+      )
+    ) {
+      try {
+        stood = await keyInForceAt(account, landed.keyId, reader as TempoSearchReader, finalHead);
+      } catch (e) {
+        return hold(rejected(e), at);
+      }
+    }
     seen.push({
       transaction: hash,
       position: receipt.blockNumber,
       mark: markOf(receipt.blockNumber),
-      result: receipt.status === 1 ? "succeeded" : "failed",
+      result: receipt.status === 1 || stood ? "succeeded" : "failed",
+      ...(stood ? { reverted: true as const } : {}),
       // The payer's key authorization for the key registers the slot whatever the result; so does the payer's own
       // keychain call the slot's read found, which counts only where it succeeded.
       consumed: sameBytes(account, ref.payer) && (own || sender !== undefined),
@@ -1651,14 +1714,16 @@ async function activationFacts(
       presented: landedSigned !== undefined && sameBytes(landedSigned, signed) ? "yes" : "no",
     });
   };
-  // A reverted activation that is the act asked about but for its result: the payer's, of the pairing's kind under the
-  // presented key or another, its key authorization carrying H and, for the act `payment`, naming the option's payee, and
-  // not one the caller gave. The keychain registers its key before the calls run and outside their checkpoint, and the
-  // revert keeps the key, its limits and scopes and the keychain's logs (tempoxyz/tempo `tempo/v1.19.3`
-  // `crates/evm/src/handler.rs:833-836`, `:1277-1279`; `crates/precompiles/src/account_keychain/mod.rs:383-424`), so the
-  // access key can pay the payee; but the keychain keeps no witness in state for a key it authorizes, only a burned one
-  // (`mod.rs:64-76`, `:128-129`), so no read of state shows the authorization carrying H in force. Under T1 and T1A an
-  // authorization that runs out of its metered gas is rolled back (`handler.rs:928-930`), and can land again.
+  // A reverted activation that is the act asked about but for its result, and that the read did not read as landed
+  // (`stood`): the payer's, of the pairing's kind under the presented key or another, its key authorization carrying H
+  // and, for the act `payment`, naming the option's payee, and not one the caller gave. The keychain registers its key
+  // before the calls run and outside their checkpoint, and the revert keeps the key, its limits and scopes and the
+  // keychain's logs (tempoxyz/tempo `tempo/v1.19.3` `crates/evm/src/handler.rs:833-836`, `:1277-1279`;
+  // `crates/precompiles/src/account_keychain/mod.rs:383-424`), so the access key can pay the payee; but the keychain keeps
+  // no witness in state for a key it authorizes, only a burned one (`mod.rs:64-76`, `:128-129`), and where H is in a
+  // receipt read by hash alone, or the key does not read in force, nothing the read holds shows the authorization
+  // carrying H in force. Under T1 and T1A an authorization that runs out of its metered gas is rolled back
+  // (`handler.rs:928-930`), and can land again.
   const givenTx = (query.others ?? []).flatMap((o) => ("transaction" in o && typeof o.transaction === "string" ? [o.transaction] : []));
   const stands = (x: Seen<bigint, EvmMark>): boolean =>
     x.result === "failed" &&
@@ -1954,6 +2019,15 @@ async function activationFacts(
       },
     };
   };
+  // A receipt read by hash that names a block the walk read in an earlier call, not in this one, held to that block's
+  // header read again (`offEarlierChain`): one that does not hold is not read as it states, and ends the search where
+  // the call began, a fault no call passes by moving the search on (read-status rule 19).
+  if (walked !== undefined) {
+    for (const off of await offEarlierChain(placed, seen, walked.hashes, plan.carried, plan.reader)) {
+      for (let i = seen.length - 1; i >= 0; i--) if (sameBytes(seen[i]!.transaction, off.transaction)) seen.splice(i, 1);
+      byHash ??= off.why;
+    }
+  }
   const composed = compose();
   // The walk begins where the read would otherwise answer `absence-unproven`: the pages read whole, and nothing they
   // found decides the answer. It reads from the block after the position given to the latest head, within the calls one

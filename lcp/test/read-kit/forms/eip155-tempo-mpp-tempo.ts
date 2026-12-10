@@ -753,9 +753,10 @@ const SUBSCRIPTION: Inapplicable[] = [
   ...opening(
     "the payer's own transaction with a failed result that consumed the value: transaction-failed",
     STATED(
-      "on `subscription/tempo`, since a reverted activation that is the act asked about but for its result is never " +
-        "answered `failed`: the keychain keeps its key, and no read of state shows the authorization carrying H in force, " +
-        "so the read answers it `pending`, `absence-unproven`",
+      "on `subscription/tempo`, since a reverted activation is never answered `failed`: the kit's reader gives a failed " +
+        "receipt no log in a block's receipts, so the walk holds none to a root, and the read answers the act asked about " +
+        "but for its result `pending`, `absence-unproven`; it reads one as landed, `settled`, only where the walk holds its " +
+        "witness and key logs to a root and its key reads in force",
       "mpp-session-evm-tempo.md, rule 8",
     ),
   ),

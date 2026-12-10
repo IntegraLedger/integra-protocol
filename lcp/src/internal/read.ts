@@ -108,6 +108,12 @@ export interface Named<Position, Mark> {
   readonly named?: string;
   readonly signer?: string;
   readonly authority?: string;
+  /**
+   * True where the act stands though its transaction's calls reverted, as its pairing's profile states one can: on
+   * `mpp/subscription/tempo`, a key authorization the keychain registered before the calls ran, which their revert
+   * keeps. Absent otherwise. Observed, and never judged.
+   */
+  readonly reverted?: true;
 }
 
 /** The answer of `status`: one state, one reason of a closed list, what it read, and the foreign items it met. */
@@ -193,6 +199,8 @@ export interface Seen<Position, Mark> {
   readonly named?: string;
   readonly signer?: string;
   readonly authority?: string;
+  /** True where it is an act that stands though its transaction's calls reverted, as `Named.reverted` states it. */
+  readonly reverted?: true;
 }
 
 /** An item a search met and could not decode, by its transaction. */
@@ -571,6 +579,7 @@ function namedOf<Position, Mark>(s: Seen<Position, Mark>): Named<Position, Mark>
     ...(s.named === undefined ? {} : { named: s.named }),
     ...(s.signer === undefined ? {} : { signer: s.signer }),
     ...(s.authority === undefined ? {} : { authority: s.authority }),
+    ...(s.reverted === true ? { reverted: true as const } : {}),
   };
 }
 
