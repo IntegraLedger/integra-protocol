@@ -2,7 +2,12 @@
 // (test/cardano-world.ts, every answer constructed and marked so) and read through the pairing's own `status`.
 //
 // The mapping. Marks are counts of confirmations under a security parameter of 10: `included` 0, `safe` 5, `final` 10.
-// A case's position p is the height 1000 + p, and the tip the lowest height that gives each transaction its mark. The
+// A case's position p is the height 1000 + p, given as the position; a case that states none is given 999, below
+// every transaction it names, unless its facts give no position (`start` `none`), which runs with none given. The tip
+// is the lowest height that gives each transaction its mark, at least the head the case states the read reached
+// (`through`), which an answer's `through` maps back to; a case whose position is above the head is an indexer whose
+// tip is that head, below the position. A case whose reader does not show its history holds no block at the position
+// given. The
 // single-use value is the input the reference names, held by the payer. A transaction that consumed it is the one the
 // endpoint names as its spender (a second one is listed with an input of its own); a transaction that failed and
 // consumed it takes it as collateral; the others are listed among the payer's credential's transactions, each spending
@@ -28,9 +33,11 @@
 // each answer held to the case's.
 //
 // The cases the reads cannot meet, which the form skips, each with its reason as the profile's read-kit statement gives
-// it: the two zero-transfer cases, and, since the search through a credential listing proves no absence, every case
-// whose answer on the act is `instrument-unused`, `instrument-consumed` or `transaction-failed`. Through the read each
-// of those answers `pending`, `absence-unproven` (test/cardano.test.ts holds it).
+// it: the two zero-transfer cases; the three cases of an act the read cannot place, every transaction being in a
+// block; the four cases of a consumer another account signed, a valid spender of the payer's input being the payer's;
+// and, since the search through a credential listing proves no absence, every case whose answer on the act is
+// `instrument-unused`, `instrument-consumed`, `transaction-failed` or `before-position`. Through the read each of those
+// answers `pending`, `absence-unproven` (test/cardano.test.ts holds it).
 import type { AtrHash } from "../../../src/core.js";
 import { exactCardano, exactCardanoLock, type CardanoCursor, type CardanoRef } from "../../../src/cardano.js";
 import type { Act, Seen } from "../../../src/internal/read.js";
@@ -52,7 +59,7 @@ import {
 } from "../../cardano-world.js";
 import { expect } from "vitest";
 import type { Arranged, CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, READ_STATUS, answering } from "../harness.js";
+import { ACTS, READ_STATUS, answering, opening } from "../harness.js";
 
 const H = `0x${"ab".repeat(32)}` as AtrHash;
 const BASE = 1000n;
@@ -72,8 +79,14 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   const f = c.facts;
   const seen = f.seen as readonly Seen<number, CaseMark>[];
   const heightOf = (s: Seen<number, CaseMark>): bigint => BASE + BigInt(s.position ?? 0);
-  let tip = BASE + 50n;
-  if (seen.length > 0) tip = seen.reduce((t, s) => (heightOf(s) + CONF[s.mark] > t ? heightOf(s) + CONF[s.mark] : t), 0n);
+  // The position given: the case's, or, where its facts give the position but the case states none, one below every
+  // transaction it names; none where its facts give no position (`start` `none`).
+  const position = c.query.after ?? (f.start === "none" ? undefined : -1);
+  // The tip: the lowest height that gives each transaction its mark, and, where the case states the head the read
+  // reached (`through`), at least that head; with no transaction, that head, or 50 blocks above the base.
+  const stated = f.through === undefined ? undefined : BASE + BigInt(f.through);
+  let tip = stated ?? BASE + 50n;
+  if (seen.length > 0) tip = seen.reduce((t, s) => (heightOf(s) + CONF[s.mark] > t ? heightOf(s) + CONF[s.mark] : t), stated ?? 0n);
   const own: World["txs"] = new Map();
   const ids = new Map<string, `0x${string}`>();
   const undecoded = f.undecoded ?? [];
@@ -157,7 +170,8 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   const world: World = {
     k: K,
     tip,
-    held: BASE - 100n,
+    // A case whose reader does not show the history holds no block at the position given.
+    held: f.history || position === undefined ? BASE - 100n : BASE + BigInt(position) + 1n,
     genesis: f.history,
     txs: own,
     output: valueRead
@@ -180,7 +194,7 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   const query = {
     act,
     finality: CONF[q.finality],
-    ...(q.after === undefined ? {} : { after: BASE + BigInt(q.after) }),
+    ...(position === undefined ? {} : { after: BASE + BigInt(position) }),
     ...(q.others === undefined
       ? {}
       : { others: q.others.map((o) => ("transaction" in o ? { transaction: ids.get(o.transaction) ?? o.transaction } : o)) }),
@@ -193,6 +207,7 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
       const out: Record<string, unknown> = { ...a };
       if (typeof a["transaction"] === "string") out["transaction"] = back.get(a["transaction"] as `0x${string}`) ?? a["transaction"];
       if (typeof a["position"] === "bigint") out["position"] = Number(a["position"] - BASE);
+      if (typeof a["through"] === "bigint") out["through"] = Number(a["through"] - BASE);
       if (typeof a["finality"] === "bigint") out["finality"] = markOf(a["finality"]);
       // The search's position is the next block to read: the case's position is the block before it, where the
       // search stands at a block's start. Read to the tip, it is the first block above the final mark, which no case
@@ -229,8 +244,8 @@ export const ZERO =
   "(x402's Cardano scheme, Minimum UTXO Value)";
 export const UNSHOWN =
   "since the search through a credential listing (Koios's `credential_txs`, Blockfrost's address listing) proves no " +
-  "absence (rule 20), the cases answering `instrument-unused`, `instrument-consumed` or `transaction-failed`, each of " +
-  "which the read answers `pending`, `absence-unproven`";
+  "absence (rule 20), the cases answering `instrument-unused`, `instrument-consumed`, `transaction-failed` or " +
+  "`before-position`, each of which the read answers `pending`, `absence-unproven`";
 
 export const COUNTED =
   "since the read counts the input read unspent unconsumed only from the indexer and the search over it, which prove " +
@@ -242,9 +257,15 @@ export const PLACED =
   "On both pairings, *an act the read cannot place against the position given* (its three cases): every transaction " +
   "the read meets, by its id or in the credential's listing, is in a block at its height (rules 14 and 19)";
 
+export const PAYERS =
+  "On both pairings, *a transaction at the position given counts as before it* and *a transaction that consumed the " +
+  "value at or before the position given* (its three cases), each a transaction another account signed that consumed " +
+  "the input: a valid transaction that spends the input spends an output the payer's payment credential holds, so the " +
+  "read names the payer among its signers (rules 15 and 17), and no other account's transaction consumes it";
+
 /**
- * The skipped cases: the zero-transfer and the unplaced-act cases by their opening words, then those resting on the
- * search by their answers, the `failed` ones and the `instrument-live` ones, each once.
+ * The skipped cases: the zero-transfer, the unplaced-act and the other account's consumer cases by their opening words,
+ * then those resting on the search by their answers, the `failed` ones and the `instrument-live` ones, each once.
  */
 export const DECLARED: readonly Inapplicable[] = (() => {
   const zero = READ_STATUS.cases
@@ -253,11 +274,15 @@ export const DECLARED: readonly Inapplicable[] = (() => {
   const unplaced = READ_STATUS.cases
     .filter((c) => c.case.startsWith("an act the read cannot place against the position given"))
     .map((c): Inapplicable => ({ case: c.case, stated: PLACED }));
+  const payers = [
+    ...opening("a transaction at the position given counts as before it", PAYERS),
+    ...opening("a transaction that consumed the value at or before the position given", PAYERS),
+  ];
   const gate = [
-    ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNSHOWN)),
+    ...["instrument-unused", "instrument-consumed", "transaction-failed", "before-position"].flatMap((r) => answering(r, UNSHOWN)),
     ...answering("instrument-live", COUNTED),
   ];
-  const out: Inapplicable[] = [...zero, ...unplaced];
+  const out: Inapplicable[] = [...zero, ...unplaced, ...payers];
   for (const g of gate) {
     const taken = out.filter((d) => d.case === g.case).flatMap((d) => d.acts ?? ACTS);
     const acts = (g.acts ?? ACTS).filter((a) => !taken.includes(a));

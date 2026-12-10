@@ -11,14 +11,17 @@ const read = {
   note: "Blockfrost or Koios, holding the chain from genesis; marks are counts of confirmations, the final one the ledger's security parameter from the endpoint's genesis",
   search:
     "Keyed by the transaction id (the Blake2b-256 of the signed body) and the input `payload.nonce` names. Before every " +
-    "`failed` but `before-position`, the search for H over the transactions of the payment credential that holds that " +
-    "input, from the block after the position given to the tip read first, each read whole. The listing can answer " +
-    "short without saying so, so the search proves no absence: read to the tip, it answers `pending`, " +
-    "`absence-unproven` where it would answer those `failed`, or `instrument-live` on the input read unspent, which only " +
-    "the indexer and that search count unconsumed; the payee is never a key.",
+    "`failed`, `before-position` included, the search for H over the transactions of the payment credential that holds " +
+    "that input, from the block after the position given, or from the genesis block where none is given, to the tip " +
+    "read first, each read whole. The listing can answer short without saying so, so the search proves no absence: read " +
+    "to the tip, it answers `pending`, `absence-unproven` where it would answer any `failed`, or `instrument-live` on " +
+    "the input read unspent, which only the indexer and that search count unconsumed; the payee is never a key. With no " +
+    "position given, the listing from the genesis block reads every transaction of the payer's credential, 1,000 a call.",
   history:
-    "the endpoint answers a read of the block at the position given (or, where none is given, of the genesis block); " +
-    "where it answers none, `history-gap`",
+    "the endpoint answers a read of the block at the position given, at or below the tip read first; where it answers " +
+    "none, `history-gap`. A position above that tip is a range the indexer has not reached: `pending`, " +
+    "`search-incomplete`, with range left, and no search. With no position given the read reads no history, and where " +
+    "it would state an absence answers `pending`, `absence-unproven`",
   contracts: [],
   lapse:
     "the slot of the block the security parameter below the tip at or past the body's TTL with the input `payload.nonce` " +
