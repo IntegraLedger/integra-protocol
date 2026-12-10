@@ -517,7 +517,7 @@ describe("the Stellar module through the settler's HTTP surface", () => {
     expect(rows.rows).toEqual([{ sent: [], transaction: null }]);
   });
 
-  it("twin: a second payment under one H that it did not submit, landed by another, is invalid_transaction_state naming the first act under H", async () => {
+  it("twin: a second payment under one H that it did not submit, landed by another, is invalid_transaction_state naming that payment's own transaction", async () => {
     const [p1, p2] = await underOneH();
     const first = (await settle(p1)) as { success: boolean; transaction: string };
     expect(first.success).toBe(true);
@@ -527,7 +527,9 @@ describe("the Stellar module through the settler's HTTP surface", () => {
     chain.landed.set(other, { envelope: (p2.payload as { transaction: string }).transaction, ledger: chain.latest + 1, status: "SUCCESS", transfer: { from: V.fixed.buyer, to: OPTION.payTo, amount: BigInt(OPTION.amount) } });
     chain.latest += 1;
     chain.simulation = { error: "HostError: Error(Auth, ExistingValue)" };
-    expect(await settle(p2)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: first.transaction, network: NETWORK });
+    // Both landed acts carry H for the payer; lcp settles the second's read on the payment presented, its own transaction,
+    // though the first landed before it (read-status rule 15).
+    expect(await settle(p2)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: other, network: NETWORK });
     expect(sent).toHaveLength(1);
   });
 
