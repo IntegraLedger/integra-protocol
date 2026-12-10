@@ -30,7 +30,7 @@ const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
 const LINK = "https://atr.seller.example/b3195b1f-4115-46b2-95a3-c9d61d7bfb01";
 
 describe("position-at-issue.json", () => {
-  for (const row of rowsOf([...V.x402, ...V.x402Refused], "position-at-issue.json x402 and x402Refused", { exact: 39 })) {
+  for (const row of rowsOf([...V.x402, ...V.x402Refused], "position-at-issue.json x402 and x402Refused", { exact: 41 })) {
     it(`x402 positionOf: ${row.case}`, () => {
       expect(codeOf(positionOf(row.option))).toEqual(row.expect);
       if (row.expect !== null && typeof row.expect === "object") {

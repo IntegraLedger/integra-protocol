@@ -78,8 +78,10 @@ const SPELLING: { readonly [namespace: string]: { readonly hash: (h: string) => 
   // Aptos: a ledger version and a 32-byte hash, `0x` and 64 hex digits; which hash (the block's, or the accumulator
   // root) is not yet settled.
   aptos: { hash: (h: string) => HEX64_0X.test(h), below: U64_LIMIT },
-  // Cardano: a block height, not a slot, and the block's hash, 64 hex digits in lower case.
+  // Cardano: a block height, not a slot, and the block's hash, 64 hex digits in lower case; on a network named by its
+  // CIP-34 alias, the same.
   cardano: { hash: (h: string) => HEX64.test(h), below: U64_LIMIT },
+  cip34: { hash: (h: string) => HEX64.test(h), below: U64_LIMIT },
   // Polkadot: a finalized height and its block hash, `0x` and 64 hex digits.
   polkadot: { hash: (h: string) => HEX64_0X.test(h), below: U64_LIMIT },
   // Tron: a solid block number and its `blockID`, 64 hex digits in lower case.
