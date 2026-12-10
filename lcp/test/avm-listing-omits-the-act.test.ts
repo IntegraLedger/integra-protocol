@@ -4,7 +4,7 @@
 // lcp 0.8.0 the search was the payer's pages, read whole through a listing that proves no absence: where the pages
 // left the payment out, the read answered `pending`, `absence-unproven`, at every read, for a payment that landed and
 // is final; and before that, `failed`, `instrument-unused`. Replays fixtures/avm-search-testnet.json, the recorded
-// TestNet Indexer's answers, and fixtures/avm-blocks.json.gz, algod's recorded blocks: the one payment, OBNAVMFO…,
+// TestNet Indexer's answers, and vectors/algorand-blocks.json, algod's recorded blocks: the one payment, OBNAVMFO…,
 // confirmed in round 70043020 with last valid round 70043316; the lookup answers no transaction, past that round. Each
 // case asserts that the read asked for none of the payer's pages. So does a retry of the payment's: a payment presented
 // under an id that never landed, the payer's act carrying H to the payee landed under another id (read-status rule 7).

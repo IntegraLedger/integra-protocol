@@ -12,7 +12,7 @@
 // (the profile's rule 16): the read makes it only where the caller gives no position. A landed payment whose note is
 // its H is read twice through `avmStatus`, from the recorded position: by its id, as the act asked about; and given by
 // the caller as another act under that H, which sends the read through its search, which with a position is the walk
-// of algod's blocks (fixtures/avm-blocks.json.gz), read whole to the recorded window's last round and finding no other
+// of algod's blocks (vectors/algorand-blocks.json), read whole to the recorded window's last round and finding no other
 // act, so it answers `failed`, `instrument-consumed`, naming the payment the caller gave, `given` (read-status rules 14,
 // 21 and 24). The reader answers as `AvmReader` documents from the recorded answers alone, refusing a request not
 // recorded, and the last case checks which recorded requests the reads asked.

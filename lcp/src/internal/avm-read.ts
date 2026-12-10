@@ -445,7 +445,7 @@ const SIGNATURE_MEMBERS = [
  * zero value, as go-algorand writes none. Null where a member is not of its type, or a map repeats a key or has a key
  * that is not a string: the entry is one the walk cannot read.
  */
-function indexedOf(entry: BlockEntry, round: bigint): AvmIndexed | null {
+export function indexedOf(entry: BlockEntry, round: bigint): AvmIndexed | null {
   type Building = { -readonly [K in keyof AvmIndexed]: AvmIndexed[K] } & { inner: AvmIndexed[] };
   const one = (item: Item, top: boolean): { t: Building; itx: Item[] } | null => {
     const m = membersOf(item);

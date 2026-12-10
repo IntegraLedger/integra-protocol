@@ -5,7 +5,7 @@
 // that is not the act, and an id still payable each answered `pending`, `absence-unproven`, at every read: the seller
 // held each such sale with no end. Each case below is read through one reader that serves both the Indexer's calls
 // (the recorded answers of fixtures/avm-search-testnet.json) and algod's (the recorded blocks of
-// fixtures/avm-blocks.json.gz), so that the same case runs through the read before and after the walk.
+// vectors/algorand-blocks.json), so that the same case runs through the read before and after the walk.
 //
 // The payment presented is OBNAVMFO…, the payer's key-signed transfer whose note is H, valid from round 70043016 to
 // 70043316, which landed in round 70043020. Each case edits what it names, and nothing else:

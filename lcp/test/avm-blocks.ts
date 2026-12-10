@@ -1,55 +1,105 @@
-// The recorded algod blocks of fixtures/avm-blocks.json.gz, and readers over them. Each block is the `block` value of
-// algod's msgpack answer, the bytes it held; `answerOf` writes it back as an answer, `{ block }`, its certificate left
-// out as the fixture leaves it out, and `wholeAnswer` is the one answer the fixture keeps whole.
+// The recorded algod blocks of vectors/algorand-blocks.json, and readers over them. Each run's stream is unpacked
+// (brotli, node:zlib) and held to the length and SHA-256 the store records before any block is given. A block is the
+// `block` value of algod's msgpack answer, the bytes it sent; `answerOf` writes it back as an answer, `{ block }`, its
+// certificate left out as the store leaves it out, and `wholeAnswer` is the one answer the store keeps whole.
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { gunzipSync } from "node:zlib";
+import { brotliDecompressSync } from "node:zlib";
 import { sha512_256 } from "@noble/hashes/sha2.js";
 import { base32 } from "@scure/base";
 import type { AlgorandNetwork, AvmIndexed, AvmReader, AvmRef } from "../src/avm.js";
 
-interface Recorded {
-  block: string;
+interface Run {
+  name: string;
+  network: AlgorandNetwork;
+  first: string;
+  last: string;
+  lengths: number[];
+  bytes: number;
   sha256: string;
+  txids?: string[];
+  brotli: string;
 }
-const F = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/avm-blocks.json.gz", import.meta.url))).toString("utf8")) as {
-  testnet: {
-    network: AlgorandNetwork;
-    window: { first: number; blocks: string[]; sha256: string[] };
-    flat: Recorded & { round: number; txids: string[] };
-    answer: { round: number; bytes: string; txids: string[] };
-  };
-  mainnet: { network: AlgorandNetwork; blocks: Record<string, Recorded> };
+interface Answer {
+  name: string;
+  network: AlgorandNetwork;
+  round: string;
+  bytes: number;
+  sha256: string;
+  txids: string[];
+  brotli: string;
+}
+/** The block store, as the published vectors give it. */
+export const STORE = JSON.parse(readFileSync(new URL("../vectors/algorand-blocks.json", import.meta.url), "utf8")) as {
+  runs: Run[];
+  answers: Answer[];
+  readerConformance: { rows: { case: string; status: number; body: string; expect: unknown }[] };
 };
 
-export const TESTNET = F.testnet.network;
-export const MAINNET = F.mainnet.network;
+const sha256 = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
+/** A stream unpacked and held to its recorded length and SHA-256. */
+function unpacked(what: { name: string; brotli: string; bytes: number; sha256: string }): Uint8Array {
+  const b = new Uint8Array(brotliDecompressSync(Buffer.from(what.brotli, "base64")));
+  if (b.length !== what.bytes || sha256(b) !== what.sha256) throw new Error(`${what.name}: not the recorded bytes`);
+  return b;
+}
+/** Each run's block values by network and round. */
+const BLOCKS = new Map<string, Uint8Array>();
+for (const run of STORE.runs) {
+  const all = unpacked(run);
+  let at = 0;
+  run.lengths.forEach((n, i) => {
+    BLOCKS.set(`${run.network} ${BigInt(run.first) + BigInt(i)}`, all.subarray(at, at + n));
+    at += n;
+  });
+  if (at !== all.length || BigInt(run.first) + BigInt(run.lengths.length - 1) !== BigInt(run.last)) throw new Error(`${run.name}: lengths`);
+}
+const runNamed = (name: string): Run => {
+  const r = STORE.runs.find((x) => x.name === name);
+  if (r === undefined) throw new Error(`no run ${name}`);
+  return r;
+};
+const WINDOW_RUN = runNamed("testnet-70043016-70043316");
+const FLAT_RUN = runNamed("testnet-100000");
+
+export const TESTNET = WINDOW_RUN.network;
+export const MAINNET: AlgorandNetwork = "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k";
 /** The first and last rounds of the recorded window: the validity of the payment OBNAVMFO…. */
-export const WINDOW = { first: BigInt(F.testnet.window.first), last: BigInt(F.testnet.window.first + F.testnet.window.blocks.length - 1) };
+export const WINDOW = { first: BigInt(WINDOW_RUN.first), last: BigInt(WINDOW_RUN.last) };
 
 /** A block value written back as algod's answer, `{ block }`. */
 export function answerOf(block: Uint8Array): Uint8Array {
   return Uint8Array.from([0x81, 0xa5, ...new TextEncoder().encode("block"), ...block]);
 }
 
-/** The recorded TestNet block of `round`, as an answer; undefined outside the window and the flat block. */
+/** The store's block of `round` on `network`, as an answer; undefined where the store holds none. */
+export function storedAnswer(network: AlgorandNetwork, round: bigint): Uint8Array | undefined {
+  const b = BLOCKS.get(`${network} ${round}`);
+  return b === undefined ? undefined : answerOf(b);
+}
+
+/** The recorded TestNet block of `round`, as an answer; undefined where the store holds none. */
 export function testnetAnswer(round: bigint): Uint8Array | undefined {
-  if (round === BigInt(F.testnet.flat.round)) return answerOf(Buffer.from(F.testnet.flat.block, "base64"));
-  const i = Number(round - WINDOW.first);
-  const b = F.testnet.window.blocks[i];
-  return i >= 0 && b !== undefined ? answerOf(Buffer.from(b, "base64")) : undefined;
+  return storedAnswer(TESTNET, round);
 }
 
 /** The recorded MainNet block of `round`, as an answer. */
 export function mainnetAnswer(round: bigint): Uint8Array {
-  const b = F.mainnet.blocks[round.toString()];
+  const b = storedAnswer(MAINNET, round);
   if (b === undefined) throw new Error(`no recorded MainNet block ${round}`);
-  return answerOf(Buffer.from(b.block, "base64"));
+  return b;
 }
 
-/** The one whole answer the fixture keeps, certificate included: TestNet round 70043020, and algod's txids of it. */
-export const wholeAnswer = { round: BigInt(F.testnet.answer.round), bytes: Uint8Array.from(Buffer.from(F.testnet.answer.bytes, "base64")), txids: F.testnet.answer.txids };
+/** A whole answer the store keeps, certificate included, and algod's txids of it. */
+export function storedWholeAnswer(name: string): { round: bigint; bytes: Uint8Array; txids: string[] } {
+  const a = STORE.answers.find((x) => x.name === name);
+  if (a === undefined) throw new Error(`no answer ${name}`);
+  return { round: BigInt(a.round), bytes: unpacked(a), txids: a.txids };
+}
+/** The one whole answer the store keeps, certificate included: TestNet round 70043020, and algod's txids of it. */
+export const wholeAnswer = storedWholeAnswer("testnet-70043020");
 /** The TestNet block under protocol v17, whose payset commitment is the flat hash, and algod's txids of it. */
-export const flatBlock = { round: BigInt(F.testnet.flat.round), txids: F.testnet.flat.txids };
+export const flatBlock = { round: BigInt(FLAT_RUN.first), txids: FLAT_RUN.txids! };
 
 /** The payment presented, OBNAVMFO…, whose note is H, landed in round 70043020: its reference, as `reference` gives it. */
 export const PAYMENT: AvmRef = {

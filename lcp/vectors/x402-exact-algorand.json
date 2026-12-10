@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/algorand pairing of @integraledger/lcp's avm entry point. H is SHA-256(\"abc\") from FIPS 180-2. The values were computed with py-algorand-sdk 2.12.0 and PyNaCl 1.6.2 on Python 3.12.3, with hashlib's sha512_256 as a second path, 2026-09-25; the seeds are not recorded here. Rounds are decimal strings. The SignedTxn rows of V3's refusals are V2's payment entry decoded and re-encoded with algosdk 3.8.0's msgpackRawDecodeAsMap and msgpackRawEncode (which give V2's entry back unchanged) with one member replaced, and algosdk 3.8.0's decodeSignedTransaction refuses each. The rows of V3's refusals whose case ends \"a string that is not well-formed UTF-8 (RFC 3629 §4)\" are V2's payment entry with one msgpack string written by hand, its length set to its bytes: in place of one of V2's own strings, a map key or a value, or as the key of one member appended, with the value 5, to the entry's map or to its transaction's map, whose count rises by one; RFC 3629 §4's syntax and Python 3.12.3's strict UTF-8 codec refuse each such string. Rows 12 to 16 of V3's refusals are refused as the x402 path reads them: rows 12, 14 and 15 key a member algod does not know, and rows 13 and 16 write a gen whose bytes the x402 facilitator reads as other text. Rows 17 to 39 of V3's refusals are V2's payment entry written by hand in the msgpack specification's formats, with the member each case names written, appended to the payment transaction's map or added to the entry's, whose count rises by one, or the entry followed by one byte. Each is refused by go-algorand v5.0.3's decoder (go-codec v1.1.10 under go-algorand's CodecHandle) or by Transaction.WellFormed's type rules, or is read by algokit-utils 10.0.0-alpha.46's decodeSignedTransaction, the x402 reference facilitator's decoder, as another signed transaction than algod reads, or refused by it or by its transaction id. The x402 reference facilitator's reading is at x402-foundation/x402 e95b0666 (typescript/packages/mechanisms/avm): it decodes each entry's base64 with Node's Buffer.from(entry, \"base64\"), which takes other spellings of the same bytes than the canonical one, and lcp reads the canonical form only (RFC 4648 §3.5), so row 11 of V3's refusals is refused. The V4 rows give status's answer under the profile read-status at the one mark, final, asked about the act payment unless a row's query says otherwise; positions are confirmed rounds; V4's own about states the lookup, the search for H and the answers it gives. V3.authorities holds V2's transaction under each authority, and build's row 6 the option at amount \"0\", each with its source.",
+ "about": "Vectors for the x402/exact/algorand pairing of @integraledger/lcp's avm entry point. H is SHA-256(\"abc\") from FIPS 180-2. The values were computed with py-algorand-sdk 2.12.0 and PyNaCl 1.6.2 on Python 3.12.3, with hashlib's sha512_256 as a second path, 2026-09-25; the seeds are not recorded here. Rounds are decimal strings. The SignedTxn rows of V3's refusals are V2's payment entry decoded and re-encoded with algosdk 3.8.0's msgpackRawDecodeAsMap and msgpackRawEncode (which give V2's entry back unchanged) with one member replaced, and algosdk 3.8.0's decodeSignedTransaction refuses each. The rows of V3's refusals whose case ends \"a string that is not well-formed UTF-8 (RFC 3629 §4)\" are V2's payment entry with one msgpack string written by hand, its length set to its bytes: in place of one of V2's own strings, a map key or a value, or as the key of one member appended, with the value 5, to the entry's map or to its transaction's map, whose count rises by one; RFC 3629 §4's syntax and Python 3.12.3's strict UTF-8 codec refuse each such string. Rows 12 to 16 of V3's refusals are refused as the x402 path reads them: rows 12, 14 and 15 key a member algod does not know, and rows 13 and 16 write a gen whose bytes the x402 facilitator reads as other text. Rows 17 to 39 of V3's refusals are V2's payment entry written by hand in the msgpack specification's formats, with the member each case names written, appended to the payment transaction's map or added to the entry's, whose count rises by one, or the entry followed by one byte. Each is refused by go-algorand v5.0.3's decoder (go-codec v1.1.10 under go-algorand's CodecHandle) or by Transaction.WellFormed's type rules, or is read by algokit-utils 10.0.0-alpha.46's decodeSignedTransaction, the x402 reference facilitator's decoder, as another signed transaction than algod reads, or refused by it or by its transaction id. The x402 reference facilitator's reading is at x402-foundation/x402 e95b0666 (typescript/packages/mechanisms/avm): it decodes each entry's base64 with Node's Buffer.from(entry, \"base64\"), which takes other spellings of the same bytes than the canonical one, and lcp reads the canonical form only (RFC 4648 §3.5), so row 11 of V3's refusals is refused. The V4 rows give status's answer under the profile read-status at the one mark, final, asked about the act payment unless a row's query says otherwise; positions are confirmed rounds; V4's own about states the lookup, the search for H and the answers it gives. V5 gives status's answers where the caller gives a position, from the walk of algod's real blocks, stored in algorand-blocks.json; V5's own about states its rows. V3.authorities holds V2's transaction under each authority, and build's row 6 the option at amount \"0\", each with its source.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
@@ -645,7 +645,7 @@
  },
  "V4": {
   "case": "status and recover on Indexer fixtures, where the caller gives no position",
-  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the recorded answers the profile's rule 16 cites are lcp/test/fixtures/avm-search-testnet.json and lcp/test/fixtures/avm-blocks.json.gz. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask; a page answered \"reader-error\" is one the reader rejects, and one answered \"out-of-form\" one the reader answers out of its form, an object holding none of a page's members. The query asks the act payment at the one mark, final, unless the row says otherwise. A row that gives a position is decided by the lookup, with no search; every other row gives none, so the search is the payer's pages, from round 0. expect is status's answer as the read gives it: that search, read to its end, proves no absence, and answers pending, absence-unproven, where the ledger would give failed, or where an id not found before lastValid, which the read counts unconsumed only by its lookup and that search, would give instrument-live (the profile's rules 14 and 16). Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
+  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the recorded answers the profile's rule 16 cites are lcp/test/fixtures/avm-search-testnet.json and algorand-blocks.json. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask; a page answered \"reader-error\" is one the reader rejects, and one answered \"out-of-form\" one the reader answers out of its form, an object holding none of a page's members. The query asks the act payment at the one mark, final, unless the row says otherwise. A row that gives a position is decided by the lookup, with no search; every other row gives none, so the search is the payer's pages, from round 0. expect is status's answer as the read gives it: that search, read to its end, proves no absence, and answers pending, absence-unproven, where the ledger would give failed, or where an id not found before lastValid, which the read counts unconsumed only by its lookup and that search, would give instrument-live (the profile's rules 14 and 16). Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
   "reference": {
    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
    "txid": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
@@ -3884,6 +3884,1154 @@
    },
    "expect": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
   }
+ },
+ "V5": {
+  "case": "status on algod's recorded blocks, where the caller gives a position: the walk",
+  "about": "The walk of algod's blocks, the read's search where the caller gives a position (the profile x402-exact-algorand-note.md, rules 14 to 16), on the real blocks of algorand-blocks.json. blocks holds each recorded block's reading: every block of a run held to its header (by the run's commitment rule), and, where a run or an answer gives algod's own transaction ids, the walk's ids equal them. controls holds the memo's constructed controls, each labelled so: a one-field edit of the whole answer testnet-70043020, given as edits, each replacing `delete` bytes at byte offset `at` of that answer with the bytes `insert` (hex), the offsets those of the unedited answer; sha256 is the edited answer's; expect is how the walk refuses it for round 70043020, and asRound, where given, the round at which the walk takes it, its expect then algod's transaction ids. counts holds A3: each block of the MainNet run 67746400-67746409 with its entries and the inner transactions, at any depth, the walk reads in it, which the header's txn counter, tc, counts with them: its rise from the round before is their sum. rows give status's answer: reference is V5's reference with the row's members replaced, where it gives any (one field edited, or two, as the case says), the payment OBNAVMFO... valid from round 70043016 to 70043316, which landed in round 70043020 carrying H; query is the act payment at the one mark, final, from the position after where given, with the search position search where given; reader answers head at every call as algod's GET /v2/status last-round; the Indexer's lookup as finding nothing at that round; and block(round), for each round at or below the head, the store's block of that round on the reader's network, the reference's, as the answer { block }, its certificate left out, which the walk does not read, and null, algod's 404, for a round the store does not hold or above the head; blocks replaces the answer of a round, null for algod's 404; and servesPerCall, where given, is how many blocks the reader serves in one call, every later block read of the call rejected. calls is status's answer at each call, the first from the query's search position, each later one from the position the answer before gave; asked, where given, every round the reader was asked a block for, across the calls, in order. Positions are rounds, as decimal strings. Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md; other transaction ids are base32 of SHA-512/256 of a label.",
+  "reference": {
+   "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+   "txid": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+   "firstValid": "70043016",
+   "lastValid": "70043316",
+   "h": "0xa1c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954",
+   "sender": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+   "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+   "payee": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE"
+  },
+  "blocks": [
+   {
+    "case": "every block of the TestNet run 70043016-70043316, the validity of OBNAVMFO..., held to its header by the Merkle rule",
+    "run": "testnet-70043016-70043316"
+   },
+   {
+    "case": "the whole answer for TestNet round 70043020, certificate included: its two entries, under algod's own transaction ids",
+    "answer": "testnet-70043020",
+    "round": "70043020",
+    "txids": [
+     "H7WPP3GVKSJICQLUGMAFUKIL2N4LVZBXLZRKRRCCNB32MOHWD3KA",
+     "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA"
+    ]
+   },
+   {
+    "case": "TestNet round 100000, under protocol v17, held by the flat rule: 29 entries under algod's own transaction ids",
+    "run": "testnet-100000",
+    "round": "100000",
+    "txids": [
+     "NODGB63UWRTNRK7YEQJNRWIAUYLPTJUJ7HEGPS7SPYAYKKXXML2Q",
+     "CUTZ7A5WGZKUT6WVF74IMNR2UO3RWNIWTXEG3DD3IO7IHF2LHFCQ",
+     "7V2ZQ7SXK624MV7T35MCWZVW6GAZPR77H5LCC5ZSMDP7MMEHCN4A",
+     "7VN6AAPB54V3YLVF54JFLS3L2VR6B6RGE72FYK3LWENMLLCKUVMQ",
+     "ZDKMWMIHF37EY574MZURHF75NAGBQBIQGNX7X5TY7FSIQ2RINNFA",
+     "XFAJNOOPQRNWXKHE5HP2DMWOCQRNCOQJCEHRNVNPCRPY6F6HXE6Q",
+     "UJ567T3TNYABV3ZOQV5FNSTAVHUH4UMCEWCPX2H2QEJQJ7HHCECQ",
+     "HDVSLAXKQZBA2D4WLNEB6O3FHLQ2BADF5X5D2AS5GCLFYAY6EK5Q",
+     "CPYMHPES7453AMG4K5YPQAI4S4O43YNOQKKG7YOFCRS66FN26EEQ",
+     "OXJJIT6U4RSTCM6PDESL7FXZCB2SN4KBIT6UJGIHCCRONTLWDWKQ",
+     "UTQF5UXNXG5WZQGNGNSEC3GKRYWZ43PBYYT3GYOZT3UXPLFSQXHA",
+     "K7YYXM53ERDFXNRT4QD7JMRTYBFSFPTVCWBSMZKGTFUS4P6VXFVA",
+     "ZNKSITWSUI3AWASTZ6FEG5ULWQHWOF747N4TBD4M5M3KFMKCLCSA",
+     "XOYNCDTDLZMWSQDJC73NCRHF5PKMFDS5RIKK3ZBYM3YLYKBM3HNQ",
+     "NEA76ZYYOV4EHFILWSSPZSG6LDFTY63SBLUAJCMLH4G6DPHCGTSA",
+     "QNEQ7IZK2B23HVZ4WX2OWXVXE5JP4RNGTIEBJ6ZOYES2AFMPDCEQ",
+     "NVRU2REPTVTBO3ULD7YXGMPRURXF3TKIAXDTLV7BQW4NYOWGTIDA",
+     "EZBHTZGPRV74YVJSAI5UWG7YTVWKPBEYRSYHFS7PBS4XBLNUSLOQ",
+     "GTWXHTZAON2NLLXEUIDQZKMFI646HBJK5B44XAIWFSBMGZ7QZC4Q",
+     "WJ4EAT74XP25VXRUBNCXWXNIJP65WM2522MEYFSTVPVLVPMSIFNQ",
+     "G2UK55EJ4BHSG3Z7ESPBOTMD5EDG4S6CM3SOI3PVGTPRZDJ7YGHQ",
+     "OTXGG33UBWMJB75NDNZWJT6ZYKVQFVMVVYUP5VQVICU2JERWJUBA",
+     "UH6MF6JJTX2Y4WTDPRG7EU3XOP67PZJI3RUGYQIKYXC6BT3LX7HA",
+     "RWDVNW2BHI3HHFFPUJ7X6DABEXABBESN3JYMIWRQRJBH55DVXYCA",
+     "5XHBSUWW7S6YAFX7A77DPDGAEIFSMXNOAMPD6BCJAAMZ4UZ2FDQQ",
+     "SYFQOUR3DYQ4MAIO72YKHBQ3AIWGUFOLTPBDMPF3ZQTQ42THERJA",
+     "UIZEXEBMS4HIAE3NCDYMVEM7GL7WTLGYNYYHBUI25C62BZGYYN2A",
+     "VEDK6JF2XMMPCFEO2Q2BZQNYN2ZDPAAYHZ57WAZM6XRGBZCZENWQ",
+     "6OD7PBJZKCPSY645VXZACLHQHPHHV37RHMZTBJT2MRBHSD7VHHMA"
+    ]
+   },
+   {
+    "case": "MainNet round 1, empty, held by the flat rule over no payset",
+    "run": "mainnet-1",
+    "round": "1",
+    "txids": []
+   },
+   {
+    "case": "every block of the MainNet run 67746400-67746409, with inner transactions and odd Merkle layers, held to its header by the Merkle rule",
+    "run": "mainnet-67746400-67746409"
+   }
+  ],
+  "controls": [
+   {
+    "case": "C1: the payment entry dropped, the header unchanged: the short answer refused",
+    "of": "testnet-70043020",
+    "round": "70043020",
+    "edits": [
+     {
+      "at": 672,
+      "delete": 1,
+      "insert": "91"
+     },
+     {
+      "at": 900,
+      "delete": 325,
+      "insert": ""
+     }
+    ],
+    "sha256": "481875442370ecb30e1b028eae1dd30d4fa5bf64191dfb789e8240521eba315a",
+    "expect": "unparseable"
+   },
+   {
+    "case": "C2: one byte of the payment's note, its 16th, 0x31 to 0x30",
+    "of": "testnet-70043020",
+    "round": "70043020",
+    "edits": [
+     {
+      "at": 1104,
+      "delete": 1,
+      "insert": "30"
+     }
+    ],
+    "sha256": "c0d74753e43d090e5d103970e364d1ff654afcb274375115d293e0f6486b41fc",
+    "expect": "unparseable"
+   },
+   {
+    "case": "C3: the header's rnd one more, 70043021: refused by the round alone, the commitment matching",
+    "of": "testnet-70043020",
+    "round": "70043020",
+    "edits": [
+     {
+      "at": 392,
+      "delete": 4,
+      "insert": "042cc58d"
+     }
+    ],
+    "sha256": "b403e73ac205d8ea601df70f87907e334747d62b8c87a32017f3863992bbc309",
+    "expect": "unparseable"
+   },
+   {
+    "case": "C4: the header's gh MainNet's genesis hash",
+    "of": "testnet-70043020",
+    "round": "70043020",
+    "edits": [
+     {
+      "at": 103,
+      "delete": 32,
+      "insert": "c061c4d8fc1dbdded2d7604be4568e3f6d041987ac37bde4b620b5ab39248adf"
+     }
+    ],
+    "sha256": "b9d2b6bc6379fc373b5ced60a4cfd9912b3391ebde50183b37dc7ef391aa804c",
+    "expect": "chain-mismatch"
+   },
+   {
+    "case": "C6: the payment entry's hgi, true, written false: an edit of the entry's bytes, which its leaf's hash of the entry covers whatever its transaction id",
+    "of": "testnet-70043020",
+    "round": "70043020",
+    "edits": [
+     {
+      "at": 905,
+      "delete": 1,
+      "insert": "c2"
+     }
+    ],
+    "sha256": "887e8f33dceb55521ca44b73764add359d26ba9ddac326b4d5457a230d3cc644",
+    "expect": "unparseable"
+   },
+   {
+    "case": "C7: the two entries swapped: order is bound",
+    "of": "testnet-70043020",
+    "round": "70043020",
+    "edits": [
+     {
+      "at": 673,
+      "delete": 552,
+      "insert": "83a3686769c3a3736967c4404272483a8b9c2601e5c555a73268c9c1eac52cc2dde916ebe9dd18689ba3c7e5993ccb79ae4a7f3be684770074beca68eabb03acd594bdad92ee079f11a95104a374786e89a461616d74cd0384a461726376c4205088de02e8aab7b3a9fd759310a4dd19694714119ea99e2ea69ec6c5810d07f2a26676ce042cc588a3677270c4205f1d40d8e237f481a7a11d1f7fc0f949d50c13f910cbcff207eea6ef24c1c1c8a26c76ce042cc6b4a46e6f7465c44d6c63703a7368613235363a307861316338306631346130303039333539636266386461356631616664653261383139353266363735656432386364353730323238333636646161326565393534a3736e64c4203aa99783bfbcd3496e9c045d70436df50a263be70248acb43d2cd1bacec7d832a474797065a56178666572a478616964ce009f973d83a3686769c3a3736967c4406b4c28957b031810fc0196be2aad0fabf0147a1216781a50a4dd55a221e7bc43ad188cdadc976bc2aa543ed6e4153fe052200df78f91c320cc631f587620b009a374786e87a3666565cd07d0a26676ce042cc588a3677270c4205f1d40d8e237f481a7a11d1f7fc0f949d50c13f910cbcff207eea6ef24c1c1c8a26c76ce042cc6b4a3726376c420ddad0f5469d9b643aedea16de59253792aca9aa23d241eae26ade854572bad1da3736e64c420ddad0f5469d9b643aedea16de59253792aca9aa23d241eae26ade854572bad1da474797065a3706179"
+     }
+    ],
+    "sha256": "1f8c902281510958d60549e7c2662b22a5938178a0f18804f1483b85f9e43e1a",
+    "expect": "unparseable"
+   },
+   {
+    "case": "C3 asked as the round it names, 70043021: taken, since the commitment does not bind the round, which the walk checks apart",
+    "of": "testnet-70043020",
+    "round": "70043021",
+    "edits": [
+     {
+      "at": 392,
+      "delete": 4,
+      "insert": "042cc58d"
+     }
+    ],
+    "sha256": "b403e73ac205d8ea601df70f87907e334747d62b8c87a32017f3863992bbc309",
+    "expect": [
+     "H7WPP3GVKSJICQLUGMAFUKIL2N4LVZBXLZRKRRCCNB32MOHWD3KA",
+     "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA"
+    ]
+   }
+  ],
+  "counts": [
+   {
+    "case": "MainNet round 67746401: 15 entries and 22 inner transactions, its txn counter 37 past the round before's",
+    "round": "67746401",
+    "entries": 15,
+    "inner": 22,
+    "tc": [
+     "3807940978",
+     "3807941015"
+    ]
+   },
+   {
+    "case": "MainNet round 67746402: 29 entries and 10 inner transactions, its txn counter 39 past the round before's",
+    "round": "67746402",
+    "entries": 29,
+    "inner": 10,
+    "tc": [
+     "3807941015",
+     "3807941054"
+    ]
+   },
+   {
+    "case": "MainNet round 67746403: 19 entries and 1 inner transactions, its txn counter 20 past the round before's",
+    "round": "67746403",
+    "entries": 19,
+    "inner": 1,
+    "tc": [
+     "3807941054",
+     "3807941074"
+    ]
+   },
+   {
+    "case": "MainNet round 67746404: 23 entries and 10 inner transactions, its txn counter 33 past the round before's",
+    "round": "67746404",
+    "entries": 23,
+    "inner": 10,
+    "tc": [
+     "3807941074",
+     "3807941107"
+    ]
+   },
+   {
+    "case": "MainNet round 67746405: 63 entries and 183 inner transactions, its txn counter 246 past the round before's",
+    "round": "67746405",
+    "entries": 63,
+    "inner": 183,
+    "tc": [
+     "3807941107",
+     "3807941353"
+    ]
+   },
+   {
+    "case": "MainNet round 67746406: 37 entries and 54 inner transactions, its txn counter 91 past the round before's",
+    "round": "67746406",
+    "entries": 37,
+    "inner": 54,
+    "tc": [
+     "3807941353",
+     "3807941444"
+    ]
+   },
+   {
+    "case": "MainNet round 67746407: 11 entries and 1 inner transactions, its txn counter 12 past the round before's",
+    "round": "67746407",
+    "entries": 11,
+    "inner": 1,
+    "tc": [
+     "3807941444",
+     "3807941456"
+    ]
+   },
+   {
+    "case": "MainNet round 67746408: 23 entries and 22 inner transactions, its txn counter 45 past the round before's",
+    "round": "67746408",
+    "entries": 23,
+    "inner": 22,
+    "tc": [
+     "3807941456",
+     "3807941501"
+    ]
+   },
+   {
+    "case": "MainNet round 67746409: 17 entries and 1 inner transactions, its txn counter 18 past the round before's",
+    "round": "67746409",
+    "entries": 17,
+    "inner": 1,
+    "tc": [
+     "3807941501",
+     "3807941519"
+    ]
+   }
+  ],
+  "rows": [
+   {
+    "case": "A1: the lookup finding nothing, the walk finds the act at entry 1 of round 70043020, reading from the first valid round below the position to the act's block, where it stops: settled, presented yes",
+    "query": {
+     "after": "70043019"
+    },
+    "reader": {
+     "head": "70043023"
+    },
+    "calls": [
+     {
+      "state": "settled",
+      "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+      "position": "70043020",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "10458941",
+        "amount": "900",
+        "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+        "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+        "place": "arcv"
+       }
+      ],
+      "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+      "authority": "sig",
+      "presented": "yes",
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019",
+     "70043020"
+    ]
+   },
+   {
+    "case": "A2: a reader that serves one block a call moves the walk on by one block a call, to the act",
+    "query": {
+     "after": "70043019"
+    },
+    "reader": {
+     "head": "70043023",
+     "servesPerCall": 1
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043016",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043017",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043018",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043019",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "settled",
+      "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+      "position": "70043020",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "10458941",
+        "amount": "900",
+        "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+        "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+        "place": "arcv"
+       }
+      ],
+      "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+      "authority": "sig",
+      "presented": "yes",
+      "foreign": []
+     }
+    ]
+   },
+   {
+    "case": "A4: a walk from position 0 reads from round 1, never the genesis block: MainNet round 1, empty, by the flat rule; the id unconsumed before its lastValid",
+    "reference": {
+     "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+     "txid": "P6V7WA2XKKOQ4K757NBH4SIILX2VVSZS5DAHH55TP3F6DJYTKODA",
+     "firstValid": "1",
+     "lastValid": "1000"
+    },
+    "query": {
+     "after": "0"
+    },
+    "reader": {
+     "head": "1"
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "instrument-live",
+      "search": {
+       "walked": "1",
+       "after": "0"
+      },
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "1"
+    ]
+   },
+   {
+    "case": "C8: algod's head answered as 70043019, before the payment landed (a real status answer, one field edited): the walk read whole, the id unconsumed before lastValid, pending, instrument-live",
+    "query": {
+     "after": "70043015"
+    },
+    "reader": {
+     "head": "70043019"
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "instrument-live",
+      "search": {
+       "walked": "70043019",
+       "after": "70043015"
+      },
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019"
+    ]
+   },
+   {
+    "case": "C9: the reference's H one byte off (one field): the id landed in round 70043020 carrying another H, and the walk read whole finds no act: failed, instrument-consumed, naming it",
+    "reference": {
+     "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954"
+    },
+    "query": {
+     "after": "70043019"
+    },
+    "reader": {
+     "head": "70043023"
+    },
+    "calls": [
+     {
+      "state": "failed",
+      "reason": "instrument-consumed",
+      "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+      "position": "70043020",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "10458941",
+        "amount": "900",
+        "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+        "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+        "place": "arcv"
+       }
+      ],
+      "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+      "authority": "sig",
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019",
+     "70043020",
+     "70043021",
+     "70043022",
+     "70043023"
+    ]
+   },
+   {
+    "case": "C9 across calls: a reader that serves two blocks a call; the position carries the round the id was met in, and the call that begins with the range read whole reads it again before any other block",
+    "reference": {
+     "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954"
+    },
+    "query": {
+     "after": "70043019"
+    },
+    "reader": {
+     "head": "70043023",
+     "servesPerCall": 2
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043017",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043019",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043021",
+       "after": "70043019",
+       "consumer": "70043020"
+      },
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043023",
+       "after": "70043019",
+       "consumer": "70043020"
+      },
+      "foreign": []
+     },
+     {
+      "state": "failed",
+      "reason": "instrument-consumed",
+      "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+      "position": "70043020",
+      "finality": "final",
+      "moved": [
+       {
+        "asset": "10458941",
+        "amount": "900",
+        "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+        "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+        "place": "arcv"
+       }
+      ],
+      "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+      "authority": "sig",
+      "foreign": []
+     }
+    ]
+   },
+   {
+    "case": "C10, A5: algod answering 404 for round 70043018 (one answer): the walk moves on to round 70043017, then, beginning there, ends unreadable, history-gap",
+    "reference": {
+     "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954"
+    },
+    "query": {
+     "after": "70043019"
+    },
+    "reader": {
+     "head": "70043023",
+     "blocks": {
+      "70043018": null
+     }
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043017",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "unreadable",
+      "reason": "history-gap",
+      "foreign": []
+     }
+    ]
+   },
+   {
+    "case": "a position given past the head algod answers: unreadable, history-gap, no block asked",
+    "query": {
+     "after": "70043024"
+    },
+    "reader": {
+     "head": "70043023"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "history-gap",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "instrument-unused: the reference's id and H each replaced (two fields), an id that never landed and an H no act carries; algod's head the validity's last round: every block of the validity read once, 64 a call, then failed, instrument-unused",
+    "reference": {
+     "txid": "2R7O3GOHLQIZWYPW4PAOGVV2R3K32DBIGU2CNLDBD6VGAMJWGM6Q",
+     "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    "query": {
+     "after": "70043019"
+    },
+    "reader": {
+     "head": "70043316"
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043079",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043143",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043207",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043271",
+       "after": "70043019"
+      },
+      "foreign": []
+     },
+     {
+      "state": "failed",
+      "reason": "instrument-unused",
+      "finality": "final",
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043019",
+     "70043020",
+     "70043021",
+     "70043022",
+     "70043023",
+     "70043024",
+     "70043025",
+     "70043026",
+     "70043027",
+     "70043028",
+     "70043029",
+     "70043030",
+     "70043031",
+     "70043032",
+     "70043033",
+     "70043034",
+     "70043035",
+     "70043036",
+     "70043037",
+     "70043038",
+     "70043039",
+     "70043040",
+     "70043041",
+     "70043042",
+     "70043043",
+     "70043044",
+     "70043045",
+     "70043046",
+     "70043047",
+     "70043048",
+     "70043049",
+     "70043050",
+     "70043051",
+     "70043052",
+     "70043053",
+     "70043054",
+     "70043055",
+     "70043056",
+     "70043057",
+     "70043058",
+     "70043059",
+     "70043060",
+     "70043061",
+     "70043062",
+     "70043063",
+     "70043064",
+     "70043065",
+     "70043066",
+     "70043067",
+     "70043068",
+     "70043069",
+     "70043070",
+     "70043071",
+     "70043072",
+     "70043073",
+     "70043074",
+     "70043075",
+     "70043076",
+     "70043077",
+     "70043078",
+     "70043079",
+     "70043080",
+     "70043081",
+     "70043082",
+     "70043083",
+     "70043084",
+     "70043085",
+     "70043086",
+     "70043087",
+     "70043088",
+     "70043089",
+     "70043090",
+     "70043091",
+     "70043092",
+     "70043093",
+     "70043094",
+     "70043095",
+     "70043096",
+     "70043097",
+     "70043098",
+     "70043099",
+     "70043100",
+     "70043101",
+     "70043102",
+     "70043103",
+     "70043104",
+     "70043105",
+     "70043106",
+     "70043107",
+     "70043108",
+     "70043109",
+     "70043110",
+     "70043111",
+     "70043112",
+     "70043113",
+     "70043114",
+     "70043115",
+     "70043116",
+     "70043117",
+     "70043118",
+     "70043119",
+     "70043120",
+     "70043121",
+     "70043122",
+     "70043123",
+     "70043124",
+     "70043125",
+     "70043126",
+     "70043127",
+     "70043128",
+     "70043129",
+     "70043130",
+     "70043131",
+     "70043132",
+     "70043133",
+     "70043134",
+     "70043135",
+     "70043136",
+     "70043137",
+     "70043138",
+     "70043139",
+     "70043140",
+     "70043141",
+     "70043142",
+     "70043143",
+     "70043144",
+     "70043145",
+     "70043146",
+     "70043147",
+     "70043148",
+     "70043149",
+     "70043150",
+     "70043151",
+     "70043152",
+     "70043153",
+     "70043154",
+     "70043155",
+     "70043156",
+     "70043157",
+     "70043158",
+     "70043159",
+     "70043160",
+     "70043161",
+     "70043162",
+     "70043163",
+     "70043164",
+     "70043165",
+     "70043166",
+     "70043167",
+     "70043168",
+     "70043169",
+     "70043170",
+     "70043171",
+     "70043172",
+     "70043173",
+     "70043174",
+     "70043175",
+     "70043176",
+     "70043177",
+     "70043178",
+     "70043179",
+     "70043180",
+     "70043181",
+     "70043182",
+     "70043183",
+     "70043184",
+     "70043185",
+     "70043186",
+     "70043187",
+     "70043188",
+     "70043189",
+     "70043190",
+     "70043191",
+     "70043192",
+     "70043193",
+     "70043194",
+     "70043195",
+     "70043196",
+     "70043197",
+     "70043198",
+     "70043199",
+     "70043200",
+     "70043201",
+     "70043202",
+     "70043203",
+     "70043204",
+     "70043205",
+     "70043206",
+     "70043207",
+     "70043208",
+     "70043209",
+     "70043210",
+     "70043211",
+     "70043212",
+     "70043213",
+     "70043214",
+     "70043215",
+     "70043216",
+     "70043217",
+     "70043218",
+     "70043219",
+     "70043220",
+     "70043221",
+     "70043222",
+     "70043223",
+     "70043224",
+     "70043225",
+     "70043226",
+     "70043227",
+     "70043228",
+     "70043229",
+     "70043230",
+     "70043231",
+     "70043232",
+     "70043233",
+     "70043234",
+     "70043235",
+     "70043236",
+     "70043237",
+     "70043238",
+     "70043239",
+     "70043240",
+     "70043241",
+     "70043242",
+     "70043243",
+     "70043244",
+     "70043245",
+     "70043246",
+     "70043247",
+     "70043248",
+     "70043249",
+     "70043250",
+     "70043251",
+     "70043252",
+     "70043253",
+     "70043254",
+     "70043255",
+     "70043256",
+     "70043257",
+     "70043258",
+     "70043259",
+     "70043260",
+     "70043261",
+     "70043262",
+     "70043263",
+     "70043264",
+     "70043265",
+     "70043266",
+     "70043267",
+     "70043268",
+     "70043269",
+     "70043270",
+     "70043271",
+     "70043272",
+     "70043273",
+     "70043274",
+     "70043275",
+     "70043276",
+     "70043277",
+     "70043278",
+     "70043279",
+     "70043280",
+     "70043281",
+     "70043282",
+     "70043283",
+     "70043284",
+     "70043285",
+     "70043286",
+     "70043287",
+     "70043288",
+     "70043289",
+     "70043290",
+     "70043291",
+     "70043292",
+     "70043293",
+     "70043294",
+     "70043295",
+     "70043296",
+     "70043297",
+     "70043298",
+     "70043299",
+     "70043300",
+     "70043301",
+     "70043302",
+     "70043303",
+     "70043304",
+     "70043305",
+     "70043306",
+     "70043307",
+     "70043308",
+     "70043309",
+     "70043310",
+     "70043311",
+     "70043312",
+     "70043313",
+     "70043314",
+     "70043315",
+     "70043316"
+    ]
+   },
+   {
+    "case": "a search position the walk does not write for the position given, 70043019: the listing's position, through; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043019",
+     "search": {
+      "through": "70043019"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for the position given, 70043019: a walk position with no after; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043019",
+     "search": {
+      "walked": "70043019"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for the position given, 70043019: a walk position below the round before the first the walk reads; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043019",
+     "search": {
+      "walked": "70043014",
+      "after": "70043019"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for the position given, 70043019: a consumer past the round the walk is read through; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043019",
+     "search": {
+      "walked": "70043019",
+      "after": "70043019",
+      "consumer": "70043020"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for the position given, 70043019: a consumer below the id's first valid round; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043019",
+     "search": {
+      "walked": "70043021",
+      "after": "70043019",
+      "consumer": "70043015"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for the position given, 70043019: both searches' members, walked and through; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043019",
+     "search": {
+      "walked": "70043019",
+      "after": "70043019",
+      "through": "70043019"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for the position given, 70043019: a walk position written for another position given, 70043030; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043019",
+     "search": {
+      "walked": "70043025",
+      "after": "70043030"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write: walked at the position given, 70043317, which is above lastValid, 70043316, a round the walk skips; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043317",
+     "search": {
+      "walked": "70043317",
+      "after": "70043317"
+     }
+    },
+    "reader": {
+     "head": "70043317"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a walk position given with no position: unreadable, unparseable, no block asked",
+    "query": {
+     "search": {
+      "walked": "70043019",
+      "after": "70043019"
+     }
+    },
+    "reader": {
+     "head": "70043023"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   }
+  ]
  },
  "options": [
   {

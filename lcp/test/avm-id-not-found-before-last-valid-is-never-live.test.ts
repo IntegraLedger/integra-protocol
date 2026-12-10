@@ -4,7 +4,7 @@
 // payment that landed and is final read as one that can still land; lcp 0.8.0 then searched the payer's pages, which
 // prove no absence, and answered `pending`, `absence-unproven`. Where the caller gives a position, the read now walks
 // algod's blocks, which hold the payment whatever the Indexer answers, and reads no page. Replays
-// fixtures/avm-search-testnet.json, the recorded TestNet Indexer's answers, and fixtures/avm-blocks.json.gz, algod's
+// fixtures/avm-search-testnet.json, the recorded TestNet Indexer's answers, and vectors/algorand-blocks.json, algod's
 // recorded blocks: the one payment, OBNAVMFO…, confirmed in round 70043020 with last valid round 70043316; here the
 // lookup answers no transaction at that last valid round, not past it, and the page that holds the payment answers
 // without it. The test asserts that the read asked the Indexer for none of the payer's pages.
