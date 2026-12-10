@@ -67,7 +67,8 @@ function answer(method: string, p: Record<string, unknown>, quorum: number): unk
     case "submit":
       return { engine_result: "tesSUCCESS", tx_json: { hash: hashes.hashSignedTx(p["tx_blob"] as string) }, status: "success" };
     case "tx":
-      return { validated: true, meta: { TransactionResult: "tesSUCCESS" }, status: "success" };
+      // rippled names the transaction it answers by its hash.
+      return { hash: p["transaction"], validated: true, meta: { TransactionResult: "tesSUCCESS" }, status: "success" };
     default:
       return { error: "unknownCmd", status: "error" };
   }

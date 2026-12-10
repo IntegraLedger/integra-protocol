@@ -473,7 +473,7 @@ describe("mpp/session/xrpl", () => {
       const r = xrplReader({
         tx: async (h) =>
           row.landed !== null && h === V.XS4.closeTransaction
-            ? ({ hash: h, blob: "", ...row.landed } as never)
+            ? ({ hash: h, blob: V.XS4.closeBlob, ...row.landed } as never)
             : { notFound: true, searchedAll: true },
       });
       expect(await sessionXrpl.status(ref as never, r, row.query as never), row.case).toStrictEqual(row.expect);

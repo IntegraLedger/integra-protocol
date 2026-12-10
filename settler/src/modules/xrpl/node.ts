@@ -80,12 +80,15 @@ function landedOf(t: Record<string, unknown>, method: string): XrplLanded {
     }
   }
   const delivered = meta["delivered_amount"] ?? meta["DeliveredAmount"] ?? deliveredOf(blob, result);
-  const index = int(t["ledger_index"]);
+  const ledgerIndex = int(t["ledger_index"]);
+  // The transaction's index in its ledger, which orders the transactions of one ledger (`TransactionIndex`).
+  const index = int(meta["TransactionIndex"]);
   const parent = meta["ParentBatchID"];
   return {
     hash: typeof t["hash"] === "string" ? t["hash"] : hashes.hashSignedTx(blob),
     validated: t["validated"] === true,
-    ...(index === undefined ? {} : { ledgerIndex: index }),
+    ...(ledgerIndex === undefined ? {} : { ledgerIndex }),
+    ...(index === undefined ? {} : { index }),
     result,
     blob,
     ...(delivered === undefined ? {} : { delivered: delivered as XrplAmount }),
@@ -95,6 +98,12 @@ function landedOf(t: Record<string, unknown>, method: string): XrplLanded {
     ...(typeof parent === "string" ? { parent } : {}),
   };
 }
+
+/**
+ * Whether a `tx` answer is for the transaction `hash` names: rippled names the transaction it answers by its `hash`, on
+ * API versions 1 and 2. An answer for another transaction is out of form, and the call that took it fails.
+ */
+const isFor = (r: Record<string, unknown>, hash: string): boolean => typeof r["hash"] === "string" && r["hash"].toUpperCase() === hash.toUpperCase();
 
 const ledgerOf = (r: Record<string, unknown>) => int(r["ledger_index"]) ?? int(r["ledger_current_index"]) ?? 0;
 
@@ -121,7 +130,9 @@ export function xrplReader(network: XrplNetwork, url: string, deadline: number):
       // refused and keeps in its cache (`tefPAST_SEQ`, `tefMAX_LEDGER`), or one no closed ledger holds yet. lcp's reader
       // contract reads it as not found, its search not whole.
       if (r["validated"] !== true && hexOf(r, "meta_blob", "meta") === undefined) return { notFound: true, searchedAll: false };
-      return landedOf({ ...r, hash: r["hash"] ?? hash }, "tx");
+      // The hash the server names it by, or, where it names none, the one its blob gives: never the hash asked, which lcp's
+      // read holds the answer to.
+      return landedOf(r, "tx");
     },
     async accountTx(account, range, marker): Promise<XrplPage> {
       const r = await call("account_tx", {
@@ -235,7 +246,7 @@ export interface XrplNode {
   simulate(blob: string): Promise<{ engineResult: string; engineResultMessage?: string }>;
   /**
    * Submits the signed blob and waits up to `waitMs` for it in a validated ledger; once validated, with the channel
-   * balances its metadata shows.
+   * balances its metadata shows. A `tx` answer for another transaction than the one submitted fails the call.
    */
   submit(blob: string): Promise<{ hash: string; validated: boolean; resultCode: string; channels?: ChannelBalances }>;
   /** The `PayChannel` ledger entry `id` names at the validated ledger, its fields as the server gives them, or none. */
@@ -245,7 +256,7 @@ export interface XrplNode {
   /**
    * A transaction by its hash: whether a validated ledger holds it, its result, the channel balances its metadata
    * shows, and the `Balance` the transaction itself carries, where it carries one (a channel claim's); none where the
-   * server holds none.
+   * server holds none. An answer for another transaction than the one asked fails the call.
    */
   transaction(hash: string): Promise<{ validated: boolean; resultCode: string; channels?: ChannelBalances; balance?: string } | null>;
 }
@@ -322,6 +333,7 @@ export function xrplNode(url: string, waitMs: number): XrplNode {
     async transaction(hash) {
       const r = await call("tx", { transaction: hash });
       if (r["error"] === "txnNotFound") return null;
+      if (!isFor(r, hash)) return failedOf("tx", r);
       const meta = r["meta"];
       if (!isObject(meta) || typeof meta["TransactionResult"] !== "string") return { validated: false, resultCode: "" };
       // The transaction's fields: at the answer's top level on API version 1, which a request naming no `api_version`
@@ -342,6 +354,7 @@ export function xrplNode(url: string, waitMs: number): XrplNode {
       const until = performance.now() + waitMs;
       for (;;) {
         const r = await call("tx", { transaction: hash });
+        if (r["error"] === undefined && !isFor(r, hash)) return failedOf("tx", r);
         if (r["validated"] === true && isObject(r["meta"]) && typeof r["meta"]["TransactionResult"] === "string") {
           return { hash, validated: true, resultCode: r["meta"]["TransactionResult"], channels: channelBalancesOf(r["meta"]) };
         }

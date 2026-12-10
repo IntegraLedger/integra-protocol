@@ -50,6 +50,11 @@ export interface XrplLanded {
   readonly validated: boolean;
   /** The index of the ledger that holds it; absent where the server names none. */
   readonly ledgerIndex?: number;
+  /**
+   * `meta.TransactionIndex`: its index in the ledger that holds it, which orders the transactions of one ledger; absent
+   * where the answer gives none.
+   */
+  readonly index?: number;
   /** `meta.TransactionResult`. */
   readonly result: string;
   /** The signed transaction, hex (`tx_blob`); an inner `Batch` transaction's own serialization. */
@@ -200,16 +205,20 @@ export type XrplReached = XrplMark | "current";
  * which no proof of absence is made (`xrplStatus`). `found` is absent where no call met such a transaction, and on a
  * channel's read, which answers once it finds the create. `previous`, on the read of a channel the validated ledger
  * shows, the hash of the transaction the read looks up next, back along the channel's thread of transactions to its
- * create, `ledger` being the ledger that holds it. `lookup`, true on the position of the lookup of a payment presented
- * by its hash alone that has not found it: `ledger` is then the first ledger of the range the next call asks `tx` by
- * that hash over, `found` is absent, and the search of `account_tx`, once the lookup finds the payment, begins at the
- * issue ledger. Only that read takes such a position. A call moves the search on where the position it answers is past
- * the one it began from: by its `ledger`, and at the same ledger by its `seq`, a position without one being at the
- * ledger's first transaction, every position of `account_tx` being past every position of the lookup; on a channel's
- * thread, where it names another `previous`, each step reaching an earlier transaction (read-status rule 19).
- * `undecoded` holds the items the search could not decode, by their hashes, in upper case, which `decide` writes
- * (read-status rule 19): the search reads on past each, and the next call names it again without reading it again;
- * absent where the search met none.
+ * create, `ledger` being the ledger that holds it, and `seq`, where the step that named it is in that ledger too, that
+ * step's index in it (`TransactionIndex`), below which `previous` must lie: each step of the thread lies before the one
+ * that named it. `lookup`, true on the position of the lookup of a payment presented by its hash alone that has not
+ * found it: `ledger` is then the first ledger of the range the next call asks `tx` by that hash over, `found` is
+ * absent, and the search of `account_tx`, once the lookup finds the payment, begins at the issue ledger. Only that read
+ * takes such a position. `looked`, on every position of that read's search of `account_tx`, the first ledger of the
+ * range in which the lookup found the payment, from which the next call looks it up again before its search, a read of
+ * what the position carries, so that the lookup never starts again from the issue ledger. A call moves the search on
+ * where the position it answers is past the one it began from: by its `ledger`, and at the same ledger by its `seq`, a
+ * position without one being at the ledger's first transaction, every position of `account_tx` being past every
+ * position of the lookup, and at the same place by its `looked`; on a channel's thread, where it names another
+ * `previous`, each step reaching an earlier transaction (read-status rule 19). `undecoded` holds the items the search
+ * could not decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past
+ * each, and the next call names it again without reading it again; absent where the search met none.
  */
 export interface XrplCursor extends CarriesUndecoded {
   readonly ledger: number;
@@ -218,6 +227,7 @@ export interface XrplCursor extends CarriesUndecoded {
   readonly counted?: { readonly sequence: number; readonly tickets: number };
   readonly previous?: string;
   readonly lookup?: true;
+  readonly looked?: number;
 }
 
 /**
@@ -559,11 +569,25 @@ export function lcpMemoOf(tx: XrplTxJson): AtrHash | Refusal {
 }
 
 /**
- * A transaction the server answers by `tx`, read for `recover`: validated with `tesSUCCESS`, its blob decoding to the
- * transaction the hash names. `xrpl/not-found`, `xrpl/not-validated` and `xrpl/not-success` where it is not; a blob
- * that does not decode or whose hash is not the one asked is `xrpl/unreadable`, an answer out of the reader's form, and
- * a codec that cannot be loaded `xrpl/peer-missing`. An input or option that is not an object, a reader for another
- * network, and a `tx` that is not 64 hex digits, are `xrpl/wrong-reader`, with nothing read. One call.
+ * A transaction a server answered to `tx` by `hash`, 64 hex digits in upper case, decoded, where it is the transaction
+ * asked: the server names it by `hash` (`XrplLanded.hash`) and its blob gives `hash` (`decodeBlob`). `other` where either
+ * names another transaction, as a server that answers another transaction than the one asked does, which is out of the
+ * reader's form; the refusal `decodeBlob` gives where the blob does not decode.
+ */
+export async function decodedAs(landed: XrplLanded, hash: string): Promise<{ tx: XrplTxJson; hash: string } | "other" | Refusal> {
+  if (typeof landed.hash !== "string" || landed.hash.toUpperCase() !== hash) return "other";
+  const decoded = await decodeBlob(landed.blob);
+  if (isRefusal(decoded)) return decoded;
+  return decoded.hash === hash ? decoded : "other";
+}
+
+/**
+ * A transaction the server answers by `tx`, read for `recover`: validated with `tesSUCCESS`, the transaction the hash
+ * names (`decodedAs`). `xrpl/not-found`, `xrpl/not-validated` and `xrpl/not-success` where it is not; a blob that does
+ * not decode, or an answer that names another transaction, by its `hash` or by its blob's, is `xrpl/unreadable`, an
+ * answer out of the reader's form, and a codec that cannot be loaded `xrpl/peer-missing`. An input or option that is
+ * not an object, a reader for another network, and a `tx` that is not 64 hex digits, are `xrpl/wrong-reader`, with
+ * nothing read. One call.
  */
 export async function landedFor(
   input: RecoverInput<XrplNetwork, unknown>,
@@ -583,9 +607,9 @@ export async function landedFor(
   if ("notFound" in r) return refusal("xrpl/not-found");
   if (r.validated !== true) return refusal("xrpl/not-validated");
   if (r.result !== "tesSUCCESS") return refusal("xrpl/not-success");
-  const decoded = await decodeBlob(r.blob);
+  const decoded = await decodedAs(r, transaction);
+  if (decoded === "other") return refusal("xrpl/unreadable");
   if (isRefusal(decoded)) return decoded.code === "xrpl/peer-missing" ? decoded : refusal("xrpl/unreadable");
-  if (decoded.hash !== transaction) return refusal("xrpl/unreadable");
   return decoded;
 }
 

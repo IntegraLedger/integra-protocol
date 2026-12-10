@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/session/hedera/stock, mpp/session/xrpl and mpp/session/xrpl/stock, and for the Hedera and Solana channel pieces; rows that name a build or an opening of the retired mpp/session/hedera and mpp/session/solana are kept as wires and plants. Where a value is shortened, the row holds its prefix and suffix. HS4's receipts are live testnet reads from testnet.hashio.io (eth_getTransactionReceipt) at 2026-09-25T09:02Z. The placed challenges are computed with Python 3 json and base64url. XS4's opened is XS2's opening as the server answers it, which recover reads, and its closeRows a close named by closeTransaction; XS7 reads XS2's opening, and XS8 the stock session's channel. Each expected answer of XS4, XS7 and XS8 is the one the profile read-status (read-status.md) and the session profile's XRPL clause give the row's ledger, read at the mark validated for the act payment.",
+ "about": "Vectors for mpp/session/hedera/stock, mpp/session/xrpl and mpp/session/xrpl/stock, and for the Hedera and Solana channel pieces; rows that name a build or an opening of the retired mpp/session/hedera and mpp/session/solana are kept as wires and plants. Where a value is shortened, the row holds its prefix and suffix. HS4's receipts are live testnet reads from testnet.hashio.io (eth_getTransactionReceipt) at 2026-09-25T09:02Z. The placed challenges are computed with Python 3 json and base64url. XS4's opened is XS2's opening as the server answers it, which recover reads, and its closeRows a close named by closeTransaction, closeBlob's hash: the payee's PaymentChannelClaim with tfClose (131072) against XS2's channel, its signature a test value, encoded with ripple-binary-codec; XS7 reads XS2's opening, and XS8 the stock session's channel. Each expected answer of XS4, XS7 and XS8 is the one the profile read-status (read-status.md) and the session profile's XRPL clause give the row's ledger, read at the mark validated for the act payment.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "H2": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -529,7 +529,8 @@
    "ledgerIndex": 990,
    "transactionType": "PaymentChannelCreate"
   },
-  "closeTransaction": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+  "closeBlob": "12000F2200020000240000000150167FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F16768400000000000000C7321ED3333333333333333333333333333333333333333333333333333333333333333744044444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444444811412EF6422DC22833EF13442F83E89FB113C01A65A",
+  "closeTransaction": "2A64454A3C71F5D18AB8D1692A760EA5121381E7841C5E2621C0F228227BC0B9",
   "closeRows": [
    {
     "case": "the close, validated at ledger 995 with tesSUCCESS, its metadata deleting the channel: settled at its ledger",
@@ -547,7 +548,7 @@
     },
     "expect": {
      "state": "settled",
-     "transaction": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+     "transaction": "2A64454A3C71F5D18AB8D1692A760EA5121381E7841C5E2621C0F228227BC0B9",
      "position": 995,
      "finality": "validated",
      "presented": "yes",
@@ -589,7 +590,7 @@
     "expect": {
      "state": "pending",
      "reason": "below-mark",
-     "transaction": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+     "transaction": "2A64454A3C71F5D18AB8D1692A760EA5121381E7841C5E2621C0F228227BC0B9",
      "position": 995,
      "finality": "current",
      "foreign": []
@@ -613,7 +614,7 @@
     "expect": {
      "state": "failed",
      "reason": "before-position",
-     "transaction": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
+     "transaction": "2A64454A3C71F5D18AB8D1692A760EA5121381E7841C5E2621C0F228227BC0B9",
      "position": 940,
      "finality": "validated",
      "foreign": []

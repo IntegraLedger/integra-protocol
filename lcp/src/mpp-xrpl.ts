@@ -6,6 +6,7 @@
 import { hashEquals, type AtrHash, type Json } from "./core.js";
 import { normalHash } from "./fields.js";
 import {
+  decodedAs,
   decodePresented,
   mppInvoiceId,
   networkIdHeld,
@@ -206,7 +207,9 @@ async function reference(
  * ledger, written under `FETCHED` as `blob`. Every other member of the credential is copied unchanged and not read; a
  * `FETCHED` member it carries is replaced by this read. Other credentials are returned unchanged. A read that fails,
  * finds nothing, or finds the transaction not yet validated is a refusal the seller retries; a validated result other
- * than `tesSUCCESS` is refused `xrpl/not-success`. One call.
+ * than `tesSUCCESS` is refused `xrpl/not-success`. An answer that is not the transaction the hash names, by the hash
+ * the server names it by or the one its blob gives, or whose blob does not decode, is `xrpl/unreadable`, and a codec
+ * that cannot be loaded `xrpl/peer-missing` (`decodedAs`). One call.
  */
 async function fetchPresented(
   credential: MppCredential,
@@ -236,6 +239,10 @@ async function fetchPresented(
   if (l.result !== "tesSUCCESS") return refusal("xrpl/not-success");
   const blob = l.blob;
   if (typeof blob !== "string") return refusal("xrpl/unreadable");
+  // The transaction the credential names, and no other: a server that answers another answers nothing of this one.
+  const d = await decodedAs(l, hash.toUpperCase());
+  if (d === "other") return refusal("xrpl/unreadable");
+  if (isRefusal(d)) return d.code === "xrpl/peer-missing" ? d : refusal("xrpl/unreadable");
   return { ...credential, [FETCHED]: { blob } };
 }
 

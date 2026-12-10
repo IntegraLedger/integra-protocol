@@ -8,6 +8,7 @@ import { isObject } from "../fields.js";
 import { refusal, type Refusal } from "../refusal.js";
 import { decide, type Facts, type UnreadableReason } from "./read.js";
 import {
+  decodedAs,
   isXrplNetwork,
   isXrplQuery,
   rejectedAs,
@@ -145,8 +146,9 @@ export function cancelAfterOf(blobHex: string): number | undefined {
  * query's `after` is `failed`, `before-position`. A ref whose channel or transaction is not 64 hex digits, or whose
  * network is not an XRPL network, a query of another form, and a reader that is not an object or names no XRPL
  * network, are `unparseable`, and a reader for another network `chain-mismatch`, each with nothing read; the
- * transaction is looked up in upper case. A rejected read is unreadable by `rejectedAs`; an answer of another shape is
- * `unparseable`. One call.
+ * transaction is looked up in upper case. A rejected read is unreadable by `rejectedAs`; an answer of another shape,
+ * and a transaction answered that is not the one asked, by the hash the server names it by or the one its blob gives,
+ * or whose blob does not decode (`decodedAs`), is `unparseable`. One call.
  */
 export async function xrplCloseStatus(
   ref: XrplCloseRef,
@@ -177,6 +179,9 @@ export async function xrplCloseStatus(
     if (typeof l.validated !== "boolean" || (l.ledgerIndex !== undefined && !Number.isSafeInteger(l.ledgerIndex))) {
       return unreadable("unparseable");
     }
+    // The transaction the ref names, and no other: a server that answers another answers nothing of this one.
+    const d = await decodedAs(l, transaction);
+    if (typeof d !== "object" || "code" in d) return unreadable("unparseable");
     const deleted = Array.isArray(l.deletedChannels) ? l.deletedChannels : [];
     if (l.result === "tesSUCCESS" && deleted.some((c) => typeof c === "string" && c.toUpperCase() === ref.channel.toUpperCase())) {
       const seen = {
