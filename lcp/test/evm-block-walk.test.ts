@@ -1,11 +1,12 @@
 // The block walk (the profile eip155-block-walk) over blocks recorded from public endpoints (test/fixtures/evm-blocks.json.gz,
-// gathered on 2026-12-10, each with its endpoint and time): lcp's encoding reproduces each header's receipts root and
-// bloom, the walk finds the two real EIP-3009 uses in their blocks, and each control, a one-field edit of a real answer,
-// fails the one rule it edits.
+// gathered on 2026-12-10, each with its endpoint and time: a block of every network the walk lists, and transactions
+// read by hash): lcp's encoding reproduces each header's receipts root and bloom, the walk finds the two real EIP-3009
+// uses in their blocks, and each control, a one-field edit of a real answer, fails the one rule it edits.
 import { describe, expect, it } from "vitest";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { AUTHORIZATION_USED_TOPIC, ReaderError, type EvmReceipt, type Hex } from "../src/evm.js";
 import {
+  BLOCK_WALK_NETWORKS,
   EMPTY_TRIE_ROOT,
   logsBloom,
   receiptsRoot,
@@ -118,6 +119,10 @@ describe("the receipts root and the bloom, on blocks recorded from public endpoi
     const any = { topics: [b.receipts.find((r) => r.logs.length > 0)!.logs[0]!.topics[0]!] };
     const w = await walkOne(b, oneBlock(b.header, b.receipts), [any]);
     expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
+  });
+
+  it("holds a recorded block of every network the walk lists", () => {
+    expect([...new Set(RECORDED.map((b) => b.network))].sort()).toEqual(Object.keys(BLOCK_WALK_NETWORKS).sort());
   });
 
   it("the empty trie's root is the receipts root of a block with no receipt", () => {
