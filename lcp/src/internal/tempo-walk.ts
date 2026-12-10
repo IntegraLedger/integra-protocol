@@ -4,9 +4,10 @@
  * from where, and the walk position it takes. Tempo and Moderato are networks that profile lists from their first block
  * (`BLOCK_WALK_NETWORKS`). A read walks only from a position the caller gives, through a reader with `headers`,
  * `blockReceipts` and `raw`, which `TempoSearchReader` takes from `EvmReader`, from the block after that position; a walk
- * position given is this search's only where it began there and carries the digest of the network and of the search's
- * filters (`searchDigest`), the filters being fixed by the reference alone, so that every call of one sale's read gives
- * the same digest.
+ * position given is this search's only where it began there and carries the digest of the network, of the search's
+ * filters and of H (`searchDigest`), the filters being fixed by the reference alone, so that every call of one sale's read
+ * gives the same digest and another sale's gives another, whether or not its filters name H: the session's search reads
+ * every opening of the payer at the escrow, and two sales of one payer there have the same filters.
  */
 import type { Hex } from "../evm-abi.js";
 import type { EvmCursor } from "./evm.js";
@@ -17,7 +18,7 @@ import type { EvmSearchReader } from "./evm-search.js";
 export interface TempoWalk {
   /** The walk's start, the block after the position the caller gave; block 0 where it gave none. */
   readonly start: bigint;
-  /** The digest of the network and the search's filters (`searchDigest`), which the walk's position carries. */
+  /** The digest of the network, the search's filters and H (`searchDigest`), which the walk's position carries. */
   readonly digest: Hex;
   /** The reader members the walk reads through; absent where the read makes no walk. */
   readonly reader?: EvmBlockReader;
@@ -26,21 +27,23 @@ export interface TempoWalk {
 }
 
 /**
- * Where a Tempo read whose search reads `filters` walks. It walks only where the caller gives a position (`after`), the
- * network is one the profile `eip155-block-walk` lists from a block at or below the walk's start, and the reader has
- * `headers`, `blockReceipts` and `raw`: with no position given, no walk, as on every other family. `unparseable` where the
- * search position given carries a walk position that did not begin at this walk's start or that walks another network or
- * other filters, one carried from another sale's search or given with another position, refused before it is read.
+ * Where a Tempo read for the sale whose ATR hash is `h`, whose search reads `filters`, walks. It walks only where the
+ * caller gives a position (`after`), the network is one the profile `eip155-block-walk` lists from a block at or below the
+ * walk's start, and the reader has `headers`, `blockReceipts` and `raw`: with no position given, no walk, as on every other
+ * family. `unparseable` where the search position given carries a walk position that did not begin at this walk's start
+ * or that walks another network, other filters or another H, one carried from another sale's search or given with another
+ * position, refused before it is read.
  */
 export function tempoWalk(
   reader: EvmSearchReader,
   network: string,
+  h: Hex,
   after: bigint | undefined,
   filters: readonly WalkFilter[],
   search: EvmCursor | undefined,
 ): TempoWalk | "unparseable" {
   const start = after !== undefined ? after + 1n : 0n;
-  const digest = searchDigest(network, filters);
+  const digest = searchDigest(network, filters, [h]);
   const given = search?.proof;
   if (given !== undefined && (given.from !== start || given.filters.toLowerCase() !== digest)) return "unparseable";
   const floor = walkFloor(network);

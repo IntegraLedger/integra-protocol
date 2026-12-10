@@ -135,14 +135,17 @@ export interface WalkFilter {
 /**
  * The digest a walk's position carries of the search it walks: keccak-256 of the RLP list of the network's CAIP-2 id and,
  * for each filter in order, the list of its emitter (empty where it names none) and its topics (each empty where any
- * matches), bytes compared whatever their case.
+ * matches), bytes compared whatever their case; and, where the search is bound to values its filters need not name
+ * (`binds`, as a Tempo read binds its walk to H, `tempoWalk`), the list of those values, the list absent where it binds
+ * none.
  */
-export function searchDigest(network: string, filters: readonly WalkFilter[]): Hex {
+export function searchDigest(network: string, filters: readonly WalkFilter[], binds: readonly Hex[] = []): Hex {
   const empty = new Uint8Array(0);
   const items = filters.map((f) =>
     rlpList([rlpBytes(f.address === undefined ? empty : bytesOf(f.address)!), rlpList(f.topics.map((t) => rlpBytes(t === null ? empty : bytesOf(t)!)))]),
   );
-  return hexOf(keccak(rlpList([rlpBytes(new TextEncoder().encode(network)), rlpList(items)])));
+  const bound = binds.length === 0 ? [] : [rlpList(binds.map((b) => rlpBytes(bytesOf(b)!)))];
+  return hexOf(keccak(rlpList([rlpBytes(new TextEncoder().encode(network)), rlpList(items), ...bound])));
 }
 
 /** The three bloom bits of an item: from each of the first three byte pairs of its keccak-256, mod 2,048. */

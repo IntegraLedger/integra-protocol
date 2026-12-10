@@ -1008,8 +1008,9 @@ async function tempoOpeningFacts(
   const filters: readonly WalkFilter[] = [{ address: o.address, topics: [topic0, null, payerTopic] }, ...(lane === undefined ? [] : [lane])];
   // The block walk (the profile `eip155-block-walk`), from the block after the position given, through a reader with
   // `headers`, `blockReceipts` and `raw`; a walk position given that is not this search's is refused before anything is
-  // read.
-  const plan = tempoWalk(reader, ref.network, query.after, filters, query.search);
+  // read. The filters name no H, so the walk's position is bound to the opening's H beside them: another sale of the
+  // payer's at the escrow walks the same filters.
+  const plan = tempoWalk(reader, ref.network, normalHash(o.h)! as Hex, query.after, filters, query.search);
   if (plan === "unparseable") return { unreadable: "unparseable" };
   const heads = await headsOf(reader);
   if ("unreadable" in heads) return heads;
@@ -1510,7 +1511,7 @@ async function activationFacts(
   // The block walk (the profile `eip155-block-walk`), from the block after the position given, through a reader with
   // `headers`, `blockReceipts` and `raw`; a walk position given that is not this search's is refused before anything is
   // read.
-  const plan = tempoWalk(reader, ref.network, query.after, filters, query.search);
+  const plan = tempoWalk(reader, ref.network, h as Hex, query.after, filters, query.search);
   if (plan === "unparseable") return { unreadable: "unparseable" };
   const heads = await headsOf(reader);
   if ("unreadable" in heads) return heads;

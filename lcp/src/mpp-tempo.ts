@@ -575,7 +575,7 @@ async function splitFacts(
   // The block walk (the profile `eip155-block-walk`), from the block after the position given, through a reader with
   // `headers`, `blockReceipts` and `raw`; a walk position given that is not this search's is refused before anything is
   // read.
-  const plan = tempoWalk(reader, ref.network, query.after, filters, query.search);
+  const plan = tempoWalk(reader, ref.network, h, query.after, filters, query.search);
   if (plan === "unparseable") return nothing("unparseable");
   // The reads before the search: a failure there is unreadable by its reason.
   let final: Head;

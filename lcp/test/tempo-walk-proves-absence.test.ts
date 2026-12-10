@@ -287,7 +287,7 @@ async function openingV2(nonce: bigint, validBefore: bigint, salt: Hex = H) {
   const ref = {
     network: NETWORK,
     payee: PAYEE,
-    opened: { address: RESERVE, version: "v2", channel, h: H, chainId: 42431 },
+    opened: { address: RESERVE, version: "v2", channel, h: salt, chainId: 42431 },
     payer: PAYER,
     signed: v.signed,
     nonce: { key: v.key.toString(), value: v.nonce.toString() },
@@ -354,6 +354,27 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
     } };
     const ref = { ...(o.ref as object), transaction: t.hash } as unknown as SessionRef;
     expect(await sessionTempo.status(ref as never, lying as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "yes" });
+  });
+
+  it("a walk position of another sale's session of the same payer at the same escrow is refused before it is read: unreadable, unparseable", async () => {
+    // Sales A (H) and B (H2), both v2 sessions of the payer at the reserve, both given the position 10. B's presented
+    // opening never landed; the payer's retry carrying H2 landed at block 20, and the listing leaves it out.
+    const a = await openingV2(11n, T0 + 30n, H);
+    const b = await openingV2(21n, T0 + 30n, H2);
+    const retry = await openingV2(22n, T0 + 40n, H2);
+    const t: LedgerTx = { hash: retry.hash, block: 20n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: retry.logs, raw: retry.raw };
+    expect(await sessionTempo.status(b.ref as never, readers(ledger([t], heads(200n)), [t.hash]).walking as never, session({ after: 10n }))).toMatchObject({
+      state: "settled",
+      transaction: t.hash,
+    });
+    // A's first call walks blocks 11 to 73, meeting B's retry, no act of A's, and gives its position.
+    const { walking } = readers(ledger([t], heads(200n)), [t.hash], 1);
+    const first = await sessionTempo.status(a.ref as never, walking as never, session({ after: 10n }));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { from: 11n, next: 74n } } });
+    const asked = walking.members.asked.length;
+    // B given A's position: its walk would resume past its own act. Refused before anything is read.
+    expect(await sessionTempo.status(b.ref as never, walking as never, session({ after: 10n, search: searchOf(first) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(walking.members.asked.length).toBe(asked);
   });
 
   it("a walk position of another search is refused before it is read: unreadable, unparseable", async () => {
