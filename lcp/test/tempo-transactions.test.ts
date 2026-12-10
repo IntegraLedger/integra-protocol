@@ -410,15 +410,16 @@ function referenceOf(r: Row, raw: Hex = r.raw): TempoSplitRef {
   };
 }
 
-/** A ledger of R-1's network around its block: two blocks a second from R-1's timestamp, the heads 100 blocks on. */
-function aroundR1(txs: readonly LedgerTx[]) {
-  const r = row("R-1");
+/** A ledger of row `r`'s network around its block: two blocks a second from its timestamp, the heads 100 blocks on. */
+function around(r: Row, txs: readonly LedgerTx[]) {
   const b = BigInt(r.block);
   const t = BigInt(r.blockTimestamp);
   const head = b + 100n;
   return tempoLedgerReader({ network: r.network, heads: { latest: head, safe: head, finalized: head }, txs, timestamp: (n) => t + (n - b) / 2n });
 }
-const fromBelowR1 = () => ({ act: "payment" as const, finality: "finalized" as const, search: { block: BigInt(row("R-1").block) - 10n } });
+const aroundR1 = (txs: readonly LedgerTx[]) => around(row("R-1"), txs);
+const fromBelow = (r: Row) => ({ act: "payment" as const, finality: "finalized" as const, search: { block: BigInt(r.block) - 10n } });
+const fromBelowR1 = () => fromBelow(row("R-1"));
 
 /**
  * `raw`'s envelope with item 7, the nonce, set to `nonce` where it is given, and the sender's signature made with `key`
@@ -454,10 +455,12 @@ describe("the controls (tempo-transactions.json `controls`)", () => {
     expect(await tempoSplitMemo.status(ref, left, fromBelowR1())).toMatchObject(c.expect);
   });
 
-  it("C-3: R-1's nonce plus one, signed again: another expiring nonce hash, so an act under it is not the payment presented", async () => {
+  it("C-3: R-5 signed again, and again with its nonce plus one: another expiring nonce hash, so an act under it is not the payment presented", async () => {
     const c = control("C-3");
-    const r = row("R-1");
-    // R-1 as development key #0 signs it, and the same with item 7 one more: they differ in the nonce alone.
+    const r = row(c.of);
+    // R-5 pays its own fee, so a chain could hold it signed again: no fee payer's signature commits to its sender.
+    expect(r.node.feePayerSigned).toBe(false);
+    // R-5 as development key #0 signs it, and the same with item 7 one more: the two differ in the nonce alone.
     const base = await resign(r.raw, DEV_KEY);
     const edited = await resign(r.raw, DEV_KEY, BigInt(r.node.nonce) + 1n);
     const a = tempoValueOf(bytesOf(base)!)!;
@@ -466,12 +469,12 @@ describe("the controls (tempo-transactions.json `controls`)", () => {
     expect(b.nonce - a.nonce).toBe(1n);
     expect(sameValue(a, b)).toBe(c.expect["sameValue"]);
     expect(a.signed).not.toBe(b.signed);
-    // R-1's logs, with the payer the development key's account: the read of a reference presenting `base` settles on
+    // R-5's logs, with the payer the development key's account: the read of a reference presenting `base` settles on
     // the edited transaction, the payer's act carrying the memo under another value, not the payment presented.
-    const payerTopic = r.receipt.logs[1]!.topics[1]!;
-    const asDev = r.receipt.logs.map((l) => ({ ...l, topics: l.topics.map((t) => (t === payerTopic ? `0x${DEV.slice(2).padStart(64, "0")}` : t)) as Hex[] }));
+    const payerTopic = `0x${lower(r.node.from).slice(2).padStart(64, "0")}`;
+    const asDev = r.receipt.logs.map((l) => ({ ...l, topics: l.topics.map((t) => (lower(t) === payerTopic ? `0x${DEV.slice(2).padStart(64, "0")}` : t)) as Hex[] }));
     const ref = referenceOf(r, base);
-    const at = (raw: Hex) => tempoSplitMemo.status(ref, aroundR1([{ ...ledgerTx(r, raw, keccakHex(bytesOf(raw)!), asDev), from: DEV }]), fromBelowR1());
+    const at = (raw: Hex) => tempoSplitMemo.status(ref, around(r, [{ ...ledgerTx(r, raw, keccakHex(bytesOf(raw)!), asDev), from: DEV }]), fromBelow(r));
     expect(await at(base)).toMatchObject({ state: "settled", presented: "yes", transaction: keccakHex(bytesOf(base)!) });
     expect(await at(edited)).toMatchObject({ state: "settled", presented: c.expect["presented"], transaction: keccakHex(bytesOf(edited)!) });
   });

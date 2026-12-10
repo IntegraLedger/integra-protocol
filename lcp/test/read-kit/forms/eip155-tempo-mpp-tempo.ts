@@ -5,8 +5,10 @@
 // pairing's own `status`, its answer put back in the case's terms. The transactions are `0x76` transactions signed here
 // with Anvil's published development keys under one 2D nonce lane, so that the payer's transactions over one value can
 // differ in what they pay; each is named, as a node names it, by keccak256 of its signed bytes, and the case's name for it
-// is a label the case's answer is put back in (`TxNames`). Only the cases the pairings' profiles state cannot arise, with the reason, are
-// skipped (mpp-charge-tempo-split-memo.md rule 14, mpp-session-evm-tempo.md rule 8).
+// is a label the case's answer is put back in (`TxNames`). A transaction of another kind is an EIP-1559 transaction
+// signed here (`anotherType`), and one the read cannot decode a real Tempo transaction it cannot decode (`UNDECODABLE`),
+// so that every transaction the ledger holds is bytes a chain holds. Only the cases the pairings' profiles state cannot
+// arise, with the reason, are skipped (mpp-charge-tempo-split-memo.md rule 14, mpp-session-evm-tempo.md rule 8).
 import { concat, keccak256, toHex, toRlp, type Hex as ViemHex } from "viem";
 import { privateKeyToAccount, sign } from "viem/accounts";
 import type { Hex } from "../../../src/evm-abi.js";
@@ -70,12 +72,50 @@ async function signed(key: Hex, calls: readonly [Hex, Hex][], lane: bigint, nonc
 }
 
 /**
- * The bytes a node holds for a transaction of another kind than the case's (`0x02`), or for one the read cannot decode
- * (`0x76`), each the case's own: its name follows the form's fixed bytes, so that two such transactions of one case are
- * two transactions, each named by the hash of its own bytes.
+ * The bytes a node holds for a transaction of another kind than the case's, the case's own: an EIP-1559 transaction the
+ * account `key` signs, whose calldata is the transaction's name, so that two such transactions of one case are two
+ * transactions, each named by the hash of its own bytes, and which holds no H, so that its receipt's transfer carrying H
+ * makes it no act of the pairing's kind.
  */
-const standIn = (type: "0x02" | "0x76", name: string): Hex =>
-  `${type}${(type === "0x02" ? "ab".repeat(40) : "c1".repeat(8))}${Buffer.from(name, "utf8").toString("hex")}` as Hex;
+export async function anotherType(key: Hex, name: string): Promise<Hex> {
+  const data = toHex(new TextEncoder().encode(name));
+  return (await privateKeyToAccount(key).signTransaction({ type: "eip1559", chainId: CHAIN, nonce: 0, to: ELSEWHERE, data, gas: 21_000n, maxFeePerGas: 2n, maxPriorityFeePerGas: 1n })) as Hex;
+}
+
+/**
+ * The bytes a node holds for a transaction the read cannot decode: real Tempo transactions, signed with a keychain
+ * signature of type `0x03`, which Tempo's node took before T1C and refuses from it, and lcp refuses as it refuses that
+ * form (`tempo/tx-malformed`). Read from the public endpoints with eth_getRawTransactionByHash on 2026-12-10: mainnet
+ * (eip155:4217) 0x07b0cda086cd906d53c89b5d27f1dafd1f4de31f754d823bfe338f6e68a6e873, block 6195257, and Moderato (eip155:42431) 0xe30cb18f5d8bcae5641d155029f7ae2fbe969ca3e6f9bf3384cfcac376f727ed, block 5355109. A case
+ * meets at most two such items, the first served these bytes and the second those. The activation read of
+ * `mpp/subscription/tempo` decodes both, reading only the envelope and its key authorization: its items are another
+ * type's transactions (`anotherType`).
+ */
+export const UNDECODABLE: readonly Hex[] = [
+  ("0x76f901d08210798085059682f000830d95b3f87ef87c9420c000000000000000000000b9537d11c60e8b5080b86495777d5900" +
+    "0000000000000000000000b48141c3da5030def992bdc686f0e9a8729206b6000000000000000000000000000000000000000000" +
+    "0000000000000000000bb8ef1ed71201546a07b8cebd18e742dc00000000000000000000259a908389dcafc0a0ffffffffffffff" +
+    "ffffffffffffffffffffffffffffffffffffffffffffffffff8084699bf017808080c0f87bf780019416b6dfd660bf4fecc35eda" +
+    "6d0720ef6bdf87447884699d4160dad99420c000000000000000000000b9537d11c60e8b50830493e0b841918d053bd840a6a898" +
+    "dbad9267d7053487b32a637004550f969fdd87c5f3f9a708bc07d0632ae536e8b7d3d03b096e380ea53424f1f7738e79f201859f" +
+    "dc65481cb89703ba9295b8570cd6eb834dc339dd56c8852d22d8660133f55e382c9c0f173f50e7892ee80359c0835af2a3113907" +
+    "c93ee48e04bb2f00415651bac59f89a0a15681c563eb8d242258cf8f91efbe67cbaa8c9a158bf7378b24b3b45e6414e8a04ab7b4" +
+    "9ccebb9dccd82a37b3791ee3d2a1e4d0190bd9e3e25e22de4ffbc9dfe7a5610a607659d0e32bec990985c392f5f9abb9aa2859e6" +
+    "00") as Hex,
+  ("0x76f9019782a5bf0285059682f002830514e4f87ef87c9420c000000000000000000000000000000000000080b86495777d5900" +
+    "0000000000000000000000fa53e57b4ac7d5f18fae7c53ca792a04ae4c56a3000000000000000000000000000000000000000000" +
+    "00000000000000000007d0ef1ed71201ae1006bb7b1c8ade1d260000000000000000000009390683572d98c0a0ffffffffffffff" +
+    "ffffffffffffffffffffffffffffffffffffffffffffffffff80846994f5e78080f84380a0551a0684618692f1ad7e42b36ea494" +
+    "7120c735e92d96224f08da97c2c351f166a045536e1b09ac9f1f54fa3a0f542c71f7c9a92df4789be29cffa5efa9d4430d79c0b8" +
+    "9703e9204750e29dfc586fe93e61370791626e9d499401f9ef5b904f6d7ee08002366e8e039bcfeb09ddc93a9b835e41c6f6ab89" +
+    "b070af682c7746c37d2ad7bb7678c06de101e59c382cff221dd2a2dd03d0fa27ff41162d4f9f8213e7f663ad9b5e9ae647a1dad7" +
+    "ad81cf9b5a2ba3ce939cc7d7555af649f0dfcf63cd21be92de46c452de963b0fabb57c5a1d03333f84255039f181ae01") as Hex,
+];
+const undecodable = (i: number): Hex => {
+  const raw = UNDECODABLE[i];
+  if (raw === undefined) throw new Cannot("a case meets at most two items the read cannot decode");
+  return raw;
+};
 
 const memoCall = (to: Hex, amount: bigint, memo: Hex): Hex =>
   `${TRANSFER_WITH_MEMO_SELECTOR}${word(to).slice(2)}${uint(amount).slice(2)}${memo.slice(2)}` as Hex;
@@ -166,7 +206,7 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     // A transaction that does not take the value is signed on a lane of its own: a lane's nonces are taken in order.
     const lane = s.consumed ? LANE : LANE + 1n + BigInt(i);
     const gas = s.presented === "yes" ? 300_000n : 200_000n + BigInt(i);
-    const raw = s.kind === "same" ? await signed(KEYS[party], calls, lane, 0n, validBefore, gas) : standIn("0x02", s.transaction);
+    const raw = s.kind === "same" ? await signed(KEYS[party], calls, lane, 0n, validBefore, gas) : await anotherType(KEYS[party], s.transaction);
     // On push the credential names the payer's transaction over the value: its hash is its signed bytes' own.
     // Not one the case states is another payment than the one presented, nor one the caller gives as another act.
     const givenAsOther = (c.query.others ?? []).some((o) => "transaction" in o && o.transaction === s.transaction);
@@ -205,12 +245,12 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     if (v.consumed) consumed.push({ value, from: 1n });
     else if (v.head?.consumed === true) consumed.push({ value, from: FINAL + 10n });
   }
-  for (const u of f.undecoded ?? []) {
+  for (const [i, u] of (f.undecoded ?? []).entries()) {
     if (u.at === undefined) throw new Cannot("every item the search meets is in a block, which places it");
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
     const log = { address: TOKENS.A!, topics: [TRANSFER_WITH_MEMO_TOPIC, word(ADDRESS.other), word(ADDRESS.payee), H] as Hex[], data: uint(1n) };
-    const raw = standIn("0x76", u.transaction);
+    const raw = undecodable(i);
     txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: TOKENS.A!, input: "0x", logs: [{ ...log, topics: [log.topics[0]!, word(ADDRESS.payer), log.topics[2]!, H] }], raw });
   }
   if (!whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
@@ -408,7 +448,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     const deposit = BigInt(moved?.amount ?? "10000000");
     const lane = s.consumed ? LANE : LANE + 1n + BigInt(i);
     const gas = s.presented === "yes" ? 300_000n : 200_000n + BigInt(i);
-    const raw = s.kind === "same" ? await signed(KEYS[party], [[ESCROW, openCall(payee, token, deposit, salt)]], lane, 0n, validBefore, gas) : standIn("0x02", s.transaction);
+    const raw = s.kind === "same" ? await signed(KEYS[party], [[ESCROW, openCall(payee, token, deposit, salt)]], lane, 0n, validBefore, gas) : await anotherType(KEYS[party], s.transaction);
     if (s.presented === "yes") presented = raw;
     // A reverted opening emits no event: the read meets it where it took the value, by the value's read.
     const data = concat([word(token), word(ZERO), salt, uint(deposit)]) as Hex;
@@ -425,12 +465,12 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     if (v.consumed) consumed.push({ value, from: 1n });
     else if (v.head?.consumed === true) consumed.push({ value, from: FINAL + 10n });
   }
-  for (const u of f.undecoded ?? []) {
+  for (const [i, u] of (f.undecoded ?? []).entries()) {
     if (u.at === undefined) throw new Cannot("every item the search meets is in a block, which places it");
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
     const log = { address: ESCROW, topics: [CHANNEL_OPENED_V1_TOPIC, CHANNEL, word(ADDRESS.other), word(ADDRESS.payee)] as Hex[], data: "0x" as Hex };
-    const raw = standIn("0x76", u.transaction);
+    const raw = undecodable(i);
     txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: ESCROW, input: "0x", logs: [log], raw });
   }
   if (!f.search.whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
@@ -651,7 +691,9 @@ async function activationLedger(c: ReadCase, act: Act) {
     if (u.at === undefined) throw new Cannot("every item the search meets is in a block, which places it");
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
-    const raw = standIn("0x76", u.transaction);
+    // The activation read decodes a Tempo transaction's envelope and key authorization only, whatever signs it, so the
+    // transaction it cannot decode is one of another type: an EIP-1559 transaction the other account signs.
+    const raw = await anotherType(KEYS.other, u.transaction);
     txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: null, input: "0x", logs: [witness(ADDRESS.other)], raw });
   }
   if (!f.search.whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");

@@ -3101,8 +3101,8 @@
   },
   {
    "name": "C-3",
-   "of": "R-1",
-   "edit": "item 7, the nonce, plus one, the sender's signature made again with Anvil's published development key #0 over the row with that key's signature (the row's other items kept)",
+   "of": "R-5",
+   "edit": "the row signed again by Anvil's published development key #0, and the same with item 7, the nonce, plus one, each signed again so: R-5 pays its own fee, so no fee payer's signature commits to its sender and a chain could hold either; the two differ in the nonce alone, and the receipt's logs name the key's account as the payer for both",
    "rule": "the expiring nonce hash covers the nonce",
    "expect": {
     "sameValue": false,
