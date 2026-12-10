@@ -2619,12 +2619,12 @@ describe("x402/batch-settlement/eip155: the channel manager's claim and settle",
       chain.withhold = false;
       chain.finalized = undefined;
       if (alter === "block") {
-        // Every third lookup of its receipt (the one for its logs, after the two proofs of its block) answers another block.
+        // Every second lookup of its receipt (the one for its logs, after the proof of its block) answers another block.
         let n = 0;
         chain.hook = async (method, params) => {
           if (method !== "eth_getTransactionReceipt" || String(params[0]).toLowerCase() !== mined) return;
           n += 1;
-          chain.receiptMore = n % 3 === 0 ? { blockHash: `0x${"66".repeat(32)}` as Hex } : undefined;
+          chain.receiptMore = n % 2 === 0 ? { blockHash: `0x${"66".repeat(32)}` as Hex } : undefined;
         };
       }
       for (let i = 0; i < 2; i++) {
@@ -2728,7 +2728,7 @@ describe("x402/batch-settlement/eip155: the channel manager's claim and settle",
     for (let i = 0; i < 4; i++) {
       expect(await s.settle(refund.payload, refund.requirements)).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: reverted });
     }
-    expect((await s.rows()).at(-1)).toMatchObject({ final: false, transaction: reverted });
+    expect((await s.rows()).filter((r) => r.transaction?.toLowerCase() === reverted.toLowerCase()).map((r) => r.final)).toEqual([false]);
     expect(calls()).toEqual(["deposit", "multicall"]);
   });
 });

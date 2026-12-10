@@ -40,7 +40,7 @@ import {
 } from "../../module.js";
 import { exactEip3009 } from "@integraledger/lcp/x402";
 import { captureLanded, countAt, escrowPosition, escrowRead, finalizedBlock, isVoidCall, unexecutedAt, voidOf, type FinalizedBlock, type SignedCall } from "./escrow.js";
-import { admit, escrowMessage, instrumentOf, PAIRINGS, readOf, type Admitted, type EvmScheme } from "./forms.js";
+import { admit, authorizationValidity, escrowMessage, instrumentOf, PAIRINGS, readOf, type Admitted, type EvmScheme } from "./forms.js";
 import { chargedFrom, evmReader, feeShown, rpcCall } from "./node.js";
 import { anchorsIn, finalizedReceipt, nonceProof, registerAnchors } from "./nonce-proof.js";
 
@@ -1277,6 +1277,24 @@ export function evmModules(
         // The signed bytes are no longer needed: a failure to delete them leaves them, and changes no answer.
         if (message !== undefined && read.outcome === "final") await forget(state, message).catch(() => {});
         return read;
+      },
+      // The payment's own validity, from the chain's state at the latest block (`authorizationValidity`): the bound the
+      // payer signed not yet reached and its single-use value unused. An auth-capture hold is open only while nothing of
+      // the gas key is unmined, since one that is may be the hold's own send, signed again at another nonce on a resend.
+      // An escrow's capture, void or refund is open where the escrow's read of it, naming no transaction, shows the
+      // escrow's amounts as the message expects them and nothing of the gas key unmined (`instrument-live`), the
+      // module's own read of the escrow's state; a batch settlement's later message is never sent again.
+      async validity(p, at) {
+        const a = await admit(scheme, p, pairings);
+        if ("refused" in a) return "passed";
+        if (escrowMessage(a)) {
+          const read = await this.read(p, { deadline: at.deadline });
+          return read.outcome === "live" && read.answer.state === "pending" && read.answer.reason === "instrument-live" ? "open" : "passed";
+        }
+        const reader = evmReader(c.network as Eip155, c.rpc, at.deadline);
+        const open = await authorizationValidity(reader, a);
+        if (open === "open" && scheme === "auth-capture" && (await keyHolds(c.rpc, gasKeys(c.signer), at.deadline))) return "passed";
+        return open;
       },
       async position(p, at) {
         const a = await admit(scheme, p, pairings);

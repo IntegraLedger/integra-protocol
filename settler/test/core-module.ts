@@ -131,6 +131,12 @@ function moduleOf(c: TestModuleConfig, pairing: PairingId, form: string | undefi
         const answer = await ask(`${c.node}/read`, { ...nonceOf(p.payload, p.requirements), validBefore, from, transaction: at.transaction ?? null });
         return outcomeOf(answer as unknown as ReadAnswer);
       },
+      // The payment's own validity, as the node's state shows it: its nonce unused and its `validBefore` not reached.
+      async validity(p) {
+        const validBefore = authorizationOf(p.payload)!.validBefore;
+        const shown = await ask(`${c.node}/validity`, { ...nonceOf(p.payload, p.requirements), validBefore });
+        return shown["validity"] === "open" ? "open" : "passed";
+      },
       // The block the node is at, kept as a bigint, as a chain's own height is.
       async position() {
         return { block: BigInt((await ask(`${c.node}/head`, {}))["block"] as string) };

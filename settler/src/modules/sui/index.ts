@@ -330,6 +330,21 @@ export function suiModule(c: SuiNetworkConfig, core: Core): Module {
         };
         return outcomeOf(await exactSui.status({ ...ref, h: i.h as never }, node.reader(at.deadline), query));
       },
+      /**
+       * The transaction's validity, from the node's newest checkpoint and its object index: `passed` where that
+       * checkpoint's epoch is past the last epoch the transaction's expiration names, or where the index shows an
+       * object it names at a version (its gas payment, each owned or immutable input and each object it receives) moved
+       * past that version, at another digest there, or no longer live (`unavailable`), Sui taking an owned input only at
+       * its current version; else `open`, as for a transaction that names no epoch bound. A payment the form's checks
+       * refuse is `passed`.
+       */
+      async validity(p, at) {
+        const i = await inspect(p.payload, p.requirements);
+        if (isNo(i)) return "passed";
+        const { latest } = await node.transaction(i.tx.digest, at.deadline);
+        if (i.tx.untilEpoch !== null && latest.epoch > i.tx.untilEpoch) return "passed";
+        return (await node.unavailable(objectInputs(i.v1), at.deadline)) === null ? "open" : "passed";
+      },
     },
     fees: {
       // The buyer pays the gas, or no one does.

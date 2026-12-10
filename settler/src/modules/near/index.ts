@@ -402,6 +402,20 @@ export function nearModule(c: NearConfig): Module {
           }),
         );
       },
+      /**
+       * The signed delegate action's validity, from one `view_access_key` of the payer's key at the latest head
+       * (`optimistic`), which gives the key's nonce and that head's height: `passed` where the key is gone, where its
+       * nonce is at or past the one signed, the runtime taking a delegate action only above it, or where the head's
+       * height is at or past `max_block_height`, a relayer's transaction sent now running the action in a later block,
+       * which the runtime refuses above that height; else `open`. A payment lcp's checks refuse is `passed`.
+       */
+      async validity(p, at) {
+        const ref = await checked(p);
+        if (isRefusal(ref)) return "passed";
+        const key = await nearReader(c.network, c.rpc, at.deadline).accessKeyNonce(ref.payer, ref.publicKey, "optimistic");
+        if (key.nonce === null || key.nonce >= BigInt(ref.nonce)) return "passed";
+        return key.blockHeight >= BigInt(ref.maxBlockHeight) ? "passed" : "open";
+      },
     },
     fees: {
       // The relayer pays the gas of every transaction it sends.

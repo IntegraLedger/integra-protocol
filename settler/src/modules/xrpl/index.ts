@@ -148,6 +148,20 @@ function recordOf(c: XrplConfig): Module["record"] {
       const fromLedger = (at.from as Position | undefined)?.ledger ?? FROM_LEDGER;
       return outcomeOf(await exactXrpl.status({ ...r, fromLedger }, reader, { act: "payment", finality: "validated", ...(search ? { search } : {}) }));
     },
+    // The payment's own validity, from the server's state at its current ledger (`account_info`, and the ticket's
+    // `ledger_entry`): that ledger not past the signed `LastLedgerSequence`, and the account's `Sequence` not past the
+    // signed one, or the signed ticket still present; `passed` otherwise, an account the ledger does not show among it.
+    async validity(p, at) {
+      const r = await pure(c.network, p.payload, p.requirements);
+      if (!isRef(r) || r.signed === undefined) return "passed";
+      const signed = r.signed;
+      const reader = xrplReader(c.network, c.node, at.deadline);
+      const account = await reader.accountInfo(signed.account, "current");
+      if ("notFound" in account) return "passed";
+      if (signed.lastLedgerSequence !== null && account.ledgerIndex > signed.lastLedgerSequence) return "passed";
+      if (signed.ticket !== undefined) return (await reader.ticket(signed.account, signed.ticket, "current")).present ? "open" : "passed";
+      return account.sequence <= signed.sequence ? "open" : "passed";
+    },
     async position(_p, at): Promise<Position> {
       return { ledger: await validatedLedger(c.node, at.deadline) };
     },

@@ -12,6 +12,7 @@ import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import type { Network } from "@x402/core/types";
 import type { FacilitatorTvmSigner } from "@x402/tvm";
 import { ExactTvmScheme } from "@x402/tvm/exact/facilitator";
+import { within } from "../../http.js";
 import { outcomeOf, type Instrumented, type Module, type ModuleStarter, type Refused, type Registration, type X402Payment } from "../../module.js";
 
 export interface TonConfig {
@@ -66,6 +67,22 @@ export function tonModule(c: TonConfig): Module {
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const search = at.search as Parameters<typeof exactTvm.status>[2]["search"];
         return outcomeOf(await exactTvm.status(ref, c.reader, { act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) }));
+      },
+      /**
+       * The W5 request's validity, from the reader's index: `passed` where the latest masterchain block's `gen_utime`
+       * (`headUtime`) is at or past the request's `valid_until`, the wallet refusing a request whose `valid_until` the
+       * block time has reached, a block that runs a message sent now being no earlier; or where the wallet's sequence
+       * number (`walletState`) is past the one signed, the wallet taking a request only at its current number; else
+       * `open`, as for a wallet that holds no data yet, which the request's own state init deploys. The configured reader
+       * takes no deadline, so the wait for each answer ends at `deadline`, a rejection. A payment lcp's checks refuse is
+       * `passed`.
+       */
+      async validity(p, at) {
+        const ref = await checked(p);
+        if (isRefusal(ref)) return "passed";
+        if ((await within(c.reader.headUtime(), at.deadline - performance.now())) >= ref.validUntil) return "passed";
+        const wallet = await within(c.reader.walletState(ref.wallet), at.deadline - performance.now());
+        return wallet.seqno !== null && wallet.seqno > ref.seqno ? "passed" : "open";
       },
     },
     fees: {

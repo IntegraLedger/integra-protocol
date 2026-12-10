@@ -96,6 +96,11 @@ export function tronModules(rail: TronRail, log: OperatorLog): Module[] {
           const r = request(p);
           return typeof r === "string" ? undefined : rail.position(r, at.deadline);
         },
+        // The signed expiration against the FullNode's head block time, and TaPoS at that head (`validity` of the rail).
+        async validity(p, at) {
+          const r = request(p);
+          return typeof r === "string" ? "passed" : rail.validity(r, at.deadline);
+        },
       },
       fees: {
         paysFee: () => false,

@@ -13,6 +13,7 @@ import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import type { FacilitatorCardanoSigner } from "@x402/cardano";
 import { ExactCardanoScheme, type CardanoSettlementStore } from "@x402/cardano/exact/facilitator";
 import type { Network } from "@x402/core/types";
+import { within } from "../../http.js";
 import { outcomeOf, type Instrumented, type Module, type ModuleState, type ModuleStarter, type Refused, type Registration, type X402Payment } from "../../module.js";
 
 export interface CardanoConfig {
@@ -116,6 +117,19 @@ export function cardanoModule(c: CardanoConfig, state: ModuleState): Module {
             ...(after === undefined ? {} : { after }),
           }),
         );
+      },
+      /**
+       * The body's validity, from the reader's tip (`tip()`): `passed` where the tip's slot is at or past the body's TTL
+       * (`invalid_hereafter`), the ledger taking a transaction only in a slot below it; else `open`, as for a body that
+       * sets no TTL, which no slot bounds. A payment lcp's checks refuse is `passed`. The configured reader takes no
+       * deadline, so the wait for its answer ends at `deadline`, a rejection.
+       */
+      async validity(p, at) {
+        const ref = await checked(p);
+        if (isRefusal(ref)) return "passed";
+        if (ref.ttlSlot === undefined) return "open";
+        const tip = await within(c.reader.tip(), at.deadline - performance.now());
+        return tip.slot >= BigInt(ref.ttlSlot) ? "passed" : "open";
       },
     },
     fees: {

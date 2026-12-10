@@ -222,6 +222,21 @@ export function aptosModule(c: AptosConfig, meter?: FeeMeter): Module {
           }),
         );
       },
+      /**
+       * The transaction's validity, from one read of the sender's account at the endpoint's latest ledger
+       * (`GET /v1/accounts/{sender}`): `passed` where the account's sequence number is past the one signed, which a
+       * transaction committed under it took, or where the ledger's timestamp in seconds, which the response's
+       * `X-Aptos-Ledger-TimestampUsec` gives, is at or past `expiration_timestamp_secs`, the prologue refusing a
+       * transaction whose expiration the block time has reached; else `open`. A payment lcp's checks refuse is
+       * `passed`.
+       */
+      async validity(p, at) {
+        const ref = await checked(p);
+        if (isRefusal(ref)) return "passed";
+        const account = await aptosReader(c.network, c.node, at.deadline).account(ref.sender);
+        if (account.sequenceNumber > BigInt(ref.sequenceNumber)) return "passed";
+        return account.timestampUsecs / 1_000_000n >= BigInt(ref.expiresAt) ? "passed" : "open";
+      },
     },
     fees: {
       // The class's own rule: with extra.feePayer the module's key pays the gas; without it the payer does.

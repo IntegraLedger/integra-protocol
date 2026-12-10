@@ -117,6 +117,19 @@ const record: Module["record"] = {
     };
   },
   read: async () => NOTHING_READ,
+  /**
+   * The proof's validity by the accepted invoice's own expiry, against the settler's clock: no chain state measures a
+   * Lightning invoice's expiry, the payment being on no public ledger, so the bound is the one the scheme's validation
+   * holds the proof to (the Paid-but-expired Policy), `open` while the clock, in whole seconds, is at or before the
+   * invoice's creation time plus its expiry plus x402's skew allowance, and `passed` after it. A settle sent again
+   * moves nothing: it runs the scheme's validation again. An invoice that does not decode is `passed`.
+   */
+  async validity({ payload }: X402Payment) {
+    const invoice = isObject(payload.accepted?.extra) ? payload.accepted.extra["invoice"] : undefined;
+    const b = typeof invoice === "string" ? await decodeBolt11(invoice) : undefined;
+    if (b === undefined || isRefusal(b)) return "passed";
+    return Math.floor(Date.now() / 1000) > b.timestamp + b.expiry + SKEW_SECONDS ? "passed" : "open";
+  },
 };
 
 function moduleOn(network: Network): Module {

@@ -166,9 +166,9 @@ export interface Instrumented {
   readonly pairing: PairingId;
   readonly instrument: Instrument;
   /**
-   * The pairing's `nonce`, as lcp's registry states it: under `single-use` a held claim may send the identical signed
-   * payment again where the read shows the value unconsumed and its validity open; otherwise only as `landsOnce` says, or
-   * as `RecordNeeds.resend` lets.
+   * The pairing's `nonce`, as lcp's registry states it: under `single-use` a held claim not keyed by a digest may send the
+   * identical signed payment again where the read shows nothing of it landed and the module reads its own validity open
+   * (`RecordNeeds.validity`); otherwise only as `landsOnce` says, as `resendable` says, or as `RecordNeeds.resend` lets.
    */
   readonly nonce: PairingData["nonce"];
   readonly keep: Keep;
@@ -200,10 +200,11 @@ export interface Instrumented {
   readonly landsOnce?: true;
   /**
    * Set where the instrument is keyed by a digest, the module names, through `beforeSend`, every transaction the class
-   * sends for it before that transaction leaves the settler, and its `read` still shows whether the message landed: it
-   * answers `instrument-live` only where the chain would take the identical message as signed and nothing the module's
-   * key sent for it is unmined. A claim the record holds is then sent again on that answer, as a single-use value is
-   * (an auth-capture escrow's capture, void or refund, whose expected amounts the escrow's state shows standing).
+   * sends for it before that transaction leaves the settler, its `read` still shows whether the message landed, and its
+   * `RecordNeeds.validity` answers `open` only where the chain's state shows it would take the identical message as
+   * signed and nothing the module's key sent for it is unmined. A claim the record holds is then sent again as a
+   * single-use value is (an auth-capture escrow's capture, void or refund, whose expected amounts the escrow's state
+   * shows standing).
    */
   readonly resendable?: true;
   /**
@@ -339,6 +340,22 @@ export interface RecordNeeds<P = X402Payment> {
    * `deadline`, a `performance.now()` time; a failure rejects, and the row is left as it is.
    */
   resend?(payment: P, transaction: string, at: { readonly deadline: number }): Promise<"gone" | "kept">;
+  /**
+   * The payment's own validity, as its chain defines it, read from the chain's state at the latest head where the chain
+   * gives it, never from the settler's clock where it does: `open` where the chain would still take the identical signed
+   * payment by that validity (a blockhash or a reference block not yet aged out, a `validBefore` or an expiry the head
+   * block's time has not reached, a `LastLedgerSequence`, last valid round, TTL slot, epoch, mortal era or block height
+   * the head has not passed), and, where the chain keeps the single-use value in state the module reads, that value still
+   * unused there (an EIP-3009 authorization, a Permit2 bit, an account's sequence number or nonce, a durable nonce);
+   * `passed` where either shows the chain can no longer take it. It says nothing of whether the payment landed, which
+   * `read` shows, and nothing of how `read` classified the value. The core sends a held claim's identical signed payment
+   * again only on `open` (`Instrumented.nonce`, `Instrumented.resendable`): the same signed bytes land once whatever is
+   * sent, so a resend is safe wherever the payment is not shown landed, and useful only while the chain would take it.
+   * Its node calls end by `deadline`, a `performance.now()` time; a read that fails rejects, and the core then sends
+   * nothing. A module whose claims the core would send again gives it; a claim of a module that gives none is never
+   * sent again.
+   */
+  validity?(payment: P, at: { readonly deadline: number }): Promise<"open" | "passed">;
   /**
    * Set where the facilitator answers a success on one receipt at the chain's head, whose block a node on another fork
    * can show and the chain then drop (an EVM class's wait for its receipt): the core gives that success at once, keeps

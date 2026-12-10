@@ -344,6 +344,21 @@ export function uptoModule(network: XrplNetwork, node: XrplNode): Module {
         // A claim that failed in a validated ledger consumed nothing: the channel stays open to another claim.
         return outcomeOf({ state: "pending", reason: "instrument-live", transaction: at.transaction, foreign: [] });
       },
+      // The settlement transaction's own validity, from the server's state: the validated ledger short of its
+      // `LastLedgerSequence`, so that a later ledger can still include it, and its account's `Sequence` at the current
+      // ledger not past the one it signed; `passed` otherwise, a claim whose failed result took its sequence number
+      // among them, which can never be taken again as signed.
+      async validity(p) {
+        const r = await held(network, p.payload, p.requirements);
+        if (!isPresented(r) || r.settlementTransaction === undefined) return "passed";
+        const tx = decode(r.settlementTransaction) as unknown as Record<string, unknown>;
+        const last = int(tx["LastLedgerSequence"]);
+        const sequence = int(tx["Sequence"]);
+        const account = tx["Account"];
+        if (last === undefined || sequence === undefined || sequence === 0 || typeof account !== "string") return "passed";
+        if ((await node.validatedLedger()) >= last) return "passed";
+        return (await node.sequence(account)) <= sequence ? "open" : "passed";
+      },
     },
     fees: { paysFee: () => false, payerBroadcast: () => false },
   };

@@ -566,6 +566,22 @@ export function starknetModule(c: StarknetNetworkConfig, core: Core): Module {
         };
         return outcomeOf(await exactStarknet.status(ref, node.reader(at.deadline), query));
       },
+      /**
+       * The outside execution's validity, from the node's newest block (`latest`): `passed` where that block's own
+       * timestamp is at or past `Execute Before`, SNIP-9 executing it only in a block whose time is below it, or where
+       * the payer's account answers its nonce used (`is_valid_outside_execution_nonce`, called at that block's number);
+       * else `open`. A payment the form's checks refuse is `passed`; a node that does not serve that block's state
+       * rejects.
+       */
+      async validity(p, at) {
+        const i = await inspect(p.payload, p.requirements);
+        if (isNo(i)) return "passed";
+        const head = await node.head("ACCEPTED_ON_L2", at.deadline);
+        if (head.timestamp >= i.executeBefore) return "passed";
+        const unused = await node.reader(at.deadline).nonceValid(i.from, i.nonce, head.number);
+        if (unused === null) throw new NodeError("malformed", true, `the state of block ${head.number}`);
+        return unused ? "open" : "passed";
+      },
     },
     fees: {
       // The executor sends and pays for every settlement; the payer never broadcasts it, its `Caller` being the executor.

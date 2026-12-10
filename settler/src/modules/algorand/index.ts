@@ -207,6 +207,19 @@ function recordOf(c: AlgorandConfig): Module["record"] {
       const search = at.search as Parameters<typeof exactAvm.status>[2]["search"];
       return outcomeOf(await exactAvm.status(r, avmReader(c, at.deadline), { act: "payment", finality: "final", ...(search ? { search } : {}) }));
     },
+    /**
+     * The payment entry's validity, read from the Indexer's `/health`: `open` while the latest round it holds is below
+     * the entry's `lastValid`, so that the next round can still take it, and `passed` once it is at or past it. The
+     * Indexer holds only confirmed rounds, so its round is one the chain reached: one behind algod answers `open` a
+     * little longer, never `passed` early. No state holds a transaction id unused. A payment lcp's checks refuse is
+     * `passed`.
+     */
+    async validity(p, at) {
+      const r = await pure(c, p.payload, p.requirements);
+      if (!isRef(r)) return "passed";
+      const health = await getJson(`${c.indexer.replace(/\/+$/, "")}/health`, at.deadline);
+      return round(isObject(health) ? health["round"] : undefined) < BigInt(r.lastValid) ? "open" : "passed";
+    },
   };
 }
 

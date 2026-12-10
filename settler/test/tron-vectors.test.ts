@@ -608,7 +608,15 @@ describe("lcp's V2 payment through the settler's /supported, /verify and /settle
     // The facilitator this settler grew from stored the refusal as the payment's final answer, so a payment whose
     // broadcast a node refused could never be settled; nothing was broadcast, and the id is not consumed.
     let refuse = true;
-    const base = await settlerOn(settling(settled, () => (refuse ? live["broadcastExpired"] : { result: true })));
+    // The node's head inside the signed expiration, so that the chain would still take the same signed bytes: the core
+    // sends them again only where the module reads the payment's own validity open from the chain's state.
+    const node = settling(settled, () => (refuse ? live["broadcastExpired"] : { result: true }));
+    const within = Number(V.V3.expectReference.expiration) - 15_000;
+    const base = await settlerOn((path: string, body: unknown) => {
+      const answer = node(path, body) as { block_header?: { raw_data?: Record<string, unknown> } } | undefined;
+      if (!/\/getnowblock$/.test(path) || answer?.block_header?.raw_data === undefined) return answer;
+      return { ...answer, block_header: { ...answer.block_header, raw_data: { ...answer.block_header.raw_data, timestamp: within } } };
+    });
     expect(live["broadcastExpired"]).toMatchObject({ result: false, code: "TRANSACTION_EXPIRATION_ERROR" });
     expect(await settle(base)).toEqual({ success: false, errorReason: "unexpected_settle_error", transaction: "", network: NETWORK });
     refuse = false;

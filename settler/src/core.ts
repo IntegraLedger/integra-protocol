@@ -964,8 +964,9 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     /**
      * A claim the record holds that is not final. Where another settle holds it, this one watches. Otherwise it takes
      * the claim, reads the chain, and submits the identical signed payment again only where the body is the one that
-     * claimed the row, `/verify`'s checks pass for it again, and either the form's nonce is single-use and the read
-     * shows the value unconsumed and its validity open (`instrument-live`), or the instrument is named by its digest,
+     * claimed the row, `/verify`'s checks pass for it again, and either the instrument may be sent again as signed
+     * (`resendable`), the read shows nothing of it landed, and the module reads the payment's own validity open from the
+     * chain's state (`stillTaken`), whatever the read's reason, or the instrument is named by its digest,
      * its module names every transaction before sending it (`landsOnce`), the read shows it not landed, and either no
      * transaction was sent for it or the read shows the last one unable to land (`unsentOnce`), or its module names
      * every transaction before sending it and keeps what it signed (`RecordNeeds.resend`) and the row, as taken, named
@@ -1002,9 +1003,7 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
       const live = read.answer;
       const search = learnt(live, now.transaction);
       const again =
-        (live.state === "pending" &&
-          ((live.reason === "instrument-live" && resendable(a.instrumented)) || unsentOnce(a.instrumented, now, live))) ||
-        unnamed(a, took);
+        (live.state === "pending" && (unsentOnce(a.instrumented, now, live) || (await stillTaken(a, live)))) || unnamed(a, took);
       if (again) {
         if (now.body !== bodyOf(a.payment, a.instrumented)) {
           // Another body under the claimed instrument (a copy signed again): never sent in place of the one claimed.
@@ -1174,13 +1173,35 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
     }
 
     /**
-     * Whether a held claim the read shows live may be sent again: where the form's nonce is single-use and the
-     * instrument is not named by the digest of its signed payment, or where the module's read shows whether a message
-     * keyed by its digest landed (`Instrumented.resendable`). Other instruments named by a digest, whose read cannot show
-     * their value unconsumed, are decided by `unsentOnce`.
+     * Whether a held claim's identical signed payment may be sent again at all: where the form's nonce is single-use and
+     * the instrument is not named by the digest of its signed payment, or where the module's read shows whether a
+     * message keyed by its digest landed (`Instrumented.resendable`). Other instruments named by a digest are decided by
+     * `unsentOnce`.
      */
     function resendable(i: Instrumented): boolean {
       return i.resendable === true || (i.nonce === "single-use" && i.instrument.by !== "digest");
+    }
+
+    /**
+     * Whether a held claim the read shows live is sent again as signed: it may be (`resendable`); the read shows nothing
+     * of it landed, a `below-mark` answer naming a transaction showing one that landed and waits for the mark; and the
+     * module reads the payment's own validity open from the chain's state (`RecordNeeds.validity`). The read's reason is
+     * asked nothing more: a read that cannot prove the value unconsumed (`absence-unproven`, `search-incomplete`,
+     * `not-found`) leaves a dropped payment that is still valid to be sent again, and the identical signed payment lands
+     * once whatever is sent. A module that gives no validity, or a read of it that fails, which goes to the operator log,
+     * sends nothing.
+     */
+    async function stillTaken(a: Attempt, live: LiveAnswer): Promise<boolean> {
+      if (!resendable(a.instrumented) || live.state !== "pending") return false;
+      if (live.reason === "below-mark" && live.transaction !== undefined) return false;
+      const validity = a.module.record.validity;
+      if (validity === undefined || a.waitUntil - performance.now() <= 0) return false;
+      try {
+        return (await validity.call(a.module.record, a.payment, { deadline: a.waitUntil })) === "open";
+      } catch (e) {
+        log({ ...about(a), event: "read-failed", call: "validity" }, e);
+        return false;
+      }
     }
 
     /**

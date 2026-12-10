@@ -125,6 +125,12 @@ export function polkadotModules(rail: PolkadotRail, log: OperatorLog): Module[] 
           const r = request(p);
           return typeof r === "string" ? undefined : rail.position(r, at.deadline);
         },
+        // The extrinsic's mortal era and nonce, as the runtime's validation at the best block answers them (`validity`
+        // of the rail).
+        async validity(p, at) {
+          const r = request(p);
+          return typeof r === "string" ? "passed" : rail.validity(r, at.deadline);
+        },
       },
       fees: {
         paysFee: () => false,

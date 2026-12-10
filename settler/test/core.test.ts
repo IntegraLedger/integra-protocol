@@ -109,6 +109,14 @@ class Ledger {
   sent?: () => Promise<void>;
   /** What a settled read states of the landed act against the payment presented. */
   presented = "yes";
+  /**
+   * False where `/read` cannot prove an unused nonce unconsumed, as a read whose search proves no absence cannot (the
+   * Solana blockhash, Algorand, Hedera, Sui and Cardano reads): it answers `absence-unproven` for it, never
+   * `instrument-live` or `instrument-unused`.
+   */
+  proves = true;
+  /** True where the chain's state shows the payment's own validity passed, whatever its `validBefore` states. */
+  expired = false;
   static key(b: { signer: string; token: string; value: string }): string {
     return `${b.signer}|${b.token}|${b.value}`;
   }
@@ -133,9 +141,14 @@ class Ledger {
       if (transaction !== undefined) {
         return { state: "settled", transaction, finality: "finalized", presented: this.presented, foreign: [] };
       }
+      if (!this.proves) return { state: "pending", reason: "absence-unproven", foreign: [] };
       return Number(b.validBefore) <= LEDGER_NOW
         ? { state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] }
         : { state: "pending", reason: "instrument-live", foreign: [] };
+    }
+    if (path === "/validity") {
+      const passed = this.expired || this.consumed.has(Ledger.key(b)) || Number(b.validBefore) <= LEDGER_NOW;
+      return { validity: passed ? "passed" : "open" };
     }
     if (path === "/head") return { block: "9007199254740993" };
     if (path === "/fee") return { fee: "100", included: true };
@@ -359,6 +372,30 @@ describe("the record", () => {
     ledger.landed(V2, nonce("T1"));
     expect(await settle(body())).toEqual({ ...success(), transaction: nonce("T1") });
     expect(ledger.sends).toHaveLength(2);
+  });
+
+  // A read that cannot prove the value unconsumed answers `absence-unproven` where it would answer `instrument-live`,
+  // and the settler sent nothing again on it, though the dropped payment was still valid. The resend now keys on what
+  // makes it safe and useful: the read shows nothing of it landed, and the chain's state shows its validity open.
+  it("sends a dropped payment again where the read cannot prove its value unconsumed and the chain's state shows it still valid", async () => {
+    await start();
+    ledger.proves = false;
+    ledger.sending = (n) => (n === 1 ? { transaction: nonce("T1"), included: false } : undefined);
+    expect(await settle(body())).toEqual(pendingAt(nonce("T1")));
+    expect(await settle(body())).toEqual(success());
+    expect(ledger.sends).toHaveLength(2);
+    expect(nodePaths()).toContain("/validity");
+  });
+
+  it("sends nothing again where the chain's state shows the dropped payment's validity passed, whatever the read answers", async () => {
+    await start();
+    ledger.proves = false;
+    ledger.sending = (n) => (n === 1 ? { transaction: nonce("T1"), included: false } : undefined);
+    expect(await settle(body())).toEqual(pendingAt(nonce("T1")));
+    ledger.expired = true;
+    expect(await settle(body())).toEqual(pendingAt(nonce("T1")));
+    expect(ledger.sends).toHaveLength(1);
+    expect(nodePaths()).toContain("/validity");
   });
 
   describe("a claim keyed by its digest whose module does not name its transactions before sending them", () => {

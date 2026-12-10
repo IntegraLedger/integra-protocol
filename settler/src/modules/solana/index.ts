@@ -311,6 +311,24 @@ function givenWire(p: X402Payment): string | undefined {
   return typeof wire === "string" ? wire : undefined;
 }
 
+/** The System program, which owns a durable nonce account. */
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+/** A nonce account's size: version and state (u32 each), authority (32), the stored nonce (32), the fee (8). */
+const NONCE_ACCOUNT_BYTES = 80;
+
+/**
+ * Whether a nonce account, as `getAccountInfo` answered it, holds `value`: an initialized nonce account of the current
+ * version, owned by the System program, whose stored nonce is that value, as lcp's read of the nonce reads it. A legacy
+ * version, another owner or size, an uninitialized or missing account holds none.
+ */
+function nonceHolds(account: { value: { owner: string; data: Uint8Array } | null } | null | undefined, value: string): boolean {
+  const v = account?.value;
+  if (v === null || v === undefined || v.owner !== SYSTEM_PROGRAM || v.data.length !== NONCE_ACCOUNT_BYTES) return false;
+  const view = new DataView(v.data.buffer, v.data.byteOffset, v.data.byteLength);
+  if (view.getUint32(0, true) !== 1 || view.getUint32(4, true) !== 1) return false;
+  return getBase58Decoder().decode(v.data.subarray(40, 72)) === value;
+}
+
 /**
  * The instrument of a payment lcp's checks accept: the message the payer signed, by its digest, which holds every
  * byte the payer signed and no signature, so a copy signed again is the same instrument; `single-use` where the
@@ -390,6 +408,20 @@ function moduleOf(
         const r = await checked(c.network, pairing, p.payload, p.requirements);
         if (!isRef(r)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         return readOf(pairing, c.node, r, at);
+      },
+      // The opening's own validity, from the chain's state at `confirmed`, the latest head the read takes: a
+      // durable-nonce message's nonce account still an initialized nonce account of the System program holding the value
+      // the message names, or a blockhash message's blockhash answered valid (`isBlockhashValid`). Any other answer, a
+      // blockhash the node does not answer valid among them (spent, or not yet known to it), reads `passed`, so that this
+      // repeat sends nothing; a later repeat reads again. A collection settle is never sent again.
+      async validity(p, at) {
+        if (!isOpening(p)) return "passed";
+        const r = await checked(c.network, pairing, p.payload, p.requirements);
+        if (!isRef(r)) return "passed";
+        const reader = svmReader(c.network, c.node, at.deadline);
+        if (r.nonce !== undefined) return nonceHolds(await reader.account(r.nonce.account, "confirmed"), r.nonce.value) ? "open" : "passed";
+        if (r.blockhash === undefined) return "passed";
+        return (await reader.blockhashValid(r.blockhash, "confirmed")).valid ? "open" : "passed";
       },
       async position(_p, at): Promise<Position> {
         return { slot: await svmReader(c.network, c.node, at.deadline).slot("finalized") };

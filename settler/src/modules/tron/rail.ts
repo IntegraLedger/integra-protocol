@@ -640,6 +640,42 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
   }
 
   /**
+   * The signed transaction's validity, from the FullNode's head (`/wallet/getnowblock`): `passed` where the head
+   * block's timestamp is at or past `raw.expiration`, java-tron taking a transaction only while its expiration is
+   * after the head block's time; or where TaPoS no longer holds, the head's chain naming another block at the
+   * reference number than the one `ref_block_hash` signs (`/wallet/getblock`, as `/verify` reads it), or holding no
+   * block there; else `open`, as for an expiration more than the node's day ahead, which the node takes later. Its node
+   * calls end by `deadline`, and a call that fails, or an answer out of form, rejects. A request the form's checks
+   * refuse is `passed`.
+   */
+  async function validity(r: FacilitatorRequest, deadline: number): Promise<"open" | "passed"> {
+    const c = await check(r);
+    if (typeof c === "string") return "passed";
+    const node = byNetwork.get(c.network)!;
+    const now = await postJson(`${node.fullNode}/wallet/getnowblock`, {}, deadline - performance.now());
+    const header = isObject(now) ? now["block_header"] : undefined;
+    const raw = isObject(header) ? header["raw_data"] : undefined;
+    const head = isObject(raw) ? raw["number"] : undefined;
+    const time = isObject(raw) ? raw["timestamp"] : undefined;
+    if (typeof head !== "number" || !Number.isSafeInteger(head) || head < 0 || typeof time !== "number" || !Number.isSafeInteger(time)) {
+      throw new NodeError("malformed", true, "/wallet/getnowblock: block_header.raw_data");
+    }
+    if (BigInt(time) >= c.raw.expiration) return "passed";
+    const refBytes = c.raw.refBlockBytes;
+    if (refBytes.length !== 2 || c.raw.refBlockHash.length !== 8) return "passed";
+    const number = head - ((head % 65_536) - ((refBytes[0]! << 8) | refBytes[1]!) + 65_536) % 65_536;
+    if (number < 0) return "passed";
+    const block = await postJson(`${node.fullNode}/wallet/getblock`, { id_or_num: String(number), detail: false }, deadline - performance.now());
+    if (!isObject(block)) throw new NodeError("malformed", true, "/wallet/getblock: the block");
+    if (Object.keys(block).length === 0) return "passed";
+    const id = block["blockID"];
+    if (typeof id !== "string" || !/^[0-9a-f]{64}$/.test(id) || BigInt(`0x${id.slice(0, 16)}`) !== BigInt(number)) {
+      throw new NodeError("malformed", true, "/wallet/getblock: blockID");
+    }
+    return id.slice(16, 32) === hexOf(c.raw.refBlockHash) ? "open" : "passed";
+  }
+
+  /**
    * Where the settler's read of the payment `r` searches for H from: the last solidified block, read before anything
    * is broadcast; undefined for a payment the form's checks refuse, or where the read fails.
    */
@@ -648,5 +684,5 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
     return typeof c === "string" ? undefined : solidified(c, deadline);
   }
 
-  return { verify, settle, check, status, position, networks: nodes.map((n) => n.network as string) };
+  return { verify, settle, check, status, position, validity, networks: nodes.map((n) => n.network as string) };
 }

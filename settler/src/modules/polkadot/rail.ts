@@ -69,6 +69,14 @@ const ALREADY_IMPORTED = 1013;
 const INVALID_TRANSACTION = 1010;
 /** The JSON-RPC error for an extrinsic the pool has recently seen and will not take again for a while. */
 const TEMPORARILY_BANNED = 1012;
+/**
+ * `InvalidTransaction`'s variants (sp-runtime `transaction_validity.rs`) that show the extrinsic as signed can never be
+ * taken: its nonce used (`Stale`), its signed payload no longer verifying (`BadProof`), its era's birth block gone
+ * (`AncientBirthBlock`).
+ */
+const STALE = 3;
+const BAD_PROOF = 4;
+const ANCIENT_BIRTH_BLOCK = 5;
 
 type Provider = NonNullable<ApiOptions["provider"]>;
 
@@ -726,6 +734,38 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     return startAt(c, finalized, v.best);
   }
 
+  /**
+   * The extrinsic's validity, as the chain's runtime answers it at the node's best block
+   * (`TaggedTransactionQueue_validate_transaction`, the call the pool makes): `passed` where the runtime refuses it as
+   * `Stale`, its nonce below the account's in `System.Account`, or as `AncientBirthBlock` or `BadProof`, its mortal
+   * era's birth block no longer in `System.BlockHash` or no longer the block the era names at that head, so that the
+   * signed payload no longer verifies (as after a runtime upgrade that changes what is signed); `open` where it answers
+   * the extrinsic valid, or refuses it for a reason that is not its own validity (its fee, the block's resources).
+   * Only the runtime places a mortal era: the bytes give its period and phase, not the birth block the payer signed.
+   * Its node calls end by `deadline`, and an answer out of form rejects. A request the form's checks refuse is
+   * `passed`.
+   */
+  async function validity(r: FacilitatorRequest, deadline: number): Promise<"open" | "passed"> {
+    const l = await local(r);
+    if (typeof l === "string") return "passed";
+    const left = () => deadline - performance.now();
+    const best = await rpc(l.node.rpc, "chain_getBlockHash", [], left());
+    if (!isLowerHex(best) || best.length !== 66) throw new NodeError("malformed", true, "chain_getBlockHash");
+    const answer = await rpc(
+      l.node.rpc,
+      "state_call",
+      ["TaggedTransactionQueue_validate_transaction", `0x${EXTERNAL}${l.extrinsic.slice(2)}${best.slice(2)}`, best],
+      left(),
+    );
+    if (!isLowerHex(answer)) throw new NodeError("malformed", true, "state_call: the validity");
+    // `TransactionValidity`: `Ok` (00), or `Err` (01) of `Invalid` (00) or `Unknown` (01), then the variant.
+    if (answer.startsWith("0x00")) return "open";
+    if (!answer.startsWith("0x01") || answer.length < 8) throw new NodeError("malformed", true, "state_call: the validity");
+    const invalid = answer.slice(4, 6) === "00";
+    const variant = Number.parseInt(answer.slice(6, 8), 16);
+    return invalid && (variant === STALE || variant === BAD_PROOF || variant === ANCIENT_BIRTH_BLOCK) ? "passed" : "open";
+  }
+
   async function close(): Promise<void> {
     const all = [...apis];
     apis.clear();
@@ -740,5 +780,5 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     );
   }
 
-  return { verify, settle, local, status, position, close, networks: nodes.map((n) => n.network as string) };
+  return { verify, settle, local, status, position, validity, close, networks: nodes.map((n) => n.network as string) };
 }

@@ -498,6 +498,24 @@ export function casperModule(c: CasperConfig, p: Awaited<ReturnType<typeof publi
           }),
         );
       },
+      /**
+       * The authorization's validity, from the node's newest block (`chain_get_block`): `passed` where that block's own
+       * timestamp is at or past `validBefore`, which the token holds to the block time, or where the token's
+       * `used_nonces` dictionary, read at that block's state root, holds the payer's nonce; else `open`. The key's
+       * settlement transaction is its own, made anew at each send, so its time to live bounds nothing the payer
+       * signed. A payment lcp's checks refuse is `passed`; a node that does not serve the state of its own newest
+       * block rejects.
+       */
+      async validity(p, at) {
+        const k = await checked(p);
+        if (isRefusal(k)) return "passed";
+        const r = reader(at.deadline);
+        const head = await r.head();
+        if (head.timestamp >= BigInt(k.ref.presented.validBefore) * 1000n) return "passed";
+        const used = await r.nonceUsed(k.ref.asset, k.ref.from, Buffer.from(k.ref.nonce.slice(2), "hex"), head.height);
+        if (used === null) throw new NodeError("malformed", true, `the state of block ${head.height}`);
+        return used ? "passed" : "open";
+      },
     },
     fees: {
       // The seller's key sends every settlement transaction and pays its gas.

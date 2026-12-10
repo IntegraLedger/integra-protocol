@@ -4,7 +4,7 @@
  * reads the chain or the clock but the read itself.
  */
 import { canonicalJson, digestJson, isRefusal, pairingOf, type PairingId, type Refusal } from "@integraledger/lcp";
-import { PERMIT2, type EvmReader } from "@integraledger/lcp/evm";
+import { AUTHORIZATION_STATE_SELECTOR, NONCE_BITMAP_SELECTOR, PERMIT2, type EvmReader, type Hex } from "@integraledger/lcp/evm";
 import {
   authCaptureEip3009,
   authCapturePermit2,
@@ -293,6 +293,63 @@ function bound(v: unknown): unknown {
   } catch {
     return v.toLowerCase();
   }
+}
+
+/**
+ * The signed authorization's own validity (`RecordNeeds.validity`) on an EVM chain, read at the node's latest block:
+ * `open` where that block's time is within the bound the payer signed, as lcp's read places it: before EIP-3009's
+ * `validBefore`, at or before a Permit2 `deadline`, and before an auth-capture authorization's `expiry` on EIP-3009 or
+ * at or before it on Permit2, each a time the token or Permit2 holds to `block.timestamp`; and
+ * the single-use value is unused in the state after that block (the token's `authorizationState(payer, nonce)`, or the
+ * bit of Permit2's `nonceBitmap(payer, word)`), so that the chain would still take the authorization as signed; `passed`
+ * where either shows it would not. A payment of another form, or one whose reference holds no such bound, is `passed`:
+ * the core never sends it again. A node call that fails, or answers out of form, rejects.
+ */
+export async function authorizationValidity(reader: EvmReader, a: Admitted): Promise<"open" | "passed"> {
+  const ref = a.ref;
+  if (ref === undefined || a.later === true || reader.block === undefined) return "passed";
+  const presented = isObject(ref["presented"]) ? ref["presented"] : {};
+  const payer = String(ref["payer"]);
+  let bound: unknown;
+  // Whether the bound has passed at a block whose time equals it (EIP-3009's), or only after it (Permit2's).
+  let inclusive = true;
+  let used: (block: bigint) => Promise<boolean>;
+  const word = (hex: string): string => hex.replace(/^0x/, "").toLowerCase().padStart(64, "0");
+  const bitmap = async (nonce: unknown, block: bigint): Promise<boolean> => {
+    const n = BigInt(String(nonce));
+    const answer = await reader.call(PERMIT2 as Hex, `${NONCE_BITMAP_SELECTOR}${word(payer)}${word((n >> 8n).toString(16))}` as Hex, block);
+    return ((BigInt(answer) >> (n & 0xffn)) & 1n) === 1n;
+  };
+  const state = async (token: unknown, nonce: unknown, block: bigint): Promise<boolean> =>
+    BigInt(await reader.call(String(token) as Hex, `${AUTHORIZATION_STATE_SELECTOR}${word(payer)}${word(String(nonce))}` as Hex, block)) !== 0n;
+  switch (a.pairing) {
+    case exactEip3009.id:
+      bound = ref["validBefore"];
+      used = (b) => state(ref["asset"], presented["nonce"], b);
+      break;
+    case exactPermit2.id:
+    case uptoPermit2.id:
+      bound = ref["deadline"];
+      inclusive = false;
+      used = (b) => bitmap(presented["nonce"], b);
+      break;
+    case authCaptureEip3009.id:
+      bound = ref["expiry"];
+      used = (b) => state(ref["asset"], ref["signatureNonce"], b);
+      break;
+    case authCapturePermit2.id:
+      bound = ref["expiry"];
+      inclusive = false;
+      used = (b) => bitmap(ref["signatureNonce"], b);
+      break;
+    default:
+      return "passed";
+  }
+  if (bound === undefined) return "passed";
+  const head = await reader.block("latest");
+  const at = BigInt(String(bound));
+  if (inclusive ? head.timestamp >= at : head.timestamp > at) return "passed";
+  return (await used(head.number)) ? "passed" : "open";
 }
 
 /** Whether an admitted payment is an auth-capture escrow's later message: its capture, void or refund. */

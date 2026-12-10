@@ -478,6 +478,27 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
         const named = at.transaction === undefined ? {} : { transaction: at.transaction.toLowerCase() };
         return outcomeOf(await exactStellarPrecondition.status({ ...i.ref, fromLedger, ...named }, node.reader(at.deadline), query));
       },
+      /**
+       * The validity of what the buyer signed, from the RPC's latest ledger (`getLatestLedger`), the next to close being
+       * the earliest that can take the module's transaction: `passed` where that ledger is at or past the buyer's entry's
+       * expiration ledger, the host taking the entry only in a ledger at or below it; where it is at or past the last
+       * ledger the transaction's `ledgerBounds` admit (`maxLedger` less one); or where its close time is at or past the
+       * `timeBounds` `maxTime`, a later ledger closing later. The module carries those preconditions unchanged in the
+       * transaction it sends. Else `open`; a close time the RPC does not state leaves `maxTime` unread. The entry's
+       * nonce is held in a ledger entry the module does not read. A payment the form's checks refuse is `passed`.
+       */
+      async validity(p, at) {
+        const i = await inspect(p.payload, p.requirements);
+        if (isNo(i)) return "passed";
+        const latest = await node.latestLedger(at.deadline);
+        if (latest.sequence >= i.ref.expiration) return "passed";
+        const cond = i.tx.cond;
+        const time = cond.type === 1 ? cond.timeBounds : cond.type === 2 ? cond.v2.timeBounds : null;
+        const ledgers = cond.type === 2 ? cond.v2.ledgerBounds : null;
+        if (ledgers !== null && ledgers.maxLedger !== 0 && latest.sequence + 1 >= ledgers.maxLedger) return "passed";
+        if (time !== null && time.maxTime !== 0n && latest.closeTime !== undefined && BigInt(latest.closeTime) >= time.maxTime) return "passed";
+        return "open";
+      },
     },
     fees: {
       // The source account sends and pays for every settlement; the buyer signs no envelope and never broadcasts it.

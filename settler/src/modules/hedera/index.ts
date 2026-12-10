@@ -17,6 +17,7 @@ import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import type { Network, SchemeNetworkFacilitator } from "@x402/core/types";
 import type { FacilitatorHederaSigner } from "@x402/hedera";
 import { ExactHederaScheme } from "@x402/hedera/exact/facilitator";
+import { NodeError } from "../../http.js";
 import {
   outcomeOf,
   type Instrumented,
@@ -66,6 +67,13 @@ const MIRROR_POLL_MS = 250;
 function lapseOf(ref: HederaRef): Keep {
   const [seconds, nanos] = ref.validStart.split(".");
   return { until: "lapse", at: (Number(seconds) + ref.validDuration) * 1000 + Math.ceil(Number(nanos ?? "0") / 1e6) };
+}
+
+/** A consensus timestamp, `seconds.nanos`, in nanoseconds; a malformed one rejects as the node's malformed answer. */
+function nanos(t: string): bigint {
+  const m = /^(\d+)(?:\.(\d{1,9}))?$/.exec(t);
+  if (m === null) throw new NodeError("malformed", true, "a consensus timestamp");
+  return BigInt(m[1]!) * 1_000_000_000n + BigInt((m[2] ?? "").padEnd(9, "0"));
 }
 
 /**
@@ -124,6 +132,20 @@ export function hederaModule(c: HederaConfig): Module {
           ...(search === undefined ? {} : { search }),
         });
         return outcomeOf(spelledAsSent(answer));
+      },
+      /**
+       * The body's validity, from the mirror's latest block (`/api/v1/blocks?order=desc&limit=1`): `passed` where that
+       * block's last consensus timestamp is at or past the valid start plus the valid duration, the network refusing a
+       * body whose window ends at or before its consensus time, every later one being later still; else `open`. The
+       * mirror lags consensus by seconds, so it answers `open` a little longer, never `passed` early. No state the
+       * mirror serves holds a transaction id unused. A payment lcp's checks refuse is `passed`.
+       */
+      async validity(p, at) {
+        const ref = await checked(p);
+        if (isRefusal(ref)) return "passed";
+        const head = await mirrorReader(mirror, at.deadline).latest();
+        const end = nanos(ref.validStart) + BigInt(ref.validDuration) * 1_000_000_000n;
+        return nanos(head) >= end ? "passed" : "open";
       },
     },
     fees: {
