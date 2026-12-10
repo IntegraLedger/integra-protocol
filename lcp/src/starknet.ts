@@ -862,10 +862,12 @@ async function readStarknet(
   const final = await headAt(reader, FINAL);
   const latest = await headAt(reader, "ACCEPTED_ON_L2");
   // The newest block read is the head the read reached, which a `failed` answer states as `through`; with no position
-  // given the read reports none (read-status rule 18), and its proof rests on the reads of state alone (profile rule 14).
+  // given the read reports none (read-status rule 18), its proof resting on the nonce's reads of state and on the
+  // consumer it reads by its receipt and trace, which need no start (profile rules 14 and 16).
   const reached = { through: latest.number, ...(query.after === undefined ? { start: "none" as const } : {}) };
-  // A position given above the newest `ACCEPTED_ON_L1` block is a range the node has not reached: no read is made from
-  // it, and the search keeps the position given, the transactions read before standing (read-status rules 18 and 19).
+  // A position given above the newest `ACCEPTED_ON_L1` block is a range the node has not reached: neither the nonce
+  // nor the events are read, the answer keeps the search position given, and the transactions read before stand
+  // (read-status rules 18 and 19).
   if (query.after !== undefined && final.number < query.after) {
     const items = [...givenUndecoded];
     const search = { whole: false, ...(query.search === undefined ? {} : { at: query.search }) };
