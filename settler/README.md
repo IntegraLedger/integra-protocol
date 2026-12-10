@@ -741,7 +741,11 @@ Each member, one entry per network unless it says otherwise:
   (its profile's rule 1), and a `transfer_keep_alive` of 0, dry-run on Westend Asset Hub at block 19635446, dispatches
   and emits no event.
 - **`solana`**: `network`; `node`, the seller's JSON-RPC endpoint, one whose `getFirstAvailableBlock` is at or below the
-  slot at which each payment was issued; `signer`, the seller's fee payer (`FacilitatorSvmSigner`), which co-signs every
+  slot at which each payment was issued. The module reads no position at the claim and gives lcp's read none: a slot
+  read at the claim lies above any earlier transaction under the same H, a client retry's first among them, which a read
+  given that slot answered `failed` for a paid sale. So the read lists the buyer's account to the end the node lists,
+  settles on any act under H it finds, makes no walk of the chain's blocks, and answers `pending`, `absence-unproven`,
+  where it would otherwise state absence; a position from when H was made would let it walk. `signer`, the seller's fee payer (`FacilitatorSvmSigner`), which co-signs every
   transaction the payer signed and, on the channel forms, pays the channel's rent; `transactionVersions`, optional, the
   message versions the classes accept (their default `[0, 1]`). `upto` and `batch-settlement` need the payment-channels
   program, which is deployed on devnet and testnet and not on mainnet: on Solana mainnet
@@ -1332,11 +1336,13 @@ CREATE TABLE IF NOT EXISTS module_state (
 
 - Each node call the settler makes itself has a timeout of at most 5 seconds and an answer of at most 4 MiB, except
   Polkadot's block reads, bounded by the runtime's `System.BlockLength` (at most 4 of them at once in a process),
-  Stellar's `getEvents`, bounded by the read's deadline (or `eventsTimeoutMs`), and the EVM reader's reads for lcp's
-  block walk (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`), which take no deadline and no bound
-  on an answer's size and fail only where the node sends nothing for 5 seconds: a block's receipts are as large as
-  the chain makes them, and a fixed bound would fail every read at a busier block. The settler trusts its configured
-  node for the size of what it answers. A
+  Stellar's `getEvents`, bounded by the read's deadline (or `eventsTimeoutMs`); the EVM reader's reads for lcp's
+  block walk (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`); and Solana's `getBlock`, by which lcp
+  walks the chain's blocks where a read is given a position. These walk reads take no deadline and no bound on an
+  answer's size, and fail only where the node sends nothing for 5 seconds: a block's answer is as large and as slow as
+  the chain and the node make it, and a fixed bound would fail every read at a busier block. The settler trusts its
+  configured node, the operator's own, for the size of what it answers. A read starts no `getBlock` once its deadline
+  has passed, so it overruns it by at most the block it was reading. A
   published class's calls are bounded by the class, and its settle takes no deadline: `settleWaitMs` bounds the
   settler's own reads and store calls, and a class's settle runs on its own bounds. x402's EVM signer waits up to
   180 s for a receipt unless `toFacilitatorEvmSigner`'s `confirmationTimeoutMs` is set: set it below `settleWaitMs`,

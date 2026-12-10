@@ -9,6 +9,7 @@ import type { AtrHash } from "../src/index.js";
 import { svmChannelStatus, svmOpeningStatus } from "../src/svm.js";
 import { svmReference, type SvmLanded, type SvmReader } from "../src/internal/svm-read.js";
 import { decodeSvmTx, keyString, type SolanaNetwork } from "../src/internal/svm.js";
+import { noBlocks } from "./svm-chain.js";
 
 interface Call {
   request: { method: string; params: unknown[] };
@@ -78,10 +79,7 @@ const reader: SvmReader = {
   async slot(commitment) {
     return BigInt(answer<number>("getSlot", [{ commitment }]));
   },
-  async blockhashValid(blockhash, commitment) {
-    const r = answer<{ value: boolean; context: { slot: number } }>("isBlockhashValid", [blockhash, { commitment }]);
-    return { valid: r.value, slot: BigInt(r.context.slot) };
-  },
+  block: noBlocks,
   async firstAvailableBlock() {
     return BigInt(answer<number>("getFirstAvailableBlock", []));
   },

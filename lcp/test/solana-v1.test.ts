@@ -25,6 +25,19 @@ import { exactSvm } from "../src/x402-exact-solana.js";
 import { uptoSvm } from "../src/x402-upto-solana.js";
 import { rowsOf } from "./rows.js";
 import { stockBatch, stockExact, stockUpto, type Stock } from "./stock-svm.js";
+import { chainOf, noBlocks, slotsFrom, untilWalked } from "./svm-chain.js";
+
+/**
+ * The status read called again with the position each answer gives while its walk's pass is in progress, as a caller
+ * does (read-status rule 19): its last answer.
+ */
+async function readOn(codec: { status(ref: never, reader: SvmReader, query: never): Promise<unknown> }, ref: SvmRef, reader: SvmReader, query: object): Promise<unknown> {
+  const answers = await untilWalked<{ state: string; reason?: string; search?: unknown }>(
+    (search) => codec.status(ref as never, reader, (search === undefined ? query : { ...query, search }) as never) as never,
+  );
+  return answers.at(-1);
+}
+
 
 /** A transactionV1 section, as the three files write it. */
 interface V1 {
@@ -99,7 +112,7 @@ function readerFor(network: string, at: "finalized" | "confirmed" | "reader-erro
       return l;
     },
     signatures: async () => [],
-    blockhashValid: async () => ({ valid: true, slot: 0n }),
+    block: noBlocks,
     slot: async () => 0n,
     firstAvailableBlock: async () => 0n,
     account: async () => {
@@ -129,6 +142,7 @@ function readBackReader(
   memo: string,
   owners: { payer: string; payee: string },
   older = false,
+  blockhash?: string,
 ): SvmReader {
   const tx = decodeSvmTx(l.wire);
   if ("refused" in tx) throw new Error(tx.code);
@@ -139,7 +153,8 @@ function readBackReader(
     post.push({ account: source!, mint: base58.encode(tx.keys[mint!]!), owner: owners.payer });
     post.push({ account: destination!, mint: base58.encode(tx.keys[mint!]!), owner: owners.payee });
   }
-  const held: SvmLanded = { ...l, post };
+  // Where a position is given, the lookup names the slot of its block, as `getTransaction` does.
+  const held: SvmLanded = { ...l, post, ...(older ? { slot: 1050n } : {}) };
   return {
     network: network as SvmReader["network"],
     transaction: async (sig, commitment) =>
@@ -151,8 +166,13 @@ function readBackReader(
             ...(older ? [{ signature: OLDER, slot: 999n, memo: null }] : []),
           ]
         : [],
-    blockhashValid: async () => ({ valid: true, slot: 1000n }),
-    slot: async (commitment) => (commitment === "finalized" ? 1100n : 1120n),
+    // Where a position is given, the chain's finalized blocks from 990 to 1,151, the block at 1,000 having the message's
+    // blockhash, so that its window of 151 blocks ends at the head, and the landed wire in block 1,050 where it is held at
+    // finalized; `getSlot` names 1,151 at both commitments, so that the walk reads to the head.
+    block: older
+      ? chainOf(slotsFrom(990n, 1151n), at === "finalized" ? new Map([[1050n, [held]]]) : new Map(), new Map(blockhash === undefined ? [] : [[1000n, blockhash]]))
+      : noBlocks,
+    slot: async (commitment) => (older ? 1151n : commitment === "finalized" ? 1100n : 1120n),
     firstAvailableBlock: async () => 0n,
     account: async () => {
       throw new Error("this reference names no nonce account");
@@ -342,8 +362,8 @@ describe.each(cases)("$file transactionV1", ({ v, changedRows, codec, wireOf, wi
     const memo = v.presented.accepted.extra.memo;
     const net = v.expectReference.network;
     for (const row of rowsOf(v.statusRows, "transactionV1.statusRows", { exact: 3 })) {
-      const reader = readBackReader(net, row.at, landed(lw, row.err), v.txid, memo, owners, row.query.after !== undefined);
-      expect([row.case, plain(await codec.status(ref as never, reader, queryOf(row.query)))]).toEqual([row.case, row.expect]);
+      const reader = readBackReader(net, row.at, landed(lw, row.err), v.txid, memo, owners, row.query.after !== undefined, v.expectReference.blockhash);
+      expect([row.case, plain(await readOn(codec, ref, reader, queryOf(row.query)))]).toEqual([row.case, row.expect]);
     }
     const changed = v.landedChanged;
     const reader = readBackReader(
@@ -354,7 +374,8 @@ describe.each(cases)("$file transactionV1", ({ v, changedRows, codec, wireOf, wi
       "lcp:sha256:0x" + "00".repeat(32),
       owners,
       changed.query.after !== undefined,
+      v.expectReference.blockhash,
     );
-    expect(plain(await codec.status(ref as never, reader, queryOf(changed.query)))).toEqual(changed.expect);
+    expect(plain(await readOn(codec, ref, reader, queryOf(changed.query)))).toEqual(changed.expect);
   });
 });

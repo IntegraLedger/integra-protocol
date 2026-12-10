@@ -41,6 +41,7 @@ export type {
 } from "./internal/svm.js";
 export {
   SVM_MAX_CANDIDATES,
+  SVM_WALK_CALLS,
   svmChannelStatus,
   svmOpeningStatus,
   svmRecover,
@@ -48,6 +49,7 @@ export {
 } from "./internal/svm-read.js";
 export type {
   ChannelStatus,
+  SvmBlock,
   SvmCommitment,
   SvmCursor,
   SvmInner,

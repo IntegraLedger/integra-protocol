@@ -31,6 +31,7 @@ import {
 import { exactSvm, type SvmUnsigned } from "../src/x402-exact-solana.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
+import { noBlocks } from "./svm-chain.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-solana.json", import.meta.url), "utf8"));
 const b64 = (s: string): Uint8Array => Uint8Array.from(Buffer.from(s, "base64"));
@@ -70,7 +71,7 @@ function readerFor(
       return l;
     },
     signatures: async () => [],
-    blockhashValid: async () => ({ valid: true, slot: 0n }),
+    block: noBlocks,
     slot: async () => 0n,
     firstAvailableBlock: async () => 0n,
     account: async () => {

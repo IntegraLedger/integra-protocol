@@ -1,20 +1,23 @@
 // A payment that landed and is final, read through a Solana node whose listing of the buyer's signatures is short, never
-// answers `failed`. The two sponsored payments of fixtures/svm-search-devnet.json landed and are final: read through the
-// recorded node, which lists each, the search alone finds each and the read answers `settled`. Here the same payments are
-// read through a node that, for one read, holds less than the ledger and says nothing of it, as a node whose
+// answers `failed`. The sponsored payment 2pNakib… of fixtures/svm-search-devnet.json landed in block 531,155,852 and is
+// final: read through the recorded node, which lists it, the search alone finds it and the read answers `settled`. Here
+// it is read through a node that, for one read, holds less than the ledger and says nothing of it, as a node whose
 // transaction-status index has not caught up does, or one whose ledger lacks the slot: its listing omits the payment,
-// renders no memo for it or lists nothing, or `getTransaction` answers it not found. Each read is made as the payment is
-// presented, later (the node's head past the recording's and the blockhash answered invalid there), and again later
-// with the bound the first read kept (`validAt`), where the blockhash's lapse is read. A search read whole through such a
-// listing proves no absence (read-status rule 25, the Solana profiles' read): where the lapse is read it answers
-// `pending`, `absence-unproven`, never `failed`, `instrument-unused`; and where it is not, the blockhash message, counted
-// unconsumed only from that search, answers `pending`, `absence-unproven`, never `instrument-live` (read-status rule 22).
+// renders no memo for it or lists nothing, or `getTransaction` answers it not found. The read is made at the head
+// 531,155,986 with the position 531,155,834, below the block whose blockhash the payment names, and the blocks between
+// are those fixtures/svm-walk-devnet.json recorded. A listing read whole through such a node proves no absence
+// (read-status rule 25), and the walk of the chain's blocks, which the read makes where the listing found nothing that
+// decides, meets the payment in its block: `settled`. A listing that names the payment and whose lookup finds nothing,
+// or that lists nothing, is not read whole, and the read makes no walk.
 import { describe, expect, it } from "vitest";
 import { svmStatus } from "../src/svm.js";
 import type { SvmReader, SvmStatus } from "../src/internal/svm-read.js";
-import { F, decoded, landedAt, later, listing, readerFor, unnamed } from "./svm-devnet-replay.js";
+import { F, at, decoded, landedAt, listing, readerFor, unnamed } from "./svm-devnet-replay.js";
+import { untilWalked } from "./svm-chain.js";
 
-const SPONSORED = F.reads.filter((r) => r.name === "sponsored");
+const PAYMENT = F.reads[0]!;
+const HEAD = 531_155_986n;
+const POSITION = 531_155_834n;
 const HOWS = ["listing omits the payment", "listing has no memo for it", "getTransaction answers not found", "listing is empty"] as const;
 type How = (typeof HOWS)[number];
 
@@ -50,44 +53,35 @@ function lagging(how: How, payment: string, served: How[]): SvmReader {
   };
 }
 
-type Read = "as presented" | "later" | "later, with the bound the first read kept";
-const READS: readonly Read[] = ["as presented", "later", "later, with the bound the first read kept"];
-
 /**
  * The answer the rules give. A listing that omits the payment, or renders no memo for it, is read whole and finds no
- * act: the read counts the blockhash message unconsumed only from that search, which proves no absence, so it is not
- * read unconsumed: `absence-unproven`, never `instrument-live`, where it reads no lapse (no bound held, the blockhash
- * answered invalid at `confirmed` from the first), and `absence-unproven` where it reads the lapse, never `failed`
- * (read-status rules 22, 24, 25). A candidate the listing names and neither lookup finds ends
- * the search there (read-status rule 19): `pending`, `search-incomplete`, where a signature the listing named precedes
- * it, and `unreadable`, `history-gap`, where it is the first the listing names, the next call making the same reads. A
- * listing with nothing on it shows no end: `pending`, `search-incomplete`.
+ * act, and the walk meets the payment in block 531,155,852: `settled`. A candidate the listing names and neither lookup
+ * finds ends the search there (read-status rule 19): `pending`, `search-incomplete`, where a signature the listing named
+ * precedes it, and `unreadable`, `history-gap`, where it is the first the listing names, the next call making the same
+ * reads. A listing with nothing on it shows no end: `pending`, `search-incomplete`.
  */
 function expected(how: How, payment: string): Pick<SvmStatus, "state"> & { reason: string } {
   if (how === "listing is empty") return { state: "pending", reason: "search-incomplete" };
   if (how === "getTransaction answers not found") {
     return listing(F.buyer)[0]!.signature === payment ? { state: "unreadable", reason: "history-gap" } : { state: "pending", reason: "search-incomplete" };
   }
-  return { state: "pending", reason: "absence-unproven" };
+  return { state: "settled", reason: "" };
 }
 
 describe("a landed, final Solana payment read through a node whose listing is short", () => {
-  it.each(SPONSORED.flatMap((r) => READS.flatMap((read) => HOWS.map((how) => [r.transaction.slice(0, 8), read, how, r] as const))))(
-    "payment %s, read %s, through a node whose %s: never failed",
-    async (_short, read, how, r) => {
-      const landed = landedAt(r.transaction);
-      const ref = await unnamed(decoded(landed), r.payee);
-      const search = read === "later, with the bound the first read kept" ? { validAt: (BigInt(landed.slot) - 10n).toString() } : undefined;
-      const query = { act: "payment" as const, finality: "finalized" as const, after: BigInt(r.after), ...(search === undefined ? {} : { search }) };
-      const wrap = (inner: SvmReader) => (read === "as presented" ? inner : later(inner));
-      // Through the whole node the same read settles.
-      expect((await svmStatus(ref, wrap(readerFor([])), query)).state).toBe("settled");
-      const served: How[] = [];
-      const status = await svmStatus(ref, wrap(lagging(how, r.transaction, served)), query);
-      // The node held less than the ledger for this read.
-      expect(served.length).toBeGreaterThan(0);
-      expect(status.state).not.toBe("failed");
-      expect(status).toMatchObject(expected(how, r.transaction));
-    },
-  );
+  it.each(HOWS)("through a node whose %s: never failed", async (how) => {
+    const ref = await unnamed(decoded(landedAt(PAYMENT.transaction)), PAYMENT.payee);
+    const query = { act: "payment" as const, finality: "finalized" as const, after: POSITION };
+    const read = (reader: SvmReader) =>
+      untilWalked<SvmStatus>((search) => svmStatus(ref, reader, search === undefined ? query : { ...query, search: search as never }));
+    // Through the whole node the same read settles.
+    expect((await read(at(readerFor([]), HEAD))).at(-1)!.state).toBe("settled");
+    const served: How[] = [];
+    const answers = await read(at(lagging(how, PAYMENT.transaction, served), HEAD));
+    // The node held less than the ledger for this read.
+    expect(served.length).toBeGreaterThan(0);
+    expect(answers.some((a) => a.state === "failed")).toBe(false);
+    const want = expected(how, PAYMENT.transaction);
+    expect(answers.at(-1)).toMatchObject(want.state === "settled" ? { state: "settled", transaction: PAYMENT.transaction } : want);
+  });
 });

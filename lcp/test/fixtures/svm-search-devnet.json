@@ -60,17 +60,6 @@
     "method": "getSlot",
     "params": [
      {
-      "commitment": "finalized"
-     }
-    ]
-   },
-   "answer": 531163301
-  },
-  {
-   "request": {
-    "method": "getSlot",
-    "params": [
-     {
       "commitment": "confirmed"
      }
     ]
@@ -1576,24 +1565,6 @@
   },
   {
    "request": {
-    "method": "isBlockhashValid",
-    "params": [
-     "E2dCQhXizztE6FDUeJuWcKSDfi47AMnXgfbFw7Rpeiv2",
-     {
-      "commitment": "confirmed"
-     }
-    ]
-   },
-   "answer": {
-    "context": {
-     "apiVersion": "4.5.0-rc.1",
-     "slot": 531163324
-    },
-    "value": false
-   }
-  },
-  {
-   "request": {
     "method": "getTransaction",
     "params": [
      "4mi3ftVwsUg7UqrWZrt3ronf3uRbMkgjhAjYFt97fHdT9jD2qpaTVmr4ytk4DdZcpSacw5a89oFnej9EYT656uP",
@@ -1647,24 +1618,6 @@
   },
   {
    "request": {
-    "method": "isBlockhashValid",
-    "params": [
-     "3qGpU9xMQT2z2qhatd3PGHvbLbPxgmSPVn2m39v3YRE2",
-     {
-      "commitment": "confirmed"
-     }
-    ]
-   },
-   "answer": {
-    "context": {
-     "apiVersion": "4.5.0-rc.1",
-     "slot": 531163327
-    },
-    "value": false
-   }
-  },
-  {
-   "request": {
     "method": "getTransaction",
     "params": [
      "xUwhdjtgXz6MUYXv7eBCifD2Tqn7YDD3w43ejXieHRBcUk7ubVuLeHRrmaXHBjfx7yM4sz2vYt8Kg93bFsgZVTC",
@@ -1696,24 +1649,6 @@
      "preTokenBalances": [],
      "postTokenBalances": []
     }
-   }
-  },
-  {
-   "request": {
-    "method": "isBlockhashValid",
-    "params": [
-     "J3k7KkRQ5M8bgB1B14wS3pAhiw5gRSDhdrnQuJqUARox",
-     {
-      "commitment": "confirmed"
-     }
-    ]
-   },
-   "answer": {
-    "context": {
-     "apiVersion": "4.5.0-rc.1",
-     "slot": 531163337
-    },
-    "value": false
    }
   },
   {

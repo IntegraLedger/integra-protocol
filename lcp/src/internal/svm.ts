@@ -108,7 +108,7 @@ export interface SvmNonce {
   value: string;
 }
 
-export type { SvmLanded, SvmMark, SvmQuery, SvmReader, SvmRef, SvmStatus } from "./svm-read.js";
+export type { SvmBlock, SvmLanded, SvmMark, SvmQuery, SvmReader, SvmRef, SvmStatus } from "./svm-read.js";
 
 export interface SvmBuildInput {
   feePayer: string;
@@ -499,7 +499,7 @@ export function wireOf(b64: unknown): Uint8Array | Refusal {
 }
 
 /** True when static key `i` is writable under the message header's signer and read-only counts. */
-function isWritable(tx: SvmTx, i: number): boolean {
+export function isWritable(tx: SvmTx, i: number): boolean {
   const at = (tx.message[0]! & 0x80) !== 0 ? 1 : 0;
   const required = tx.message[at]!;
   const readonlySigned = tx.message[at + 1]!;

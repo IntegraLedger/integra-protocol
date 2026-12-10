@@ -1,13 +1,14 @@
 /**
  * lcp's Solana reader over one Solana JSON-RPC endpoint: the calls `SvmReader` names, each a POST of one JSON-RPC
- * request bounded by the settler's node bounds and by the read's deadline, a `performance.now()` time. Every failure
- * rejects, an error answer of the node among them, so lcp reads it as `unreadable`; a `getSignaturesForAddress` the
- * node refuses as not yet at its `minContextSlot` is first asked again, a few times within the deadline.
+ * request bounded by the settler's node bounds and by the read's deadline, a `performance.now()` time, but `getBlock`,
+ * read whole for as long as the node keeps sending it (`postJsonWhileSending`). Every failure rejects, an error answer
+ * of the node among them, so lcp reads it as `unreadable`; a `getSignaturesForAddress` the node refuses as not yet at
+ * its `minContextSlot` is first asked again, a few times within the deadline.
  */
-import type { SolanaNetwork, SvmCommitment, SvmInner, SvmLanded, SvmReader, SvmSignature, SvmTokenBalance } from "@integraledger/lcp/svm";
+import type { SolanaNetwork, SvmBlock, SvmCommitment, SvmInner, SvmLanded, SvmReader, SvmSignature, SvmTokenBalance } from "@integraledger/lcp/svm";
 import { getBase58Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { isObject } from "../../answers.js";
-import { NodeError, postJson, sleep } from "../../http.js";
+import { NODE_TIMEOUT_MS, NodeError, postJson, site, sleep } from "../../http.js";
 
 /** A JSON-RPC error the node answered, with its code where it gave a number. */
 class RpcRefusal extends NodeError {
@@ -19,15 +20,98 @@ class RpcRefusal extends NodeError {
   }
 }
 
+/**
+ * The JSON-RPC errors by which a node answers `getBlock` that it holds no block at the slot: cleaned up (-32001), not
+ * available (-32004), skipped or missing after a ledger jump (-32007), skipped or missing in long-term storage (-32009),
+ * and its status not yet available (-32014) (agave `rpc-client-api/src/custom_error.rs`).
+ */
+const NO_BLOCK = new Set([-32001, -32004, -32007, -32009, -32014]);
+
 /** Solana's JSON-RPC error for a request whose `minContextSlot` the node has not reached. */
 const MIN_CONTEXT_SLOT_NOT_REACHED = -32016;
 /** The tries of a call the node answers with that error, and the wait before each next one: about a slot. */
 const BEHIND_TRIES = 5;
 const BEHIND_WAIT_MS = 400;
 
-/** One JSON-RPC call: its `result`, or a rejection where the node answers an error or no result. */
+/**
+ * One JSON-RPC call within the node bounds and the read's deadline: its `result`, or a rejection where the node answers
+ * an error or no result.
+ */
 export async function solanaRpc(url: string, method: string, params: unknown[], deadline: number): Promise<unknown> {
-  const answer = await postJson(url, { jsonrpc: "2.0", id: 1, method, params }, deadline - performance.now());
+  const body = { jsonrpc: "2.0", id: 1, method, params };
+  return resultOf(method, await postJson(url, body, deadline - performance.now()));
+}
+
+/**
+ * How long a `getBlock` answer may go with no byte arriving, from the request to its first byte and between any two of
+ * its chunks: the node bounds' timeout.
+ */
+export const BLOCK_IDLE_MS = NODE_TIMEOUT_MS;
+
+/**
+ * POSTs a JSON body and reads the JSON answer for as long as the node keeps sending it, aborting only where no byte
+ * arrives for `idleMs`, from the request to the answer's first byte and between any two of its chunks: no total time
+ * and no byte count bounds it. A block's answer is as large and as slow to send as the chain and the node make it, so a
+ * fixed bound on either would fail a large or slow block at every call; the node is the operator's own, which the
+ * settler trusts for size. A call whose deadline has passed before it starts is not sent (`spent`); one that started
+ * runs on past the deadline while bytes arrive, so a read overruns its deadline by at most the block it was reading.
+ */
+export async function postJsonWhileSending(url: string, body: unknown, deadline: number, idleMs: number = BLOCK_IDLE_MS): Promise<unknown> {
+  if (deadline - performance.now() <= 0) throw new NodeError("spent", false, site(url));
+  const controller = new AbortController();
+  let timer: NodeJS.Timeout | undefined;
+  const idle = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => controller.abort(), idleMs);
+  };
+  const failed = (e: unknown, where: string): NodeError =>
+    controller.signal.aborted
+      ? new NodeError("timeout", true, `${site(url)}: no byte for ${idleMs} ms ${where}`, { cause: e })
+      : new NodeError("transport", true, e instanceof Error ? e.message : String(e), { cause: e });
+  idle();
+  try {
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    } catch (e) {
+      throw failed(e, "before the answer");
+    }
+    const parts: Uint8Array[] = [];
+    if (res.body !== null) {
+      const reader = res.body.getReader();
+      try {
+        for (;;) {
+          idle();
+          const { done, value } = await reader.read();
+          if (done) break;
+          parts.push(value);
+        }
+      } catch (e) {
+        throw failed(e, "within the answer");
+      }
+    }
+    const bytes = Buffer.concat(parts);
+    if (res.status < 200 || res.status > 299) {
+      const retryAfter = res.headers.get("retry-after");
+      throw new NodeError("http-status", true, `status ${res.status}`, { answered: { status: res.status, body: new Uint8Array(bytes), ...(retryAfter === null ? {} : { retryAfter }) } });
+    }
+    try {
+      return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    } catch (e) {
+      throw new NodeError("malformed", true, "the answer is not JSON", { cause: e });
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A JSON-RPC answer's `result`, or a rejection where the node answers an error or no result. */
+function resultOf(method: string, answer: unknown): unknown {
   if (!isObject(answer)) throw new NodeError("malformed", true, `${method}: the answer is not an object`);
   const error = answer["error"];
   if (error !== undefined) {
@@ -120,10 +204,39 @@ export function landedOf(result: unknown): SvmLanded {
   };
 }
 
+/**
+ * A block as `getBlock` gives it with `transactionDetails: "full"` and encoding `base64`: each transaction as `landedOf`
+ * reads one, a transaction with no `meta` having `err` undefined and nothing loaded.
+ */
+export function blockOf(slot: bigint, result: unknown): SvmBlock {
+  if (!isObject(result) || !Array.isArray(result["transactions"])) return malformed("a block without transactions");
+  const { blockhash, previousBlockhash } = result;
+  if (typeof blockhash !== "string" || typeof previousBlockhash !== "string") return malformed("a block's blockhashes");
+  return {
+    slot,
+    parent: int(result["parentSlot"], "the parent slot"),
+    previousBlockhash,
+    blockhash,
+    transactions: result["transactions"].map((t): SvmLanded => {
+      if (!isObject(t)) return malformed("a block's transaction");
+      if (t["meta"] === null || t["meta"] === undefined) {
+        return { wire: base64Of(t["transaction"], "the transaction"), err: undefined, slot, loaded: { writable: [], readonly: [] }, inner: [] };
+      }
+      return { ...landedOf(t), slot };
+    }),
+  };
+}
+
 /** lcp's reader for `network` over the JSON-RPC endpoint at `url`, its calls ending by `deadline`. */
 export function svmReader(network: SolanaNetwork, url: string, deadline: number): SvmReader {
   const call = (method: string, params: unknown[]) => solanaRpc(url, method, params, deadline);
-  const slot = async (commitment: SvmCommitment) => int(await call("getSlot", [{ commitment }]), "getSlot");
+  const slot = async (commitment: SvmCommitment, minContextSlot?: bigint) => {
+    if (minContextSlot !== undefined && (minContextSlot < 0n || minContextSlot > BigInt(Number.MAX_SAFE_INTEGER))) {
+      return malformed("getSlot's minContextSlot is not a slot");
+    }
+    const config = minContextSlot === undefined ? { commitment } : { commitment, minContextSlot: Number(minContextSlot) };
+    return int(await call("getSlot", [config]), "getSlot");
+  };
   return {
     network,
     slot,
@@ -163,12 +276,20 @@ export function svmReader(network: SolanaNetwork, url: string, deadline: number)
         return { signature: s["signature"], slot: int(s["slot"], "a signature's slot"), memo: typeof memo === "string" ? memo : null };
       });
     },
-    async blockhashValid(blockhash, commitment) {
-      const result = await call("isBlockhashValid", [blockhash, { commitment }]);
-      if (!isObject(result) || !isObject(result["context"]) || typeof result["value"] !== "boolean") {
-        return malformed("isBlockhashValid");
+    // A block's size is the chain's, and no constant of the reader's bounds it, nor its time: the answer is read whole
+    // for as long as the node keeps sending it (`postJsonWhileSending`). A node that holds no block at the slot answers
+    // one of `NO_BLOCK`, or null.
+    async block(at) {
+      if (at > BigInt(Number.MAX_SAFE_INTEGER)) return malformed("getBlock's slot is not a slot");
+      const config = { commitment: "finalized", transactionDetails: "full", encoding: "base64", rewards: false, maxSupportedTransactionVersion: 255 };
+      let result: unknown;
+      try {
+        result = resultOf("getBlock", await postJsonWhileSending(url, { jsonrpc: "2.0", id: 1, method: "getBlock", params: [Number(at), config] }, deadline));
+      } catch (e) {
+        if (e instanceof RpcRefusal && e.rpcCode !== undefined && NO_BLOCK.has(e.rpcCode)) return { noBlock: true };
+        throw e;
       }
-      return { valid: result["value"], slot: int(result["context"]["slot"], "the context slot") };
+      return result === null ? { noBlock: true } : blockOf(at, result);
     },
     async firstAvailableBlock() {
       return int(await call("getFirstAvailableBlock", []), "getFirstAvailableBlock");

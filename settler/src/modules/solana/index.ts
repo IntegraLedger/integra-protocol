@@ -63,7 +63,10 @@ export interface SolanaConfig {
   readonly network: SolanaNetwork;
   /**
    * The seller's Solana JSON-RPC endpoint, which lcp's read uses: one whose `getFirstAvailableBlock` is at or below the
-   * slot at which each payment was issued.
+   * slot at which each payment was issued. The reader trusts it for the size and the time of a block: where lcp's read
+   * walks the chain's blocks, which it does only given a position (`readOf` gives none), the reader reads each
+   * `getBlock` answer whole for as long as the node keeps sending it, aborting only where no byte arrives for 5 seconds.
+   * A proof of absence by that walk also trusts the node not to leave a transaction out of a block it serves.
    */
   readonly node: string;
   /** The seller's fee-payer key, as `@x402/svm`'s facilitator classes take it. */
@@ -276,32 +279,21 @@ async function checked(
 
 const isRef = (v: SvmRef | { reason: string }): v is SvmRef => !("reason" in v);
 
-/** The position the core keeps at a claim: the node's finalized slot, below every slot a later submission lands in. */
-interface Position {
-  readonly slot: bigint;
-}
-
 /**
- * lcp's read of the payment act `ref` names, at the one mark, `finalized`, resuming `search`, after the slot the claim
- * read (`from`), where the core holds one: a node that holds the blocks from that slot on then serves the read.
+ * lcp's read of the payment act `ref` names, at the one mark, `finalized`, resuming `search`, given no position. A
+ * position is the caller's statement that no act under H precedes it (read-status rule 4), and the module holds none
+ * from when H was made: a slot read at the claim lies above any transaction under H that an earlier settle, or another
+ * facilitator, sent for the same sale, a client retry's first among them. Given such a slot, the read answered `failed`
+ * for a sale that was paid: `before-position` where its listing met the earlier transaction, and, where the listing left
+ * it out, the walk of the chain's blocks, which begins above the position, proved the retry's own window lapsed,
+ * `instrument-unused`. With no position the read lists the buyer's account to the end the node lists, settles on any act
+ * under H it finds, and walks no block, so it answers no `failed` that rests on absence: where absence is all it would
+ * state, `pending`, `absence-unproven`.
  */
-async function readOf(
-  pairing: Pairing,
-  node: string,
-  ref: SvmRef,
-  at: { readonly deadline: number; readonly search?: unknown; readonly from?: unknown },
-): Promise<ChainRead> {
+async function readOf(pairing: Pairing, node: string, ref: SvmRef, at: { readonly deadline: number; readonly search?: unknown }): Promise<ChainRead> {
   const reader = svmReader(ref.network, node, at.deadline);
   const search = at.search as SvmQuery["search"];
-  const after = (at.from as Position | undefined)?.slot;
-  return outcomeOf(
-    await pairing.status(ref, reader, {
-      act: "payment",
-      finality: "finalized",
-      ...(search ? { search } : {}),
-      ...(typeof after === "bigint" ? { after } : {}),
-    }),
-  );
+  return outcomeOf(await pairing.status(ref, reader, { act: "payment", finality: "finalized", ...(search ? { search } : {}) }));
 }
 
 /** The transaction the payer gave, base64, where the payload carries one: `exact`'s, or an `upto` opening's. */
@@ -421,10 +413,7 @@ function moduleOf(
         const reader = svmReader(c.network, c.node, at.deadline);
         if (r.nonce !== undefined) return nonceHolds(await reader.account(r.nonce.account, "confirmed"), r.nonce.value) ? "open" : "passed";
         if (r.blockhash === undefined) return "passed";
-        return (await reader.blockhashValid(r.blockhash, "confirmed")).valid ? "open" : "passed";
-      },
-      async position(_p, at): Promise<Position> {
-        return { slot: await svmReader(c.network, c.node, at.deadline).slot("finalized") };
+        return (await blockhashValid(c.node, r.blockhash, "confirmed", at.deadline))?.valid === true ? "open" : "passed";
       },
     },
     fees: {
