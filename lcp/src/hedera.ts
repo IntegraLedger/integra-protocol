@@ -148,6 +148,18 @@ export interface MirrorRow {
   token_id?: string;
 }
 
+/** A row of a Mirror Node entry's `nft_transfers`: one serial of an NFT, from its sender to its receiver. */
+export interface MirrorNftRow {
+  token_id: string;
+  serial_number: number;
+  /** Null on a mint. */
+  sender_account_id: string | null;
+  /** Null on a burn. */
+  receiver_account_id: string | null;
+  /** True where the sender's debit spends an allowance the sender granted. */
+  is_approval?: boolean;
+}
+
 /** The Mirror Node's `Transaction` entry: the fields read here. */
 export interface MirrorEntry {
   result: string;
@@ -168,6 +180,8 @@ export interface MirrorEntry {
   charged_tx_fee?: number;
   transfers?: readonly MirrorRow[];
   token_transfers?: readonly MirrorRow[];
+  /** The NFTs the transaction moved, each serial with its sender and receiver; read as transfers. */
+  nft_transfers?: readonly MirrorNftRow[];
   /**
    * HIP-406 staking rewards paid by this transaction, in tinybars. `transfers` already holds each account's total
    * change, so a reward is in the rewarded account's credit there, and the staking reward account `0.0.800` pays it.

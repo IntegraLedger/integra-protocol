@@ -1,0 +1,54 @@
+{
+ "description": "One entry of the Hedera mainnet public mirror's answer (mainnet-public.mirrornode.hedera.com, REST API 0.168.0) to the transaction page `request`, recorded read-only on 2026-12-10 with urllib's default headers, unchanged: the crypto transfer 0.0.1252706-1796890735-110114310, SUCCESS, whose `nft_transfers` move serial 77 of the NFT 0.0.10981424 from 0.0.1252706, which paid the fee, to 0.0.9360394, and whose `transfers` hold the fee alone. Its memo is empty.",
+ "request": "/api/v1/transactions?timestamp=lte:1796891028.429303312&timestamp=gt:1796890725.192873889&order=asc&limit=100",
+ "status": 200,
+ "headers": {
+  "date": "Thu, 10 Dec 2026 08:24:38 GMT",
+  "x-cluster-id": "a722379"
+ },
+ "entry": {
+  "batch_key": null,
+  "bytes": null,
+  "charged_tx_fee": 4063691,
+  "consensus_timestamp": "1796890742.246423104",
+  "entity_id": null,
+  "high_volume": false,
+  "high_volume_pricing_multiplier": 0,
+  "max_fee": "100000000",
+  "max_custom_fees": [],
+  "memo_base64": "",
+  "name": "CRYPTOTRANSFER",
+  "nft_transfers": [
+   {
+    "is_approval": false,
+    "receiver_account_id": "0.0.9360394",
+    "sender_account_id": "0.0.1252706",
+    "serial_number": 77,
+    "token_id": "0.0.10981424"
+   }
+  ],
+  "node": "0.0.9",
+  "nonce": 0,
+  "parent_consensus_timestamp": null,
+  "result": "SUCCESS",
+  "scheduled": false,
+  "staking_reward_transfers": [],
+  "token_transfers": [],
+  "transaction_hash": "15IovZgM59vHBDkDW51w//yN/LFI56npoi+Lht6fhrMYWJ9534YZ1XsRpBu94VA7",
+  "transaction_id": "0.0.1252706-1796890735-110114310",
+  "transfers": [
+   {
+    "account": "0.0.802",
+    "amount": 4063691,
+    "is_approval": false
+   },
+   {
+    "account": "0.0.1252706",
+    "amount": -4063691,
+    "is_approval": false
+   }
+  ],
+  "valid_duration_seconds": "120",
+  "valid_start_timestamp": "1796890735.110114310"
+ }
+}

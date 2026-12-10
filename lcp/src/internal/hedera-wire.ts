@@ -2,7 +2,7 @@
  * The Hedera wire form written and read by hand (protobuf), and the Mirror Node entry pieces, that the Hedera charges
  * `../hedera.ts` and `../mpp-lcp-hedera.ts` share. No entry point exports these names.
  */
-import type { HederaNetwork, HederaReader, MirrorEntry, MirrorRow } from "../hedera.js";
+import type { HederaNetwork, HederaReader, MirrorEntry, MirrorNftRow, MirrorRow } from "../hedera.js";
 import { isObject } from "../fields.js";
 import { fromBase64, toBase64 } from "../rail-bytes.js";
 import { refusal, type Refusal } from "../refusal.js";
@@ -261,16 +261,21 @@ export function memoOf(e: MirrorEntry): Uint8Array | null {
 /** One account's change in one asset, and whether a debit of it spent an allowance. */
 export type Change = { amount: bigint; approval: boolean };
 
-/** What an entry moved, per asset (`0.0.0` for HBAR, else the token id), per account. */
+/**
+ * What an entry moved, per asset (`0.0.0` for HBAR, the token id for a fungible token, and `<token>/<serial>`, the NFT's
+ * id as the SDK spells it, for one serial of an NFT), per account.
+ */
 export type Net = Map<string, Map<string, Change>>;
 
 /**
  * The entries' net change per asset and account. The HBAR rows are each account's total change, so each account's
  * staking reward row is taken back out of it and returned to `0.0.800`, which paid it, and each entry's
  * `charged_tx_fee` is added back to the fee payer, the account its transaction id names; a row whose `is_approval` is
- * true spends an allowance. Null where a row is not an object with an entity `account`, a safe-integer `amount` and an
- * `is_approval` that is a boolean where present, a token row has no entity `token_id`, the user entry has no fee, or
- * the rows pass the bound.
+ * true spends an allowance. Each row of `nft_transfers` moves one serial, `<token>/<serial>`, from its sender, a debit
+ * of 1, to its receiver, a credit of 1; a mint names no sender and a burn no receiver. Null where a row is not an
+ * object with an entity `account`, a safe-integer `amount` and an `is_approval` that is a boolean where present, a
+ * token row has no entity `token_id`, an NFT row has no entity `token_id`, no safe-integer `serial_number`, or a sender
+ * or receiver that is neither null nor an entity, the user entry has no fee, or the rows pass the bound.
  */
 export function netOf(entries: readonly MirrorEntry[], feePayer: string): Net | null {
   const net: Net = new Map();
@@ -292,15 +297,33 @@ export function netOf(entries: readonly MirrorEntry[], feePayer: string): Net | 
     }
     return list as MirrorRow[];
   };
+  const nftsOf = (list: unknown): MirrorNftRow[] | null => {
+    if (list === undefined) return [];
+    if (!Array.isArray(list)) return null;
+    const party = (a: unknown): boolean => a === null || isEntity(a);
+    for (const r of list as readonly unknown[]) {
+      if (++rows > MAX_ROWS) return null;
+      if (!isObject(r) || !isEntity(r["token_id"]) || !Number.isSafeInteger(r["serial_number"])) return null;
+      if (!party(r["sender_account_id"]) || !party(r["receiver_account_id"])) return null;
+      if (r["is_approval"] !== undefined && typeof r["is_approval"] !== "boolean") return null;
+    }
+    return list as MirrorNftRow[];
+  };
   for (const e of entries) {
     const fee = e.charged_tx_fee;
     if (e.nonce === 0 ? !Number.isSafeInteger(fee) || (fee as number) < 0 : fee !== undefined && !Number.isSafeInteger(fee)) return null;
     const hbar = rowsOf(e.transfers, false);
     const tokens = rowsOf(e.token_transfers, true);
+    const nfts = nftsOf(e.nft_transfers);
     const rewards = rowsOf(e.staking_reward_transfers, false);
-    if (hbar === null || tokens === null || rewards === null) return null;
+    if (hbar === null || tokens === null || nfts === null || rewards === null) return null;
     for (const r of hbar) add("0.0.0", r.account, BigInt(r.amount), r.is_approval === true);
     for (const r of tokens) add(r.token_id!, r.account, BigInt(r.amount), r.is_approval === true);
+    for (const r of nfts) {
+      const nft = `${r.token_id}/${r.serial_number}`;
+      if (r.sender_account_id !== null) add(nft, r.sender_account_id, -1n, r.is_approval === true);
+      if (r.receiver_account_id !== null) add(nft, r.receiver_account_id, 1n, false);
+    }
     for (const r of rewards) {
       add("0.0.0", r.account, -BigInt(r.amount), false);
       add("0.0.0", STAKING_REWARD_ACCOUNT, BigInt(r.amount), false);

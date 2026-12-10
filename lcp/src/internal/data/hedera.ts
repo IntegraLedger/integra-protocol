@@ -49,9 +49,9 @@ export const HEDERA = /* @__PURE__ */ freeze({
       },
     },
     destination:
-      "the credited account of the mirror record's `transfers` (HBAR) or `token_transfers`, compared on a charge with the " +
+      "the credited account of the mirror record's `transfers` (HBAR), `token_transfers` or `nft_transfers`, compared on a charge with the " +
       "option's payee",
-    asset: "HBAR (0.0.0) from `transfers`, or the token id from `token_transfers`; recorded and compared with nothing",
+    asset: "HBAR (0.0.0) from `transfers`, the token id from `token_transfers`, or an NFT's serial, `<token>/<serial>`, from `nft_transfers`; recorded and compared with nothing",
     payer: "the one account the signed body debits (`is_approval` false), never the account the transaction id names (the settler's)",
     payeePreconditions: HEDERA_PAYEE,
     confirmed: "yes",
@@ -108,9 +108,9 @@ export const HEDERA = /* @__PURE__ */ freeze({
       },
     },
     destination:
-      "the credited account of the mirror record's `transfers` (HBAR) or `token_transfers`, compared on a charge with the " +
+      "the credited account of the mirror record's `transfers` (HBAR), `token_transfers` or `nft_transfers`, compared on a charge with the " +
       "challenge's `recipient`",
-    asset: "HBAR (0.0.0) from `transfers`, or the token id from `token_transfers`; recorded and compared with nothing",
+    asset: "HBAR (0.0.0) from `transfers`, the token id from `token_transfers`, or an NFT's serial, `<token>/<serial>`, from `nft_transfers`; recorded and compared with nothing",
     payer:
       "the one account the signed body debits (`is_approval` false): never the account the transaction id names where " +
       "`feePayer` is true, and that account where it is not",
@@ -154,7 +154,7 @@ export const HEDERA = /* @__PURE__ */ freeze({
         "start plus 180 seconds, the chain's longest `validDuration`, strictly before the mirror's latest consensus timestamp",
     },
     destination: "the account the merged record credits, other than the node's and the fee accounts', compared with the option's payee",
-    asset: "HBAR (0.0.0) or the token id of each credited row; recorded and compared with nothing",
+    asset: "HBAR (0.0.0), the token id, or an NFT's serial, `<token>/<serial>`, of each credited row; recorded and compared with nothing",
     payer: "the one account the merged record debits, compared by its digest with the payer `reference` recorded",
     confirmed: "no",
     proves:
