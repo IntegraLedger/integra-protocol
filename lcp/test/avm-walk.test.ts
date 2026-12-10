@@ -33,6 +33,8 @@ describe("recorded blocks", () => {
     }
   });
 
+  // A transaction id restores the genesis id where the entry's hgi is set, and only there: the real blocks' entries,
+  // under algod's own ids, show it, not C6, whose edit changes the entry's bytes whatever the id.
   it("the whole answer of round 70043020, certificate included: its two entries, under algod's own transaction ids", () => {
     expect(entries(blockOf(wholeAnswer.bytes, wholeAnswer.round, net(TESTNET)))).toEqual(wholeAnswer.txids);
     expect(wholeAnswer.txids[1]).toBe(PAYMENT.txid);
@@ -101,7 +103,7 @@ describe("constructed controls, each a one-field edit of the whole answer for ro
       "b9d2b6bc6379fc373b5ced60a4cfd9912b3391ebde50183b37dc7ef391aa804c",
     ],
     [
-      "C6, the payment entry's hgi true to false: its transaction id, which restores the genesis id, changes",
+      "C6, the payment entry's hgi true to false: an edit of the entry's bytes, which its leaf's hash of the entry covers whatever its transaction id",
       edited(find([0xa3, 0x68, 0x67, 0x69, 0xc3], note - 400) + 4, [0xc2]),
       "unparseable",
       "887e8f33dceb55521ca44b73764add359d26ba9ddac326b4d5457a230d3cc644",
