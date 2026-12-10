@@ -297,6 +297,11 @@ export interface Blocks {
   readonly headersFault?: { readonly from: bigint; readonly error: () => Error };
   /** The receipts answer of a block, in place of its own: `null`, an empty list, or a failure. */
   readonly receiptsFault?: { readonly block: bigint; readonly answer: "null" | "empty" | (() => Error) };
+  /**
+   * Whether a failed transaction's receipt keeps the logs the ledger gives it, as a Tempo receipt keeps those its
+   * transaction wrote before its calls' checkpoint; absent, a failed receipt holds none, as on Ethereum.
+   */
+  readonly keepsFailedLogs?: true;
 }
 
 const ZERO_BLOOM = hex(new Uint8Array(256));
@@ -316,7 +321,7 @@ export function blockMembers(b: Blocks): BlockMembers {
     let gas = 0n;
     return (byBlock.get(n) ?? []).map((t) => {
       gas += 21_000n;
-      return { transactionHash: t.hash, blockHash: blockHash(b, n), type: 2, status: t.status, cumulativeGasUsed: gas, logs: t.status === 1 ? t.logs : [] };
+      return { transactionHash: t.hash, blockHash: blockHash(b, n), type: 2, status: t.status, cumulativeGasUsed: gas, logs: t.status === 1 || b.keepsFailedLogs === true ? t.logs : [] };
     });
   };
   const headerOfBlock = (n: bigint): Header => {

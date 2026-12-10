@@ -52,12 +52,13 @@ export interface EvmBlockReceipt {
 
 /**
  * The block walk's position, carried in `EvmCursor.proof`: `from`, the block it began at, the block after the position
- * the caller gave; `filters`, the digest of the network and the search's filters (`searchDigest`); `next`, the next block
- * it reads; `parent`, the hash of block `next − 1` as it read it, absent where it has read nothing; and `settled`, the
- * highest block it read at or below the final head of the call that read it, with its hash, absent where it has read
- * none. Every block from `from` to `next − 1` has been read, each linked to the one before it, and every log a filter
- * matches in it was found. A read refuses a position whose `from` or `filters` is not its own (`unparseable`), so that a
- * position carried from another sale's search, or given with another position, is never read as this search's.
+ * the caller gave; `filters`, the digest of the network, the search's filters and the values the read binds the search
+ * to, where it binds any (`searchDigest`); `next`, the next block it reads; `parent`, the hash of block `next − 1` as it
+ * read it, absent where it has read nothing; and `settled`, the highest block it read at or below the final head of the
+ * call that read it, with its hash, absent where it has read none. Every block from `from` to `next − 1` has been read,
+ * each linked to the one before it, and every log a filter matches in it was found. A read refuses a position whose
+ * `from` or `filters` is not its own (`unparseable`), so that a position carried from another sale's search, or given
+ * with another position, is never read as this search's.
  */
 export interface EvmProof {
   readonly from: bigint;
@@ -136,14 +137,17 @@ export interface WalkFilter {
 /**
  * The digest a walk's position carries of the search it walks: keccak-256 of the RLP list of the network's CAIP-2 id and,
  * for each filter in order, the list of its emitter (empty where it names none) and its topics (each empty where any
- * matches), bytes compared whatever their case.
+ * matches), bytes compared whatever their case; and, where the search is bound to values its filters need not name
+ * (`binds`, as a Tempo read binds its walk to H, `tempoWalk`), the list of those values, the list absent where it binds
+ * none.
  */
-export function searchDigest(network: string, filters: readonly WalkFilter[]): Hex {
+export function searchDigest(network: string, filters: readonly WalkFilter[], binds: readonly Hex[] = []): Hex {
   const empty = new Uint8Array(0);
   const items = filters.map((f) =>
     rlpList([rlpBytes(f.address === undefined ? empty : bytesOf(f.address)!), rlpList(f.topics.map((t) => rlpBytes(t === null ? empty : bytesOf(t)!)))]),
   );
-  return hexOf(keccak(rlpList([rlpBytes(new TextEncoder().encode(network)), rlpList(items)])));
+  const bound = binds.length === 0 ? [] : [rlpList(binds.map((b) => rlpBytes(bytesOf(b)!)))];
+  return hexOf(keccak(rlpList([rlpBytes(new TextEncoder().encode(network)), rlpList(items), ...bound])));
 }
 
 /** The three bloom bits of an item: from each of the first three byte pairs of its keccak-256, mod 2,048. */
@@ -407,7 +411,10 @@ async function labelHeld(reader: EvmBlockReader, h: EvmHeader, index: number, r:
 export interface WalkAt {
   /** The search's start: the block after the position the caller gives. */
   readonly start: bigint;
-  /** The digest of the network and the filters (`searchDigest`), which the position carries. */
+  /**
+   * The digest of the network, the filters and the values the read binds the search to (`searchDigest`), which the
+   * position carries.
+   */
   readonly digest: Hex;
   /** The walk the search position given carries; absent where the walk begins in this call, at `start`. */
   readonly proof?: EvmProof;
@@ -440,6 +447,12 @@ export interface Walked {
   readonly from: bigint;
   /** The block after the last the walk read in this call (`from`). */
   readonly next: bigint;
+  /**
+   * The hash the walk read for each block it read in this call, by the block's number, every one linked to the one read
+   * before it or to the hash the position carries: the chain the walk read, against which a read holds a receipt it read
+   * by a transaction's hash that names one of these blocks.
+   */
+  readonly hashes: ReadonlyMap<bigint, Hex>;
   /** True where the walk read every block to the latest head, each linked to the one before it. */
   readonly whole: boolean;
   /**
@@ -626,6 +639,7 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
     signed,
     from: readFrom,
     next,
+    hashes,
     whole: whole && failed === undefined,
     restarted,
     ...(failed === undefined ? {} : { failed }),

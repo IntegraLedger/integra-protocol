@@ -44,6 +44,9 @@ import type { LcpPattern } from "./x402.js";
 import { authorizationSignatures, decodeEnvelope, EXPIRING_NONCE_KEY, expiringWithoutBound, readsByInclusion, tempoSender, type Inclusion } from "./internal/tempo-envelope.js";
 import { evmTransaction, holds } from "./internal/evm-transaction.js";
 import { SEARCH_PAGE_BLOCKS, search } from "./internal/evm-x402.js";
+import { walkBlocks, type EvmProof, type WalkFilter, type Walked as BlocksWalked } from "./internal/evm-block-walk.js";
+import type { EvmLogEntry } from "./internal/evm-search.js";
+import { contradicts, offChain, offEarlierChain, pastLapse, tempoWalk, walkHold } from "./internal/tempo-walk.js";
 import {
   consumerOf,
   heldTransferOf,
@@ -501,16 +504,38 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * `currency`, which the push form's `bound` takes as it landed (`landedSplit`), its sender read from those bytes.
  * Every act of the payer that meets every test of the act asked about is that act, under whatever nonce it spends
  * (read-status rules 7 and 15), and the answer is `decide`'s, which settles on one by rule 15's one order: the
- * transaction the credential or the caller names, then the payment presented, then the first that landed. The search is a
- * log listing and proves no absence (read-status rule 25): it gives no `proven`, so where the read would answer `failed`
- * for any reason but `before-position` it answers `pending`, `absence-unproven`.
+ * transaction the credential or the caller names, then the payment presented, then the first that landed.
+ *
+ * The pages are a log listing and prove no absence (read-status rule 25). Where the read, its pages read whole, would
+ * answer `pending`, `absence-unproven`, and the caller gave a position, it walks the blocks (the profile
+ * `eip155-block-walk`; `walkBlocks`) through a reader with `headers`, `blockReceipts` and `raw`, from the block after that
+ * position to the latest head, over the pages' filters, each fixed by the reference, keeping a log as the pages keep it;
+ * each transaction it keeps is read whole by the receipt the walk held whole to its block's header, one read by its hash
+ * before the search read again so. A transaction its receipt read by its hash alone places is held two ways: a receipt
+ * naming a block the walk read under another hash, or under none, is not read as it states, the search held at that
+ * block, `unparseable` (`offChain`); and one classed as taking the value at or below the final head, while the value
+ * reads unconsumed there, leaves the search not whole (`contradicts`), with or without the walk. Read whole, every
+ * transaction it met read and the walk to the consumer at no fault, the walk proves absence (`proven`), and the read
+ * answers `failed` as read-status rules 24 and 25 state. Once begun it
+ * is the search (`EvmCursor.proof`), the position's `block` staying where the pages reached: a walk position that did not
+ * begin at the block after the position given, or walks other filters, is `unreadable`, `unparseable`, before anything
+ * is read, and the walk is held at the block of a transaction it met and could not read, or met above the final head. With
+ * no position given, or a reader without those members, no walk: where the read would answer `failed` for any reason but
+ * `before-position` it answers `pending`, `absence-unproven`. A receipt read by hash that names a block the walk read in an
+ * earlier call is held to that block's header, read again (`offEarlierChain`); one that does not hold ends the search
+ * where the call began. A position given past the instrument's `validBefore` answers `failed`, `before-position`,
+ * naming no transaction, where the read would answer `failed` (`pastLapse`).
  */
 async function splitStatus(
   ref: TempoSplitRef & TempoSplitLanded,
   reader: TempoSearchReader,
   query: TempoSplitQuery,
 ): Promise<TempoSplitStatus> {
-  return decide(await splitFacts(ref, reader, query), query, LEDGER);
+  // The instrument's bound, its `validBefore`, as the read holds it: a position given past it answers by rule 16's
+  // reading (`pastLapse`).
+  const lapse: { bound?: bigint | null } = {};
+  const answer = decide(await splitFacts(ref, reader, query, lapse), query, LEDGER);
+  return isObject(reader) ? pastLapse(answer, query, lapse.bound, "finalized", reader) : answer;
 }
 
 const MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
@@ -527,6 +552,7 @@ async function splitFacts(
   ref: TempoSplitRef & TempoSplitLanded,
   reader: TempoSearchReader,
   query: TempoSplitQuery,
+  lapse: { bound?: bigint | null },
 ): Promise<Facts<bigint, EvmMark, EvmCursor>> {
   const nothing = (unreadable: UnreadableReason): Facts<bigint, EvmMark, EvmCursor> => ({
     unreadable,
@@ -541,6 +567,24 @@ async function splitFacts(
   if (query.finality !== "finalized") return nothing("unparseable");
   if (!isObject(reader)) return nothing("transport");
   if (reader.network !== ref.network) return nothing("chain-mismatch");
+  // The search's filters, fixed by the reference alone: `currency`'s `TransferWithMemo` of the payer carrying H, the
+  // receive-policy guard's `TransferBlocked` of `currency`, and, on a 2D nonce lane, the nonce precompile's
+  // `NonceIncremented` of the payer's lane. Every filter names a contract: the pairing's carrier being a
+  // `transferWithMemo` call to `currency`, which logs at `currency` or, held, in the guard's receipt naming it, the
+  // search on it is the whole search for H.
+  const h = normalHash(ref.h)! as Hex;
+  const currency = ref.currency.toLowerCase() as Hex;
+  const lane = laneFilter({ sender: ref.payer.toLowerCase() as Hex, key: BigInt(ref.nonce.key) });
+  const filters: readonly WalkFilter[] = [
+    { address: currency, topics: [TRANSFER_WITH_MEMO_TOPIC, hexOf(addressWord(ref.payer)), null, h] },
+    { address: RECEIVE_POLICY_GUARD, topics: [TRANSFER_BLOCKED_TOPIC, hexOf(addressWord(currency))] },
+    ...(lane === undefined ? [] : [lane]),
+  ];
+  // The block walk (the profile `eip155-block-walk`), from the block after the position given, through a reader with
+  // `headers`, `blockReceipts` and `raw`; a walk position given that is not this search's is refused before anything is
+  // read.
+  const plan = tempoWalk(reader, ref.network, h, query.after, filters, query.search);
+  if (plan === "unparseable") return nothing("unparseable");
   // The reads before the search: a failure there is unreadable by its reason.
   let final: Head;
   let latest: Head;
@@ -593,6 +637,7 @@ async function splitFacts(
         ...(ref.transaction === undefined ? {} : { transaction: normalHash(ref.transaction)! as Hex }),
       };
     }
+    if (v !== undefined) lapse.bound = v.validBefore;
     // A value read below the latest head needs the endpoint to hold that block's state, which a header it serves does
     // not show: a failed read there answers history-gap, unless the reader names the failure another reason.
     try {
@@ -604,8 +649,10 @@ async function splitFacts(
   } catch (e) {
     return nothing(rejected(e));
   }
-  const h = normalHash(ref.h)! as Hex;
   const seen: Seen<bigint, EvmMark>[] = [];
+  // The block hash each receipt read by its transaction's hash names, by that hash in lowercase (null where it names
+  // none); one read by the receipt the walk held whole to its block's header is not in it (`offChain`).
+  const placed = new Map<string, string | null>();
   // The reads by hash before the search, which no call passes by moving the search on: the act's own transaction,
   // where the caller gives it or the credential names it, a lookup the reference names; and the transaction an earlier
   // call met that took the value (`found`), which the range this call resumes from no longer lists, so that every call
@@ -619,7 +666,7 @@ async function splitFacts(
   if (carried !== undefined && !own.some((t) => sameBytes(t, carried))) byHash.push({ transaction: carried });
   for (const item of byHash) {
     if (seen.some((x) => sameBytes(x.transaction, item.transaction))) continue;
-    const r = await readWhole(ref, v, reader, query, item.transaction, final.number);
+    const r = await readWhole(ref, v, reader, query, item.transaction, final.number, placed);
     const why: UnreadableReason | undefined =
       r === "missing" ? (item.own === true ? undefined : "history-gap") : r === "undecodable" ? "unparseable" : "failed" in r ? r.failed : undefined;
     if (why !== undefined) {
@@ -648,75 +695,93 @@ async function splitFacts(
       history,
     };
   }
-  // The search, in the pages the EVM reads share (`search`): a page halved for a range the endpoint refuses or times out
-  // on. Every filter names a contract: `currency` and the guard, the guard's with `currency` as the held transfer's
-  // token, the pairing's carrier being a `transferWithMemo` call to `currency`, so the search on it is the whole search
-  // for H; and on a 2D nonce lane the nonce precompile, whose `NonceIncremented` names the use that took the value.
-  const currency = ref.currency.toLowerCase() as Hex;
-  const memoTopics = [TRANSFER_WITH_MEMO_TOPIC, hexOf(addressWord(ref.payer)), null, h] as const;
-  const heldTopics = [TRANSFER_BLOCKED_TOPIC, hexOf(addressWord(currency))] as const;
-  const lane = v === undefined ? undefined : laneFilter(v);
-  const hits: { transaction: Hex; block: bigint }[] = [];
+  const hits: { transaction: Hex; block: bigint; walked?: true; read?: true }[] = [];
   // The items the search met and could not decode, each with the block it met them in, by which they are named in the
   // order the search meets them: the search reads on past each, and none holds its position (read-status rule 19).
   const undecoded: { transaction: Hex; block: bigint }[] = [];
-  const hit = (tx: Hex, block: bigint): void => {
-    if (!hits.some((x) => sameBytes(x.transaction, tx))) hits.push({ transaction: tx, block });
-  };
-  const found = await search(
-    reader,
-    [{ address: currency, topics: memoTopics }, { address: RECEIVE_POLICY_GUARD, topics: heldTopics }, ...(lane === undefined ? [] : [lane])],
-    start,
-    latest.number,
-    query.search?.span === undefined ? {} : { span: query.search.span },
-  );
-  // A first page that fails ends the search where the call began: what the reads by hash read stands where it decides
-  // the answer, as an act already read is never hidden by a failure after it (read-status rule 19).
-  if ("unreadable" in found) {
-    return {
-      seen,
-      ...(read === undefined ? {} : { value: read.value }),
-      search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
-      ended: found.unreadable,
-      history,
-    };
-  }
-  for (const l of found.entries) {
-    const tx = normalHash(l.transactionHash)! as Hex;
-    if (sameBytes(l.address, NONCE_PRECOMPILE)) {
-      if (v !== undefined && takesLane(v, l)) hit(tx, l.blockNumber);
-      continue;
-    }
-    if (sameBytes(l.topics[0], TRANSFER_WITH_MEMO_TOPIC)) {
-      hit(tx, l.blockNumber);
-      continue;
-    }
+  // What the search keeps of a log it meets: a `TransferWithMemo` of the payer carrying H; a held transfer whose guard
+  // receipt names `currency`, the payer and H, one whose receipt does not decode being an item the search could not
+  // decode (`heldTransferOf`); on a 2D nonce lane, the use of the payer's lane that took the value (`takesLane`).
+  const kept = (l: EvmLogEntry): "hit" | "undecoded" | undefined => {
+    if (sameBytes(l.address, NONCE_PRECOMPILE)) return v !== undefined && takesLane(v, l) ? "hit" : undefined;
+    if (sameBytes(l.topics[0], TRANSFER_WITH_MEMO_TOPIC)) return "hit";
     const r = heldTransferOf(l.data);
-    if (r === undefined) {
-      if (!undecoded.some((u) => sameBytes(u.transaction, tx))) undecoded.push({ transaction: tx, block: l.blockNumber });
-    } else if (sameBytes(r.token, currency) && sameBytes(r.originator, ref.payer) && sameBytes(r.memo, h)) hit(tx, l.blockNumber);
+    if (r === undefined) return "undecoded";
+    return sameBytes(r.token, currency) && sameBytes(r.originator, ref.payer) && sameBytes(r.memo, h) ? "hit" : undefined;
+  };
+  // Each log the search kept, by its transaction, at the lowest block it met it in; `walked`, met by the block walk.
+  const meet = (entries: readonly EvmLogEntry[], walked: boolean): void => {
+    for (const l of entries) {
+      const tx = normalHash(l.transactionHash)! as Hex;
+      const k = kept(l);
+      if (k === "undecoded") {
+        if (!undecoded.some((u) => sameBytes(u.transaction, tx))) undecoded.push({ transaction: tx, block: l.blockNumber });
+      } else if (k === "hit") {
+        const met = hits.find((x) => sameBytes(x.transaction, tx));
+        if (met === undefined) hits.push({ transaction: tx, block: l.blockNumber, ...(walked ? { walked: true as const } : {}) });
+        else if (walked && met.walked !== true) {
+          // Met by the pages before the walk began in this call: read again by the receipt the walk held whole.
+          met.walked = true;
+          delete met.read;
+        }
+      }
+    }
+    hits.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
+  };
+  // The search: the block walk the position given carries, which is then the search from its start to the latest head;
+  // or the pages the EVM reads share (`search`), a page halved for a range the endpoint refuses or times out on.
+  const entry = (e: EvmLogEntry): boolean => kept(e) !== undefined;
+  const walkAt = { start: plan.start, digest: plan.digest, final: final.number, latest: latest.number, entry };
+  let walked: BlocksWalked | undefined;
+  let listed: { whole: boolean; at?: bigint; span: bigint } = { whole: false, span: BigInt(SEARCH_PAGE_BLOCKS) };
+  if (plan.carried !== undefined) {
+    walked = await walkBlocks(plan.reader!, filters, { ...walkAt, proof: plan.carried });
+    meet(walked.entries, true);
+  } else {
+    const found = await search(reader, filters, start, latest.number, query.search?.span === undefined ? {} : { span: query.search.span });
+    // A first page that fails ends the search where the call began: what the reads by hash read stands where it decides
+    // the answer, as an act already read is never hidden by a failure after it (read-status rule 19).
+    if ("unreadable" in found) {
+      return {
+        seen,
+        ...(read === undefined ? {} : { value: read.value }),
+        search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
+        ended: found.unreadable,
+        history,
+      };
+    }
+    listed = found;
+    meet(found.entries, false);
   }
-  hits.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
   // Whatever ends the search keeps what was read (read-status rule 19): the search is held at the block of the item it
   // was reading; the reason kept is that of the read at the lowest such block, the first there.
   let held: { block: bigint; why: UnreadableReason } | undefined;
-  const reach = found.whole ? (final.number + 1n > start ? final.number + 1n : start) : found.at!;
   const hold = (why: UnreadableReason, at: bigint): void => {
     if (held === undefined || at < held.block) held = { block: at, why };
   };
   // Each transaction the search met, read whole. A receipt the endpoint does not hold for one the search met (as where
   // its logs and its receipts are answered by backends at different heads) is the node not holding what its own listing
   // names, and the search ends there, so that the next call reads it again (read-status rule 19); one whose signed
-  // bytes or receipt logs do not decode is named and read past.
-  for (const item of hits) {
-    if (seen.some((x) => sameBytes(x.transaction, item.transaction))) continue;
-    const r = await readWhole(ref, v, reader, query, item.transaction, final.number);
-    if (r === "missing") hold("history-gap", item.block);
-    else if (r === "undecodable") {
-      if (!undecoded.some((u) => sameBytes(u.transaction, item.transaction))) undecoded.push({ transaction: item.transaction, block: item.block });
-    } else if ("failed" in r) hold(r.failed, item.block);
-    else seen.push(r);
-  }
+  // bytes or receipt logs do not decode is named and read past. One the block walk met is read by the receipt the walk
+  // held whole to its block's header, which stands for the receipt read by its hash, and so is classed again where a
+  // read by its hash classed it before the search.
+  const readHits = async (): Promise<void> => {
+    for (const item of hits) {
+      if (item.read === true) continue;
+      item.read = true;
+      const verified = item.walked === true ? walked?.receipts.get(item.transaction.toLowerCase()) : undefined;
+      const known = seen.findIndex((x) => sameBytes(x.transaction, item.transaction));
+      if (known !== -1 && verified === undefined) continue;
+      const r = await readWhole(ref, v, reader, query, item.transaction, final.number, placed, verified);
+      if (r === "missing") hold("history-gap", item.block);
+      else if (r === "undecodable") {
+        if (!undecoded.some((u) => sameBytes(u.transaction, item.transaction))) undecoded.push({ transaction: item.transaction, block: item.block });
+      } else if ("failed" in r) hold(r.failed, item.block);
+      else if (known !== -1) seen[known] = r;
+      else seen.push(r);
+    }
+  };
+  await readHits();
   // The transaction that took the value, where the search read its range to the head and no transaction it read took
   // it: the protocol nonce logs nothing, and a 2D lane's log or an expiring nonce's carrier may lie below the position
   // given. Found from the head down (`consumerOf`), it needs the state of the blocks back to that use only. The walk
@@ -726,63 +791,140 @@ async function splitFacts(
   // unless what was read decides it; where it moved the walk on, `pending`, `search-incomplete`, at the walk's new
   // position (read-status rule 19). A call that does not reach the walk keeps the walk position given.
   const beganWalk = query.search?.walk;
-  let walkAt: EvmWalk | undefined;
+  let walkTo: EvmWalk | undefined;
   let walk: UnreadableReason | undefined;
   const consumedAt = v === undefined ? undefined : read?.consumedAt;
   const walks = consumedAt !== undefined && !seen.some((s) => s.consumed);
-  if (v !== undefined && consumedAt !== undefined && walks && found.whole && held === undefined) {
+  const searchedWhole = walked !== undefined ? walked.whole : listed.whole;
+  if (v !== undefined && consumedAt !== undefined && walks && searchedWhole && held === undefined) {
     const c = await consumerOf(v, reader, consumedAt, beganWalk);
-    walkAt = c.walk;
+    walkTo = c.walk;
     walk = c.why;
     if (c.transaction !== undefined && !seen.some((x) => sameBytes(x.transaction, c.transaction!))) {
-      const r = await readWhole(ref, v, reader, query, c.transaction, final.number);
+      const r = await readWhole(ref, v, reader, query, c.transaction, final.number, placed);
       if (r === "missing") walk = "history-gap";
       else if (r === "undecodable") walk = "unparseable";
       else if ("failed" in r) walk = r.failed;
       else {
         seen.push(r);
-        walkAt = undefined;
+        walkTo = undefined;
       }
-    } else if (c.transaction !== undefined) walkAt = undefined;
-  } else if (walks) walkAt = beganWalk;
-  const whole = found.whole && held === undefined && walk === undefined;
-  const at = held !== undefined && held.block < reach ? held.block : reach;
-  undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
-  // Where the read finds more than one act asked about, under whatever nonce, `decide` settles on one of them by
-  // read-status rule 15's one order, which the read does not choose for: it marks the transaction the credential or the
-  // caller names (`referenced`), and keeps the transactions by position, the lowest first.
-  const isOwn = (x: Seen<bigint, EvmMark>): boolean => own.some((t) => sameBytes(t, x.transaction));
-  for (let i = 0; i < seen.length; i++) if (isOwn(seen[i]!)) seen[i] = { ...seen[i]!, referenced: true };
-  seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
-  // The position carries the transaction that took the value where it lies below it, so the next call reads it again.
-  const consumer = seen.find((s) => s.consumed && s.position! < at)?.transaction as Hex | undefined;
-  const cursor = (block: bigint): EvmCursor => ({
-    block,
-    ...(consumer === undefined ? {} : { found: consumer }),
-    ...(found.span < BigInt(SEARCH_PAGE_BLOCKS) ? { span: found.span } : {}),
-    ...(walkAt === undefined ? {} : { walk: walkAt }),
-  });
-  const position = cursor(at);
-  // A read that ended the search where the call began, the position answered not past the one it began from: the next
-  // call would make the reads this one made and end where it did, so the answer is `unreadable` by that read's reason
-  // unless what was read decides it (read-status rule 19). A read of the walk is judged by the walk's position alone.
-  const began = { block: start, ...(beganWalk === undefined ? {} : { walk: beganWalk }) };
-  const ended =
-    walk !== undefined && !walkMovedOn(walkAt, beganWalk)
-      ? walk
-      : held !== undefined && !movedOn(position, began)
-        ? held.why
-        : undefined;
-  return {
-    // Every act of the payer that meets every test of the act asked about is that act, under whatever nonce it spends
-    // (read-status rules 7 and 15), in the order above.
-    seen,
-    ...(read === undefined ? {} : { value: read.value }),
-    search: { whole, at: position },
-    ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
-    ...(ended === undefined ? {} : { ended }),
-    history,
+    } else if (c.transaction !== undefined) walkTo = undefined;
+  } else if (walks) walkTo = beganWalk;
+  // The position the search answers, and what it proves. The pages' position is the block they stopped at, or, read whole
+  // to the latest head, the block after the final head, so that the next call reads again every block above the final
+  // mark; under the block walk that block stays where the pages reached, and the walk carries its own position
+  // (`EvmCursor.proof`): where it stopped, or, where earlier, the block of a transaction it met that the read could not
+  // read, or of one it met above the final head, which the next call meets again, a lookup by hash that missed it in this
+  // call being able to miss it in the next.
+  const reach = listed.whole ? (final.number + 1n > start ? final.number + 1n : start) : (listed.at ?? start);
+  // A receipt read by hash that names a block the walk read in an earlier call, not in this one, held to that block's
+  // header read again (`offEarlierChain`): one that does not hold is not read as it states, and ends the search where
+  // the call began, a fault no call passes by moving the search on (read-status rule 19).
+  let stale: UnreadableReason | undefined;
+  const compose = (): Facts<bigint, EvmMark, EvmCursor> => {
+    // A transaction classed by a receipt read by its hash that names a block the walk read under another hash, or none,
+    // is not read as that receipt states: the receipt is not of the chain the walk read. The search is held at that
+    // block, out of the reader's form, so that the next call reads it again (read-status rule 19).
+    if (walked !== undefined) {
+      for (const off of offChain(placed, seen, walked.hashes)) {
+        for (let i = seen.length - 1; i >= 0; i--) if (sameBytes(seen[i]!.transaction, off.transaction)) seen.splice(i, 1);
+        hold("unparseable", off.block);
+      }
+    }
+    const at = walked === undefined ? (held !== undefined && held.block < reach ? held.block : reach) : plan.carried !== undefined ? start : reach;
+    const proof: EvmProof | undefined =
+      walked === undefined
+        ? undefined
+        : walked.at(
+            walkHold(
+              held?.block,
+              hits.filter((x) => x.walked === true).map((x) => x.block),
+              final.number,
+            ),
+          );
+    // A transaction classed as taking the value at or below the final head, while the value reads unconsumed there,
+    // contradicts the value's read: the search it stands in is not read whole, and proves nothing (`contradicts`).
+    const whole =
+      (walked !== undefined ? walked.whole : listed.whole) &&
+      held === undefined &&
+      walk === undefined &&
+      stale === undefined &&
+      !contradicts(read?.value, seen, final.number);
+    undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
+    // Where the read finds more than one act asked about, under whatever nonce, `decide` settles on one of them by
+    // read-status rule 15's one order, which the read does not choose for: it marks the transaction the credential or the
+    // caller names (`referenced`), and keeps the transactions by position, the lowest first.
+    const isOwn = (x: Seen<bigint, EvmMark>): boolean => own.some((t) => sameBytes(t, x.transaction));
+    for (let i = 0; i < seen.length; i++) if (isOwn(seen[i]!)) seen[i] = { ...seen[i]!, referenced: true };
+    seen.sort((a, b) => (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
+    // The position carries the transaction that took the value where it lies below it, so the next call reads it again:
+    // under the walk, below its next block and at or below the final head, one above it being met again by the walk.
+    const passed = proof === undefined ? at : proof.next <= final.number ? proof.next : final.number + 1n;
+    const consumer = seen.find((s) => s.consumed && s.position! < passed)?.transaction as Hex | undefined;
+    // The span the endpoint last answered: the pages', or, where the walk the position given carries is the search and
+    // no page is read, the one given.
+    const span = plan.carried !== undefined ? query.search?.span : listed.span;
+    const position: EvmCursor = {
+      block: at,
+      ...(consumer === undefined ? {} : { found: consumer }),
+      ...(span !== undefined && span < BigInt(SEARCH_PAGE_BLOCKS) ? { span } : {}),
+      ...(walkTo === undefined ? {} : { walk: walkTo }),
+      ...(proof === undefined ? {} : { proof }),
+    };
+    // A read that ended the search where the call began, the position answered not past the one it began from: the next
+    // call would make the reads this one made and end where it did, so the answer is `unreadable` by that read's reason
+    // unless what was read decides it (read-status rule 19). A read of the consumer walk is judged by its position
+    // alone; a block walk that read on from `settled` after a reorganisation read nothing that failed at the position it
+    // began from.
+    const began = { block: start, ...(beganWalk === undefined ? {} : { walk: beganWalk }), ...(plan.carried === undefined ? {} : { proof: plan.carried }) };
+    const moved = movedOn(position, began);
+    const ended =
+      stale !== undefined
+        ? stale
+        : walk !== undefined && !walkMovedOn(walkTo, beganWalk)
+          ? walk
+          : walked !== undefined
+            ? walked.restarted || moved
+              ? undefined
+              : held !== undefined && held.block === proof!.next
+                ? held.why
+                : (walked.failed ?? held?.why)
+            : held !== undefined && !moved
+              ? held.why
+              : undefined;
+    // The block walk read whole, every transaction it met read, proves absence (read-status rule 25); the pages, a
+    // listing of logs, prove none.
+    const proven = walked !== undefined && whole;
+    return {
+      // Every act of the payer that meets every test of the act asked about is that act, under whatever nonce it spends
+      // (read-status rules 7 and 15), in the order above.
+      seen,
+      ...(read === undefined ? {} : { value: read.value }),
+      search: { whole, at: position, ...(proven ? { proven } : {}) },
+      ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
+      ...(ended === undefined ? {} : { ended }),
+      history,
+    };
   };
+  if (walked !== undefined) {
+    for (const off of await offEarlierChain(placed, seen, walked.hashes, plan.carried, plan.reader)) {
+      for (let i = seen.length - 1; i >= 0; i--) if (sameBytes(seen[i]!.transaction, off.transaction)) seen.splice(i, 1);
+      stale ??= off.why;
+    }
+  }
+  const facts = compose();
+  // The walk begins where the read would otherwise answer `absence-unproven`: the pages read whole, and nothing they
+  // found decides the answer. It reads from the block after the position given to the latest head, within the calls one
+  // call may make, and from then on is the search (`EvmCursor.proof`); the position's `block` stays where the pages
+  // reached. A transaction it meets is read and classed as the pages' are.
+  if (plan.reader === undefined || walked !== undefined) return facts;
+  const answer = decide(facts, query, LEDGER);
+  if (answer.state !== "pending" || answer.reason !== "absence-unproven") return facts;
+  walked = await walkBlocks(plan.reader, filters, walkAt);
+  meet(walked.entries, true);
+  await readHits();
+  return compose();
 }
 
 /** The recipient of a `transfer` or `transferWithMemo` call, or undefined for any other input. */
@@ -794,7 +936,8 @@ function recipientOf(input: Uint8Array): Hex | undefined {
 }
 
 /**
- * One transaction read whole and classed against the reference: `missing` where the endpoint holds no receipt for it,
+ * One transaction read whole and classed against the reference, by its receipt read by its hash, or by `verified`, its
+ * receipt as the block walk held it whole to its block's header, where the walk met it: `missing` where the endpoint holds no receipt for it,
  * `undecodable` where what it holds does not decode, and `failed` where the endpoint failed a read of it, answered out
  * of the reader's form, signed bytes whose keccak256 is not the transaction's hash among them (`unparseable`), or,
  * having returned its receipt, does not return the transaction (`history-gap`). A Tempo transaction's signed bytes are
@@ -809,9 +952,11 @@ async function readWhole(
   query: TempoSplitQuery,
   transaction: Hex,
   finalHead: bigint,
+  placed: Map<string, string | null>,
+  verified?: EvmReceipt,
 ): Promise<Seen<bigint, EvmMark> | "missing" | "undecodable" | { failed: UnreadableReason }> {
   try {
-    return await classed(ref, v, reader, query, transaction, finalHead);
+    return await classed(ref, v, reader, query, transaction, finalHead, placed, verified);
   } catch (e) {
     return { failed: rejected(e) };
   }
@@ -824,12 +969,17 @@ async function classed(
   query: TempoSplitQuery,
   transaction: Hex,
   finalHead: bigint,
+  placed: Map<string, string | null>,
+  verified?: EvmReceipt,
 ): Promise<Seen<bigint, EvmMark> | "missing" | "undecodable" | { failed: UnreadableReason }> {
-  const receipt: EvmReceipt | null = await reader.receipt(transaction);
+  const receipt: EvmReceipt | null = verified ?? (await reader.receipt(transaction));
   if (receipt === null) return "missing";
   if (!isObject(receipt) || !namesAsked(receipt.transactionHash, transaction) || !isBlock(receipt.blockNumber) || !Array.isArray(receipt.logs)) {
     return { failed: "unparseable" };
   }
+  // The block a receipt read by the transaction's hash names it in, by its hash, held to the walk's (`offChain`).
+  if (verified !== undefined) placed.delete(transaction.toLowerCase());
+  else placed.set(transaction.toLowerCase(), typeof receipt.blockHash === "string" ? receipt.blockHash : null);
   const raw = await reader.raw(transaction);
   const bytes = raw === null ? undefined : bytesOf(raw);
   if (raw !== null && bytes === undefined) return { failed: "unparseable" };

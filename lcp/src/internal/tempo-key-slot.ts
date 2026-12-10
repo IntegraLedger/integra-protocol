@@ -58,19 +58,50 @@ export interface KeySlot {
 }
 
 /**
- * Whether the slot is consumed in the state after `block`: `getKey` names the key, or reads it revoked. An answer that
- * is not the five words of `KeyInfo`, or that names another key, rejects `malformed`.
+ * `getKey(account, keyId)` in the state after `block`: whether it names the key, its `expiry`, and whether it reads the
+ * key revoked. An answer that is not the five words of `KeyInfo`, or that names another key, rejects `malformed`.
  */
-export async function slotConsumedAt(slot: KeySlot, reader: Pick<EvmReader, "call">, block: bigint): Promise<boolean> {
-  const data = hexOf(concat([bytesOf(GET_KEY_SELECTOR)!, addressWord(slot.account), addressWord(slot.keyId)]));
+async function keyInfoAt(
+  account: Hex,
+  keyId: Hex,
+  reader: Pick<EvmReader, "call">,
+  block: bigint,
+): Promise<{ readonly named: boolean; readonly expiry: bigint; readonly revoked: boolean }> {
+  const data = hexOf(concat([bytesOf(GET_KEY_SELECTOR)!, addressWord(account), addressWord(keyId)]));
   const answer = bytesOf(await reader.call(ACCOUNT_KEYCHAIN, data, block));
   if (answer === undefined || answer.length !== 160) throw new ReaderError("malformed", "ill-formed getKey answer");
   const key = answer.subarray(32, 64);
   const revoked = uintOf(answer.subarray(128, 160));
   if (key.subarray(0, 12).some((x) => x !== 0) || revoked > 1n) throw new ReaderError("malformed", "ill-formed getKey answer");
   const id = uintOf(key);
-  if (id !== 0n && !sameBytes(hexOf(key.subarray(12)), slot.keyId)) throw new ReaderError("malformed", "getKey named another key");
-  return id !== 0n || revoked === 1n;
+  if (id !== 0n && !sameBytes(hexOf(key.subarray(12)), keyId)) throw new ReaderError("malformed", "getKey named another key");
+  return { named: id !== 0n, expiry: uintOf(answer.subarray(64, 96)), revoked: revoked === 1n };
+}
+
+/**
+ * Whether the slot is consumed in the state after `block`: `getKey` names the key, or reads it revoked. An answer that
+ * is not the five words of `KeyInfo`, or that names another key, rejects `malformed`.
+ */
+export async function slotConsumedAt(slot: KeySlot, reader: Pick<EvmReader, "call">, block: bigint): Promise<boolean> {
+  const k = await keyInfoAt(slot.account, slot.keyId, reader, block);
+  return k.named || k.revoked;
+}
+
+/**
+ * Whether the account's key `keyId` is in force at the block `head`, as the keychain holds a key it lets sign: `getKey`
+ * read in the state after that block names it, not revoked, and its `expiry` is after the block's timestamp (the
+ * keychain's own test of an active key, tempoxyz/tempo `tempo/v1.19.3`
+ * `crates/precompiles/src/account_keychain/mod.rs:1258-1289`; `getKey` names a held key whatever its expiry and blanks a
+ * revoked one, `:553-574`). An answer out of form rejects `malformed`.
+ */
+export async function keyInForceAt(
+  account: Hex,
+  keyId: Hex,
+  reader: Pick<EvmReader, "call">,
+  head: { readonly number: bigint; readonly timestamp: bigint },
+): Promise<boolean> {
+  const k = await keyInfoAt(account, keyId, reader, head.number);
+  return k.named && !k.revoked && k.expiry > head.timestamp;
 }
 
 /**

@@ -19,6 +19,7 @@ import { tempoValueOf } from "../../../src/internal/tempo-nonce.js";
 import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitRef } from "../../../src/mpp-tempo.js";
 import { evmChannelId, sessionTempo, subscriptionTempo, type SessionRef } from "../../../src/mpp.js";
 import { CHANNEL_OPENED_V1_TOPIC, KEY_AUTHORIZATION_WITNESS_TOPIC, OPEN_V1_SELECTOR, TRANSFER_WITH_MEMO_SELECTOR, TRANSFER_WITH_MEMO_TOPIC } from "../../../src/tempo.js";
+import { walkingReader } from "../../evm-blocks.js";
 import { TxNames, txHashOf, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "../../eip155-tempo-mpp-tempo-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
@@ -61,7 +62,7 @@ const num = (n: bigint): ViemHex => (n === 0n ? "0x" : toHex(n));
 class Cannot extends Error {}
 
 /** A signed `0x76` transaction: its calls, nonce `nonce` of 2D lane `lane`, and `validBefore`; `gas` tells two contents apart. */
-async function signed(key: Hex, calls: readonly [Hex, Hex][], lane: bigint, nonce: bigint, validBefore: bigint, gas = 200_000n): Promise<Hex> {
+export async function signed(key: Hex, calls: readonly [Hex, Hex][], lane: bigint, nonce: bigint, validBefore: bigint, gas = 200_000n): Promise<Hex> {
   const fields = [
     num(BigInt(CHAIN)), num(1n), num(2n), num(gas),
     calls.map(([to, data]) => [to, "0x", data]),
@@ -159,6 +160,28 @@ class Mapping {
     out["foreign"] = a.foreign.map((f: ForeignItem<unknown>) => ({ transaction: this.name(f.transaction), reason: f.reason }));
     return out as unknown as CaseAnswer;
   }
+}
+
+/**
+ * Whether a case is read through a reader with the block walk's members (the profile `eip155-block-walk`; NETWORK is one
+ * it lists) and from a position: a case at coverage `full` whose search, read whole, proves absence. The walk runs only
+ * from a position the caller gives, as MPP records the `finalized` block at issue, so such a case that gives none is read
+ * from block 0, below every block a case places (no case places a transaction below block 10), the chain as it stood
+ * when H was made. Every other case is read as it is given, one that gives no position through the listing alone, which
+ * proves no absence.
+ */
+const walks = (c: ReadCase): boolean => c.coverage === "full" && c.facts.search.proven === true;
+
+/** The query of a case: its act, the final mark, its position (block 0 where it walks and gives none), and its search. */
+function queryOf(c: ReadCase, act: Act, others: readonly unknown[]) {
+  const after = c.query.after !== undefined ? BigInt(c.query.after) : walks(c) ? 0n : undefined;
+  return {
+    act,
+    finality: "finalized" as const,
+    ...(after === undefined ? {} : { after }),
+    ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
+    ...(others.length === 0 ? {} : { others }),
+  };
 }
 
 /** The block of a transaction at `position` read at `mark`: at the position below the final head, above it otherwise. */
@@ -264,7 +287,7 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
   if (f.unreadable === "chain-mismatch") network = "eip155:1";
   const base = tempoLedgerReader({ ...spec, network });
   // A range the endpoint refuses is halved, so a reader's bound is met where an answer exceeds it: the final head's.
-  const reader = {
+  const listing = {
     ...base,
     async logs(filter: Parameters<typeof base.logs>[0]) {
       if (f.unreadable === "transport") throw new ReaderError("transport");
@@ -289,6 +312,7 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
       return base.raw(tx);
     },
   };
+  const reader = walks(c) ? walkingReader(listing, { txs, latest }) : listing;
   const ref: TempoSplitRef = {
     network: NETWORK,
     payer: ADDRESS.payer,
@@ -301,13 +325,7 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     ...(named === undefined ? {} : { named }),
   };
   const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: m.names.hashOf(o.transaction) } : o));
-  const query = {
-    act,
-    finality: "finalized" as const,
-    ...(c.query.after === undefined ? {} : { after: BigInt(c.query.after) }),
-    ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
-    ...(others.length === 0 ? {} : { others }),
-  };
+  const query = queryOf(c, act, others);
   return { m, ref, reader, query };
 }
 
@@ -351,20 +369,6 @@ const BOTH: Inapplicable[] = [
 ];
 
 const HOLDS = STATED("on the split-memo charge's pull, since the read holds what the payer signed, its transaction, and reads that value");
-
-/**
- * The cases at coverage `full` answering `instrument-unused`, `instrument-consumed` or `transaction-failed`: the search
- * for H is a log listing, which proves no absence, so the read answers each `pending`, `absence-unproven` (rule 10;
- * read-status rules 25 and 28).
- */
-const UNPROVEN = STATED(
-  "on the split-memo charge, on pull and on push, the cases answering `instrument-unused`, `instrument-consumed` or " +
-    "`transaction-failed`, since the search for H is a log listing (`eth_getLogs`), which an endpoint behind the head or an " +
-    "index that leaves an entry out answers short without saying so: it proves no absence, and the read answers `pending`, " +
-    "`absence-unproven`, where it would answer `failed` for any reason but `before-position` (rule 10; read-status rules 25 and 28)",
-  "mpp-charge-tempo-split-memo.md, rules 10 and 14",
-);
-const UNPROVEN_DECLARED: Inapplicable[] = ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNPROVEN));
 
 /**
  * Declared on pull alone: the read always holds the value, so `not-found` and, so, *a read with no means to read the
@@ -452,9 +456,11 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     const gas = s.presented === "yes" ? 300_000n : 200_000n + BigInt(i);
     const raw = s.kind === "same" ? await signed(KEYS[party], [[ESCROW, openCall(payee, token, deposit, salt)]], lane, 0n, validBefore, gas) : await anotherType(KEYS[party], s.transaction);
     if (s.presented === "yes") presented = raw;
-    // A reverted opening emits no event: the read meets it where it took the value, by the value's read.
+    // A reverted opening emits no event: the read meets it where it took the value, by the value's read. The escrow logs
+    // as the payer the account that called it (`msg.sender`), so an opening another account sent that the search meets
+    // is one it sent through the payer's account.
     const data = concat([word(token), word(ZERO), salt, uint(deposit)]) as Hex;
-    const log = { address: ESCROW, topics: [CHANNEL_OPENED_V1_TOPIC, CHANNEL, word(ADDRESS[party]), word(payee)] as Hex[], data };
+    const log = { address: ESCROW, topics: [CHANNEL_OPENED_V1_TOPIC, CHANNEL, word(ADDRESS.payer), word(payee)] as Hex[], data };
     // `presented` unshown: the node holds no signed bytes for the transaction.
     const shown = s.presented !== "unshown";
     const hash = m.names.add(s.transaction, shown ? raw : undefined);
@@ -471,7 +477,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     if (u.at === undefined) throw new Cannot("every item the search meets is in a block, which places it");
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
-    const log = { address: ESCROW, topics: [CHANNEL_OPENED_V1_TOPIC, CHANNEL, word(ADDRESS.other), word(ADDRESS.payee)] as Hex[], data: "0x" as Hex };
+    const log = { address: ESCROW, topics: [CHANNEL_OPENED_V1_TOPIC, CHANNEL, word(ADDRESS.payer), word(ADDRESS.payee)] as Hex[], data: "0x" as Hex };
     const raw = undecodable(i);
     txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: ESCROW, input: "0x", logs: [log], raw });
   }
@@ -488,7 +494,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
   const old = (block: bigint): void => {
     if (!f.history && block < latest) throw new ReaderError("transport", "no state for that block");
   };
-  const reader = {
+  const listing = {
     ...base,
     async logs(filter: Parameters<typeof base.logs>[0]) {
       if (f.unreadable === "transport") throw new ReaderError("transport");
@@ -511,6 +517,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
       return base.call(to, data, block);
     },
   };
+  const reader = walks(c) ? walkingReader(listing, { txs, latest }) : listing;
   const ref: SessionRef = {
     network: NETWORK as SessionRef["network"],
     payee: ADDRESS.payee,
@@ -522,24 +529,13 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     ...(named === undefined ? {} : { transaction: named }),
   };
   const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: m.names.hashOf(o.transaction) } : o));
-  const query = {
-    act,
-    finality: "finalized" as const,
-    ...(c.query.after === undefined ? {} : { after: BigInt(c.query.after) }),
-    ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
-    ...(others.length === 0 ? {} : { others }),
-  };
+  const query = queryOf(c, act, others);
   return { m, ref, reader, query };
 }
 
 const SESSION_HOLDS = STATED(
   "on `session/tempo`, `not-found`, since the read holds what the payer signed, its opening's transaction, and reads that value",
   "mpp-session-evm-tempo.md, rule 8",
-);
-const SESSION_NO_SEARCH = STATED(
-  "on `session/tempo` and `session/evm`, since an opening's search, narrowed by the channel id to one token and payee, " +
-    "proves no absence, and the read answers the case `pending`, `absence-unproven` (read-status rule 25)",
-  "mpp-session-evm-tempo.md, rules 6 and 8",
 );
 const SESSION_ONE_DEPOSIT = STATED(
   "by the case's words, on `session/tempo` and `session/evm`, since an opening moves one deposit, from the payer to the escrow, and names its channel's `payee`",
@@ -557,9 +553,6 @@ const SESSION_TEMPO: Inapplicable[] = [
     "an act read at the finality asked for, below the final mark",
     STATED("on the four pairings that live on Tempo alone, since no finality below `finalized`, Tempo's one mark, is asked", "mpp-session-evm-tempo.md, rule 8"),
   ),
-  ...answering("instrument-unused", SESSION_NO_SEARCH),
-  ...answering("instrument-consumed", SESSION_NO_SEARCH),
-  ...answering("transaction-failed", SESSION_NO_SEARCH),
   ...opening("an act the read cannot place against the position given", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
   ...opening("an item the search could not decode that gives no position", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
   ...opening(
@@ -597,19 +590,19 @@ const ACCESS_KEY = "0x70997970c51812dc3a010c7d01b50e0d17dc79c8" as Hex;
 const OTHER_KEY = "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc" as Hex;
 
 /** A key authorization in the RLP items `toRlp` writes: its token, key, recipients, expiry and witness. */
-function keyAuthorizationItems(token: Hex, keyId: Hex, recipients: readonly Hex[], expiry: bigint, witness: Hex): unknown[] {
+export function keyAuthorizationItems(token: Hex, keyId: Hex, recipients: readonly Hex[], expiry: bigint, witness: Hex): unknown[] {
   return [num(BigInt(CHAIN)), "0x", keyId, num(expiry), [[token, num(10_000_000n), num(2_592_000n)]], [[token, [[TRANSFER_WITH_MEMO_SELECTOR, [...recipients]]]]], witness];
 }
 
 /** The key authorization `items` signed by `key` over keccak-256 of its bytes, as the RLP items and as its signed bytes. */
-async function signedKeyAuthorization(key: Hex, items: unknown[]): Promise<{ item: unknown[]; bytes: Hex }> {
+export async function signedKeyAuthorization(key: Hex, items: unknown[]): Promise<{ item: unknown[]; bytes: Hex }> {
   const s = await sign({ hash: keccak256(toRlp(items as never)), privateKey: key });
   const item = [items, concat([s.r, s.s, toHex(Number(s.v), { size: 1 })])];
   return { item, bytes: toRlp(item as never) as Hex };
 }
 
 /** A signed `0x76` transaction carrying a key authorization, item 13, before the sender's signature, with `calls`. */
-async function activationTx(key: Hex, keyAuthorization: unknown[] | undefined, gas: bigint, calls: readonly [Hex, Hex][] = []): Promise<Hex> {
+export async function activationTx(key: Hex, keyAuthorization: unknown[] | undefined, gas: bigint, calls: readonly [Hex, Hex][] = []): Promise<Hex> {
   const fields = [
     num(BigInt(CHAIN)), num(1n), num(2n), num(gas), calls.map(([to, data]) => [to, "0x", data]), [], num(LANE), "0x", "0x", "0x", "0x", "0x", [],
     ...(keyAuthorization === undefined ? [] : [keyAuthorization]),
@@ -706,7 +699,7 @@ async function activationLedger(c: ReadCase, act: Act) {
   const old = (block: bigint): void => {
     if (!f.history && block < latest) throw new ReaderError("transport", "no state for that block");
   };
-  const reader = {
+  const listing = {
     ...base,
     async logs(filter: Parameters<typeof base.logs>[0]) {
       if (f.unreadable === "transport") throw new ReaderError("transport");
@@ -725,6 +718,7 @@ async function activationLedger(c: ReadCase, act: Act) {
       return base.call(to, data, block);
     },
   };
+  const reader = walks(c) ? walkingReader(listing, { txs, latest }) : listing;
   const ref: SessionRef = {
     network: NETWORK as SessionRef["network"],
     payee: ADDRESS.payee,
@@ -735,13 +729,7 @@ async function activationLedger(c: ReadCase, act: Act) {
     ...(named === undefined ? {} : { transaction: named }),
   };
   const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: m.names.hashOf(o.transaction) } : o));
-  const query = {
-    act,
-    finality: "finalized" as const,
-    ...(c.query.after === undefined ? {} : { after: BigInt(c.query.after) }),
-    ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
-    ...(others.length === 0 ? {} : { others }),
-  };
+  const query = queryOf(c, act, others);
   return { m, ref, reader, query };
 }
 
@@ -751,32 +739,27 @@ const SUBSCRIPTION_HOLDS = STATED(
   "mpp-session-evm-tempo.md, rule 8",
 );
 
-/**
- * The cases at coverage `full` answering `instrument-unused`, `instrument-consumed` or `transaction-failed`: the search
- * for H is a log listing, which proves no absence, so the read answers each `pending`, `absence-unproven` (read-status
- * rules 25 and 28).
- */
-const SUBSCRIPTION_UNPROVEN = STATED(
-  "on `subscription/tempo`, the cases answering `instrument-unused`, `instrument-consumed` or `transaction-failed`, since " +
-    "the search for H is a log listing (`eth_getLogs`), which an endpoint behind the head or an index that leaves an entry " +
-    "out answers short without saying so, and the payer's activation under another key carrying H is found by it alone: it " +
-    "proves no absence, and the read answers `pending`, `absence-unproven`, where it would answer `failed` for any reason " +
-    "but `before-position` (read-status rules 25 and 28)",
-  "mpp-session-evm-tempo.md, rules 7 and 8",
-);
-
 /** `mpp/subscription/tempo`'s declarations, as the profile mpp-session-evm-tempo.md rule 8 states them. */
 const SUBSCRIPTION: Inapplicable[] = [
   ...answering("not-found", SUBSCRIPTION_HOLDS),
   ...opening("a read with no means to read the single-use value", SUBSCRIPTION_HOLDS),
   ...opening("a read that did not read the value at the latest head", SUBSCRIPTION_HOLDS),
-  ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, SUBSCRIPTION_UNPROVEN)),
   ...opening(
     "an act read at the finality asked for, below the final mark",
     STATED("on the four pairings that live on Tempo alone, since no finality below `finalized`, Tempo's one mark, is asked", "mpp-session-evm-tempo.md, rule 8"),
   ),
   ...opening("an act the read cannot place against the position given", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
   ...opening("an item the search could not decode that gives no position", STATED(PLACED, "mpp-session-evm-tempo.md, rule 8")),
+  ...opening(
+    "the payer's own transaction with a failed result that consumed the value: transaction-failed",
+    STATED(
+      "on `subscription/tempo`, since a reverted activation is never answered `failed`: the kit's reader gives a failed " +
+        "receipt no log in a block's receipts, so the walk holds none to a root, and the read answers the act asked about " +
+        "but for its result `pending`, `absence-unproven`; it reads one as landed, `settled`, only where the walk holds its " +
+        "witness and key logs to a root and its key reads in force",
+      "mpp-session-evm-tempo.md, rule 8",
+    ),
+  ),
 ];
 
 /** `mpp/subscription/tempo`'s form: each activation arranged on the keychain's ledger and read by its own `status`. */
@@ -800,8 +783,8 @@ const subscriptionForm: DeclaredForm = {
 };
 
 export const forms: readonly DeclaredForm[] = [
-  splitForm("mpp/charge/tempo/split-memo", [...BOTH, ...UNPROVEN_DECLARED, ...PULL_ONLY]),
-  splitForm("mpp/charge/tempo/split-memo/push", [...BOTH, ...UNPROVEN_DECLARED, ...PUSH_ONLY]),
+  splitForm("mpp/charge/tempo/split-memo", [...BOTH, ...PULL_ONLY]),
+  splitForm("mpp/charge/tempo/split-memo/push", [...BOTH, ...PUSH_ONLY]),
   sessionTempoForm,
   subscriptionForm,
 ];
