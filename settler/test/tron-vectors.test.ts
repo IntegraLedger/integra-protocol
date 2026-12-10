@@ -598,13 +598,11 @@ describe("lcp's V2 payment through the settler's /supported, /verify and /settle
     expect(row.rows).toEqual([{ final: false, since: { number: { $bigint: before }, blockId: `0x${blockId(BigInt(before))}` } }]);
   });
 
-  // NOT FIXED, kept as the failing test of it: a repeat sends the identical transaction again only where lcp's read
-  // answers instrument-live (the settler core's `held`), and lcp's Tron read counts an id no lookup finds unconsumed only
-  // by its lookups and the search for H, which prove no absence, so it never answers instrument-live: the repeat answers
-  // settlement_pending and broadcasts nothing, though the node refused the first broadcast and the id is unconsumed. A
-  // node rejects a duplicate of a transaction id, so the identical bytes can be sent again safely; the rule belongs in
-  // the settler core.
-  it.fails("a broadcast java-tron refuses (a recorded mainnet answer) is not final: unexpected_settle_error with no transaction, and a repeat broadcasts again and settles", async () => {
+  // A repeat sends the identical transaction again where the read finds nothing landed and the module reads the
+  // payment's own validity open from the chain's state (`RecordNeeds.validity`), whatever the read's reason: lcp's Tron
+  // read never answers instrument-live, since an id no lookup finds is unconsumed only by lookups and a search that
+  // prove no absence. A node rejects a duplicate of a transaction id, so the identical bytes are sent again safely.
+  it("a broadcast java-tron refuses (a recorded mainnet answer) is not final: unexpected_settle_error with no transaction, and a repeat broadcasts again and settles", async () => {
     // The facilitator this settler grew from stored the refusal as the payment's final answer, so a payment whose
     // broadcast a node refused could never be settled; nothing was broadcast, and the id is not consumed.
     let refuse = true;
