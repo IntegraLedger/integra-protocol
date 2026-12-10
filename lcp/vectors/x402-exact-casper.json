@@ -2276,7 +2276,7 @@
     }
    },
    {
-    "case": "the item set at the lowest height the node serves, no position given: history-gap",
+    "case": "the item set at the lowest height the node serves, no position given: the read of the item shows the nonce consumed, and the block that set it lies below the history the node serves, search-incomplete, with no range left, never history-gap",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -2311,8 +2311,9 @@
      "finality": "finalized"
     },
     "expectStatus": {
-     "state": "unreadable",
-     "reason": "history-gap",
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },

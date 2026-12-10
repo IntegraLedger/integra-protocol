@@ -386,11 +386,14 @@ type CasperFacts = Facts<bigint, typeof FINAL, CasperCursor>;
  * executed block is final, so the value's read there is both the final mark's and the latest head's, and its height is
  * the head the read reached (`through`). A position given above it is one the node has not reached: the read reads
  * nothing more and reports it (`start` `above-head`), holding a search position given. With no position given, the read
- * has no position (`start` `none`), and the bisection starts from the lowest height the node serves. The read of the
- * item covers one package's nonces, each token package keeping its own, so an authorization of the payer's under the
- * same nonce on another package is a payment carrying H that no read of this item shows: read to its end, the unset item
- * at the newest block or the block that set it read whole, the read proves no absence and never sets `proven`, so
- * where it would answer `failed`, `before-position` included, the answer is `pending`, `absence-unproven`.
+ * has no position (`start` `none`), and the bisection starts from the lowest height the node serves. Where the item is
+ * already set at that height, the block that set it lies below the history the node serves: with a position given the
+ * read stops, `history-gap`, and with none it reports what it reached, the nonce consumed and the bisection read whole
+ * to that history, with no transaction found. The read of the item covers one package's nonces, each token package
+ * keeping its own, so an authorization of the payer's under the same nonce on another package is a payment carrying H
+ * that no read of this item shows: read to its end, the unset item at the newest block or the block that set it read
+ * whole, the read proves no absence and never sets `proven`, so where it would answer `failed`, `before-position`
+ * included, the answer is `pending`, `absence-unproven`.
  */
 async function readCasper(
   k: Keys,
@@ -448,7 +451,15 @@ async function readCasper(
       if (lo === undefined) {
         const lowest = await reader.lowest();
         if (typeof lowest !== "bigint") throw new Stop("unparseable");
-        if (await usedAt(lowest)) throw new Stop("history-gap");
+        if (await usedAt(lowest)) {
+          // Set at the lowest height the node serves: the block that set it lies below the history the node serves.
+          // With a position given, that history is the one the position names, `history-gap`. With none, the bisection
+          // is read to the earliest history the node serves, and what it reached stands: the nonce read consumed, its
+          // transaction not found, `search-incomplete` with no range left, which no later call on this node moves
+          // (read-status rules 18 and 23).
+          if (query.after !== undefined) throw new Stop("history-gap");
+          return { seen: [], value, search: { whole: true }, ...base };
+        }
         lo = lowest;
       }
       for (let probes = 0; hi - lo > 1n; probes++) {
@@ -632,9 +643,12 @@ function presentedOf(c: CasperCall, asset: string, p: CasperAuthorization): "yes
  * payer's authorization under the act's own nonce on whatever package it calls, the read comparing no asset, and it is
  * answered wherever it lies, at or before the position given included. A position given above the newest block the
  * node has executed is one it has not reached: `pending`, `search-incomplete`, with range left, the search position
- * given carried back. The read of the item proves no absence, so the read answers no `failed`: where it would,
- * `before-position` included, it answers `pending`, `absence-unproven`. On `settled` the answer states `presented`, the
- * executed call, its package among its members, compared with the authorization as presented.
+ * given carried back. With no position given, an item already set at the lowest height the node serves, whose block lies
+ * below the history the node serves, is `pending`, `search-incomplete`, with no range left, never `history-gap`; with a
+ * position given it is `unreadable`, `history-gap`. The read of the item proves no absence, so the read answers no
+ * `failed`: where it would, `before-position` included, it answers `pending`, `absence-unproven`. On `settled` the
+ * answer states `presented`, the executed call, its package among its members, compared with the authorization as
+ * presented.
  */
 export async function casperStatus(
   ref: CasperRefRead,

@@ -68,6 +68,8 @@ interface Setup {
   readonly presentedDiffers?: boolean;
   /** The lowest height the node serves, as a case position. */
   readonly lowest?: number;
+  /** The node answers that it does not serve the item's state at the newest block it has executed. */
+  readonly stateGap?: boolean;
   /** The newest block the node has executed, as a case position, where the case gives the head its read reached. */
   readonly head?: number;
   readonly fault?: "transport" | "too-large" | "unparseable" | "chain-mismatch";
@@ -129,7 +131,10 @@ const SETUPS: Record<string, Setup> = {
   "a search narrowed to one asset, payee, token or single-use value, read to its end, proves no absence: absence-unproven": { setFrom: null, lapsed: true },
   "a value read consumed whose transaction the search has not found is never failed and never not-found": { setFrom: 10, calls: [] },
   "instrument-live is answered before search-incomplete": { setFrom: null, resume: true },
-  "absence without the history shown is history-gap": { setFrom: 0, lowest: 0 },
+  // The read holds the nonce, so it states no absence; the node that does not serve the item's state at the newest block
+  // it has executed shows no history, and the read establishes nothing, `history-gap`. With no position given, an item
+  // set at the lowest height the node serves is no such case: it answers `search-incomplete` (profile rule 14).
+  "absence without the history shown is history-gap": { setFrom: null, stateGap: true },
   "a read that established nothing: transport": { setFrom: 10, fault: "transport" },
   "a read that established nothing: unparseable": { setFrom: 10, fault: "unparseable" },
   "a read that established nothing: too-large": { setFrom: 10, fault: "too-large" },
@@ -219,7 +224,7 @@ function nodeOf(s: Setup, nonce: AtrHash, other: AtrHash): CasperReader {
     },
     async nonceUsed(asset, from, n, at) {
       await fail();
-      if (at < lowest || at > head) return null;
+      if (at < lowest || at > head || (s.stateGap === true && at === head)) return null;
       const item = asset === PKG && from === PAYER && Buffer.from(n).toString("hex") === nonce.slice(2);
       return item && block !== undefined && at >= block;
     },
