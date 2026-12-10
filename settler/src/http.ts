@@ -46,12 +46,12 @@ export class NodeError extends Error {
    * For `http-status`, where the caller that threw it gives them: the status, the body the node answered with it, and
    * its `Retry-After` header.
    */
-  readonly answered?: { readonly status: number; readonly body: Uint8Array; readonly retryAfter?: string };
+  readonly answered?: Answered;
   constructor(
     readonly code: "timeout" | "transport" | "http-status" | "too-large" | "malformed" | "spent",
     readonly sent: boolean,
     detail: string,
-    options?: ErrorOptions & { answered?: { readonly status: number; readonly body: Uint8Array; readonly retryAfter?: string } },
+    options?: ErrorOptions & { answered?: Answered },
   ) {
     super(`${code}: ${detail}`, options);
     if (options?.answered !== undefined) this.answered = options.answered;
@@ -109,13 +109,38 @@ export async function postJson(
   }
 }
 
+/** What a node answered a request read whole: its HTTP status, its body's bytes, and its `Retry-After` header. */
+export interface Answered {
+  readonly status: number;
+  readonly body: Uint8Array;
+  readonly retryAfter?: string;
+}
+
+/** How a request is read while the node keeps sending: the call's deadline, a `performance.now()` time, and the idle timeout. */
+export interface WhileActive {
+  /** The point after which the request is not sent (`spent`); one sent before it runs on while bytes arrive. */
+  readonly deadline?: number;
+  /** How long the read waits with no byte from the node, in ms; 5 s unless given. */
+  readonly idleMs?: number;
+}
+
 /**
- * POSTs a JSON body and reads a JSON answer bounded by nothing but the node's activity: no total deadline and no bound
- * on the answer's size, the call failing as `timeout` only where the node sends nothing for `idleMs` (5 s unless given),
- * before its answer begins or between two of its parts. For a read whose answer the chain sizes, as a block's receipts
- * are, which no fixed bound may fail at a busier block: the settler trusts its configured node for the answer's size.
+ * One request to a node, its answer read whole for as long as the node keeps sending it: no total deadline and no bound
+ * on the answer's size, the read failing as `timeout` only where no byte arrives for `idleMs` (5 s unless given), before
+ * the answer begins or between two of its parts. It is the read for an answer the chain sizes, a block or a block's
+ * receipts, which a fixed bound on its time or its bytes would fail at a busier or slower block on every call: the
+ * settler trusts its configured node, the operator's own, for an answer's size. The call's `deadline` is the point
+ * after which no request starts: one it has passed is not sent (`spent`), and one sent before it runs on past it while
+ * bytes arrive, so a call overruns its deadline by at most the answer it was reading. An error names the node by its
+ * origin and a failed connection by its error's code alone, never the request, whose headers can hold a secret.
  */
-export async function postJsonWhileActive(url: string, body: unknown, idleMs = NODE_TIMEOUT_MS): Promise<unknown> {
+export async function requestWhileActive(
+  url: string,
+  init: { readonly method: "GET" | "POST"; readonly headers: Record<string, string>; readonly body?: string },
+  at: WhileActive = {},
+): Promise<Answered> {
+  const idleMs = at.idleMs ?? NODE_TIMEOUT_MS;
+  if (at.deadline !== undefined && !(at.deadline - performance.now() > 0)) throw new NodeError("spent", false, site(url));
   const quiet = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const awake = (): void => {
@@ -126,31 +151,43 @@ export async function postJsonWhileActive(url: string, body: unknown, idleMs = N
   try {
     let res: Response;
     try {
-      res = await fetch(url, {
-        method: "POST",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify(body),
-        signal: quiet.signal,
-      });
+      res = await fetch(url, { method: init.method, headers: init.headers, ...(init.body === undefined ? {} : { body: init.body }), signal: quiet.signal });
     } catch (e) {
-      if (quiet.signal.aborted) throw new NodeError("timeout", true, site(url), { cause: e });
+      if (quiet.signal.aborted) throw new NodeError("timeout", true, `${site(url)}: no byte for ${idleMs} ms before the answer`);
+      // The error's code alone, never the error itself, which could carry the request it failed.
       const code = e instanceof Error && isObject(e.cause) ? e.cause["code"] : undefined;
       const unsent = typeof code === "string" && UNSENT.has(code);
-      throw new NodeError("transport", !unsent, e instanceof Error ? e.message : String(e), { cause: e });
+      throw new NodeError("transport", !unsent, `${site(url)}: the request failed${typeof code === "string" ? ` (${code})` : ""}`);
     }
     awake();
-    const bytes = await readBounded(res, quiet.signal, Number.POSITIVE_INFINITY, awake);
-    if (res.status < 200 || res.status > 299) {
-      const retryAfter = res.headers.get("retry-after");
-      throw new NodeError("http-status", true, `status ${res.status}`, { answered: { status: res.status, body: bytes, ...(retryAfter === null ? {} : { retryAfter }) } });
-    }
+    let body: Uint8Array;
     try {
-      return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+      body = await readBounded(res, quiet.signal, Number.POSITIVE_INFINITY, awake);
     } catch (e) {
-      throw new NodeError("malformed", true, "the answer is not JSON", { cause: e });
+      if (e instanceof NodeError && e.code === "timeout") throw new NodeError("timeout", true, `${site(url)}: no byte for ${idleMs} ms within the answer`);
+      if (e instanceof NodeError && e.code === "transport") throw new NodeError("transport", true, `${site(url)}: the answer broke off`);
+      throw e;
     }
+    const retryAfter = res.headers.get("retry-after");
+    return { status: res.status, body, ...(retryAfter === null ? {} : { retryAfter }) };
   } finally {
     if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+/**
+ * POSTs a JSON body and reads its JSON answer as `requestWhileActive` reads it: no total deadline and no bound on its
+ * size, failing as `timeout` only where the node sends nothing for `idleMs`, and not sent once `deadline` has passed. A
+ * status that is not a success rejects `http-status`, with what the node answered; an answer that is not JSON,
+ * `malformed`.
+ */
+export async function postJsonWhileActive(url: string, body: unknown, at: WhileActive = {}): Promise<unknown> {
+  const a = await requestWhileActive(url, { method: "POST", headers: { "content-type": "application/json", accept: "application/json" }, body: JSON.stringify(body) }, at);
+  if (a.status < 200 || a.status > 299) throw new NodeError("http-status", true, `status ${a.status}`, { answered: a });
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(a.body));
+  } catch (e) {
+    throw new NodeError("malformed", true, "the answer is not JSON", { cause: e });
   }
 }
 

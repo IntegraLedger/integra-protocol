@@ -1,8 +1,9 @@
 // The EVM reader's members for lcp's block walk (the profile eip155-block-walk): `headers`, one JSON-RPC batch of
-// `eth_getBlockByNumber` a call; `blockReceipts`, `eth_getBlockReceipts`; and `raw`, `eth_getRawTransactionByHash`. A
-// block's receipts are as large as the chain makes them, so these reads take no deadline and no bound on an answer's
-// size: each fails only where the node sends nothing for the reader's idle timeout. Each endpoint here is a small
-// constructed model of a JSON-RPC node; nothing reaches a network.
+// `eth_getBlockByNumber` a call; `blockReceipts`, `eth_getBlockReceipts`; `raw`, `eth_getRawTransactionByHash`; and the
+// receipt by hash, whose logs the walk's label check reads. A block's receipts, and a receipt, are as large as the chain
+// makes them, so these reads take no bound on an answer's size or on its whole time: each fails only where the node
+// sends nothing for the reader's idle timeout, and none starts once the reader's deadline has passed. Each endpoint here
+// is a small constructed model of a JSON-RPC node; nothing reaches a network.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { ReaderError, type EvmHeader, type Hex } from "@integraledger/lcp/evm";
@@ -78,13 +79,14 @@ afterEach(async () => {
   open = undefined;
 });
 
-/** A reader whose deadline has passed: the walk's reads take none, and the reader's other reads end at it. */
+/** A reader whose deadline is a minute away, and one whose deadline has passed, which starts no read. */
+const ahead = (n: Node, idleMs = 300) => evmReader("eip155:8453", n.url, performance.now() + 60_000, idleMs);
 const lapsed = (n: Node, idleMs = 300) => evmReader("eip155:8453", n.url, performance.now() - 1, idleMs);
 
 describe("headers", () => {
-  it("asks one JSON-RPC batch of at most HEADER_PAGE blocks from the block asked, past the reader's deadline, and gives each header in order", async () => {
+  it("asks one JSON-RPC batch of at most HEADER_PAGE blocks from the block asked, and gives each header in order", async () => {
     open = await node(chain(1_000n));
-    const got = await lapsed(open).headers!(1n, 500n);
+    const got = await ahead(open).headers!(1n, 500n);
     expect(got).toHaveLength(HEADER_PAGE);
     expect(got[0]).toEqual({ number: 1n, hash: word(0xb1, 1n), parentHash: word(0xb1, 0n), logsBloom: BLOOM, receiptsRoot: word(0x5e, 1n), gasUsed: 21_000n });
     expect(got.map((h) => h?.number)).toEqual(Array.from({ length: HEADER_PAGE }, (_, i) => BigInt(i + 1)));
@@ -96,19 +98,19 @@ describe("headers", () => {
 
   it("gives null for a block the node does not hold, and no more than the range asked", async () => {
     open = await node(chain(12n));
-    const got = await lapsed(open).headers!(10n, 14n);
+    const got = await ahead(open).headers!(10n, 14n);
     expect(got.map((h) => (h === null ? null : h.number))).toEqual([10n, 11n, 12n, null, null]);
   });
 
   it("gives the headers as far as the node answered the batch, from the first", async () => {
     open = await node(chain(1_000n, 30));
-    const got = await lapsed(open).headers!(1n, 500n);
+    const got = await ahead(open).headers!(1n, 500n);
     expect(got.map((h) => h?.number)).toEqual(Array.from({ length: 30 }, (_, i) => BigInt(i + 1)));
   });
 
   it("rejects a header answered for another block than the one asked, malformed", async () => {
     open = await node((body) => (body as Call[]).map((c) => ({ jsonrpc: "2.0", id: c.id, result: block(BigInt(c.params[0] as string) + 1n) })));
-    const e = await lapsed(open).headers!(1n, 1n).catch((x: unknown) => x);
+    const e = await ahead(open).headers!(1n, 1n).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ReaderError);
     expect((e as ReaderError).kind).toBe("malformed");
   });
@@ -129,7 +131,7 @@ describe("blockReceipts", () => {
     ...(i === 0 ? { depositNonce: "0x5", depositReceiptVersion: "0x1" } : {}),
   }));
 
-  it("reads an answer larger than any fixed bound, sent in parts over longer than the idle timeout and past the reader's deadline, whole", async () => {
+  it("reads an answer larger than any fixed bound, sent in parts over longer than the idle timeout and past the deadline of the reader that began it, whole", async () => {
     open = await node((body, res) => {
       const text = JSON.stringify({ jsonrpc: "2.0", id: (body as Call).id, result: receipts });
       expect(text.length).toBeGreaterThan(2 * NODE_MAX_BYTES);
@@ -147,7 +149,7 @@ describe("blockReceipts", () => {
       return undefined;
     });
     const started = performance.now();
-    const got = await lapsed(open).blockReceipts!(header);
+    const got = await evmReader("eip155:8453", open.url, performance.now() + 100, 300).blockReceipts!(header);
     expect(performance.now() - started).toBeGreaterThan(1_000);
     expect(open.bodies).toEqual([{ jsonrpc: "2.0", id: 1, method: "eth_getBlockReceipts", params: [header.hash] }]);
     expect(got).toHaveLength(10);
@@ -161,14 +163,14 @@ describe("blockReceipts", () => {
       res.write('{"jsonrpc":"2.0","id":1,"result":[');
       return undefined;
     });
-    const e = await lapsed(open).blockReceipts!(header).catch((x: unknown) => x);
+    const e = await ahead(open).blockReceipts!(header).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ReaderError);
     expect((e as ReaderError).kind).toBe("timeout");
   });
 
   it("gives null where the node holds no receipts, and a receipt before Byzantium its state root", async () => {
     open = await node((body) => ({ jsonrpc: "2.0", id: (body as Call).id, result: null }));
-    expect(await lapsed(open).blockReceipts!(header)).toBeNull();
+    expect(await ahead(open).blockReceipts!(header)).toBeNull();
     await open.close();
     const root = word(0x50, 1n);
     open = await node((body) => ({
@@ -176,17 +178,17 @@ describe("blockReceipts", () => {
       id: (body as Call).id,
       result: [{ transactionHash: word(0x7a, 1n), blockHash: header.hash, root, cumulativeGasUsed: "0x5208", logs: [] }],
     }));
-    expect(await lapsed(open).blockReceipts!(header)).toEqual([{ transactionHash: word(0x7a, 1n), blockHash: header.hash, type: 0, root, cumulativeGasUsed: 21_000n, logs: [] }]);
+    expect(await ahead(open).blockReceipts!(header)).toEqual([{ transactionHash: word(0x7a, 1n), blockHash: header.hash, type: 0, root, cumulativeGasUsed: 21_000n, logs: [] }]);
   });
 });
 
 describe("raw, and the receipt by hash", () => {
   const TX = word(0x7a, 3n);
 
-  it("raw gives the signed bytes, past the reader's deadline; null and 0x as the node answers them", async () => {
+  it("raw gives the signed bytes; null and 0x as the node answers them", async () => {
     let answer: unknown = "0x02F8";
     open = await node((body) => ({ jsonrpc: "2.0", id: (body as Call).id, result: answer }));
-    const reader = lapsed(open);
+    const reader = ahead(open);
     expect(await reader.raw!(TX)).toBe("0x02f8");
     answer = null;
     expect(await reader.raw!(TX)).toBeNull();
@@ -201,12 +203,12 @@ describe("raw, and the receipt by hash", () => {
       id: (body as Call).id,
       error: { code: -32601, message: "the method eth_getRawTransactionByHash does not exist/is not available" },
     }));
-    const e = await lapsed(open).raw!(TX).catch((x: unknown) => x);
+    const e = await ahead(open).raw!(TX).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ReaderError);
     expect((e as ReaderError).kind).toBe("transport");
   });
 
-  it("the receipt by hash names its block's hash and its index in the block, and keeps the reader's deadline", async () => {
+  it("the receipt by hash names its block's hash and its index in the block, and is not asked once the deadline has passed", async () => {
     open = await node((body) => ({
       jsonrpc: "2.0",
       id: (body as Call).id,
@@ -216,5 +218,41 @@ describe("raw, and the receipt by hash", () => {
     expect(await reader.receipt(TX)).toEqual({ transactionHash: TX, status: 1, blockNumber: 7n, blockHash: word(0xb1, 7n), transactionIndex: 3, logs: [] });
     const e = await lapsed(open).receipt(TX).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ReaderError);
+  });
+});
+
+describe("the deadline, the point after which no read starts", () => {
+  it("no walk read, nor the receipt by hash, is sent once the reader's deadline has passed", async () => {
+    open = await node(chain(1_000n));
+    const header: EvmHeader = { number: 7n, hash: word(0xb1, 7n), parentHash: word(0xb1, 6n), logsBloom: BLOOM, receiptsRoot: word(0x5e, 7n), gasUsed: 1n };
+    const reader = lapsed(open);
+    for (const read of [() => reader.headers!(1n, 5n), () => reader.blockReceipts!(header), () => reader.raw!(word(0x7a, 3n)), () => reader.receipt(word(0x7a, 3n))]) {
+      const e = await read().catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(ReaderError);
+      expect((e as ReaderError).kind).toBe("transport");
+    }
+    expect(open.bodies).toEqual([]);
+  });
+
+  it("the receipt by hash reads an answer larger than NODE_MAX_BYTES, sent in parts past the reader's deadline, whole", async () => {
+    const TX = word(0x7a, 3n);
+    const receipt = { transactionHash: TX, status: "0x1", blockNumber: "0x7", blockHash: word(0xb1, 7n), transactionIndex: "0x3", logs: [{ address: `0x${"0b".repeat(20)}`, topics: [word(0xaa, 1n)], data: `0x${"ab".repeat(NODE_MAX_BYTES)}` }] };
+    open = await node((body, res) => {
+      const text = JSON.stringify({ jsonrpc: "2.0", id: (body as Call).id, result: receipt });
+      res.writeHead(200, { "content-type": "application/json" });
+      const size = Math.ceil(text.length / 6);
+      let at = 0;
+      const next = (): void => {
+        res.write(text.slice(at, at + size));
+        at += size;
+        if (at >= text.length) res.end();
+        else setTimeout(next, 100);
+      };
+      next();
+      return undefined;
+    });
+    const got = await evmReader("eip155:8453", open.url, performance.now() + 100, 300).receipt(TX);
+    expect(got).toMatchObject({ transactionHash: TX, status: 1, blockNumber: 7n, transactionIndex: 3 });
+    expect(got!.logs[0]!.data.length).toBe(2 + 2 * NODE_MAX_BYTES);
   });
 });
