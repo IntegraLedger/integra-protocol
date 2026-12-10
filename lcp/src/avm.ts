@@ -113,12 +113,14 @@ export interface AvmReader {
   readonly network: AlgorandNetwork;
   /**
    * Indexer `GET /v2/transactions?txid=…`: the answer's `current-round`, and the transaction, or null where it holds
-   * none. The lookup the read makes first, and `recover`'s read.
+   * none. The lookup the read makes first, and `recover`'s read. Where the caller gives a position, a lookup this
+   * rejects, or answers out of this form, is unread and the walk decides alone, so a reader with no Indexer may reject
+   * it; where the caller gives none, it ends the read, `unreadable` by its reason.
    */
   transaction(txid: string): Promise<{ currentRound: bigint; found: AvmIndexed | null }>;
   /**
    * Indexer `GET /v2/accounts/{account}/transactions` with `min-round`, and `max-round` and `next` where given: the
-   * search for H where the caller gives no position.
+   * search for H where the caller gives no position, and never asked where it gives one.
    */
   accountPage(account: string, q: { minRound: bigint; maxRound?: bigint; next?: string }): Promise<AvmPage>;
   /** algod `GET /v2/status`: `last-round`, the latest round the node holds, the head the walk reads to. */

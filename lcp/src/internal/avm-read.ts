@@ -62,7 +62,8 @@ const unreadable = (reason: UnreadableReason): AvmStatus => ({ state: "unreadabl
  * is the single-use value: a transaction confirmed under it is the act asked about, or consumed it as another. The
  * Indexer's lookup of the id is made first, and is no part of the search (read-status rule 19); where it finds the act,
  * or a transaction at or before the position given, it decides, and nothing else is read. Otherwise the search for H
- * decides. Where the lookup finds the id as a transaction that is not the act asked about and a position is given, its
+ * decides. With a position given, a lookup the reader rejects, or answers out of its form, is unread, and the walk
+ * decides alone; with none, it ends the read, `unreadable` by its reason. Where the lookup finds the id as a transaction that is not the act asked about and a position is given, its
  * reading of that transaction decides nothing: the Indexer's answer, or the reader's mapping of it, can leave out or
  * alter a member the act test reads, and the walk reads the same entry under its block's commitment, which binds every
  * member. The lookup's find stands only as the id consumed, so an id it finds that the walk does not meet, in a round
@@ -103,15 +104,12 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   );
   const carrier = ENCODER.encode(toLcpString(ref.h));
 
-  let look: Awaited<ReturnType<AvmReader["transaction"]>>;
-  try {
-    look = await reader.transaction(ref.txid);
-  } catch (e) {
-    return unreadable(rejected(e));
-  }
-  if (!isObject(look) || typeof look.currentRound !== "bigint") return unreadable("unparseable");
-  const found = look.found;
-  if (found !== null && (!isIndexed(found) || found.id !== ref.txid)) return unreadable("unparseable");
+  // The lookup: with a position given, one the reader rejects or answers out of its form is unread, and the walk alone
+  // decides, since the lookup only finds sooner what the walk reads; with none, it ends the read by its reason.
+  const lookup = await lookupOf(ref, reader);
+  const look = typeof lookup === "string" ? undefined : lookup;
+  if (typeof lookup === "string" && span === undefined) return unreadable(lookup);
+  const found = look?.found ?? null;
   const looked: Seen | undefined = found === null ? undefined : { ...classify(found, ref, givenIds), carries: sameBytes(found.note, carrier) };
   const asked = query.act === "agreement" ? "agreement" : "payment";
   const isAct = (x: Seen): boolean =>
@@ -129,7 +127,7 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   let undecoded: Undecoded[] = [];
   let ended: UnreadableReason | undefined;
   let consumed = found !== null;
-  let lapsed = !consumed && look.currentRound > lastValid;
+  let lapsed = look !== undefined && !consumed && look.currentRound > lastValid;
   if (needSearch && span !== undefined) {
     const walk = await walkFor(ref, reader, carrier, givenIds, span, after!, cursor as AvmWalk | undefined, isAct);
     for (const s of walk.seen) seen.push(s);
@@ -140,7 +138,8 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
     // Block `lastValid` read without the id: it can land in no later round (go-algorand `block.go` `Alive`).
     lapsed = !consumed && walk.through >= lastValid;
   } else if (needSearch) {
-    const read = await searchFor(ref, reader, carrier, (cursor as AvmSearch | undefined) ?? { through: -1n }, look.currentRound);
+    // With no position, the lookup was read, or the read has ended.
+    const read = await searchFor(ref, reader, carrier, (cursor as AvmSearch | undefined) ?? { through: -1n }, look!.currentRound);
     for (const t of read.hits) {
       if (t.root.id === ref.txid && found !== null && t.inner === undefined) continue;
       if (t.inner === undefined) seen.push({ ...classify(t.root, ref, givenIds), consumed: t.root.id === ref.txid });
@@ -164,6 +163,20 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
     ...(ended === undefined ? {} : { ended }),
   };
   return decide(facts, query, AVM_LEDGER) as AvmStatus;
+}
+
+/** The Indexer's lookup of the reference's id, as `AvmReader` states it, or why it is unread. */
+async function lookupOf(ref: AvmRef, reader: AvmReader): Promise<{ currentRound: bigint; found: AvmIndexed | null } | UnreadableReason> {
+  let look: Awaited<ReturnType<AvmReader["transaction"]>>;
+  try {
+    look = await reader.transaction(ref.txid);
+  } catch (e) {
+    return rejected(e);
+  }
+  if (!isObject(look) || typeof look.currentRound !== "bigint") return "unparseable";
+  const found = look.found;
+  if (found !== null && (!isIndexed(found) || found.id !== ref.txid)) return "unparseable";
+  return { currentRound: look.currentRound, found };
 }
 
 /**

@@ -160,7 +160,12 @@ function refOf(claimed: string, firstValid: bigint, lastValid: bigint): AvmRef {
 }
 
 /** The reader's failure the case's facts name, where they name one. */
-function failing(c: ReadCase): ((current: bigint, sample: AvmIndexed) => Promise<{ currentRound: bigint; found: AvmIndexed | null }>) | undefined {
+/**
+ * Where the case's read established nothing, by the reason it gives: the walk's first read, algod's status, rejected,
+ * or answered out of the reader's form. The Indexer's lookup that precedes it decides nothing there, failed or not:
+ * with a position given, a lookup that fails is unread and the walk decides alone.
+ */
+function failing(c: ReadCase): (() => Promise<bigint>) | undefined {
   switch (c.facts.unreadable) {
     case "transport":
       return async () => {
@@ -171,7 +176,7 @@ function failing(c: ReadCase): ((current: bigint, sample: AvmIndexed) => Promise
         throw Object.assign(new Error("too large"), { name: "ReaderError", kind: "too-large" });
       };
     case "unparseable":
-      return async (current, sample) => ({ currentRound: current, found: { ...sample, id: txid("another id") } });
+      return async () => "not a round" as never;
     default:
       return undefined;
   }
@@ -278,17 +283,16 @@ function arrangeWalk(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } 
   const firstValid = BASE + 1n;
   const lastValid = lapsed ? after + 1n : head + 100n;
   const idOfName = new Map([...n.toName].map(([id, name]) => [name, id]));
-  const sample = indexedOf(f.seen[0] ?? ({ transaction: "x", position: 1, mark: "final", result: "succeeded", consumed: true, carries: true, party: "payer", kind: "same", account: "payee" } as never), "", n);
   const fail = failing(c);
   // The walk ends past the last round the case names, where its search is not read whole; it is held there.
   if (!f.search.whole) n.cursors.set((last).toString(), f.search.at as number);
   const reader: AvmReader = {
     network: readerNetwork(c),
-    transaction: async () => (fail !== undefined ? fail(head, sample) : { currentRound: head, found }),
+    transaction: async () => ({ currentRound: head, found }),
     accountPage: async () => {
       throw new Error("the walk reads no account page");
     },
-    head: async () => head,
+    head: fail ?? (async () => head),
     block: async (round) => {
       // A ledger whose history the case does not show holds no block the walk asks.
       if (!f.history || round > last) return null;
