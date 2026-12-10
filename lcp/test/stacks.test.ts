@@ -724,6 +724,21 @@ describe("mpp/charge/usdc/stacks (M4)", () => {
     expect(V.M4s.otherFee.expectSigned).not.toBe(V.M4.expectReference.signed);
   });
 
+  // position: the position at issue the challenge states in its opaque, which reference reads from the challenge given,
+  // after it holds the echoed challenge to it: a member the payer changed is another challenge.
+  it("position: reference gives the position the challenge states, and refuses an echoed challenge that states another", async () => {
+    const c = credential(await withMemo());
+    const under = (opaque: string): MppCredential<MppChallenge> => ({ ...c, challenge: { ...c.challenge, opaque } });
+    const stated = under(V.position.opaque);
+    const { position, ...keys } = V.position.expectReference;
+    expect(await chargeUsdcStacks.reference(stated, stated.challenge)).toEqual({ ...keys, position: { number: BigInt(position.number), hash: position.hash } });
+    type Row = { case: string; echoed: string; option?: string; expect: string };
+    for (const row of rowsOf<Row>(V.position.refused, "mpp-charge-usdc-stacks.json position.refused", { exact: 4 })) {
+      const given = { ...c.challenge, opaque: row.option ?? V.position.opaque };
+      expect(await chargeUsdcStacks.reference(under(row.echoed), given), row.case).toEqual({ refused: true, code: row.expect });
+    }
+  });
+
   it("reference refuses a credential whose echoed challenge is not the option given", async () => {
     const c = credential(await withMemo());
     const other = { ...c.challenge, expires: "2026-09-21T14:14:21Z" };
@@ -828,10 +843,11 @@ type Row = {
   case: string;
   txs: TxSpec[];
   ref?: "sponsored" | "nohint";
+  /** The position at issue the reference states, as the challenge it answers states it: a block height and its hash. */
+  position?: { number: string; hash: string };
   query?: {
     act?: "payment" | "agreement";
     finality?: "block" | "bitcoin";
-    after?: string;
     search?: { nonce: string; low?: string; high?: string; page?: number; found?: string };
     others?: unknown[];
   };
@@ -949,7 +965,6 @@ function queryOf(row: Partial<Row>): StacksQuery {
   return {
     act: q.act ?? "payment",
     finality: q.finality ?? "bitcoin",
-    ...(q.after === undefined ? {} : { after: BigInt(q.after) }),
     ...(q.search === undefined ? {} : { search: cursorOf(q.search) }),
     ...(q.others === undefined ? {} : { others: q.others as never }),
   };
@@ -958,7 +973,9 @@ function queryOf(row: Partial<Row>): StacksQuery {
 describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () => {
   it.each(rowsOf(V.M4b.rows as Row[], "mpp-charge-usdc-stacks.json M4b.rows"))("$case", async (row) => {
     const { transaction: _, ...nohint } = ref;
-    const r = row.ref === "sponsored" ? sponsoredRef : row.ref === "nohint" ? nohint : ref;
+    const keys = row.ref === "sponsored" ? sponsoredRef : row.ref === "nohint" ? nohint : ref;
+    const p = row.position;
+    const r = p === undefined ? keys : { ...keys, position: { number: BigInt(p.number), hash: p.hash as `0x${string}` } };
     const reader = rowReader(row);
     expect(withBigints(await stacksStatus(r, reader, queryOf(row)))).toEqual(row.expect);
     // A row the scan for nonce 0 fails is read through the fallback: its nonce at a height, and where it settles, the
@@ -971,6 +988,16 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
 
   it.each(rowsOf(V.M4b.recover as Row[], "mpp-charge-usdc-stacks.json M4b.recover"))("recover: $case", async (row) => {
     expect(await stacksRecover(R, rowReader(row))).toEqual(row.expect);
+  });
+
+  // The read took the height its search starts from from the query's `after`, apart from the challenge the payment
+  // answers. It takes it from the position at issue the reference states, which `reference` takes from the challenge as
+  // the seller issued it (read-status rule 4): a caller that still writes `after`, here above the tip, changes nothing.
+  // The ledger of the row whose L is unmined; the reference states no position at issue.
+  it("a reference that states no position is read with none, whatever the query's after", async () => {
+    const row = (V.M4b.rows as Row[]).find((r) => r.case.startsWith("L unmined and a position"))!;
+    const answer = await stacksStatus(ref, rowReader(row), { ...Q, after: 9021901n } as never);
+    expect(withBigints(answer)).toEqual({ state: "pending", reason: "instrument-live", rangeLeft: false, foreign: [] });
   });
 
   it("plant: a post-condition abort is never settled, and recover refuses it", async () => {

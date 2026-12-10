@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/charge/usdc/stacks. R_S is the usdc draft's A.3 request (draft-usdc-charge-00, blob ec7fc1868b) without description, externalId, feePayer and feePayerAddress. The transaction is built at test time with @stacks/transactions 7.6.0 from these inputs, signed by the private key whose scalar is 1 (compressed); its length, bytes and txid were computed with stacks.js txid(), noble sha512_256, Python hashlib and OpenSSL, which agreed. The reference names the origin, the nonce, the payee and `signed`, the digest of what the origin signed, which @stacks/transactions 7.6.0 computes as sigHashPreSign(signBegin(), Standard, fee, nonce); M4s holds M4's transfer under a sponsored authorization, sponsored by keys 2 and 3 with the sponsor nonces and fees it names, and the same transfer signed again with a fee of 2000, each built and digested with that library. M4's wireHex is that transaction's bytes, whose SHA-512/256 is the txid, for buyer-side tests without the SDK. A credential's transaction is read as a Stacks node (stacks-core 4.0.5) decodes it; agreedRefusals gives the refusals that reading answers. M4b's rows are constructed ledgers of the Stacks Blockchain API (stacks-blockchain-api 9.9.0's routes) that test/stacks-ledger.ts answers from, none recorded from a live endpoint: L is M4's transfer mined at block 9021832, the tip at 9021900, and a block at or below finalThrough at Bitcoin finality; each row's expected answer was derived by hand from read-status.md and mpp-charge-usdc-stacks.md, the query being the act payment at the finality bitcoin where the row names none. Integers are decimal strings, read as bigints. recover reads a failed transaction's mark as status does: stacks/not-success at Bitcoin finality, stacks/not-final below it or where the tip read rejects.",
+ "about": "Vectors for mpp/charge/usdc/stacks. R_S is the usdc draft's A.3 request (draft-usdc-charge-00, blob ec7fc1868b) without description, externalId, feePayer and feePayerAddress. The transaction is built at test time with @stacks/transactions 7.6.0 from these inputs, signed by the private key whose scalar is 1 (compressed); its length, bytes and txid were computed with stacks.js txid(), noble sha512_256, Python hashlib and OpenSSL, which agreed. The reference names the origin, the nonce, the payee and `signed`, the digest of what the origin signed, which @stacks/transactions 7.6.0 computes as sigHashPreSign(signBegin(), Standard, fee, nonce); M4s holds M4's transfer under a sponsored authorization, sponsored by keys 2 and 3 with the sponsor nonces and fees it names, and the same transfer signed again with a fee of 2000, each built and digested with that library. M4's wireHex is that transaction's bytes, whose SHA-512/256 is the txid, for buyer-side tests without the SDK. A credential's transaction is read as a Stacks node (stacks-core 4.0.5) decodes it; agreedRefusals gives the refusals that reading answers. M4b's rows are constructed ledgers of the Stacks Blockchain API (stacks-blockchain-api 9.9.0's routes) that test/stacks-ledger.ts answers from, none recorded from a live endpoint: L is M4's transfer mined at block 9021832, the tip at 9021900, and a block at or below finalThrough at Bitcoin finality; each row's expected answer was derived by hand from read-status.md and mpp-charge-usdc-stacks.md, the query being the act payment at the finality bitcoin where the row names none. Integers are decimal strings, read as bigints. recover reads a failed transaction's mark as status does: stacks/not-success at Bitcoin finality, stacks/not-final below it or where the tip read rejects. A challenge states its position at issue in its opaque's legalContextPosition, the JSON text of a Stacks block height as a decimal string and its index_block_hash (read-status rule 4): reference gives it, from the challenge alone (position), and each M4b row that gives a position is read with it as the reference's.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "realm": "api.seller.example",
@@ -779,8 +779,9 @@
       "events": []
      }
     ],
-    "query": {
-     "after": "9021800"
+    "position": {
+     "number": "9021800",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000089a968"
     },
     "expect": {
      "state": "pending",
@@ -843,15 +844,16 @@
     }
    },
    {
-    "case": "an unanchored act, which no block places against the position given, is the act all the same: settled, an act deciding wherever it lies",
+    "case": "an unanchored act, which no block places against the position at issue, is the act all the same: settled, an act deciding wherever it lies",
     "txs": [
      {
       "like": "L",
       "unanchored": true
      }
     ],
-    "query": {
-     "after": "9021800"
+    "position": {
+     "number": "9021800",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000089a968"
     },
     "expect": {
      "state": "settled",
@@ -872,14 +874,15 @@
     }
    },
    {
-    "case": "L at the position given: settled, an act deciding wherever it lies, at or before the position given included",
+    "case": "L at the position at issue: settled, an act deciding wherever it lies, at or before the position at issue included",
     "txs": [
      {
       "like": "L"
      }
     ],
-    "query": {
-     "after": "9021832"
+    "position": {
+     "number": "9021832",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000089a988"
     },
     "expect": {
      "state": "settled",
@@ -901,7 +904,7 @@
     }
    },
    {
-    "case": "L unmined and a position given above the tip the node serves: a range the node has not reached, the nonce unused and no act found, pending, search-incomplete, with range left, never history-gap",
+    "case": "L unmined and a position at issue above the tip the node serves: a range the node has not reached, the nonce unused and no act found, pending, search-incomplete, with range left, never history-gap",
     "txs": [
      {
       "mined": false,
@@ -909,8 +912,9 @@
       "status": "pending"
      }
     ],
-    "query": {
-     "after": "9021901"
+    "position": {
+     "number": "9021901",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000089a9cd"
     },
     "expect": {
      "state": "pending",
@@ -1204,8 +1208,9 @@
       }
      }
     },
-    "query": {
-     "after": "9021845"
+    "position": {
+     "number": "9021845",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000089a995"
     },
     "expect": {
      "state": "settled",
@@ -1575,7 +1580,7 @@
     }
    },
    {
-    "case": "L at the position given below Bitcoin finality, and the lookup of the nonce the search starts from rejected: L, the act, stands below the mark, pending, below-mark, at the nonce the search resumes from",
+    "case": "L at the position at issue below Bitcoin finality, and the lookup of the nonce the search starts from rejected: L, the act, stands below the mark, pending, below-mark, at the nonce the search resumes from",
     "txs": [
      {
       "like": "L"
@@ -1588,8 +1593,9 @@
      }
     ],
     "finalThrough": "9021800",
-    "query": {
-     "after": "9021832"
+    "position": {
+     "number": "9021832",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000089a988"
     },
     "failFrom": {
      "byNonce": 1
@@ -1741,7 +1747,7 @@
     }
    },
    {
-    "case": "L below Bitcoin finality, read by the id the reference names, then the nonce route rejecting its read at the position given, from which the search would start: below-mark, naming L, an act read never hidden by a failure after it",
+    "case": "L below Bitcoin finality, read by the id the reference names, then the nonce route rejecting its read at the position at issue, from which the search would start: below-mark, naming L, an act read never hidden by a failure after it",
     "txs": [
      {
       "like": "L"
@@ -1767,8 +1773,9 @@
      "rangeLeft": false,
      "foreign": []
     },
-    "query": {
-     "after": "9021820"
+    "position": {
+     "number": "9021820",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000089a97c"
     },
     "failFrom": {
      "lastNonce": 2
@@ -1904,6 +1911,50 @@
      }
     ],
     "expect": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+   }
+  ]
+ },
+ "position": {
+  "about": "The position at issue a challenge of the pairing states (read-status rule 4; the profile mpp-charge-usdc-stacks.md, rule 5), in its opaque's legalContextPosition: one string holding the JSON text of a Stacks block height as a decimal string and its index_block_hash, 0x and 64 hex digits in lower case, here the height written as 32 bytes, as the constructed ledger of test/stacks-ledger.ts names that block. reference of M4's transaction credential echoing fixed's challenge as advertised with opaque stated, beside that challenge, gives M4's expectReference with the challenge's recipient as payee and with position, the height as a decimal string here and a bigint in the reference, and the hash as stated. Each refused row presents the same credential echoing that challenge with the row's echoed opaque, beside it with the row's option opaque, stated where the row gives none; and is refused with the row's code: an echoed challenge that is not the challenge given, mpp/challenge-not-option; a member that is not a position in the Stacks spelling, mpp/position-malformed (position-at-issue.json). Each opaque is base64url (RFC 4648 section 5, no padding) of the RFC 8785 form of the placed challenge's members: legalContext, H's LCP string, legalContextUrl, the fixed link, and, where the row states one, legalContextPosition, one string holding the JSON text {\"number\":\"…\",\"hash\":\"…\"} of the position, written with node:buffer and JSON.stringify, the members' keys sorted.",
+  "stated": {
+   "number": "9021800",
+   "hash": "0x000000000000000000000000000000000000000000000000000000000089a968"
+  },
+  "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDIxODAwXCIsXCJoYXNoXCI6XCIweDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA4OWE5NjhcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+  "expectReference": {
+   "network": "stacks:2147483648",
+   "origin": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+   "nonce": "0",
+   "signed": "0x6f56dbc4e6a50a57435ddb6758e4208e19e09e6060b54f47d3a1bb3385a62613",
+   "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+   "payee": "ST3FBR2AGK5H9QBDH3EEN6DF8EK8JY7RX8NQXMNRQ",
+   "position": {
+    "number": "9021800",
+    "hash": "0x000000000000000000000000000000000000000000000000000000000089a968"
+   }
+  },
+  "refused": [
+   {
+    "case": "the echoed challenge states another block than the challenge given",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDIxODAxXCIsXCJoYXNoXCI6XCIweDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA4OWE5NjlcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states no position where the challenge given states one",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states a position where the challenge given states none",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDIxODAwXCIsXCJoYXNoXCI6XCIweDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA4OWE5NjhcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the challenge given and the echoed challenge state an index_block_hash with no 0x",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDIxODAwXCIsXCJoYXNoXCI6XCIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwODlhOTY4XCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvN2M4YWNmYTItZjgwMC00MTkyLTg5ZTktMWNlZjk4MzMxODBmIn0",
+    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDIxODAwXCIsXCJoYXNoXCI6XCIwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwODlhOTY4XCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvN2M4YWNmYTItZjgwMC00MTkyLTg5ZTktMWNlZjk4MzMxODBmIn0",
+    "expect": "mpp/position-malformed"
    }
   ]
  },
