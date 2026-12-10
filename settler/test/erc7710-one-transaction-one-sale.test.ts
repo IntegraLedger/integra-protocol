@@ -195,6 +195,20 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
   const sends = () => chain.methods.filter((m) => m === "eth_sendRawTransaction").length;
   const owners = async (s: Settler) => (await s.state()).filter((r) => r.module === "erc7710" && r.key.startsWith("sale:")).map((r) => r.key.slice(5));
   const owned = async (s: Settler) => (await s.state()).find((r) => r.module === "erc7710" && r.key.startsWith("owned:"))?.value as { floor: string; signed: [string, string][] } | undefined;
+  // A settle waits for the removal it starts only a moment (PRUNE_WAIT_MS), and the removal goes on after its answer,
+  // reading the node for each record. So what a removal leaves is read again on the real clock until `check` passes, or
+  // 30 s pass. vi.waitFor is not used, because it advances the faked Date, which the settler's holds read.
+  const afterRemoval = async (check: () => Promise<void>): Promise<void> => {
+    const end = performance.now() + 30_000;
+    for (;;) {
+      try {
+        return await check();
+      } catch (e) {
+        if (performance.now() >= end) throw e;
+        await new Promise((r) => setTimeout(r, 50));
+      }
+    }
+  };
 
   it("never answers a second sale success naming the redemption that paid the first, where the endpoint answers the key's pending count from a node one block behind once the first is mined: nothing is sent for it, and its repeat is redeemed by its own transaction", async () => {
     const settler = await start(payment);
@@ -241,8 +255,10 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
     const next = await settler.settle(anotherSale(payment, `0x${"cd".repeat(32)}`));
     expect(next).toMatchObject({ success: true });
     // The finalized block has passed both nonces: their owner records are removed, and the floor stands above them.
-    expect(await owners(settler)).toEqual([]);
-    expect(await owned(settler)).toEqual({ floor: "2", signed: [] });
+    await afterRemoval(async () => {
+      expect(await owners(settler)).toEqual([]);
+      expect(await owned(settler)).toEqual({ floor: "2", signed: [] });
+    });
 
     behind.pending = "0x0";
     const third = anotherSale(payment, `0x${"ab".repeat(32)}`);
@@ -271,8 +287,10 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
     // The finalized block passes them: the next sale's settle removes all three, and its own once it is finalized too.
     chain.finalized = undefined;
     for (let i = 3; i < 9; i++) expect(await settler.settle(anotherSale(payment, `0x${(i + 1).toString(16).padStart(2, "0").repeat(32)}`))).toMatchObject({ success: true });
-    expect(await owners(settler)).toEqual([]);
-    expect(await owned(settler)).toEqual({ floor: "9", signed: [] });
+    await afterRemoval(async () => {
+      expect(await owners(settler)).toEqual([]);
+      expect(await owned(settler)).toEqual({ floor: "9", signed: [] });
+    });
     // Each row names its sale's redemption, final once a read shows it on the finalized chain.
     expect((await settler.rows()).filter((r) => r.transaction !== null)).toHaveLength(9);
   });
@@ -294,9 +312,11 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
       expect(new Set(hashes).size).toBe(9);
       // Every redemption but the last lies at or below the finalized block when the last is sent: at most the last one's
       // owner record stands.
-      const left = (await owned(settler))?.signed ?? [];
-      expect(left.length, JSON.stringify(await owned(settler))).toBeLessThanOrEqual(1);
-      expect((await owners(settler)).length).toBeLessThanOrEqual(1);
+      await afterRemoval(async () => {
+        const left = (await owned(settler))?.signed ?? [];
+        expect(left.length, JSON.stringify(await owned(settler))).toBeLessThanOrEqual(1);
+        expect((await owners(settler)).length).toBeLessThanOrEqual(1);
+      });
     });
   }
 
@@ -316,12 +336,15 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
       else expect(s.transaction, JSON.stringify(s)).toMatch(/^0x[0-9a-f]{64}$/);
     }
     behind.slowReceiptsMs = undefined;
-    const kept = await owned(settler);
     // The last four sales were settled with every receipt answered slowly: the floor still rose past the redemptions the
-    // finalized block passed meanwhile, and their records went.
-    expect(before, JSON.stringify(kept)).toBeGreaterThan(0n);
-    expect(BigInt(kept?.floor ?? "0") - before, JSON.stringify({ before: before.toString(), kept })).toBeGreaterThanOrEqual(3n);
-    expect(kept?.signed.every(([n]) => BigInt(n) >= BigInt(kept.floor)), JSON.stringify(kept)).toBe(true);
+    // finalized block passed meanwhile, and their records went. A removal raises the floor first and removes the records
+    // under it after, so the records are read once the last one has run.
+    expect(before).toBeGreaterThan(0n);
+    await afterRemoval(async () => {
+      const kept = await owned(settler);
+      expect(BigInt(kept?.floor ?? "0") - before, JSON.stringify({ before: before.toString(), kept })).toBeGreaterThanOrEqual(3n);
+      expect(kept?.signed.every(([n]) => BigInt(n) >= BigInt(kept.floor)), JSON.stringify(kept)).toBe(true);
+    });
   }, 300_000);
 
   it("removes no owner record on an endpoint that serves state only at its latest block and answers each redemption's receipt in a block of another fork: the floor rises only on a receipt the finalized chain shows", async () => {
@@ -342,7 +365,7 @@ describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, afte
     const settler = await start(payment);
     const first = await settler.settle(payment);
     expect(first).toMatchObject({ success: true });
-    expect(await owned(settler)).toEqual({ floor: "1", signed: [] });
+    await afterRemoval(async () => expect(await owned(settler)).toEqual({ floor: "1", signed: [] }));
     // The node that answers the finalized block is far behind: its finalized block holds none of the key's transactions.
     chain.finalized = 900n;
     const next = await settler.settle(anotherSale(payment, `0x${"cd".repeat(32)}`));
