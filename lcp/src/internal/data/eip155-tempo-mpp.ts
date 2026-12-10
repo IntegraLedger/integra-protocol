@@ -40,7 +40,8 @@ const TEMPO_SPLIT_SEARCH =
   "tested against the act asked about: on pull the landed transaction's sender-signed fields hashed as " +
   "`expiringNonceHash` hashes them equal the presented transaction's, on push the transaction is the one the credential " +
   "names. A value read consumed whose transaction the search, read whole to the latest head, did not find is found in " +
-  "the first block it reads consumed at, read down from the head, and that block's transactions.";
+  "the first block it reads consumed at, read down from the head, and that block's transactions." +
+  BLOCK_WALK_TEXT;
 
 const TEMPO_SPLIT_LAPSE =
   "the transaction's signed `validBefore`; one that signs none has no bound. The single-use value is the Tempo " +
@@ -328,15 +329,18 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["json-rpc"],
       search:
-        "The escrow's `ChannelOpened` by the channel id computed over H, under each protocol version's topic. It is narrowed " +
-        "to one payee and token, so " +
-        NARROWED +
-        ".",
+        "The escrow's `ChannelOpened` whose payer topic is the payer, under each protocol version's topic and whatever its " +
+        "channel id, which commits to the token, the payee, the authorized signer and, on v2, the opening transaction's " +
+        "expiring nonce hash, so that the payer's opening carrying H under any of them is met, each read by its salt, its " +
+        "payee and its transaction's sender; on a 2D nonce lane also the nonce precompile's `[NonceIncremented, payer, " +
+        "nonce key]`, the use that took the value." +
+        BLOCK_WALK_TEXT,
       contracts: ["the session's escrow", "the nonce precompile"],
       chains: { "the nonce precompile": TEMPO },
       lapse:
         "the opening's signed `validBefore`; its value, the opening transaction's nonce, is read by its nonce key at " +
-        "`finalized` and at `latest`; answered `pending`, `absence-unproven`, never `failed`, the search proving no absence",
+        "`finalized` and at `latest`, each at the last block below `validBefore` once the head is past it; answered `failed`, " +
+        "`instrument-unused`, once the block walk proves absence, and `pending`, `absence-unproven`, where the read makes no walk",
     },
     destination: "the escrow's channel `payee`, recorded as the beneficiary and compared with the challenge's `recipient`",
     asset: "the channel's token, recorded and compared with nothing",
@@ -376,7 +380,8 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "the keychain's `KeyAuthorizationWitnessBurned` naming the payer's account and H, a burn of H. " +
         "A key slot read consumed whose transaction the search, read to the latest head, did not find is found in the " +
         "first block it reads consumed at, read down from the head, as the payer's transaction there whose key authorization names the key or " +
-        "whose own keychain call authorizes it, its receipt deciding: a reverted activation is `transaction-failed`.",
+        "whose own keychain call authorizes it, its receipt deciding: a reverted activation is `transaction-failed`." +
+        BLOCK_WALK_TEXT,
       contracts: ["the account keychain"],
       chains: { "the account keychain": TEMPO },
       lapse:

@@ -42,7 +42,10 @@ const NONCE_ITEM = 7;
 
 /**
  * A reader of a Tempo network: an `EvmSearchReader` that also reads a storage slot, an account's protocol nonce and the
- * transactions of a block, each in the state after the block named. Every failure rejects.
+ * transactions of a block, each in the state after the block named. Every failure rejects. Where it also has `headers`
+ * and `blockReceipts`, which it takes from `EvmReader`, the Tempo reads walk the blocks from a position the caller gives
+ * where their log listing proves no absence (the profile `eip155-block-walk`), each receipt the walk keeps held to its
+ * transaction through `receipt` and `raw`, a receipt naming its block's hash and its index in it.
  */
 export interface TempoSearchReader extends EvmSearchReader {
   /** `eth_getStorageAt(address, slot, block)`: the 32-byte word. */
@@ -391,7 +394,7 @@ export async function consumerOf(v: TempoValue, reader: TempoSearchReader, hi: b
  * The log filter of a 2D nonce lane's uses (`NONCE_INCREMENTED_TOPIC`), by the value's sender and key; undefined for the
  * protocol nonce and the expiring nonce, whose use logs nothing.
  */
-export function laneFilter(v: TempoValue): { address: Hex; topics: readonly (Hex | null)[] } | undefined {
+export function laneFilter(v: Pick<TempoValue, "sender" | "key">): { address: Hex; topics: readonly (Hex | null)[] } | undefined {
   if (v.key === 0n || v.key === EXPIRING_NONCE_KEY) return undefined;
   return { address: NONCE_PRECOMPILE, topics: [NONCE_INCREMENTED_TOPIC, hexOf(addressWord(v.sender)), hexOf(uintWord(v.key))] };
 }
