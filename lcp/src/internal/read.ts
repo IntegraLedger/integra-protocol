@@ -256,7 +256,10 @@ export interface CarriesUndecoded {
 
 /** What a pairing's read observed, from which `decide` composes the answer. */
 export interface Facts<Position, Mark, Cursor = Position> {
-  /** Set where the read established nothing. */
+  /**
+   * Set where the read established nothing: `decide` then reads no other fact but `start`, so a read that found an act
+   * before a later read failed gives no `unreadable`, and reports that read as `ended` (read-status rule 19).
+   */
   readonly unreadable?: UnreadableReason;
   /** Every transaction the read met that carries H, consumed the single-use value, or is the one the reference names. */
   readonly seen: readonly Seen<Position, Mark>[];

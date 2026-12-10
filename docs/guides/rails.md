@@ -204,8 +204,8 @@ And an absence is `not-found` only where the reader shows it holds the history t
 `unreadable`, `history-gap`. Given no position, a read finds the act where it can but proves absence only by reads of
 state, so an absence nothing else proves is `pending`, `absence-unproven`; a position above the reader's final head is
 `pending`, `search-incomplete`, with range left; and a position whose block the reader serves under another hash, where
-the read holds the position to the ledger, is `unreadable`, `position-mismatch`, unless the act is found (rules 18
-and 19).
+the read holds the position to the ledger, is `unreadable`, `position-mismatch`, unless, at coverage `full`, the act
+carrying H is found (rules 16, 18 and 19). At coverage `none` neither position places an act.
 
 A reader that throws or times out never makes a payment failed: a rejected read of the transaction makes `status` answer
 `unreadable`, with the reason `transport`, or, where the reader rejects with lcp's `ReaderError`, `too-large` for its
