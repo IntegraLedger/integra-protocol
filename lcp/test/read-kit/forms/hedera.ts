@@ -464,14 +464,15 @@ function sessionBack(answer: HederaStockStatus, m: Mapping): CaseAnswer {
  */
 const BELOW = "every record the mirror serves and every block the relay serves is final (x402-exact-hedera.md, rules 11 and 17; mpp-session-hedera-solana-xrpl.md, clause 1)";
 const NOT_FOUND =
-  "the read holds the single-use value, the transaction id, and reads the entries under it, an id with no entry that decides being pending, instrument-live, until the lapse (x402-exact-hedera.md, rules 11 and 17)";
+  "the read holds the single-use value, the transaction id, and reads the entries under it, an id with no entry that decides being counted unconsumed only from the search, pending, absence-unproven or search-incomplete (x402-exact-hedera.md, rules 11 and 17)";
 const ONE_MARK =
   "the mirror's one mark is its latest consensus timestamp, read first, at which the id is read (x402-exact-hedera.md, rules 11 and 17)";
 const NAMES_IT = "the id is read consumed only by an entry under it, which names the transaction (x402-exact-hedera.md, rules 11 and 17)";
 const HOLDS_ID = "the read holds the id (x402-exact-hedera.md, rules 9 and 17)";
 const ZERO =
   "a transfer of zero debits no account and the buyer is the account the body debits (x402-exact-hedera.md, rules 8, 16 and 17)";
-const BEFORE_FAILED = "the search is made only where the answer would otherwise be failed (x402-exact-hedera.md, rules 13 and 17)";
+const UNDER_ID =
+  "the search is made only where no deciding entry under the id is the act asked about, and the case's act is the entry under the id (x402-exact-hedera.md, rules 13 and 17)";
 const PLACED = "every entry carries its consensus timestamp (x402-exact-hedera.md, rules 11 and 17)";
 const SESSION =
   "the session's read takes the opening by the hash its credential names, reads no nonce state, makes no search and states no lapse (mpp-session-hedera-solana-xrpl.md, clause 1)";
@@ -479,6 +480,8 @@ const SESSION_SEARCH =
   "the one case at coverage none that answers search-incomplete is a search's item it could not decode, and the session's read makes no search, decoding nothing but the receipt and the contract result of the hash its credential names (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const EXECUTOR =
   "the transfer-executor's read takes the transaction the facilitator names by its id, read as the charge reads its own, and makes no search (x402-exact-hedera.md, rules 15 and 17)";
+const COUNTED =
+  "the read counts an id with no deciding entry unconsumed only by the entries under it and the search for H, which a view behind the head or one that left a row out answers alike and which prove no absence, so it never answers instrument-live: pending, absence-unproven where the search is read whole, and pending, search-incomplete where it is not or an item it could not decode stands (x402-exact-hedera.md, rules 11 and 17; read-status rule 22)";
 const UNPROVEN =
   "the search for H reads the Mirror Node's listing of the payer's transactions, which a view behind the head or one that left a row out answers short without saying so: it proves no absence, and where the read would answer failed but before-position it answers pending, absence-unproven (x402-exact-hedera.md, rules 13 and 17)";
 
@@ -516,20 +519,20 @@ const chargeLedger: Inapplicable[] = [
   ...statedAll("a read with no means to read the single-use value", 2, HOLDS_ID),
   stated("a payment act carrying H that transferred zero", ZERO),
   stated("an act carrying H that transferred zero", ZERO),
-  stated("the settled act's answer names every foreign item", BEFORE_FAILED),
-  stated("instrument-live is answered before search-incomplete", BEFORE_FAILED),
-  stated("instrument-live is answered before an item the search could not decode", BEFORE_FAILED),
+  stated("the settled act's answer names every foreign item", UNDER_ID),
   ...statedAll("an act the read cannot place against the position given", 3, PLACED),
 ];
 
 /**
  * The charge's declarations: those of its ledger, then each case at coverage `full` that answers `instrument-unused`,
- * `instrument-consumed` or `transaction-failed` on an act, which rests on a search that proves no absence (read-status
- * rule 28), each case and act stated once.
+ * `instrument-consumed` or `transaction-failed` on an act, which rests on a search that proves no absence, and each
+ * case that answers `instrument-live` on an act, whose id the read counts unconsumed only from that search (read-status
+ * rules 22 and 28), each case and act stated once.
  */
 const charge: Inapplicable[] = [
   ...chargeLedger,
   ...beside(chargeLedger, ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNPROVEN))),
+  ...beside(chargeLedger, answering("instrument-live", COUNTED)),
 ];
 
 /** The lcp method's Hedera rail: the charge's declarations, each stated by the method's profile (mpp-method-lcp.md). */
@@ -573,16 +576,6 @@ function declared(
   };
 }
 
-/**
- * Whether a charge read makes its search in the case: it searches only where it would otherwise answer `failed`, so
- * where the case's answer is `instrument-live` it makes none, and gives no position its search reached
- * (x402-exact-hedera.md, rule 13).
- */
-function searched(c: ReadCase, act: Act): { searched?: false } {
-  const want = c.expect[act];
-  return want.state === "pending" && want.reason === "instrument-live" ? { searched: false } : {};
-}
-
 export const forms: readonly DeclaredForm[] = [
   declared(
     "x402/exact/hedera",
@@ -590,7 +583,7 @@ export const forms: readonly DeclaredForm[] = [
       const m = new Mapping();
       try {
         const { reader, query, credits } = x402Mirror(c, act, m);
-        return { run: async () => back(await hederaStatus(crediting(REF, credits), reader, query as never), m), ...searched(c, act) };
+        return { run: async () => back(await hederaStatus(crediting(REF, credits), reader, query as never), m) };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };
         throw e;
@@ -607,7 +600,6 @@ export const forms: readonly DeclaredForm[] = [
         const { reader, query, credits } = x402Mirror(c, act, m);
         return {
           run: async () => back(await chargeLcpHedera.status(crediting(await lcpReference(), credits), reader, query as never), m),
-          ...searched(c, act),
         };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };

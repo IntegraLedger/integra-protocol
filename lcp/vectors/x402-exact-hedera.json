@@ -625,21 +625,215 @@
     }
    },
    {
-    "case": "no entry under the id (the mirror's 404), its validity open: instrument-live",
+    "case": "no entry under the id (the mirror's 404), its validity open: the id is counted unconsumed only by the entries under it and the search for H, read whole to the head, which prove no absence, so absence-unproven at the head, never instrument-live (rules 11 and 13)",
     "mirror": {
      "latest": "1700000060.000000000",
-     "byId": null
+     "created": [
+      {
+       "consensus_timestamp": "1700000050.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000049-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
+     "newest": [
+      {
+       "consensus_timestamp": "1700000060.000000000",
+       "memo_base64": "",
+       "name": "CRYPTOTRANSFER",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.8000-1700000055-000000000",
+       "transfers": [
+        {
+         "account": "0.0.8000",
+         "amount": -101926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.8001",
+         "amount": 5000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
+     "byId": null,
+     "pages": [
+      {
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000050.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000049-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
+       "next": null
+      },
+      {
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000060.000000000",
+         "memo_base64": "",
+         "name": "CRYPTOTRANSFER",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.8000-1700000055-000000000",
+         "transfers": [
+          {
+           "account": "0.0.8000",
+           "amount": -101926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.8001",
+           "amount": 5000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
+       "next": null
+      }
+     ]
     },
     "expect": {
      "state": "pending",
-     "reason": "instrument-live",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000060.000000000"
+     },
      "foreign": []
     }
    },
    {
-    "case": "only a node due-diligence failure under the id, its validity open: instrument-live",
+    "case": "only a node due-diligence failure under the id, its validity open: the id is counted unconsumed only by the entries under it and the search for H, read whole to the head, which prove no absence, so absence-unproven at the head, never instrument-live (rules 11 and 13)",
     "mirror": {
      "latest": "1700000060.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000050.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000049-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
+     "newest": [
+      {
+       "consensus_timestamp": "1700000060.000000000",
+       "memo_base64": "",
+       "name": "CRYPTOTRANSFER",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.8000-1700000055-000000000",
+       "transfers": [
+        {
+         "account": "0.0.8000",
+         "amount": -101926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.8001",
+         "amount": 5000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": [
       {
        "transaction_id": "0.0.1235-1700000000-000000000",
@@ -670,11 +864,83 @@
        "staking_reward_transfers": [],
        "assessed_custom_fees": []
       }
+     ],
+     "pages": [
+      {
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000050.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000049-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
+       "next": null
+      },
+      {
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000060.000000000",
+         "memo_base64": "",
+         "name": "CRYPTOTRANSFER",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.8000-1700000055-000000000",
+         "transfers": [
+          {
+           "account": "0.0.8000",
+           "amount": -101926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.8001",
+           "amount": 5000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
+       "next": null
+      }
      ]
     },
     "expect": {
      "state": "pending",
-     "reason": "instrument-live",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000060.000000000"
+     },
      "foreign": []
     }
    },

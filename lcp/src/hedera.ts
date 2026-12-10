@@ -1008,10 +1008,13 @@ function presentedOf(e: MirrorEntry, ref: HederaRef): "yes" | "no" | "unshown" {
  * consensus timestamp is read first, then the entries under the presented transaction id, its single-use value. An
  * entry under the id that decides consumed the id: it is the act where it succeeded, its memo is H's string, it is the
  * payer's own transfer and, for the act `payment`, it credits the option's payee; a failed result under the id is the
- * act's own failed result. With no such entry the id is unconsumed, live while the mirror holds records back to the
- * valid start (else `history-gap`), and lapsed once the valid start plus the valid duration is strictly before the
- * timestamp read first. Where the answer would otherwise be `failed`, the search for H over the payer's transactions,
- * from the position the caller gives, or the search position an earlier answer returned, to that timestamp, the head;
+ * act's own failed result. With no such entry the id is unconsumed while the valid start plus the valid duration is
+ * not strictly before the timestamp read first, and lapsed after it; but no read shows the id's state, the entries under
+ * it being a lookup that a view behind the head, or one that left the entry out, answers alike, so the id is counted
+ * unconsumed only by that lookup and by the search (`fromSearch`), which prove no absence: the read never answers
+ * `instrument-live`, which `decide` answers `absence-unproven` where the search is read whole and `search-incomplete`
+ * where it is not (read-status rule 22). Wherever no entry under the id is the act asked about, the search for H over
+ * the payer's transactions, from the position the caller gives, or the search position an earlier answer returned, to that timestamp, the head;
  * an act it finds, under whatever transaction id, is the act. Each page names beside the payer's account a witness's,
  * and the search's position is the last entry a page lists, a point the view that answered the page had reached: it is
  * read to the newest account creation at or before the head that credits the account it creates, and then to the
@@ -1104,14 +1107,9 @@ export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: 
 
   let search: Search = { seen: [], undecoded: [], whole: false };
   let history = false;
-  if (under === undefined && !lapsed) {
-    // The id is unconsumed and its validity open: the act can still land under it, where the mirror holds records back
-    // to the valid start, so that no entry under the id lies before them.
-    const held = await holds(reader, ref.validStart);
-    if (typeof held === "string") return unreadable(held);
-    if (!held) return unreadable("history-gap");
-    history = true;
-  } else if (underSeen === undefined || !isAct(underSeen)) {
+  // The search runs wherever no entry under the id is the act asked about, its validity open or passed: an id with no
+  // entry that decides is counted unconsumed only by that lookup and by the search, so nothing else reads it unconsumed.
+  if (underSeen === undefined || !isAct(underSeen)) {
     const from = query.search !== undefined ? query.search.at : typeof query.after === "string" ? query.after : "0.0";
     const back = typeof query.after === "string" ? query.after : "0.0";
     const held = await holds(reader, under === undefined && consensusKey(ref.validStart) < consensusKey(back) ? ref.validStart : back);
@@ -1135,8 +1133,11 @@ export async function hederaStatus(ref: HederaRef, reader: HederaReader, query: 
     (under === undefined || consensusKey(under.consensus_timestamp) <= consensusKey(search.at));
   const facts: HederaFacts = {
     seen: [...seen, ...search.seen],
-    // One mark, the latest consensus timestamp, which is final: the value read at the final mark is read at the head.
-    value: { consumed: under !== undefined, lapsed, mark: "consensus", head: { consumed: under !== undefined } },
+    // One mark, the latest consensus timestamp, which is final: the value read at the final mark is read at the head. No
+    // read shows the id's state: an id with no entry that decides is counted unconsumed only by the entries under it and
+    // the search, which a view behind the head, or one that left a row out, answers alike (`fromSearch`), and which
+    // prove no absence, so `decide` never reads it unconsumed (read-status rules 22 and 25).
+    value: { consumed: under !== undefined, lapsed, mark: "consensus", head: { consumed: under !== undefined }, fromSearch: true },
     // The position the search reached, on which `decide` writes the entries it could not decode (read-status rule 19).
     search: { whole, ...(search.at === undefined ? {} : { at: { at: search.at } }) },
     history,
