@@ -1276,11 +1276,11 @@ function hex0x(b: Uint8Array): string {
  * is not a `StellarCursor` is `unparseable`. The search rests on the event listing, which an RPC can answer short
  * without saying so, so it proves no absence: read through, it is whole, and every answer that would be `failed` but
  * `before-position` is `pending`, `absence-unproven`. `presented` is `yes` where the landed entry's digest and payload
- * are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id. Where the reference names the transaction the caller submitted (`transaction`), the read is made by that
- * transaction, not by the first act under H: an act of the payer that meets every test of the act asked about, did
- * not consume the entry's nonce and is not that transaction is a second act of the payer under H, which the answer
- * does not settle on and does not name (`read-status` rule 15), so the read settles only on the act that consumed the
- * entry's nonce; a candidate for which a foreign reason holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one is
+ * are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id. Every act of the
+ * payer the search finds is the act asked about, whichever of the buyer's entries it consumed (read-status rules 7 and
+ * 15): where the reference names the transaction the caller submitted (`transaction`), the answer settles on it where
+ * it is one, and otherwise on the first act found, the others named in no answer; a candidate for which a foreign
+ * reason holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one is
  * `unparseable`, with nothing read.
  */
 export async function stellarStatus(
@@ -1325,8 +1325,11 @@ export async function stellarStatus(
   for (const c of candidates) {
     const s = classify(c, r, givenRefs);
     if (s === "undecodable") undecoded.push({ transaction: c.transaction, position: c.position });
-    else if (s !== undefined && !otherAct(s, r.transaction, query)) seen.push(s);
+    else if (s !== undefined) seen.push(s);
   }
+  // Every act of the payer the search found is the act, under whichever of the buyer's entries it consumed (read-status
+  // rule 15): the transaction the caller names, where it is one, is settled on first.
+  if (r.transaction !== undefined) seen.sort((a, b) => Number(b.transaction === r.transaction) - Number(a.transaction === r.transaction));
   // In the order the search met them, that of their positions; the search reads on past each (read-status rule 19).
   undecoded.sort((a, b) => bigintOrder(BigInt(a.position), BigInt(b.position)));
   // An item an earlier call could not decode, which the position given carries and this call did not read again, stands
@@ -1347,28 +1350,6 @@ export async function stellarStatus(
   };
   const { after, ...rest } = query;
   return decide(facts, { ...rest, ...(after === undefined ? {} : { after: lastPositionOf(after) }) }, LEDGER);
-}
-
-/**
- * Whether, the read being made by the transaction the caller submitted (`named`), a candidate is a second act of the
- * payer under H (`read-status` rule 15): one that is not that transaction, did not consume the entry's nonce, and meets
- * every test of the act asked about, so that no foreign reason holds for it: it succeeded, carries H, is the payer's,
- * is of the act's kind, was not given by the caller, and, for the act `payment`, names the payee's account. A candidate
- * for which a foreign reason holds is kept, so the answer names it.
- */
-function otherAct(s: Seen<string, StellarMark>, named: string | undefined, query: StellarQuery): boolean {
-  const given = s.given === true || (query.others ?? []).some((o) => "transaction" in o && o.transaction === s.transaction);
-  return (
-    named !== undefined &&
-    s.transaction !== named &&
-    !s.consumed &&
-    s.result === "succeeded" &&
-    s.carries &&
-    s.party === "payer" &&
-    s.kind === "same" &&
-    !given &&
-    (query.act === "agreement" || s.account === "payee")
-  );
 }
 
 /** A candidate as the agreement's read classifies it, undefined where it bears on nothing the read decides. */

@@ -1,11 +1,10 @@
 // The read of x402/exact/stellar/precondition where the reference names the transaction the caller submitted
 // (`StellarLanded.transaction`, the profile x402-exact-stellar-precondition.md, rule 18), on the constructed Stellar
-// RPC of stellar-rpc.ts. Each expected answer is the profile's rule 18 and read-status.md's rules 14 and 15.
+// RPC of stellar-rpc.ts. Each expected answer is the profile's rule 18 and read-status.md's rules 7, 14 and 15.
 import { describe, expect, it } from "vitest";
 import type { StellarReader } from "../src/stellar.js";
-import { lastPositionOf } from "../src/internal/stellar-position.js";
 import { exactStellarPrecondition } from "../src/x402-exact-stellar.js";
-import { BASE, LATEST, PAYEE, REF, hashOf, readerOf, type Tx } from "./stellar-rpc.js";
+import { BASE, PAYEE, REF, hashOf, readerOf, type Tx } from "./stellar-rpc.js";
 
 const read = (txs: readonly Tx[], transaction?: string, others?: readonly { transaction: string }[]) =>
   exactStellarPrecondition.status(
@@ -46,11 +45,20 @@ describe("x402/exact/stellar/precondition read by the transaction the caller nam
     expect(named).toMatchObject({ state: "settled", transaction: hashOf("own"), presented: "yes", foreign: [] });
   });
 
-  it("the named transaction not yet landed, the entry nonce unconsumed: pending, instrument-live, not settled on the first act", async () => {
+  // The payer's act under H that consumed another of the buyer's entries, the named transaction not landed, is the act
+  // asked about (read-status rules 7 and 15): settled on it, presented no, before and after the entry's expiration, never
+  // pending beside it as a second act, and never failed.
+  it("the named transaction not landed, the payer's act under another entry landed: settled on it, presented no", async () => {
     const unnamed = await read([FIRST]);
     expect(unnamed).toMatchObject({ state: "settled", transaction: hashOf("first") });
     const named = await read([FIRST], hashOf("own"));
-    expect(named).toStrictEqual({ state: "pending", reason: "instrument-live", search: { position: lastPositionOf(LATEST) }, foreign: [] });
+    expect(named).toMatchObject({ state: "settled", transaction: hashOf("first"), presented: "no", foreign: [] });
+    const lapsed = await exactStellarPrecondition.status(
+      { ...REF, payee: PAYEE.publicKey(), fromLedger: BASE, transaction: hashOf("own") } as never,
+      readerOf([FIRST], { latest: REF.expiration + 1 }),
+      { act: "payment", finality: "finalized" } as never,
+    );
+    expect(lapsed).toMatchObject({ state: "settled", transaction: hashOf("first"), presented: "no", foreign: [] });
   });
 
   it("a named transaction spelled in upper case makes the reference unparseable, with nothing read", async () => {
