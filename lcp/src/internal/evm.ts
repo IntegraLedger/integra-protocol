@@ -268,16 +268,68 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
  * after that position where it has read nothing there yet; and `undecoded`, the hashes of
  * the transactions the search met in the calls before and could not decode, in the order it met them, which `decide`
  * writes (read-status rule 19): the search reads on past each, and the next call names each again without reading it
- * again. `found` is absent where no call met such a transaction, and on a read that carries none; `span` where the
- * endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below the position
- * given; `undecoded` where the search met no transaction it could not decode. Only `block` and `below` move the search:
- * a position is past another where its `block` is later, or, at the same block, its `below` lower (`movedOn`).
+ * again; and `walk`, on a Tempo read whose value reads consumed and whose search met no transaction that consumed it,
+ * how far the walk down from the head to the block that consumed it, and through that block's transactions, has read
+ * (`EvmWalk`), so that the next call resumes it there. `found` is absent where no call met such a transaction, and on a
+ * read that carries none; `span` where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read
+ * has not begun to read below the position given; `undecoded` where the search met no transaction it could not decode;
+ * `walk` where no walk has begun, or where one found the transaction that consumed the value and read it. Only `block`,
+ * `below` and `walk` move the search: a position is past another where its `block` is later, or, at the same block, its
+ * `below` lower, or, at the same block and `below`, its `walk` further on (`movedOn`).
  */
 export interface EvmCursor extends CarriesUndecoded {
   readonly block: bigint;
   readonly found?: Hex;
   readonly span?: bigint;
   readonly below?: bigint;
+  readonly walk?: EvmWalk;
+}
+
+/**
+ * How far a Tempo read's walk to the transaction that consumed its value has read (read-status rule 19): `of`, the value
+ * walked, a nonce (`nonce`), an access key's slot (`slot`) or its witness's burn mark (`burn`); `consumed`, the lowest
+ * block at which the value has read consumed; `unconsumed`, the highest block below it at which it has read unconsumed,
+ * absent while the walk reads down from `consumed` at a doubling distance, `step`, the distance below `consumed` of its
+ * next read (1 where absent); and, once the two are adjacent, or `consumed` is block 0, so that `consumed` is the first
+ * block at which the value reads consumed, `tx`, the index of the next transaction of that block the walk reads (0
+ * where absent), the block's transactions being read in their order. A value read consumed stays consumed at every later
+ * block, so the bracket holds while the head moves on.
+ */
+export interface EvmWalk {
+  readonly of: "nonce" | "slot" | "burn";
+  readonly consumed: bigint;
+  readonly unconsumed?: bigint;
+  readonly step?: bigint;
+  readonly tx?: number;
+}
+
+/** A walk of the form `EvmWalk` states: its bracket in order, its step and transaction index where they belong. */
+export function isEvmWalk(w: unknown): w is EvmWalk {
+  if (!isObject(w) || (w["of"] !== "nonce" && w["of"] !== "slot" && w["of"] !== "burn")) return false;
+  const consumed = w["consumed"];
+  const unconsumed = w["unconsumed"];
+  if (typeof consumed !== "bigint" || consumed < 0n) return false;
+  if (unconsumed !== undefined && (typeof unconsumed !== "bigint" || unconsumed < 0n || unconsumed >= consumed)) return false;
+  const step = w["step"];
+  if (step !== undefined && (typeof step !== "bigint" || step < 1n || unconsumed !== undefined)) return false;
+  const tx = w["tx"];
+  const closed = unconsumed === undefined ? consumed === 0n : consumed - unconsumed === 1n;
+  return tx === undefined || (typeof tx === "number" && Number.isSafeInteger(tx) && tx >= 0 && closed);
+}
+
+/**
+ * Whether a walk is further on than another: it has begun where the other had not; it walks another value; it has
+ * finished where the other had not (absent where the other is present: it found the transaction that consumed the value
+ * and read it); its `consumed` is lower, or, at the same `consumed`, its `unconsumed` higher, or, at the same bracket, its
+ * `tx` later.
+ */
+export function walkMovedOn(answered: EvmWalk | undefined, began: EvmWalk | undefined): boolean {
+  if (answered === undefined || began === undefined) return answered !== began;
+  if (answered.of !== began.of) return true;
+  if (answered.consumed !== began.consumed) return answered.consumed < began.consumed;
+  const u = (w: EvmWalk): bigint => w.unconsumed ?? -1n;
+  if (u(answered) !== u(began)) return u(answered) > u(began);
+  return (answered.tx ?? 0) > (began.tx ?? 0);
 }
 
 /**
@@ -301,19 +353,24 @@ export function isEvmCursor(c: unknown): c is EvmCursor {
   if (c["below"] !== undefined && (typeof c["below"] !== "bigint" || c["below"] < 0n)) return false;
   const u = c["undecoded"];
   if (u !== undefined && !(Array.isArray(u) && u.every(isTxHash))) return false;
+  if (c["walk"] !== undefined && !isEvmWalk(c["walk"])) return false;
   return c["found"] === undefined || isTxHash(c["found"]);
 }
 
 /**
  * Whether a call moved the search on (read-status rule 19): whether the position it answers is past the one it began
  * from, its `block` later, or, at the same block, its `below` lower than the one it began from, or set where that one
- * read nothing below the position given (`began.below` absent). `span`, `found` and `undecoded` move the search
- * nowhere. No position answered is past none.
+ * read nothing below the position given (`began.below` absent), or, at the same block and `below`, its `walk` further on
+ * (`walkMovedOn`). `span`, `found` and `undecoded` move the search nowhere. No position answered is past none.
  */
-export function movedOn(answered: EvmCursor | undefined, began: { readonly block: bigint; readonly below?: bigint }): boolean {
+export function movedOn(
+  answered: EvmCursor | undefined,
+  began: { readonly block: bigint; readonly below?: bigint; readonly walk?: EvmWalk },
+): boolean {
   if (answered === undefined) return false;
   if (answered.block !== began.block) return answered.block > began.block;
-  return answered.below !== undefined && (began.below === undefined || answered.below < began.below);
+  if (answered.below !== began.below) return answered.below !== undefined && (began.below === undefined || answered.below < began.below);
+  return walkMovedOn(answered.walk, began.walk);
 }
 
 /** A transaction's hash: 32 bytes in hex. */

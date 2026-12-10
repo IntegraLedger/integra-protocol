@@ -7,7 +7,7 @@
 // who signed it, and a reverted transaction of the payer's own.
 import { describe, expect, it } from "vitest";
 import type { Hex } from "../src/evm-abi.js";
-import { ReaderError, type EvmLog } from "../src/evm.js";
+import { ReaderError, type EvmCursor, type EvmLog } from "../src/evm.js";
 import type { TempoSearchReader } from "../src/tempo.js";
 import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitQuery, type TempoSplitRef } from "../src/mpp-tempo.js";
 import { RECEIVE_POLICY_GUARD, TRANSFER_WITH_MEMO_TOPIC } from "../src/tempo.js";
@@ -140,7 +140,7 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     expect(await tempoSplitMemo.status(ref, malformed, query())).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
-  it("rule 2, the act's own instrument: the presented transaction on pull, the named one on push; another act of the payer under H decides nothing", async () => {
+  it("rule 2, the act under any nonce: the presented transaction on pull, the named one on push, and the payer's act under another nonce, presented no", async () => {
     const pay = await pulled();
     const again = await pulled(DEV_KEY, NOW + 30);
     const ref = await pullRef(pay.credential);
@@ -151,10 +151,10 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     const own = ledger([tx("pay", 20n, pay.raw, paidLogs(pay.raw))]);
     expect(await tempoSplitMemo.status(ref, ledgerReader(own), query())).toMatchObject({ state: "settled", transaction: txHashOf("pay"), presented: "yes" });
 
-    // A second act of the payer that meets every test, landed first, is not the payment presented (rule 10): it decides
-    // nothing and is named in no answer, and the read settles on the payment presented.
+    // An act of the payer that meets every test under another nonce, landed first, is the act all the same (read-status
+    // rules 7 and 15): the read settles on the first that landed, presented no, and names the other in no answer.
     const both = ledger([tx("again", 10n, again.raw, paidLogs(again.raw)), tx("pay", 20n, pay.raw, paidLogs(pay.raw))]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("pay"), presented: "yes", foreign: [] });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("again"), presented: "no", foreign: [] });
 
     // Given by its reference, that act is never settled on, and is a foreign item, given.
     const given = await tempoSplitMemo.status(ref, ledgerReader(both), query({ others: [{ ref: againRef }] }));
@@ -175,8 +175,9 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
       transaction: named,
       presented: "yes",
     });
-    // The push form's read beside another act of the payer: settled on the transaction the credential names, the other
-    // act named in no answer.
+    // The push form's read beside the payer's act under another nonce, landed first: settled on the transaction the
+    // credential names, the act the read settles on where it finds more than one (read-status rule 15), the other named
+    // in no answer.
     const pushBoth = ledger([tx("again", 10n, again.raw, paidLogs(again.raw)), ...pushLedger.txs]);
     expect(await tempoSplitMemoPush.status(pushRef as TempoSplitRef, ledgerReader(pushBoth), query())).toMatchObject({
       state: "settled",
@@ -227,19 +228,17 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     });
   });
 
-  it("rule 4, a reverted transaction of the payer's own: transaction-failed at the final mark, below it pending", async () => {
+  it("rule 4, a reverted transaction of the payer's own: at the final mark, its search proving no absence, absence-unproven; below it pending, below-mark", async () => {
     const pay = await pulled();
     const ref = await pullRef(pay.credential);
     const landed = { ...ref, transaction: txHashOf("pay") };
     const reverted = [tx("pay", 20n, pay.raw, [], PAYER, 0)];
+    // The search for H is a log listing, which proves no absence (rule 10; read-status rule 25): where the reverted act
+    // would answer transaction-failed, the read answers absence-unproven, from the position its search reached.
     expect(await tempoSplitMemo.status(landed, ledgerReader(ledger(reverted)), query())).toEqual({
-      state: "failed",
-      reason: "transaction-failed",
-      transaction: txHashOf("pay"),
-      position: 20n,
-      finality: "finalized",
-      moved: [],
-      signer: lower(PAYER),
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: 31n, found: txHashOf("pay") },
       foreign: [],
     });
     // Above the finalized block, the same facts answer pending, below-mark, naming it at the latest head; the next call
@@ -278,27 +277,36 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     expect(reader.calls).not.toContain("blockTransactions");
     expect(await tempoSplitMemo.status(ref, reader, query({ search: { block: 160_000n, span: 5_000n } }))).toMatchObject({ state: "settled", transaction: txHashOf("pay"), position: 170_000n });
     // A reverted payment logs nothing the search meets: read whole to the head, the block that consumed the value is found
-    // from the head down, and its transaction read whole is the act's own, failed.
+    // from the head down, and its transaction read whole is the act's own, failed; the search proving no absence, the
+    // answer is absence-unproven where it would be transaction-failed (rule 10; read-status rule 25).
     const reverted = ledgerReader(ledger([tx("pay", 20n, pay.raw, [], PAYER, 0)]));
-    expect(await tempoSplitMemo.status(ref, reverted, query())).toMatchObject({ state: "failed", reason: "transaction-failed", transaction: txHashOf("pay") });
+    expect(await tempoSplitMemo.status(ref, reverted, query())).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 31n, found: txHashOf("pay") }, foreign: [] });
     expect(reverted.calls).toContain("blockTransactions");
     // A value read consumed whose transaction no block lists is never failed and never not-found.
     const value = { sender: lower(PAYER), key: BigInt(ref.nonce.key), nonce: 0n, signed: ref.signed, validBefore: BigInt(ref.validBefore!) };
     const lost = ledgerReader({ ...ledger([]), consumed: [{ value, from: 10n }] });
-    expect(await tempoSplitMemo.status(ref, lost, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 31n }, foreign: [] });
+    // The walk closed on block 10, the first consumed, and read its transactions, none: its position is carried.
+    expect(await tempoSplitMemo.status(ref, lost, query())).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: 31n, walk: { of: "nonce", consumed: 10n, unconsumed: 9n } },
+      foreign: [],
+    });
   });
 
-  it("rule 10, a read that fails while finding the value's consumer from the head down, the search read whole: held there (read-status rule 19)", async () => {
+  it("rule 10, a read that fails while finding the value's consumer from the head down, the search read whole: the walk kept, and unreadable by its reason at the call that resumes it there (read-status rule 19)", async () => {
     const pay = await pulled();
     const ref = await pullRef(pay.credential);
     // A reverted payment, which logs nothing the search meets: its consumer is looked for from the head down.
     const base = ledgerReader(ledger([tx("pay", 20n, pay.raw, [], PAYER, 0)]));
-    const answers = [];
-    for (const error of [new ReaderError("history", "state pruned"), new ReaderError("transport", "connection reset")]) {
+    for (const [error, reason] of [[new ReaderError("history", "state pruned"), "history-gap"], [new ReaderError("transport", "connection reset"), "transport"]] as const) {
       const reader = { ...base, storageAt: async (a: Hex, slot: Hex, block: bigint) => (block < 30n ? Promise.reject(error) : base.storageAt(a, slot, block)) };
-      answers.push(await tempoSplitMemo.status(ref, reader, query()));
+      // The walk begins at the head, block 30, where the value reads consumed, and its first read below fails: the walk
+      // is begun, `pending`, its position carried; the call that resumes it there fails where it began.
+      const first = await tempoSplitMemo.status(ref, reader, query());
+      expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 31n, walk: { of: "nonce", consumed: 30n } }, foreign: [] });
+      expect(await tempoSplitMemo.status(ref, reader, query({ search: (first as unknown as { search: EvmCursor }).search }))).toEqual({ state: "unreadable", reason, foreign: [] });
     }
-    expect(answers).toEqual([0, 1].map(() => ({ state: "pending", reason: "search-incomplete", search: { block: 31n }, foreign: [] })));
   });
 
   it("rule 6, a transfer the payee's receive policy held: found by the guard's TransferBlocked, moved to the guard", async () => {
@@ -315,14 +323,15 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     const spec = ledger([tx("pay", 20n, pay.raw, logs)]);
     // The held split carries H by its receipt; the primary still reached the payee, so the act pays.
     expect(await tempoSplitMemo.status(ref, ledgerReader(spec), query())).toMatchObject({ state: "settled", transaction: txHashOf("pay") });
-    // Every transfer held: the payer's own transaction moved its value to the guard, another account: instrument-consumed.
+    // Every transfer held: the payer's own transaction moved its value to the guard, another account, and consumed the
+    // value: instrument-consumed, but for the search, which proves no absence (rule 10; read-status rule 25), so the read
+    // answers absence-unproven and names that transaction a foreign item, other-account.
     const held = ledger([tx("pay", 20n, pay.raw, [...transferLogs(CURRENCY, PAYER, RECEIVE_POLICY_GUARD, 10000n), blocked(PAYER, H)])]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(held), query())).toMatchObject({
-      state: "failed",
-      reason: "instrument-consumed",
-      carries: "other-account",
-      moved: [{ asset: CURRENCY, to: RECEIVE_POLICY_GUARD, amount: "10000", place: 0 }],
-    });
+    const heldAnswer = await tempoSplitMemo.status(ref, ledgerReader(held), query());
+    expect(heldAnswer).toMatchObject({ state: "pending", reason: "absence-unproven", search: { block: 31n } });
+    expect(heldAnswer.foreign).toMatchObject([
+      { transaction: txHashOf("pay"), reason: "other-account", moved: [{ asset: CURRENCY, to: RECEIVE_POLICY_GUARD, amount: "10000", place: 0 }] },
+    ]);
     // An agreement so held is the payer's signed act carrying H, held to no account.
     expect(await tempoSplitMemo.status(ref, ledgerReader(held), query({ act: "agreement" }))).toMatchObject({ state: "settled", transaction: txHashOf("pay") });
     // A receipt the read cannot decode is named, and the search reads on past it: its position carries it.
@@ -337,14 +346,16 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     });
   });
 
-  it("rule 7, the lapse: the value read at the last block below validBefore; unconsumed there, with the search whole, instrument-unused", async () => {
+  it("rule 7, the lapse: the value read at the last block below validBefore; unconsumed there, with the search whole, absence-unproven", async () => {
     const pay = await pulled();
     const ref = await pullRef(pay.credential);
     const vb = BigInt(ref.validBefore!);
     // One block a second, block b at NOW + b: the last block below validBefore is vb - NOW - 1.
     const timed = (txs: readonly LedgerTx[]): LedgerSpec => ({ ...ledger(txs, { latest: 100n, safe: 100n, finalized: 100n }), timestamp: (b) => BigInt(NOW) + b });
     const reader = ledgerReader(timed([]));
-    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    // The search for H is a log listing, which proves no absence (rule 10; read-status rule 25): where the lapse would
+    // answer instrument-unused, the read answers absence-unproven.
+    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 101n }, foreign: [] });
     expect(reader.calls).toContain("storageAt");
     // Landed below validBefore: settled.
     const at = vb - BigInt(NOW) - 1n;
@@ -388,28 +399,30 @@ describe("mpp/charge/tempo/split-memo status: whatever ends the search keeps wha
     expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 25n }, foreign: [] });
   });
 
-  it("a read that fails while finding the value's consumer, the call having begun at the block after a final head that has not moved, is unreadable by its reason", async () => {
-    // The endpoint keeps no state below block 30, the final head, on every call. The first call moves on and holds the
-    // search at the block after the final head; the next begins there, reads again the blocks above the final mark, and
-    // ends there, as every later call would. The read held the search there, pending, on every call.
+  it("a read that fails while finding the value's consumer keeps the walk, and is unreadable by its reason at every call that resumes it there", async () => {
+    // The endpoint keeps no state below block 30, the final head, on every call. The first call begins the walk at the
+    // head and its first read below fails: `pending`, the walk's position carried. The next resumes it there and fails
+    // where it began, as every later call would (read-status rule 19).
     const pay = await pulled();
     const ref = await pullRef(pay.credential);
     const base = ledgerReader(ledger([tx("pay", 20n, pay.raw, [], PAYER, 0)], { latest: 35n, safe: 30n, finalized: 30n }));
     const reader = { ...base, storageAt: async (a: Hex, slot: Hex, block: bigint) => (block < 30n ? Promise.reject(new ReaderError("history", "state pruned")) : base.storageAt(a, slot, block)) };
-    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 31n }, foreign: [] });
-    expect(await tempoSplitMemo.status(ref, reader, query({ search: { block: 31n } }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    const walk = { of: "nonce" as const, consumed: 30n };
+    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 31n, walk }, foreign: [] });
+    expect(await tempoSplitMemo.status(ref, reader, query({ search: { block: 31n, walk } }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
-  it("a transaction the caller gives that the read cannot decode ends the search, never dropped: pending where the search moved on, unparseable where the call began", async () => {
+  it("a transaction the caller gives that the read cannot decode ends the search where the call began, never dropped: unparseable", async () => {
     // The caller gives another account's transaction whose receipt holds a `Transfer` from the payer that is not of the
     // event's form. The read skipped it, naming nothing, and with the value lapsed unconsumed and the search read whole
-    // answered failed, instrument-unused, on every call.
+    // answered failed, instrument-unused, on every call. Its lookup, by the hash the reference names, is made before the
+    // search and moves it nowhere (read-status rule 19).
     const ref = { ...(await pullRef((await pulled()).credential)), transaction: txHashOf("odd") };
     const other = await pulled(OTHER_KEY);
     const odd: EvmLog = { address: CURRENCY, topics: [TRANSFER_TOPIC, word(PAYER), word(PAYEE)], data: "0x01" };
     const heads = { latest: 100n, safe: 100n, finalized: 100n };
     const reader = ledgerReader({ ...ledger([tx("odd", 12n, other.raw, [odd], OTHER)], heads), timestamp: (b) => BigInt(NOW) + b });
-    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 101n }, foreign: [] });
+    expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     expect(await tempoSplitMemo.status(ref, reader, query({ search: { block: 101n } }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
@@ -434,12 +447,12 @@ describe("mpp/charge/tempo/split-memo status: whatever ends the search keeps wha
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete" });
     const position = (first as { search: { block: bigint } }).search;
     expect(position.block).toBeGreaterThan(20n);
-    // The next call reads on from there and answers as one read whole would.
-    expect(await tempoSplitMemo.status(ref, reader, query({ search: position as never }))).toMatchObject({
-      state: "failed",
-      reason: "instrument-consumed",
-      transaction: txHashOf("pay"),
-    });
+    // The next call reads on from there and answers as one read whole would: the transaction consumed the value and pays
+    // another account, which would answer instrument-consumed; its search proving no absence (rule 10; read-status rule
+    // 25), absence-unproven, naming it a foreign item, other-account, and carrying it in the position.
+    const next = await tempoSplitMemo.status(ref, reader, query({ search: position as never }));
+    expect(next).toMatchObject({ state: "pending", reason: "absence-unproven", search: { block: 60_001n, found: txHashOf("pay") } });
+    expect(next.foreign.map((f) => [f.transaction, f.reason])).toEqual([[txHashOf("pay"), "other-account"]]);
   });
 
   it("a use of the payer's 2D nonce lane the search meets by its NonceIncremented log answers instrument-consumed, with no state read below the head", async () => {
@@ -463,7 +476,9 @@ describe("mpp/charge/tempo/split-memo status: whatever ends the search keeps wha
       nonceAt: (account: Hex, block: bigint) => refused(block, () => inner.nonceAt(account, block)),
     };
     const onLane = { ...ref, nonce: { key: "7", value: "0" } };
-    expect(await tempoSplitMemo.status(onLane, reader, query())).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: keccak256(raw), position: 20n });
+    // The use consumed the value and carries no H, which would answer instrument-consumed; the search proving no absence
+    // (rule 10; read-status rule 25), absence-unproven, the use met by its log with no state read below the head.
+    expect(await tempoSplitMemo.status(onLane, reader, query())).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 31n, found: keccak256(raw) }, foreign: [] });
   });
 });
 

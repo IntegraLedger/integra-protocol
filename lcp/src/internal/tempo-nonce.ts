@@ -8,9 +8,10 @@
  */
 import { addressWord, bytesOf, concat, hexOf, keccakHex, sameBytes, uintOf, uintWord, type Hex } from "../evm-abi.js";
 import { isRefusal } from "../refusal.js";
+import { isObject } from "../fields.js";
 import { rlpDecode, rlpUint } from "../rlp.js";
 import { decodeTempoTx, expiringNonceHash } from "../tempo.js";
-import { ReaderError, rejected } from "./evm.js";
+import { ReaderError, rejected, type EvmWalk } from "./evm.js";
 import type { EvmSearchReader } from "./evm-search.js";
 import type { UnreadableReason } from "./read.js";
 import { decodeEnvelope, tempoSender } from "./tempo-envelope.js";
@@ -176,79 +177,123 @@ export async function readValue(v: TempoValue, reader: TempoSearchReader, final:
   return first === undefined ? { value } : { value, consumedAt: first };
 }
 
+/** Whether a value is consumed in the state after a block, or the reason a read of it did not complete. */
+export type ConsumedAt = (block: bigint) => Promise<boolean | { readonly unreadable: UnreadableReason }>;
+
 /**
- * The first block at or below `hi` at which `consumed` holds, `consumed` being read so at `hi`, and holding at every
- * block above one at which it holds: read at the blocks 1, 2, 4, … below `hi`, down to block 0, until one at which it
- * does not hold, then by halving the range between that block and the lowest read at which it holds. It reads only the
- * state of the blocks from about the one it finds to `hi`, never the state at a position a caller gave, so an endpoint
- * that keeps recent state only finds a recent block. A read that fails answers its reason.
+ * The walk to the first block at which `consumed` holds, resumed from `from` (`EvmWalk`), `consumed` holding at every
+ * block above one at which it holds: below `from.consumed`, read at a distance that doubles with each block read
+ * consumed (`step`), down to block 0, until one at which it does not hold, then by halving the bracket between that
+ * block and the lowest read at which it holds. It reads only the state of the blocks from about the one it finds to
+ * where the walk began, never the state at a position a caller gave, so an endpoint that keeps recent state only finds a
+ * recent block. It answers the walk's position after its reads: `found` where `consumed` is the first block at which the
+ * value reads consumed, and otherwise `why`, the reason of the read that ended it there, which the next call makes
+ * again from that position (read-status rule 19). A walk that `from` already closes is answered as given.
  */
-export async function firstConsumedDown(
-  consumed: (block: bigint) => Promise<boolean | { readonly unreadable: UnreadableReason }>,
-  hi: bigint,
-): Promise<bigint | { readonly unreadable: UnreadableReason }> {
-  // Holds at `b`; does not hold at `a`, or `a` lies below block 0.
-  let b = hi;
-  let a = -1n;
-  for (let d = 1n; b > 0n; d *= 2n) {
-    const m = hi - d < 0n ? 0n : hi - d;
+export async function walkDown(consumed: ConsumedAt, from: EvmWalk): Promise<{ readonly walk: EvmWalk; readonly found: boolean; readonly why?: UnreadableReason }> {
+  let b = from.consumed;
+  let a = from.unconsumed;
+  let step = from.step ?? 1n;
+  const closed = (): boolean => (a === undefined ? b === 0n : b - a === 1n);
+  if (closed()) return { walk: from, found: true };
+  const at = (): EvmWalk => ({ of: from.of, consumed: b, ...(a !== undefined ? { unconsumed: a } : step === 1n ? {} : { step }) });
+  while (!closed()) {
+    const m = a === undefined ? (b - step < 0n ? 0n : b - step) : a + (b - a) / 2n;
     const r = await consumed(m);
-    if (typeof r !== "boolean") return r;
-    if (!r) {
-      a = m;
-      break;
-    }
-    b = m;
+    if (typeof r !== "boolean") return { walk: at(), found: false, why: r.unreadable };
+    if (r) {
+      b = m;
+      if (a === undefined) step *= 2n;
+    } else a = m;
   }
-  while (b - a > 1n) {
-    const m = a + (b - a) / 2n;
-    const r = await consumed(m);
-    if (typeof r !== "boolean") return r;
-    if (r) b = m;
-    else a = m;
-  }
-  return b;
+  return { walk: at(), found: true };
 }
 
 /**
- * The transaction that consumed `v`, read consumed at `hi` (`read-status` rule 23): the first block at or below `hi` at
- * which the value reads consumed, found by reading down from `hi` (`firstConsumedDown`), whatever position the caller
- * gave, so that the answer can be `before-position` and an endpoint that keeps recent state only finds a recent use;
- * then in that block's transactions the one whose signed bytes take the value (`sameValue`), or, on the protocol nonce,
- * a transaction of another type that takes it (`takesProtocolNonce`). Undefined where no transaction of the block found
- * takes the value. A read that fails is unreadable: a read of the value by the reason the reader names (`rejected`), and
- * `history-gap` where it names none, since the endpoint then does not hold that block's state; a read of the block's
- * transactions by the reason the reader names. A read keeps it for a value no transaction it met took: the protocol
- * nonce, which logs nothing, a use of a 2D lane whose log the search did not meet, and an expiring nonce taken by a
- * transaction the search did not meet.
+ * What one call read of a walk (`EvmWalk`): the walk's position after it; the transaction found to have taken the value,
+ * where one was, at the walk's `tx`; and the reason of the read that ended the walk at its position, where one did. With
+ * neither, the walk read the block it found whole and no transaction there took the value: `tx` is past the block's
+ * last transaction.
  */
-export async function consumerOf(
-  v: TempoValue,
-  reader: TempoSearchReader,
-  hi: bigint,
-): Promise<Hex | undefined | { readonly unreadable: UnreadableReason }> {
-  const at = async (block: bigint): Promise<boolean | { readonly unreadable: UnreadableReason }> => {
-    if (block === hi) return true;
+export interface Walked {
+  readonly walk: EvmWalk;
+  readonly transaction?: Hex;
+  readonly why?: UnreadableReason;
+}
+
+/**
+ * The transactions of the block a closed walk found, read in their order from `from`: the first `takes` answers true for
+ * is the transaction that took the value, answered at its index. A transaction `takes` answers unread for (the node does
+ * not return what its own block lists, `history-gap`, or answers it out of the reader's form, `unparseable`) is no
+ * transaction that did not take the value: the block is read on past it, so that the one that took the value is still
+ * found, and where none is, the walk stops at the first such transaction, with its reason. A read that fails ends the
+ * walk at the first transaction not read, from which the next call reads on. `undecoded`, the transactions met that
+ * `takes` cannot decode.
+ */
+export async function scanBlock(
+  hashes: readonly Hex[],
+  from: number,
+  takes: (hash: Hex) => Promise<boolean | "undecodable" | { readonly unreadable: UnreadableReason }>,
+): Promise<{ readonly index: number; readonly found?: Hex; readonly why?: UnreadableReason; readonly undecoded: readonly Hex[] }> {
+  const undecoded: Hex[] = [];
+  let unread: { index: number; why: UnreadableReason } | undefined;
+  for (let i = from; i < hashes.length; i++) {
+    const hash = hashes[i]!;
+    let r: boolean | "undecodable" | { readonly unreadable: UnreadableReason };
+    try {
+      r = await takes(hash);
+    } catch (e) {
+      return { index: unread?.index ?? i, why: unread?.why ?? rejected(e), undecoded };
+    }
+    if (r === true) return { index: i, found: hash.toLowerCase() as Hex, undecoded };
+    if (r === "undecodable") undecoded.push(hash.toLowerCase() as Hex);
+    else if (typeof r === "object") unread ??= { index: i, why: r.unreadable };
+  }
+  return unread === undefined ? { index: hashes.length, undecoded } : { index: unread.index, why: unread.why, undecoded };
+}
+
+/**
+ * The transaction that consumed `v`, read consumed at `hi` (`read-status` rule 23), the walk resumed from `from`, else
+ * begun at `hi`: the first block at or below `hi` at which the value reads consumed, found by reading down (`walkDown`),
+ * whatever position the caller gave, so that the answer can be `before-position` and an endpoint that keeps recent state
+ * only finds a recent use; then that block's transactions, from the walk's `tx` on (`scanBlock`), the one whose signed
+ * bytes take the value (`sameValue`), or, on the protocol nonce, a transaction of another type that takes it
+ * (`takesProtocolNonce`), being the one found. A transaction of the block whose signed bytes the node does not return,
+ * `null` or empty, or whose body it does not return where the read needs its sender, is unread, `history-gap`, the node
+ * not holding what its own block lists, and one it answers out of the reader's form `unparseable`: never a transaction
+ * that does not take the value (read-status rule 19). A read of the value that fails is unreadable by the reason the
+ * reader names (`rejected`), and `history-gap` where it names none, since the endpoint then does not hold that block's
+ * state; a read of the block's transactions by the reason the reader names. A read keeps it for a value no transaction it
+ * met took: the protocol nonce, which logs nothing, a use of a 2D lane whose log the search did not meet, and an expiring
+ * nonce taken by a transaction the search did not meet.
+ */
+export async function consumerOf(v: TempoValue, reader: TempoSearchReader, hi: bigint, from?: EvmWalk): Promise<Walked> {
+  const at: ConsumedAt = async (block) => {
     try {
       return await consumedAt(v, reader, block);
     } catch (e) {
       return { unreadable: e instanceof ReaderError ? rejected(e) : "history-gap" };
     }
   };
-  const b = await firstConsumedDown(at, hi);
-  if (typeof b === "object") return b;
+  const w = await walkDown(at, from ?? { of: "nonce", consumed: hi });
+  if (!w.found) return { walk: w.walk, why: w.why! };
+  let hashes: readonly Hex[];
   try {
-    for (const hash of await reader.blockTransactions(b)) {
-      const raw = await reader.raw(hash);
-      const wire = raw === null ? undefined : bytesOf(raw);
-      const other = wire === undefined ? undefined : tempoValueOf(wire);
-      if (other !== undefined && sameValue(v, other)) return hash.toLowerCase() as Hex;
-      if (other === undefined && wire !== undefined && (await takesProtocolNonce(v, wire, hash, reader))) return hash.toLowerCase() as Hex;
-    }
+    hashes = await reader.blockTransactions(w.walk.consumed);
   } catch (e) {
-    return { unreadable: rejected(e) };
+    return { walk: w.walk, why: rejected(e) };
   }
-  return undefined;
+  const scan = await scanBlock(hashes, w.walk.tx ?? 0, async (hash) => {
+    const raw = await reader.raw(hash);
+    const wire = typeof raw === "string" ? bytesOf(raw) : undefined;
+    if (raw !== null && wire === undefined) return { unreadable: "unparseable" };
+    if (wire === undefined || wire.length === 0) return { unreadable: "history-gap" };
+    const other = tempoValueOf(wire);
+    if (other !== undefined) return sameValue(v, other);
+    return takesProtocolNonce(v, wire, hash, reader);
+  });
+  const walk: EvmWalk = { ...w.walk, ...(scan.index === 0 ? {} : { tx: scan.index }) };
+  return { walk, ...(scan.found === undefined ? {} : { transaction: scan.found }), ...(scan.why === undefined ? {} : { why: scan.why }) };
 }
 
 /**
@@ -276,12 +321,21 @@ export function takesLane(v: TempoValue, log: { readonly topics: readonly unknow
 
 /**
  * Whether a transaction of another type than Tempo's takes `v` on the protocol nonce: its signed bytes hash to its name
- * and carry the nonce (`protocolNonceOf`), and its sender, as the node reads it, is the value's.
+ * and carry the nonce (`protocolNonceOf`), and its sender, as the node reads it, is the value's. Where the node does not
+ * return the transaction, or returns it without a sender, its sender is unread: `unreadable`, `history-gap` or
+ * `unparseable`.
  */
-export async function takesProtocolNonce(v: TempoValue, wire: Uint8Array, hash: Hex, reader: Pick<EvmSearchReader, "transaction">): Promise<boolean> {
+export async function takesProtocolNonce(
+  v: TempoValue,
+  wire: Uint8Array,
+  hash: Hex,
+  reader: Pick<EvmSearchReader, "transaction">,
+): Promise<boolean | { readonly unreadable: UnreadableReason }> {
   if (v.key !== 0n || protocolNonceOf(wire) !== v.nonce || !sameBytes(keccakHex(wire), hash)) return false;
   const t = await reader.transaction(hash);
-  return t !== null && typeof t.from === "string" && sameBytes(t.from, v.sender);
+  if (t === null) return { unreadable: "history-gap" };
+  if (!isObject(t) || typeof t.from !== "string") return { unreadable: "unparseable" };
+  return sameBytes(t.from, v.sender);
 }
 
 /** A transfer the receive-policy guard held, as its `TransferBlocked` receipt names it (`ClaimReceiptV1`). */

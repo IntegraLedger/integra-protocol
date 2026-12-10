@@ -95,6 +95,7 @@ export type {
   EvmStatus,
   EvmTransaction,
   EvmTxRef,
+  EvmWalk,
   Field,
   HederaNetwork,
   Hex,

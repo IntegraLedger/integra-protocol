@@ -33,8 +33,9 @@ describe("consumerOf", () => {
       heads: { latest: 10n, safe: 10n, finalized: 10n },
       txs: [{ hash, block: 3n, status: 1, from: PAYER, to: "0x20c0000000000000000000000000000000000000", input: "0x", logs: [], raw }],
     });
-    // The value reads consumed at block 5, and is read at the blocks below it down to one where it reads unconsumed.
-    expect(await consumerOf(v, reader, 5n)).toBe(hash.toLowerCase());
+    // The value reads consumed at block 5, and is read at the blocks below it down to one where it reads unconsumed: the
+    // walk closes on block 3, the first consumed, and finds the transfer there, its first transaction.
+    expect(await consumerOf(v, reader, 5n)).toEqual({ walk: { of: "nonce", consumed: 3n, unconsumed: 2n }, transaction: hash.toLowerCase() });
   });
 
   it("finds a transaction of another type than Tempo's that took a protocol-nonce value", async () => {
@@ -55,7 +56,7 @@ describe("consumerOf", () => {
       txs: [{ hash, block: 6n, status: 1, from: PAYER, to: "0x20c0000000000000000000000000000000000000", input: "0x", logs: [], raw }],
       consumed: [{ value: v, from: 6n }],
     });
-    expect(await consumerOf(v, reader, 9n)).toBe(hash.toLowerCase());
+    expect((await consumerOf(v, reader, 9n)).transaction).toBe(hash.toLowerCase());
   });
 
   it("answers a read below the block it reads consumed at that fails by its reason: history-gap, transport, unparseable, and history-gap where none is named", async () => {
@@ -79,7 +80,9 @@ describe("consumerOf", () => {
     ];
     const answers = [];
     for (const [fail] of cases) answers.push(await consumerOf(v, failing(fail), 9n));
-    expect(answers).toEqual(cases.map(([, reason]) => ({ unreadable: reason })));
+    // The walk read blocks 8 and 6 consumed, then failed at block 2: it stops there, with the read's reason, its position
+    // the bracket it reached, from which the next call reads on.
+    expect(answers).toEqual(cases.map(([, reason]) => ({ walk: { of: "nonce", consumed: 6n, step: 4n }, why: reason })));
     // The block's transactions the endpoint does not list: transport, as the reader names it.
     const unlisted = tempoLedgerReader({
       network: "eip155:42431",
@@ -87,6 +90,6 @@ describe("consumerOf", () => {
       txs: [{ hash, block: 3n, status: 1, from: PAYER, to: "0x20c0000000000000000000000000000000000000", input: "0x", logs: [], raw }],
       unlisted: [3n],
     });
-    expect(await consumerOf(v, unlisted, 9n)).toEqual({ unreadable: "transport" });
+    expect(await consumerOf(v, unlisted, 9n)).toEqual({ walk: { of: "nonce", consumed: 3n, unconsumed: 2n }, why: "transport" });
   });
 });

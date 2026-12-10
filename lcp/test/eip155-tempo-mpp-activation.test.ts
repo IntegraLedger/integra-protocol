@@ -68,51 +68,56 @@ describe("the activation read on the live Moderato activation", () => {
     expect(await subscriptionTempo.status(ref({ signed: `0x${"11".repeat(32)}` }) as never, ledger() as never, query)).toMatchObject({ state: "settled", presented: "no" });
   });
 
-  it("names the payer's activation for another recipient the consumer of the key's slot, carrying H", async () => {
+  it("names the payer's activation for another recipient a foreign item, which consumed the key's slot, carrying H: absence-unproven", async () => {
+    // It consumed the slot and names another account, which would answer instrument-consumed; the search for H is a log
+    // listing, which proves no absence (mpp-session-evm-tempo.md rule 7; read-status rule 25).
     expect(await subscriptionTempo.status(ref({ payee: OTHER }) as never, ledger() as never, query)).toEqual({
-      state: "failed",
-      reason: "instrument-consumed",
-      transaction: TX,
-      position: BLOCK,
-      finality: "finalized",
-      signer: account,
-      moved: MOVED,
-      named: LIVE.transferTo,
-      carries: "other-account",
-      foreign: [],
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: HEADS.finalized + 1n, found: TX },
+      foreign: [{ transaction: TX, position: BLOCK, signer: account, moved: MOVED, named: LIVE.transferTo, reason: "other-account" }],
     });
   });
 
-  it("names it a foreign item where the payer or the key is another, whose slot reads unconsumed: instrument-live", async () => {
-    for (const [over, reason] of [
-      [{ payer: OTHER }, "other-signer"],
-      [{ accessKey: { keyId: OTHER, token: LIVE.transferToken, to: `0x${"00".repeat(32)}` as Hex } }, "other-kind"],
-    ] as const) {
-      expect(await subscriptionTempo.status(ref(over) as never, ledger() as never, query), reason).toEqual({
-        state: "pending",
-        reason: "instrument-live",
-        search: { block: HEADS.finalized + 1n },
-        foreign: [{ transaction: TX, position: BLOCK, signer: account, moved: MOVED, named: LIVE.transferTo, reason }],
-      });
-    }
+  it("names it a foreign item where the payer is another, whose slot reads unconsumed: instrument-live", async () => {
+    expect(await subscriptionTempo.status(ref({ payer: OTHER }) as never, ledger() as never, query)).toEqual({
+      state: "pending",
+      reason: "instrument-live",
+      search: { block: HEADS.finalized + 1n },
+      foreign: [{ transaction: TX, position: BLOCK, signer: account, moved: MOVED, named: LIVE.transferTo, reason: "other-signer" }],
+    });
+  });
+
+  it("settles on it where the reference names another key, whose slot reads unconsumed: the payer's activation under another key is the act", async () => {
+    // The key is the single-use value an activation spends, which never narrows which act is the act (read-status rules
+    // 7 and 15): the payer's activation carrying H that names the payee as its one recipient settles, under whatever key.
+    expect(await subscriptionTempo.status(ref({ accessKey: { keyId: OTHER, token: LIVE.transferToken, to: `0x${"00".repeat(32)}` as Hex } }) as never, ledger() as never, query)).toEqual({
+      state: "settled",
+      transaction: TX,
+      position: BLOCK,
+      finality: "finalized",
+      presented: "yes",
+      signer: account,
+      moved: MOVED,
+      named: LIVE.transferTo,
+      foreign: [],
+    });
   });
 });
 
 describe("the activation read by the key slot", () => {
-  it("finds a reverted activation the log search does not list by its slot, and answers transaction-failed", async () => {
+  it("finds a reverted activation the log search does not list by its slot: transaction-failed but for the search, absence-unproven", async () => {
     const reader = ledger({ txs: [{ hash: TX, block: BLOCK, status: 0, from: account, to: null, input: "0x", logs: LIVE.receipt.logs, raw: LIVE.raw }] });
     expect(await reader.logs({ address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_TOPIC], fromBlock: 0n, toBlock: HEADS.latest })).toEqual([]);
+    // The search for H is a log listing, which proves no absence (mpp-session-evm-tempo.md rule 7; read-status rule 25):
+    // the read carries the reverted activation it found in its position.
     expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
-      state: "failed",
-      reason: "transaction-failed",
-      transaction: TX,
-      position: BLOCK,
-      finality: "finalized",
-      signer: account,
-      moved: MOVED,
-      named: LIVE.transferTo,
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: HEADS.finalized + 1n, found: TX },
       foreign: [],
     });
+    expect(reader.calls).toContain("blockTransactions");
   });
 
   it("answers before-position where the slot reads consumed at the position given, naming the transaction below it", async () => {
@@ -129,7 +134,7 @@ describe("the activation read by the key slot", () => {
     });
   });
 
-  it("holds the search where a read fails while finding the slot's consumer below the position given, the search having read its pages (read-status rule 19)", async () => {
+  it("keeps the walk to the slot's consumer below the position given where a read fails, and is unreadable by its reason at the call that resumes the walk there (read-status rule 19)", async () => {
     const after = BLOCK + 2n;
     const failing = (error: ReaderError) => {
       const base = ledger();
@@ -142,21 +147,37 @@ describe("the activation read by the key slot", () => {
       };
     };
     // The slot's state below the position given pruned, the slot's read refused, and the first block's transactions the
-    // endpoint does not list.
+    // endpoint does not list. The walk that finds the consumer keeps its progress in the search position: the first call
+    // moves it on as far as it reads, `pending`, and the next, resuming from there, fails where it began: unreadable by
+    // the read's reason (read-status rule 19).
     const readers = [failing(new ReaderError("history", "state pruned")), failing(new ReaderError("transport", "connection reset")), ledger({ unlisted: [BLOCK] })];
-    const answers = [];
-    for (const reader of readers) answers.push(await subscriptionTempo.status(ref() as never, reader as never, { ...query, after }));
-    expect(answers).toEqual([0, 1, 2].map(() => ({ state: "pending", reason: "search-incomplete", search: { block: HEADS.finalized + 1n }, foreign: [] })));
+    // Read consumed at 1 and 3 blocks below the final head, the next read, 7 below and below the position given,
+    // refused; and, with every state read served, closed on the activation's block, whose transactions are not listed.
+    const walks = [
+      { of: "slot", consumed: HEADS.finalized - 3n, step: 4n },
+      { of: "slot", consumed: HEADS.finalized - 3n, step: 4n },
+      { of: "slot", consumed: BLOCK, unconsumed: BLOCK - 1n },
+    ];
+    const reasons = ["history-gap", "transport", "transport"];
+    for (const [i, reader] of readers.entries()) {
+      const first = await subscriptionTempo.status(ref() as never, reader as never, { ...query, after });
+      expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { block: HEADS.finalized + 1n, walk: walks[i] }, foreign: [] });
+      const next = await subscriptionTempo.status(ref() as never, reader as never, { ...query, after, search: (first as { search: object }).search } as never);
+      expect(next).toEqual({ state: "unreadable", reason: reasons[i], foreign: [] });
+    }
   });
 
-  it("answers instrument-live while the slot is unconsumed, and instrument-unused once its signed expiry has passed", async () => {
+  it("answers instrument-live while the slot is unconsumed, and once its signed expiry has passed absence-unproven, its search proving no absence", async () => {
     const empty = ledger({ txs: [] });
     expect(await subscriptionTempo.status(ref() as never, empty as never, query)).toEqual({ state: "pending", reason: "instrument-live", search: { block: HEADS.finalized + 1n }, foreign: [] });
     const lapsed = { ...ref().accessKey!, expiry: (timestamp(HEADS.finalized) - 1n).toString() };
+    // The payer's activation under another key, carrying H, is found by the log listing alone, which proves no absence
+    // (mpp-session-evm-tempo.md rule 7; read-status rule 25): where the lapse would answer instrument-unused, the read
+    // answers absence-unproven.
     expect(await subscriptionTempo.status(ref({ accessKey: lapsed }) as never, empty as never, query)).toEqual({
-      state: "failed",
-      reason: "instrument-unused",
-      finality: "finalized",
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: HEADS.finalized + 1n },
       foreign: [],
     });
     // Passed at the latest head alone: the read waits for the final mark.
@@ -166,29 +187,42 @@ describe("the activation read by the key slot", () => {
 
   it("answers search-incomplete where the slot reads consumed and no transaction of its block registers it", async () => {
     const reader = ledger({ txs: [], keys: [{ account, keyId: key.keyId, from: BLOCK }] });
-    expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: HEADS.finalized + 1n }, foreign: [] });
+    // The walk found the slot's first consumed block and read its transactions whole: its position is carried.
+    expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: HEADS.finalized + 1n, walk: { of: "slot", consumed: BLOCK, unconsumed: BLOCK - 1n } },
+      foreign: [],
+    });
   });
 
   it("reads a revoked slot as consumed", async () => {
     const reader = ledger({ txs: [], keys: [{ account, keyId: key.keyId, from: BLOCK, revoked: BLOCK + 1n }] });
     const lapsed = { ...ref().accessKey!, expiry: (timestamp(HEADS.finalized) - 1n).toString() };
-    expect(await subscriptionTempo.status(ref({ accessKey: lapsed }) as never, reader as never, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: HEADS.finalized + 1n }, foreign: [] });
+    expect(await subscriptionTempo.status(ref({ accessKey: lapsed }) as never, reader as never, query)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: HEADS.finalized + 1n, walk: { of: "slot", consumed: BLOCK, unconsumed: BLOCK - 1n } },
+      foreign: [],
+    });
   });
 
-  it("ends the search where the node does not return the signed bytes of a transaction of the consuming block, which the next call reads again", async () => {
+  it("ends the walk where the node does not return the signed bytes of a transaction of the consuming block, which the next call reads again", async () => {
     // The read named a transaction whose bytes the node did not return as one it could not decode, though the node
     // may return them on the next call: a read that did not complete is no item of what the ledger holds.
     const reader = ledger({ txs: [{ hash: TX, block: BLOCK, status: 0, from: account, to: null, input: "0x", logs: LIVE.receipt.logs }], keys: [{ account, keyId: key.keyId, from: BLOCK }] });
+    // The walk keeps its progress in the search position: the first call finds the slot's first consumed block and
+    // stops at its first transaction, whose bytes the node does not return, `pending` at that position.
+    const walk = { of: "slot", consumed: BLOCK, unconsumed: BLOCK - 1n };
     expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: { block: HEADS.finalized + 1n },
+      search: { block: HEADS.finalized + 1n, walk },
       foreign: [],
     });
-    // The next call begins at the block after the final head, which has not moved, and the node, which lists the
-    // transaction in its block and does not return its bytes, ends the search there, as on every later call: the read
-    // held the search there, pending, on every call.
-    expect(await subscriptionTempo.status(ref() as never, reader as never, { ...query, search: { block: HEADS.finalized + 1n } } as never)).toEqual({
+    // The next call resumes the walk there, and the node, which lists the transaction in its block and does not return
+    // its bytes, ends it where it began, as on every later call: the read held the search there, pending, on every call.
+    expect(await subscriptionTempo.status(ref() as never, reader as never, { ...query, search: { block: HEADS.finalized + 1n, walk } } as never)).toEqual({
       state: "unreadable",
       reason: "history-gap",
       foreign: [],
@@ -219,17 +253,14 @@ describe("the activation read by the witness's burn mark", () => {
     logs: [{ address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, witness.topics[1]!, witness.topics[2]!], data: "0x" as Hex }],
   });
 
-  it("answers instrument-consumed where the payer burned H, naming the burn, of another kind, carrying H", async () => {
+  it("answers absence-unproven where the payer burned H, naming the burn a foreign item of another kind, carrying H", async () => {
+    // The burn consumed the value, which would answer instrument-consumed; the search for H is a log listing, which
+    // proves no absence (mpp-session-evm-tempo.md rule 7; read-status rule 25).
     expect(await subscriptionTempo.status(ref() as never, ledger({ txs: [burnTx(BLOCK + 1n)] }) as never, query)).toEqual({
-      state: "failed",
-      reason: "instrument-consumed",
-      transaction: BURN,
-      position: BLOCK + 1n,
-      finality: "finalized",
-      signer: account,
-      moved: [],
-      carries: "other-kind",
-      foreign: [],
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: HEADS.finalized + 1n, found: BURN },
+      foreign: [{ transaction: BURN, position: BLOCK + 1n, signer: account, moved: [], reason: "other-kind" }],
     });
   });
 
@@ -248,10 +279,15 @@ describe("the activation read by the witness's burn mark", () => {
 
   it("answers search-incomplete where the mark reads burned and its block holds no burn log", async () => {
     const reader = ledger({ txs: [], burns: [{ account, witness: witness.topics[2]!, from: BLOCK }] });
-    expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: HEADS.finalized + 1n }, foreign: [] });
+    expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { block: HEADS.finalized + 1n, walk: { of: "burn", consumed: BLOCK, unconsumed: BLOCK - 1n } },
+      foreign: [],
+    });
   });
 
-  it("holds the search where the endpoint does not hold the state the burn's first block needs, the search having read its pages (read-status rule 19)", async () => {
+  it("keeps the walk to the burn where the endpoint does not hold the state the burn's first block needs, and is unreadable, history-gap, at the call that resumes it there (read-status rule 19)", async () => {
     const base = ledger({ txs: [], burns: [{ account, witness: witness.topics[2]!, from: query.after - 50n }] });
     const reader = {
       ...base,
@@ -260,7 +296,21 @@ describe("the activation read by the witness's burn mark", () => {
         return base.call(to, data, block);
       },
     };
-    expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: HEADS.finalized + 1n }, foreign: [] });
+    // The walk keeps its progress in the search position: the first call reads down as far as the node holds the state,
+    // `pending`; the next resumes there and fails where it began: unreadable, history-gap.
+    const first = await subscriptionTempo.status(ref() as never, reader as never, query);
+    expect(first).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      // Read burned at 1, 3, 7, 15, 31 and 63 blocks below the final head; the next read, 127 below, is refused.
+      search: { block: HEADS.finalized + 1n, walk: { of: "burn", consumed: HEADS.finalized - 63n, step: 64n } },
+      foreign: [],
+    });
+    expect(await subscriptionTempo.status(ref() as never, reader as never, { ...query, search: (first as { search: object }).search } as never)).toEqual({
+      state: "unreadable",
+      reason: "history-gap",
+      foreign: [],
+    });
   });
 });
 
@@ -288,7 +338,8 @@ describe("the witness burn's vector row (vectors/mpp-subscription-tempo.json, BU
     });
     const answer = await subscriptionTempo.status(r as never, reader as never, query);
     expect(asked).toContain(B.expectCall);
-    expect(answer).toMatchObject({ ...B.expectStatus, transaction: hash });
+    expect(answer).toMatchObject({ ...B.expectStatus, search: { found: hash } });
+    expect(answer.foreign.map((f) => f.transaction)).toEqual([hash]);
   });
 });
 
@@ -298,7 +349,7 @@ describe("the recorded reverted activation (test/fixtures/tempo-access-key.json,
   const at = BigInt(r.blockNumber);
   const heads = { latest: BigInt(F.finalized), safe: BigInt(F.finalized), finalized: BigInt(F.finalized) };
 
-  it("its receipt holds the witness log; the slot places it, and without its signed bytes the read ends the search, never naming it undecoded", async () => {
+  it("its receipt holds the witness log; the slot places it, and without its signed bytes the walk stops there, the call resuming it unreadable, history-gap, never naming it undecoded", async () => {
     expect(r.status).toBe(0);
     expect(r.logs[0]!.topics).toEqual([KEY_AUTHORIZATION_WITNESS_TOPIC, `0x${"00".repeat(12)}${F.account.slice(2)}`, F.revertedActivation.witness]);
     const reader = tempoLedgerReader({
@@ -319,10 +370,19 @@ describe("the recorded reverted activation (test/fixtures/tempo-access-key.json,
     const q = { act: "payment", finality: "finalized", after: at - 1000n } as const;
     const { signed: _, ...unsigned } = recorded;
     expect(await subscriptionTempo.status(unsigned as never, reader as never, q)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    // The walk finds the slot's first consumed block, and the node does not return the signed bytes of its transaction:
+    // the first call stops there, `pending`, its position the walk's; the next resumes there and fails where it began
+    // (read-status rule 19).
+    const walk = { of: "slot", consumed: at, unconsumed: at - 1n };
     expect(await subscriptionTempo.status(recorded as never, reader as never, q)).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: { block: heads.finalized + 1n },
+      search: { block: heads.finalized + 1n, walk },
+      foreign: [],
+    });
+    expect(await subscriptionTempo.status(recorded as never, reader as never, { ...q, search: { block: heads.finalized + 1n, walk } } as never)).toEqual({
+      state: "unreadable",
+      reason: "history-gap",
       foreign: [],
     });
   });

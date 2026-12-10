@@ -19,7 +19,7 @@ import { CHANNEL_OPENED_V1_TOPIC, KEY_AUTHORIZATION_WITNESS_TOPIC, OPEN_V1_SELEC
 import { txHashOf, txNameOf, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "../../eip155-tempo-mpp-tempo-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { answering, READ_STATUS } from "../harness.js";
+import { answering, giving, READ_STATUS } from "../harness.js";
 
 // The published Anvil development keys #0, #1 and #2: the payer, the option's payee and another account.
 const KEYS = {
@@ -165,7 +165,9 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
       push && (s.presented === "yes" || (s.consumed && s.presented === undefined && !givenAsOther && !f.seen.some((x) => x.presented === "yes")));
     const served = !(isNamed && s.result === "failed" && f.value === undefined);
     const hash = isNamed && served ? (keccak256(raw) as Hex) : txHashOf(s.transaction);
-    if (isNamed) namedHash = hash;
+    // The credential names one transaction: the first the case gives that is the payer's over the value, the act a read
+    // finding more than one settles on (read-status rule 15).
+    if (isNamed) namedHash ??= hash;
     if (s.presented === "yes") presented = { hash, raw };
     m.names.set(hash.toLowerCase(), s.transaction);
     // The receipt's logs: each transfer from the payer at its place, and the transfer that carries H.
@@ -300,16 +302,18 @@ const BOTH: Inapplicable[] = [
 const HOLDS = STATED("on the split-memo charge's pull, since the read holds what the payer signed, its transaction, and reads that value");
 
 /**
- * The cases whose answer settles on an act of the payer's that is not the payment presented and that the read does not
- * show consumed the act's value: each hit is tested against the act asked about (rule 10), and such an act is a second
- * act of the payer under H, which decides nothing.
+ * The cases at coverage `full` answering `instrument-unused`, `instrument-consumed` or `transaction-failed`: the search
+ * for H is a log listing, which proves no absence, so the read answers each `pending`, `absence-unproven` (rule 10;
+ * read-status rules 25 and 28).
  */
-const SECOND_ACT = (form: string): string =>
-  STATED(
-    `on the split-memo charge's ${form}, since each hit is tested against the act asked about (rule 10), so an act of ` +
-      "the payer's that is not the payment presented and that the read does not show consumed its value is a second act " +
-      "of the payer under H, which the answer does not settle on (read-status rule 15)",
-  );
+const UNPROVEN = STATED(
+  "on the split-memo charge, on pull and on push, the cases answering `instrument-unused`, `instrument-consumed` or " +
+    "`transaction-failed`, since the search for H is a log listing (`eth_getLogs`), which an endpoint behind the head or an " +
+    "index that leaves an entry out answers short without saying so: it proves no absence, and the read answers `pending`, " +
+    "`absence-unproven`, where it would answer `failed` for any reason but `before-position` (rule 10; read-status rules 25 and 28)",
+  "mpp-charge-tempo-split-memo.md, rules 10 and 14",
+);
+const UNPROVEN_DECLARED: Inapplicable[] = ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNPROVEN));
 
 /**
  * Declared on pull alone: the read always holds the value, so `not-found` and, so, *a read with no means to read the
@@ -318,7 +322,6 @@ const SECOND_ACT = (form: string): string =>
 const PULL_ONLY: Inapplicable[] = [
   ...answering("not-found", HOLDS),
   ...opening("a read with no means to read the single-use value", HOLDS),
-  ...opening("an act carrying H that names no account and consumed nothing", SECOND_ACT("pull")).map((d) => ({ ...d, acts: ["agreement" as const] })),
 ];
 
 /**
@@ -335,7 +338,6 @@ const PUSH_ONLY: Inapplicable[] = [
         "result (rule 8), so a failed result the read meets consumed the value",
     ),
   ),
-  ...opening("an act whose signed message differs in a member from the payment presented", SECOND_ACT("push")).map((d) => ({ ...d, acts: ["payment" as const] })),
 ];
 
 function splitForm(subject: "mpp/charge/tempo/split-memo" | "mpp/charge/tempo/split-memo/push", inapplicable: Inapplicable[]): DeclaredForm {
@@ -508,6 +510,14 @@ const SESSION_TEMPO: Inapplicable[] = [
   ),
   ...opening("each transfer of what moved is named by its transaction and its place", SESSION_ONE_DEPOSIT),
   ...opening("an act carrying H that names no account", SESSION_ONE_DEPOSIT),
+  ...giving(
+    "a search read whole that proves no absence",
+    STATED(
+      "on `session/tempo` and `session/evm`, the cases whose search is read whole and proves no absence, since an opening's " +
+        "search, narrowed by the channel id to one token and payee, is never read whole (read-status rule 25)",
+      "mpp-session-evm-tempo.md, rules 6 and 8",
+    ),
+  ),
 ].filter((d, i, all) => all.findIndex((x) => x.case === d.case && JSON.stringify(x.acts) === JSON.stringify(d.acts)) === i);
 
 const sessionTempoForm: DeclaredForm = {
@@ -587,12 +597,14 @@ async function activationLedger(c: ReadCase, act: Act) {
     // A consumer is the payer's: only the account's own transaction registers a key in its keychain.
     const party = s.consumed ? "payer" : s.party;
     const recipients = s.account === "payee" ? [ADDRESS.payee] : s.account === "other" ? [ELSEWHERE] : [ADDRESS.payee, ELSEWHERE];
-    // The payer's key authorization for the issued key registers the slot whatever its result.
-    if (party === "payer" && s.kind === "same" && !s.consumed) throw new Cannot("the payer's key authorization for the key registers its slot");
-    // A consumer of another kind registers the key by its own keychain call, which a revert undoes.
+    // An act of the pairing's kind carries a key authorization: for the issued key where it consumed the slot, and for
+    // another key where it did not, the payer's activation under another single-use value (read-status rules 7 and 15).
+    // One of another kind carries none: a consumer of another kind registers the key by its own keychain call, which a
+    // revert undoes.
     const byCall = s.consumed && s.kind === "other";
     if (byCall && s.result === "failed") throw new Cannot("a reverted keychain call registers no key");
-    const items = keyAuthorizationItems(TOKENS.A!, s.kind === "same" ? ACCESS_KEY : OTHER_KEY, recipients, 1_900_000_000n + BigInt(i), s.carries ? H : H2);
+    const keyId = s.consumed || party !== "payer" ? ACCESS_KEY : OTHER_KEY;
+    const items = keyAuthorizationItems(TOKENS.A!, keyId, recipients, 1_900_000_000n + BigInt(i), s.carries ? H : H2);
     const ka = await signedKeyAuthorization(KEYS[party], items);
     // The key authorization presented: the case's, where it states one, else the payer's own act's.
     if (s.presented === "yes" || (s.presented === undefined && signed === undefined && party === "payer" && s.kind === "same")) {
@@ -612,7 +624,7 @@ async function activationLedger(c: ReadCase, act: Act) {
     }
     const calls: [Hex, Hex][] = byCall ? [[KEYCHAIN, authorizeCall(ACCESS_KEY, H2)]] : [];
     if (byCall) keys.push({ account: ADDRESS.payer, keyId: ACCESS_KEY, from: block });
-    const raw = await activationTx(KEYS[party], ka.item, 200_000n + BigInt(i), calls);
+    const raw = await activationTx(KEYS[party], s.kind === "same" ? ka.item : undefined, 200_000n + BigInt(i), calls);
     // A reverted activation's receipt holds its witness log, as the recorded Moderato receipt in
     // test/fixtures/tempo-access-key.json does; the ledger's log search returns no reverted receipt's logs, so the read
     // meets a reverted activation by the key slot alone.
@@ -686,12 +698,18 @@ const SUBSCRIPTION_HOLDS = STATED(
   "mpp-session-evm-tempo.md, rule 8",
 );
 
-const SUBSCRIPTION_REGISTERS = STATED(
-  "on `subscription/tempo`, whose facts each give an act of the payer's of the pairing's kind that consumed nothing, " +
-    "since an act is of that kind only where its key authorization names the issued key id, and the keychain registers " +
-    "that key's slot whatever the transaction's result, a transaction whose key authorization it refuses being not " +
-    "included, so every such act consumed the value",
-  "mpp-session-evm-tempo.md, rule 8",
+/**
+ * The cases at coverage `full` answering `instrument-unused`, `instrument-consumed` or `transaction-failed`: the search
+ * for H is a log listing, which proves no absence, so the read answers each `pending`, `absence-unproven` (read-status
+ * rules 25 and 28).
+ */
+const SUBSCRIPTION_UNPROVEN = STATED(
+  "on `subscription/tempo`, the cases answering `instrument-unused`, `instrument-consumed` or `transaction-failed`, since " +
+    "the search for H is a log listing (`eth_getLogs`), which an endpoint behind the head or an index that leaves an entry " +
+    "out answers short without saying so, and the payer's activation under another key carrying H is found by it alone: it " +
+    "proves no absence, and the read answers `pending`, `absence-unproven`, where it would answer `failed` for any reason " +
+    "but `before-position` (read-status rules 25 and 28)",
+  "mpp-session-evm-tempo.md, rules 7 and 8",
 );
 
 /** `mpp/subscription/tempo`'s declarations, as the profile mpp-session-evm-tempo.md rule 8 states them. */
@@ -699,10 +717,7 @@ const SUBSCRIPTION: Inapplicable[] = [
   ...answering("not-found", SUBSCRIPTION_HOLDS),
   ...opening("a read with no means to read the single-use value", SUBSCRIPTION_HOLDS),
   ...opening("a read that did not read the value at the latest head", SUBSCRIPTION_HOLDS),
-  ...opening("an act carrying H that names no account and consumed nothing", SUBSCRIPTION_REGISTERS),
-  ...opening("an act the caller gave as another act under the same H", SUBSCRIPTION_REGISTERS),
-  ...opening("transactions carrying H with a failed result, the payer's own and one the payee signed", SUBSCRIPTION_REGISTERS),
-  ...opening("a failed result that left the value unconsumed", SUBSCRIPTION_REGISTERS),
+  ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, SUBSCRIPTION_UNPROVEN)),
   ...opening(
     "an act read at the finality asked for, below the final mark",
     STATED("on the four pairings that live on Tempo alone, since no finality below `finalized`, Tempo's one mark, is asked", "mpp-session-evm-tempo.md, rule 8"),
@@ -732,8 +747,8 @@ const subscriptionForm: DeclaredForm = {
 };
 
 export const forms: readonly DeclaredForm[] = [
-  splitForm("mpp/charge/tempo/split-memo", [...BOTH, ...PULL_ONLY]),
-  splitForm("mpp/charge/tempo/split-memo/push", [...BOTH, ...PUSH_ONLY]),
+  splitForm("mpp/charge/tempo/split-memo", [...BOTH, ...UNPROVEN_DECLARED, ...PULL_ONLY]),
+  splitForm("mpp/charge/tempo/split-memo/push", [...BOTH, ...UNPROVEN_DECLARED, ...PUSH_ONLY]),
   sessionTempoForm,
   subscriptionForm,
 ];

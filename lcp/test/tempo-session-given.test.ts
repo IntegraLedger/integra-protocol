@@ -50,7 +50,7 @@ describe("the Tempo session read of an opening given as another act by its refer
     expect(answer.foreign.map((f) => [f.transaction.toLowerCase(), f.reason])).toEqual([[keccak256(L1.raw), "given"]]);
   });
 
-  it("holds the search where a read fails while finding the opening's value's consumer below the position given, the search having read its pages (read-status rule 19)", async () => {
+  it("keeps the walk to the opening's value's consumer below the position given where a read fails, and is unreadable by its reason at the call that resumes it there (read-status rule 19)", async () => {
     const v = tempoValueOf(raw)!;
     const withValue = {
       ...(ref as object),
@@ -64,8 +64,7 @@ describe("the Tempo session read of an opening given as another act by its refer
     });
     // The search starts above the opening, whose value reads consumed at the position given: its consumer is looked for below.
     const after = BLOCK + 2n;
-    const answers = [];
-    for (const error of [new ReaderError("history", "state pruned"), new ReaderError("transport", "connection reset")]) {
+    for (const [error, reason] of [[new ReaderError("history", "state pruned"), "history-gap"], [new ReaderError("transport", "connection reset"), "transport"]] as const) {
       const fail = <T>(block: bigint, read: () => Promise<T>): Promise<T> => (block < after ? Promise.reject(error) : read());
       const reader = {
         ...base,
@@ -73,9 +72,18 @@ describe("the Tempo session read of an opening given as another act by its refer
         nonceAt: (account: Hex, block: bigint) => fail(block, () => base.nonceAt(account, block)),
         call: (to: Hex, data: Hex, block: bigint) => fail(block, () => base.call(to, data, block)),
       };
-      answers.push(await sessionTempo.status(withValue as never, reader as never, { ...query, after }));
+      // The walk reads down from the final head, consumed at 1 and 3 blocks below it; the next read, below the position
+      // given, fails. The walk keeps its progress, `pending`; the call that resumes it there fails where it began.
+      const first = await sessionTempo.status(withValue as never, reader as never, { ...query, after });
+      expect(first).toEqual({
+        state: "pending",
+        reason: "search-incomplete",
+        search: { block: BLOCK + 6n, walk: { of: "nonce", consumed: BLOCK + 2n, step: 4n } },
+        foreign: [],
+      });
+      const next = await sessionTempo.status(withValue as never, reader as never, { ...query, after, search: (first as { search: object }).search } as never);
+      expect(next).toEqual({ state: "unreadable", reason, foreign: [] });
     }
-    expect(answers).toEqual([0, 1].map(() => ({ state: "pending", reason: "search-incomplete", search: { block: BLOCK + 6n }, foreign: [] })));
   });
 
   it("keeps what the search read where a receipt it reads after its pages is out of the reader's form, and where that read ends the search at the block the call began from, is unreadable by its reason (read-status rule 19)", async () => {
