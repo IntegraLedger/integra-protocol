@@ -158,6 +158,15 @@ describe("mpp-method-lcp-hedera.json: a payment its payer broadcast", () => {
     expect(answer).toMatchObject({ state: "settled", transaction: L.mirrorId, presented: "yes", signer: "0.0.3229" });
   });
 
+  // The landed entry's payer is read from its rows, NFT rows among them: a serial the entry moved beside the payment is a
+  // second credit, so the entry does not credit only the recipient by the request's amount in its currency.
+  it("the edited entry with a serial of an NFT moved beside its payment, from the payer to the recipient: hedera/transfer-mismatch", async () => {
+    const nft = { is_approval: false, receiver_account_id: "0.0.3230", sender_account_id: "0.0.3229", serial_number: 77, token_id: "0.0.10981424" };
+    const fetched = await chargeLcpHedera.fetchPresented(hashCredential(L.request), reader([{ ...L.edited, nft_transfers: [nft] }]));
+    if ("refused" in fetched) throw new Error((fetched as { code: string }).code);
+    expect(code(await chargeLcpHedera.validate(fetched, 0))).toBe("hedera/transfer-mismatch");
+  });
+
   it("fetchPresented refuses a reader for another network, an id the mirror has not, a failed result, a failed read and an id in another spelling", async () => {
     const cred = hashCredential(L.request);
     expect(code(await chargeLcpHedera.fetchPresented(cred, reader([L.edited], "hedera:mainnet")))).toBe("hedera/wrong-reader");

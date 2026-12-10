@@ -9,7 +9,7 @@
 // the entry under the id decides it.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { hederaStatus, type HederaReader, type HederaRef, type MirrorEntry } from "../src/hedera.js";
+import { executorStatus, hederaIdDigest, hederaStatus, type HederaReader, type HederaRef, type MirrorEntry } from "../src/hedera.js";
 import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
 
 const F = JSON.parse(readFileSync(new URL("./fixtures/hedera-nft-mainnet.json", import.meta.url), "utf8")) as { entry: MirrorEntry };
@@ -51,6 +51,18 @@ it("the recorded entry moves the serial from the account that paid the fee to an
 it("the payer's crypto transfer of an NFT to the payee, carrying H: settled, the serial what moved", async () => {
   const carrying = { ...F.entry, memo_base64: Buffer.from(V.V1.expectMemo, "utf8").toString("base64") };
   expect(await hederaStatus(REF, mirror(carrying), { act: "payment", finality: "consensus" })).toMatchObject({
+    state: "settled",
+    transaction: ID,
+    signer: "0.0.1252706",
+    moved: [{ asset: NFT, amount: "1", to: "0.0.9360394", transaction: ID, place: `${NFT}/0.0.9360394` }],
+  });
+});
+
+// The transfer-executor reads the transaction the facilitator names, its parties from the same rows: an NFT the payer
+// the reference records moved to the payee is what moved, where its rows debited no account and credited none before.
+it("the transfer-executor's read of the recorded entry, unedited, named by the facilitator: the payer moved the serial to the payee: settled", async () => {
+  const ref = { network: "hedera:mainnet" as const, asset: "0.0.10981424", payee: "0.0.9360394", idDigest: await hederaIdDigest("0.0.1252706"), settleBy: 1796890855, transaction: ID };
+  expect(await executorStatus(ref, mirror(F.entry), { act: "payment", finality: "consensus" })).toMatchObject({
     state: "settled",
     transaction: ID,
     signer: "0.0.1252706",
