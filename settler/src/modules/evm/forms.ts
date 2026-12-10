@@ -123,8 +123,10 @@ const DECIMAL = /^[0-9]+$/;
 /**
  * The option an `upto` payment is held to. x402's `upto` settles the amount its requirements state, at most the maximum
  * the payment accepted: requirements that are the option the payment accepted in every member but an `amount` at or
- * below the accepted one, as RFC 8785 forms compare them, are held as that option. Any other requirements are the
- * option as given.
+ * below the accepted one, as RFC 8785 forms compare them, are held as the resource server's requirements with the
+ * accepted `amount`. Any other requirements are the option as given. Either way lcp is handed the resource server's
+ * own requirements and never the payment's `accepted`, so that every member lcp's `reference` reads from the option,
+ * the position at issue among them, is the seller's (read-status rule 4).
  */
 function uptoOption(p: X402Payment): PaymentRequirements {
   const { requirements } = p;
@@ -134,8 +136,9 @@ function uptoOption(p: X402Payment): PaymentRequirements {
   const max: unknown = accepted.amount;
   if (typeof charge !== "string" || typeof max !== "string" || !DECIMAL.test(charge) || !DECIMAL.test(max)) return requirements;
   if (BigInt(charge) > BigInt(max)) return requirements;
-  const asAccepted = canonicalJson({ ...requirements, amount: max });
-  return typeof asAccepted === "string" && asAccepted === canonicalJson(accepted) ? accepted : requirements;
+  const held = { ...requirements, amount: max };
+  const asAccepted = canonicalJson(held);
+  return typeof asAccepted === "string" && asAccepted === canonicalJson(accepted) ? held : requirements;
 }
 
 /**
