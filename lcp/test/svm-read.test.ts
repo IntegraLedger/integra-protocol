@@ -428,7 +428,10 @@ describe("the Solana read: a node that does not hold what a listing named (read-
     const row = rowOf("a node that does not hold the signature a page is asked below lists nothing");
     const first = (await run(row)).answer as { search: Record<string, string> };
     expect(first).toEqual(row.expect);
-    expect((await run({ ...row, query: { ...row.query, search: first.search } })).answer).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    // The next call reads the range below the handle's before first, on its first page, which the node that does not
+    // hold that signature answers with nothing.
+    const next = { ...row, reader: { ...row.reader, emptyFrom: 1 }, query: { ...row.query, search: first.search } };
+    expect((await run(next)).answer).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
   const dropped = (search?: Row["query"]["search"]): Row => ({

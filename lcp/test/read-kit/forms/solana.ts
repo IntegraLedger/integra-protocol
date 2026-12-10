@@ -14,8 +14,10 @@
 //   third account owns (`other`), or no transfer (`none`); for a channel, an `open` whose payee and distribution are the
 //   payee or a third account, an `open` always naming its payee;
 // - a single-use value read (the case's `value`) is a reference that holds the presented message: the transaction that
-//   consumed it carries that message, and an unconsumed one is a presented transaction no lookup finds; a value the read
-//   cannot read (no `value`) is a reference to a transaction alone, the transaction that consumed it (else one no lookup
+//   consumed it carries that message, and an unconsumed one is a presented transaction no lookup finds, which the read
+//   takes as unconsumed only from its search read whole, a lookup that finds nothing reading no value; one read
+//   unconsumed while the search is not read whole, its validity not passed, is a durable nonce its account still holds,
+//   a read of state; a value the read cannot read (no `value`) is a reference to a transaction alone, the transaction that consumed it (else one no lookup
 //   finds), which is what was presented, so `presented` compares by that transaction (read-status rule 13), and an act
 //   whose message differs from the one presented is another transaction of the buyer; a value consumed by no transaction
 //   found is a durable nonce that moved; a lapse is the finalized slot (or, below the final mark, the confirmed slot) 150
@@ -32,15 +34,15 @@
 //   before it, and the search reads every one, as it reads the account's whole history where no position is given;
 // - at coverage `none`, a reader that does not show its history answers a first available block above the position
 //   (above 0 where none is given), and at coverage `full` the case cannot arise, the search read whole showing the
-//   history; the unreadable cases are a rejected call, an answer out of its documented form, a `too-large` rejection and a
-//   reader for another network.
+//   history; the unreadable cases are the read's first call, `getSlot` at coverage `full` and `getFirstAvailableBlock` at
+//   `none`, rejected, answered out of its documented form or rejected as too large, and a reader for another network.
 import { base58 } from "@scure/base";
 import { BINDINGS, type AtrHash, type PairingId } from "../../../src/index.js";
 import type { Act } from "../../../src/internal/read.js";
 import type { SvmLanded, SvmReader, SvmRef, SvmSignature, SvmStatus } from "../../../src/internal/svm-read.js";
 import { decodeSvmTx, svmDigest } from "../../../src/internal/svm.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { READ_STATUS } from "../harness.js";
+import { ACTS, READ_STATUS, answering, opening } from "../harness.js";
 
 type Seen = ReadCase["facts"]["seen"][number];
 
@@ -264,19 +266,48 @@ const BELOW: Inapplicable = {
 
 /**
  * On every pairing that searches for H: a failed result that consumed the value, of a transaction of the payer's that
- * carries no H, named in the answer. A blockhash message is consumed only by its own landing, which carries H; the
- * search takes its candidates by their memo, so it never meets a transaction that carries no H and advanced a durable
- * nonce, and the value read consumed with no act found answers `pending`, `search-incomplete` (read-status rule 23).
+ * carries no H, named in the answer, its search read whole proving absence or not. A blockhash message is consumed only
+ * by its own landing, which carries H; the search takes its candidates by their memo, so it never meets a transaction
+ * that carries no H and advanced a durable nonce, and the value read consumed with no act found answers `pending`,
+ * `search-incomplete` (read-status rule 23).
  */
-const NO_H_CONSUMER: Inapplicable = {
-  case: "a failed result that consumed the value, of a transaction of the payer's that carries no H: instrument-consumed, never transaction-failed",
-  stated:
-    `${ENTRY}, on every pairing that searches for H: a failed result that consumed the value, of a transaction of the ` +
+const NO_H_CONSUMER: readonly Inapplicable[] = opening(
+  "a failed result that consumed the value, of a transaction of the payer's that carries no H",
+  `${ENTRY}, on every pairing that searches for H: a failed result that consumed the value, of a transaction of the ` +
     "payer's that carries no H, since a blockhash message is consumed only by its own landing, which carries H, and the " +
     "search takes its candidates by their memo and so never meets a transaction that carries no H, one that advanced a " +
     "durable nonce among them, the value then read consumed with no act found, which the read answers pending, " +
     "search-incomplete (read-status rule 23)",
-};
+);
+
+/**
+ * On every pairing that searches for H, at coverage `full`: each case whose answer on the act is `instrument-unused`,
+ * `instrument-consumed` or `transaction-failed`. The search lists the buyer's signatures with `getSignaturesForAddress`,
+ * which a node that has reached the `minContextSlot` asked can answer short and say nothing of it, so the search, read
+ * whole, proves no absence, and the read answers `pending`, `absence-unproven`, where these cases answer `failed`
+ * (read-status rules 25 and 28).
+ */
+const UNPROVEN: readonly Inapplicable[] = ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((reason) =>
+  answering(
+    reason,
+    "stated by the Solana read's rule (x402-exact-solana rule 6, and the same rule of each Solana profile), on every " +
+      "pairing that searches for H: the search for H lists the buyer's signatures with getSignaturesForAddress, which a " +
+      "node that has reached the minContextSlot asked can answer with less than the ledger holds and say nothing of it, " +
+      "so the search, read whole, proves no absence, and where the case answers instrument-unused, instrument-consumed " +
+      "or transaction-failed the read answers pending, absence-unproven (read-status rules 25 and 28)",
+  ).filter((d) => READ_STATUS.cases.find((c) => c.case === d.case)?.coverage === "full"),
+);
+
+/** The statements, each case and act once, under the first statement that names it. */
+function once(list: readonly Inapplicable[]): Inapplicable[] {
+  const out: Inapplicable[] = [];
+  for (const d of list) {
+    const taken = out.filter((o) => o.case === d.case).flatMap((o) => o.acts ?? ACTS);
+    const acts = (d.acts ?? ACTS).filter((a) => !taken.includes(a));
+    if (acts.length > 0) out.push({ case: d.case, ...(acts.length === ACTS.length ? {} : { acts }), stated: d.stated });
+  }
+  return out;
+}
 
 /** Where the read holds the signed message: its search and lookups read on to `confirmed`, and its lapse. */
 const HELD_MESSAGE: readonly Inapplicable[] = [
@@ -333,9 +364,9 @@ const HISTORY_SHOWN: Inapplicable = {
 };
 
 /** The declared cases of a pairing at coverage `full`, every Solana read holding the signed message it was presented. */
-const FULL: readonly Inapplicable[] = [BELOW, NO_H_CONSUMER, HISTORY_SHOWN, ...HELD_MESSAGE];
+const FULL: readonly Inapplicable[] = once([BELOW, ...NO_H_CONSUMER, HISTORY_SHOWN, ...HELD_MESSAGE, ...UNPROVEN]);
 /** The same, on the channel openings that carry H. */
-const OPENING: readonly Inapplicable[] = [...FULL, ONE_TRANSFER, ...NAMES_PAYEE];
+const OPENING: readonly Inapplicable[] = once([BELOW, ...NO_H_CONSUMER, HISTORY_SHOWN, ...HELD_MESSAGE, ONE_TRANSFER, ...NAMES_PAYEE, ...UNPROVEN]);
 /** At coverage `none` the read makes no search; its act is an opening. */
 const NONE: readonly Inapplicable[] = [BELOW, ...HELD_MESSAGE, ...NAMES_PAYEE];
 
@@ -356,10 +387,14 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
   const below: CaseMark = ([...f.seen.map((s) => s.mark), value?.mark, c.query.finality].find((m) => m !== undefined && m !== "final") ??
     "safe") as CaseMark;
   const consumedSeen = f.seen.some((s) => s.consumed);
-  // A value consumed with no transaction of the payer's carrying the message is a durable nonce that moved.
+  // A value consumed with no transaction of the payer's carrying the message is a durable nonce that moved; a value read
+  // unconsumed, its validity not passed, while the search is not read whole, is a durable nonce the nonce account still
+  // holds, a read of state: a lookup of a blockhash message that finds nothing reads no value.
   const nonce =
     value !== undefined &&
-    ((!consumedSeen && (value.consumed || value.head?.consumed === true)) || f.seen.some((s) => s.consumed && s.party !== "payer"));
+    ((!consumedSeen && (value.consumed || value.head?.consumed === true)) ||
+      f.seen.some((s) => s.consumed && s.party !== "payer") ||
+      (!f.search.whole && !value.lapsed && !value.consumed && value.head?.consumed === false));
   // An act whose message differs from the one presented: the payment was presented as another transaction.
   const differs = f.seen.some((s) => s.presented === "no");
   const names = new Map<string, string>();
@@ -477,13 +512,16 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
       value: nonceAccount(commitment === "finalized" ? value?.consumed === true : value?.consumed === true || value?.head?.consumed === true),
     }),
   };
-  if (f.unreadable === "transport") reader = { ...reader, firstAvailableBlock: async () => Promise.reject(new Error("timeout")) };
-  if (f.unreadable === "unparseable") reader = { ...reader, firstAvailableBlock: async () => "0" as never };
+  // A read that established nothing: its first call, getSlot at coverage `full` and getFirstAvailableBlock at `none`,
+  // rejected, answered out of its form, or rejected as too large.
+  if (f.unreadable === "transport") {
+    const timeout = async () => Promise.reject(new Error("timeout"));
+    reader = { ...reader, firstAvailableBlock: timeout, slot: timeout };
+  }
+  if (f.unreadable === "unparseable") reader = { ...reader, firstAvailableBlock: async () => "0" as never, slot: async () => "0" as never };
   if (f.unreadable === "too-large") {
-    reader = {
-      ...reader,
-      firstAvailableBlock: async () => Promise.reject(Object.assign(new Error("too large"), { name: "ReaderError", kind: "too-large" })),
-    };
+    const tooLarge = async () => Promise.reject(Object.assign(new Error("too large"), { name: "ReaderError", kind: "too-large" }));
+    reader = { ...reader, firstAvailableBlock: tooLarge, slot: tooLarge };
   }
   if (f.unreadable === "chain-mismatch") reader = { ...reader, network: OTHER_NETWORK };
   const others = (c.query.others ?? []).map((o) => {

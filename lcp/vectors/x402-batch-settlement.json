@@ -1412,7 +1412,7 @@
   "case": "the Cloudflare payment. payload is the decoded PAYMENT-SIGNATURE of x402's batch-settlement Cloudflare scheme (x402-foundation/x402 751590a2, specs/schemes/batch-settlement/scheme_batch_settlement_cloudflare.md L143-160: x402Version, payload {amount, asset}, accepted), with the extensions echoed at the top level (L168-170), written by hand; payloadLength is the length of its compact JSON text. build writes the same members in the same order from the chosen option, its extensions the document's."
  },
  "transactionV1": {
-  "case": "A version-1 transaction as the stock client writes it: @x402/svm 2.31.0 (npm, the devDependency this package pins), run offline: the payer's key from Ed25519 seed 01x32 (@solana/kit 8.4.0 createKeyPairSignerFromPrivateKeyBytes), the clock at now, the option's extra.recentBlockhash as the lifetime and transactionVersions [0, 1] as a stock facilitator advertises them (scheme_exact_svm.md §1.5 at x402-foundation/x402 88b66dd4), so the client builds version 1, the highest version both sides admit; the client's one RPC read, getAccountInfo of the asset, answered with an initialized SPL Token mint of 6 decimals owned by the Token program, and no other read made, the client configured with fixed.svm's salt and deposit and no channel discovery, so its first payload is the deposit that opens fixed.svm.config's channel. bound gives H from the one memo, extra.memo; reference gives the message's digest, the fee payer and the blockhash. landedWireBase64 is the stock wire with the fee payer's Ed25519 signature (seed 02x32, @noble/curves 2.4.0) of the message in signature slot 0; txid is that signature in base58. The message is every byte before the signatures (SIMD-0385, Transaction V1 Specification, at solana-foundation/solana-improvement-documents ae7b00f3), and messageSha256 is SHA-256 over it (node:crypto). status of the landed wire's reference, its transaction the txid, read back through a constructed reader (the buyer's account listing the txid with its memo as getSignaturesForAddress renders it; getTransaction holding it at finalized, or at confirmed alone, with the token balances getTransaction gives for each token account its TransferChecked names, the source the payer's and the destination the payee's; the finalized slot 1,100, the confirmed one 1,120; the blockhash valid at slot 1,000), answers each row's expect at the one mark, finalized (read-status rules 13, 17, 23 to 25): settled, with what moved and presented yes; pending, below-mark, naming it with no finality, where only confirmed holds it; and, with an error, failed, transaction-failed, naming the payer's own failed transaction with nothing moved, the search read whole. recover gives H. changed holds the stock wire with one member changed, each refused by bound with its code; landedChanged is the landed wire with the memo changed as changed's first row, read under the same txid, which status answers pending, instrument-live, since its message digest is not the reference's, so it consumed nothing and is no act carrying H, and the blockhash's validity has not passed",
+  "case": "A version-1 transaction as the stock client writes it: @x402/svm 2.31.0 (npm, the devDependency this package pins), run offline: the payer's key from Ed25519 seed 01x32 (@solana/kit 8.4.0 createKeyPairSignerFromPrivateKeyBytes), the clock at now, the option's extra.recentBlockhash as the lifetime and transactionVersions [0, 1] as a stock facilitator advertises them (scheme_exact_svm.md §1.5 at x402-foundation/x402 88b66dd4), so the client builds version 1, the highest version both sides admit; the client's one RPC read, getAccountInfo of the asset, answered with an initialized SPL Token mint of 6 decimals owned by the Token program, and no other read made, the client configured with fixed.svm's salt and deposit and no channel discovery, so its first payload is the deposit that opens fixed.svm.config's channel. bound gives H from the one memo, extra.memo; reference gives the message's digest, the fee payer and the blockhash. landedWireBase64 is the stock wire with the fee payer's Ed25519 signature (seed 02x32, @noble/curves 2.4.0) of the message in signature slot 0; txid is that signature in base58. The message is every byte before the signatures (SIMD-0385, Transaction V1 Specification, at solana-foundation/solana-improvement-documents ae7b00f3), and messageSha256 is SHA-256 over it (node:crypto). status of the landed wire's reference, its transaction the txid, read back through a constructed reader (the buyer's account listing the txid with its memo as getSignaturesForAddress renders it; getTransaction holding it at finalized, or at confirmed alone, with the token balances getTransaction gives for each token account its TransferChecked names, the source the payer's and the destination the payee's; the finalized slot 1,100, the confirmed one 1,120; the blockhash valid at slot 1,000), answers each row's expect at the one mark, finalized (read-status rules 13, 17, 23 to 25): settled, with what moved and presented yes; pending, below-mark, naming it with no finality, where only confirmed holds it; and, with an error, pending, absence-unproven, where the read would answer failed, transaction-failed, naming the payer's own failed transaction, since the search read whole through the buyer's listing proves no absence. recover gives H. changed holds the stock wire with one member changed, each refused by bound with its code; landedChanged is the landed wire with the memo changed as changed's first row, read under the same txid, which status answers pending, instrument-live, since its message digest is not the reference's, so it consumed nothing and is no act carrying H, and the blockhash's validity has not passed",
   "now": 1790000000,
   "expectAsked": [
    "getAccountInfo"
@@ -1539,7 +1539,7 @@
     }
    },
    {
-    "case": "the landed wire at finalized with an error, the payer's own failed transaction: failed, transaction-failed, nothing moved",
+    "case": "the landed wire at finalized with an error, the payer's own failed transaction, the search read whole through a listing that proves no absence: pending, absence-unproven, never transaction-failed",
     "at": "finalized",
     "err": {
      "InstructionError": [
@@ -1555,12 +1555,11 @@
      "after": 1000
     },
     "expect": {
-     "state": "failed",
-     "reason": "transaction-failed",
-     "transaction": "4EuircEmWcoP14hzw9p8vaunXT25vKnYUDLouXMJMaB4acvxVx28UoB9k8Q149bkPhfHh49tDcguC6bVV2QgRqR6",
-     "finality": "finalized",
-     "moved": [],
-     "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "validAt": "1000"
+     },
      "foreign": []
     }
    }

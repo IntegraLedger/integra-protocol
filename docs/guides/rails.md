@@ -326,14 +326,17 @@ past the reference point. A payment that lands between the two reads, or that a 
 the reference point, as one node behind a load-balanced endpoint can, stays pending (NEAR's `status` answers `pending`), never
 failed, and so does one whose answer names no point. A later read, once that source has caught up, gives the verdict.
 The rule governs the reading of a lapse (`instrument-unused`) on Tron, TON, Stellar, NEAR, Cardano and Solana; on the
-rails whose search is not yet read whole, such a reading is answered `pending`, `search-incomplete`. Aptos needs no
+rails whose search is not yet read whole, such a reading is answered `pending`, `search-incomplete`, and on a rail
+whose search proves no absence, `pending`, `absence-unproven` once it is read whole (rule 25). Aptos needs no
 second point: the account's sequence number and the ledger timestamp it is judged by come in one answer. Stacks reads
 no absence this way: its read holds the
 origin's nonce, read at the chain tip, so a nonce not consumed there is `instrument-live`, and one consumed whose
-transaction no lookup finds is `search-incomplete`, never `not-found`. On Solana the search shows absence, never a
-lookup: `getSignaturesForAddress` names no slot, so the read asks each of its pages with `minContextSlot` at or past
-the reference point, and a node below it refuses the page (JSON-RPC error -32016) rather than list from below it. A
-durable nonce read moved with no transaction found is `pending`, `search-incomplete`, never `instrument-consumed`.
+transaction no lookup finds is `search-incomplete`, never `not-found`. On Solana neither the search nor a lookup
+proves absence: `getSignaturesForAddress` names no slot, so the read asks each of its pages with `minContextSlot` at or
+past the reference point, and a node below it refuses the page (JSON-RPC error -32016) rather than list from below it;
+but a node at or past it can still list less than the ledger holds, so a lapse read once the search is read whole is
+answered `pending`, `absence-unproven` (the Solana `status` paragraph below). A durable nonce read moved with no
+transaction found is `pending`, `search-incomplete`, never `instrument-consumed`.
 
 | Rail | The reference point, read first | What the answer that finds nothing names |
 |---|---|---|
@@ -355,7 +358,7 @@ but `before-position` is `failed`.
 | Rail | Reader | Its calls | Marks (a settled answer carries the one it reached) |
 |---|---|---|---|
 | EVM chains, Tempo | `EvmReader` | `eth_getTransactionReceipt`, `eth_getBlockByNumber` for the `safe` and `finalized` marks, `eth_getTransactionByHash`, `eth_call` at a block number; and, where the reader gives them, `eth_getLogs` over a block range (without it a read that needs a search answers no `failed` that rests on one) and `eth_getBlockByNumber` for a block's timestamp (without it no lapse is read) | `latest`, `safe` or `finalized` |
-| Solana | `SvmReader` | `getTransaction` at a commitment, with encoding `base64` and `maxSupportedTransactionVersion: 1` (asked with 0, a node answers a version-1 transaction with an error, and a version-1 payment never reads settled), `{ notFound: true }` where the node answers null, `getSignaturesForAddress`, with the `minContextSlot` the search names on each page, `getFirstAvailableBlock`, `getAccountInfo` at `finalized` and at `confirmed` for a durable nonce account; and `isBlockhashValid` at a commitment, with its context slot, by which the read finds a blockhash message lapsed | `finalized`, the one mark |
+| Solana | `SvmReader` | `getTransaction` at a commitment, with encoding `base64` and `maxSupportedTransactionVersion: 1` (asked with 0, a node answers a version-1 transaction with an error, and a version-1 payment never reads settled), `{ notFound: true }` where the node answers null, `getSignaturesForAddress`, with the `minContextSlot` the search names on each page, `getFirstAvailableBlock` (read only by the stock session's read, at coverage `none`), `getAccountInfo` at `finalized` and at `confirmed` for a durable nonce account; and `isBlockhashValid` at a commitment, with its context slot, by which the read finds a blockhash message lapsed | `finalized`, the one mark |
 | Stellar | `StellarReader` | `getNetwork` (the passphrase), `getLatestLedger`, `getTransaction`, `getEvents` on every contract for the buyer's SEP-41 `transfer` events, with each page's `oldestLedger` and `latestLedger`, and optionally `getLedgerEntries` of an account (its sequence number) | `finalized`, the one mark |
 | XRP Ledger | `XrplReader` | `server_info`; `tx` by hash, within a ledger range where one is given; `account_tx` of the payer, forward and binary, a page at a time; `account_info` and `ledger_entry` (a `Ticket`, a `PayChannel`) at a named ledger | `validated`, with the ledger index |
 | Hedera | `HederaReader` | the Mirror Node's transaction by id, where a rejected duplicate or a node due-diligence failure (`INVALID_NODE_ACCOUNT`, `INVALID_PAYER_SIGNATURE`) leaves the id free for the transaction itself; its latest and oldest consensus timestamps (`/api/v1/blocks`); an account's transactions, a page at a time, each page naming as well the account of a witness; the account creations at or before a consensus timestamp (`created`) and the newest transaction at or before one (`newest`), from which the search takes its witnesses, a creation and then the transaction at the latest timestamp: a page that lists a witness's transaction shows that the replica answering it reached that transaction, which is how far the search's position moves, and nothing of a row the replica left out, so the search proves no absence | `consensus`, with the consensus timestamp |
@@ -396,24 +399,32 @@ answers `false` at `finalized` at a slot at least 150 past that bound, since a s
 skipped slot adds no block. It then searches for H in the memo-carrying signatures of the buyer's own account, which
 every transaction the buyer signs loads, never the fee payer's, from the position given to the latest head
 (`confirmed`, which is no mark), 10 pages of 1,000 and 50 candidates a pass, each page asked with `minContextSlot` at or
-past every slot the value was read at, so the search covers each slot at which a blockhash message can still land. Each
+past every slot the value was read at, so a node that has not reached each slot at which a blockhash message can still
+land refuses the page. Each
 page after a range's first is asked below the signature listed before the last one and must list that one first: a
 node that does not hold the signature a page is asked below answers an error from Agave 4.0.0 and an empty page before
 it, and neither ends the search. A listing ends only where it lists a signature at or below the position given, which
-shows that the node holds every slot after the position, since a node with no long-term storage lists nothing below its
-first available block; one that stops short of it is not read whole, so an account whose first transaction is after
-the position is never proven absent, and a read given no position proves no absence. A search read whole is so the read
+shows that the listing reached the position, since a node with no long-term storage lists nothing below its first
+available block; one that stops short of it is not read whole, so an account whose first transaction is after
+the position is never read whole, and a read given no position is never read whole either. A search read whole is so the read
 at the position that shows the history, and the read never answers `history-gap` for absence. A pass not read whole answers
-`pending`, `search-incomplete`, with the handle (`search`) the next call takes. A page or a lookup the node fails, or one
+`pending`, `search-incomplete`, with the handle (`search`) the next call takes. Each call reads the range its handle has
+left first, then the range from the head down to the newest signature an earlier call read, so a node that serves fewer
+pages a call than the search needs, as a rate limit makes it, still moves the search on at each call. A page or a lookup the node fails, or one
 out of your reader's form, ends the pass there, keeping what it read. Where the pass moved the search on, resuming below
 a signature it listed that the handle you gave did not already resume below, the answer is `pending` at that read.
 Where it did not, the next call would make the same reads and fail where this one did, so the answer is `unreadable` by
 the failed read's reason, `history-gap` where the node does not hold a signature a listing named, unless what was read
 settles the act, finds it below the mark or answers `before-position`. The lookup of the transaction the reference
-names, made before the search, moves it nowhere. A search read
-whole proves absence: the buyer's signatures list every transaction the buyer signs, whoever pays the fee, succeeded
-or failed, each with its top-level Memo instructions rendered, as a recorded devnet run shows, so the read answers
-`instrument-unused`, `instrument-consumed` and `transaction-failed` where the ledger gives them. A durable nonce that a
+names, made before the search, moves it nowhere, and where it finds nothing it reads no value. A search read
+whole proves no absence. The buyer's signatures list every transaction the buyer signs, whoever pays the fee, succeeded
+or failed, each with its top-level Memo instructions rendered, as a recorded devnet run shows, but a node that has
+reached the `minContextSlot` asked can still list less than the ledger holds and say nothing of it: Agave lists the
+address index its transaction-status service writes behind replay, through 4.4 with no check that the index holds each
+slot it lists; it passes over the slots a ledger that jumped to a newer snapshot lacks; and below its own ledger an
+endpoint lists from long-term storage that its upload fills behind it. So where the ledger gives `instrument-unused`,
+`instrument-consumed` or `transaction-failed`, the read answers `pending`, `absence-unproven`, once the search is read
+whole, and its only `failed` is `before-position`. A durable nonce that a
 transaction carrying no H advanced, which the search never meets, stays `pending`, `search-incomplete`. The profiles
 `x402-exact-solana` and `read-status` state the read
 whole.

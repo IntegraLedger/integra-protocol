@@ -288,7 +288,12 @@ export async function uptoClaimRead(
       }
       return fate;
     }
-    // Another claim or cancel of the channel landed: this one never can.
+    // Another claim or cancel of the channel landed: this one never can. The answer rests on that transaction, read at
+    // `finalized` with no error, and on the program, never on the listing being whole (lcp's read-status rule 25): a
+    // channel takes one `settle_and_seal` that succeeds, which seals it, no instruction returns it to `Open`, and its
+    // address holds one channel ever, `open` refusing an `open_slot` more than `OPEN_SLOT_WINDOW` slots old and
+    // `distribute` freeing the address only past it (solana-foundation/payment-channels `settle_and_seal.rs`, `open.rs`,
+    // `distribute.rs`). So no transaction a short listing leaves out can be this claim landed.
     if (other !== undefined) return { state: "failed", reason: "instrument-consumed", transaction: other, foreign: [] };
     // No channel, or one no longer open whose settle the history does not show: nothing is decided from an absence.
     const unseen = value === null && history.length === 0 ? "not-found" : "search-incomplete";
