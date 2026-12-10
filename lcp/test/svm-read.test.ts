@@ -368,7 +368,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
-  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 34 })) {
+  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 35 })) {
     it(`${row.case} (${row.rules})`, async () => {
       const { answer, asked } = await run(row);
       expect(answer).toEqual(row.expect);

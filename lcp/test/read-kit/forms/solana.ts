@@ -313,6 +313,21 @@ const NONCE_UNPROVEN: readonly Inapplicable[] = ["instrument-consumed", "transac
   }),
 );
 
+/**
+ * On every pairing that searches for H, at coverage `full`: a transaction that consumed the value at or before the
+ * position given. On Solana it is another message under a durable nonce, a blockhash message being consumed only by its
+ * own landing, and the read names it the consumer only by the nonce rule, which no run has shown on a real transaction:
+ * it answers `pending`, `search-incomplete`, never `failed`, `before-position` (x402-exact-solana rule 6).
+ */
+const NONCE_BEFORE: readonly Inapplicable[] = opening(
+  "a transaction that consumed the value at or before the position given answers before-position",
+  "stated by the Solana read's rule (x402-exact-solana rule 6, and the same rule of each Solana profile), on every " +
+    "pairing that searches for H: a transaction that consumed the value at or before the position given is, on Solana, " +
+    "another message under a durable nonce, a blockhash message being consumed only by its own landing, and the read " +
+    "names it the consumer only by the nonce rule, which no run has shown on a real transaction, so it answers pending, " +
+    "search-incomplete, never failed, before-position (read-status rules 25 and 28)",
+);
+
 /** The statements, each case and act once, under the first statement that names it. */
 function once(list: readonly Inapplicable[]): Inapplicable[] {
   const out: Inapplicable[] = [];
@@ -381,9 +396,9 @@ const HISTORY_SHOWN: Inapplicable = {
 };
 
 /** The declared cases of a pairing at coverage `full`, every Solana read holding the signed message it was presented. */
-const FULL: readonly Inapplicable[] = once([BELOW, HISTORY_SHOWN, ...HELD_MESSAGE, ...NONCE_UNPROVEN]);
+const FULL: readonly Inapplicable[] = once([BELOW, HISTORY_SHOWN, ...HELD_MESSAGE, ...NONCE_UNPROVEN, ...NONCE_BEFORE]);
 /** The same, on the channel openings that carry H. */
-const OPENING: readonly Inapplicable[] = once([BELOW, HISTORY_SHOWN, ...HELD_MESSAGE, ONE_TRANSFER, ...NAMES_PAYEE, ...NONCE_UNPROVEN]);
+const OPENING: readonly Inapplicable[] = once([BELOW, HISTORY_SHOWN, ...HELD_MESSAGE, ONE_TRANSFER, ...NAMES_PAYEE, ...NONCE_UNPROVEN, ...NONCE_BEFORE]);
 /** At coverage `none` the read makes no search; its act is an opening. */
 const NONE: readonly Inapplicable[] = [BELOW, ...HELD_MESSAGE, ...NAMES_PAYEE];
 /** The cases whose search, read whole, proves no absence, read through the listing alone where the value is no durable nonce. */

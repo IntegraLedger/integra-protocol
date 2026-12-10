@@ -1501,6 +1501,19 @@ function valueOf(
 }
 
 /**
+ * The transactions met, as the read takes them under a durable nonce: one that the nonce rule alone names as consuming
+ * the value, another message whose first instruction advanced the nonce account from the presented value (`presented`
+ * `no`), placed at or before the position given, is read as no consumer. No run has shown that rule on a real
+ * transaction, and a `failed`, `before-position`, resting on it would rest on a rule not shown (read-status rule 25):
+ * the nonce, read spent, then answers `pending`, `search-incomplete` (read-status rule 23). An act asked about there
+ * still answers `before-position`, which rests on the caller's position and on no rule of the nonce (read-status rule 16).
+ */
+function nonceHeld(seen: readonly Classified[], ref: SvmRef, after: bigint | undefined): Classified[] {
+  if (ref.nonce === undefined || after === undefined) return [...seen];
+  return seen.map((s) => (s.consumed && s.presented === "no" && s.position !== undefined && s.position <= after ? { ...s, consumed: false } : s));
+}
+
+/**
  * The transactions met, ordered for `decide`, which settles by read-status rule 15's one order and does not choose for
  * the read: the transaction the reference names marked (`referenced`), and the rest by slot, the lowest first, those
  * met in one slot in the order met.
@@ -1597,7 +1610,7 @@ async function observe(
     if (!("missing" in looked)) named.push(await classify(kind, ref, query, ref.transaction, looked.landed, looked.mark, looked.o));
   }
   const found = await search(kind, ref, reader, query, floor, handle, named);
-  const listed = [...named, ...found.seen];
+  const listed = nonceHeld([...named, ...found.seen], ref, query.after);
   const position = query.after;
   // The walk's state the handle carries, kept beside the listing's handle so that no block read is read again, with the
   // transactions met that the answer rests on.
@@ -1650,10 +1663,14 @@ async function observe(
   // A transaction the walk read in its block, at `finalized` and at the block's slot, stands for one the listing met only
   // above the final head, or whose lookup named no slot.
   const placed = (s: Classified) => s.mark === "finalized" && s.position !== undefined;
-  const seen = [
-    ...listed.filter((s) => placed(s) || !walked.seen.some((w) => w.transaction === s.transaction)),
-    ...walked.seen.filter((w) => !listed.some((s) => s.transaction === w.transaction && placed(s))),
-  ];
+  const seen = nonceHeld(
+    [
+      ...listed.filter((s) => placed(s) || !walked.seen.some((w) => w.transaction === s.transaction)),
+      ...walked.seen.filter((w) => !listed.some((s) => s.transaction === w.transaction && placed(s))),
+    ],
+    ref,
+    position,
+  );
   const whole = walked.whole;
   let value: Facts<bigint, Reached>["value"];
   if (holdsValue) {

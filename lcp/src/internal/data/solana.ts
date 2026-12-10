@@ -48,7 +48,8 @@ const lapse = (what: string, consumed: string): string =>
   "for H, read whole, holds no payer act for H, and `failed` only where the walk, read whole, proves absence, which it " +
   "does not under a durable nonce, no run having shown the rule by which a transaction consumes a nonce: there " +
   "`pending`, `absence-unproven`; a durable nonce read consumed whose consumer neither the listing nor the walk meets is " +
-  "`pending`, `search-incomplete`; a durable-nonce message never lapses. With no position given the read makes no walk, " +
+  "`pending`, `search-incomplete`, and so is one whose consumer that rule alone names at or before the issue slot, never " +
+  "`failed`, `before-position`; a durable-nonce message never lapses. With no position given the read makes no walk, " +
   "and a blockhash message, counted unconsumed only from the listing, which proves no absence, is never read " +
   "unconsumed: where the read would answer `pending`, `instrument-live`, it answers `pending`, `absence-unproven`";
 

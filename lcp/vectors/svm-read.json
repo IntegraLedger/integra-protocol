@@ -2453,6 +2453,84 @@
      "check": "sealed"
     }
    }
+  },
+  {
+   "case": "a durable-nonce message: another message of the payer's that advanced the nonce from the presented value, placed before the position given, is its consumer only by the nonce rule, which no run has shown: the nonce read spent answers pending, search-incomplete, never failed, before-position (the Solana read's nonce; read-status 16, 23, 25)",
+   "rules": "read-status 16, 23, 25; the Solana read's nonce",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "nonce",
+    "tx": "q0"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "nonce": true,
+     "to": "other",
+     "at": "finalized",
+     "slot": 995
+    },
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1100,
+    "nonceMoved": true,
+    "chain": {
+     "from": 990
+    }
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "search-incomplete",
+    "foreign": [
+     {
+      "transaction": "t1",
+      "position": "995",
+      "signer": "payer",
+      "moved": [
+       {
+        "asset": "mint",
+        "amount": "5",
+        "to": "other",
+        "transaction": "t1",
+        "place": 1
+       }
+      ],
+      "reason": "other-account"
+     }
+    ],
+    "search": {
+     "head": "t1",
+     "met": [
+      "t1"
+     ],
+     "after": "1000",
+     "for": "ref",
+     "anchor": {
+      "slot": "1001",
+      "blockhash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A",
+      "parent": "1000"
+     },
+     "top": {
+      "slot": "1100",
+      "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
+     },
+     "check": "sealed"
+    }
+   }
   }
  ]
 }
