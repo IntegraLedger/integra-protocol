@@ -215,7 +215,10 @@ export interface Facts<Position, Mark, Cursor = Position> {
   /**
    * The single-use value as read: whether it is consumed, whether its validity has passed, and the mark it was read at;
    * and `head`, whether it is consumed at the latest head the endpoint serves, absent where the read did not read it
-   * there, which never answers `instrument-live`. Absent where the read has no means to read the value.
+   * there, which never answers `instrument-live`. Absent where the read has no means to read the value. A value read
+   * unconsumed states an absence: where no search proves it beside the read, as at coverage `none`, a lookup that an
+   * endpoint behind the head, or an index that leaves the transaction out, can answer as missing reads no value
+   * (read-status rule 25).
    */
   readonly value?: {
     readonly consumed: boolean;
@@ -235,9 +238,10 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * `proven`: true where the search, read whole, proves that no act it covers is missing from what it read, against an
    * endpoint behind the head the read names and one that leaves an entry out (read-status rule 25): each of its reads is
    * one the endpoint answers with what the ledger holds or refuses, never with less, as a read of state or of a block
-   * is, and as a read of a value that is H's own carrier is (rule 26). Absent or false where the search rests on a
-   * listing an endpoint can answer short without saying so: such a search, read whole, proves no absence, and no
-   * `failed` but `before-position` is answered from it at coverage `full`.
+   * is, and as a read of state of a value that is H's own carrier is (rule 26). Absent or false where the search rests
+   * on a listing an endpoint can answer short without saying so, or on a fact its pairing's profile states as not yet
+   * shown: such a search, read whole, proves no absence, and answers `pending`, `absence-unproven`, where it would
+   * answer `failed` for any reason but `before-position` at coverage `full`.
    */
   readonly search: { readonly whole: boolean; readonly at?: Cursor; readonly proven?: boolean };
   /**
@@ -286,7 +290,8 @@ const PENDING_ORDER: readonly PendingReason[] = [
  * transaction of `instrument-consumed`; `failed` only at the final mark and, at
  * coverage `full`, only once the search was read whole, an item it could not decode that the caller did not give
  * holding it, and only where the search proves absence (`Facts.search.proven`), a search read whole that does not
- * answering `absence-unproven` where it would answer `failed`; a value read consumed, at the final mark or at the latest head, with no transaction found as
+ * answering `absence-unproven` instead; a value read consumed, at the final mark or at the latest head, with no
+ * transaction found as
  * `search-incomplete`, and so is a value unread beside a failed result of the payer's that the read does not show
  * consumed it; `instrument-live` only where the value reads unconsumed at the final mark and at the latest head;
  * `not-found` only where the reader showed its history, and `history-gap` otherwise; and the `pending` reasons in

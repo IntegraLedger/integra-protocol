@@ -282,7 +282,8 @@ export type FinalAnswer = Extract<ReadAnswer, { readonly state: "settled" | "fai
 
 /**
  * Every other answer: the instrument may still land (`instrument-live`, `below-mark`), or the read could not tell
- * (`search-incomplete`, `not-found`, `unreadable`). A row whose read is live is not final, and a repeat reads again.
+ * (`search-incomplete`, `absence-unproven`, `not-found`, `unreadable`). A row whose read is live is not final, and a
+ * repeat reads again.
  */
 export type LiveAnswer = Extract<ReadAnswer, { readonly state: "pending" | "unreadable" }>;
 
