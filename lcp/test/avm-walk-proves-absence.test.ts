@@ -134,7 +134,7 @@ it("a payment whose id never landed in its validity, no act carrying H: failed, 
   const r = reader(WINDOW.last);
   const { answer, calls } = await readUntilDecided(ref, r, 70043019n);
   console.log(`instrument-unused case: ${JSON.stringify(show({ state: answer.state, reason: "reason" in answer ? answer.reason : undefined, calls, blocks: r.blocks() }))}`);
-  expect(show(answer)).toEqual({ state: "failed", reason: "instrument-unused", finality: "final", foreign: [] });
+  expect(show(answer)).toEqual({ state: "failed", reason: "instrument-unused", finality: "final", through: WINDOW.last.toString(), foreign: [] });
   // Every block of the window, from the first valid round, each once.
   expect(r.blocks()).toBe(Number(WINDOW.last - WINDOW.first + 1n));
 });

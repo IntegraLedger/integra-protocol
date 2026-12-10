@@ -174,6 +174,6 @@ describe("no position", () => {
     };
     const otherH = "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954" as AvmRef["h"];
     const a = await avmStatus({ ...PAYMENT, h: otherH }, r, { act: "payment", finality: "final" });
-    expect(show(a)).toEqual({ state: "pending", reason: "absence-unproven", search: { through: "70046693" }, foreign: [] });
+    expect(show(a)).toEqual({ state: "pending", reason: "absence-unproven", search: { through: "70046693" }, rangeLeft: false, foreign: [] });
   });
 });

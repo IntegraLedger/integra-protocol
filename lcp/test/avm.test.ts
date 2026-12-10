@@ -441,15 +441,15 @@ describe("x402-exact-algorand.json", () => {
     const held = (next: string) => ({ through: "-1", top: "67634800", next, undecoded: [item.id] });
     // The act a page past the item settles the second call, the first answering a position past the item, carrying it.
     const found = await calls([[item], [act], []], 2);
-    expect(found[0]).toEqual({ state: "pending", reason: "search-incomplete", search: held("p1"), undecoded: [item.id], foreign: [] });
+    expect(found[0]).toEqual({ state: "pending", reason: "search-incomplete", search: held("p1"), rangeLeft: true, undecoded: [item.id], foreign: [] });
     expect(found[1]).toMatchObject({ state: "settled", transaction: act.id, position: act.round });
     // With no act, the id past its last valid round: the search, past the item, reads its range whole on the third
     // call, and the item its position carries holds the answer of absence that search would give.
     const none = await calls([[item], [filler], []], 3);
-    expect(none.map((a) => [a["state"], a["reason"], a["search"], a["undecoded"]])).toEqual([
-      ["pending", "search-incomplete", held("p1"), [item.id]],
-      ["pending", "search-incomplete", held("p2"), [item.id]],
-      ["pending", "search-incomplete", { through: "67634800", undecoded: [item.id] }, [item.id]],
+    expect(none.map((a) => [a["state"], a["reason"], a["search"], a["rangeLeft"], a["undecoded"]])).toEqual([
+      ["pending", "search-incomplete", held("p1"), true, [item.id]],
+      ["pending", "search-incomplete", held("p2"), true, [item.id]],
+      ["pending", "search-incomplete", { through: "67634800", undecoded: [item.id] }, false, [item.id]],
     ]);
   });
 
@@ -474,7 +474,7 @@ describe("x402-exact-algorand.json", () => {
     });
     const query = { act: "payment", finality: "final" } as const;
     const first = await avmStatus(V.V4.reference, indexer({ id: act.id }), query);
-    expect(withStrings(first)).toEqual({ state: "pending", reason: "search-incomplete", search: { through: "-1", top: "67634800", next: "p1" }, foreign: [] });
+    expect(withStrings(first)).toEqual({ state: "pending", reason: "search-incomplete", search: { through: "-1", top: "67634800", next: "p1" }, rangeLeft: true, foreign: [] });
     const search = (first as { search: AvmSearch }).search;
     expect(await avmStatus(V.V4.reference, indexer(indexed(act)), { ...query, search })).toMatchObject({ state: "settled", transaction: act.id });
   });

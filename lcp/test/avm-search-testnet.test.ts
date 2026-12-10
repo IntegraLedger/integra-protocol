@@ -232,6 +232,7 @@ it("given as another act under its H, the payment sends the read through the wal
     signer: F.payer,
     authority: "sig",
     carries: "given",
+    through: WINDOW.last,
     foreign: [],
   });
   expect(log).toEqual(Array(calls).fill(`/v2/transactions?txid=${F.payment}`));
