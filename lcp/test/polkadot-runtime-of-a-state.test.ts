@@ -45,7 +45,7 @@ describe("the runtime after a block, read in that block's own state", () => {
     const ledger: Ledger = { blocks: new Map(), finalized: 110n, head: 110n, nonce: { finalized: BigInt(NONCE), head: BigInt(NONCE) }, valid: 50n };
     const asked: Asked = [];
     const presented = signed(PAYER, NONCE, PROFILE);
-    const answer = plain(await polkadotStatus({ ...refOf(presented), era: { period: 4, phase: 0 } }, readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 108n }));
+    const answer = plain(await polkadotStatus({ ...refOf(presented, 108n), era: { period: 4, phase: 0 } }, readerOf(ledger, asked), { act: "payment", finality: "finalized" }));
     expect(answer).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { next: "111", validated: "50" }, foreign: [] });
     expect(asked.filter((a) => /^(hash|runtime|metadata)/.test(a))).toEqual(["hash 109", "hash 110", "runtime after 110", "metadata after 110"]);
   });
@@ -53,7 +53,7 @@ describe("the runtime after a block, read in that block's own state", () => {
   it("the search reads each block by the hash its height resolves to, once", async () => {
     const ledger: Ledger = { blocks: new Map([[101n, [{ raw: signed(PAYER, NONCE + 1, call.remark()), events: [ev.success()] }]]]), finalized: 102n, head: 102n, nonce: { finalized: BigInt(NONCE), head: BigInt(NONCE) } };
     const asked: Asked = [];
-    await polkadotStatus(refOf(signed(PAYER, NONCE, PROFILE)), readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 100n });
+    await polkadotStatus(refOf(signed(PAYER, NONCE, PROFILE), 100n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
     expect(asked).toEqual(["hash 101", "raw 101", "runtime 101", "metadata 101", "hash 102", "raw 102"]);
   });
 });
@@ -62,7 +62,7 @@ describe("each block decoded by the runtime its parent's state holds, across a r
   // States below block 100 hold statemint 1002004, and from block 100 statemint 1002005: block 100 is executed by
   // 1002004 and holds B1, block 101 by 1002005 and holds B2, each the real item of that runtime.
   const ledgerOf = (signer: Uint8Array): { ref: PolkadotLanded; ledger: Ledger } => ({
-    ref: { ...refOf(signed(signer, 0, PROFILE)), signer: `0x${Buffer.from(signer).toString("hex")}`, nonce: "0" },
+    ref: { ...refOf(signed(signer, 0, PROFILE), 99n), signer: `0x${Buffer.from(signer).toString("hex")}`, nonce: "0" },
     ledger: {
       blocks: new Map([
         [100n, [{ raw: bytesOf(rowOf("B1")), events: [ev.success()] }]],
@@ -82,7 +82,7 @@ describe("each block decoded by the runtime its parent's state holds, across a r
     for (const id of ["B1", "B2"] as const) {
       const { ref, ledger } = ledgerOf(fromHex(rowOf(id).expect.signer!));
       const asked: Asked = [];
-      const answer = plain(await polkadotStatus(ref, readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 99n }));
+      const answer = plain(await polkadotStatus(ref, readerOf(ledger, asked), { act: "payment", finality: "finalized" }));
       expect(answer, id).toEqual({ state: "pending", reason: "instrument-live", rangeLeft: false, foreign: [] });
       expect(asked, id).toContain(id === "B1" ? "runtime 100" : "runtime 101");
     }

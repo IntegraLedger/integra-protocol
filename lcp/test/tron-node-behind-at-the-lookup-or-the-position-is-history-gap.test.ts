@@ -65,7 +65,9 @@ function nodeWith(o: {
   return { reader, calls };
 }
 
-const Q = { act: "payment", finality: "solidified", after: AFTER } as const;
+const Q = { act: "payment", finality: "solidified" } as const;
+/** The reference with the position at issue its option states: block `AFTER` and its `blockID`, with no 0x. */
+const AT: TronRef = { ...REF, position: { number: AFTER, hash: blockId(AFTER).slice(2) } };
 
 describe("a Tron lookup of the presented transaction from a node shown behind the solidified head read first", () => {
   it("is unreadable history-gap at either level, before the lapse and past it, never pending for ever", async () => {
@@ -73,7 +75,7 @@ describe("a Tron lookup of the presented transaction from a node shown behind th
       for (const behind of ["solid", "head"] as const) {
         const named = { solid: time, head: time, [behind]: time - 3000n };
         const { reader, calls } = nodeWith({ time, named });
-        const got = await exactTronMemo.status(REF, reader, Q);
+        const got = await exactTronMemo.status(AT, reader, Q);
         // The solidified head was read first, then the presented transaction looked up at each level.
         expect(calls.slice(0, 3)).toEqual(["now solid", `info solid ${REF.txid}`, `info head ${REF.txid}`]);
         expect([time, behind, got]).toEqual([time, behind, GAP]);
@@ -85,7 +87,7 @@ describe("a Tron lookup of the presented transaction from a node shown behind th
 describe("a Tron lookup that names no time shows nothing of where its node stands", () => {
   it("at the head alone, past the lapse, leaves the value read at the final mark, which answers through the search", async () => {
     const { reader, calls } = nodeWith({ time: LAPSED, named: { solid: LAPSED, head: null } });
-    const got = await exactTronMemo.status(REF, reader, Q);
+    const got = await exactTronMemo.status(AT, reader, Q);
     // The block at the position given was read, and the search read the block after it under /walletsolidity.
     expect(calls).toContain(`block solid ${AFTER}`);
     expect(calls).toContain(`blocks solid ${AFTER + 1n}`);
@@ -105,7 +107,7 @@ describe("the block at the position given, answered {} by java-tron, is a block 
     for (const time of [LIVE, LAPSED]) {
       for (const position of ["below", "unnamed"] as const) {
         const { reader, calls } = nodeWith({ time, named: { solid: time, head: time }, position });
-        const got = await exactTronMemo.status(REF, reader, Q);
+        const got = await exactTronMemo.status(AT, reader, Q);
         expect(calls).toContain(`block solid ${AFTER}`);
         expect([time, position, got]).toEqual([time, position, GAP]);
       }
@@ -116,7 +118,7 @@ describe("the block at the position given, answered {} by java-tron, is a block 
     const found: TronInfo = { blockNumber: AFTER + 1n, result: "REVERT", logs: [] };
     for (const position of ["below", "unnamed"] as const) {
       const { reader, calls } = nodeWith({ time: LAPSED, named: { solid: LAPSED, head: LAPSED }, position, found });
-      const got = await exactTronMemo.status(REF, reader, Q);
+      const got = await exactTronMemo.status(AT, reader, Q);
       expect(calls).toContain(`block solid ${AFTER}`);
       // The failed result consumed the id; a transaction-failed answer needs the search, which the node cannot begin.
       expect([position, got]).toEqual([position, GAP]);

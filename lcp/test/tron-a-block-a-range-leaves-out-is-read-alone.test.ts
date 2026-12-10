@@ -52,14 +52,16 @@ function nodeWith(alone: "block" | "{}"): { reader: TronReader; calls: string[] 
   return { reader, calls };
 }
 
-const Q = { act: "payment", finality: "solidified", after: AFTER } as const;
+const Q = { act: "payment", finality: "solidified" } as const;
+/** The reference with the position at issue its option states: block `AFTER` and its `blockID`, with no 0x. */
+const AT: TronRef = { ...REF, position: { number: AFTER, hash: blockId(AFTER).slice(2) } };
 const AT_92 = { number: LEFT_OUT - 1n, blockId: blockId(LEFT_OUT - 1n) };
 
 describe("a block a Tron range leaves out, from a node that names no head, is read alone", () => {
   it("answered by getblockbynum, the search reads on past it, from the position given and from the block before it", async () => {
     for (const search of [undefined, AT_92]) {
       const { reader, calls } = nodeWith("block");
-      const got = await exactTronMemo.status(REF, reader, { ...Q, ...(search === undefined ? {} : { search }) });
+      const got = await exactTronMemo.status(AT, reader, { ...Q, ...(search === undefined ? {} : { search }) });
       // Soft, so that a run reports the answer and the reads of each call. The range was asked under /walletsolidity,
       // and the block it left out read alone.
       const first = search === undefined ? AFTER + 1n : LEFT_OUT;
@@ -75,7 +77,7 @@ describe("a block a Tron range leaves out, from a node that names no head, is re
 
   it("answered {} by getblockbynum, the node shows it lacks the block: history-gap, unreadable at the call that begins there", async () => {
     const moved = nodeWith("{}");
-    const first = await exactTronMemo.status(REF, moved.reader, Q);
+    const first = await exactTronMemo.status(AT, moved.reader, Q);
     // Soft, so that a run reports the answer and the reads of each call.
     expect.soft(moved.calls).toContain(`blocks solid ${AFTER + 1n}`);
     expect.soft(moved.calls).toContain(`block solid ${LEFT_OUT}`);
@@ -88,7 +90,7 @@ describe("a block a Tron range leaves out, from a node that names no head, is re
       foreign: [],
     });
     const begins = nodeWith("{}");
-    const at = await exactTronMemo.status(REF, begins.reader, { ...Q, search: AT_92 });
+    const at = await exactTronMemo.status(AT, begins.reader, { ...Q, search: AT_92 });
     expect.soft(begins.calls).toContain(`blocks solid ${LEFT_OUT}`);
     expect.soft(begins.calls).toContain(`block solid ${LEFT_OUT}`);
     expect.soft(at).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });

@@ -15,7 +15,7 @@
 import { describe, expect, it } from "vitest";
 import { compactAt, eraAt } from "../src/internal/polkadot-metadata.js";
 import { polkadotStatus, splitSigned } from "../src/polkadot.js";
-import { blockHash, call, compact, ev, H, hex, NETWORK, NONCE, PAYEE, PAYEE_SS58, PAYER, plain, readerOf, signed, type HeldRuntime, type Ledger } from "./polkadot-ledger.js";
+import { blockHash, call, compact, ev, H, hex, issuedAt, NETWORK, NONCE, PAYEE, PAYEE_SS58, PAYER, plain, readerOf, signed, type HeldRuntime, type Ledger } from "./polkadot-ledger.js";
 import { metadataOf, runtimeAnswer } from "./polkadot-metadata-store.js";
 
 const PROFILE = call.batchAll([call.transferKeepAlive(PAYEE, 99_999), call.remarkWithEvent()]);
@@ -55,7 +55,7 @@ describe("the reference, read with no metadata, held to the chain's own decoding
       nonce: { finalized: BigInt(NONCE + 1), head: BigInt(NONCE + 1) },
     };
     const T = `${blockHash(100n)}-0`;
-    const answer = plain(await polkadotStatus({ ...REF, transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized", after: 100n }));
+    const answer = plain(await polkadotStatus({ ...REF, position: issuedAt(100n), transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized" }));
     expect(answer).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
   });
 
@@ -72,7 +72,7 @@ describe("the reference, read with no metadata, held to the chain's own decoding
         [100n, "statemint-2007000-v16"],
       ],
     };
-    const answer = plain(await polkadotStatus(REF, readerOf(ledger), { act: "payment", finality: "finalized", after: 99n }));
+    const answer = plain(await polkadotStatus({ ...REF, position: issuedAt(99n) }, readerOf(ledger), { act: "payment", finality: "finalized" }));
     expect(answer).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });

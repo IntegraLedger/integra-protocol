@@ -57,9 +57,10 @@ function pruned(reverted?: bigint): { reader: TronReader; asked: string[] } {
 const HISTORY_GAP = { state: "unreadable", reason: "history-gap", foreign: [] };
 
 describe("a Tron range that starts below the lowest block a pruned node holds", () => {
-  it("from the genesis block given as the position: history-gap at the call that begins there", async () => {
+  it("from the genesis block, the position at issue: history-gap at the call that begins there", async () => {
     const { reader, asked } = pruned();
-    const got = await exactTronMemo.status(REF, reader, { act: "payment", finality: "solidified", after: 0n });
+    const genesis: TronRef = { ...REF, position: { number: 0n, hash: ZERO.slice(2) } };
+    const got = await exactTronMemo.status(genesis, reader, { act: "payment", finality: "solidified" });
     // The exercise: the range was asked from block 1, and the node answered from its lowest block.
     expect(asked[0]).toBe("solid 1");
     expect(got).toEqual(HISTORY_GAP);
@@ -68,10 +69,10 @@ describe("a Tron range that starts below the lowest block a pruned node holds", 
   it("from a search position below it, beside a payment presented that reverted: history-gap at the call that begins there", async () => {
     const { reader, asked } = pruned(SOLID);
     const at = LOWEST - 10n;
-    const got = await exactTronMemo.status(REF, reader, {
+    const issued: TronRef = { ...REF, position: { number: LOWEST - 20n, hash: blockId(LOWEST - 20n).slice(2) } };
+    const got = await exactTronMemo.status(issued, reader, {
       act: "payment",
       finality: "solidified",
-      after: LOWEST - 20n,
       search: { number: at, blockId: blockId(at) },
     });
     expect(asked[0]).toBe(`solid ${at + 1n}`);

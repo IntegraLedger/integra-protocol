@@ -107,7 +107,8 @@ describe("a stranger's TRX transfer carrying H, whose receipt has no result, in 
       block: async (n, level) => ({ block: n <= top[level] ? block(n) : null }),
     };
 
-    const got = await exactTronMemo.status(REF, reader, { act: "payment", finality: "solidified", after: AFTER });
+    const issued: TronRef = { ...REF, position: { number: AFTER, hash: blockId(AFTER).slice(2) } };
+    const got = await exactTronMemo.status(issued, reader, { act: "payment", finality: "solidified" });
 
     // The exercise: the presented transaction looked up at both levels and absent, the search asked for the block
     // holding the transfer, and the transfer's receipt looked up.

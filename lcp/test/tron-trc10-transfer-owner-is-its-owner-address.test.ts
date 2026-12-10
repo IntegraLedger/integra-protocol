@@ -91,7 +91,9 @@ function nodeWith(blocks: Map<bigint, string[]>, receipts: Map<string, TronInfo>
   return { reader, looked };
 }
 
-const Q = { act: "payment", finality: "solidified", after: AFTER } as const;
+const Q = { act: "payment", finality: "solidified" } as const;
+/** The reference with the position at issue its option states: block `AFTER` and its `blockID`, with no 0x. */
+const AT: TronRef = { ...REF, position: { number: AFTER, hash: blockId(AFTER).slice(2) } };
 
 describe("the payer's TRC-10 transfer carrying H, in the Tron search's range", () => {
   it("is named as the payer's act of another kind, other-kind, on the answer settled on the act after it and on the search read whole", async () => {
@@ -109,13 +111,13 @@ describe("the payer's TRC-10 transfer carrying H, in the Tron search's range", (
     const item = { transaction: trc10Id, position: (AFTER + 1n).toString(), signer: REF.payer, authority: "Permission_id 0", moved: [], reason: "other-kind" };
 
     const settles = nodeWith(new Map([[AFTER + 1n, [trc10]], [AFTER + 2n, [resigned]]]), receipts);
-    const settled = await exactTronMemo.status(REF, settles.reader, Q);
+    const settled = await exactTronMemo.status(AT, settles.reader, Q);
     // The exercise: the presented transaction looked up at both levels, then the transfer's receipt and the act's.
     expect(settles.looked).toEqual([REF.txid, REF.txid, trc10Id, resignedId]);
     expect(plain(settled)).toMatchObject({ state: "settled", transaction: resignedId, presented: "no", foreign: [item] });
 
     const alone = nodeWith(new Map([[AFTER + 1n, [trc10]]]), receipts);
-    const whole = await exactTronMemo.status(REF, alone.reader, Q);
+    const whole = await exactTronMemo.status(AT, alone.reader, Q);
     expect(alone.looked).toEqual([REF.txid, REF.txid, trc10Id]);
     // Read to the head with no act found, the search proves no absence (the profile, rule 8): absence-unproven, at the
     // solidified head, naming the transfer.

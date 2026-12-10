@@ -49,12 +49,14 @@ function nodeWith(broken: bigint, solid = SOLID): { reader: TronReader; asked: s
   return { reader, asked };
 }
 
-const Q = { act: "payment", finality: "solidified", after: AFTER } as const;
+const Q = { act: "payment", finality: "solidified" } as const;
+/** The reference with the position at issue its option states: block `AFTER` and its `blockID`, with no 0x. */
+const AT: TronRef = { ...REF, position: { number: AFTER, hash: blockId(AFTER).slice(2) } };
 
 describe("a Tron link that fails at or below the solidified head is a fault no call passes", () => {
   it("is held at the last block linked where the search moved on, and unreadable history-gap at the call that begins there", async () => {
     const first = nodeWith(86542793n);
-    const moved = await exactTronMemo.status(REF, first.reader, Q);
+    const moved = await exactTronMemo.status(AT, first.reader, Q);
     // The call read 86542791 and 86542792 under /walletsolidity, then met 86542793, which names no block before it.
     expect(first.asked).toEqual([`solid ${AFTER + 1n}`]);
     expect(plain(moved)).toEqual({
@@ -65,7 +67,7 @@ describe("a Tron link that fails at or below the solidified head is a fault no c
       foreign: [],
     });
     const second = nodeWith(86542793n);
-    const at = await exactTronMemo.status(REF, second.reader, { ...Q, search: { number: 86542792n, blockId: blockId(86542792n) } });
+    const at = await exactTronMemo.status(AT, second.reader, { ...Q, search: { number: 86542792n, blockId: blockId(86542792n) } });
     expect(second.asked).toEqual(["solid 86542793"]);
     expect(at).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
@@ -75,7 +77,7 @@ describe("a Tron link that fails above the solidified head is a fork, which clea
   it("holds the search at the solidified head, never unreadable, on every call it meets the fork", async () => {
     for (const search of [undefined, { number: SOLID, blockId: blockId(SOLID) }]) {
       const node = nodeWith(HEAD);
-      const got = await exactTronMemo.status(REF, node.reader, { ...Q, ...(search === undefined ? {} : { search }) });
+      const got = await exactTronMemo.status(AT, node.reader, { ...Q, ...(search === undefined ? {} : { search }) });
       // The call read under /wallet past the solidified head, and met the head block that names no block before it.
       expect(node.asked).toContain(`head ${SOLID + 1n}`);
       expect(plain(got)).toEqual({
@@ -93,7 +95,7 @@ describe("a Tron search position above the node's own solidified head is a node 
   it("is unreadable history-gap at the call that begins there, never pending with no position", async () => {
     const node = nodeWith(0n, SOLID - 2n);
     const given = { number: SOLID, blockId: blockId(SOLID) };
-    const got = await exactTronMemo.status(REF, node.reader, { ...Q, search: given });
+    const got = await exactTronMemo.status(AT, node.reader, { ...Q, search: given });
     // The node's solidified head, 86542793, is below the position given: it reads no block.
     expect(node.asked).toEqual([]);
     expect(got).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });

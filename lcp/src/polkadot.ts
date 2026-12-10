@@ -28,7 +28,8 @@ import {
   type Layout,
   type Preamble,
 } from "./internal/polkadot-metadata.js";
-import { advertiseFor, chosen, isAmount, isTimeoutSeconds, paymentWith, presentedWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
+import { advertiseFor, chosen, isAmount, isTimeoutSeconds, paymentWith, positionOf, presentedWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
+import { bigintAtIssue, issuePositionIn, namespaceOf, type AtIssue } from "./internal/position.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
   tie,
@@ -41,6 +42,7 @@ import type { Entry } from "./internal/registry.js";
 import { x402Payee } from "./internal/payee.js";
 import {
   decide,
+  fromReference,
   type CarriesUndecoded,
   type Facts,
   type Moved,
@@ -54,6 +56,7 @@ import {
 import { bigintOrder, isQuery, ledgerOf, UNPARSEABLE } from "./internal/read-ledger.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
+export type { AtIssue } from "./internal/position.js";
 export type { PolkadotPayload, PolkadotPaymentPayload } from "./internal/polkadot.js";
 export type { X402Payment, X402Read } from "./internal/x402.js";
 
@@ -147,8 +150,8 @@ export type PolkadotEra = { readonly period: number; readonly phase: number } | 
 /**
  * The read keys of the presented extrinsic, from its signed bytes: the signer's 32-byte account, the account nonce and
  * the era it signed, and the extrinsic itself, which the read validates and compares with what landed; with the
- * accepted option's network and the payee, the `payTo` of the option the payment answers, the key of the two party
- * tests and no search key.
+ * accepted option's network, the payee, the `payTo` of the option the payment answers, the key of the two party tests
+ * and no search key, and the position at issue that option states, where it states one.
  */
 export interface PolkadotRef {
   network: PolkadotNetwork;
@@ -157,6 +160,13 @@ export interface PolkadotRef {
   nonce: string;
   era: PolkadotEra;
   extrinsic: Hex;
+  /**
+   * The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued
+   * it (read-status rule 4): a finalized block height and that block's hash, `0x` and 64 hex digits in lower case.
+   * `reference` takes it from that option alone; absent where it states none. `polkadotStatus` searches from the block
+   * after it, and reads with no position where it is absent.
+   */
+  readonly position?: AtIssue<bigint, Hex>;
 }
 
 /**
@@ -669,9 +679,12 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
 /**
  * The read keys from the signed bytes, read with no runtime's metadata: the signer, its `MultiAddress::Id`, and the era
  * and the account nonce it signed, the first explicit bytes of its extensions, and the extrinsic; with the accepted
- * option's network and the payee, the `payTo` of the option the payment answers. `polkadotStatus` holds the signer,
- * era and nonce to the extrinsic as the runtime decodes it. A presented `accepted` that is not `option` is
- * `x402/accepted-not-option`, and an extrinsic whose era or nonce does not decode `polkadot/extrinsic-malformed`.
+ * option's network, the payee, the `payTo` of the option the payment answers, and the position at issue that option
+ * states in `extra.legalContextPosition` (`positionOf`), read from `option` and never from the presented `accepted`,
+ * absent where it states none. `polkadotStatus` holds the signer, era and nonce to the extrinsic as the runtime decodes
+ * it. A presented `accepted` that is not `option`, its position at issue among its members, is
+ * `x402/accepted-not-option`, an option whose position at issue is malformed `x402/position-malformed`, and an
+ * extrinsic whose era or nonce does not decode `polkadot/extrinsic-malformed`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<PolkadotRef | Refusal> {
   const c = carriedOf(presented);
@@ -679,6 +692,9 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
   if (!sameJson(c.accepted, option)) return refusal("x402/accepted-not-option");
+  const stated = positionOf(option);
+  if (isRefusal(stated)) return stated;
+  const position = bigintAtIssue(stated) as AtIssue<bigint, Hex> | undefined;
   const signed = signedOf(c.xt);
   if (isRefusal(signed)) return signed;
   return {
@@ -688,6 +704,7 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
     nonce: signed.nonce.toString(),
     era: signed.era,
     extrinsic: toHex(c.xt),
+    ...(position === undefined ? {} : { position }),
   };
 }
 
@@ -954,15 +971,15 @@ class Stop {
  * rule 8: the payment is read by the signer's account nonce, never by the extrinsic's hash. The read takes the
  * finalized height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the
  * hint, and the instrument's extrinsic an earlier call's search found (the search position's `instrument`), the one
- * item a search position carries that the read reads again; then searches every block after the position the caller
- * gave up to the latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, each
- * height resolved to the hash of the block the endpoint holds there once (the reader's `blockHash`) and that block read
- * by it, decoding each signed v4 and v5 general item whole, whatever its size, by the metadata of the runtime that
- * executed its block (the reader's `runtime` and `metadata`, the runtime its parent's state holds): every explicit type
- * before the call skipped by its type, then the call by the runtime's call type, which must end where the item ends
- * before any value of it is read, and the signer, era and nonce read only from the extensions and the address whose
- * identifier and shape the metadata gives (`CheckMortality`, `CheckNonce`, a v4 item's `MultiAddress::Id`, a v5 item's
- * `VerifyMultiSignature`); a v4 item whose first address byte is `MultiAddress::Id`'s and names another account,
+ * item a search position carries that the read reads again; then searches every block after the position at issue the
+ * reference states up to the latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is
+ * read, each height resolved to the hash of the block the endpoint holds there once (the reader's `blockHash`) and that
+ * block read by it, decoding each signed v4 and v5 general item whole, whatever its size, by the metadata of the
+ * runtime that executed its block (the reader's `runtime` and `metadata`, the runtime its parent's state holds): every
+ * explicit type before the call skipped by its type, then the call by the runtime's call type, which must end where the
+ * item ends before any value of it is read, and the signer, era and nonce read only from the extensions and the address
+ * whose identifier and shape the metadata gives (`CheckMortality`, `CheckNonce`, a v4 item's `MultiAddress::Id`, a v5
+ * item's `VerifyMultiSignature`); a v4 item whose first address byte is `MultiAddress::Id`'s and names another account,
  * holding no remark of H, is passed by that address before any metadata is read, and so is a v4 item whose address is
  * another variant. The signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose bytes hold
  * the remark of H is read for the search for H. An item whose preamble the read does not decode, which could be the
@@ -988,36 +1005,37 @@ class Stop {
  * reference's nonce, so none is answered as the transaction that consumed it, and the lapse is not answered. The
  * search, read whole, proves no absence (the profile's rule 8): an act of the payer can land through an XCM alias with
  * no extrinsic whose bytes hold the remark, so where the read would answer any `failed`, `before-position` among them,
- * it answers `pending`, `absence-unproven`. A position given above the finalized height the endpoint serves is a range
- * it has not reached: the read makes no search from it, and answers `pending`, `search-incomplete`, with range left, an
- * act a lookup found standing. With no position and no search position given, the read makes no search, the account
- * nonce, the validation and the hint being its reads, read whole, and where it would state an absence that no read of
- * state proves it answers `pending`, `absence-unproven` (read-status rule 18). The head the read reaches is the latest
- * the endpoint serves, to which the search reads, which a `failed` answer states as `through`. The era's last block is
- * proven only by the chain's validation of the presented extrinsic answering valid, at the head it names (the search
- * position's `validated`), and is no later than `System.BlockHashCount` + 1 blocks after its birth, that of the runtime
- * after the finalized block; the lapse is the finalized height past it with the account nonce not past the signed one
- * and the reference confirmed. A ref, a reader or a query that is not one is unreadable `unparseable`, with nothing
- * read; a reader for another network `chain-mismatch`; a read that rejects `transport`, and an answer out of the
- * endpoint's documented shape `unparseable`. A lookup before the search, of the hint or of the position's `instrument`,
- * that fails so ends the read at the position the call began from, the search not made: it is unreadable by its reason
- * unless what was read answers the act found, `settled` or `below-mark`; so does a read of the position's `instrument`
- * that does not locate it, an extrinsic the search found at or below the finalized height, which the endpoint shows it
- * does not hold, `history-gap`, and so does a search position past the block after the latest head the endpoint serves,
- * `history-gap`. A hint the endpoint does not locate is passed over, and one that names the position's `instrument` is
- * read as that. In the search, a read that ends it, one the endpoint rejects, one out of its documented shape, or a
- * block, or the record of an item of a block it served, or the runtime of such a block or its metadata, that the
- * endpoint answers it does not hold, `history-gap`, metadata that does not parse or whose own `System.Version` is not
- * the runtime the reader named, `unparseable`, and so a record of an item of a block at or below the finalized height
- * that is of another item, or that the finalized chain at its height does not hold, the block being one the chain never
- * gives up, keeps what was read and holds the search at that block, which the next call reads again, and, where the
- * block is at or below the finalized height, at the items of it read before that read, which the next call passes over;
- * it is unreadable by its reason only where that is not past the position the search started from and what was read
- * does not answer the act found, `settled` or `below-mark`. A record of another item above the finalized height, as a
- * reorganisation of the head between the read of the block and that of the record answers, holds the search at that
- * item with no reason, the search not read whole, and the search reads on: the position, never above the finalized
- * height's next, has a later call read the block again, and once the finalized height reaches it, a record of another
- * item there ends the search, `history-gap`.
+ * it answers `pending`, `absence-unproven`. A position at issue above the finalized height the endpoint serves is a
+ * range it has not reached: the read makes no search from it, and answers `pending`, `search-incomplete`, with range
+ * left, an act a lookup found standing. Where the reference states no position and no search position is given, the
+ * read makes no search, the account nonce, the validation and the hint being its reads, read whole, and where it would
+ * state an absence that no read of state proves it answers `pending`, `absence-unproven` (read-status rule 18). The
+ * head the read reaches is the latest the endpoint serves, to which the search reads, which a `failed` answer states as
+ * `through`. The era's last block is proven only by the chain's validation of the presented extrinsic answering valid,
+ * at the head it names (the search position's `validated`), and is no later than `System.BlockHashCount` + 1 blocks
+ * after its birth, that of the runtime after the finalized block; the lapse is the finalized height past it with the
+ * account nonce not past the signed one and the reference confirmed. A ref, a reader or a query that is not one, a ref
+ * whose position is not a block height and its hash as `reference` writes them among them, is unreadable `unparseable`,
+ * with nothing read; a reader for another network `chain-mismatch`; a read that rejects `transport`, and an answer out
+ * of the endpoint's documented shape `unparseable`. A lookup before the search, of the hint or of the position's
+ * `instrument`, that fails so ends the read at the position the call began from, the search not made: it is unreadable
+ * by its reason unless what was read answers the act found, `settled` or `below-mark`; so does a read of the position's
+ * `instrument` that does not locate it, an extrinsic the search found at or below the finalized height, which the
+ * endpoint shows it does not hold, `history-gap`, and so does a search position past the block after the latest head
+ * the endpoint serves, `history-gap`. A hint the endpoint does not locate is passed over, and one that names the
+ * position's `instrument` is read as that. In the search, a read that ends it, one the endpoint rejects, one out of its
+ * documented shape, or a block, or the record of an item of a block it served, or the runtime of such a block or its
+ * metadata, that the endpoint answers it does not hold, `history-gap`, metadata that does not parse or whose own
+ * `System.Version` is not the runtime the reader named, `unparseable`, and so a record of an item of a block at or
+ * below the finalized height that is of another item, or that the finalized chain at its height does not hold, the
+ * block being one the chain never gives up, keeps what was read and holds the search at that block, which the next call
+ * reads again, and, where the block is at or below the finalized height, at the items of it read before that read,
+ * which the next call passes over; it is unreadable by its reason only where that is not past the position the search
+ * started from and what was read does not answer the act found, `settled` or `below-mark`. A record of another item
+ * above the finalized height, as a reorganisation of the head between the read of the block and that of the record
+ * answers, holds the search at that item with no reason, the search not read whole, and the search reads on: the
+ * position, never above the finalized height's next, has a later call read the block again, and once the finalized
+ * height reaches it, a record of another item there ends the search, `history-gap`.
  */
 export async function polkadotStatus(ref: PolkadotLanded, reader: PolkadotReader, query: PolkadotQuery): Promise<PolkadotStatus> {
   if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
@@ -1026,11 +1044,20 @@ export async function polkadotStatus(ref: PolkadotLanded, reader: PolkadotReader
     throw e;
   });
   if (facts instanceof Stop) return { state: "unreadable", reason: facts.reason, foreign: [] };
-  return decide(facts, query, LEDGER);
+  return decide(facts, fromReference(query, ref.position?.number), LEDGER);
 }
 
 const LEDGER = ledgerOf<bigint, PolkadotMark>(POLKADOT[ID].coverage, MARKS, bigintOrder);
 const NONCE = /^(0|[1-9][0-9]{0,19})$/;
+
+/**
+ * Whether `p` is a position at issue as `reference` writes it for `network`: a block height, a bigint below 2^64, and
+ * that block's hash in the ledger's spelling, `0x` and 64 hex digits in lower case (`issuePositionIn`).
+ */
+function isAtIssue(p: unknown, network: string): p is AtIssue<bigint, Hex> {
+  if (!isObject(p) || Object.keys(p).length !== 2 || typeof p["number"] !== "bigint" || p["number"] < 0n) return false;
+  return issuePositionIn({ number: p["number"].toString(), hash: p["hash"] }, namespaceOf(network)) !== undefined;
+}
 
 function isEra(e: unknown): e is PolkadotEra {
   if (e === "immortal") return true;
@@ -1072,8 +1099,12 @@ async function readPolkadot(
   }
   if (!isEra(ref.era) || typeof ref.extrinsic !== "string" || !LOWER_HEX.test(ref.extrinsic)) throw new Stop("unparseable");
   if (ref.transaction !== undefined && (typeof ref.transaction !== "string" || !TIMEPOINT.test(ref.transaction))) throw new Stop("unparseable");
+  if (ref.position !== undefined && !isAtIssue(ref.position, ref.network)) throw new Stop("unparseable");
   if (query.search !== undefined && !isCursor(query.search)) throw new Stop("unparseable");
   if (reader.network !== ref.network) throw new Stop("chain-mismatch");
+  // The position at issue the reference states, the one its option states as issued (read-status rule 4): the read's
+  // start, and nothing the caller writes into its query.
+  const after = ref.position?.number;
 
   const signer = fromHex(ref.signer);
   const signedNonce = BigInt(ref.nonce);
@@ -1274,15 +1305,15 @@ async function readPolkadot(
 
   // The position at issue (read-status rules 4 and 18). One above the finalized height the endpoint serves, its final
   // head, is a range it has not reached: no search is made from it, and the answer is `pending`, `search-incomplete`,
-  // with range left, an act a lookup found standing. With no position and no search position given, the read has no
-  // start for a search: it makes none, reads the nonce and the lookups whole, and states the absence of an act it
-  // would otherwise answer as unproven.
+  // with range left, an act a lookup found standing. Where the reference states no position and no search position is
+  // given, the read has no start for a search: it makes none, reads the nonce and the lookups whole, and states the
+  // absence of an act it would otherwise answer as unproven.
   const position: Facts<bigint, PolkadotMark, PolkadotCursor>["start"] =
-    query.after !== undefined && query.after > finalized ? "above-head" : query.after === undefined && query.search === undefined ? "none" : undefined;
+    after !== undefined && after > finalized ? "above-head" : after === undefined && query.search === undefined ? "none" : undefined;
   // A search position past the block after the head the endpoint serves names blocks it does not hold: the endpoint is
   // behind what an earlier call read, which ends the read at the position the call began from, the search not made
   // (read-status rule 19).
-  const from = position !== undefined ? undefined : (query.search?.next ?? (query.after === undefined ? undefined : query.after + 1n));
+  const from = position !== undefined ? undefined : (query.search?.next ?? (after === undefined ? undefined : after + 1n));
   if (looked === undefined && from !== undefined && from > head + 1n) looked = "history-gap";
   const start = looked !== undefined ? undefined : from;
   // The items of block `start` an earlier call read, which this call passes over where that block is at or below
@@ -1442,7 +1473,7 @@ async function readPolkadot(
     seen,
     value,
     search,
-    history: query.after !== undefined,
+    history: after !== undefined,
     // The latest head the endpoint served, to which the search reads and at which the nonce was read last.
     through: head,
     ...(position === undefined ? {} : { start: position }),

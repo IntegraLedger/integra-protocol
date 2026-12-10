@@ -20,7 +20,7 @@ const TO_INDEX = [50, 9, ...compact(ASSET), 0x01, ...compact(0)];
 async function read(inner: readonly number[], events: Item["events"]) {
   const ledger: Ledger = { blocks: new Map([[100n, [{ raw: signed(PAYER, NONCE, inner), events }]]]), finalized: 100n, head: 100n, nonce: CONSUMED };
   const asked: Asked = [];
-  const answer = await polkadotStatus(refOf(PRESENTED), readerOf(ledger, asked), { act: "payment", finality: "finalized", after: 99n });
+  const answer = await polkadotStatus(refOf(PRESENTED, 99n), readerOf(ledger, asked), { act: "payment", finality: "finalized" });
   // The search decoded the item by its block's runtime and read its record.
   expect(asked).toEqual(expect.arrayContaining(["runtime 100", "extrinsic 100 0"]));
   return plain(answer);

@@ -19,12 +19,14 @@ import {
   type TypeDef,
 } from "../src/internal/polkadot-metadata.js";
 import { decodeProfileCall, encodeProfileCall, polkadotRecover, polkadotRuntime, polkadotStatus, type PolkadotNetwork } from "../src/polkadot.js";
-import { blockHash, call, ev, hex, NONCE, PAYEE, PAYER, plain, readerOf, REMARK, refOf, signed, type HeldRuntime, type Ledger } from "./polkadot-ledger.js";
+import { blockHash, call, ev, hex, issuedAt, NONCE, PAYEE, PAYER, plain, readerOf, REMARK, refOf, signed, type HeldRuntime, type Ledger } from "./polkadot-ledger.js";
 import { metadataOf, runtimeAnswer, type StoreName } from "./polkadot-metadata-store.js";
 import { bodyOf, bytesOf, rowOf, W1, WESTEND, withLength } from "./polkadot-rows.js";
 import { afterLastName, find, idAt, registryOffsets, retyped, v14PalletIndexAt } from "./polkadot-metadata-edits.js";
 
-const Q = { act: "payment", finality: "finalized", after: 99n } as const;
+const Q = { act: "payment", finality: "finalized" } as const;
+/** W1's reference, with the position at issue its option states: block 99. */
+const W1_REF = { ...W1.ref, position: issuedAt(99n) };
 const ZERO_EVENTS = [ev.itemCompleted(), W1.remarked, ev.itemCompleted(), ev.batchCompleted(), ev.success()];
 const UNDECODED = { state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [`${blockHash(100n)}-0`], foreign: [] };
 const SETTLED = {
@@ -56,7 +58,7 @@ const westendLedger = (raw: Uint8Array, events: Events, metadata?: Uint8Array): 
   ...(metadata === undefined ? {} : { metadata: hexOf(metadata) }),
 });
 /** W1's reference read over the payer's item `raw` at block 100, by westmint 1026003's metadata or `metadata`. */
-const westend = async (raw: Uint8Array, events: Events, metadata?: Uint8Array) => plain(await polkadotStatus(W1.ref, readerOf(westendLedger(raw, events, metadata)), Q));
+const westend = async (raw: Uint8Array, events: Events, metadata?: Uint8Array) => plain(await polkadotStatus(W1_REF, readerOf(westendLedger(raw, events, metadata)), Q));
 
 const extensionTy = (name: StoreName, identifier: string, version = 0): number => {
   const p = parseMetadata(metadataOf(name));
@@ -100,9 +102,9 @@ describe("constructed controls of the type graph (G2, G3)", () => {
       valid: 50n,
     });
     const search = { next: "111", validated: "50" };
-    expect(plain(await polkadotStatus(refOf(presented), readerOf(ledger(xt)), Q))).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search, foreign: [] });
+    expect(plain(await polkadotStatus(refOf(presented, 99n), readerOf(ledger(xt)), Q))).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search, foreign: [] });
     const undecoded = [`${blockHash(100n)}-0`];
-    expect(plain(await polkadotStatus(refOf(presented), readerOf(ledger(edited)), Q))).toEqual({
+    expect(plain(await polkadotStatus(refOf(presented, 99n), readerOf(ledger(edited)), Q))).toEqual({
       state: "pending",
       reason: "search-incomplete",
       rangeLeft: false,
@@ -195,7 +197,7 @@ describe("constructed controls of the metadata as the reader serves it (P5, the 
       [async () => "0xzz", "unparseable"],
     ] as const) {
       const reader = { ...readerOf(ledger), metadata } as never;
-      expect(plain(await polkadotStatus(W1.ref, reader, Q)), reason).toEqual(UNREADABLE(reason));
+      expect(plain(await polkadotStatus(W1_REF, reader, Q)), reason).toEqual(UNREADABLE(reason));
     }
   });
 });
@@ -223,7 +225,7 @@ const consumerLedger = (runtime?: HeldRuntime): Ledger => ({
   ...(runtime === undefined ? {} : { runtimes: [[0n, runtime]] }),
 });
 const consumerRead = async (runtime?: HeldRuntime) =>
-  plain(await polkadotStatus({ ...refOf(signed(PAYER, NONCE, PROFILE)), transaction: `${blockHash(100n)}-0` }, readerOf(consumerLedger(runtime)), { act: "payment", finality: "finalized", after: 100n }));
+  plain(await polkadotStatus({ ...refOf(signed(PAYER, NONCE, PROFILE), 100n), transaction: `${blockHash(100n)}-0` }, readerOf(consumerLedger(runtime)), { act: "payment", finality: "finalized" }));
 
 describe("D3: the build by the runtime's metadata, its formats", () => {
   it("D3: a store copy with Utility moved, its pallet and its call's variant, builds and decodes the profile's call by the new index", async () => {
@@ -271,9 +273,9 @@ describe("D10, D11 and the runtime the build needs", () => {
     const presented = signed(PAYER, NONCE, PROFILE);
     const edited = signed(PAYER, NONCE + 1, PROFILE);
     const ledger: Ledger = { blocks: new Map(), finalized: 110n, head: 110n, nonce: { finalized: BigInt(NONCE), head: BigInt(NONCE) }, valid: 50n };
-    const q = { act: "payment", finality: "finalized", after: 108n } as const;
-    expect(plain(await polkadotStatus({ ...refOf(presented), extrinsic: hexOf(edited) }, readerOf(ledger), q))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
-    expect(plain(await polkadotStatus(refOf(presented), readerOf(ledger), q))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const q = { act: "payment", finality: "finalized" } as const;
+    expect(plain(await polkadotStatus({ ...refOf(presented, 108n), extrinsic: hexOf(edited) }, readerOf(ledger), q))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(plain(await polkadotStatus(refOf(presented, 108n), readerOf(ledger), q))).toMatchObject({ state: "pending", reason: "absence-unproven" });
   });
 
   it("D11: a runtime whose BlockHashCount is 16 ends the era 17 blocks after its birth: the lapse, where 4,096 leaves it live", async () => {
@@ -287,8 +289,8 @@ describe("D10, D11 and the runtime the build needs", () => {
     const ledger = (runtime?: HeldRuntime): Ledger => ({ blocks: new Map(), finalized: 90n, head: 90n, nonce: { finalized: BigInt(NONCE), head: BigInt(NONCE) }, valid: 64n, ...(runtime === undefined ? {} : { runtimes: [[0n, runtime]] }) });
     // The payer's profile payment of era (64, 0), its two bytes 0x05 0x00.
     const presented = withLength([0x84, 0x00, ...PAYER, 0x00, ...new Uint8Array(64), 0x05, 0x00, ...compactBytes(BigInt(NONCE)), 0x00, 0x00, 0x00, ...PROFILE]);
-    const ref = { ...refOf(presented), era: { period: 64, phase: 0 } };
-    const q = { act: "payment", finality: "finalized", after: 88n } as const;
+    const ref = { ...refOf(presented, 88n), era: { period: 64, phase: 0 } };
+    const q = { act: "payment", finality: "finalized" } as const;
     expect(plain(await polkadotStatus(ref, readerOf(ledger(held("statemint-2007000-v16", b))), q))).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(plain(await polkadotStatus(ref, readerOf(ledger()), q))).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
@@ -335,8 +337,8 @@ describe("D10, D11 and the runtime the build needs", () => {
       ],
     });
     const T = `${blockHash(101n)}-0`;
-    expect(plain(await polkadotStatus(W1.ref, readerOf(ledger(held("westmint-1026003-v16", b))), Q))).toEqual({ ...UNDECODED, undecoded: [T] });
-    expect(plain(await polkadotStatus(W1.ref, readerOf(ledger("westmint-1026003-v16")), Q))).toMatchObject({ state: "settled", transaction: T });
+    expect(plain(await polkadotStatus(W1_REF, readerOf(ledger(held("westmint-1026003-v16", b))), Q))).toEqual({ ...UNDECODED, undecoded: [T] });
+    expect(plain(await polkadotStatus(W1_REF, readerOf(ledger("westmint-1026003-v16")), Q))).toMatchObject({ state: "settled", transaction: T });
   });
 });
 
@@ -379,8 +381,8 @@ describe("D6 and D8: the slots and calls by their shapes", () => {
     const body = [0x84, 0x03, ...PAYER, 0x00, ...new Uint8Array(64), 0x01, 0x00, ...compactBytes(BigInt(NONCE)), 0x00, 0x00, 0x00, ...PROFILE];
     const address32 = withLength(body);
     const ledger: Ledger = { ...consumerLedger(), blocks: new Map([[100n, [{ raw: address32, events: [ev.success()] }]]]) };
-    const q = { act: "payment", finality: "finalized", after: 100n } as const;
-    expect(plain(await polkadotStatus({ ...refOf(signed(PAYER, NONCE, PROFILE)), transaction: `${blockHash(100n)}-0` }, readerOf(ledger), q))).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
+    const q = { act: "payment", finality: "finalized" } as const;
+    expect(plain(await polkadotStatus({ ...refOf(signed(PAYER, NONCE, PROFILE), 100n), transaction: `${blockHash(100n)}-0` }, readerOf(ledger), q))).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
   });
 
   it("D6: MultiAddress::Id holding [u64; 4], 32 bytes that are no account: the signer slot absent, and W1 undecoded", async () => {

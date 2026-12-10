@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/polkadot/lcp-assets-remark pairing of @integraledger/lcp's polkadot entry point. H is SHA-256(\"abc\"). V1 is a real extrinsic read live (block 21,053,708, index 3); V2's call was printed by @polkadot/api 16.5.6 and equals a hand encoding in Python; V3's extrinsic was accepted by TaggedTransactionQueue_validate_transaction on Polkadot Asset Hub (Invalid(Payment): signature and extensions accepted, the account unfunded); every BLAKE2b-256 is b2sum -l 256 (GNU coreutils 9.4). The eraNonce rows' signer, era and nonce are as @polkadot/types 17.0.1 decodes them under Polkadot Asset Hub's transaction extensions (eraNonce's about). Reader fixtures take Sidecar's answer shapes; heights are decimal strings. The upper-case remark rows replace the 77 remark bytes of V3 and V2's call with lcp:sha256:0x and H's digits in upper case; the signature is V3's and does not cover those bytes, which bound does not verify. The recover and status rows with another call put it after V3's signed preamble and extensions, SCALE by hand with each call's pallet and call index as Polkadot Asset Hub's runtime has them (polkadot-fellows/runtimes at 30696143, system-parachains/asset-hubs/asset-hub-polkadot/src/lib.rs:1731-1776: System 0, Balances 10, Utility 40, Proxy 42, Assets 50, ForeignAssets 53; polkadot-sdk at 23b84ba4: utility batch 0, batch_all 2, force_batch 4, proxy.proxy 0, balances transfer_keep_alive 3, assets transfer_keep_alive 9), and recompute the length prefix; the signature is V3's and does not cover that call, which neither recover nor status verifies. The re-signed status rows replace V3's signature with 64 bytes of 0x11, and one its era bytes a502 with b502. A status row's events with another call are constructed in Sidecar's shape, each as the pallet emits it (pallet_proxy's ProxyExecuted, pallet_utility's BatchInterrupted, ItemFailed, ItemCompleted and BatchCompletedWithErrors, pallet_balances' Transfer, the assets pallet's Transferred under foreignAssets). Status rows are read with the act payment at the finality the row gives, finalized where it gives none, after the position the row gives, by the signer's account nonce as the profile's rule 8 states it: the reader fixture answers V4's raw extrinsics at block 100 and one bare v4 item (length, 0x04, a two-byte call) at every other height from 90 to 120, the row's finalized and head heights, the account nonce at each, the chain's validation of the presented extrinsic (valid at the height given, or not valid), and the runtime that executed each block, Polkadot Asset Hub's statemint at spec 2005003 (polkadot-fellows/runtimes v2.5.3), as its runtime and metadata: that runtime's real metadata from polkadot-runtime-metadata.json, and the code hash recorded with it, 0xedf03c44b8452754a18a7b68405d65178da06a5a1994604c7420343d9b044325, which is also the code hash at block 23,351,613's parent (that file's row P4); where a row gives failFrom, every read of a block's raw extrinsics at or past that height rejects, where it gives failRecords, every read of an extrinsic's record, where it gives unshapedFrom, every read of a block's raw extrinsics at or past that height is answered with no list, and where it gives gapAt, the endpoint holds no block at that height; a row that gives search is read from that search position; the rows with the signer's own extrinsic over POLKADOT_BOUNDS.extrinsic build it from V4's extrinsic's preamble, its signer, signature and era, the nonce the row names as a one-byte compact, then 5,000 zero bytes, its length prefix recomputed, which the runtime's metadata reads as a zero tip, no fee asset, the metadata-hash mode 0 and System.remark of no bytes, then 4,994 bytes no call takes: no runtime executed such an item, and the read names it among the items it could not decode; these answers are constructed, not recorded. Each expected answer is derived by hand from read-status.md and the profile's rule 8; each transfer of what moved is named by the extrinsic's timepoint and its place, the index of its event among the fixture's events as the endpoint lists them, and only a transfer whose from is the payer is what moved (Balances' Transfer { from, to, amount } and the assets pallet's Transferred { asset_id, from, to, amount }, polkadot-sdk at 23b84ba4, substrate/frame/balances/src/lib.rs:349 and substrate/frame/assets/src/lib.rs:701-706). The wrapper rows read the account a call runs as: a delegate's proxy.proxy runs its call as its real, the payer, its preamble V3's with the delegate's account (0x22 bytes) as the signer; and a delegate's multisig.as_multi_threshold_1 (Multisig is pallet 41, polkadot-fellows/runtimes at 30696143, system-parachains/asset-hubs/asset-hub-polkadot/src/lib.rs:1767; as_multi_threshold_1 is call 0, polkadot-sdk at 23b84ba4, substrate/frame/multisig/src/lib.rs:311-337) with one other signatory (0x55 bytes) runs it as the multisig account, BLAKE2b-256 by hashlib of modlpy/utilisuba, the compact count and the sorted accounts, and the threshold 1 as a u16 (substrate/frame/multisig/src/lib.rs:645-648, :789-808), which that row gives as the reference's signer: a multisig account holds no key, so no reference reads it from a presented extrinsic, and the row constructs it. The answer names the delegate as the signer and the wrapper as its authority. The rows of a transfer call of zero inside nested batches read when such a call ran from the utility pallet's own dispatch (polkadot-sdk at 23b84ba4, substrate/frame/utility/src/lib.rs:117-125 for the events, :214-237 utility.batch dispatching its calls in order and depositing BatchInterrupted with the failing call's index and stopping, :323-350 batch_all, :419-441 force_batch depositing ItemFailed or ItemCompleted for each call and BatchCompletedWithErrors or BatchCompleted after them), each call's own events undone where it failed; their events are as those lines emit them, the failing balances.transfer_keep_alive's error Balances' InsufficientBalance (substrate/frame/balances/src/lib.rs:441, error 2 of pallet 10) and the refused call's frame_system CallFiltered (substrate/frame/system/src/lib.rs:955, error 5 of pallet 0), and each transfer of zero is named by its call's path. A row that gives presented names the presented extrinsic its reference reads, where the row's signer or nonce is not V3's: V3's bytes with that signer's 32 bytes in its MultiAddress::Id and that nonce as its compact, the length prefix recomputed, constructed; polkadotStatus holds a reference to its presented extrinsic as the runtime decodes it. V3.decodeRefusals hold a call shaped as the profile's whose indices name other calls than the runtime's metadata names: decodeProfileCall refuses it under that runtime, and bound, which reads the call by its shape and no runtime, answers its H. The two status rows on a version 5 general transaction carry a real one: Polkadot Asset Hub block 23,351,613 (0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214), index 2 (polkadot-runtime-metadata.json's row P4), as chain_getBlock answers it from polkadot-asset-hub-rpc.polkadot.io, a balances.transfer_keep_alive under extension version 1 whose VerifyMultiSignature is Signed by 0xfc06d74b…1615, era (64, 52) and nonce 2961, the extensions in the order Metadata_metadata_at_version(16) lists them at that runtime (spec 2005003); AccountNonceApi_account_nonce for that account answers 2961 at the block's parent and 2962 at the block, and its TransactionFeePaid event names the same account. The row of the signer's own transaction takes that account and nonce as the reference's, and its record's events are the block's System.Events for index 2, decoded by @polkadot/types 17.0.1 under the block's metadata and put in Sidecar's shape (substrate-api-sidecar 20.14.1 answers 500 for this block); its hash is that transaction's BLAKE2b-256 (b2sum -l 256).",
+ "about": "Vectors for the x402/exact/polkadot/lcp-assets-remark pairing of @integraledger/lcp's polkadot entry point. H is SHA-256(\"abc\"). V1 is a real extrinsic read live (block 21,053,708, index 3); V2's call was printed by @polkadot/api 16.5.6 and equals a hand encoding in Python; V3's extrinsic was accepted by TaggedTransactionQueue_validate_transaction on Polkadot Asset Hub (Invalid(Payment): signature and extensions accepted, the account unfunded); every BLAKE2b-256 is b2sum -l 256 (GNU coreutils 9.4). The eraNonce rows' signer, era and nonce are as @polkadot/types 17.0.1 decodes them under Polkadot Asset Hub's transaction extensions (eraNonce's about). Reader fixtures take Sidecar's answer shapes; heights are decimal strings. The upper-case remark rows replace the 77 remark bytes of V3 and V2's call with lcp:sha256:0x and H's digits in upper case; the signature is V3's and does not cover those bytes, which bound does not verify. The recover and status rows with another call put it after V3's signed preamble and extensions, SCALE by hand with each call's pallet and call index as Polkadot Asset Hub's runtime has them (polkadot-fellows/runtimes at 30696143, system-parachains/asset-hubs/asset-hub-polkadot/src/lib.rs:1731-1776: System 0, Balances 10, Utility 40, Proxy 42, Assets 50, ForeignAssets 53; polkadot-sdk at 23b84ba4: utility batch 0, batch_all 2, force_batch 4, proxy.proxy 0, balances transfer_keep_alive 3, assets transfer_keep_alive 9), and recompute the length prefix; the signature is V3's and does not cover that call, which neither recover nor status verifies. The re-signed status rows replace V3's signature with 64 bytes of 0x11, and one its era bytes a502 with b502. A status row's events with another call are constructed in Sidecar's shape, each as the pallet emits it (pallet_proxy's ProxyExecuted, pallet_utility's BatchInterrupted, ItemFailed, ItemCompleted and BatchCompletedWithErrors, pallet_balances' Transfer, the assets pallet's Transferred under foreignAssets). Status rows are read with the act payment at the finality the row gives, finalized where it gives none, from the block after the position at issue the row gives, which the row's reference states as reference takes it from the option's extra.legalContextPosition (its height, and the fixture's hash of that block: V4's block hash at height 100, and at every other height 0x and the height in 64 hex digits; no read holds the hash to the chain yet), by the signer's account nonce as the profile's rule 8 states it: the reader fixture answers V4's raw extrinsics at block 100 and one bare v4 item (length, 0x04, a two-byte call) at every other height from 90 to 120, the row's finalized and head heights, the account nonce at each, the chain's validation of the presented extrinsic (valid at the height given, or not valid), and the runtime that executed each block, Polkadot Asset Hub's statemint at spec 2005003 (polkadot-fellows/runtimes v2.5.3), as its runtime and metadata: that runtime's real metadata from polkadot-runtime-metadata.json, and the code hash recorded with it, 0xedf03c44b8452754a18a7b68405d65178da06a5a1994604c7420343d9b044325, which is also the code hash at block 23,351,613's parent (that file's row P4); where a row gives failFrom, every read of a block's raw extrinsics at or past that height rejects, where it gives failRecords, every read of an extrinsic's record, where it gives unshapedFrom, every read of a block's raw extrinsics at or past that height is answered with no list, and where it gives gapAt, the endpoint holds no block at that height; a row that gives search is read from that search position; the rows with the signer's own extrinsic over POLKADOT_BOUNDS.extrinsic build it from V4's extrinsic's preamble, its signer, signature and era, the nonce the row names as a one-byte compact, then 5,000 zero bytes, its length prefix recomputed, which the runtime's metadata reads as a zero tip, no fee asset, the metadata-hash mode 0 and System.remark of no bytes, then 4,994 bytes no call takes: no runtime executed such an item, and the read names it among the items it could not decode; these answers are constructed, not recorded. Each expected answer is derived by hand from read-status.md and the profile's rule 8; each transfer of what moved is named by the extrinsic's timepoint and its place, the index of its event among the fixture's events as the endpoint lists them, and only a transfer whose from is the payer is what moved (Balances' Transfer { from, to, amount } and the assets pallet's Transferred { asset_id, from, to, amount }, polkadot-sdk at 23b84ba4, substrate/frame/balances/src/lib.rs:349 and substrate/frame/assets/src/lib.rs:701-706). The wrapper rows read the account a call runs as: a delegate's proxy.proxy runs its call as its real, the payer, its preamble V3's with the delegate's account (0x22 bytes) as the signer; and a delegate's multisig.as_multi_threshold_1 (Multisig is pallet 41, polkadot-fellows/runtimes at 30696143, system-parachains/asset-hubs/asset-hub-polkadot/src/lib.rs:1767; as_multi_threshold_1 is call 0, polkadot-sdk at 23b84ba4, substrate/frame/multisig/src/lib.rs:311-337) with one other signatory (0x55 bytes) runs it as the multisig account, BLAKE2b-256 by hashlib of modlpy/utilisuba, the compact count and the sorted accounts, and the threshold 1 as a u16 (substrate/frame/multisig/src/lib.rs:645-648, :789-808), which that row gives as the reference's signer: a multisig account holds no key, so no reference reads it from a presented extrinsic, and the row constructs it. The answer names the delegate as the signer and the wrapper as its authority. The rows of a transfer call of zero inside nested batches read when such a call ran from the utility pallet's own dispatch (polkadot-sdk at 23b84ba4, substrate/frame/utility/src/lib.rs:117-125 for the events, :214-237 utility.batch dispatching its calls in order and depositing BatchInterrupted with the failing call's index and stopping, :323-350 batch_all, :419-441 force_batch depositing ItemFailed or ItemCompleted for each call and BatchCompletedWithErrors or BatchCompleted after them), each call's own events undone where it failed; their events are as those lines emit them, the failing balances.transfer_keep_alive's error Balances' InsufficientBalance (substrate/frame/balances/src/lib.rs:441, error 2 of pallet 10) and the refused call's frame_system CallFiltered (substrate/frame/system/src/lib.rs:955, error 5 of pallet 0), and each transfer of zero is named by its call's path. A row that gives presented names the presented extrinsic its reference reads, where the row's signer or nonce is not V3's: V3's bytes with that signer's 32 bytes in its MultiAddress::Id and that nonce as its compact, the length prefix recomputed, constructed; polkadotStatus holds a reference to its presented extrinsic as the runtime decodes it. V3.decodeRefusals hold a call shaped as the profile's whose indices name other calls than the runtime's metadata names: decodeProfileCall refuses it under that runtime, and bound, which reads the call by its shape and no runtime, answers its H. The two status rows on a version 5 general transaction carry a real one: Polkadot Asset Hub block 23,351,613 (0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214), index 2 (polkadot-runtime-metadata.json's row P4), as chain_getBlock answers it from polkadot-asset-hub-rpc.polkadot.io, a balances.transfer_keep_alive under extension version 1 whose VerifyMultiSignature is Signed by 0xfc06d74b…1615, era (64, 52) and nonce 2961, the extensions in the order Metadata_metadata_at_version(16) lists them at that runtime (spec 2005003); AccountNonceApi_account_nonce for that account answers 2961 at the block's parent and 2962 at the block, and its TransactionFeePaid event names the same account. The row of the signer's own transaction takes that account and nonce as the reference's, and its record's events are the block's System.Events for index 2, decoded by @polkadot/types 17.0.1 under the block's metadata and put in Sidecar's shape (substrate-api-sidecar 20.14.1 answers 500 for this block); its hash is that transaction's BLAKE2b-256 (b2sum -l 256). The position at issue rides in the option, as extra.legalContextPosition, an object of number, a decimal string, and hash (read-status rule 4): reference reads it from the option it is given and gives it as the reference's position, and issued holds those rows and their refusals.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "O": {
@@ -182,7 +182,10 @@
   "status": [
    {
     "case": "the signer's extrinsic at the signed nonce, found by the search at block 100, finalized: settled, the payment presented",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -209,7 +212,10 @@
    },
    {
     "case": "the same with the finalized height 99: at the head, below the mark asked",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "99",
     "head": "101",
     "nonceFinal": "0",
@@ -238,7 +244,10 @@
    {
     "case": "the same with the finality head asked: settled at the head",
     "finality": "head",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "99",
     "head": "101",
     "nonceFinal": "0",
@@ -265,7 +274,10 @@
    },
    {
     "case": "success false: the extrinsic carries the remark and did not dispatch, so it consumed the nonce: transaction-failed once the search to the head is whole; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -283,7 +295,10 @@
    },
    {
     "case": "no Remarked event: the remark's call did not run, transaction-failed, naming what its events show it moved; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -326,7 +341,10 @@
    },
    {
     "case": "a Transferred of asset 1984 to the payee: settled, what moved recorded as observed and compared with nothing",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -389,7 +407,10 @@
    },
    {
     "case": "the record at block 100, index 2 has another hash than the raw extrinsic's: the search holds before that item, at block 100 with the two items before it read",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -408,8 +429,11 @@
     }
    },
    {
-    "case": "the timepoint a settler named, at the position given, the payer's act carrying the remark to payTo: settled, an act found deciding wherever it lies, at or before the position given included (read-status rule 16)",
-    "after": "100",
+    "case": "the timepoint a settler named, at the position at issue, the payer's act carrying the remark to payTo: settled, an act found deciding wherever it lies, at or before the position at issue included (read-status rule 16)",
+    "position": {
+     "number": "100",
+     "hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
     "hint": true,
     "finalized": "100",
     "head": "101",
@@ -437,7 +461,10 @@
    },
    {
     "case": "the timepoint a settler named holds the act, then the read of the instrument's extrinsic an earlier call's search found in block 0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc, which rejects: a lookup before the search, so the act read stands, settled, never hidden by a failure after it (read-status rule 19)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "hint": true,
     "finalized": "100",
     "head": "101",
@@ -470,7 +497,10 @@
    },
    {
     "case": "the nonce at finalized past the signed one and the extrinsic not in the range read: search-incomplete",
-    "after": "100",
+    "position": {
+     "number": "100",
+     "hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
     "finalized": "105",
     "head": "105",
     "nonceFinal": "1",
@@ -485,7 +515,10 @@
    },
    {
     "case": "validation answered valid at 50: the era (64, 42) ends at block 105; finalized 110, the nonce not past the signed one, and the search to the head whole and empty: instrument-unused; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "110",
     "head": "111",
     "nonceFinal": "0",
@@ -507,7 +540,10 @@
    },
    {
     "case": "the same with finalized 104: the era not yet ended at finalized, the signed extrinsic can still land: instrument-live",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "104",
     "head": "104",
     "nonceFinal": "0",
@@ -529,7 +565,10 @@
    },
    {
     "case": "no validation answered valid: no bound is proven and the lapse is never answered: instrument-live",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "110",
     "head": "111",
     "nonceFinal": "0",
@@ -548,7 +587,10 @@
    {
     "case": "a reader error",
     "readerError": true,
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "expect": {
      "state": "unreadable",
      "reason": "transport",
@@ -557,7 +599,10 @@
    },
    {
     "case": "the endpoint failing every block from 98 after blocks 96 and 97 were read, the signer's extrinsic at block 100: the blocks read stand, search-incomplete at block 98, which the next call reads again",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -576,7 +621,10 @@
    },
    {
     "case": "the endpoint failing every read of an extrinsic's record after blocks 96 to 100 were listed, the record of the signer's extrinsic at block 100 among them: the blocks read stand, search-incomplete at block 100 with the two items before the signer's extrinsic read, from which the next call reads its record again",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -596,7 +644,10 @@
    },
    {
     "case": "the signer's own extrinsic at another nonce, over POLKADOT_BOUNDS.extrinsic and holding no remark, in block 100 before its extrinsic at the signed nonce: its bytes after the extensions are System.remark of no bytes and 4,994 bytes no call takes, so it does not decode whole by its runtime's metadata, and the search names it among the items it could not decode, which hold no act found; settled on the extrinsic at the signed nonce",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -628,7 +679,10 @@
    },
    {
     "case": "the signer's own extrinsic at the signed nonce over POLKADOT_BOUNDS.extrinsic, holding no remark, which dispatched, in block 100: its bytes after the extensions are System.remark of no bytes and 4,994 bytes no call takes, so it does not decode whole by its runtime's metadata, as no item a runtime executed fails to, and the read takes none of its values, its signer and nonce among them: an item the search could not decode, named, and the search reads on past it to the head: search-incomplete, the nonce read consumed and its transaction not found (read-status rules 19 and 23)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -661,7 +715,10 @@
    },
    {
     "case": "the signer's own extrinsic at the signed nonce over POLKADOT_BOUNDS.extrinsic, holding the remark, which dispatched with Remarked for it as the payer and whose events show no transfer to payTo: a transfer of zero to payTo, which emits no event, in its call, which the read does not decode, its bytes after the extensions being no call that ends where the extrinsic ends, would make it the act, so it is an item the search could not decode, named, and the search reads on past it to the head: search-incomplete, the nonce read consumed and its transaction not found (read-status rules 19 and 23)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -702,7 +759,10 @@
    },
    {
     "case": "the endpoint failing every read of an extrinsic's record in block 100, the first block the call reads, after 99: the two bare items before the signer's extrinsic read, search-incomplete at block 100 with them read",
-    "after": "99",
+    "position": {
+     "number": "99",
+     "hash": "0x0000000000000000000000000000000000000000000000000000000000000063"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -722,7 +782,10 @@
    },
    {
     "case": "the next call from the position the row above returned, the endpoint still failing every read of an extrinsic's record: unreadable transport, the first read of the call failing, never a search held at the position it started from",
-    "after": "99",
+    "position": {
+     "number": "99",
+     "hash": "0x0000000000000000000000000000000000000000000000000000000000000063"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -741,7 +804,10 @@
    },
    {
     "case": "a call from block 101, above the finalized height 100, the endpoint failing every block from 102 after it read block 101: unreadable transport, never a search held at the position it started from, which no block above the finalized height moves",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "103",
     "nonceFinal": "1",
@@ -759,7 +825,10 @@
    },
    {
     "case": "the endpoint answering every block from 98 out of its documented shape, after blocks 96 and 97 were read: the blocks read stand, search-incomplete at block 98",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -778,7 +847,10 @@
    },
    {
     "case": "the endpoint answering the record of the signer's extrinsic at block 100 out of its documented shape, a success that is not a boolean, after blocks 96 to 99 were read: the blocks read stand, search-incomplete at block 100 with the two items before it read",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -800,7 +872,10 @@
    },
    {
     "case": "the signer's extrinsic at the signed nonce settled at block 100, then the endpoint answering block 101 out of its documented shape: the act read stands, settled on it",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -828,7 +903,10 @@
    },
    {
     "case": "a block at or below the finalized height that the endpoint does not hold, block 98, after blocks 96 and 97 were read: the blocks read stand, search-incomplete at block 98, which the next call reads first",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -847,7 +925,10 @@
    },
    {
     "case": "the signer's extrinsic at the signed nonce settled at block 100, then block 101, at the finalized height, that the endpoint does not hold: the act read stands, settled on it",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "101",
     "head": "101",
     "nonceFinal": "1",
@@ -875,7 +956,10 @@
    },
    {
     "case": "a block of the range at or below finalized that the endpoint does not hold: history-gap",
-    "after": "80",
+    "position": {
+     "number": "80",
+     "hash": "0x0000000000000000000000000000000000000000000000000000000000000050"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -889,7 +973,10 @@
    },
    {
     "case": "sixteen extrinsics a stranger signed holding R at block 98, before the signer's extrinsic at the signed nonce at block 100 that holds R and has no Remarked, the endpoint failing every block from 101: search-incomplete at block 101, the position naming the instrument's extrinsic, which the next call reads again, and none of the stranger's",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1054,7 +1141,10 @@
    },
    {
     "case": "the next call from the position the row above returned, the endpoint serving every read: the instrument's extrinsic read again and the search whole to the head: transaction-failed; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1105,7 +1195,10 @@
    },
    {
     "case": "block 98 holding, after its bare item, three extrinsics a stranger signed holding R, each costing two reads of its record, the endpoint serving two reads of a record a call as a rate limit makes it, the call from block 98: the first read, a foreign item, and the search held before the second, at block 98 with two items read",
-    "after": "97",
+    "position": {
+     "number": "97",
+     "hash": "0x0000000000000000000000000000000000000000000000000000000000000061"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1137,7 +1230,10 @@
    },
    {
     "case": "the next call from the position the row above returned, the endpoint still serving two reads of a record a call: the items read before passed over, the second read, and the search held before the third, at block 98 with three items read",
-    "after": "97",
+    "position": {
+     "number": "97",
+     "hash": "0x0000000000000000000000000000000000000000000000000000000000000061"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1173,7 +1269,10 @@
    },
    {
     "case": "the next call from that position, the endpoint still serving two reads of a record a call: the third read, and the search on to block 100, held before the signer's extrinsic, whose record is the next read, at block 100 with the two items before it read",
-    "after": "97",
+    "position": {
+     "number": "97",
+     "hash": "0x0000000000000000000000000000000000000000000000000000000000000061"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1209,7 +1308,10 @@
    },
    {
     "case": "proxy.proxy over the profile call, its inner call failed: ProxyExecuted carries the error and no Remarked, the nonce consumed: transaction-failed; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1262,7 +1364,10 @@
    },
    {
     "case": "utility.batch of the transfer and the remark, the transfer failing first: BatchInterrupted at 0 and no Remarked, the signed transfer naming payTo: transaction-failed; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1315,7 +1420,10 @@
    {
     "case": "utility.batch with the remark first and the transfer failing after it: Remarked, nothing moved, settled on the act agreement",
     "act": "agreement",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1379,7 +1487,10 @@
    },
    {
     "case": "the same on the act payment: nothing moved names payTo, instrument-consumed, other-account; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1448,7 +1559,10 @@
    {
     "case": "utility.force_batch of the transfer and the remark, the transfer failing: Remarked, nothing moved, settled on the act agreement",
     "act": "agreement",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1521,7 +1635,10 @@
    },
    {
     "case": "the same on the act payment: nothing moved names payTo, instrument-consumed, other-account; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1598,7 +1715,10 @@
    },
    {
     "case": "batch_all of balances.transfer_keep_alive to the payee and the remark: a balances.Transfer to payTo, settled, the native token recorded as observed",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1666,7 +1786,10 @@
    },
    {
     "case": "batch_all of a foreignAssets transfer to the payee and the remark: a foreignAssets Transferred to payTo, settled, its asset recorded as observed",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1740,7 +1863,10 @@
    },
    {
     "case": "a re-signed copy at the signed nonce, its signature another and its signed body the presented one's: settled, presented yes",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1809,7 +1935,10 @@
    },
    {
     "case": "a copy re-signed at the signed nonce with another era: settled, presented no",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1878,7 +2007,10 @@
    },
    {
     "case": "batch_all of the two calls in the other order, the remark first: settled, the transfer's event at its own place",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1947,7 +2079,10 @@
    },
    {
     "case": "a block whose first items are bare, a v4 and a v5 item each over POLKADOT_BOUNDS.extrinsic: the search passes them and settles on the signer's extrinsic",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -1979,7 +2114,10 @@
    },
    {
     "case": "proxy.proxy over the profile call, signed by a delegate whose real is the payer: the payer's act, its transfer from the payer to payTo, settled, the delegate the signer and proxy.proxy its authority, presented no",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "0",
@@ -2058,7 +2196,10 @@
    },
    {
     "case": "the payer's extrinsic whose events hold a Transferred from another account to payTo and the payer's Transferred to another account: only the payer's is what moved, at place 1, so on the act payment it names another account: instrument-consumed, other-account; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -2136,7 +2277,10 @@
    {
     "case": "multisig.as_multi_threshold_1 over the profile call, sent by a delegate with one other signatory, the reference's signer that multisig account: the payer's act, settled, the delegate the signer and multisig.as_multi_threshold_1 its authority, presented no",
     "signer": "0x01e02b706efdabd24d0261d175cbd23d3a5f88760c495c9c9828831a1e721bac",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "0",
@@ -2223,7 +2367,10 @@
    },
    {
     "case": "utility.batch of the remark and a utility.batch_all of two assets.transfer_keep_alive calls of zero, to another account and to payTo; every call ran: two transfers of zero, at call 1 0 and call 1 1, settled",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -2319,7 +2466,10 @@
    },
    {
     "case": "utility.batch of the remark, a balances.transfer_keep_alive to payTo that fails and a transfer of zero to payTo: BatchInterrupted names index 1, so the call of zero after it did not run and nothing moved: instrument-consumed, other-account; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -2392,7 +2542,10 @@
    },
    {
     "case": "utility.batch of the remark, a transfer of zero to payTo and a balances.transfer_keep_alive that fails: BatchInterrupted names index 2, so the call of zero before it ran, at call 1: settled",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -2474,7 +2627,10 @@
    },
    {
     "case": "utility.force_batch of the remark and a transfer of zero to payTo for which the batch reports ItemFailed (the origin's filter refusing it, CallFiltered): the call of zero did not run and nothing moved: instrument-consumed, other-account; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -2551,7 +2707,10 @@
    },
    {
     "case": "utility.batch of a utility.batch, holding a transfer of zero to payTo and a balances.transfer_keep_alive that fails, and the remark: the inner batch's BatchInterrupted names index 1 and the outer batch runs on, so the call of zero ran, at call 0 0: settled",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "100",
     "head": "101",
     "nonceFinal": "1",
@@ -2643,7 +2802,10 @@
    },
    {
     "case": "validation answered valid at 50, finalized 110, the nonce not past the signed one; block 100 holds a v5 general transaction another account signed through VerifyMultiSignature (Polkadot Asset Hub block 23,351,613, index 2): the search reads its signer, is read whole and empty: instrument-unused; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "110",
     "head": "111",
     "nonceFinal": "0",
@@ -2668,7 +2830,10 @@
     "case": "the reference's signer and signed nonce those of a v5 general transaction it signed through VerifyMultiSignature (Polkadot Asset Hub block 23,351,613, index 2: a balances.transfer_keep_alive, nonce 2961), which holds no remark and dispatched: the nonce consumed by it at block 100: instrument-consumed; the search proves no absence (profile rule 8), so where the read would answer that failed it answers pending, absence-unproven (read-status rules 24 and 25)",
     "signer": "0xfc06d74bd9d7de6456da760f0084d08b5b6b0715bdd1ac579ff04fba71af1615",
     "nonce": "2961",
-    "after": "95",
+    "position": {
+     "number": "95",
+     "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+    },
     "finalized": "110",
     "head": "111",
     "nonceFinal": "2962",
@@ -3072,7 +3237,10 @@
     }
    ]
   },
-  "after": "95",
+  "position": {
+   "number": "95",
+   "hash": "0x000000000000000000000000000000000000000000000000000000000000005f"
+  },
   "finalized": "100",
   "head": "101",
   "nonceFinal": "1",
@@ -3392,6 +3560,86 @@
      },
      "nonce": "70000"
     }
+   }
+  ]
+ },
+ "issued": {
+  "about": "issued: the position at issue reference gives (read-status rule 4), which it reads from the option it is given, extra.legalContextPosition, and never from the payment's accepted. Each row gives the position fixed.O states (option) and the one the payment's accepted, fixed.O otherwise, states (accepted), null where it states none, over V3's extrinsic and V2's call; expect is the reference's position, its height a decimal string as here and a bigint in the reference, null where it has none, or the refusal. The position is Polkadot Asset Hub block 23,351,613 and its hash, the block of polkadot-runtime-metadata.json's row P4; the other hash is a constructed one. A buyer's accepted that differs from the option in this member, as in any other, is x402/accepted-not-option; a member out of Polkadot's spelling, 0x and 64 hex digits in lower case, is x402/position-malformed, from the check every x402 pairing shares.",
+  "rows": [
+   {
+    "case": "the option states a position and accepted is that option: reference gives it",
+    "option": {
+     "number": "23351613",
+     "hash": "0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    },
+    "accepted": {
+     "number": "23351613",
+     "hash": "0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    },
+    "expect": {
+     "number": "23351613",
+     "hash": "0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    }
+   },
+   {
+    "case": "the option states none and accepted is that option: the reference has no position",
+    "option": null,
+    "accepted": null,
+    "expect": null
+   },
+   {
+    "case": "accepted states another number than the option: refused as any other changed member",
+    "option": {
+     "number": "23351613",
+     "hash": "0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    },
+    "accepted": {
+     "number": "23351614",
+     "hash": "0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "accepted states another hash than the option",
+    "option": {
+     "number": "23351613",
+     "hash": "0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    },
+    "accepted": {
+     "number": "23351613",
+     "hash": "0x0082d6a511fc57476b13cafa51d82238a521ddc78d4b387f596d9b6e60d498ed"
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "accepted drops the position the option states",
+    "option": {
+     "number": "23351613",
+     "hash": "0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    },
+    "accepted": null,
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "accepted adds a position the option does not state",
+    "option": null,
+    "accepted": {
+     "number": "23351613",
+     "hash": "0x653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the option and accepted state the block's hash with no 0x, not Polkadot's spelling",
+    "option": {
+     "number": "23351613",
+     "hash": "653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    },
+    "accepted": {
+     "number": "23351613",
+     "hash": "653b14b743d070972626b8bd188b83b260b3a6f115347f9148e24c20f765c214"
+    },
+    "expect": "x402/position-malformed"
    }
   ]
  }

@@ -681,6 +681,22 @@ describe("x402-exact-tvm.json", () => {
     expect(await exactTvm.reference({ ...p, accepted: unsponsored }, O)).toEqual({ refused: true, code: "tvm/option-malformed" });
   });
 
+  // `unplaced` drops `extra.forwardPayload` alone, so the position at issue is compared as every other member is.
+  it("issued: reference gives the position the option states, never the accepted's, and refuses a changed or malformed one", async () => {
+    type Stated = { number: string; hash: string } | null;
+    const stating = (o: PaymentRequirements, p: Stated): PaymentRequirements =>
+      p === null ? o : { ...o, extra: { ...o.extra, legalContextPosition: p } };
+    const p = await signed();
+    const rows: { case: string; option: Stated; accepted: Stated; expect: Stated | string }[] = V.issued.rows;
+    for (const row of rowsOf(rows, "x402-exact-tvm.json issued", { exact: 7 })) {
+      const want =
+        typeof row.expect === "string"
+          ? { refused: true, code: row.expect }
+          : { ...V.V3.expectReference, ...(row.expect === null ? {} : { position: { number: BigInt(row.expect.number), hash: row.expect.hash } }) };
+      expect(await exactTvm.reference({ ...p, accepted: stating(placed, row.accepted) }, stating(O, row.option)), row.case).toEqual(want);
+    }
+  });
+
   // The entry point's interface: "No function throws". An exotic cell (TVM's library cell: type 2, then a 256-bit
   // hash) is not an ordinary cell, so each cell the read parses refuses one with the code of the check that reads it:
   // the settlement message, its body reference (TON's action phase reads a referenced body as an ordinary cell) and an
@@ -1969,7 +1985,8 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     // A position read to its end names its top: an index whose wallet has no transaction does not hold it (read-status
     // rule 19).
     expect(await exactTvm.status(REF, reader, { ...Q, search: { top: link } })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
-    expect(await exactTvm.status(REF, reader, { ...Q, after: 5 } as never)).toEqual(UNPARSEABLE);
+    // A position at issue whose seqno is not a bigint is not the form `reference` writes.
+    expect(await exactTvm.status({ ...REF, position: { number: 5, hash: "ERERERERERERERERERERERERERERERERERERERERERE=" } } as never, reader, Q)).toEqual(UNPARSEABLE);
   });
 
 });

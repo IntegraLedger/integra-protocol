@@ -169,8 +169,11 @@ export function readerOf(l: Ledger, asked: Asked = []): PolkadotReader {
   };
 }
 
-/** The reference of the payer's presented extrinsic: the profile call at the signed nonce, paying the payee 99,999. */
-export function refOf(presented: Uint8Array): PolkadotLanded {
+/**
+ * The reference of the payer's presented extrinsic: the profile call at the signed nonce, paying the payee 99,999; and,
+ * where `position` is given, the position at issue its option states, that height and the ledger's hash of its block.
+ */
+export function refOf(presented: Uint8Array, position?: bigint): PolkadotLanded {
   return {
     network: NETWORK,
     payee: PAYEE_SS58,
@@ -179,8 +182,12 @@ export function refOf(presented: Uint8Array): PolkadotLanded {
     era: { period: 4, phase: 0 },
     extrinsic: hex(presented),
     h: H,
+    ...(position === undefined ? {} : { position: issuedAt(position) }),
   };
 }
+
+/** The position at issue at block `n` of the ledger: its height and the ledger's hash of its block. */
+export const issuedAt = (n: bigint): { number: bigint; hash: `0x${string}` } => ({ number: n, hash: blockHash(n) });
 
 /** The answer with its bigints as strings, as the vectors write them. */
 export const plain = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
