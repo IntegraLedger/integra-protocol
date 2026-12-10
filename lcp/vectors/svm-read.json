@@ -1321,7 +1321,7 @@
    }
   },
   {
-   "case": "a node with no long-term storage whose history begins above the position given lists the buyer's signatures down to its first available block alone, a short page with none at or below the position: no end of the search, pending, search-incomplete, held below the signature before the last one listed, never failed, instrument-unused, while the payment presented landed below that block",
+   "case": "a node with no long-term storage whose history begins above the position given lists the buyer's signatures down to its first available block alone, a short page with none at or below the position: no end of the search, pending, search-incomplete, held below the signature before the last one listed, with no range left, since a call to that node ends where this one did, never failed, instrument-unused, while the payment presented landed below that block",
    "rules": "the Solana read's search; read-status 19, 24, 25",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -1357,7 +1357,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
-    "rangeLeft": true,
+    "rangeLeft": false,
     "search": {
      "head": "f0",
      "before": "f1"
