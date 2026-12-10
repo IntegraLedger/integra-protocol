@@ -1638,7 +1638,9 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     const next = { hash: `in${MAX_TVM_LISTED}`, lt: String(1000 - MAX_TVM_LISTED) };
     expect(await settledOn({}, incoming)).toEqual({ ...SEARCH, search: { top: { hash: "in0", lt: "1000" }, next } });
     const reader = ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs: [] });
-    const moved: TvmReader = { ...reader, byInBody: async () => [{ hash: "elsewhere", account: `0:${"77".repeat(32)}`, aborted: false, finality: 2, inBody: null, outMsgs: [{ hash: "j", opcode: 0x0f8a7ea5 }] }] };
+    // The request's body, which the index's run on another account took, as the run on the payer's wallet would.
+    const body = (await ledgerReader({ head: VU - 100, indexed: statedAt(VU - 100), wallet: W5, txs: [{ hash: "w5", form: "request" }] }).byInBody(REF.requestBodyHash))[0]!.inBody;
+    const moved: TvmReader = { ...reader, byInBody: async () => [{ hash: "elsewhere", account: `0:${"77".repeat(32)}`, aborted: false, finality: 2, inBody: body, outMsgs: [{ hash: "j", opcode: 0x0f8a7ea5 }] }] };
     expect(await exactTvm.status(REF, moved, Q)).toEqual(SEARCH);
   });
 

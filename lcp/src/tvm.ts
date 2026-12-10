@@ -168,7 +168,8 @@ export interface TvmReader {
   readonly network: TvmNetwork;
   /**
    * GET /api/v3/transactionsByMessage?body_hash=…&direction=in: the transactions that took a message with this body,
-   * each with `before` and `after` as `transactions` gives them, which TON Center's answer holds.
+   * each with `before` and `after` as `transactions` gives them, which TON Center's answer holds. An answer listing a
+   * transaction whose `inBody` is absent, or has another representation hash, is out of the reader's form.
    */
   byInBody(bodyHash: Hex): Promise<readonly TonTx[]>;
   /** GET /api/v3/transactionsByMessage?msg_hash=…&direction=in */
@@ -1414,7 +1415,12 @@ async function factsOf(
   const signedHash = normalHash(ref.signedHash);
   const head = await call(() => reader.headUtime(), isSafeInteger);
   const stated = await call(() => reader.indexed(), isIndexed);
-  const own = onLedger(await call(() => reader.byInBody(request), isTxList)).filter((t) => sameAccount(t.account, ref.wallet));
+  const byBody = onLedger(await call(() => reader.byInBody(request), isTxList));
+  // Each transaction the index gives by the body hash took a message whose body has that hash: one whose inbound body is
+  // another's, or none, which an index, a proxy or an answer matched to another request can give, is out of the
+  // reader's form, never the request presented.
+  if (byBody.some((t) => bodyHashOf(t.inBody) !== request)) throw new Unread("unparseable");
+  const own = byBody.filter((t) => sameAccount(t.account, ref.wallet));
   const state = await call(() => reader.walletState(ref.wallet), isWalletState);
   const signer = rawKey(ref.wallet)!;
   const party: TvmSeen["party"] = sameAccount(ref.wallet, ref.payee) ? "payee" : "payer";
@@ -2231,6 +2237,27 @@ function liteHash(c: Lite, memo = new Map<Lite, { hash: Uint8Array; depth: numbe
   }
   memo.set(c, out);
   return out;
+}
+
+/**
+ * The representation hash of a bag of cells' root, `0x` and 64 lowercase hex digits: the hash by which TON Center's
+ * `body_hash` names a message body and the reference holds the request (@ton/core 0.63.1 `Cell.hash`,
+ * `dist/boc/Cell.js:74-76`, SHA-256 of the cell's representation, `dist/boc/cell/wonderCalculator.js:117-118`).
+ * `liteHash`'s for a tree of ordinary cells, else @ton/core's where the peer is loaded; null for no bytes, or bytes
+ * neither reads as one root.
+ */
+function bodyHashOf(bytes: Uint8Array | null): Hex | null {
+  if (bytes === null) return null;
+  const lite = liteOf(bytes);
+  const own = lite === null ? null : liteHash(lite);
+  if (own !== null) return `0x${toHex(own.hash)}` as Hex;
+  if (peer === undefined) return null;
+  try {
+    const roots = peer.Cell.fromBoc(Buffer.from(bytes));
+    return roots.length === 1 ? (`0x${roots[0]!.hash().toString("hex")}` as Hex) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** A cell's first 32 bits, its op; null for an exotic cell or one shorter. */

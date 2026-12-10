@@ -28,7 +28,7 @@ function failingTaker(latest: number, answer: () => Promise<never> | Promise<unk
     ...r,
     transaction: async (hash) => {
       asked.push(hash);
-      return (hash === hashOf("taker") ? answer() : r.transaction(hash)) as never;
+      return (hash === hashOf(TAKER) ? answer() : r.transaction(hash)) as never;
     },
   };
 }
@@ -36,12 +36,12 @@ function failingTaker(latest: number, answer: () => Promise<never> | Promise<unk
 describe("x402/exact/stellar/precondition: a carried consumer whose read never clears", () => {
   it("is unreadable at the call that begins at it, the RPC no longer holding it: history-gap, while the head advances", async () => {
     const first = await read(readerOf([TAKER], { latest: LATEST - 20 }));
-    expect(first).toMatchObject({ state: "pending", search: { position: lastPositionOf(LATEST - 20), found: hashOf("taker") } });
+    expect(first).toMatchObject({ state: "pending", search: { position: lastPositionOf(LATEST - 20), found: hashOf(TAKER) } });
     // Its retention has passed the taker's ledger: getTransaction answers NOT_FOUND from an RPC at or past the position.
     const gone = async () => ({ status: "NOT_FOUND", oldestLedger: LATEST - 15, latestLedger: LATEST - 10 });
     const asked: string[] = [];
     const second = await read(failingTaker(LATEST - 10, gone, asked), first["search"]);
-    expect(asked).toContain(hashOf("taker"));
+    expect(asked).toContain(hashOf(TAKER));
     expect(second).toStrictEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     // A later head reads more ledgers past the position, and the same read fails the same way.
     const third = await read(failingTaker(LATEST, gone, asked), first["search"]);
@@ -55,7 +55,7 @@ describe("x402/exact/stellar/precondition: a carried consumer whose read never c
       throw new ReaderError("transport", "timeout");
     };
     const second = await read(failingTaker(LATEST, rejecting, asked), first["search"]);
-    expect(asked).toContain(hashOf("taker"));
+    expect(asked).toContain(hashOf(TAKER));
     expect(second).toStrictEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 });

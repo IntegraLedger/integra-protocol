@@ -19,6 +19,7 @@ import type {
   SorobanAddressCredentialsWire,
   SorobanAuthorizationEntryWire,
   TransactionEnvelopeWire,
+  TransactionSignaturePayloadWire,
   TransactionV1EnvelopeWire,
 } from "@stellar/stellar-sdk/xdr";
 import { toRawBytes, type AtrHash } from "../core.js";
@@ -349,6 +350,34 @@ function v1Of(env: TransactionEnvelopeWire): TransactionV1EnvelopeWire | null {
   if (env.type === 2) return env.v1;
   if (env.type === 5) return env.feeBump.tx.innerTx.type === 2 ? env.feeBump.tx.innerTx.v1 : null;
   return null;
+}
+
+/**
+ * Whether the envelope `xdrB64` holds the transaction named `hash` (64 hex digits) on `network`: undefined where the
+ * envelope does not decode, or the SDK cannot be loaded, so that nothing is read of it. A transaction's hash is SHA-256
+ * of its `TransactionSignaturePayload`, the SHA-256 of the network's passphrase followed by the tagged transaction, as
+ * stellar-base computes it (@stellar/stellar-sdk 17.2.1, `TransactionBase.hash`, `transaction_base.js:188-190`, over
+ * `signatureBase`, `transaction.js:205-227` and `fee_bump_transaction.js:73-82`). A v1 envelope names its transaction
+ * (`ENVELOPE_TYPE_TX`); a fee bump names itself (`ENVELOPE_TYPE_TX_FEE_BUMP`) and the inner transaction it lands.
+ */
+function holdsTransaction(xdrB64: string, network: StellarNetwork, hash: string): boolean | undefined {
+  const S = need();
+  if (S === null) return undefined;
+  const bytes = envelopeOf(xdrB64, network);
+  if (isRefusal(bytes)) return undefined;
+  let env: TransactionEnvelopeWire;
+  try {
+    env = readXdr(S.xdr.TransactionEnvelope, bytes);
+  } catch {
+    return undefined;
+  }
+  const networkId = S.hash(new TextEncoder().encode(PASSPHRASE[network]));
+  const named = (taggedTransaction: TransactionSignaturePayloadWire["taggedTransaction"]): string =>
+    hexOf(S.hash(writeXdr(S.xdr.TransactionSignaturePayload, { networkId, taggedTransaction })));
+  const inner = v1Of(env);
+  const names = env.type === 5 ? [named({ type: 5, feeBump: env.feeBump.tx })] : [];
+  if (inner !== null) names.push(named({ type: 2, tx: inner.tx }));
+  return names.includes(hash.toLowerCase());
 }
 
 type Parsed = {
@@ -1131,7 +1160,7 @@ export async function stellarLocate(
           }
           let read: Omit<StellarCandidate, "events"> | null;
           try {
-            read = await readCandidate(reader, hash, position);
+            read = await readCandidate(reader, q.network, hash, position);
           } catch (e) {
             // A candidate the reader failed to return, did not find, or answered out of its form, after the page that
             // lists it was read: the search ends at it, and the next call reads it again (read-status rule 19).
@@ -1195,11 +1224,13 @@ function cursorPosition(cursor: string, latest: number): string | undefined {
  * RPC places it at another position than `position`, its event's, where given, which is what the transaction holds as
  * the RPC answered it. A read that does not complete rejects, so that it ends the search and the next call reads it
  * again (read-status rule 19): one the reader rejects, an answer that the RPC does not hold the transaction
- * (`NotHeld`, whatever its latest ledger), and one out of the documented form
- * (`Malformed`).
+ * (`NotHeld`, whatever its latest ledger), and one out of the documented form (`Malformed`), an envelope that decodes
+ * and holds another transaction than `hash` names among them (`holdsTransaction`). An envelope that does not decode is
+ * read as one, an item the read cannot decode.
  */
 async function readCandidate(
   reader: StellarReader,
+  network: StellarNetwork,
   hash: string,
   position?: string,
 ): Promise<Omit<StellarCandidate, "events"> | null> {
@@ -1209,6 +1240,9 @@ async function readCandidate(
   }
   if (!isObject(t) || (t.status !== "SUCCESS" && t.status !== "FAILED")) throw new Malformed();
   if (typeof t.envelopeXdr !== "string" || !isLedgerSequence(t.ledger) || !Number.isInteger(t.applicationOrder)) throw new Malformed();
+  // An envelope of another transaction than the one asked, which an endpoint, a proxy or a batched answer matched to
+  // another request can give: out of the reader's form.
+  if (holdsTransaction(t.envelopeXdr, network, hash) === false) throw new Malformed();
   const p = stellarPosition(t.ledger, t.applicationOrder!);
   if (isRefusal(p)) throw new Malformed();
   if (position !== undefined && p !== position) return null;
@@ -1313,7 +1347,7 @@ export async function stellarStatus(
   if (carried !== undefined && through && !candidates.some((c) => c.transaction === carried)) {
     try {
       // Read by its hash alone, it is placed wherever it landed, so the read never answers null.
-      const again = await readCandidate(reader, carried);
+      const again = await readCandidate(reader, r.network, carried);
       if (again !== null) candidates.push({ ...again, events: [] });
     } catch (e) {
       through = false;
@@ -1431,7 +1465,8 @@ function classify(
  * H as the landed transaction `tx` carries it: the first 32 bytes of the one signed-payload signer of its
  * preconditions, whose payload is 40 bytes. A transaction with none or more than one is `stellar/no-carrier`, and a
  * payload of another length `stellar/carrier-mismatch`; a transaction the reader does not know is `stellar/not-found`;
- * a rejected read, or an answer out of the reader's form, is `stellar/unreadable`. An input that is not one, a `tx`
+ * a rejected read, or an answer out of the reader's form, an envelope of another transaction than `tx` among them
+ * (its hash, as stellar-base computes it, not `tx`), is `stellar/unreadable`. An input that is not one, a `tx`
  * that is not 64 hex digits, or a reader whose passphrase is not the network's, is `stellar/wrong-reader`. The
  * envelope is read as `scanEnvelope` reads it. H is recovered whatever the transaction's result.
  */
@@ -1453,6 +1488,8 @@ export async function stellarRecover(
   if ((t.status !== "SUCCESS" && t.status !== "FAILED") || typeof t.envelopeXdr !== "string") return refusal("stellar/unreadable");
   const scan = scanEnvelope(t.envelopeXdr, input.network);
   if (isRefusal(scan)) return scan;
+  // An envelope of another transaction than the one asked is out of the reader's form.
+  if (holdsTransaction(t.envelopeXdr, input.network, input.tx) !== true) return refusal("stellar/unreadable");
   if (scan.signers.length !== 1) return refusal("stellar/no-carrier");
   const read = readSignedPayload(scan.signers[0]!.payload);
   return isRefusal(read) ? read : read.h;
