@@ -62,9 +62,13 @@ const unreadable = (reason: UnreadableReason): CcdStatus => ({ state: "unreadabl
  * The read of the act asked about. The sender's next sequence number at the last finalized height and at the latest
  * head reads the signed number unconsumed or consumed; the last finalized block's own time, against the signed
  * `expiry`, reads it lapsed. Where it was consumed by the last finalized height, the bisection of finalized heights
- * finds the block at which it passed, and that block's items the one at the number. Where no act asked about is found
- * there and the answer would be `failed`, the search for H reads the sender's items at every other number from the
- * position given to the latest head. A hash the reference names is a hint: an item it names that is committed and not
+ * finds the block at which it passed, and that block's items the one at the number. The search for H reads the sender's
+ * items at every other number from the position given, or from the number the search position carries, to the latest
+ * head, at most `CCD_SEARCH_NUMBERS` a call, wherever an item at another number could change the answer: unless the
+ * item at the signed number was consumed at or before the position given, or is the act asked about whose signed
+ * digest is the presented one's, it runs, while the number is unconsumed, lapsed or not, as where it was consumed, so
+ * that the sender's retry at another number settles the read while the signed number is still open. A hash the
+ * reference names is a hint: an item it names that is committed and not
  * finalized is read at `committed`, below the final mark. The facts the search rests on are not yet shown by a run (the
  * profile's rule 15), so a search read to its end proves no absence: the read reports it whole and not proven, at the
  * number it reached, and answers `pending`, `absence-unproven`, where it would answer `failed` for any reason but
@@ -256,9 +260,15 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       s.kind === "same" &&
       s.given !== true &&
       (query.act === "agreement" || s.account === "payee");
-    // The search for H, where the answer would be `failed`: the number consumed by another item or by this one's failed
-    // result, or lapsed unconsumed at the final mark and at the latest head.
-    const needSearch = !before && !settles(atNumber) && (value.consumed || (lapsed && !value.head.consumed));
+    // The search for H runs wherever an act of the sender's carrying H at another number could change the answer
+    // (read-status rules 7 and 15): while the signed number is unconsumed, lapsed or not, since the sender's retry at an
+    // earlier number can land while the signed one stays open; where it was consumed above the last finalized height;
+    // and where the item at it decides nothing on its own. The item at the signed number decides only where the number
+    // was consumed at or before the position given, `failed`, `before-position`, which is decided first (rule 16), or
+    // where it is the act asked about and its signed digest is the presented one's (`presented` `yes`), which the one
+    // order of rule 15 settles on before any item at another number, each `presented` `no`.
+    const decides = typeof atNumber === "object" && (before || (settles(atNumber) && atNumber.presented === "yes"));
+    const needSearch = !decides;
     // Where no search runs, a position the caller gave is carried back unchanged, for the next call to take.
     let search: { whole: boolean; at?: CcdSearch } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
     // The reason of a read of the search's that ended it at the position the call began from, where one did: the next

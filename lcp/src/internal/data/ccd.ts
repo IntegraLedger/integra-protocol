@@ -13,9 +13,10 @@ export const CCD = /* @__PURE__ */ freeze({
       endpoint: ["grpc-v2"],
       search:
         "Keyed by the sender's account and its signed sequence number: the finalized heights bisected from the position " +
-        "recorded at issue to the one at which that number was read passed, and that block's items; the search for H reads " +
+        "recorded at issue to the one at which that number was read passed, and that block's items; the search for H, " +
+        "wherever an item at another number could change the answer, the signed number still open among them, reads " +
         "the sender's items at every number from its next number at that position to the one before its next number at " +
-        "the latest head the node serves, at most 16 numbers in one call.",
+        "the latest head the node serves, at most 16 numbers in one call, resumed at the position its answer carries.",
       history: "the account's state and the blocks at every finalized height in those ranges",
       contracts: [],
       lapse: "the sender's sequence number against the signed `expiry`",

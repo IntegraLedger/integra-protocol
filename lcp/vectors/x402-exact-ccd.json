@@ -802,7 +802,7 @@
     }
    },
    {
-    "case": "the number not passed at the last finalized height or at the latest head, the expiry not passed: instrument-live",
+    "case": "the number not passed at the last finalized height or at the latest head, the expiry not passed, the search for H read from the position given to the number after the sender's last with nothing found: instrument-live, at the search's position",
     "query": {
      "after": "50"
     },
@@ -815,6 +815,9 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "search": {
+      "next": "7"
+     },
      "foreign": []
     }
    },
@@ -1257,7 +1260,7 @@
     }
    },
    {
-    "case": "the number passed at the latest head only, its item above the last finalized height: search-incomplete, never instrument-live",
+    "case": "the number passed at the latest head only, its item above the last finalized height, the search read to the number after the sender's last: search-incomplete at the search's position, never instrument-live",
     "query": {
      "after": "50"
     },
@@ -1292,11 +1295,14 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "search": {
+      "next": "8"
+     },
      "foreign": []
     }
    },
    {
-    "case": "the same, the item named by a hint and committed: below-mark, naming it at committed",
+    "case": "the same, the item named by a hint and committed: below-mark, naming it at committed, at the search's position",
     "refSet": {
      "transaction": "f0b1eaa6c10ba6adec5c825c3faf15f70fb1d919c6ea9f2337e1d8796d8e6ff8"
     },
@@ -1364,6 +1370,9 @@
       }
      ],
      "signer": "3ezotrLdEJLzM7cwvpkGtxGcmSFJ8MZMySUvQynXeV3P8s8wcg",
+     "search": {
+      "next": "8"
+     },
      "foreign": []
     }
    },
@@ -2564,7 +2573,7 @@
     }
    },
    {
-    "case": "a charge its option's payee signed under an alias of its account, named by a hint and finalized, beside the payer's number not passed: instrument-live, and a foreign item payee-signed",
+    "case": "a charge its option's payee signed under an alias of its account, named by a hint and finalized, beside the payer's number not passed and a search that finds no act: instrument-live at the search's position, and a foreign item payee-signed",
     "refSet": {
      "transaction": "e00638fb841cdae264a0a194365929c7204905f73d2406c54a6d0bf3f17abf54"
     },
@@ -2596,6 +2605,9 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "search": {
+      "next": "7"
+     },
      "foreign": [
       {
        "transaction": "e00638fb841cdae264a0a194365929c7204905f73d2406c54a6d0bf3f17abf54",
@@ -2650,6 +2662,9 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "search": {
+      "next": "7"
+     },
      "foreign": [
       {
        "transaction": "e00638fb841cdae264a0a194365929c7204905f73d2406c54a6d0bf3f17abf54",
@@ -3344,7 +3359,7 @@
     }
    },
    {
-    "case": "the sender's number not passed, where every other account's next number has passed it: instrument-live, the numbers read for the sender alone",
+    "case": "the sender's number not passed, where every other account's next number has passed it: instrument-live at the search's position, the numbers read for the sender alone",
     "query": {
      "after": "50"
     },
@@ -3358,6 +3373,9 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "search": {
+      "next": "7"
+     },
      "foreign": []
     }
    },

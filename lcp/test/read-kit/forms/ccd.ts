@@ -335,17 +335,21 @@ function arrange(c: ReadCase, act: Act): Arranged {
     };
   }
 
-  // Where the read runs no search, the case's search position is the one an earlier answer gave.
+  // The read searches wherever an item at another number could change the answer (the profile, rule 13): unless the
+  // item at the signed number, read at the final mark, is at or before the position given, or is the act asked about
+  // and the payment presented. Where it runs none, the case's search position is the one an earlier answer gave.
   const settlesAtN =
     atN !== undefined &&
     atN.mark === "final" &&
     atN.result === "succeeded" &&
     atN.carries &&
+    atN.party === "payer" &&
     atN.kind === "same" &&
     (act === "agreement" || atN.account === "payee") &&
     !(c.query.others ?? []).some((o) => "transaction" in o && o.transaction === atN.transaction);
   const before = atN !== undefined && c.query.after !== undefined && atN.position !== undefined && atN.position <= c.query.after;
-  const searches = (consumedFinal && !settlesAtN && !before) || (!consumedFinal && lapsed && !consumedHead);
+  const decides = atN !== undefined && atN.mark === "final" && (before || (settlesAtN && atN.presented === "yes"));
+  const searches = !decides;
   const given = !searches && f.search.at !== undefined ? { next: nHead } : undefined;
 
   const missing = f.history === false ? FINAL : undefined;
@@ -407,7 +411,7 @@ function arrange(c: ReadCase, act: Act): Arranged {
   };
 
   return {
-    // The read searches only where its answer would be `failed` (the profile, rule 13).
+    // The read searches wherever an item at another number could change the answer (the profile, rule 13).
     ...(searches ? {} : { searched: false as const }),
     run: async () => {
       // What was presented: the act at the signed number where the case states it is, and otherwise a payment no item holds.
@@ -433,8 +437,8 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/ccd",
-      // A search read to its end answers at the number it reached; the read searches only before a `failed` (the
-      // profile, rule 13), and the case's arrangement says where it makes none.
+      // A search read to its end answers at the number it reached; the read searches wherever an item at another number
+      // could change the answer (the profile, rule 13), and the case's arrangement says where it makes none.
       reached: true,
       arrange: (c, act) => {
         const stated = declared(c, act);
