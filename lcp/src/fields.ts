@@ -32,9 +32,13 @@ export function isUint256(v: unknown): v is bigint {
 /**
  * An EVM address as a party writes one: `0x` and 40 hex digits, all in lower case, all in upper case, or mixed in the
  * address's EIP-55 checksummed spelling. EIP-55 reads mixed case as a checksum and gives a spelling in one case none, so
- * a mixed-case spelling that is not the checksum is no address: ethers 6.16.0 refuses it ("bad address checksum",
- * `src.ts/address/address.ts:123-132`), viem 2.58.10's `isAddress` refuses it, and stock clients refuse to sign for it.
- * Every address lcp takes from a challenge, an option, a payment presented, a reference or a build input is held to it.
+ * a mixed-case spelling that is not the checksum is no address: it is the mark of a corrupted or mistyped address, and
+ * paying the 20 bytes it spells can pay a stranger. ethers 6.16.0 refuses it ("bad address checksum",
+ * `src.ts/address/address.ts:123-132`), and so does viem 2.58.10's `isAddress` in its default, strict form. Stock clients
+ * differ: mppx 0.22.10 refuses it, and `@x402/evm` 2.31.0 re-checksums an option's `payTo` and `asset` with viem's
+ * `getAddress`, which ignores the input's casing (`dist/esm/chunk-374U7QOG.mjs:31`, `:59`), and pays it. Every address
+ * lcp takes from a challenge, an option, a payment presented, a reference or a build input is held to it, on every EVM
+ * pairing, x402's among them.
  */
 export function isAddress(s: unknown): s is `0x${string}` {
   if (typeof s !== "string" || !ADDRESS.test(s)) return false;

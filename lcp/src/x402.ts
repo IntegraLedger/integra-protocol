@@ -355,9 +355,12 @@ function eip3009Of(option: PaymentRequirements): typeof ID | Refusal | undefined
   if (splits !== undefined) return splits;
   // Circle's batched option signs under the Gateway Wallet's domain, not the token's: not this pairing's to pay.
   if (extra?.["name"] === "GatewayWalletBatched") return refusal("x402/batched-not-eip3009");
+  // A verifying contract the option names is held to the checksum, as each address an option gives is; one that is an
+  // address and not the asset's is Circle's batched payment.
   const verifying = extra?.["verifyingContract"];
-  if (verifying !== undefined && !(typeof verifying === "string" && typeof option.asset === "string" && verifying.toLowerCase() === option.asset.toLowerCase())) {
-    return refusal("x402/batched-not-eip3009");
+  if (verifying !== undefined) {
+    if (!isAddress(verifying)) return refusal("x402/option-malformed");
+    if (typeof option.asset !== "string" || verifying.toLowerCase() !== option.asset.toLowerCase()) return refusal("x402/batched-not-eip3009");
   }
   return ID;
 }
@@ -744,7 +747,9 @@ function optionFilter(option: PaymentRequirements): X402PairingId | Refusal | un
   }
   if (option.scheme === "upto") {
     if (chainIdOf(option.network) === undefined || !isAddress(option.asset) || !isAddress(option.payTo)) return undefined;
-    if (!isAddress(extra?.["facilitatorAddress"])) return refusal("x402/facilitator-missing");
+    const facilitator = extra?.["facilitatorAddress"];
+    if (facilitator === undefined) return refusal("x402/facilitator-missing");
+    if (!isAddress(facilitator)) return refusal("x402/option-malformed");
     return PERMIT2_UPTO;
   }
   if (option.scheme === "auth-capture") {

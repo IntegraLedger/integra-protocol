@@ -1870,6 +1870,15 @@ export function didPkhAddress(source: unknown): Hex | undefined {
   return m === null || !isAddress(m[1]) ? undefined : (m[1].toLowerCase() as Hex);
 }
 
+/**
+ * Whether a credential's `source` is a `did:pkh:eip155` DID: one that names no address (`didPkhAddress` undefined), as
+ * one whose account is a mixed-case spelling that is not its EIP-55 checksum, is a malformed credential, refused
+ * `mpp/credential-malformed`, never a missing source, `mpp/source-required`.
+ */
+export function isPkhSource(source: unknown): boolean {
+  return typeof source === "string" && source.startsWith("did:pkh:eip155:");
+}
+
 /** `0x` and an even number of hex digits, from `min` to `max` bytes. */
 export function isHexBytes(s: unknown, min: number, max: number): s is Hex {
   if (typeof s !== "string" || s.length % 2 !== 0 || s.length > 2 + 2 * max || !/^0x[0-9a-fA-F]*$/.test(s)) return false;

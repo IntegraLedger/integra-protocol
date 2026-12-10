@@ -2,7 +2,9 @@
 // mix cases and the mix is not its EIP-55 checksum; one in a single case is taken, since EIP-55 gives it no checksum.
 // This is the rule of ethers 6.16.0 (`src.ts/address/address.ts:123-132`: "bad address checksum" for a mixed-case
 // spelling that is not `getChecksumAddress`'s), and viem 2.58.10's `isAddress` refuses the same spellings
-// (`utils/address/isAddress.ts`), so stock mppx and x402 clients refuse to sign for one. The addresses are real: USDC on
+// (`utils/address/isAddress.ts`) in its default, strict form. Stock mppx refuses one; stock `@x402/evm` re-checksums an
+// option's `payTo` and `asset` with viem's case-insensitive `getAddress` and pays it, and lcp refuses it, x402 included,
+// such a spelling being the mark of a corrupted or mistyped address. The addresses are real: USDC on
 // Base Sepolia as Circle publishes it, checksummed; the same in lower case; and one letter of it in the other case.
 import { readdirSync, readFileSync } from "node:fs";
 import { keccak_256 } from "@noble/hashes/sha3.js";
@@ -13,7 +15,8 @@ import { isAddress } from "../src/fields.js";
 import { pairingsOf, type MppChallenge } from "../src/mpp-challenge.js";
 import { didPkhAddress } from "../src/mpp-challenge.js";
 import { memoCalldata } from "../src/tempo.js";
-import { exactEip3009, type PaymentRequirements } from "../src/x402.js";
+import { exactEip3009, LEGAL_CONTEXT_SCHEMA, uptoPermit2, type PaymentRequirements } from "../src/x402.js";
+import { evmPermit2 } from "../src/mpp.js";
 import { rowsOf } from "./rows.js";
 import { OPTIONS, offeredBy, vector } from "./x402-presentations.js";
 
@@ -232,5 +235,58 @@ describe("a reference, and a credential's source", () => {
     expect(didPkhAddress(`did:pkh:eip155:84532:${CHECKSUMMED}`)).toBe(LOWER);
     expect(didPkhAddress(`did:pkh:eip155:84532:${LOWER}`)).toBe(LOWER);
     expect(didPkhAddress(`did:pkh:eip155:84532:${FLIPPED}`)).toBeUndefined();
+  });
+});
+
+// The code a malformed address answers names that fault. Before lcp 0.9.0's fix, an `upto` option's
+// `extra.facilitatorAddress` spelled so answered `x402/facilitator-missing`, and a credential's `did:pkh:eip155` source
+// spelled so `mpp/source-required`, as if each were absent; and an `exact` EIP-3009 option's `extra.verifyingContract`
+// was compared to its asset in any case, held to no checksum. The options are the vectors': x402-upto-eip155-permit2.json's
+// and x402-exact-eip155-eip3009.json's; the credential is mpp-charge-evm-permit2.json's B6.
+describe("the code a malformed address answers", () => {
+  const UP = JSON.parse(readFileSync(new URL("../vectors/x402-upto-eip155-permit2.json", import.meta.url), "utf8"));
+  const doc = (o: PaymentRequirements) => ({
+    x402Version: 2,
+    resource: UP.fixed.resource,
+    accepts: [o],
+    extensions: { legalContext: { info: { type: "sha256", value: UP.fixed.H, legalContextUrl: UP.fixed.link }, schema: LEGAL_CONTEXT_SCHEMA } },
+  });
+
+  it("an upto option's extra.facilitatorAddress that is the flip: x402/option-malformed; absent: x402/facilitator-missing", () => {
+    const o = UP.fixed.option as PaymentRequirements & { extra: Record<string, unknown> };
+    const facilitator = o.extra["facilitatorAddress"] as string;
+    const advertise = (extra: Record<string, unknown>) => {
+      const option = { ...o, extra } as PaymentRequirements;
+      return uptoPermit2.advertise(doc(option) as never, UP.fixed.H, UP.fixed.link, option);
+    };
+    expect(isRefusal(advertise({ ...o.extra, facilitatorAddress: facilitator.toLowerCase() }))).toBe(false);
+    expect(advertise({ ...o.extra, facilitatorAddress: flipped(facilitator) })).toEqual({ refused: true, code: "x402/option-malformed" });
+    const { facilitatorAddress: _, ...without } = o.extra;
+    expect(advertise(without)).toEqual({ refused: true, code: "x402/facilitator-missing" });
+  });
+
+  it("an exact EIP-3009 option's extra.verifyingContract that is its asset's flip: x402/option-malformed; another address: x402/batched-not-eip3009", () => {
+    const o = { ...(UP.fixed.option as Record<string, unknown>), scheme: "exact", extra: { name: "USDC", version: "2" } } as unknown as PaymentRequirements;
+    const asset = o.asset as string;
+    const advertise = (verifyingContract: string) => {
+      const option = { ...o, extra: { ...o.extra, verifyingContract } } as PaymentRequirements;
+      return exactEip3009.advertise(doc(option) as never, UP.fixed.H, UP.fixed.link, option);
+    };
+    expect(isRefusal(advertise(asset.toLowerCase()))).toBe(false);
+    expect(advertise(flipped(asset))).toEqual({ refused: true, code: "x402/option-malformed" });
+    expect(advertise(LOWER.replace(/7e$/, "7f"))).toEqual({ refused: true, code: "x402/batched-not-eip3009" });
+  });
+
+  it("a credential's did:pkh:eip155 source naming the flip: mpp/credential-malformed; no did:pkh:eip155 source: mpp/source-required", async () => {
+    const P = JSON.parse(readFileSync(new URL("../vectors/mpp-charge-evm-permit2.json", import.meta.url), "utf8"));
+    const cred = P.buyer.rows.find((r: { name: string }) => r.name === "B6").input.presented;
+    const source = cred.source as string;
+    const at = source.lastIndexOf(":") + 1;
+    const flippedSource = `${source.slice(0, at)}${flipped(source.slice(at))}`;
+    expect(isRefusal(await evmPermit2.authorizer(cred))).toBe(false);
+    expect(await evmPermit2.authorizer({ ...cred, source: flippedSource })).toEqual({ refused: true, code: "mpp/credential-malformed" });
+    expect(await evmPermit2.reference({ ...cred, source: flippedSource }, cred.challenge)).toEqual({ refused: true, code: "mpp/credential-malformed" });
+    expect(await evmPermit2.authorizer({ ...cred, source: undefined })).toEqual({ refused: true, code: "mpp/source-required" });
+    expect(await evmPermit2.authorizer({ ...cred, source: `did:key:${source.slice(at)}` })).toEqual({ refused: true, code: "mpp/source-required" });
   });
 });

@@ -44,6 +44,7 @@ import {
   decodeObject,
   deepFreeze,
   didPkhAddress,
+  isPkhSource,
   pairingsOfPlaced,
   echoedFor,
   echoedOf,
@@ -710,7 +711,7 @@ async function permit2Keys(input: unknown, issue?: unknown): Promise<(Omit<EvmRe
   const permit2 = b.checked.details["permit2Address"];
   if (permit2 !== undefined && !isAddress(permit2)) return refusal("mpp/request-malformed");
   const from = didPkhAddress(presented.source);
-  if (from === undefined) return refusal("mpp/source-required");
+  if (from === undefined) return isPkhSource(presented.source) ? refusal("mpp/credential-malformed") : refusal("mpp/source-required");
   const p = presented.payload;
   const permit = p["permit"];
   const details = p["transferDetails"];
@@ -764,7 +765,8 @@ async function permit2Keys(input: unknown, issue?: unknown): Promise<(Omit<EvmRe
 
 /**
  * The permit's owner: the address of the credential's `did:pkh` `source`, which MPP requires the signature to recover
- * to, lowercase. Permit2's signature does not cover the owner.
+ * to, lowercase. Permit2's signature does not cover the owner. A source that is no `did:pkh:eip155` DID is
+ * `mpp/source-required`, and one that names no address `mpp/credential-malformed`.
  */
 async function permit2Authorizer(input: unknown): Promise<Hex | Refusal> {
   const presented = credentialOf(input);
@@ -772,7 +774,8 @@ async function permit2Authorizer(input: unknown): Promise<Hex | Refusal> {
   const h = await permit2Bound(presented);
   if (typeof h !== "string") return h;
   const from = didPkhAddress(presented.source);
-  return from === undefined ? refusal("mpp/source-required") : (from.toLowerCase() as Hex);
+  if (from === undefined) return isPkhSource(presented.source) ? refusal("mpp/credential-malformed") : refusal("mpp/source-required");
+  return from.toLowerCase() as Hex;
 }
 
 // ── mpp/charge/evm/transaction and mpp/charge/evm/hash.
@@ -870,8 +873,9 @@ function noSignedPlace(pairing: typeof TRANSACTION | typeof HASH) {
 /**
  * The read keys of a payment with no claim, from the challenge and the credential's `source`: the network, `asset` =
  * the challenge's `currency`, the token whose transfer `transferPresent` reads, and `transferLog`, which identifies
- * that transfer by its sender alone (identity `from`): the payer, the address of the credential's `did:pkh` `source`,
- * else `mpp/source-required`. Nothing the payer signed carries H. The challenge is held to `pairing`'s filter
+ * that transfer by its sender alone (identity `from`): the payer, the address of the credential's `did:pkh` `source`;
+ * `mpp/source-required` where the source is no `did:pkh:eip155` DID, and `mpp/credential-malformed` where it is one
+ * that names no address. Nothing the payer signed carries H. The challenge is held to `pairing`'s filter
  * (`checkedFor`), whose refusal it gives; of the request it reads only `currency` and `methodDetails.chainId`. The
  * reference also takes the payee of `option`, the issued challenge the payment answers (`mppPayee`), whose refusal
  * comes after the payment's.
@@ -919,7 +923,7 @@ async function referenceFor(
   const chainId = echoedChain(e);
   if (isRefusal(chainId)) return chainId;
   const from = didPkhAddress(presented["source"]);
-  if (from === undefined) return refusal("mpp/source-required");
+  if (from === undefined) return isPkhSource(presented["source"]) ? refusal("mpp/credential-malformed") : refusal("mpp/source-required");
   const digest = await transferDigest({ from });
   if (typeof digest !== "string") return digest;
   const transaction = namedTransaction(presented["payload"]);
