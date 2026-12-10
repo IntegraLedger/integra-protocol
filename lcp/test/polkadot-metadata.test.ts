@@ -1,8 +1,9 @@
 // The metadata parse (rules P1 to P4) and the layout lcp keeps (P5's System.Version, D6's slots, D8's calls), over the
 // real metadata of the vector file's store, and the constructed controls that each rule refuses: each a one-byte edit
 // of a real metadata, labelled constructed.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { layoutOf, parseMetadata, Unparseable, type Layout } from "../src/internal/polkadot-metadata.js";
+import { layoutOf, parseMetadata, preambleOf, Unparseable, type Layout } from "../src/internal/polkadot-metadata.js";
 import { metadataOf, STORE, type StoreName } from "./polkadot-metadata-store.js";
 import { rowsOf } from "./rows.js";
 
@@ -116,5 +117,39 @@ describe("constructed: each a one-byte edit of a real metadata, which its rule r
     expect(indexOf(b.subarray(at + 1), needle)).toBe(-1);
     // Index 12 becomes 18, past the 18 extensions (0 to 17).
     expect(() => parseMetadata(edited("statemint-2007000-v16", (x) => ((x[at + needle.length - 1] = 18 << 2), x)))).toThrow(new Unparseable("a by-version index past the extensions"));
+  });
+});
+
+describe("real items by the real metadata of the runtime that executed them", () => {
+  it("P4: Polkadot Asset Hub block 23,351,613's item 2, a general transaction of extension version 1 under statemint 2005003", () => {
+    // Its signer, era and nonce as the vector file states them, from the chain's own reads (AccountNonceApi at the block's
+    // parent and at the block, its TransactionFeePaid event) and @polkadot/types. The offsets by hand: the two-byte
+    // length prefix, 0x45 and the version 0x01; VerifyMultiSignature's variant Signed at 4, its MultiSignature from 5 to
+    // 70 and the account to 102; AsPgas, AsDotnsGateway and RestrictOrigins a byte each, to 105; the era two bytes, the
+    // nonce 2961 a two-byte compact, the tip, the fee asset's None and the mode a byte each: the call at 112.
+    const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-polkadot-lcp-assets-remark.json", import.meta.url), "utf8"));
+    const row = V.V4.status.find((r: { signer?: string; nonce?: string }) => r.nonce === "2961");
+    const xt = Uint8Array.from(Buffer.from((row.raws[2] as string).slice(2), "hex"));
+    const p = preambleOf(xt, layout("statemint-2005003-v16"));
+    expect(p === null ? null : { ...p, signer: p.signer && `0x${Buffer.from(p.signer).toString("hex")}`, nonce: String(p.nonce) }).toEqual({
+      format: "general",
+      signer: row.signer,
+      era: { period: 64, phase: 52 },
+      nonce: "2961",
+      sigStart: 5,
+      sigEnd: 70,
+      call: 112,
+    });
+    // Its call is balances.transfer_keep_alive by the metadata's indices.
+    expect([xt[112], xt[113]]).toEqual(layout("statemint-2005003-v16").callIndex.get("balances.transfer_keep_alive"));
+  });
+});
+
+describe("the reader conformance fixture", () => {
+  it("each row's metadata is the runtime the row names, and the upgrade between them added CheckMetadataHash", () => {
+    const S = JSON.parse(readFileSync(new URL("../vectors/polkadot-runtime-metadata.json", import.meta.url), "utf8"));
+    const rows = rowsOf(S.readerConformance.rows as { metadata: StoreName; runtime: { specName: string; specVersion: number } }[], "polkadot-runtime-metadata.json readerConformance", { exact: 2 });
+    for (const r of rows) expect([layout(r.metadata).specName, layout(r.metadata).specVersion]).toEqual([r.runtime.specName, r.runtime.specVersion]);
+    expect(identifiers(layout(rows[1]!.metadata), 0)).toEqual([...identifiers(layout(rows[0]!.metadata), 0)!, "CheckMetadataHash"]);
   });
 });
