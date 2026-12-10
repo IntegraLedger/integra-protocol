@@ -9,7 +9,7 @@ import { agreementValue, type AtrHash } from "../../../src/core.js";
 import { ReaderError } from "../../../src/evm.js";
 import type { Act, Moved } from "../../../src/internal/read.js";
 import type { CaseAnswer, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { answering, READ_STATUS } from "../harness.js";
+import { answering, giving, READ_STATUS } from "../harness.js";
 
 const NETWORK = "casper:casper-test";
 const PKG = "dd".repeat(32);
@@ -44,6 +44,8 @@ interface Spec {
   readonly error?: boolean;
   /** The node gives the call without its `from`: an item the read cannot decode. */
   readonly undecoded?: boolean;
+  /** The call is on another token package than the option's asset, which sets no item the read reads. */
+  readonly pkg?: "other";
 }
 
 /** A case's arrangement on the node. */
@@ -87,6 +89,15 @@ const SETUPS: Record<string, Setup> = {
   },
   "an act the option's payee signed is a foreign item on either act": { setFrom: 10, calls: [{ tx: "t1", from: "payee", value: "own", to: "payee" }], overflow: true },
   "an act carrying H under another account's signature is a foreign item": { setFrom: 10, calls: [{ tx: "t1", from: "other", value: "own", to: "payee" }], overflow: true },
+  // The payer's authorization under the act's own nonce on another package is the act whatever asset it moved (profile
+  // rule 16): it sets that package's item, not the asset's, so the item the read reads is set by no call the block shows.
+  "a payment act carrying H that moved another asset and amount to the payee's account is the act, with what it moved": {
+    setFrom: 10, calls: [{ tx: "t1", from: "payer", value: "own", to: "payee", amount: "7", pkg: "other" }],
+  },
+  // The second act is the payer's authorization under the nonce on another package, in the same block after the first.
+  "a second act of the payer that meets every test, beside the one answered settled, is named in no answer": {
+    setFrom: 10, calls: [own("t1", "payee"), { tx: "t2", from: "payer", value: "own", to: "payee", pkg: "other" }],
+  },
   "an act the caller gave as another act under the same H is never settled on: a foreign item where it consumed nothing": {
     setFrom: 10, calls: [{ tx: "t1", from: "payer", value: "other", to: "payee" }], overflow: true,
   },
@@ -163,7 +174,7 @@ function nodeOf(s: Setup, nonce: AtrHash, other: AtrHash): CasperReader {
     executed: true,
     blockHeight: callsBlock ?? null,
     error: c.error === true ? "User error: 1" : null,
-    packageHash: PKG,
+    packageHash: c.pkg === "other" ? OTHER_PKG : PKG,
     entryPoint: c.entry ?? "transfer_with_authorization",
     args: {
       from: c.from === "payer" ? PAYER : c.from === "payee" ? PAYEE : OTHER,
@@ -229,7 +240,7 @@ function cursorsOf(s: Setup, c: ReadCase): [CasperCursor, unknown][] {
     return named;
   }
   const block = height(s.setFrom);
-  const found = [...(s.calls ?? []), ...(s.more ?? [])].find((x) => x.from === "payer" && x.value === "own" && x.error !== true && x.undecoded !== true);
+  const found = [...(s.calls ?? []), ...(s.more ?? [])].find((x) => x.from === "payer" && x.value === "own" && x.error !== true && x.undecoded !== true && x.pkg !== "other");
   const items = (c.facts.undecoded ?? []).map((u) => TX[u.transaction] ?? u.transaction);
   const at = (next: number): CasperCursor => ({
     unset: block - 1n,
@@ -292,9 +303,6 @@ const AT_HEIGHT = STATED("by the case's words, since the read takes each transac
 const UNSET_MEETS_NONE = STATED(
   "by the case's words, since the read reads a block's transactions only once the item is set, so a nonce read unset meets no item (rules 13 and 15)",
 );
-const ONE_PACKAGE = STATED(
-  "by the case's words, since the act asked about is the one call under the signed nonce on the option's asset package, which one act sets, and no search reaches the payer's acts in another package (rules 13 and 16)",
-);
 
 /**
  * The declarations with each case stated once on each act: a case the profile declares both by a reason and by its words
@@ -330,10 +338,12 @@ const inapplicable: Inapplicable[] = once([
     "each transfer of what moved is named by its transaction and its place",
     STATED("by the case's words, since the one CEP-3009 call the act makes moves one transfer (rule 19)"),
   ),
-  ...opening("a payment act carrying H that moved another asset", ONE_PACKAGE),
-  ...opening("a second act of the payer that meets every test", ONE_PACKAGE),
   ...opening("instrument-live is answered before an item the search could not decode", UNSET_MEETS_NONE),
   ...opening("an item the search could not decode holds a failed answer", UNSET_MEETS_NONE),
+  ...giving(
+    "a search read whole that proves no absence",
+    STATED("by the fact its facts give, a search read whole, since the read of the item covers one package's nonces, so it is no search for H and is never read whole (rules 13, 16 and 17)"),
+  ),
 ]);
 
 export const forms: readonly DeclaredForm[] = [

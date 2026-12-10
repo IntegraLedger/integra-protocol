@@ -525,9 +525,9 @@ async function readCasper(
 /**
  * A CEP-3009 call of the located block as the read's facts name it, on whatever package it calls, or undefined where it
  * carries neither of H's values: its signer, `from`, against the reference's `from` and the payee; `same` where it is a
- * transfer on the asset package under the act's own nonce, which alone can set the item the read reads, and `other`
- * where it is a cancellation, carries H's other value or calls another package, whose package is recorded as observed
- * and never a reason to pass it over; the account its `to` names on a transfer, named by its transaction and the
+ * transfer under the act's own nonce, on whatever package it calls, the read comparing no asset (read-status rule 10),
+ * though only the one on the asset package can set the item the read reads, and `other` where it is a cancellation or
+ * carries H's other value; its package recorded as observed; the account its `to` names on a transfer, named by its transaction and the
  * transaction's own call, its entry point, with `presented` against the authorization as presented; and consumed only
  * where it executed with no error under `(from, nonce)` of the reference on the asset package, the item the read reads.
  * A CEP-3009 call whose package or 32-byte nonce the reader does not show, or one carrying either value whose `from`,
@@ -567,7 +567,7 @@ function seenOf(
     consumed: succeeded && onAsset && n === k.nonce && from === k.from,
     carries: true,
     party: from === k.payee ? "payee" : from === k.from ? "payer" : "other",
-    kind: !cancel && onAsset && n === k.nonce ? "same" : "other",
+    kind: !cancel && n === k.nonce ? "same" : "other",
     account: cancel ? "none" : to!.toLowerCase() === k.payee ? "payee" : "other",
     ...(given ? { given: true } : {}),
     ...(cancel
@@ -576,7 +576,7 @@ function seenOf(
           // A failed result moved nothing; the account it names is the `to` the payer signed.
           moved: succeeded ? [{ asset: pkg, amount: value!.toString(), to: to!.toLowerCase(), transaction, place: c.entryPoint! }] : [],
         }),
-    presented: presentedOf(c, k.presented),
+    presented: presentedOf(c, k.asset, k.presented),
     signer: from,
   };
 }
@@ -587,8 +587,10 @@ function seenOf(
  * `receive_with_authorization` or a cancellation is another signed message than the `TransferWithAuthorization` lcp
  * builds, so `no`.
  */
-function presentedOf(c: CasperCall, p: CasperAuthorization): "yes" | "no" | "unshown" {
+function presentedOf(c: CasperCall, asset: string, p: CasperAuthorization): "yes" | "no" | "unshown" {
   if (c.entryPoint !== "transfer_with_authorization") return "no";
+  // The domain the payer signs names the token package, so a call on another package is another signed message.
+  if (c.packageHash?.toLowerCase() !== asset) return "no";
   const { from, to, value, validAfter, validBefore, nonce } = c.args;
   if (from === undefined || to === undefined || value === undefined || validAfter === undefined || validBefore === undefined) {
     return "unshown";
@@ -616,8 +618,9 @@ function presentedOf(c: CasperCall, p: CasperAuthorization): "yes" | "no" | "uns
  * the node does not serve, ends the search: after the search's position moved in the call, `pending`,
  * `search-incomplete`, held at that read, from which the next call reads it again, an act read before it answering as
  * found; before, `unreadable` by its reason, unless what the call read settles the act or answers `failed`,
- * `before-position`. On `settled` the answer states
- * `presented`, the executed call compared with the authorization as presented.
+ * `before-position`. The act asked about is the payer's authorization under the act's own nonce on whatever package it
+ * calls, the read comparing no asset. On `settled` the answer states `presented`, the executed call, its package among
+ * its members, compared with the authorization as presented.
  */
 export async function casperStatus(
   ref: CasperRefRead,
