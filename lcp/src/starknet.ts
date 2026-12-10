@@ -113,6 +113,11 @@ export const STARKNET_MAX_CONTINUATION = 1024;
  * types them). Its nonce reads unconsumed there.
  */
 const NO_OUTSIDE_EXECUTION: readonly unknown[] = [20, 21];
+/**
+ * `ENTRYPOINT_NOT_FOUND`: the account's class at that block has no SNIP-9 entry point, so the read did not read the
+ * nonce there; an account that ran the payment and then replaced its class reads so, and such a read proves no absence.
+ */
+const NO_ENTRY_POINT = 21;
 
 export interface Field {
   name: string;
@@ -799,7 +804,8 @@ interface StarknetRead {
  * transaction, which holds no search, one the read cannot decode being named `given`; then the nonce, as state, at the
  * newest `ACCEPTED_ON_L1` block and at the newest block, an account the node answers `CONTRACT_NOT_FOUND` or
  * `ENTRYPOINT_NOT_FOUND` for running no outside execution at that block, so its nonce valid there. Valid at both, those
- * two reads are the search for H, read whole (rule 26 of the profile `read-status`), lapsed where the final block's own
+ * two reads are the search for H, read whole and proving absence (rules 25 and 26 of the profile `read-status`), save
+ * where a read was answered `ENTRYPOINT_NOT_FOUND`, which reads no nonce, lapsed where the final block's own
  * timestamp is at or past `Execute Before`, and, where only the newest block's is, lapsed as read below the final mark;
  * a search position the caller gave comes back past the newest block. Consumed, and its transaction not yet found: the
  * asset's `Transfer` events from the position given, or from the search position, to the block at which the nonce was
@@ -810,7 +816,7 @@ interface StarknetRead {
  * whose continuation is the one asked, or a candidate's receipt or trace the node fails, answers out of the reader's
  * form or does not hold) keeps what was read, holding the search at that read, where the search's position moved
  * before it; where it had not, the read reports the reason. The transaction that consumed
- * the nonce, once found, makes the search whole, the nonce admitting no other.
+ * the nonce, once found, makes the search whole and proves absence, the nonce admitting no other.
  */
 async function readStarknet(
   k: Keys,
@@ -853,11 +859,16 @@ async function readStarknet(
   }
   const final = await headAt(reader, FINAL);
   const latest = await headAt(reader, "ACCEPTED_ON_L2");
+  /** Whether a read of the nonce was answered `ENTRYPOINT_NOT_FOUND`, which reads no nonce and so proves no absence. */
+  let unreadNonce = false;
   // An account not deployed, or with no SNIP-9 entry point, at that block runs no outside execution there, so the nonce
   // reads unconsumed; any other error rejects, and the read establishes nothing.
   const validAt = async (block: bigint): Promise<boolean> => {
     const v = await reader.nonceValid(feltOf(k.from), feltOf(k.nonce), block).catch((e: unknown) => {
-      if (isObject(e) && NO_OUTSIDE_EXECUTION.includes(e["code"])) return true;
+      if (isObject(e) && NO_OUTSIDE_EXECUTION.includes(e["code"])) {
+        if (e["code"] === NO_ENTRY_POINT) unreadNonce = true;
+        return true;
+      }
       throw e;
     });
     if (v === null) throw new Stop("history-gap");
@@ -872,14 +883,22 @@ async function readStarknet(
   const value = lapsedBelow
     ? { consumed: false, lapsed: true, mark: "ACCEPTED_ON_L2" as const, head: { consumed: false } }
     : { consumed: !validFinal, lapsed: final.timestamp >= k.before, mark: FINAL, head: { consumed: !validLatest } };
-  const read = (search: { whole: boolean; at?: StarknetCursor }, ended?: UnreadableReason): StarknetRead => {
+  const read = (search: { whole: boolean; at?: StarknetCursor; proven?: true }, ended?: UnreadableReason): StarknetRead => {
     const items = [...givenUndecoded, ...undecoded];
     return {
       facts: { seen, value, search, ...(items.length === 0 ? {} : { undecoded: items }), ...(ended === undefined ? {} : { ended }), history: true },
     };
   };
-  if (validFinal && validLatest) return read({ whole: true, ...(query.search === undefined ? {} : { at: { from: latest.number + 1n } }) });
-  if (found) return { ...read({ whole: true }), consumer: true };
+  // Valid at both: the two reads of the nonce, H's own carrier, read as state at a block the node holds or refuses, are
+  // the search, read whole and proving absence (read-status rules 25 and 26), save where a read was answered
+  // `ENTRYPOINT_NOT_FOUND`, which read no nonce (profile rule 14).
+  if (validFinal && validLatest) {
+    return read({ whole: true, ...(query.search === undefined ? {} : { at: { from: latest.number + 1n } }), ...(unreadNonce ? {} : { proven: true }) });
+  }
+  // The transaction that consumed the nonce, found and read by its receipt and trace, is the one that did: every act of
+  // the payer that carries H runs under the nonce, so the search is whole and proves that no other landed (profile
+  // rule 16).
+  if (found) return { ...read({ whole: true, proven: true }), consumer: true };
   const cursor = query.search;
   const from = cursor?.from ?? query.after ?? 0n;
   const to = cursor?.to ?? (validFinal ? latest.number : final.number);
@@ -953,7 +972,7 @@ async function readStarknet(
     }
     if (found) {
       undecoded.length = 0;
-      return { ...read({ whole: true }), consumer: true };
+      return { ...read({ whole: true, proven: true }), consumer: true };
     }
     if (skip < events.length) return read({ whole: false, at: position() });
     if (page.continuation === null) return read({ whole: true });

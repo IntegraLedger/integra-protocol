@@ -5455,6 +5455,38 @@
     }
    },
    {
+    "case": "the payer's account answers it with ENTRYPOINT_NOT_FOUND (21; Starknet JSON-RPC as @starknet-io/types-js 0.10.3 types it: starknet_call's errors, dist/types/api/methods.d.ts:162, and errors.d.ts:18-21), its class having no SNIP-9 entry point, at the final block and at the newest, the final block's own timestamp at Execute Before: the nonce is not read, and an account that ran the payment and then replaced its class answers so, so the two reads prove no absence: pending, absence-unproven, never instrument-unused (profile rule 14; read-status rule 25)",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1000",
+      "timestamp": "1790000300"
+     },
+     "latest": {
+      "number": "1010",
+      "timestamp": "1790000130"
+     },
+     "used": [],
+     "pageSize": 100,
+     "events": [],
+     "transactions": {},
+     "nonceError": {
+      "code": 21,
+      "message": "Requested entry point does not exist in the contract"
+     }
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1",
+     "after": "800"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "foreign": []
+    }
+   },
+   {
     "case": "the payer's account answers it with CONTRACT_ERROR (40; Starknet JSON-RPC as @starknet-io/types-js 0.10.3 types it: starknet_call's errors, dist/types/api/methods.d.ts:162, and errors.d.ts:54-56): any other error is unreadable, transport, an error being never absence (profile rule 14)",
     "node": {
      "network": "starknet:SN_SEPOLIA",

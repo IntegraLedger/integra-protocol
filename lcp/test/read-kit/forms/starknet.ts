@@ -77,6 +77,11 @@ interface Setup {
   readonly overflow?: boolean;
   /** The node serves no state at the final block. */
   readonly stateGap?: boolean;
+  /**
+   * The payer's account answers the nonce read with `ENTRYPOINT_NOT_FOUND` (21), its class having no SNIP-9 entry point:
+   * the nonce is not read, and the two reads prove no absence (profile rule 14).
+   */
+  readonly noEntryPoint?: boolean;
   readonly fault?: "transport" | "too-large" | "unparseable" | "chain-mismatch";
   /** Why the arrangement is not the case's facts as written. */
   readonly why?: string;
@@ -183,6 +188,13 @@ const SETUPS: Record<string, Setup | ((act: Act) => Setup)> = {
   // The newest block past Execute Before and the final one not, the nonce valid at both (profile rule 14).
   "the validity passed with the value unconsumed, read below the final mark: below-mark": { lapsedBelow: true },
   "the validity passed with the value unconsumed and the search for H read whole: instrument-unused": { lapsed: true },
+  // The nonce read answered ENTRYPOINT_NOT_FOUND at both blocks, which reads no nonce, so the search, read whole, proves
+  // no absence (profile rule 14).
+  "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence: absence-unproven, never instrument-unused": {
+    lapsed: true,
+    noEntryPoint: true,
+    why: "the search is the nonce read as state, no listing; read whole, it proves no absence where the account's class answers it ENTRYPOINT_NOT_FOUND, which reads no nonce (profile rule 14)",
+  },
   "a value read consumed whose transaction the search has not found is never failed and never not-found": { consumed: 10 },
   "search-incomplete is answered before not-found": {
     consumed: 10,
@@ -320,6 +332,7 @@ function nodeOf(s: Setup, nonce: bigint, other: bigint, start: bigint): { reader
       async nonceValid(acct, n, at) {
         await fail();
         if (s.stateGap === true) return null;
+        if (s.noEntryPoint === true && BigInt(acct) === BigInt(PAYER)) throw Object.assign(new Error("Requested entry point does not exist in the contract"), { code: 21 });
         return !(BigInt(acct) === BigInt(PAYER) && BigInt(n) === nonce && usedAt !== undefined && at >= usedAt);
       },
       async events(q) {
@@ -390,7 +403,7 @@ function opening(words: string, stated: string, acts?: readonly Act[]): Inapplic
 }
 
 const FAILED = STATED(
-  "`transaction-failed` and the cases opening a failed result that consumed the value, since neither failed outcome consumes the nonce (rules 8 and 9)",
+  "`transaction-failed` and the cases opening a failed result that consumed the value or the payer's own transaction with a failed result that consumed the value, since neither failed outcome consumes the nonce (rules 8 and 9)",
 );
 const HOLDS = STATED(
   "by the case's words, since the read holds the nonce and reads it at a final block and at the latest block (rule 14)",
@@ -423,6 +436,7 @@ const inapplicable: Inapplicable[] = once([
   ...answering("transaction-failed", FAILED),
   ...answering("not-found", STATED("`not-found`, since the read always holds the nonce (rule 14)")),
   ...opening("a failed result that consumed the value", FAILED),
+  ...opening("the payer's own transaction with a failed result that consumed the value", FAILED),
   ...opening("a read with no means to read the single-use value", HOLDS),
   ...opening("a read that did not read the value at the latest head", HOLDS),
   ...opening("an act the read cannot place against the position given", PLACED),
