@@ -389,3 +389,40 @@ describe("mpp/charge/evm/permit2: a receipt the endpoint names by another transa
     expect(await status(p.ref(NETWORK), relabelled, query(10n, first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
+
+describe("mpp/charge/evm/permit2: the payer's witness transfer carrying H, whose token logged another amount than requested", () => {
+  // The asset and the amount never make an act disappear. A fee-on-transfer token logs 990 to the payee and 10 to its
+  // fee account for a requested 1,000: the act is found, what moved is what the token logged, and `presented` is `no`.
+  const p = PERMIT2_CHARGE;
+  const status = statusOf(p.id);
+  const feeTaken = async (): Promise<LedgerTx> => {
+    const retry = await p.retry(20n, 84532);
+    return {
+      ...retry,
+      logs: [
+        { ...retry.logs[0]!, data: encodeAbiParameters([{ type: "uint256" }], [990n]) },
+        { address: ASSET, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: PAYER, to: OTHER } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [10n]) },
+      ],
+    };
+  };
+
+  it("is found and settled on, through the walk and through the listing, its moved the 990 the token logged, presented no", async () => {
+    const fee = await feeTaken();
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [fee], call: p.calls(undefined, 20n) };
+    const settled = { state: "settled", transaction: fee.hash, finality: "finalized", presented: "no", moved: [{ asset: ASSET, amount: "990", to: PAYEE }] };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject(settled);
+    expect(await status(p.ref(NETWORK), ledgerReader(spec), query(10n))).toMatchObject(settled);
+  });
+
+  it("a witness transfer whose own nonce's bit the read shows it did not take (unset after its block, or set before it) is an item the read cannot decode, never dropped", async () => {
+    const fee = await feeTaken();
+    for (const [what, bits] of [
+      ["unset after its block", bitmap([])],
+      ["set before its block", bitmap([[RETRY_NONCE, 5n]])],
+    ] as const) {
+      const retry = { ...fee, logs: (await p.retry(20n, 84532)).logs };
+      const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: bits };
+      expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n)), what).toMatchObject({ state: "pending", reason: "search-incomplete", undecoded: [retry.hash] });
+    }
+  });
+});

@@ -77,13 +77,20 @@ export type MppEvmReader = EvmSearchReader & { readonly archival?: boolean };
 export type Signed = Readonly<Record<string, string>>;
 
 /**
- * A transaction a read met, with what the payer signed in it where the read shows every member its form names; and
- * `takenIn`, `block` where the read shows that the value was consumed within this transaction's block and cannot show
- * that this transaction consumed it, as a Permit2 invalidation that covers a bit unset at the block before it shows: a
+ * A transaction a read met, with what the payer signed in it where the read shows every member its form names;
+ * `landed`, the members of what the payer signed as the token logged them, where the read reads them from logs, as a
+ * Permit2 witness transfer's `transfers`, each recipient with the amount its token logged to it; and `takenIn`,
+ * `block` where the read shows that the value was consumed within this transaction's block and cannot show that this
+ * transaction consumed it, as a Permit2 invalidation that covers a bit unset at the block before it shows: a
  * transaction earlier in the block may have taken the bit, and the invalidation, which does not revert on a bit already
  * set, then took nothing. Such a consumer proves no absence (read-status rule 25).
  */
-type SeenEvm = Seen<bigint, EvmMark> & { readonly signed?: Signed; readonly moved?: readonly EvmMoved[]; readonly takenIn?: "block" };
+type SeenEvm = Seen<bigint, EvmMark> & {
+  readonly signed?: Signed;
+  readonly landed?: Signed;
+  readonly moved?: readonly EvmMoved[];
+  readonly takenIn?: "block";
+};
 type Act = Omit<SeenEvm, "transaction" | "position" | "mark" | "presented">;
 
 /** `yes` where every member the landed act shows equals the presented one, `no` where one differs, `unshown` else. */
@@ -94,6 +101,14 @@ export function presentation(presented: Signed | undefined, signed: Signed | und
     if (presented[k] !== v) return "no";
   }
   return "yes";
+}
+
+/**
+ * Whether an act is the payment presented: `no` where what its token logged (`landed`) differs from a member presented,
+ * as where a fee-on-transfer token moved less than the payer signed for; else what the payer signed compared.
+ */
+function presentedAs(presented: Signed | undefined, act: { readonly signed?: Signed; readonly landed?: Signed }): Presentation {
+  return presentation(presented, act.landed) === "no" ? "no" : presentation(presented, act.signed);
 }
 
 /** The reason of a rejected read: a rejection that names missing history `history-gap`, any other as `rejected` reads it. */
@@ -395,7 +410,7 @@ async function chargeFacts<R extends ChargeRefBase>(
       const given = byTx.has(key) || (a.signed !== undefined && byRef.some((o) => presentation(spec.presented(o), a.signed) === "yes"));
       seen.push({
         ...a,
-        presented: presentation(spec.presented(ref), a.signed),
+        presented: presentedAs(spec.presented(ref), a),
         transaction: name(hash),
         position: receipt.blockNumber,
         mark: markOf(receipt.blockNumber),
@@ -918,12 +933,18 @@ async function bitSet(at: Hex, owner: Hex, nonce: Hex, block: bigint, reader: Mp
  * The acts a transaction holds over Permit2 that carry H: the reference's nonce, or the witness word of a challenge of
  * the issue it names (the presented `witness` and `witnesses`, each the EIP-712 hash of
  * `PaymentWitness{challengeHash, externalId}`, draft-evm-charge-00 at tempoxyz/mpp-specs 08e7dd87, lines 449-483). Each witness transfer found at any byte offset of the input whose owner
- * is the payer and that carries the nonce or the witness word, counted where the receipt holds, for each transfer it
- * names, a `Transfer` of its token from the owner to its recipient of its amount, and the owner's bit for the call's own
- * nonce is set at the receipt's block and unset at the block before; what moved is those transfers, and it consumed the
- * value where its nonce is the reference's. An input that carries the nonce or the witness word with no such call
- * decoded makes the transaction an item the search could not decode, unless it holds another pairing's act over the
- * nonce, an EIP-3009 use the token logged (`eip3009Uses`). Each Permit2 `UnorderedNonceInvalidation` that covers the
+ * is the payer and that carries the nonce or the witness word, in a transaction that succeeded, is an act where the
+ * receipt holds, for each transfer it names, a `Transfer` of its token from the owner to its recipient, of whatever
+ * amount (the one of the amount it names where there is one), and the owner's bit for the call's own nonce is set at the
+ * receipt's block and unset at the block before; what moved is those transfers as the token logged them, a
+ * fee-on-transfer token's less than the amount named, and `landed` the recipients with those amounts, so that an act
+ * whose token moved another amount than presented is found and is not the payment presented; it consumed the value where
+ * its nonce is the reference's. The asset and the amount never make such a call disappear: one whose lists of tokens and
+ * transfers differ in length, which Permit2 reverts, one with a transfer its token logged nothing for, or one whose own
+ * bit the read shows it did not take (unset after its block, or set before it), makes the transaction an item the search
+ * could not decode. An input that carries the nonce or the witness word with no such call decoded makes the transaction
+ * an item the search could not decode, unless it holds another pairing's act over the nonce, an EIP-3009 use the token
+ * logged (`eip3009Uses`). Each Permit2 `UnorderedNonceInvalidation` that covers the
  * nonce, an act of another kind naming no account, which consumed the value only where its owner is the payer and the
  * payer's bit for the nonce reads unset at the block before the invalidation's (`invalidateUnorderedNonces` does not
  * revert on a bit already set); met below the position given (`below`), one whose owner is the payer consumed it with
@@ -982,28 +1003,33 @@ async function permit2Classify(ref: MppPermit2Ref, view: TxView, reader: MppEvmR
   }
   const taken = new Set<number>();
   for (const c of calls) {
-    const account = c.transfers.some((t) => same(t.to, ref.payee)) ? "payee" : "other";
     const party = partyOf(c.owner, ref.payer, ref.payee);
     if (receipt.status === 0) {
+      const account = c.transfers.some((t) => same(t.to, ref.payee)) ? "payee" : "other";
       acts.push({ result: "failed", consumed: false, carries: true, party, kind: "same", account, signer: c.owner });
       continue;
     }
-    if (c.permitted.length !== c.transfers.length) continue;
+    // Permit2 reverts a batch whose lists differ in length: a transaction that succeeded ran such a call only inside a
+    // call that swallowed the revert, and the read cannot show what moved.
+    if (c.permitted.length !== c.transfers.length) return { undecodable: true };
+    // Each transfer named, paired with its token's `Transfer` from the owner to its recipient: the one of the amount it
+    // names where the token logged one, else the first not paired yet, a fee-on-transfer token logging less.
     const paid: TransferAt[] = [];
     for (const [i, d] of c.transfers.entries()) {
       const token = c.permitted[i]!.token;
-      const t = transfers.find(
-        (x) => !taken.has(x.log) && !paid.includes(x) && same(x.token, token) && same(x.from, c.owner) && same(x.to, d.to) && x.value === d.amount,
-      );
+      const to = transfers.filter((x) => !taken.has(x.log) && !paid.includes(x) && same(x.token, token) && same(x.from, c.owner) && same(x.to, d.to));
+      const t = to.find((x) => x.value === d.amount) ?? to[0];
       if (t !== undefined) paid.push(t);
     }
-    if (paid.length !== c.transfers.length) continue;
+    // A transfer named that its token logged nothing for: the read cannot show what moved.
+    if (paid.length !== c.transfers.length) return { undecodable: true };
     const after = await bitSet(at, c.owner, c.nonce, receipt.blockNumber, reader);
     if (typeof after !== "boolean") return after;
-    if (!after) continue;
-    const before = receipt.blockNumber === 0n ? false : await bitSet(at, c.owner, c.nonce, receipt.blockNumber - 1n, reader);
+    const before = !after || receipt.blockNumber === 0n ? false : await bitSet(at, c.owner, c.nonce, receipt.blockNumber - 1n, reader);
     if (typeof before !== "boolean") return before;
-    if (before) continue;
+    // The call's own bit unset after its block, or set before it: Permit2 did not run it there, and what moved the tokens
+    // is not shown.
+    if (!after || before) return { undecodable: true };
     for (const t of paid) taken.add(t.log);
     acts.push({
       result: "succeeded",
@@ -1013,9 +1039,10 @@ async function permit2Classify(ref: MppPermit2Ref, view: TxView, reader: MppEvmR
       kind: "same",
       account: paid.some((t) => same(t.to, ref.payee)) ? "payee" : "other",
       moved: paid.map((t) => movedOf(t, view.hash)),
+      landed: { transfers: paid.map((t) => `${lower(t.to)}:${t.value}`).join(",") },
       signer: c.owner,
       // What the payer signed: the decoded call where it is the transaction's own; a wrapped call's arguments are not
-      // shown to be what ran, and `presented` is then `unshown`.
+      // shown to be what ran, and `presented` is then `unshown`, or `no` where what its token logged differs.
       ...(c.own ? { signed: permit2Signed(c) } : {}),
     });
   }
@@ -1026,7 +1053,8 @@ async function permit2Classify(ref: MppPermit2Ref, view: TxView, reader: MppEvmR
  * The acts of another pairing over the same nonce in a transaction that holds no Permit2 call carrying it: each
  * EIP-3009 call whose nonce it is (the `authorization` charge of the same challenge signs that digest as its nonce)
  * and whose use the token logged, `AuthorizationUsed` of its `from` and the nonce, an act of another kind that
- * consumes no Permit2 bit, with the token's `Transfer` from `from` to the call's `to` of its value.
+ * consumes no Permit2 bit, with the token's `Transfer` from `from` to the call's `to` as the token logged it: of the
+ * call's value where there is one, else the first, a fee-on-transfer token logging less.
  */
 function eip3009Uses(
   receipt: EvmReceipt,
@@ -1044,7 +1072,9 @@ function eip3009Uses(
       (l) => l.topics.length === 3 && same(l.topics[0], AUTHORIZATION_USED_TOPIC) && same(topicAddress(l.topics[1]), c.from) && same(l.topics[2], nonce),
     );
     if (use === undefined) continue;
-    const t = transfers.find((x) => same(x.token, use.address) && same(x.from, c.from) && same(x.to, c.to) && x.value === c.value);
+    // What the token logged: the transfer of the call's value where there is one, else its first to the call's `to`.
+    const to = transfers.filter((x) => same(x.token, use.address) && same(x.from, c.from) && same(x.to, c.to));
+    const t = to.find((x) => x.value === c.value) ?? to[0];
     out.push({
       result: "succeeded",
       consumed: false,

@@ -111,8 +111,10 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       search:
         "Every contract's `Transfer` from the payer, each hit counted only where its transaction carries the nonce or the " +
         "witness word of a challenge of the sale's issue on this pairing and chain, the chosen one's and each one the " +
-        "caller gives `reference` as `issue`, in the Permit2 witness transfer whose owner is the payer, naming the hit's token, " +
-        "recipient and amount, the bit of the call's own nonce set at its block and unset before; a cancellation by Permit2's `UnorderedNonceInvalidation` with the payer as owner; an " +
+        "caller gives `reference` as `issue`, in the Permit2 witness transfer whose owner is the payer, naming the hit's token " +
+        "and recipient, what moved as the token logged it, of whatever amount, the bit of the call's own nonce set at its block " +
+        "and unset before; such a call whose moves or bit the read cannot show, an item the search could not decode; a " +
+        "cancellation by Permit2's `UnorderedNonceInvalidation` with the payer as owner; an " +
         "EIP-3009 use of the same nonce the token logged, the `authorization` charge of the same challenge, an act of " +
         "another kind. From the position the caller gives to the latest head, in pages of at most 10,000 blocks." +
         BLOCK_WALK_TEXT,
