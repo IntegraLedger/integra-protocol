@@ -100,8 +100,12 @@ export interface TonOutMsg {
 }
 
 /**
- * A transaction as a TON Center v3 endpoint reports it. `inBody` is the inbound message body as a BoC, or null when the
- * transaction has no inbound message body (its `in_msg`, or that message's `message_content.body`, is null). The members
+ * A transaction as a TON Center v3 endpoint reports it. `inBody` is the inbound message body as a BoC
+ * (`in_msg.message_content.body`), or null when the transaction has no inbound message (`in_msg` is null). TON Center
+ * gives the body of every message it indexes, an empty cell's where the message carries none: its worker writes each
+ * message's body in the database transaction that writes the message, and its API joins it to the message by the body's
+ * hash (toncenter/ton-indexer at `609951b4`, `ton-index-worker/ton-index-postgres/src/InsertManagerPostgres.cpp`,
+ * `collect_and_prepare_batch_rows` and `commit_prepared_batch`; `ton-index-go/index/crud/crud_transactions.go:232`). The members
  * after `outMsgs` are the ones the expiry read takes, from `/api/v3/transactions`. A listed transaction without
  * `mcSeqno`, `lt` or `prev` is out of the reader's form, and one without `before` or `after` shows that the index holds
  * no state for it: either ends the search there (`unparseable`, `history-gap`), as does an extension's action without
@@ -174,8 +178,9 @@ export interface TvmReader {
   readonly network: TvmNetwork;
   /**
    * GET /api/v3/transactionsByMessage?body_hash=…&direction=in: the transactions that took a message with this body,
-   * each with `before` and `after` as `transactions` gives them, which TON Center's answer holds. An answer listing a
-   * transaction whose `inBody` is absent, or has another representation hash, is out of the reader's form.
+   * each with `before` and `after` as `transactions` gives them, which TON Center's answer holds, and with its `inBody`,
+   * which TON Center gives for every message it indexes (`TonTx`). An answer listing a transaction whose `inBody` is
+   * absent, or has another representation hash, is out of the reader's form.
    */
   byInBody(bodyHash: Hex): Promise<readonly TonTx[]>;
   /**
