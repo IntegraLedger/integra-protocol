@@ -57,10 +57,10 @@ const choice = () => ({
   feeLimit: BigInt(V.fixed.feeLimit),
 });
 
-type NotFound = { notFound: true; timestamp: bigint };
+type NotFound = { notFound: true; timestamp: bigint | null };
 type Answer =
   | { blockNumber: string; result: string; logs: TronInfo["logs"] }
-  | { notFound: true; timestamp: string }
+  | { notFound: true; timestamp: string | null }
   | null
   | "reader-error";
 /** A reader answering the row's fixtures; null, an answer status does not read, is passed through as given. */
@@ -70,7 +70,7 @@ function readerFor(a: {
   solidHead?: { number: string; timestamp: string } | null;
   rawDataHex?: string | null;
   archival?: boolean;
-  blockAt?: "lags" | "gap";
+  blockAt?: "absent";
 }): TronReader {
   // Blocks are constructed: each named by its number, the 8 bytes java-tron's blockID begins with, and the bytes ab
   // after it, linked to the one before it, holding no transaction.
@@ -79,7 +79,7 @@ function readerFor(a: {
   const info = (x: Answer | undefined): TronInfo | NotFound => {
     if (x === "reader-error") throw new ReaderError("transport");
     if (x === null || x === undefined) return null as never;
-    if ("notFound" in x) return { notFound: true, timestamp: BigInt(x.timestamp) };
+    if ("notFound" in x) return { notFound: true, timestamp: x.timestamp === null ? null : BigInt(x.timestamp) };
     return { blockNumber: BigInt(x.blockNumber), result: x.result, logs: x.logs };
   };
   return {
@@ -99,15 +99,15 @@ function readerFor(a: {
       return { head: top, blocks };
     },
     block: async (n) => {
-      if (a.blockAt !== undefined) return { head: a.blockAt === "gap" ? n : n - 1n, block: null };
-      return { head: top, block: n <= top ? blockOf(n) : null };
+      if (a.blockAt === "absent") return { block: null };
+      return { block: n <= top ? blockOf(n) : null };
     },
     ...(a.archival === undefined ? {} : { archival: a.archival }),
   };
 }
 const blockId = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(16, "0")}${"ab".repeat(24)}`;
 /** The block reads of a reader whose node answers {} for every block and names no head. */
-const NO_BLOCKS = { blocks: async () => ({ head: null, blocks: [] }), block: async () => ({ head: null, block: null }) };
+const NO_BLOCKS = { blocks: async () => ({ head: null, blocks: [] }), block: async () => ({ block: null }) };
 const REF: TronRef = V.V4.ref;
 const Q = { act: "payment", finality: "solidified" } as const;
 const SEARCH = { state: "pending", reason: "search-incomplete", foreign: [] };
@@ -355,9 +355,9 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
         },
         block: async (n, level) => {
           reject(n);
-          if (unshaped(n)) return { head: nodeHead(level), block: { blockId: blockId(n), parentHash: blockId(n - 1n), transactions: [] } } as never;
+          if (unshaped(n)) return { block: { blockId: blockId(n), parentHash: blockId(n - 1n), transactions: [] } } as never;
           if (row.tooLarge !== undefined && n === BigInt(row.tooLarge)) throw new ReaderError("too-large");
-          return { head: nodeHead(level), block: n === missing || n > top[level] ? null : block(n) };
+          return { block: n === missing || n > top[level] ? null : block(n) };
         },
       };
       const search = row.search === undefined ? {} : { search: { ...row.search, number: BigInt(row.search.number) } };
@@ -564,8 +564,10 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
 
   // The same rule read across two nodes: the solid head comes from a node that has seen the block holding the
   // transaction, the lookups from nodes that have not. Each lookup names the latest block time at its level on the
-  // node that answered (/walletsolidity/getnowblock, /wallet/getnowblock), so absence is shown only through that time.
-  it("a lookup whose node lags the solid head read first is pending, never expired", async () => {
+  // node that answered (/walletsolidity/getnowblock, /wallet/getnowblock), so absence is shown only through that time;
+  // a lookup naming a time below the solid head shows its node behind that head, which ends the read where the call
+  // begins, unreadable history-gap (the profile's rule 8; read-status rule 19).
+  it("a lookup whose node lags the solid head read first is a node shown behind, history-gap, never expired", async () => {
     const expiration = BigInt(REF.expiration);
     const found: TronInfo = { blockNumber: 86542790n, result: "SUCCESS", logs: V.V4.status[0].solid.logs };
     const txTime = expiration - 3000n;
@@ -583,8 +585,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
           transaction: async () => null,
         };
         const got = await exactTronMemo.status(REF, reader, { ...Q, finality: "head" });
-        const want = solidAt >= txTime || headAt >= txTime ? "settled" : "pending";
-        expect([solidAt, headAt, got.state]).toEqual([solidAt, headAt, want]);
+        const want = solidAt >= txTime || headAt >= txTime ? "settled" : "history-gap";
+        expect([solidAt, headAt, got.state === "unreadable" ? got.reason : got.state]).toEqual([solidAt, headAt, want]);
       }
     }
   });

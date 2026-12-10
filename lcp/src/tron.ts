@@ -161,7 +161,10 @@ export interface TronReader {
    * answer's top-level `result` is `FAILED`. When the node does
    * not know the transaction, `notFound` with `timestamp`: the time in milliseconds of the latest block at that level
    * on the node that answered (`/walletsolidity/getnowblock` or `/wallet/getnowblock`), read from that same node before
-   * the lookup, or null when the reader cannot read it from that node. A lookup naming no time never reads failed.
+   * the lookup, or null when the reader cannot read it from that node. For the presented transaction, a time below the
+   * solidified head the read took first shows the node behind that head and ends the read, `history-gap`, and a lookup
+   * naming no time reads the id at its level as neither consumed nor unconsumed; a transaction the search finds that a
+   * lookup does not return ends the search, `history-gap`, whatever time it names.
    */
   info(txid: Hex, level: TronLevel): Promise<TronInfo | { notFound: true; timestamp: bigint | null }>;
   /** `/walletsolidity/gettransactionbyid`; null: none. */
@@ -174,8 +177,11 @@ export interface TronReader {
    * node's latest block at that level, read from that same node before the call, or null where the reader cannot.
    */
   blocks(start: bigint, end: bigint, level: TronLevel): Promise<{ head: bigint | null; blocks: readonly TronBlock[] }>;
-  /** `getblockbynum` at the level: the block, or null for the node's `{}`; and `head`, as `blocks` gives it. */
-  block(num: bigint, level: TronLevel): Promise<{ head: bigint | null; block: TronBlock | null }>;
+  /**
+   * `getblockbynum` at the level: the block, or null for the node's `{}`, java-tron's answer for a block it does not hold
+   * at that level, which the read takes as that, whatever the node's latest block.
+   */
+  block(num: bigint, level: TronLevel): Promise<{ block: TronBlock | null }>;
 }
 
 /**
@@ -641,9 +647,15 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * it moved is each `Transfer` log of its receipt whose sender is the owner, named by the id and the log's place among the receipt's logs, or, where the receipt holds no
  * `Transfer` log and its signed call is a transfer of zero, that call's transfer of zero to its `to`; on the act
  * `payment` it is the payment only where one of those names `payTo`. Its owner is the answer's signer, and its
- * `Permission_id` the answer's authority. Absent from both lookups, each lookup's node at or past the solidified head's time, and the node holding the
- * block at the position the caller gave (or declared archival where it gave none), the id is unconsumed: before the
- * lapse, two slots past `expiration`, `instrument-live`. Only a `failed` answer needs the search for H, which the read
+ * `Permission_id` the answer's authority. Absent from both lookups, each lookup's node at or past the solidified head's
+ * time, and the node holding the block at the position the caller gave (or declared archival where it gave none), the
+ * id is unconsumed: before the lapse, two slots past `expiration`, `instrument-live`. A lookup that finds nothing and
+ * names its node's latest block below the solidified head's time is a node shown behind, and `{}` for the block at the
+ * position given is a block the node does not hold, whatever its latest block: either ends the read where the call
+ * begins, `history-gap`, keeping what the lookups found. A lookup that names no time shows nothing of where its node
+ * stands and reads no value at its level: at the solidified level the id is unread, so the read answers no `failed` and
+ * makes no search, `pending`, `search-incomplete`; at the head alone, the id is unread there, never `instrument-live`,
+ * and past the lapse the read at the final mark answers through the search. Only a `failed` answer needs the search for H, which the read
  * makes only then: it reads every block after the position given, or after the search position an earlier answer
  * returned, up to the solidified head read first through `/walletsolidity`, then on to the full node's head under
  * `/wallet`, at most `TRON_BOUNDS.rangeBlocks` a call and `TRON_BOUNDS.searchBlocks` a read, each block linked to the one
@@ -664,7 +676,7 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * `payer`, or a search position that is not a `TronCursor`, is unreadable `unparseable`, with nothing read; a reader for
  * another network `chain-mismatch`; a read that rejects `transport`, one block over the reader's byte bound
  * `too-large`, an answer out of the reader's documented shape `unparseable`, and absence where the node does not hold
- * the history `history-gap`. In the search, such a read, and an answer that shows the node does not hold what the read
+ * the history, or is shown behind it, `history-gap`. In the search, such a read, and an answer that shows the node does not hold what the read
  * asked, `history-gap`: `{}` for a block, a range that leaves out a block from a node below it, a part whose head the
  * node names below the last block linked, and a lookup that does not return a transaction a block lists, keeps what was read and holds the search at the last block linked before it, from which the next call
  * reads it again, and, where that read is of a transaction of a block at or below the solidified head, at the
@@ -751,12 +763,13 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
   const others = otherIds(query);
 
   let found: { info: TronInfo; level: TronLevel } | undefined;
-  const readTos: (bigint | null)[] = [];
+  // The time each lookup that found nothing names, its node's latest block at its level, or null where it names none.
+  const readTo: Partial<Record<TronLevel, bigint | null>> = {};
   for (const level of ["solid", "head"] as const) {
     const info: unknown = await call(() => reader.info(p.txid, level));
-    const readTo = notFoundPoint(info, "timestamp");
-    if (readTo !== undefined) {
-      readTos.push(readTo);
+    const named = notFoundPoint(info, "timestamp");
+    if (named !== undefined) {
+      readTo[level] = named;
       continue;
     }
     // The presented transaction is the form's, whose one contract, a `TriggerSmartContract`, runs contract code.
@@ -771,13 +784,13 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
     if (!settles && !(s !== undefined && query.after !== undefined && s.position! <= query.after)) throw solidRead;
   }
   const solid = solidRead instanceof Stop ? { number: -1n, blockId: p.txid, timestamp: 0n } : solidRead;
-  const covered = readTos.every((t) => t !== null && t >= solid.timestamp);
 
   const seen: Seen<bigint, TronMark>[] = [];
-  let value: NonNullable<Facts<bigint, TronMark, TronCursor>["value"]>;
+  let value: Facts<bigint, TronMark, TronCursor>["value"];
   let history = false;
   let searchFrom: TronCursor | undefined;
   let needsSearch = false;
+  let ended: UnreadableReason | undefined;
   if (found !== undefined) {
     const s = seenOf(p.txid, formOf(p.raw), found.info, markOf(found.level), ref, payTo, others, true);
     seen.push(s);
@@ -786,42 +799,49 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
     const settles = s.result === "succeeded" && s.party === "payer" && (query.act === "agreement" || s.account === "payee");
     needsSearch = found.level === "solid" && !before && !settles;
     history = true;
-  } else if (!covered) {
-    // A lookup whose node lags the solidified head read first, or names no time, proves no absence.
-    value = { consumed: false, lapsed: false, mark: "solidified" };
+  } else if (Object.values(readTo).some((t) => t !== null && t < solid.timestamp)) {
+    // A lookup whose node names its latest block at its level below the solidified head read first: the node's own
+    // answer places it behind the head the lookup was asked to cover, so it does not hold what the read asked. That
+    // ends the read where the call begins, `history-gap` (the profile `read-status`, rule 19); nothing was found.
+    throw new Stop("history-gap");
+  } else if (readTo.solid === null) {
+    // The lookup at the solidified level names no time: it shows nothing of where its node stands, so it is no node
+    // shown behind, and reads no value (the profile `read-status`, rules 19 and 25). With the value unread at the final
+    // mark, no `failed` is answered (rule 23), and the search, made only before one, is not made.
+    value = undefined;
   } else {
     const lapsed = solid.timestamp >= expiration + EXPIRY_SLOTS_MS;
     if (query.after === undefined) {
       if (reader.archival !== true) throw new Stop("history-gap");
-      history = true;
     } else {
+      // `{}` for the block at the position given: the node does not hold it, whatever its latest block.
       const at = await blockAt(reader, query.after, "solid");
-      if (at === "lags") history = false;
-      else if (at === "gap") throw new Stop("history-gap");
-      else {
-        history = true;
-        searchFrom = { number: query.after, blockId: at.blockId };
-      }
+      if (at === "gap") throw new Stop("history-gap");
+      searchFrom = { number: query.after, blockId: at.blockId };
     }
-    value = history ? { consumed: false, lapsed, mark: "solidified", head: { consumed: false } } : { consumed: false, lapsed: false, mark: "solidified" };
-    needsSearch = history && lapsed;
+    history = true;
+    // Unconsumed at the final mark, read by a lookup naming a time at or past the solidified head; at the head too only
+    // where that lookup names one: a lookup naming no time reads no value at its level, and never `instrument-live`.
+    value = { consumed: false, lapsed, mark: "solidified", ...(readTo.head === null ? {} : { head: { consumed: false } }) };
+    needsSearch = lapsed;
   }
 
   let search: Facts<bigint, TronMark, TronCursor>["search"] = { whole: false };
   let undecoded: Undecoded[] = [];
-  let ended: UnreadableReason | undefined;
   if (needsSearch) {
     if (resume !== undefined) searchFrom = resume;
     else if (searchFrom === undefined && query.after !== undefined) {
+      // `{}` for the block at the position given ends the search where it begins, the read keeping what the lookups
+      // found (the profile `read-status`, rule 19).
       const at = await blockAt(reader, query.after, "solid");
-      if (at === "gap") throw new Stop("history-gap");
-      if (at !== "lags") searchFrom = { number: query.after, blockId: at.blockId };
+      if (at === "gap") ended = "history-gap";
+      else searchFrom = { number: query.after, blockId: at.blockId };
     }
     if (searchFrom !== undefined) {
       const r = await searchH(reader, p, ref, payTo, others, solid, searchFrom, found !== undefined);
       seen.push(...r.seen);
       if (r.found !== undefined) {
-        // The transaction asked about, which a lookup that lagged did not return: answered as found.
+        // The transaction asked about, which the lookups did not return: answered as found.
         seen.unshift(r.found.seen);
         value = { consumed: r.found.level === "solid", lapsed: false, mark: "solidified", head: { consumed: true } };
       }
@@ -834,7 +854,14 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
       ended = r.ended;
     }
   }
-  return { seen, value, search, history, ...(undecoded.length === 0 ? {} : { undecoded }), ...(ended === undefined ? {} : { ended }) };
+  return {
+    seen,
+    ...(value === undefined ? {} : { value }),
+    search,
+    history,
+    ...(undecoded.length === 0 ? {} : { undecoded }),
+    ...(ended === undefined ? {} : { ended }),
+  };
 }
 
 /** The ids of the other acts the caller gave under the same H, by their reference or their transaction, normalised. */
@@ -868,14 +895,15 @@ function blockOf(b: unknown): TronBlock | null {
 }
 
 /**
- * The block at `num` by `getblockbynum`: the block; `lags` where the node answered `{}` and its own latest block at the
- * level, read before the call, is below it or names none; `gap` where it answered `{}` at or past it.
+ * The block at `num` by `getblockbynum`: the block, or `gap` where the node answered `{}`, java-tron's answer for a block
+ * it does not hold at the level it reads, whether its latest block is below `num` or at or past it (java-tron at
+ * `4e8389f1`, `framework/src/main/java/org/tron/core/services/http/GetBlockByNumServlet.java:47-55`,
+ * `framework/src/main/java/org/tron/core/Wallet.java:713-720`).
  */
-async function blockAt(reader: TronReader, num: bigint, level: TronLevel): Promise<TronBlock | "lags" | "gap"> {
+async function blockAt(reader: TronReader, num: bigint, level: TronLevel): Promise<TronBlock | "gap"> {
   const a: unknown = await call(() => reader.block(num, level));
   if (!isObject(a) || !("block" in a)) throw new Stop("unparseable");
-  const head = a["head"];
-  if (a["block"] === null) return typeof head === "bigint" && head >= num ? "gap" : "lags";
+  if (a["block"] === null) return "gap";
   const b = blockOf(a["block"]);
   if (b === null || b.number !== num) throw new Stop("unparseable");
   return b;
@@ -1151,11 +1179,21 @@ function formOf(raw: TronRaw): Signed {
 const CREATE_SMART_CONTRACT = 30n;
 
 /**
- * The owner of a transaction that is not the form's: field 1 of its one contract's parameter, the `owner_address` every
- * contract of `Tron.proto` names first; empty where it has not exactly one contract or names none. With it, the
- * contract's `Permission_id`, its field 5 (java-tron at `4e8389f1`, `protocol/src/main/protos/core/Tron.proto:384`), 0
- * where absent; and whether it runs contract code, by its `type`, field 1, a `TriggerSmartContract` or a
- * `CreateSmartContract`.
+ * The contract types whose `owner_address` is their parameter's field 2, after a name or an id in field 1:
+ * `TransferAssetContract` (2), a TRC-10 transfer, `AccountUpdateContract` (10) and `SetAccountIdContract` (19) (java-tron
+ * at `4e8389f1`, `protocol/src/main/protos/core/contract/asset_issue_contract.proto:36-41`,
+ * `protocol/src/main/protos/core/contract/account_contract.proto:33-42`). Every other contract of `Tron.proto` names its
+ * `owner_address` in field 1, and `ShieldedTransferContract` its `transparent_from_address` there.
+ */
+const OWNER_IN_FIELD_2: ReadonlySet<bigint> = new Set([2n, 10n, 19n]);
+
+/**
+ * The owner of a transaction that is not the form's, read as java-tron reads it, from its one contract's parameter's
+ * `owner_address` (`chainbase/src/main/java/org/tron/core/capsule/TransactionCapsule.java:326-358`): field 2 for the
+ * types `OWNER_IN_FIELD_2` names, field 1 for every other; empty where it has not exactly one contract or names none.
+ * With it, the contract's `Permission_id`, its field 5 (java-tron at `4e8389f1`,
+ * `protocol/src/main/protos/core/Tron.proto:384`), 0 where absent; and whether it runs contract code, by its `type`,
+ * field 1, a `TriggerSmartContract` or a `CreateSmartContract`.
  */
 function ownerOnly(fields: readonly Field[]): Signed {
   const none = { owner: new Uint8Array(0), callData: new Uint8Array(0), contractAddress: new Uint8Array(0), permission: 0n, runsCode: false };
@@ -1166,7 +1204,8 @@ function ownerOnly(fields: readonly Field[]): Signed {
   const permission = contract?.find((f) => f.no === 5 && f.wire === 0)?.value;
   const any = contract?.find((f) => f.no === 2 && f.wire === 2);
   const value = any === undefined ? undefined : fieldsOf(any.value as Uint8Array)?.find((f) => f.no === 2 && f.wire === 2);
-  const owner = value === undefined ? undefined : fieldsOf(value.value as Uint8Array)?.find((f) => f.no === 1 && f.wire === 2);
+  const ownerNo = typeof type === "bigint" && OWNER_IN_FIELD_2.has(type) ? 2 : 1;
+  const owner = value === undefined ? undefined : fieldsOf(value.value as Uint8Array)?.find((f) => f.no === ownerNo && f.wire === 2);
   const held = {
     ...none,
     permission: typeof permission === "bigint" ? permission : 0n,

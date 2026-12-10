@@ -263,8 +263,8 @@ function rowNode(row: {
     },
     ...((row.blocks?.[n.toString()] ?? []).length === 0 ? {} : { transactions: row.blocks![n.toString()]!.map((name) => ({ raw_data_hex: txs[name] })) }),
   });
-  /** The lookup a level's next getnowblock comes before: each lookup reads its level's latest block first. */
-  const lookups = { solid: 0, head: 0 };
+  /** The getnowblock calls answered at each level so far. */
+  const nows = { solid: 0, head: 0 };
   /** The lookups of the transactions the search finds that the node serves, as lcp's own fixture serves them. */
   let served = row.lookups === undefined ? Infinity : Number(row.lookups);
   return (path: string, body: unknown): unknown => {
@@ -273,9 +273,14 @@ function rowNode(row: {
     const lookup = (level === "solid" ? row.solid : row.head) as Record<string, unknown> | "reader-error" | null | undefined;
     if (call === "getnowblock") {
       // lcp reads the solidified head first; each receipt lookup then reads its level's head, which the row's
-      // not-found lookup names.
-      const first = level === "solid" && lookups.solid++ === 0;
-      const named = !first && typeof lookup === "object" && lookup !== null && "notFound" in lookup ? String(lookup["timestamp"]) : undefined;
+      // not-found lookup names. Where the row's lookup names no time, the read just before it fails, the module's
+      // reader then naming none; every later read of that level answers the solidified head's time.
+      const n = nows[level]++;
+      const first = level === "solid" && n === 0;
+      const beforeLookup = level === "solid" ? n === 1 : n === 0;
+      const time = typeof lookup === "object" && lookup !== null && "notFound" in lookup ? lookup["timestamp"] : undefined;
+      if (beforeLookup && time === null) return "not json";
+      const named = !first && time !== undefined && time !== null ? String(time) : undefined;
       return nowAt(level, named) ?? "not json";
     }
     if (call === "gettransactioninfobyid") {

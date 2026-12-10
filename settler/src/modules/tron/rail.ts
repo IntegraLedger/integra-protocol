@@ -422,11 +422,13 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
 
   /**
    * The reader lcp's Tron read takes, over the network's FullNode (`/wallet`) and Solidity node (`/walletsolidity`),
-   * each call bounded by `deadline` and by the node call bound. A receipt lookup that finds nothing, and each block
-   * read, names the latest block at its level on the node that answered, read from that node just before. A receipt
-   * lookup that finds the transaction gives its receipt's result only where the node gives one, as java-tron gives none
-   * for a transaction that runs no contract code, and marks it failed where the node's top-level result is `FAILED`. A
-   * read that fails is given to the operator log; one `deadline` leaves no time for is not sent, and writes no entry.
+   * each call bounded by `deadline` and by the node call bound. A receipt lookup that finds nothing, and each range of
+   * blocks read, names the latest block at its level on the node that answered, read from that node just before, or none
+   * where that read fails; a block read alone names none, the node's `{}` being its answer for a block it does not hold.
+   * A receipt lookup that finds the transaction gives its receipt's result only where the node gives one, as java-tron
+   * gives none for a transaction that runs no contract code, and marks it failed where the node's top-level result is
+   * `FAILED`. A read that fails is given to the operator log; one `deadline` leaves no time for is not sent, and writes
+   * no entry.
    * The FullNode keeps the block history, as this settler requires of it, so the reader declares it archival.
    */
   function statusReader(c: Checked, deadline: number): TronReader {
@@ -499,10 +501,9 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
         return { head, blocks: blocks.map(blockOf) };
       },
       async block(num, level) {
-        const head = await headOf(level);
         const o = await read(level, "getblockbynum", { num: Number(num) }, TRON_BOUNDS.blockAnswerBytes);
         if (!isObject(o)) throw new NodeError("malformed", true, "getblockbynum");
-        return { head, block: Object.keys(o).length === 0 ? null : blockOf(o) };
+        return { block: Object.keys(o).length === 0 ? null : blockOf(o) };
       },
     };
   }

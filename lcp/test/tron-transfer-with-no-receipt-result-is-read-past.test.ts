@@ -104,7 +104,7 @@ describe("a stranger's TRX transfer carrying H, whose receipt has no result, in 
         for (let n = start; n < end && n <= top[level]; n++) out.push(block(n));
         return { head: top[level], blocks: out };
       },
-      block: async (n, level) => ({ head: top[level], block: n <= top[level] ? block(n) : null }),
+      block: async (n, level) => ({ block: n <= top[level] ? block(n) : null }),
     };
 
     const got = await exactTronMemo.status(REF, reader, { act: "payment", finality: "solidified", after: AFTER });

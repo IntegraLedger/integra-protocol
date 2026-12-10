@@ -100,6 +100,15 @@ function otherKindRaw(owner: Uint8Array, to: Uint8Array, timestamp: number): Uin
 
 type Seen = ReadCase["facts"]["seen"][number];
 
+/**
+ * Whether the case's value is read unconsumed at the final mark, before its lapse, and not at the latest head: in the
+ * ledger's own spelling, the lookup at the head finds nothing and names no time, which reads no value at its level (the
+ * profile, rule 8, Absence and the history), and the read, making its search only before a `failed`, makes none.
+ */
+function headUnread(f: ReadCase["facts"]): boolean {
+  return f.value !== undefined && f.value.head === undefined && !f.value.consumed && !f.value.lapsed;
+}
+
 /** The receipt of an act: its result, and a `Transfer` log for each transfer of what moved, at the place a case names. */
 function infoOf(s: Seen, at: bigint): TronInfo {
   if (s.result === "failed") return { blockNumber: at, result: "REVERT", logs: [] };
@@ -192,7 +201,7 @@ function make(c: ReadCase): Made {
     info: async (id, l) => {
       if (fault === "transport") throw new Error("transport");
       const i = infos.get(id);
-      return i !== undefined && (l === "head" || i.final) ? i.info : { notFound: true, timestamp: time };
+      return i !== undefined && (l === "head" || i.final) ? i.info : { notFound: true, timestamp: l === "head" && headUnread(f) ? null : time };
     },
     transaction: async () => null,
     now: async (l) => {
@@ -213,8 +222,8 @@ function make(c: ReadCase): Made {
     },
     block: async (n, l) => {
       if (fault === "too-large") throw Object.assign(new Error("too-large"), { kind: "too-large" });
-      if (f.history === false && n === after) return { head: level(l), block: null };
-      return { head: level(l), block: n <= level(l) ? blockOf(n) : null };
+      if (f.history === false && n === after) return { block: null };
+      return { block: n <= level(l) ? blockOf(n) : null };
     },
   };
   const ref: TronRef = {
@@ -282,9 +291,10 @@ const BY_ID =
   "consumed at the latest head* and *a value whose validity passed, unconsumed at the final mark and consumed at the " +
   "latest head*, since the value is the transaction id, read consumed only by the lookup that returns its transaction";
 const HELD =
-  "*a read with no means to read the single-use value*, *search-incomplete is answered before not-found* and *a read " +
-  "that did not read the value at the latest head*, since the read holds the id and looks it up at the solidified level " +
-  "and at the head";
+  "*a read with no means to read the single-use value* (its two cases) and *search-incomplete is answered before " +
+  "not-found*, since the read holds no value only where its lookup at the solidified level names no time, and then " +
+  "makes no search and meets no transaction but by the lookups, a transaction that consumed the id being read by the " +
+  "lookup that returns it, which reads the id consumed";
 const LATE =
   "*the settled act's answer names every foreign item*, *instrument-live is answered before search-incomplete* and " +
   "*instrument-live is answered before an item the search could not decode*, since the search is made only before a " +
@@ -299,7 +309,6 @@ const DECLARED: readonly Inapplicable[] = [
   ...opening("a value whose validity passed, unconsumed at the final mark and consumed at the latest head", ENTRY + BY_ID + PROFILE),
   ...opening("a read with no means to read the single-use value", ENTRY + HELD + PROFILE),
   ...opening("search-incomplete is answered before not-found", ENTRY + HELD + PROFILE),
-  ...opening("a read that did not read the value at the latest head", ENTRY + HELD + PROFILE),
   ...opening("the settled act's answer names every foreign item", ENTRY + LATE + PROFILE),
   ...opening("instrument-live is answered before search-incomplete", ENTRY + LATE + PROFILE),
   ...opening("instrument-live is answered before an item the search could not decode", ENTRY + LATE + PROFILE),
@@ -344,7 +353,9 @@ export const forms: readonly DeclaredForm[] = [
             });
             return back(answer, m, c);
           },
-          ...(want.state === "pending" && (want.reason === "instrument-live" || want.reason === "below-mark") ? { searched: false as const } : {}),
+          ...((want.state === "pending" && (want.reason === "instrument-live" || want.reason === "below-mark")) || headUnread(c.facts)
+            ? { searched: false as const }
+            : {}),
         };
       },
     },

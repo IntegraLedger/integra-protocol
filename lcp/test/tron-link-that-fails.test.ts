@@ -44,7 +44,7 @@ function nodeWith(broken: bigint, solid = SOLID): { reader: TronReader; asked: s
       for (let n = start; n < end && n <= top[level]; n++) blocks.push(block(n));
       return { head: top[level], blocks };
     },
-    block: async (n, level) => ({ head: top[level], block: n <= top[level] ? block(n) : null }),
+    block: async (n, level) => ({ block: n <= top[level] ? block(n) : null }),
   };
   return { reader, asked };
 }

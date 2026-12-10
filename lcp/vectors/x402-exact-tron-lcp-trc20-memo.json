@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/tron/lcp-trc20-memo pairing: the tron entry point of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2. V1 is mainnet transaction 40662c9c…, read live from a Solidity node. V2's inputs are the published Anvil development key, USDT-TRC20, the payee bytes of x402's example option under 0x41, and solidified block 86542765. The signature was made with coincurve 21.0.0 (RFC 6979) and recovers to the payer; base58check with base58 2.1.1; the Transfer topic with pycryptodome 3.23.0 keccak; every SHA-256 with hashlib. Negative transactions are V2 with fields changed, written by hand from Tron.proto's field numbers. V4's status fixtures model the nodes' answers: a lookup that finds nothing answers notFound with the time of the latest block at its level on the node that answered, and null marks an answer status does not read. A node includes a transaction only while its expiration is after the head block's time (java-tron Manager.validateCommon), so a lookup names absence through the solid head read first only when its node has reached that head's time. V4's recover fixtures model the transaction read's answers: a transaction id is the SHA-256 of its raw data, so raw data whose SHA-256 is another is not the transaction the id names, an answer recover refuses tron/unreadable as it refuses a failed read. Byte strings are lowercase hex; int64 values are decimal strings. V4's status rows and the plant are read with the act payment at the finality the row gives, solidified where it gives none, after the position the row gives, and answer as the profile read-status gives them with the pairing's rule 8: each reference holds V2's raw data, the payment presented. Status rows read the transaction's owner, the reference's payer, against the option's payee, and record each Transfer log of the receipt whose sender, the address its second topic names, is the transaction's owner (its emitter, the recipient its third topic names and the amount its data holds, the data written for these modeled answers from the amount V2 signs; the topics as TRC-20's Transfer(address indexed _from, address indexed _to, uint256 _value) orders them, tronprotocol/tips at c29d7363, tip-20.md:159) as what moved, named by the id and the log's place among the receipt's logs; an answer that names a transaction names its owner as the signer and its contract's Permission_id (Tron.proto:384 at java-tron 4e8389f1; 0 where absent, as protobuf omits a default) as the authority; on the act payment the transaction is the payment only where a log's recipient is payTo, whatever contract emitted it. Block answers are constructed, in the shape java-tron at 4e8389f1 gives (framework/src/main/java/org/tron/core/services/http/GetBlockByLimitNextServlet.java:18, :45-52; Util.java:137-148, :295-298): each block is named by its number, the 8 bytes a blockID begins with, then the bytes ab, its parentHash the block before it's. A failed receipt, a receipt that names no payee's account and a lapse take the search for H, and until a run shows that a block's answer lists every transaction of its block a complete search proves no absence: read to its end, it is whole, and they answer pending absence-unproven, with the search's position; where the search has no range, or was not read to its end, pending search-incomplete (read-status rules 24 and 25). V5's rows read the search over constructed blocks whose transactions are V2's raw data with fields changed by hand (its timestamp, its owner, its call's recipient), and trx-transfer, V2's reference block, expiration and memo with a TransferContract of 1 sun from 0x41 and twenty 0x22 bytes to payTo in place of its contract, no fee_limit and a timestamp 2 ms after V2's, each id their SHA-256 by hashlib. zero's rows read a signed transfer(to, 0) whose receipt holds no Transfer log, as its case states. owner's rows read V4's raw data, or zero's, under receipts whose Transfer logs come from the owner and from another account, the other account 0x41 and twenty 0x11 bytes and the third 0x41 and twenty 0x22 bytes: only the owner's logs are what moved, and the transfer of zero is read only from a receipt that holds no Transfer log.",
+ "about": "Vectors for the x402/exact/tron/lcp-trc20-memo pairing: the tron entry point of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2. V1 is mainnet transaction 40662c9c…, read live from a Solidity node. V2's inputs are the published Anvil development key, USDT-TRC20, the payee bytes of x402's example option under 0x41, and solidified block 86542765. The signature was made with coincurve 21.0.0 (RFC 6979) and recovers to the payer; base58check with base58 2.1.1; the Transfer topic with pycryptodome 3.23.0 keccak; every SHA-256 with hashlib. Negative transactions are V2 with fields changed, written by hand from Tron.proto's field numbers. V4's status fixtures model the nodes' answers: a lookup that finds nothing answers notFound with the time of the latest block at its level on the node that answered, or a null time where the reader names none, and null marks an answer status does not read. A node includes a transaction only while its expiration is after the head block's time (java-tron Manager.validateCommon), so a lookup names absence through the solid head read first only when its node has reached that head's time: one whose node names an earlier time is a node behind that head, history-gap, and one that names no time reads no value at its level. A block answered {} is one the node does not hold, whatever its solidified head. V4's recover fixtures model the transaction read's answers: a transaction id is the SHA-256 of its raw data, so raw data whose SHA-256 is another is not the transaction the id names, an answer recover refuses tron/unreadable as it refuses a failed read. Byte strings are lowercase hex; int64 values are decimal strings. V4's status rows and the plant are read with the act payment at the finality the row gives, solidified where it gives none, after the position the row gives, and answer as the profile read-status gives them with the pairing's rule 8: each reference holds V2's raw data, the payment presented. Status rows read the transaction's owner, the reference's payer, against the option's payee, and record each Transfer log of the receipt whose sender, the address its second topic names, is the transaction's owner (its emitter, the recipient its third topic names and the amount its data holds, the data written for these modeled answers from the amount V2 signs; the topics as TRC-20's Transfer(address indexed _from, address indexed _to, uint256 _value) orders them, tronprotocol/tips at c29d7363, tip-20.md:159) as what moved, named by the id and the log's place among the receipt's logs; an answer that names a transaction names its owner as the signer and its contract's Permission_id (Tron.proto:384 at java-tron 4e8389f1; 0 where absent, as protobuf omits a default) as the authority; on the act payment the transaction is the payment only where a log's recipient is payTo, whatever contract emitted it. Block answers are constructed, in the shape java-tron at 4e8389f1 gives (framework/src/main/java/org/tron/core/services/http/GetBlockByLimitNextServlet.java:18, :45-52; Util.java:137-148, :295-298): each block is named by its number, the 8 bytes a blockID begins with, then the bytes ab, its parentHash the block before it's. A failed receipt, a receipt that names no payee's account and a lapse take the search for H, and until a run shows that a block's answer lists every transaction of its block a complete search proves no absence: read to its end, it is whole, and they answer pending absence-unproven, with the search's position; where the search has no range, or was not read to its end, pending search-incomplete (read-status rules 24 and 25). V5's rows read the search over constructed blocks whose transactions are V2's raw data with fields changed by hand (its timestamp, its owner, its call's recipient), and trx-transfer, V2's reference block, expiration and memo with a TransferContract of 1 sun from 0x41 and twenty 0x22 bytes to payTo in place of its contract, no fee_limit and a timestamp 2 ms after V2's, each id their SHA-256 by hashlib. zero's rows read a signed transfer(to, 0) whose receipt holds no Transfer log, as its case states. owner's rows read V4's raw data, or zero's, under receipts whose Transfer logs come from the owner and from another account, the other account 0x41 and twenty 0x11 bytes and the third 0x41 and twenty 0x22 bytes: only the owner's logs are what moved, and the transfer of zero is read only from a receipt that holds no Transfer log.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "O": {
@@ -316,7 +316,7 @@
     }
    },
    {
-    "case": "nowhere, solid head at 1790300730000, the solid lookup naming 1790300714000",
+    "case": "nowhere, solid head at 1790300730000, the solid lookup naming 1790300714000, a position given: its node, behind that head, does not hold what the read asked, history-gap, before the block at the position is read",
     "solid": {
      "notFound": true,
      "timestamp": "1790300714000"
@@ -330,13 +330,14 @@
      "timestamp": "1790300730000"
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
+     "state": "unreadable",
+     "reason": "history-gap",
      "foreign": []
-    }
+    },
+    "after": "86542800"
    },
    {
-    "case": "nowhere, solid head at 1790300730000, the head lookup naming 1790300714000",
+    "case": "nowhere, solid head at 1790300730000, the head lookup naming 1790300714000, a position given: its node, behind that head, does not hold what the read asked, history-gap, before the block at the position is read",
     "solid": {
      "notFound": true,
      "timestamp": "1790300730000"
@@ -350,10 +351,57 @@
      "timestamp": "1790300730000"
     },
     "expect": {
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
+    },
+    "after": "86542800"
+   },
+   {
+    "case": "nowhere, solid head at 1790300730000, the solid lookup naming no time: it shows nothing of where its node stands and reads no value at the final mark, so no failed is answered and the search is not made, search-incomplete",
+    "solid": {
+     "notFound": true,
+     "timestamp": null
+    },
+    "head": {
+     "notFound": true,
+     "timestamp": "1790300730000"
+    },
+    "solidHead": {
+     "number": "86542801",
+     "timestamp": "1790300730000"
+    },
+    "expect": {
      "state": "pending",
      "reason": "search-incomplete",
      "foreign": []
-    }
+    },
+    "after": "86542800"
+   },
+   {
+    "case": "nowhere, solid head at 1790300730000, the solid lookup naming it and the head lookup naming no time, the block at the position given read: the value read at the final mark, past the lapse, takes the search for H, read to the head with nothing found: absence-unproven, at the search's position",
+    "solid": {
+     "notFound": true,
+     "timestamp": "1790300730000"
+    },
+    "head": {
+     "notFound": true,
+     "timestamp": null
+    },
+    "solidHead": {
+     "number": "86542801",
+     "timestamp": "1790300730000"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "number": "86542801",
+      "blockId": "0x00000000052889d1abababababababababababababababababababababababab"
+     },
+     "foreign": []
+    },
+    "after": "86542800"
    },
    {
     "case": "nowhere at both lookups, each at the solid head, and no position given on a node not declared archival: history-gap",
@@ -418,31 +466,9 @@
     }
    },
    {
-    "case": "nowhere at both lookups, and the block at the position given answered {} by a node whose solidified head is below it: no history shown, search-incomplete",
+    "case": "nowhere at both lookups, and the block at the position given answered {}, java-tron's answer for a block the node does not hold, whether its solidified head is below it or at or past it: history-gap",
     "after": "86542799",
-    "blockAt": "lags",
-    "solid": {
-     "notFound": true,
-     "timestamp": "1790300729999"
-    },
-    "head": {
-     "notFound": true,
-     "timestamp": "1790300729999"
-    },
-    "solidHead": {
-     "number": "86542800",
-     "timestamp": "1790300729999"
-    },
-    "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "foreign": []
-    }
-   },
-   {
-    "case": "the same answered {} by a node whose solidified head is at or past it: history-gap",
-    "after": "86542799",
-    "blockAt": "gap",
+    "blockAt": "absent",
     "solid": {
      "notFound": true,
      "timestamp": "1790300729999"
