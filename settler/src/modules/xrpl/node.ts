@@ -63,11 +63,20 @@ function landedOf(t: Record<string, unknown>, method: string): XrplLanded {
   if (typeof result !== "string") return failedOf(method, t);
   const created: string[] = [];
   const deleted: string[] = [];
+  const modified: { id: string; previousTxn: string; previousLedger: number }[] = [];
   for (const n of Array.isArray(meta["AffectedNodes"]) ? meta["AffectedNodes"] : []) {
     if (!isObject(n)) continue;
     for (const [kind, out] of [["CreatedNode", created], ["DeletedNode", deleted]] as const) {
       const node = n[kind];
       if (isObject(node) && node["LedgerEntryType"] === "PayChannel" && typeof node["LedgerIndex"] === "string") out.push(node["LedgerIndex"]);
+    }
+    // A channel the transaction modified names, in its node, the transaction that modified it before this one.
+    const node = n["ModifiedNode"];
+    if (isObject(node) && node["LedgerEntryType"] === "PayChannel" && typeof node["LedgerIndex"] === "string") {
+      const previousLedger = int(node["PreviousTxnLgrSeq"]);
+      if (typeof node["PreviousTxnID"] === "string" && previousLedger !== undefined) {
+        modified.push({ id: node["LedgerIndex"], previousTxn: node["PreviousTxnID"], previousLedger });
+      }
     }
   }
   const delivered = meta["delivered_amount"] ?? meta["DeliveredAmount"] ?? deliveredOf(blob, result);
@@ -82,6 +91,7 @@ function landedOf(t: Record<string, unknown>, method: string): XrplLanded {
     ...(delivered === undefined ? {} : { delivered: delivered as XrplAmount }),
     ...(created.length ? { createdChannels: created } : {}),
     ...(deleted.length ? { deletedChannels: deleted } : {}),
+    ...(modified.length ? { modifiedChannels: modified } : {}),
     ...(typeof parent === "string" ? { parent } : {}),
   };
 }
@@ -128,15 +138,18 @@ export function xrplReader(network: XrplNetwork, url: string, deadline: number):
         return failedOf("account_tx", r);
       }
       const transactions = r["transactions"].map((t) => (isObject(t) ? landedOf(t, "account_tx") : failedOf("account_tx", r)));
-      return { transactions, min, max, ...(r["marker"] === undefined ? {} : { marker: r["marker"] }) };
+      // rippled's and Clio's marker, `{ledger, seq}`, passed on as the server gave it: lcp holds it to that form.
+      return { transactions, min, max, ...(r["marker"] === undefined ? {} : { marker: r["marker"] as { ledger: number; seq: number } }) };
     },
     async accountInfo(account, ledger) {
       const r = await call("account_info", { account, ledger_index: ledger });
       if (r["error"] === "actNotFound") return { notFound: true, ledgerIndex: ledgerOf(r) };
       const data = r["account_data"];
       const sequence = isObject(data) ? int(data["Sequence"]) : undefined;
-      if (sequence === undefined) return failedOf("account_info", r);
-      return { sequence, ledgerIndex: ledgerOf(r) };
+      // rippled writes no `TicketCount` on an account that holds no ticket.
+      const tickets = isObject(data) ? (data["TicketCount"] === undefined ? 0 : int(data["TicketCount"])) : undefined;
+      if (sequence === undefined || tickets === undefined) return failedOf("account_info", r);
+      return { sequence, tickets, ledgerIndex: ledgerOf(r) };
     },
     async ticket(account, ticketSequence, ledger) {
       const r = await call("ledger_entry", { ticket: { account, ticket_seq: ticketSequence }, ledger_index: ledger });
@@ -148,10 +161,18 @@ export function xrplReader(network: XrplNetwork, url: string, deadline: number):
       const r = await call("ledger_entry", { payment_channel: id, ledger_index: ledger });
       if (r["error"] === "entryNotFound") return { notFound: true, ledgerIndex: ledgerOf(r) };
       const n = r["node"];
-      if (!isObject(n) || typeof n["Account"] !== "string" || typeof n["Destination"] !== "string" || typeof n["Amount"] !== "string") {
+      const previousLedger = isObject(n) ? int(n["PreviousTxnLgrSeq"]) : undefined;
+      if (
+        !isObject(n) ||
+        typeof n["Account"] !== "string" ||
+        typeof n["Destination"] !== "string" ||
+        typeof n["Amount"] !== "string" ||
+        typeof n["PreviousTxnID"] !== "string" ||
+        previousLedger === undefined
+      ) {
         return failedOf("ledger_entry", r);
       }
-      return { account: n["Account"], destination: n["Destination"], amount: n["Amount"] };
+      return { account: n["Account"], destination: n["Destination"], amount: n["Amount"], previousTxn: n["PreviousTxnID"], previousLedger };
     },
   };
 }

@@ -3,8 +3,11 @@
 // replayed over HTTP (fixtures/xrpl-mainnet-by-hash.json.gz). A call the recording does not hold is refused as rippled
 // refuses an unknown command. The recording holds the two answers the defects turn on: rippled refuses `tx` over a
 // ledger range wider than 1,000 ledgers (`excessiveLgrRange`), and a binary answer's metadata carries no
-// `delivered_amount`, which rippled adds only to a JSON answer. Every expected value is the same server's JSON answer for
-// the same transaction (`binary: false`), recorded beside it.
+// `delivered_amount`, which rippled adds only to a JSON answer. It holds too, recorded later from the same server,
+// read-only, each ranged `tx` the lookup by hash makes, at most 1,000 ledgers past its first, and the payer's
+// `account_tx` to the ledger its `account_info` answered: rippled answers a transaction by its hash whatever range is
+// asked, its ledger outside the range where the range does not hold it. Every expected value is the same server's JSON
+// answer for the same transaction (`binary: false`), recorded beside it.
 import type { AtrHash } from "@integraledger/lcp";
 import { xrplChargeStatus, xrplStatus, type XrplReader } from "@integraledger/lcp/xrpl";
 import { decode, encode } from "xrpl";
@@ -77,6 +80,12 @@ const moved = (hash: string) => {
 };
 
 describe("a payment presented by its hash, read more than 1,000 ledgers after its issue ledger", () => {
+  it("the recording: rippled answers the transaction by its hash over a range that does not hold its ledger", () => {
+    for (const [min, max] of [[INVOICE.ledger + 1, INVOICE.ledger + 1001], [INVOICE.ledger - 1501, INVOICE.ledger - 501]] as const) {
+      expect(recorded("tx", { transaction: INVOICE.hash, binary: true, min_ledger: min, max_ledger: max })).toMatchObject({ ledger_index: INVOICE.ledger, validated: true });
+    }
+  });
+
   it("the recording: rippled refuses `tx` over 1,001 ledgers and answers it over 1,000", () => {
     expect(recorded("tx", { transaction: INVOICE.hash, binary: true, min_ledger: INVOICE.fromLedger, max_ledger: VALIDATED })!["error"]).toBe("excessiveLgrRange");
     expect(recorded("tx", { transaction: NEVER, binary: true, min_ledger: VALIDATED - 1001, max_ledger: VALIDATED })!["error"]).toBe("excessiveLgrRange");
@@ -128,7 +137,7 @@ describe("a stale node at the by-hash ask: the transaction counts only on the po
     // The node has not validated the payment's ledger: `tx` answers it unvalidated, and `account_tx`, which lists
     // validated ledgers only, does not list it.
     const reader = await server((m, p, r) => {
-      if (m === "tx" && p["min_ledger"] === undefined && r !== undefined && r["error"] === undefined) return { ...r, validated: false };
+      if (m === "tx" && p["transaction"] === INVOICE.hash && r !== undefined && r["error"] === undefined) return { ...r, validated: false };
       if (m === "account_tx" && r !== undefined) return { ...r, transactions: (r["transactions"] as { ledger_index: number }[]).filter((t) => t.ledger_index > INVOICE.ledger) };
       return r;
     });

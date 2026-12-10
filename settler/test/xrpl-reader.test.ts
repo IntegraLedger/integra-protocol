@@ -115,10 +115,34 @@ function pastValidated(version: Version) {
 }
 
 // lcp's own reading of the recorded history, through the settler's reader on both versions: the payment's Sequence was
-// taken by the buyer's delegated Payment, which a search to the validated ledger reads whole: final failed. A search to
-// the open ledger never reads whole, since `account_tx` never covers a ledger past the validated one.
+// taken by the buyer's delegated Payment, which a search to the validated ledger reads whole. `account_tx` is a listing,
+// so the search proves absence only by the buyer's account before the search (the profile x402-exact-xrpl, rule 15),
+// which the recording does not hold, the public testnet having since been reset: the recorded answers alone answer
+// `absence-unproven`, and with the account answered as the first recorded transaction of the buyer's signed it, its
+// Sequence and no ticket, at the ledger before the search, final failed. A search to the open ledger never reads
+// whole, since `account_tx` never covers a ledger past the validated one.
 describe("lcp's read through the settler's reader, over the recorded Testnet history", () => {
   const r = F.reads.find((x) => x.name === "delegated")!;
+  /** The buyer's account at the ledger before the search, as the first recorded transaction of the buyer's signed it. */
+  const before = (version: Version) => {
+    const first = decode(LANDED[0]!["tx_blob"] as string) as { Sequence: number };
+    const past = pastValidated(version);
+    return (method: string, p: Record<string, unknown>): Record<string, unknown> | undefined =>
+      method === "account_info" && p["ledger_index"] === r.fromLedger - 1
+        ? { account_data: { Account: F.buyer, Sequence: first.Sequence }, ledger_index: r.fromLedger - 1, validated: true, status: "success" }
+        : past(method, p);
+  };
+  it.each([1, 2] as const)("on API version %i, the recorded answers alone: absence-unproven, the account before the search unread", async (version) => {
+    const accepted = { scheme: "exact", network: "xrpl:1", amount: String(decode(r.blob)["Amount"]), asset: "XRP", payTo: F.payee, maxTimeoutSeconds: 60, extra: { areFeesSponsored: false, invoiceId: `lcp:sha256:${r.h}` } };
+    const signed = await exactXrpl.reference({ x402Version: 2, accepted, payload: { signedTxBlob: r.blob } } as never, accepted as never);
+    if ("code" in signed) throw new Error(signed.code);
+    const reader = await serverAs(version, pastValidated(version));
+    expect(await xrplStatus({ ...signed, fromLedger: r.fromLedger }, reader, { act: "payment", finality: "validated" })).toStrictEqual({
+      state: "pending",
+      reason: "absence-unproven",
+      foreign: [],
+    });
+  });
   it.each([1, 2] as const)("on API version %i, with the open ledger past the validated one: failed, instrument-consumed, at the validated mark", async (version) => {
     // The payment as the buyer presented it, its option's invoice the recorded H: lcp's reference names its instrument.
     const accepted = { scheme: "exact", network: "xrpl:1", amount: String(decode(r.blob)["Amount"]), asset: "XRP", payTo: F.payee, maxTimeoutSeconds: 60, extra: { areFeesSponsored: false, invoiceId: `lcp:sha256:${r.h}` } };
@@ -126,7 +150,7 @@ describe("lcp's read through the settler's reader, over the recorded Testnet his
     if ("code" in signed) throw new Error(signed.code);
     expect(signed.h).toBe(r.h);
     const ref = { ...signed, fromLedger: r.fromLedger };
-    const reader = await serverAs(version, pastValidated(version));
+    const reader = await serverAs(version, before(version));
     expect(await xrplStatus(ref, reader, { act: "payment", finality: "validated" })).toMatchObject({
       state: "failed",
       reason: "instrument-consumed",
