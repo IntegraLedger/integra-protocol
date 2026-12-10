@@ -3,8 +3,6 @@
 Every release of `@integraledger/lcp`, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While the version is 0.x, a minor release may remove or
 rename exports and pairing ids and change a function's arguments or answers; a patch release does not.
-[Upgrading](../docs/upgrading.md) states each change a caller of 0.6.x makes for 0.7.0, what 0.6's patch releases
-added, and each change a caller of 0.5.x makes for 0.6.0.
 
 ## [Unreleased]
 
@@ -431,7 +429,7 @@ added, and each change a caller of 0.5.x makes for 0.6.0.
   the new names, and takes the ATR's bytes as an optional second argument, `servesOf(option, atr?)`, against which it
   resolves each name: a slot that is not the ATR's binding slot, or an index not below the number of options that slot
   holds, is `return/serves-malformed`. `legal-context-return.json` gains a card ATR and its rows. A reader on 0.6.1 or
-  earlier refuses the new names ([Upgrading](../docs/upgrading.md#within-06)).
+  earlier refuses the new names.
 - `@integraledger/lcp/mpp` writes and reads MPP's three HTTP fields, so a resource server writes and reads MPP's forms
   from this package: `encodeChallenge(challenge)` writes one challenge as a `WWW-Authenticate` field value, as the
   `mppx` SDK 0.17.6 writes it, and refuses one `parseChallenges` would not read back as the same members, or whose

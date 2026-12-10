@@ -20,8 +20,7 @@ npm install @integraledger/lcp
 ```
 
 It needs Node.js `>=24.22.1` (or Cloudflare Workers) and an ESM project. [Getting started](./getting-started.md) runs a
-first payment in one program, and [Upgrading](./upgrading.md) says what a release may change and what changed in
-0.6.0.
+first payment in one program.
 
 ## How it works
 
@@ -85,9 +84,7 @@ These pages use each term in one sense:
 | Working on one protocol | [x402](./guides/x402.md), [MPP](./guides/mpp.md), or [agentic checkouts](./guides/checkouts.md) for ACP, UCP, AP2, ACK, card networks and A2A. |
 | Working on one chain | [Rails](./guides/rails.md): the field H rides in on each chain and on Lightning. |
 | Publishing your terms | [Discovery](./guides/discovery.md): the document at `/.well-known/legal-context.json`. |
-| Running an x402 facilitator | [The settler](./concepts/settler.md) and [Run the settler](./guides/settler.md): this repository's facilitator for the x402 pairings it settles. |
-| Upgrading from an earlier release | [Upgrading](./upgrading.md): what a 0.x release may change, and each change a caller of 0.5.x makes for 0.6.0. |
-| Implementing LCP in another language | [Vectors](./concepts/vectors.md) and the [vector files](./reference/vectors.md). |
+| Running an x402 facilitator | [The settler](./concepts/settler.md) and [Run the settler](./guides/settler.md): this repository's facilitator for the x402 pairings it settles. || Implementing LCP in another language | [Vectors](./concepts/vectors.md) and the [vector files](./reference/vectors.md). |
 
 ## The documentation
 

@@ -1342,52 +1342,6 @@ later lcp minor release needs a settler release that names it. While both packag
 the configuration, the answers or the storage; [the CHANGELOG](./CHANGELOG.md) lists what each release changes. It
 needs Node.js 24.22.1 or later.
 
-### Upgrading from 0.5.x
-
-0.6.0 needs `@integraledger/lcp` `~0.7.0` (0.5.1 took `~0.6.3`). Its configuration members are those of 0.5.1, with two
-signers that must give more:
-
-- **`evm`, where a network registers `auth-capture`,** as the default scheme list does: the `signer` gives
-  `signTransaction` and `sendRawTransaction` beside `FacilitatorEvmSigner`. The settler does not start without them. A
-  network that names `schemes` without `auth-capture` needs neither.
-- **`erc7710`:** the `signer` gives `signTransaction` and `sendRawTransaction`. The settler does not start without them.
-
-**The database.** 0.6.0 does not serve a database 0.5.x made: its `instrument` table has two columns more, `submitted`
-and `fence`, which it creates only with the table. Start it on a database or a schema of its own, or drop the three
-tables first; it then knows no payment 0.5.x answered, and a repeated `/settle` of one is judged afresh, by the
-module's checks and lcp's read of the chain.
-
-**The answers.** On `evm` and `erc7710` a success is given on the first receipt, at the head, and its row is final
-only once the finalized chain holds the payment. Until then a repeat is answered `settlement_pending` naming the
-transaction, and a later success that names another transaction carries `extra.supersedes`
-([The record, and what a repeat answers](#the-record-and-what-a-repeat-answers)). [The CHANGELOG](./CHANGELOG.md) lists every change.
-
-### Upgrading from 0.4.0
-
-0.4.0 served the `tron` and `polkadot` modules alone. 0.5.0 takes `listen`, `store`, `settleWaitMs`, `operatorLog`,
-`tron` and `polkadot` unchanged, and needs `@integraledger/lcp` `~0.6.0` (0.4.0 took `~0.5.0`) and Node.js 24.22.1.
-
-0.4.0 kept its record in the table `settlement`. 0.5.0 creates `instrument`, `fee` and `module_state` beside it, never
-reads or writes `settlement`, and does not fill `instrument` from it, so it does not know the payments 0.4.0 answered.
-A repeated `/settle` of one of them is judged afresh, by the module's checks and lcp's read of the chain:
-
-- **A payment 0.4.0 answered success is never answered success again.** On Tron, the module's checks refuse a
-  transaction id the node holds in its blocks or pending pool, and an expiration already passed; on Polkadot, the node
-  no longer answers the extrinsic valid once its nonce is used. The answer is `invalid_transaction_state` naming the
-  transaction, stored, where lcp's read shows the payment final, and otherwise the check's refusal, with nothing stored.
-- **A payment 0.4.0 answered `settlement_pending` is answered the same way once its transaction is in a block, and so
-  is never answered success by 0.5.0, though it landed.** The one exception is a Polkadot extrinsic still in the
-  node's pool, not yet in a block, when the repeat arrives: it passes the checks, 0.5.0 claims it, the node refuses
-  its submission as already seen, and 0.5.0 answers success once lcp's read shows it final.
-- **A payment 0.4.0 claimed and never sent** is new to 0.5.0, which settles it.
-
-Neither rail lets one signed payment land twice: a Tron transaction id and a Polkadot account nonce are each used once.
-Before you switch, call `/settle` on 0.4.0 again for each payment it left pending, until each has a final answer (its
-rows in `settlement` whose `answer` is null or whose `answer->>'errorReason'` is `settlement_pending`), or read those
-payments with lcp's `status` after the switch. Do not run 0.4.0 and 0.5.0 at once for the same payments: each keeps its
-own record, so each can submit a payment and answer it success. `settlement` can be dropped once no payment it holds
-can still land.
-
 ## Tests (in a clone of this repository)
 
 The package ships no tests: they run in a clone of [the repository](https://github.com/IntegraLedger/integra-protocol).

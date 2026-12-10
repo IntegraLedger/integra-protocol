@@ -52,8 +52,7 @@ of `@integraledger/lcp` they pin.
 | [`@integraledger/profile-facilitator`](./settler) | `npm install @integraledger/profile-facilitator @integraledger/lcp@~0.7.0` | The settler: an x402 facilitator (`/supported`, `/verify`, `/settle`) for the x402 pairings `@integraledger/lcp` implements, except the two another party settles (`x402/exact/eip155/gateway-batched` and `x402/batch-settlement/cloudflare`). |
 
 While the version is 0.x, a minor release may remove or rename exports and pairing ids, so pin each package with a
-tilde range. [Upgrading](./docs/upgrading.md) gives the ranges and each change from 0.6.x to 0.7.0 and from 0.5.x to 0.6.0, and the
-[changelog](./lcp/CHANGELOG.md) records each release of `@integraledger/lcp`.
+tilde range. The [changelog](./lcp/CHANGELOG.md) records each release of `@integraledger/lcp`.
 
 ## Quickstart
 
@@ -86,7 +85,7 @@ The [package README](./lcp/README.md) walks one x402 payment through both sides,
 
 ## Documentation
 
-- [Getting started](./docs/getting-started.md) and [Upgrading](./docs/upgrading.md)
+- [Getting started](./docs/getting-started.md)
 - Concepts: [the ATR](./docs/concepts/atr.md), [the ATR hash](./docs/concepts/atr-hash.md),
   [binding](./docs/concepts/binding.md), [pairings](./docs/concepts/pairings.md),
   [the buyer gate](./docs/concepts/buyer-gate.md), [refusals](./docs/concepts/refusals.md),
