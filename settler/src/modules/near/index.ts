@@ -9,12 +9,14 @@ import { isRefusal, type Refusal } from "@integraledger/lcp";
 import {
   exactNear,
   type NearCursor,
+  type NearFunctionCall,
   type NearKeyChange,
   type NearKeyChanges,
   type NearMark,
   type NearNetwork,
   type NearOutcome,
   type NearReader,
+  type NearReceipt,
   type NearRef,
 } from "@integraledger/lcp/near";
 import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
@@ -58,8 +60,40 @@ function height(v: unknown): bigint {
   throw new NodeError("malformed", true, "a block height");
 }
 
-/** lcp's reader over the RPC node at `url`, its calls ending by `deadline`. */
-export function nearReader(network: NearNetwork, url: string, deadline: number): NearReader {
+/** A u64 the RPC writes as a JSON number (a nonce, a height, gas): a safe non-negative integer, else malformed. */
+function u64(v: unknown, what: string): bigint {
+  if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) return BigInt(v);
+  throw new NodeError("malformed", true, what);
+}
+
+/** A string member of an RPC answer, else malformed. */
+function text(v: unknown, what: string): string {
+  if (typeof v === "string") return v;
+  throw new NodeError("malformed", true, what);
+}
+
+/**
+ * The actions of a transaction or a delegate action as the RPC writes them (`ActionView`): a `FunctionCall` as
+ * `NearFunctionCall`, its `deposit` a decimal string; every other action, `Delegate` among them, as null.
+ */
+function actionsOf(actions: unknown): (NearFunctionCall | null)[] {
+  if (!Array.isArray(actions)) throw new NodeError("malformed", true, "an action list");
+  return actions.map((x) => {
+    const f = isObject(x) && isObject(x["FunctionCall"]) ? x["FunctionCall"] : undefined;
+    if (f === undefined) return null;
+    const deposit = text(f["deposit"], "a deposit");
+    if (!/^[0-9]+$/.test(deposit)) throw new NodeError("malformed", true, "a deposit");
+    return { methodName: text(f["method_name"], "a method name"), argsBase64: text(f["args"], "function-call arguments"), gas: u64(f["gas"], "gas"), deposit: BigInt(deposit) };
+  });
+}
+
+/**
+ * lcp's reader over the RPC node at `url`, its calls ending by `deadline`. `senders` are the accounts that relay the
+ * seller's payments: a transaction lcp names without its signer, a settler's hint or `recover`'s transaction, is read
+ * with each of them as `sender_account_id` until the node knows it, since the RPC reads a transaction by its hash only
+ * with its signer's account (the profile `x402-exact-near-memo`, rule 9).
+ */
+export function nearReader(network: NearNetwork, url: string, deadline: number, senders: readonly string[] = []): NearReader {
   let id = 0;
   async function rpc(method: string, params: unknown): Promise<{ result?: unknown; error?: unknown }> {
     const a = await postJson(url, { jsonrpc: "2.0", id: ++id, method, params }, deadline - performance.now());
@@ -74,6 +108,35 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
     const header = isObject(a.result) ? a.result["header"] : undefined;
     return isObject(header) ? height(header["height"]) : undefined;
   }
+  /**
+   * The transaction a receipt was made by and its signer, as `EXPERIMENTAL_receipt_to_tx` reads the receipt back to
+   * them (https://docs.near.org/api-reference/post-experimental_receipt_to_tx; nearcore 2.12.0 and later), the height
+   * the receipt changed the key at given as the hint near where it was made, from which a node that keeps no
+   * receipt-to-transaction index scans the outcomes around it. Undefined where the node does not read it back: a receipt it has not
+   * seen or cannot reach (`UNKNOWN_RECEIPT`, `DEPTH_EXCEEDED`), a node that keeps no such index and scans none
+   * (`UNSUPPORTED`, `OUTCOMES_NOT_STORED`), and a node without the method (`METHOD_NOT_FOUND`); lcp then names the change
+   * only by a transaction it read whose outcome lists the receipt. Any other failure rejects, so that the next read asks again.
+   */
+  const origins = new Map<string, { hash: string; signer: string } | undefined>();
+  async function originOf(receipt: string, h: bigint): Promise<{ hash: string; signer: string } | undefined> {
+    if (origins.has(receipt)) return origins.get(receipt);
+    const a = await rpc("EXPERIMENTAL_receipt_to_tx", { receipt_id: receipt, block_height: Number(h) });
+    let origin: { hash: string; signer: string } | undefined;
+    if (a.error !== undefined) {
+      const cause = causeOf(a.error);
+      if (!["UNKNOWN_RECEIPT", "DEPTH_EXCEEDED", "UNSUPPORTED", "OUTCOMES_NOT_STORED", "METHOD_NOT_FOUND"].includes(cause ?? "")) {
+        throw new NodeError("http-status", true, `receipt to tx: ${cause ?? "error"}`);
+      }
+    } else {
+      const r = a.result;
+      if (!isObject(r) || typeof r["transaction_hash"] !== "string" || typeof r["sender_account_id"] !== "string") {
+        throw new NodeError("malformed", true, "a receipt's transaction");
+      }
+      origin = { hash: r["transaction_hash"], signer: r["sender_account_id"] };
+    }
+    origins.set(receipt, origin);
+    return origin;
+  }
   /** One block's changes of `type` for the account, or `none` where no block is at the height, `missing` where the node pruned it. */
   async function changesAt(h: bigint, params: object): Promise<NearKeyChange[] | "none" | "missing"> {
     const a = await rpc("EXPERIMENTAL_changes", { block_id: Number(h), ...params });
@@ -84,20 +147,28 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
       throw new NodeError("http-status", true, `changes: ${cause ?? "error"}`);
     }
     const changes = isObject(a.result) && Array.isArray(a.result["changes"]) ? a.result["changes"] : [];
-    return changes.filter(isObject).map((c) => {
+    const out: NearKeyChange[] = [];
+    for (const c of changes.filter(isObject)) {
       const change = isObject(c["change"]) ? c["change"] : {};
       const cause = isObject(c["cause"]) ? c["cause"] : {};
       const key = change["access_key"];
       const nonce = c["type"] === "access_key_deletion" ? null : isObject(key) ? key["nonce"] : undefined;
       if (typeof change["public_key"] !== "string" || (nonce !== null && typeof nonce !== "number")) throw new NodeError("malformed", true, "a key change");
+      // The change's cause (`StateChangeCauseView`): a transaction taken in, named by its hash with the account whose
+      // key it is, its signer; or a receipt, named by its hash, read back to its transaction where the node can.
       const tx = cause["type"] === "transaction_processing" && typeof cause["tx_hash"] === "string" ? cause["tx_hash"] : undefined;
-      return {
+      const receipt = cause["type"] === "receipt_processing" && typeof cause["receipt_hash"] === "string" ? cause["receipt_hash"] : undefined;
+      const transaction =
+        tx !== undefined && typeof change["account_id"] === "string" ? { hash: tx, signer: change["account_id"] } : receipt === undefined ? undefined : await originOf(receipt, h);
+      out.push({
         height: h,
         publicKey: change["public_key"],
         nonce: nonce === null ? null : BigInt(nonce),
-        ...(tx === undefined || typeof change["account_id"] !== "string" ? {} : { transaction: { hash: tx, signer: change["account_id"] } }),
-      };
-    });
+        ...(receipt === undefined ? {} : { receipt }),
+        ...(transaction === undefined ? {} : { transaction }),
+      });
+    }
+    return out;
   }
   /**
    * The lowest and the highest heights whose blocks the node holds, `status`'s `sync_info.earliest_block_height` and
@@ -112,6 +183,70 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
     const earliest = isObject(sync) ? of(sync["earliest_block_height"]) : undefined;
     const latest = isObject(sync) ? of(sync["latest_block_height"]) : undefined;
     return { ...(earliest === undefined ? {} : { earliest }), ...(latest === undefined ? {} : { latest }) };
+  }
+  /**
+   * `EXPERIMENTAL_tx_status` with `wait_until` "NONE" (https://docs.near.org/api-reference/post-experimental_tx_status):
+   * the signed `transaction`, its signer, key, nonce, receiver and actions, the `Delegate` action among them where it
+   * holds one; and each of `receipts_outcome`, its `executor_id`, its `status` (`SuccessValue` its value,
+   * `SuccessReceiptId` the receipt it names, `Failure`, or `Unknown` while it has not run) and the height of its
+   * `block_hash`. Null where the node does not know the transaction (`UNKNOWN_TRANSACTION`).
+   */
+  async function statusOf(txHash: string, sender: string | undefined): Promise<NearOutcome | null> {
+    const a = await rpc("EXPERIMENTAL_tx_status", { tx_hash: txHash, ...(sender === undefined ? {} : { sender_account_id: sender }), wait_until: "NONE" });
+    if (a.error !== undefined) {
+      if (causeOf(a.error) === "UNKNOWN_TRANSACTION") return null;
+      throw new NodeError("http-status", true, `tx status: ${causeOf(a.error) ?? "error"}`);
+    }
+    const r = a.result;
+    if (!isObject(r)) throw new NodeError("malformed", true, "a transaction status");
+    const tx = isObject(r["transaction"]) ? r["transaction"] : undefined;
+    // A transaction the RPC writes with no signer is no signed transaction (its `external_call` envelope).
+    const signed = tx !== undefined && typeof tx["signer_id"] === "string" ? tx : undefined;
+    const actions: unknown[] = signed !== undefined && Array.isArray(signed["actions"]) ? signed["actions"] : [];
+    const delegated = actions.find((x) => isObject(x) && isObject(x["Delegate"]));
+    const d = isObject(delegated) && isObject(delegated["Delegate"]) && isObject(delegated["Delegate"]["delegate_action"]) ? delegated["Delegate"]["delegate_action"] : undefined;
+    const receipts: NearReceipt[] = [];
+    for (const o of Array.isArray(r["receipts_outcome"]) ? r["receipts_outcome"].filter(isObject) : []) {
+      const outcome = isObject(o["outcome"]) ? o["outcome"] : {};
+      const status = isObject(outcome["status"]) ? outcome["status"] : {};
+      const state = "Failure" in status ? "failure" : "SuccessValue" in status || "SuccessReceiptId" in status ? "success" : "pending";
+      const at = state !== "pending" && typeof o["block_hash"] === "string" ? await blockHeight(o["block_hash"]) : undefined;
+      const value = typeof status["SuccessValue"] === "string" ? status["SuccessValue"] : undefined;
+      const next = typeof status["SuccessReceiptId"] === "string" ? status["SuccessReceiptId"] : undefined;
+      receipts.push({
+        id: String(o["id"]),
+        executor: String(outcome["executor_id"]),
+        outcome: state,
+        ...(at === undefined ? {} : { height: at }),
+        ...(value === undefined ? {} : { value }),
+        ...(next === undefined ? {} : { next }),
+      });
+    }
+    return {
+      status: typeof r["final_execution_status"] === "string" ? r["final_execution_status"] : "",
+      transaction:
+        signed === undefined
+          ? null
+          : {
+              signerId: text(signed["signer_id"], "a signer"),
+              publicKey: text(signed["public_key"], "a public key"),
+              nonce: u64(signed["nonce"], "a nonce"),
+              receiverId: text(signed["receiver_id"], "a receiver"),
+              actions: actionsOf(signed["actions"]),
+            },
+      delegate:
+        d === undefined
+          ? null
+          : {
+              senderId: text(d["sender_id"], "a delegate's sender"),
+              publicKey: text(d["public_key"], "a delegate's key"),
+              nonce: u64(d["nonce"], "a delegate's nonce"),
+              maxBlockHeight: u64(d["max_block_height"], "a delegate's max_block_height"),
+              receiverId: text(d["receiver_id"], "a delegate's receiver"),
+              actions: actionsOf(d["actions"]),
+            },
+      receipts,
+    };
   }
   async function finalHeight(): Promise<bigint> {
     const a = await rpc("block", { finality: "final" });
@@ -158,44 +293,12 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
   return {
     network,
     async txStatus(txHash, sender): Promise<NearOutcome | null> {
-      const a = await rpc("EXPERIMENTAL_tx_status", { tx_hash: txHash, ...(sender === undefined ? {} : { sender_account_id: sender }), wait_until: "NONE" });
-      if (a.error !== undefined) {
-        if (causeOf(a.error) === "UNKNOWN_TRANSACTION") return null;
-        throw new NodeError("http-status", true, `tx status: ${causeOf(a.error) ?? "error"}`);
+      // A transaction named without its signer is read as each account that relays the seller's payments signed it.
+      for (const account of sender === undefined ? (senders.length === 0 ? [undefined] : senders) : [sender]) {
+        const o = await statusOf(txHash, account);
+        if (o !== null) return o;
       }
-      const r = a.result;
-      if (!isObject(r)) throw new NodeError("malformed", true, "a transaction status");
-      const tx = isObject(r["transaction"]) ? r["transaction"] : {};
-      const action = Array.isArray(tx["actions"]) ? tx["actions"][0] : undefined;
-      const d = isObject(action) && isObject(action["Delegate"]) && isObject(action["Delegate"]["delegate_action"]) ? action["Delegate"]["delegate_action"] : undefined;
-      const receipts = [];
-      for (const o of Array.isArray(r["receipts_outcome"]) ? r["receipts_outcome"].filter(isObject) : []) {
-        const outcome = isObject(o["outcome"]) ? o["outcome"] : {};
-        const status = isObject(outcome["status"]) ? outcome["status"] : {};
-        const state = "Failure" in status ? "failure" : "SuccessValue" in status || "SuccessReceiptId" in status ? "success" : "pending";
-        const at = state !== "pending" && typeof o["block_hash"] === "string" ? await blockHeight(o["block_hash"]) : undefined;
-        receipts.push({ id: String(o["id"]), executor: String(outcome["executor_id"]), outcome: state as "success" | "failure" | "pending", ...(at === undefined ? {} : { height: at }) });
-      }
-      return {
-        status: typeof r["final_execution_status"] === "string" ? r["final_execution_status"] : "",
-        delegate:
-          d === undefined
-            ? null
-            : {
-                senderId: String(d["sender_id"]),
-                publicKey: String(d["public_key"]),
-                nonce: BigInt(d["nonce"] as number),
-                maxBlockHeight: BigInt(d["max_block_height"] as number),
-                receiverId: String(d["receiver_id"]),
-                actions: (Array.isArray(d["actions"]) ? d["actions"] : []).map((x) => {
-                  const f = isObject(x) && isObject(x["FunctionCall"]) ? x["FunctionCall"] : undefined;
-                  return f === undefined
-                    ? null
-                    : { methodName: String(f["method_name"]), argsBase64: String(f["args"]), gas: BigInt(f["gas"] as number), deposit: BigInt(String(f["deposit"])) };
-                }),
-              },
-        receipts,
-      };
+      return null;
     },
     finalHeight,
     async accessKeyNonce(account, publicKey, finality: NearMark) {
@@ -245,7 +348,7 @@ export function nearModule(c: NearConfig): Module {
         const search = at.search as NearCursor | undefined;
         const after = at.from as bigint | undefined;
         return outcomeOf(
-          await exactNear.status(at.transaction === undefined ? ref : { ...ref, transaction: at.transaction }, nearReader(c.network, c.rpc, at.deadline), {
+          await exactNear.status(at.transaction === undefined ? ref : { ...ref, transaction: at.transaction }, nearReader(c.network, c.rpc, at.deadline, c.signer.getRelayerIds()), {
             act: "payment",
             finality: "final",
             ...(search === undefined ? {} : { search }),
