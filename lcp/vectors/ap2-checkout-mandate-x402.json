@@ -1,5 +1,5 @@
 {
-  "about": "Vectors for ap2/checkout-mandate/x402. The checkout mandate and checkout JWT are ap2-checkout-mandate.json's built M and J, whose bound H is that file's fixed H; M's checkout_hash is the SHA-256 of J, base64url (fixed.checkoutHash). The x402 credential is AP2's bundle as its reference credential provider writes it (google-agentic-commerce/AP2 e1ea56d, code/samples/python/src/roles/x402_credentials_provider_mcp/server.py:162-163 and :205-219): the authorization's nonce is keccak-256 of the payment mandate chain's UTF-8 text, here computed by js-sha3 0.13.0's keccak256, the check AP2's payment processor makes (x402_psp_mcp/server.py:147-157). The payment mandate chain is AP2's published open Payment Mandate (the open hop of docs/ap2/payment_mandate.md line 534 at e1ea56d, whose SHA-256 is fixed.publishedSha256) chained with a closed Payment Mandate written as AP2's SDK writes it, by node:crypto and the JSON text of Python's json.dumps: a kb+sd-jwt whose delegate_payload references one disclosure of mandate.payment.1, its transaction_id the checkout's hash (AP2 specification.md:154-155; payment_mandate.json's transaction_id; shopping_agent_v2/shopping_agent/mandate_tools.py:809-814), its nonce the payment nonce, its sd_hash the open hop's digest as AP2's published closed hop has it. fixed.published is AP2's published chain whole: its transaction_id is the hash of AP2's published checkout, another checkout than this one. The signatures are placeholders, since nothing here verifies one. Accounts and amounts are AP2's sample's shapes.",
+  "about": "Vectors for ap2/checkout-mandate/x402. The checkout mandate and checkout JWT are ap2-checkout-mandate.json's built M and J, whose bound H is that file's fixed H; M's checkout_hash is the SHA-256 of J, base64url (fixed.checkoutHash). The x402 credential is AP2's bundle as its reference credential provider writes it (google-agentic-commerce/AP2 e1ea56d, code/samples/python/src/roles/x402_credentials_provider_mcp/server.py:162-163 and :205-219): the authorization's nonce is keccak-256 of the payment mandate chain's UTF-8 text, here computed by js-sha3 0.13.0's keccak256, the check AP2's payment processor makes (x402_psp_mcp/server.py:147-157). The payment mandate chain is AP2's published open Payment Mandate (the open hop of docs/ap2/payment_mandate.md line 534 at e1ea56d, whose SHA-256 is fixed.publishedSha256) chained with a closed Payment Mandate written as AP2's SDK writes it, by node:crypto and the JSON text of Python's json.dumps: a kb+sd-jwt whose delegate_payload references one disclosure of mandate.payment.1, its transaction_id the checkout's hash (AP2 specification.md:154-155; payment_mandate.json's transaction_id; shopping_agent_v2/shopping_agent/mandate_tools.py:809-814), its nonce the payment nonce, its sd_hash the open hop's digest as AP2's published closed hop has it. fixed.published is AP2's published chain whole: its transaction_id is the hash of AP2's published checkout, another checkout than this one. The signatures are placeholders, since nothing here verifies one. Accounts and amounts are AP2's sample's shapes. The merchant's account, AP2's sample's 0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1, a mixed case whose checksum fails, which lcp refuses, is written in its EIP-55 spelling, 0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1, in the method and the authorization; the closed Payment Mandate's payee_address, which lcp does not read, keeps the sample's spelling.",
   "fixed": {
     "H": "0xa1675ca24ac6d8b4be5e46a0a3eda2d21c662667b20923c3a9e820828e9a82af",
     "checkoutHash": "uRRzMMcjQPGd8b52irmpUA3hnPwEIrVv1leSC7Oy0rw",
@@ -12,7 +12,7 @@
         "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
         "authorization": {
           "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-          "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+          "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
           "value": "12500000",
           "validAfter": "0",
           "validBefore": "1777777777",
@@ -22,7 +22,7 @@
     },
     "method": {
       "type": "x402",
-      "address": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+      "address": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
       "network": "base-sepolia",
       "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
       "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
@@ -37,7 +37,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -59,7 +59,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -78,7 +78,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -97,7 +97,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -116,7 +116,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -135,7 +135,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -154,7 +154,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -173,7 +173,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -192,7 +192,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -211,7 +211,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -230,7 +230,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12500000",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -250,7 +250,7 @@
           "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
           "authorization": {
             "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-            "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+            "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
             "value": "12.5",
             "validAfter": "0",
             "validBefore": "1777777777",
@@ -271,7 +271,7 @@
       "case": "AP2's method with its token: the network's x402 v1 name in CAIP-2, the carried pairing's keys by the nonce, the authorization as presented",
       "option": {
         "type": "x402",
-        "address": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+        "address": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
         "network": "base-sepolia",
         "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
@@ -317,9 +317,9 @@
           "deadline": "1777777777",
           "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
         },
-        "payee": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+        "payee": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
         "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-        "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+        "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
         "value": "12500000",
         "validAfter": "0",
         "nonce": "b9260524c983d5baba7c350c62f2e90028659a41b1667511381fd8e905e6dde0"
@@ -329,7 +329,7 @@
       "case": "the network given in CAIP-2",
       "option": {
         "type": "x402",
-        "address": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+        "address": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
         "network": "eip155:84532",
         "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
@@ -375,9 +375,9 @@
           "deadline": "1777777777",
           "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
         },
-        "payee": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+        "payee": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
         "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-        "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+        "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
         "value": "12500000",
         "validAfter": "0",
         "nonce": "b9260524c983d5baba7c350c62f2e90028659a41b1667511381fd8e905e6dde0"
@@ -387,7 +387,7 @@
       "case": "a method of another type",
       "option": {
         "type": "card",
-        "address": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+        "address": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
         "network": "base-sepolia",
         "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
@@ -398,7 +398,7 @@
       "case": "AP2's method as its merchant writes it, naming no token",
       "option": {
         "type": "x402",
-        "address": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+        "address": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
         "network": "base-sepolia",
         "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC"
       },
@@ -408,7 +408,7 @@
       "case": "a network that is neither an eip155 CAIP-2 id nor an x402 v1 name",
       "option": {
         "type": "x402",
-        "address": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+        "address": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
         "network": "base-goerli",
         "facilitator": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
         "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
@@ -450,7 +450,7 @@
                 "signature": "ababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
                 "authorization": {
                   "from": "0x5E1f62Dac767b0491e3CE72469C217365D5B48cC",
-                  "to": "0x0d2E0CDF56A0E0e5B3cB0b3B3F7fAd84b9F5D5d1",
+                  "to": "0x0d2e0cDF56A0E0E5b3cb0B3B3F7fad84b9F5D5D1",
                   "value": "12500000",
                   "validAfter": "0",
                   "validBefore": "1777777777",

@@ -4,6 +4,7 @@
  * method uses are mapped to CAIP-2 here.
  */
 import type { Json } from "./core.js";
+import { isAddress } from "./fields.js";
 import { builtVersion, keyBytes, TOKEN, TOKEN_2022, type SolanaNetwork } from "./internal/svm.js";
 import { accountIdOf } from "./internal/xrpl-session.js";
 import type { XrplNetwork } from "./internal/xrpl.js";
@@ -18,7 +19,6 @@ const HEDERA_SESSION_CHAINS: { readonly [id: number]: HederaSessionNetwork } = O
   295: "hedera:mainnet",
   296: "hedera:testnet",
 });
-const EVM_ADDRESS = /^0x[0-9A-Fa-f]{40}$/;
 
 const U64_LIMIT = 1n << 64n;
 const DECIMAL = /^[0-9]{1,78}$/;
@@ -395,12 +395,9 @@ export function hederaSessionPairings(r: Obj, d: Obj): readonly MppPairingId[] |
   if (d["channelId"] !== undefined) return refusal("mpp/channel-named");
   const network = hederaSessionNetworkOf(d);
   if (typeof network !== "string") return network;
-  if (!isEvmAddress(r["currency"]) || !isEvmAddress(r["recipient"]) || !isEvmAddress(d["escrowContract"])) {
+  if (!isAddress(r["currency"]) || !isAddress(r["recipient"]) || !isAddress(d["escrowContract"])) {
     return refusal("mpp/request-malformed");
   }
   return ["mpp/session/hedera/stock"];
 }
 
-function isEvmAddress(v: unknown): boolean {
-  return typeof v === "string" && EVM_ADDRESS.test(v);
-}

@@ -41,21 +41,20 @@ import {
   type MppPermit2Ref,
 } from "../../../src/internal/mpp-evm-read.js";
 import type { Act, StatusAnswer } from "../../../src/internal/read.js";
-import { CASE_MARK_OF, ledgerReader, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
+import { CASE_MARK_OF, ledgerReader, txHashOf, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, READ_STATUS, answering } from "../harness.js";
 import { signedTx, walkingReader } from "../../evm-blocks.js";
 
 /**
- * A case's transaction name as the hash a node names it by, keccak-256 of signed bytes standing for its own
- * (`signedTx`), which the ledger serves by that hash; and back.
+ * A case's transaction name as a 32-byte hash fixed by the name, by which a case's ledger is laid out; and back. A ledger
+ * the read walks names each transaction instead by the hash of its own signed bytes, which hold its recipient and call
+ * data (`walking`), and that hash too gives its name back.
  */
 const NAMES = new Map<string, string>();
-const RAW_OF = new Map<string, Hex>();
 function hashOf(name: string): Hex {
-  const { raw, hash } = signedTx(`mpp evm case transaction ${name}`);
+  const hash = txHashOf(name);
   NAMES.set(hash.toLowerCase(), name);
-  RAW_OF.set(hash.toLowerCase(), raw);
   return hash;
 }
 function nameOf(hash: string): string {
@@ -240,7 +239,7 @@ function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", Evm
  * case places a position below 10), the chain as it stood when H was made; every other case as it is given, a case that
  * gives no position read through the listing alone, which proves no absence.
  */
-function queryOf(c: ReadCase, act: Act) {
+function queryOf(c: ReadCase, act: Act, rename: (h: Hex) => Hex = (h) => h) {
   const after = c.query.after !== undefined ? BigInt(c.query.after) : c.coverage === "full" && c.facts.search.proven === true ? 0n : undefined;
   return {
     act,
@@ -249,7 +248,7 @@ function queryOf(c: ReadCase, act: Act) {
     ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
     ...(c.query.others === undefined
       ? {}
-      : { others: c.query.others.map((o) => ("transaction" in o ? { transaction: hashOf(o.transaction) } : o)) }),
+      : { others: c.query.others.map((o) => ("transaction" in o ? { transaction: rename(hashOf(o.transaction)) } : o)) }),
   };
 }
 
@@ -379,10 +378,11 @@ function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): Dec
         if (c.facts.seen.some((x) => (x.moved?.length ?? 0) > 1)) return { inapplicable: "an EIP-3009 use moves one transfer" };
         const plan = planOf(c);
         const spec = eip3009Ledger(c, plan);
-        const reader = { ...walking(spec), ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}) };
+        const walked = walking(spec);
+        const reader = { ...walked.reader, ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}) };
         return {
           run: async () =>
-            caseAnswer(await entry.status(eip3009Ref(c, plan), reader, queryOf(c, act) as never), plan, c),
+            caseAnswer(await entry.status(eip3009Ref(c, plan), reader, queryOf(c, act, walked.rename) as never), plan, c),
         };
       },
     },
@@ -585,11 +585,12 @@ function permit2Form(): DeclaredForm {
         const cannot = chargeCannot(c, act) ?? permit2Cannot(c);
         if (cannot !== undefined) return { inapplicable: cannot };
         const plan = planOf(c);
+        const walked = walking(permit2Ledger(c, plan));
         const reader = {
-          ...walking(permit2Ledger(c, plan)),
+          ...walked.reader,
           ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}),
         };
-        return { run: async () => caseAnswer(await evmPermit2.status(permit2Ref(c, plan), reader, queryOf(c, act) as never), plan, c) };
+        return { run: async () => caseAnswer(await evmPermit2.status(permit2Ref(c, plan), reader, queryOf(c, act, walked.rename) as never), plan, c) };
       },
     },
     inapplicable,
@@ -887,13 +888,21 @@ const CHARGE_DECLARED: readonly Inapplicable[] = [
 /**
  * A ledger's reader with the headers and receipts of its blocks and its transactions' signed bytes, so that the read
  * walks the blocks where its log listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
+ * Each transaction is signed with its recipient and call data (`signedTx`) and named, as a node names it, by the hash of
+ * those bytes, which gives its case name back; `rename` gives that hash for the hash the case laid it out by.
  */
-function walking(spec: LedgerSpec): ReturnType<typeof ledgerReader> {
+function walking(spec: LedgerSpec): { reader: ReturnType<typeof ledgerReader>; rename: (h: Hex) => Hex } {
+  const renamed = new Map<string, Hex>();
   const txs = spec.txs.map((t): LedgerTx => {
-    const raw = t.raw ?? RAW_OF.get(t.hash.toLowerCase());
-    return raw === undefined ? t : { ...t, raw };
+    if (t.raw !== undefined) return t;
+    const name = nameOf(t.hash);
+    const { raw, hash } = signedTx(`mpp evm case transaction ${name}`, t);
+    NAMES.set(hash.toLowerCase(), name);
+    renamed.set(t.hash.toLowerCase(), hash);
+    return { ...t, hash, raw };
   });
-  return walkingReader(ledgerReader({ ...spec, txs }), { txs, latest: spec.heads.latest }) as ReturnType<typeof ledgerReader>;
+  const reader = walkingReader(ledgerReader({ ...spec, txs }), { txs, latest: spec.heads.latest }) as ReturnType<typeof ledgerReader>;
+  return { reader, rename: (h) => renamed.get(h.toLowerCase()) ?? h };
 }
 
 /** On `evm/authorization`, `usdc/evm` and `evm/permit2`: the reads hold their value and read it at both heads. */

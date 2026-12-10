@@ -393,7 +393,8 @@ describe("the Stellar module through the settler's HTTP surface", () => {
 
   it("answers a payment whose entry already landed invalid_transaction_state naming the transaction lcp's read finds", async () => {
     // The buyer's presented transaction landed through another submitter: its nonce is used, so the simulation fails.
-    const landedHash = "9d".repeat(32);
+    // The node names it by its hash, as every getTransaction does.
+    const landedHash = hashOf(PRESENTED);
     chain.landed.set(landedHash, { envelope: PRESENTED, ledger: 989, status: "SUCCESS", transfer: { from: V.fixed.buyer, to: OPTION.payTo, amount: BigInt(OPTION.amount) } });
     chain.simulation = { error: "HostError: Error(Auth, ExistingValue)" };
     expect(await settle(PAYMENT)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: landedHash, network: NETWORK });
@@ -522,8 +523,9 @@ describe("the Stellar module through the settler's HTTP surface", () => {
     const first = (await settle(p1)) as { success: boolean; transaction: string };
     expect(first.success).toBe(true);
     chain.latest += 1;
-    // The second landed through another submitter: its nonce is used, so the simulation fails, and nothing is sent.
-    const other = "9e".repeat(32);
+    // The second landed through another submitter: its nonce is used, so the simulation fails, and nothing is sent. The
+    // node names it by its hash.
+    const other = hashOf((p2.payload as { transaction: string }).transaction);
     chain.landed.set(other, { envelope: (p2.payload as { transaction: string }).transaction, ledger: chain.latest + 1, status: "SUCCESS", transfer: { from: V.fixed.buyer, to: OPTION.payTo, amount: BigInt(OPTION.amount) } });
     chain.latest += 1;
     chain.simulation = { error: "HostError: Error(Auth, ExistingValue)" };

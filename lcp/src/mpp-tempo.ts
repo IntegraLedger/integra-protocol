@@ -8,7 +8,7 @@
 import type { AtrHash, Json } from "./core.js";
 import { addressWord, bytesOf, hexOf, keccakHex, sameBytes, uintOf, type Hex } from "./evm-abi.js";
 import type { EvmLog, EvmReceipt } from "./evm.js";
-import { isAddress, normalHash } from "./fields.js";
+import { isAddress, isHexAddress, normalHash } from "./fields.js";
 import {
   byType,
   credentialOf,
@@ -879,7 +879,7 @@ async function classed(
     // one the read cannot decode (read-status rule 19).
     const t = await reader.transaction(transaction);
     if (t === null) return { failed: "history-gap" };
-    if (!isObject(t) || !namesAsked(t.hash, transaction) || !isAddress(t.from)) return { failed: "unparseable" };
+    if (!isObject(t) || !namesAsked(t.hash, transaction) || !isHexAddress(t.from)) return { failed: "unparseable" };
     sender = t.from.toLowerCase() as Hex;
   }
   const party = sameBytes(sender, ref.payee) ? "payee" : sameBytes(sender, ref.payer) ? "payer" : "other";

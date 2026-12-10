@@ -463,7 +463,6 @@ export type X402Ref = Eip3009Ref &
 };
 
 const X402_ID = "ap2/checkout-mandate/x402" as const;
-const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const NONCE = /^(0x)?[0-9a-fA-F]{64}$/;
 const UINT = /^(0|[1-9][0-9]{0,77})$/;
 const HEX = /^(0x)?[0-9a-fA-F]*$/;
@@ -492,7 +491,7 @@ function bundleOf(b: unknown): X402Bundle | Refusal {
   if (!isJsonObject(a) || Object.keys(a).length !== AUTHORIZATION_MEMBERS.length) return refusal("ap2/payment-malformed");
   for (const k of AUTHORIZATION_MEMBERS) if (typeof a[k] !== "string") return refusal("ap2/payment-malformed");
   const auth = a as unknown as X402Authorization;
-  if (!ADDRESS.test(auth.from) || !ADDRESS.test(auth.to) || !NONCE.test(auth.nonce)) return refusal("ap2/payment-malformed");
+  if (!isAddress(auth.from) || !isAddress(auth.to) || !NONCE.test(auth.nonce)) return refusal("ap2/payment-malformed");
   if (!UINT.test(auth.value) || !UINT.test(auth.validAfter) || !UINT.test(auth.validBefore)) {
     return refusal("ap2/payment-malformed");
   }

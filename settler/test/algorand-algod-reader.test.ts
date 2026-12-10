@@ -1,8 +1,8 @@
 // The Algorand module's reader of algod, lcp's `AvmReader` `head` and `block`, against a local algod stub: lcp's
 // reader conformance rows (vectors/algorand-blocks.json), algod's recorded answers for TestNet round 70043020 and for a
 // MainNet round above the node's head; an answer larger than any fixed cap the settler sets elsewhere, and one slower to
-// arrive than its node timeout, each labelled constructed; the core's deadline, which bounds a read only until algod
-// begins its answer; and the algod's API token, sent as its header and named in no error, a placeholder, no real token.
+// arrive than its node timeout, each labelled constructed; the core's deadline, the point after which no read is sent;
+// and the algod's API token, sent as its header and named in no error, a placeholder, no real token.
 // And the module's read, which gives lcp no position: it reads the Indexer's listing and answers `absence-unproven`,
 // never asking algod.
 import { readFileSync } from "node:fs";
@@ -154,7 +154,7 @@ describe("the module's algod reader", () => {
   });
 });
 
-describe("the core's deadline, which bounds a read only until algod begins its answer", () => {
+describe("the core's deadline, the point after which no read is sent", () => {
   it("a read whose deadline has passed is not sent", async () => {
     node = await algod((_path, res) => {
       res.writeHead(200);
@@ -165,16 +165,15 @@ describe("the core's deadline, which bounds a read only until algod begins its a
     expect(node.paths).toEqual([]);
   });
 
-  it("a wait for algod's answer ends at the deadline, before the inactivity timeout: constructed, algod answering after 1 s", async () => {
+  it("a read sent before the deadline waits for algod's answer past it, within the inactivity timeout: constructed, algod answering after 1 s", async () => {
     node = await algod(async (_path, res) => {
       await wait(1_000);
-      res.writeHead(200);
-      res.end();
+      res.writeHead(200, { "content-type": "application/msgpack" });
+      res.end(Uint8Array.of(1, 2, 3));
     });
     const started = performance.now();
-    const e = await algodReads(node.url, { deadline: performance.now() + 150, idleMs: 5_000 }).block(1n).catch((x: unknown) => x);
-    expect((e as NodeError).code).toBe("timeout");
-    expect(performance.now() - started).toBeLessThan(900);
+    expect(await algodReads(node.url, { deadline: performance.now() + 150, idleMs: 5_000 }).block(1n)).toEqual(Uint8Array.of(1, 2, 3));
+    expect(performance.now() - started).toBeGreaterThan(900);
   });
 
   it("an answer begun before the deadline and still arriving after it is read to its end: constructed, ten parts 100 ms apart", async () => {

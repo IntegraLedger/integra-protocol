@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/subscription/tempo and the tempo entry point's key authorizations. Expected values were computed with eth-abi 6.0.0, eth-account 0.14.0, eth-hash 0.8.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4 and its ox 0.14.54 on Node 26.10.0, and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0. L2 is a live key authorization on Tempo Moderato (eip155:42431), transaction 0x6c1cdc57bf5a4a98961b7897cac3212636eea551540ab3b32038c45f9d3d8d1c, read with eth_getRawTransactionByHash and eth_getTransactionReceipt from https://rpc.moderato.tempo.xyz on 2026-09-25 at 08:01Z; the receipt keeps status, block and logs. L2's key authorization limits pathUSD, its one allowed-call target, and allows transferTo, its one recipient, under each of its selector rules; expectTransferDigest is GNU coreutils sha256sum over transferTo's 20 bytes. L2's transaction signs the expiring nonce key with nonce 0 and no validAfter, a form Tempo accepts on chain: from its T12 upgrade the nonce under the expiring key is any uint64, zero and non-zero alike (TIP-1106, tempoxyz/tempo tempo/v1.19.3 tips/tip-1106.md), and validAfter is optional. A key authorization carries no nonce: SUB1's has the seven items stock mppx 0.22.10 signs, and `stock` holds what that client signs on viem 2.58.10.",
+ "about": "Vectors for mpp/subscription/tempo and the tempo entry point's key authorizations. Expected values were computed with eth-abi 6.0.0, eth-account 0.14.0, eth-hash 0.8.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4 and its ox 0.14.54 on Node 26.10.0, and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0. L2 is a live key authorization on Tempo Moderato (eip155:42431), transaction 0x6c1cdc57bf5a4a98961b7897cac3212636eea551540ab3b32038c45f9d3d8d1c, read with eth_getRawTransactionByHash and eth_getTransactionReceipt from https://rpc.moderato.tempo.xyz on 2026-09-25 at 08:01Z; the receipt keeps status, block and logs. L2's key authorization limits pathUSD, its one allowed-call target, and allows transferTo, its one recipient, under each of its selector rules; expectTransferDigest is GNU coreutils sha256sum over transferTo's 20 bytes. L2's transaction signs the expiring nonce key with nonce 0 and no validAfter, a form Tempo accepts on chain: from its T12 upgrade the nonce under the expiring key is any uint64, zero and non-zero alike (TIP-1106, tempoxyz/tempo tempo/v1.19.3 tips/tip-1106.md), and validAfter is optional. A key authorization carries no nonce: SUB1's has the seven items stock mppx 0.22.10 signs, and `stock` holds what that client signs on viem 2.58.10. The recipient 0x742d35Cc6634c0532925a3b844bC9e7595F8fE00 is MPP's example recipient (draft-httpauth-payment-01, line 1588 at tempoxyz/mpp-specs 7904052) in its EIP-55 spelling: the draft spells it in a mixed case whose checksum fails, which lcp refuses, as stock mppx does.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "H2": "0x88d4266fd4e6338d13b845fcf289579d209c897823b9217da3e161936f031589",
@@ -9,9 +9,9 @@
   "now": 1790000000,
   "chainId": 42431,
   "pathUSD": "0x20c0000000000000000000000000000000000000",
-  "recipient": "0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00",
+  "recipient": "0x742d35Cc6634c0532925a3b844bC9e7595F8fE00",
   "accessKey": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-  "request": "{\"amount\":\"10000000\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"accessKey\":{\"accessKeyAddress\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"keyType\":\"secp256k1\"},\"chainId\":42431},\"periodCount\":\"30\",\"periodUnit\":\"day\",\"recipient\":\"0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00\",\"subscriptionExpires\":\"2026-12-20T00:00:00Z\"}"
+  "request": "{\"amount\":\"10000000\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"accessKey\":{\"accessKeyAddress\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"keyType\":\"secp256k1\"},\"chainId\":42431},\"periodCount\":\"30\",\"periodUnit\":\"day\",\"recipient\":\"0x742d35Cc6634c0532925a3b844bC9e7595F8fE00\",\"subscriptionExpires\":\"2026-12-20T00:00:00Z\"}"
  },
  "SUB1": {
   "authorization": {
@@ -33,7 +33,7 @@
       {
        "selector": "0x95777d59",
        "recipients": [
-        "0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00"
+        "0x742d35Cc6634c0532925a3b844bC9e7595F8fE00"
        ]
       }
      ]
@@ -192,7 +192,7 @@
        "realm": "api.seller.example",
        "method": "tempo",
        "intent": "subscription",
-       "request": "eyJhbW91bnQiOiIxMDAwMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJhY2Nlc3NLZXkiOnsiYWNjZXNzS2V5QWRkcmVzcyI6IjB4NzA5OTc5NzBDNTE4MTJkYzNBMDEwQzdkMDFiNTBlMGQxN2RjNzlDOCIsImtleVR5cGUiOiJzZWNwMjU2azEifSwiY2hhaW5JZCI6NDI0MzF9LCJwZXJpb2RDb3VudCI6IjMwIiwicGVyaW9kVW5pdCI6ImRheSIsInJlY2lwaWVudCI6IjB4NzQyZDM1Q2M2NjM0QzA1MzI5MjVhM2I4NDRCYzllNzU5NWY4ZkUwMCIsInN1YnNjcmlwdGlvbkV4cGlyZXMiOiIyMDI2LTEyLTIwVDAwOjAwOjAwWiJ9",
+       "request": "eyJhbW91bnQiOiIxMDAwMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJhY2Nlc3NLZXkiOnsiYWNjZXNzS2V5QWRkcmVzcyI6IjB4NzA5OTc5NzBDNTE4MTJkYzNBMDEwQzdkMDFiNTBlMGQxN2RjNzlDOCIsImtleVR5cGUiOiJzZWNwMjU2azEifSwiY2hhaW5JZCI6NDI0MzF9LCJwZXJpb2RDb3VudCI6IjMwIiwicGVyaW9kVW5pdCI6ImRheSIsInJlY2lwaWVudCI6IjB4NzQyZDM1Q2M2NjM0YzA1MzI5MjVhM2I4NDRiQzllNzU5NUY4ZkUwMCIsInN1YnNjcmlwdGlvbkV4cGlyZXMiOiIyMDI2LTEyLTIwVDAwOjAwOjAwWiJ9",
        "expires": "2026-09-21T14:14:20Z",
        "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0",
        "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9"
@@ -219,7 +219,7 @@
        "realm": "api.seller.example",
        "method": "tempo",
        "intent": "subscription",
-       "request": "eyJhbW91bnQiOiIxMDAwMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJhY2Nlc3NLZXkiOnsiYWNjZXNzS2V5QWRkcmVzcyI6IjB4NzA5OTc5NzBDNTE4MTJkYzNBMDEwQzdkMDFiNTBlMGQxN2RjNzlDOCIsImtleVR5cGUiOiJzZWNwMjU2azEifSwiY2hhaW5JZCI6NDI0MzF9LCJwZXJpb2RDb3VudCI6IjMwIiwicGVyaW9kVW5pdCI6ImRheSIsInJlY2lwaWVudCI6IjB4NzQyZDM1Q2M2NjM0QzA1MzI5MjVhM2I4NDRCYzllNzU5NWY4ZkUwMCIsInN1YnNjcmlwdGlvbkV4cGlyZXMiOiIyMDI2LTEyLTIwVDAwOjAwOjAwWiJ9",
+       "request": "eyJhbW91bnQiOiIxMDAwMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJhY2Nlc3NLZXkiOnsiYWNjZXNzS2V5QWRkcmVzcyI6IjB4NzA5OTc5NzBDNTE4MTJkYzNBMDEwQzdkMDFiNTBlMGQxN2RjNzlDOCIsImtleVR5cGUiOiJzZWNwMjU2azEifSwiY2hhaW5JZCI6NDI0MzF9LCJwZXJpb2RDb3VudCI6IjMwIiwicGVyaW9kVW5pdCI6ImRheSIsInJlY2lwaWVudCI6IjB4NzQyZDM1Q2M2NjM0YzA1MzI5MjVhM2I4NDRiQzllNzU5NUY4ZkUwMCIsInN1YnNjcmlwdGlvbkV4cGlyZXMiOiIyMDI2LTEyLTIwVDAwOjAwOjAwWiJ9",
        "expires": "2026-09-21T14:14:20Z",
        "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0",
        "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9"
@@ -262,7 +262,7 @@
      "realm": "api.seller.example",
      "method": "tempo",
      "intent": "subscription",
-     "request": "eyJjdXJyZW5jeSI6IjB4MjBjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1ldGhvZERldGFpbHMiOnsiYWNjZXNzS2V5Ijp7ImFjY2Vzc0tleUFkZHJlc3MiOiIweDcwOTk3OTcwQzUxODEyZGMzQTAxMEM3ZDAxYjUwZTBkMTdkYzc5QzgiLCJrZXlUeXBlIjoic2VjcDI1NmsxIn0sImNoYWluSWQiOjQyNDMxfSwicGVyaW9kQ291bnQiOiIzMCIsInBlcmlvZFVuaXQiOiJkYXkiLCJyZWNpcGllbnQiOiIweDc0MmQzNUNjNjYzNEMwNTMyOTI1YTNiODQ0QmM5ZTc1OTVmOGZFMDAiLCJzdWJzY3JpcHRpb25FeHBpcmVzIjoiMjAyNi0xMi0yMFQwMDowMDowMFoifQ",
+     "request": "eyJjdXJyZW5jeSI6IjB4MjBjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1ldGhvZERldGFpbHMiOnsiYWNjZXNzS2V5Ijp7ImFjY2Vzc0tleUFkZHJlc3MiOiIweDcwOTk3OTcwQzUxODEyZGMzQTAxMEM3ZDAxYjUwZTBkMTdkYzc5QzgiLCJrZXlUeXBlIjoic2VjcDI1NmsxIn0sImNoYWluSWQiOjQyNDMxfSwicGVyaW9kQ291bnQiOiIzMCIsInBlcmlvZFVuaXQiOiJkYXkiLCJyZWNpcGllbnQiOiIweDc0MmQzNUNjNjYzNGMwNTMyOTI1YTNiODQ0YkM5ZTc1OTVGOGZFMDAiLCJzdWJzY3JpcHRpb25FeHBpcmVzIjoiMjAyNi0xMi0yMFQwMDowMDowMFoifQ",
      "expires": "2026-09-21T14:14:20Z",
      "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0",
      "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9"
@@ -277,7 +277,7 @@
      "realm": "api.seller.example",
      "method": "tempo",
      "intent": "subscription",
-     "request": "eyJhbW91bnQiOiIxMDAwMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJhY2Nlc3NLZXkiOnsiYWNjZXNzS2V5QWRkcmVzcyI6IjB4NzA5OTc5NzBDNTE4MTJkYzNBMDEwQzdkMDFiNTBlMGQxN2RjNzlDOCIsImtleVR5cGUiOiJzZWNwMjU2azEifSwiY2hhaW5JZCI6NDI0MzF9LCJwZXJpb2RDb3VudCI6Ijk5OTk5OTk5OTk5OTk5OTkiLCJwZXJpb2RVbml0Ijoid2VlayIsInJlY2lwaWVudCI6IjB4NzQyZDM1Q2M2NjM0QzA1MzI5MjVhM2I4NDRCYzllNzU5NWY4ZkUwMCIsInN1YnNjcmlwdGlvbkV4cGlyZXMiOiIyMDI2LTEyLTIwVDAwOjAwOjAwWiJ9",
+     "request": "eyJhbW91bnQiOiIxMDAwMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJhY2Nlc3NLZXkiOnsiYWNjZXNzS2V5QWRkcmVzcyI6IjB4NzA5OTc5NzBDNTE4MTJkYzNBMDEwQzdkMDFiNTBlMGQxN2RjNzlDOCIsImtleVR5cGUiOiJzZWNwMjU2azEifSwiY2hhaW5JZCI6NDI0MzF9LCJwZXJpb2RDb3VudCI6Ijk5OTk5OTk5OTk5OTk5OTkiLCJwZXJpb2RVbml0Ijoid2VlayIsInJlY2lwaWVudCI6IjB4NzQyZDM1Q2M2NjM0YzA1MzI5MjVhM2I4NDRiQzllNzU5NUY4ZkUwMCIsInN1YnNjcmlwdGlvbkV4cGlyZXMiOiIyMDI2LTEyLTIwVDAwOjAwOjAwWiJ9",
      "expires": "2026-09-21T14:14:20Z",
      "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0",
      "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9"

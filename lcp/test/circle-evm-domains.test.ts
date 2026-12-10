@@ -23,9 +23,7 @@ function separatorOf(r: Row, override: Partial<Row> = {}): Hex {
     nonce: H,
   });
   if ("refused" in t) throw new Error(`${r.chain}: ${t.code}`);
-  // viem checks EIP-55 casing; the World Chain USDC address as the fixture writes it is not checksum-cased.
-  const domain = { ...t.domain, verifyingContract: t.domain.verifyingContract.toLowerCase() as Hex };
-  return domainSeparator({ domain });
+  return domainSeparator({ domain: t.domain });
 }
 
 describe("circle-evm-domains.json", () => {

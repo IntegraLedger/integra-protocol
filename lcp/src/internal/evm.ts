@@ -22,7 +22,7 @@ import {
   wordAt,
   type Hex,
 } from "../evm-abi.js";
-import { chainIdOf, isAddress, isObject, isUint256, normalHash, uint256Of } from "../fields.js";
+import { chainIdOf, eip55, isAddress, isHexAddress, isObject, isUint256, normalHash, uint256Of } from "../fields.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import type { PaymentRequirements } from "../x402.js";
 import { EIP155_X402 } from "./data/eip155-x402.js";
@@ -66,19 +66,11 @@ export interface Eip3009TypedData {
  * EIP-55 checksummed form, the form the stock x402 client writes (`getAddress`). viem refuses an address that is
  * neither lower case nor correctly checksummed, an all-capitals one among them, so an option naming its `payTo` or
  * asset in capitals would otherwise give typed data and an authorization viem cannot sign or hash. EIP-712 signs the
- * 20 bytes, so the spelling changes no signature. The caller has checked it is an address.
+ * 20 bytes, so the spelling changes no signature. The caller has checked it is an address (`isAddress`): in one case,
+ * or already checksummed.
  */
 export function signableAddress(a: Hex): Hex {
-  if (a === a.toLowerCase()) return a;
-  const lower = a.slice(2).toLowerCase();
-  const digest = keccak(lower);
-  let out = "0x";
-  for (let i = 0; i < 40; i++) {
-    const c = lower[i]!;
-    const nibble = (digest[i >> 1]! >> (i % 2 === 0 ? 4 : 0)) & 15;
-    out += c >= "a" && nibble >= 8 ? c.toUpperCase() : c;
-  }
-  return out as Hex;
+  return a === a.toLowerCase() ? a : (`0x${eip55(a.slice(2).toLowerCase())}` as Hex);
 }
 
 /**
@@ -1305,7 +1297,7 @@ function topicAddress(t: unknown): Hex | undefined {
 }
 
 function sameAddress(a: unknown, b: unknown): boolean {
-  return typeof a === "string" && typeof b === "string" && isAddress(a) && a.toLowerCase() === b.toLowerCase();
+  return typeof a === "string" && typeof b === "string" && isHexAddress(a) && a.toLowerCase() === b.toLowerCase();
 }
 
 /** True for a log with a string address, string topics and string data. */
@@ -1409,12 +1401,17 @@ function witnessOf(w: unknown): { type: string; fields: Field[]; value: { [k: st
   return { type, fields: read, value: value as { [k: string]: Json } };
 }
 
-/** A copy of a witness's value with each member whose field type is `address`, where it is one, as `signableAddress` gives it. */
-function signableWitness(fields: readonly Field[], value: { [k: string]: Json }): { [k: string]: Json } {
+/**
+ * A copy of a witness's value with each member whose field type is `address` as `signableAddress` gives it; undefined
+ * where such a member is not an address (`isAddress`).
+ */
+function signableWitness(fields: readonly Field[], value: { [k: string]: Json }): { [k: string]: Json } | undefined {
   const out = { ...value };
   for (const f of fields) {
+    if (f.type !== "address") continue;
     const v = out[f.name];
-    if (f.type === "address" && typeof v === "string" && isAddress(v)) out[f.name] = signableAddress(v as Hex);
+    if (!isAddress(v)) return undefined;
+    out[f.name] = signableAddress(v);
   }
   return out;
 }
@@ -1425,7 +1422,9 @@ function signableWitness(fields: readonly Field[], value: { [k: string]: Json })
  * `permitted` array, one of more than 32 entries, and an array with no witness are refused `evm/field-malformed`. So is
  * a witness that is not an object; whose `type` is not an upper-case letter followed by up to 63 letters and digits, or
  * is `TokenPermissions` or starts with `Permit`; whose `fields` is not an array of objects with a string `name` and
- * `type`; or whose `value` is not an object. Every address it writes, the domain's `verifyingContract`, each token, the
+ * `type`; whose `value` is not an object; or whose `value` holds, for a field of type `address`, a member that is not an
+ * address (`isAddress`: one whose letters mix cases is its EIP-55 checksum). Every address it writes, the domain's
+ * `verifyingContract`, each token, the
  * `spender` and each witness member whose field type is `address`, is written as `signableAddress` gives it.
  */
 export function permit2TypedData(a: {
@@ -1485,6 +1484,8 @@ export function permit2TypedData(a: {
   if (!WITNESS_TYPE_NAME.test(w.type) || w.type === "TokenPermissions" || w.type.startsWith("Permit")) {
     return refusal("evm/field-malformed");
   }
+  const witness = signableWitness(w.fields, w.value);
+  if (witness === undefined) return refusal("evm/field-malformed");
   const primaryType = list ? "PermitBatchWitnessTransferFrom" : "PermitWitnessTransferFrom";
   return {
     domain,
@@ -1501,7 +1502,7 @@ export function permit2TypedData(a: {
       [w.type]: w.fields,
     },
     primaryType,
-    message: { permitted, spender, nonce: a.nonce, deadline: a.deadline, witness: signableWitness(w.fields, w.value) },
+    message: { permitted, spender, nonce: a.nonce, deadline: a.deadline, witness },
   };
 }
 

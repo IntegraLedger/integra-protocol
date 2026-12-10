@@ -99,7 +99,7 @@ describe("mpp/charge/usdc/evm (M3)", () => {
     const notNative = { refused: true, code: "mpp/usdc-not-native" };
     // Base Sepolia's token on Base; a token one digit off; a chain Circle publishes no native USDC for.
     expect(pairingsOf(issued(on(8453, "0x036CbD53842c5426634e7929541eC2318f3dCF7e")))).toEqual(notNative);
-    expect(pairingsOf(issued(on(84532, "0x036CbD53842c5426634e7929541eC2318f3dCF7f")))).toEqual(notNative);
+    expect(pairingsOf(issued(on(84532, "0x036cbd53842c5426634e7929541ec2318f3dcf7f")))).toEqual(notNative);
     expect(pairingsOf(issued(on(31337, "0x036CbD53842c5426634e7929541eC2318f3dCF7e")))).toEqual(notNative);
   });
 

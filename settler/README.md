@@ -341,9 +341,8 @@ Each member, one entry per network unless it says otherwise:
   before the claim as `before-position`, or not at all. So the read searches the Indexer's listing, which proves no
   absence: an Algorand payment that never landed reads `pending`, `absence-unproven`, never `failed`. The settler trusts
   its algod for the size of an answer: it caps none, a block's payset alone reaching 5 MiB. An algod read ends only on
-  inactivity: before algod begins its answer, at the call's deadline or after 5 s, whichever is first, and none is sent
-  once the deadline has passed; once algod has begun, only after 5 s with no byte, whatever the deadline, so that a
-  block that keeps arriving is read to its end. The fee payer pools the group's fee by its own zero-amount payment in
+  inactivity, after 5 s with no byte, before algod begins its answer or within it, whatever the call's deadline, so
+  that a block that keeps arriving is read to its end; none is sent once the deadline has passed. The fee payer pools the group's fee by its own zero-amount payment in
   the same atomic group. The class signs every entry of the group that one of the key's addresses sends, so a group may
   hold one such entry, and only where the option's `extra.feePayer` names its sender: a group with two, or with one the
   option's `extra.feePayer` does not name, is refused `invalid_exact_avm_invalid_fee_payer`; with no `extra.feePayer`
@@ -1336,13 +1335,19 @@ CREATE TABLE IF NOT EXISTS module_state (
 
 - Each node call the settler makes itself has a timeout of at most 5 seconds and an answer of at most 4 MiB, except
   Polkadot's block reads, bounded by the runtime's `System.BlockLength` (at most 4 of them at once in a process),
-  Stellar's `getEvents`, bounded by the read's deadline (or `eventsTimeoutMs`); the EVM reader's reads for lcp's
-  block walk (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`); and Solana's `getBlock`, by which lcp
-  walks the chain's blocks where a read is given a position. These walk reads take no deadline and no bound on an
-  answer's size, and fail only where the node sends nothing for 5 seconds: a block's answer is as large and as slow as
-  the chain and the node make it, and a fixed bound would fail every read at a busier block. The settler trusts its
-  configured node, the operator's own, for the size of what it answers. A read starts no `getBlock` once its deadline
-  has passed, so it overruns it by at most the block it was reading. A
+  Stellar's `getEvents`, bounded by the read's deadline (or `eventsTimeoutMs`); and the reads of what the chain sizes,
+  each one request of the settler's transport (`requestWhileActive`): the EVM reader's reads for lcp's block walk
+  (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`), its receipt by hash, whose logs the walk's
+  label check reads, and its transaction by hash, whose call data any contract can make as large as a block takes;
+  Solana's `getBlock`; and Algorand's algod reads (`/v2/status` and `/v2/blocks`), by which lcp
+  walks the chain's blocks where a read is given a position. These reads take no total deadline and no bound on an
+  answer's size, and fail only where the node sends nothing for 5 seconds, before its answer begins or within it: a
+  block's answer, or a receipt's, is as large and as slow as the chain and the node make it, and a fixed bound would
+  fail every read at a busier block. The settler trusts its configured node, the operator's own, for the size of what
+  it answers. None starts once the read's deadline has passed, so a read overruns it by at most the answer it was
+  reading; but the EVM reader finishes the block whose receipts it read: the receipt and signed bytes by hash of its
+  transactions, which lcp's label check reads, are read past the deadline, as Solana's `getBlock` finishes its block, so
+  that a block whose receipts take the whole budget still passes, or fails, the check, and no call stalls at it. A
   published class's calls are bounded by the class, and its settle takes no deadline: `settleWaitMs` bounds the
   settler's own reads and store calls, and a class's settle runs on its own bounds. x402's EVM signer waits up to
   180 s for a receipt unless `toFacilitatorEvmSigner`'s `confirmationTimeoutMs` is set: set it below `settleWaitMs`,

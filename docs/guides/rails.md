@@ -234,8 +234,9 @@ settles the payment:
   digest on Sui, request body hash on TON, or asset, recipient, nonce, payload, expiration ledger or starting ledger on
   Stellar, is malformed.
 
-Hex digits in a hash or a hex address read the same in either case; a NEAR account id and a Stacks address read only as
-their pairing writes them.
+Hex digits in a hash or a hex address read the same in either case, but for an EVM address whose letters mix cases,
+which must be its EIP-55 checksummed spelling, else it is malformed; a NEAR account id and a Stacks address read only
+as their pairing writes them.
 
 `status` reads the settlement of the presented transaction. On Tron and NEAR, `reference` takes the token from
 that transaction, so `status` reports the settlement on the contract the transaction called; on Stacks the reference

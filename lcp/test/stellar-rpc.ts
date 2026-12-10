@@ -2,12 +2,14 @@
 // stellar-search.test.ts). Each transaction is x402-exact-stellar-precondition.json's signed envelope with members
 // changed, as the read kit's Stellar form builds them (test/read-kit/forms/stellar.ts): the signed-payload
 // precondition of H and an entry nonce, signed by the buyer (Ed25519 seed 05x32) or the payee (04x32); a transaction
-// that consumed the reference's entry nonce is signed over it, one that did not over the next. A transaction that
-// succeeded emits the Stellar Asset Contract's `transfer` event from the buyer to the payee (CAP-67), or to another
-// account (0Ax32) where it pays elsewhere.
+// that consumed the reference's entry nonce is signed over it, one that did not over the next; and its memo the
+// SHA-256 of its name, so that each named transaction is its own. The RPC names each by its hash as a node does, the
+// SHA-256 of its signature payload over the network (stellar-sdk's `Transaction.hash`). A transaction that succeeded
+// emits the Stellar Asset Contract's `transfer` event from the buyer to the payee (CAP-67), or to another account
+// (0Ax32) where it pays elsewhere.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Keypair, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Keypair, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import type { ScValWire, TransactionEnvelopeWire } from "@stellar/stellar-sdk/xdr";
 import { PASSPHRASE, stellarPosition, type StellarEventRow, type StellarReader, type StellarRef } from "../src/stellar.js";
 
@@ -26,7 +28,7 @@ export const LATEST = REF.expiration - 1;
 
 const account = (k: Keypair): ScValWire => ({ type: 18, address: { type: 0, accountId: { type: 0, ed25519: k.rawPublicKey() } } });
 const sym = (s: string): string => xdr.ScVal.fromXdrObject({ type: 15, sym: new xdr.XdrString(s) }).toXdr("base64");
-export const hashOf = (name: string): string => createHash("sha256").update(name).digest("hex");
+const sha256 = (name: string): Buffer => createHash("sha256").update(name).digest();
 
 export interface Tx {
   readonly name: string;
@@ -63,15 +65,25 @@ export function envelopeOf(t: Tx): string {
   if (env.v1.tx.cond.type !== 2) throw new Error("no precondition");
   const signer = t.signer === "payee" ? PAYEE : BUYER;
   env.v1.tx.cond.v2.extraSigners = [{ type: 3, ed25519SignedPayload: { ed25519: signer.rawPublicKey(), payload } }];
+  env.v1.tx.memo = { type: 3, hash: sha256(t.name) };
   return xdr.TransactionEnvelope.fromXdrObject(env).toXdr("base64");
 }
+
+/**
+ * A transaction's hash, as the RPC names it: of a named transaction, the hash of its envelope on the test network; of a
+ * name alone, an item no answer gives the bytes of, the SHA-256 of the name.
+ */
+export const hashOf = (t: Tx | string): string =>
+  typeof t === "string"
+    ? sha256(t).toString("hex")
+    : Buffer.from(TransactionBuilder.fromXDR(envelopeOf(t), PASSPHRASE["stellar:testnet"]).hash()).toString("hex");
 
 /** The `transfer` event a transaction emits, at application order 1 of its ledger. */
 export function eventOf(t: Tx): StellarEventRow {
   return {
     id: `${(BigInt(stellarPosition(t.ledger, 1) as string) + 1n).toString().padStart(19, "0")}-0000000000`,
     ledger: t.ledger,
-    txHash: hashOf(t.name),
+    txHash: hashOf(t),
     contractId: V.fixed.asset as string,
     topic: [
       sym("transfer"),
@@ -89,7 +101,7 @@ export function eventOf(t: Tx): StellarEventRow {
 export function readerOf(txs: readonly Tx[], at: { readonly latest?: number; readonly oldest?: number } = {}): StellarReader {
   const latest = at.latest ?? LATEST;
   const oldest = at.oldest ?? BASE;
-  const byHash = new Map(txs.map((t) => [hashOf(t.name), t]));
+  const byHash = new Map(txs.map((t) => [hashOf(t), t]));
   const events = txs.map(eventOf);
   return {
     passphrase: async () => PASSPHRASE["stellar:testnet"],

@@ -2,8 +2,10 @@
 // reader gives them to lcp; and, for a constructed ledger, the reader members the walk reads (`headers`,
 // `blockReceipts`, and a receipt by hash with its block's hash and its index in it), each block's bloom computed from its
 // logs and its receipts root from its receipts, by an encoder of this file's own (the yellow paper's bloom and RLP, and
-// go-ethereum's DeriveSha), so that no test holds lcp's encoding to itself. A constructed transaction is named, as a
-// node names one, by keccak-256 of its signed bytes (`signedTx`). Nothing here imports lcp's walk.
+// go-ethereum's DeriveSha), so that no test holds lcp's encoding to itself. A constructed transaction is a real signed
+// transaction, encoded by the same encoder and signed with @noble/curves, holding the body the read classifies it by, and
+// is named, as a node names one, by keccak-256 of its signed bytes (`signedTx`). Nothing here imports lcp's walk.
+import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
@@ -246,12 +248,24 @@ export interface LedgerTx {
   readonly raw?: Hex;
 }
 
+/** Anvil's published development key #9, which holds nothing: the key every constructed transaction is signed with. */
+const SENDER_KEY = bytes("0x2a871d0798f97d79848a013d4936a73bf4cc922c825d33c1cf7073dff6d409c6");
+/** The account of `SENDER_KEY`, every constructed transaction's sender. */
+export const SENDER = "0xa0ee7a142d267c1f36714e4a8f75612f20a79720" as Hex;
+
 /**
- * Signed bytes standing for a constructed transaction's, fixed by `tag`, and the hash a node names it by, their
- * keccak-256 (`eth_getRawTransactionByHash` answers the bytes, and the walk holds a receipt's hash to them).
+ * A constructed transaction's signed bytes and the hash a node names it by, their keccak-256 (`eth_getRawTransactionByHash`
+ * answers the bytes, and the walk holds a receipt's hash to them): an EIP-1559 transaction (`0x02`) on Base Sepolia
+ * (84532) to `body.to`, a contract creation where it is null, with `body.input` as its call data, its nonce fixed by
+ * `tag`, signed by `SENDER_KEY` (EIP-1559's payload, `0x02 ‖ rlp([chainId, nonce, maxPriorityFeePerGas, maxFeePerGas,
+ * gas, to, value, data, accessList])`, and its signature `yParity`, `r`, `s` after it).
  */
-export function signedTx(tag: string): { readonly raw: Hex; readonly hash: Hex } {
-  const raw = hex(cat([Uint8Array.of(0x02), new TextEncoder().encode(`constructed ${tag}`)]));
+export function signedTx(tag: string, body: { readonly to: Hex | null; readonly input: Hex }): { readonly raw: Hex; readonly hash: Hex } {
+  const nonce = BigInt(hex(keccak_256(new TextEncoder().encode(`constructed ${tag}`)).subarray(0, 6)));
+  const fields: Rlp[] = [uint(84532n), uint(nonce), uint(1n), uint(1n), uint(1_000_000n), body.to === null ? new Uint8Array(0) : bytes(body.to), uint(0n), bytes(body.input), []];
+  const payload = cat([Uint8Array.of(0x02), rlp(fields)]);
+  const sig = secp256k1.sign(keccak_256(payload), SENDER_KEY, { prehash: false, format: "recovered" });
+  const raw = hex(cat([Uint8Array.of(0x02), rlp([...fields, uint(BigInt(sig[0]!)), uint(BigInt(hex(sig.subarray(1, 33)))), uint(BigInt(hex(sig.subarray(33))))])]));
   return { raw, hash: hex(keccak_256(bytes(raw))) };
 }
 

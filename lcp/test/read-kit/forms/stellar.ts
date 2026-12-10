@@ -9,10 +9,11 @@
 // emits none, as on Stellar, so the search does not meet it. A search held at a position is an events index that
 // answers below the latest ledger; an item it could not decode is an event whose topics do not decode. Positions are
 // ledger 100 + the case's number, at application order 1, and come back as the case's number; the mark `finalized`
-// comes back as `final`.
+// comes back as `final`. Each transaction's memo is the SHA-256 of its name, and the RPC names it, as a node does, by the
+// hash of its envelope.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { Keypair, StrKey, nativeToScVal, xdr } from "@stellar/stellar-sdk";
+import { Keypair, StrKey, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
 import type { ScValWire, TransactionEnvelopeWire } from "@stellar/stellar-sdk/xdr";
 import { ReaderError } from "../../../src/evm.js";
 import type { Act } from "../../../src/internal/read.js";
@@ -79,7 +80,9 @@ const BASE = 100;
 const ledgerOf = (n: number): number => BASE + n;
 const positionOf = (n: number): string => stellarPosition(ledgerOf(n), 1) as string;
 const numberOf = (p: string): number => Number(BigInt(p) >> 32n) - BASE;
-const hashOf = (name: string): string => createHash("sha256").update(name).digest("hex");
+const sha256 = (name: string): Buffer => createHash("sha256").update(name).digest();
+/** A transaction's hash, as a node names it: the hash of its envelope on the test network (stellar-sdk's `Transaction.hash`). */
+const hashOfEnvelope = (envelope: string): string => Buffer.from(TransactionBuilder.fromXDR(envelope, PASSPHRASE["stellar:testnet"]).hash()).toString("hex");
 const key = (seed: number): Keypair => Keypair.fromRawEd25519Seed(Buffer.alloc(32, seed));
 const BUYER = key(5);
 const PAYEE = key(4);
@@ -93,7 +96,7 @@ const H = Buffer.from(V.fixed.H.slice(2), "hex");
 const account = (k: Keypair): ScValWire => ({ type: 18, address: { type: 0, accountId: { type: 0, ed25519: k.rawPublicKey() } } });
 const sym = (s: string): string => xdr.ScVal.fromXdrObject({ type: 15, sym: new xdr.XdrString(s) }).toXdr("base64");
 
-/** The envelope of a transaction of the case. */
+/** The envelope of a transaction of the case, its memo the SHA-256 of its name, so that each is its own. */
 function envelopeOf(s: CaseSeen, payeeAccount: string): string {
   const env = xdr.TransactionEnvelope.fromXdr(V.build.expectEnvelope, "base64").toXdrObject() as TransactionEnvelopeWire;
   if (env.type !== 2) throw new Error("not a v1 envelope");
@@ -117,6 +120,7 @@ function envelopeOf(s: CaseSeen, payeeAccount: string): string {
   payload.writeBigInt64BE(s.kind === "other" ? nonce + 7n : nonce, 32);
   if (env.v1.tx.cond.type !== 2) throw new Error("no precondition");
   env.v1.tx.cond.v2.extraSigners = s.carries ? [{ type: 3, ed25519SignedPayload: { ed25519: signer.rawPublicKey(), payload } }] : [];
+  env.v1.tx.memo = { type: 3, hash: sha256(s.transaction) };
   return xdr.TransactionEnvelope.fromXdrObject(env).toXdr("base64");
 }
 
@@ -142,9 +146,14 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const payeeOnly = f.seen.length > 0 && f.seen.every((s) => s.party === "payee");
   const payee = payeeOnly ? BUYER.publicKey() : PAYEE.publicKey();
   const ref = { ...REF, payee, fromLedger: BASE };
+  // Each transaction the case sees is named by the hash of its envelope, as a node names it; a name no answer gives the
+  // bytes of (an item the search cannot decode, or a transaction the query names that the ledger does not hold) by the
+  // SHA-256 of the name.
+  const envelopes = new Map(f.seen.map((s) => [s.transaction, envelopeOf(s, payee)] as const));
   const names = new Map<string, string>();
   const name = (n: string): string => {
-    const h = hashOf(n);
+    const envelope = envelopes.get(n);
+    const h = envelope === undefined ? sha256(n).toString("hex") : hashOfEnvelope(envelope);
     names.set(h, n);
     return h;
   };
@@ -153,7 +162,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   for (const s of f.seen) {
     const hash = name(s.transaction);
     const ledger = ledgerOf(s.position ?? 0);
-    txs.set(hash, { hash, ledger, status: s.result === "succeeded" ? "SUCCESS" : "FAILED", envelope: envelopeOf(s, payee) });
+    txs.set(hash, { hash, ledger, status: s.result === "succeeded" ? "SUCCESS" : "FAILED", envelope: envelopes.get(s.transaction)! });
     if (s.result !== "succeeded") continue;
     const moved = s.moved ?? [{ asset: "A", amount: "1", to: s.account === "payee" ? "payee" : "elsewhere" }];
     moved.forEach((m, k) => {

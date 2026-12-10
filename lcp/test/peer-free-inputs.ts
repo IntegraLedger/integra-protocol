@@ -867,6 +867,17 @@ type TonRow = {
 };
 /** The internal_transfer of 10,000 a payee's Jetton wallet takes, as @ton/core 0.63.1 writes it (written out here, since the rows run without it). */
 const TON_INTERNAL = Uint8Array.from(Buffer.from("b5ee9c7241010101001100001d178d45190000000000000000227108f89196b5", "hex"));
+/**
+ * The presented request, the body of x402-exact-tvm.json V2's settlement message (its root's last reference), as
+ * @ton/core 0.63.1 writes its bag of cells: its representation hash is V4's `requestBodyHash`, by which the index
+ * gives the run that took it.
+ */
+const TON_REQUEST = Uint8Array.from(
+  Buffer.from(
+    "b5ee9c724102060100011d0001a173696e747fffff116ab13bbc00000005b51af3ebcd7ecaa3c168aad4b3aa748a13b482a45e331e49ed3a299d92d3e35d9d8900eb0482f3d8722be18705071ec9165fa835bb542183c229744bd13a9b82a001020a0ec3c86d0302030000016862000888888888888888888888888888888888888888888888888888888888888888a00e4e1c00000000000000000000000000010401610f8a7ea5000000000000000022710801248674aed97cad89b990db29692f459e3153755390507fd451d487d6784b9fda030500a2000000006c63703a7368613235363a30786261373831366266386630316366656134313431343064653564616532323233623030333631613339363137376139636234313066663631663230303135616439bb5c84",
+    "hex",
+  ),
+);
 const TON_W5 = "0x20834b7b72b112147e1b2fb457b84e74d1a30f04f737d4f62a668e9552d2b72f";
 /** A TON reader answering for the row's ledger, its calls counted; it holds only raw bytes, so it needs no @ton/core. */
 function tonStatusReader(row: TonRow): Counted {
@@ -874,7 +885,7 @@ function tonStatusReader(row: TonRow): Counted {
   const payeeJw = `0:${"33".repeat(32)}`;
   const run = row.run;
   const w5 = run === undefined ? [] : [{
-    hash: "w5", account: ref.wallet, aborted: false, finality: run.finality, inBody: null,
+    hash: "w5", account: ref.wallet, aborted: false, finality: run.finality, inBody: TON_REQUEST,
     outMsgs: [{ hash: "w5:t", opcode: 0x0f8a7ea5 }], mcSeqno: 10n, lt: "2", prev: null,
     before: { status: "active", dataHash: "a" }, after: { status: "active", dataHash: "b" },
   }];
@@ -893,8 +904,8 @@ function tonStatusReader(row: TonRow): Counted {
         return w5;
       case "byInMessage":
         if (run === undefined || run.delivery === "untaken") return [];
-        if (args[0] === "w5:t") return [{ hash: "w5-j", account: ref.jettonWallet, aborted: false, finality: run.finality, inBody: null, outMsgs: [{ hash: "w5:i", opcode: 0x178d4519 }] }];
-        return [{ hash: "w5-d", account: payeeJw, aborted: false, finality: run.finality, inBody: TON_INTERNAL, outMsgs: [] }];
+        if (args[0] === "w5:t") return [{ hash: "w5-j", account: ref.jettonWallet, aborted: false, finality: run.finality, inBody: null, outMsgs: [{ hash: "w5:i", opcode: 0x178d4519 }], inMsgHash: "w5:t" }];
+        return [{ hash: "w5-d", account: payeeJw, aborted: false, finality: run.finality, inBody: TON_INTERNAL, outMsgs: [], inMsgHash: "w5:i" }];
       case "jettonMaster":
         return `0:${"aa".repeat(32)}`;
       case "jettonWallet":

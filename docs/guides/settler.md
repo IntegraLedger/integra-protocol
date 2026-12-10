@@ -297,9 +297,8 @@ Each member, one entry per network unless it says otherwise:
   before the claim as `before-position`, or not at all. So the read searches the Indexer's listing, which proves no
   absence: an Algorand payment that never landed reads `pending`, `absence-unproven`, never `failed`. The settler trusts
   its algod for the size of an answer: it caps none, a block's payset alone reaching 5 MiB. An algod read ends only on
-  inactivity: before algod begins its answer, at the call's deadline or after 5 s, whichever is first, and none is sent
-  once the deadline has passed; once algod has begun, only after 5 s with no byte, whatever the deadline, so that a
-  block that keeps arriving is read to its end. The fee payer pools the group's fee by its own zero-amount payment in
+  inactivity, after 5 s with no byte, before algod begins its answer or within it, whatever the call's deadline, so
+  that a block that keeps arriving is read to its end; none is sent once the deadline has passed. The fee payer pools the group's fee by its own zero-amount payment in
   the same atomic group. The class signs every entry of the group that one of the key's addresses sends, so a group may
   hold one such entry, and only where the option's `extra.feePayer` names its sender: a group with two, or with one the
   option's `extra.feePayer` does not name, is refused `invalid_exact_avm_invalid_fee_payer`; with no `extra.feePayer`

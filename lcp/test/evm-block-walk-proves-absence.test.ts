@@ -46,6 +46,8 @@ const RETRY_NONCE = `0x${"ab".repeat(31)}06` as Hex;
 const BOUND = "1400";
 const word = (s: string): Hex => encodeAbiParameters([{ type: "string" }], [s]);
 const query = (after: bigint, search?: EvmCursor): EvmQuery<unknown> => ({ act: "payment", finality: "finalized", after, ...(search === undefined ? {} : { search }) });
+/** A transaction of the ledger, named by the hash of its signed bytes, which hold its recipient and call data (`signedTx`). */
+const signed = (tag: string, t: Omit<LedgerTx, "hash" | "raw">): LedgerTx => ({ ...signedTx(tag, t), ...t });
 
 /** The payer's EIP-3009 use of V on the other token, to the payee, at `block`, its signature in that token's domain. */
 async function useOnOther(block: bigint, chainId: number): Promise<LedgerTx> {
@@ -67,8 +69,7 @@ async function useOnOther(block: bigint, chainId: number): Promise<LedgerTx> {
       message,
     }),
   );
-  return {
-    ...signedTx("the payer's use of V on the other token"),
+  return signed("the payer's use of V on the other token", {
     block,
     status: 1,
     from: `0x${"fa".repeat(20)}` as Hex,
@@ -78,21 +79,19 @@ async function useOnOther(block: bigint, chainId: number): Promise<LedgerTx> {
       { address: OTHER, topics: encodeEventTopics({ abi: ABI, eventName: "AuthorizationUsed", args: { authorizer: account.address, nonce: V } }) as Hex[], data: "0x" as Hex },
       { address: OTHER, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: account.address, to: PAYEE } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [1000n]) },
     ],
-  };
+  });
 }
 
 /** The payer's cancellation of V on the asset, at `block`. */
-const CANCELLATION = signedTx("the payer's cancellation of V");
 function cancellation(block: bigint): LedgerTx {
-  return {
-    ...CANCELLATION,
+  return signed("the payer's cancellation of V", {
     block,
     status: 1,
     from: PAYER,
     to: ASSET,
     input: "0x",
     logs: [{ address: ASSET, topics: encodeEventTopics({ abi: ABI, eventName: "AuthorizationCanceled", args: { authorizer: account.address, nonce: V } }) as Hex[], data: "0x" as Hex }],
-  };
+  });
 }
 
 /** `authorizationState(payer, V)` on the asset, used from `usedFrom`; the other token's `name()` and `version()`. */
@@ -139,7 +138,7 @@ function invalidation(nonce: Hex): LedgerTx["logs"][number] {
 
 /** The payer's Permit2 witness transfer of 1,000 to the payee under `nonce`, carrying the challenge's witness. */
 function permit2Transfer(tag: string, block: bigint, nonce: Hex): LedgerTx {
-  return { ...signedTx(tag), block, status: 1, from: `0x${"fa".repeat(20)}` as Hex, to: PERMIT2, input: permit2Call(nonce), logs: [paid(PAYEE)] };
+  return signed(tag, { block, status: 1, from: `0x${"fa".repeat(20)}` as Hex, to: PERMIT2, input: permit2Call(nonce), logs: [paid(PAYEE)] });
 }
 
 /** `nonceBitmap(payer, word)`, each nonce's bit set from the block given for it. */
@@ -238,9 +237,10 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
   const ref = PAIRINGS[0].ref(NETWORK);
 
   it("answers failed, instrument-consumed, where the payer cancelled H on the asset: the walk proves no act asked about landed", async () => {
-    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [cancellation(20n)], call: eip3009Calls(20n) };
+    const cancelled = cancellation(20n);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [cancelled], call: eip3009Calls(20n) };
     expect(await status(ref, ledgerReader(spec), query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
-    expect(await status(ref, walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: CANCELLATION.hash });
+    expect(await status(ref, walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: cancelled.hash });
   });
 
   it("moves on in every call through a reader that serves one header a call, carries its position, and ends failed", async () => {
@@ -446,7 +446,7 @@ describe("mpp/charge/evm/permit2: a receipt the endpoint names by another transa
     const p = PERMIT2_CHARGE;
     const status = statusOf(p.id);
     const retry = await p.retry(20n, 84532);
-    const unrelated: LedgerTx = { ...signedTx("someone else's transaction"), block: 25n, status: 1, from: `0x${"fe".repeat(20)}` as Hex, to: OTHER, input: "0x", logs: [] };
+    const unrelated: LedgerTx = signed("someone else's transaction", { block: 25n, status: 1, from: `0x${"fe".repeat(20)}` as Hex, to: OTHER, input: "0x", logs: [] });
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry, unrelated], call: p.calls(undefined, 20n) };
     // Named honestly, the walk finds the retry, which the listing leaves out: settled.
     expect(await status(p.ref(NETWORK), walking(spec, {}, retry.hash).reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash });
@@ -592,28 +592,27 @@ describe("mpp/charge/evm/permit2: an invalidation of the nonce's bit, shown to t
   const status = statusOf(p.id);
 
   it("alone in its block: no absence proven, absence-unproven, through the walk read whole", async () => {
-    const tx: LedgerTx = { ...signedTx("the payer's lone invalidation"), block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] };
+    const tx: LedgerTx = signed("the payer's lone invalidation", { block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] });
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [tx], call: bitmap([[NONCE, 20n]]) };
     expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
   });
 
   it("in the transaction that holds the payer's witness transfer under the nonce, after it: the transfer is named, failed, instrument-consumed, other-account", async () => {
-    const tx: LedgerTx = { ...signedTx("transfer elsewhere, then invalidation"), block: 20n, status: 1, from: PAYER, to: PERMIT2, input: permit2Call(NONCE, OTHER), logs: [paid(OTHER), invalidation(NONCE)] };
+    const tx: LedgerTx = signed("transfer elsewhere, then invalidation", { block: 20n, status: 1, from: PAYER, to: PERMIT2, input: permit2Call(NONCE, OTHER), logs: [paid(OTHER), invalidation(NONCE)] });
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [tx], call: bitmap([[NONCE, 20n]]) };
     expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: tx.hash, carries: "other-account" });
   });
 
   it("after it in its block, a wrapped witness transfer that swallowed Permit2's revert and moved the tokens itself: the wrapped call is named, failed, instrument-consumed, other-account", async () => {
-    const inv: LedgerTx = { ...signedTx("the invalidation that took the bit"), block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] };
-    const wrapped: LedgerTx = {
-      ...signedTx("a wrapper's call holding the witness transfer"),
+    const inv: LedgerTx = signed("the invalidation that took the bit", { block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] });
+    const wrapped: LedgerTx = signed("a wrapper's call holding the witness transfer", {
       block: 20n,
       status: 1,
       from: `0x${"fa".repeat(20)}` as Hex,
       to: OTHER,
       input: `0x12345678${permit2Call(NONCE, OTHER).slice(2)}` as Hex,
       logs: [paid(OTHER)],
-    };
+    });
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [inv, wrapped], call: bitmap([[NONCE, 20n]]) };
     expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: wrapped.hash, carries: "other-account" });
   });
@@ -641,5 +640,93 @@ describe("a read given no position makes no walk, on any network", () => {
     const from = walking(spec);
     expect(await status(EXACT.ref("eip155:1"), from.reader, query(4_369_999n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
     expect(from.members.asked).toEqual(["headers 4370000-4370050"]);
+  });
+});
+
+// The receipt an endpoint answers by a transaction's hash is not the one the block's receipts root commits to. The walk
+// holds it to the root-verified receipt it met, its status among the members the root covers, and a transaction the
+// walk met is classified by that root-verified receipt, never by its answer by hash: the transaction the reference names,
+// read by its hash before the search, among them. Here the payer's act under V, at block 20, succeeded, and the
+// endpoint answers its receipt by hash with status 0 and the same logs: always, or only at the lookup before the search.
+describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a receipt by hash with status 0 for a transaction the walk met succeeded", (id, p) => {
+  const status = statusOf(id);
+
+  /** The walking reader of the act's ledger, its receipt by hash answering status 0 on the calls `lies` names. */
+  async function lying(lies: (call: number) => boolean) {
+    const act = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [act], call: p.calls(undefined, 20n) };
+    const { reader } = walking(spec);
+    let calls = 0;
+    const receipt = reader.receipt;
+    reader.receipt = async (tx) => {
+      const r = await receipt(tx);
+      return r !== null && tx.toLowerCase() === act.hash.toLowerCase() && lies(calls++) ? { ...r, status: 0 } : r;
+    };
+    return { act, reader };
+  }
+
+  it("named by the reference, its receipt by hash always status 0: the label check refuses the endpoint, never failed", async () => {
+    const { act, reader } = await lying(() => true);
+    const a = await status({ ...p.ref(NETWORK), transaction: act.hash }, reader, query(10n));
+    expect(a.state).not.toBe("failed");
+    expect(a).toMatchObject({ state: "pending", reason: "search-incomplete" });
+  });
+
+  it("named by the reference, its receipt by hash status 0 at the lookup alone: classified by the walk's receipt, settled", async () => {
+    const { act, reader } = await lying((call) => call === 0);
+    const a = await status({ ...p.ref(NETWORK), transaction: act.hash }, reader, query(10n));
+    expect(a).toMatchObject({ state: "settled", transaction: act.hash, finality: "finalized" });
+  });
+
+  // The reference names no transaction, as a buyer's names none, or a settler's before it records one: the log listing
+  // meets the act first and reads its receipt by hash, answered status 0 at that read alone, as a load-balanced endpoint's
+  // stale backend or a proxy answers it; the label check's read is honest. The walk then meets the act. Before lcp 0.9.0's
+  // fix the listing's classification stood, and the walk, read whole, proved it: failed, instrument-unused.
+  it("named by no reference, met by the listing, its receipt by hash status 0 at the listing's read alone: classified by the walk's receipt, settled", async () => {
+    const { act, reader } = await lying((call) => call === 0);
+    const a = await status(p.ref(NETWORK), reader, query(10n));
+    expect(a).toMatchObject({ state: "settled", transaction: act.hash, finality: "finalized" });
+  });
+});
+
+// A stale backend's log listing names a transaction no block of the range holds, as one a reorganisation replaced, and
+// its receipt by hash: the payer's cancellation of the value (Permit2's invalidation of the nonce's bit), at block 25.
+// The walk reads every block from 11 to 50 and meets none. Before lcp 0.9.0's fix the listing's row stood in the read the
+// walk proved: an EIP-3009 read answered failed, instrument-consumed, naming it, the value read unconsumed; the Permit2
+// read held at absence-unproven on it. The walk is the search for the blocks it read, and the row is dropped.
+describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: the listing's row of a transaction no block the walk read holds", (id, p) => {
+  const status = statusOf(id);
+  it("is dropped: the walk, read whole, proves nothing landed, failed, instrument-unused", async () => {
+    const phantom =
+      p.id === PERMIT2_CHARGE.id
+        ? signed("a cancellation no block holds", { block: 25n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] })
+        : cancellation(25n);
+    const listed: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [phantom], call: p.calls() };
+    expect(await status(p.ref(NETWORK), ledgerReader(listed), query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const reader = walkingReader(ledgerReader(listed), { txs: [], latest: HEADS.latest });
+    const a = await status(p.ref(NETWORK), reader, query(10n));
+    expect(a).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
+    expect(JSON.stringify(a, (_k, v) => (typeof v === "bigint" ? v.toString() : v))).not.toContain(phantom.hash);
+  });
+});
+
+// The body a Permit2 transaction is classified by holds the call that carries the nonce or the witness. The walk holds a
+// transaction's signed bytes to its hash; the body an endpoint answers by that hash (`eth_getTransactionByHash`) names
+// the hash and nothing more holds it. Here the payer's witness transfer under another nonce lands at block 20 and the
+// endpoint answers its body by hash with no call data. Before lcp 0.9.0's fix the read classified it by that body, found
+// no call, and the walk, read whole, proved the absence: failed, instrument-unused.
+describe("mpp/charge/evm/permit2: a transaction the walk met, its body by hash answered with other call data", () => {
+  const p = PERMIT2_CHARGE;
+  const status = statusOf(p.id);
+  it.each(["met by the listing", "left out by the listing"])("%s: classified by the body its signed bytes hold, settled", async (how) => {
+    const act = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [act], call: p.calls(undefined, 20n) };
+    const { reader } = walking(spec, {}, how === "left out by the listing" ? act.hash : undefined);
+    const body = reader.transaction;
+    reader.transaction = async (h) => {
+      const t = await body(h);
+      return t !== null && h.toLowerCase() === act.hash.toLowerCase() ? { ...t, input: "0x" as Hex } : t;
+    };
+    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "settled", transaction: act.hash, finality: "finalized" });
   });
 });

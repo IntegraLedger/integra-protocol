@@ -269,10 +269,15 @@ CREATE TABLE IF NOT EXISTS module_state (
 
 - Each node call the settler makes itself has a timeout of at most 5 seconds and an answer of at most 4 MiB, except
   Polkadot's block reads, bounded by the runtime's `System.BlockLength` (at most 4 of them at once in a process), and
-  the EVM reader's reads for lcp's block walk (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`),
-  which take no deadline and no bound on an answer's size and fail only where the node sends nothing for 5 seconds: a
-  block's receipts are as large as the chain makes them, and a fixed bound would fail every read at a busier block. The
-  settler trusts its configured node for the size of what it answers. A
+  the reads of what the chain sizes, each one request of the settler's transport: the EVM reader's reads for lcp's
+  block walk (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`) and its receipt and body by hash, Solana's
+  `getBlock`, and Algorand's algod reads. These take no total deadline and no bound on an answer's size and fail only
+  where the node sends nothing for 5 seconds, before its answer begins or within it: a block's receipts are as large as
+  the chain makes them, and a fixed bound would fail every read at a busier block. None starts once the read's deadline
+  has passed, so a read overruns it by at most the answer it was reading; but the EVM reader finishes the block whose
+  receipts it read, the receipt and signed bytes by hash of its transactions that lcp's label check reads, past the
+  deadline, so that a block whose receipts take the whole budget still passes the check. The settler trusts its
+  configured node for the size of what it answers. A
   published class's calls are bounded by the class, and its settle takes no deadline: `settleWaitMs` bounds the
   settler's own reads and store calls, and a class's settle runs on its own bounds. x402's EVM signer waits up to
   180 s for a receipt unless `toFacilitatorEvmSigner`'s `confirmationTimeoutMs` is set: set it below `settleWaitMs`,

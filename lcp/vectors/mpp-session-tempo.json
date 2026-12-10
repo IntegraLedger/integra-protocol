@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/session/tempo and the tempo entry point's channel pieces. Expected values were computed with eth-abi 6.0.0, eth-account 0.14.0, eth-hash 0.8.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4 and its ox 0.14.54 on Node 26.10.0, and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0. L1 is a live v2 open on Tempo Moderato (eip155:42431), transaction 0x274c152568833e92246fdb8a01271e4af32c60edd2e561a53dcac3346865e1d1, read with eth_getRawTransactionByHash and eth_getTransactionReceipt from https://rpc.moderato.tempo.xyz on 2026-09-25 at 08:01Z; the receipt keeps status, block and logs. Under the profile read-status, TS6's settled answer names the transaction, its block as the position and its mark, and TS6.expectNotFound, failed binding-log-not-found before (a ChannelOpened of another salt or from another contract), is pending search-incomplete: at coverage full no failed is answered until the search for H is read whole (rule 24). A close reference names the challenge's recipient as the payee. CHANNEL_OPENED_V1 is the v1 escrow's event as it is deployed: the signature mppx 0.15.0's legacy escrow ABI gives (dist/tempo/legacy/session/escrow.abi.js:517-561: channelId, payer and payee indexed; token, authorizedSigner, salt and deposit not), whose topic, keccak256 of the signature by viem 2.57.4's toEventSelector, is the one Hedera's escrow of the same source emits (mpp-session-hedera-solana-xrpl.json); its salt is data word 2. L2 is a live v1 open on fixed.escrowV1, the escrow deployed on Moderato, its source in its case. The transactions this file builds, TS2's wire, every opening built from TS2's fields and feePayerEnvelope's, sign the expiring nonce key with nonce 0 and no validAfter; L1, recorded on 2026-09-25, signs nonce 0 and a random past validAfter, the form viem 2.57.4 fills in; L2, recorded on 2026-11-20, a random 48-bit nonce and no validAfter. Tempo accepts each on chain: from its T12 upgrade the nonce under the expiring key is any uint64, zero and non-zero alike (TIP-1106, tempoxyz/tempo tempo/v1.19.3 tips/tip-1106.md), and validAfter is optional. `stock` holds what stock mppx 0.22.10 on viem 2.58.10 signs for an opening, but for its salt: the stock client draws the salt at random and takes none from the challenge, so it never opens a channel whose salt is H, and lcp reads none of its own openings as an H session; the oracle serves that draw as H's bytes, the salt an H session's opening carries, as lcp's own client builds it. Its form is a random nonce, a random past validAfter and validBefore 270 seconds ahead.",
+ "about": "Vectors for mpp/session/tempo and the tempo entry point's channel pieces. Expected values were computed with eth-abi 6.0.0, eth-account 0.14.0, eth-hash 0.8.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4 and its ox 0.14.54 on Node 26.10.0, and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0. L1 is a live v2 open on Tempo Moderato (eip155:42431), transaction 0x274c152568833e92246fdb8a01271e4af32c60edd2e561a53dcac3346865e1d1, read with eth_getRawTransactionByHash and eth_getTransactionReceipt from https://rpc.moderato.tempo.xyz on 2026-09-25 at 08:01Z; the receipt keeps status, block and logs. Under the profile read-status, TS6's settled answer names the transaction, its block as the position and its mark, and TS6.expectNotFound, failed binding-log-not-found before (a ChannelOpened of another salt or from another contract), is pending search-incomplete: at coverage full no failed is answered until the search for H is read whole (rule 24). A close reference names the challenge's recipient as the payee. CHANNEL_OPENED_V1 is the v1 escrow's event as it is deployed: the signature mppx 0.15.0's legacy escrow ABI gives (dist/tempo/legacy/session/escrow.abi.js:517-561: channelId, payer and payee indexed; token, authorizedSigner, salt and deposit not), whose topic, keccak256 of the signature by viem 2.57.4's toEventSelector, is the one Hedera's escrow of the same source emits (mpp-session-hedera-solana-xrpl.json); its salt is data word 2. L2 is a live v1 open on fixed.escrowV1, the escrow deployed on Moderato, its source in its case. The transactions this file builds, TS2's wire, every opening built from TS2's fields and feePayerEnvelope's, sign the expiring nonce key with nonce 0 and no validAfter; L1, recorded on 2026-09-25, signs nonce 0 and a random past validAfter, the form viem 2.57.4 fills in; L2, recorded on 2026-11-20, a random 48-bit nonce and no validAfter. Tempo accepts each on chain: from its T12 upgrade the nonce under the expiring key is any uint64, zero and non-zero alike (TIP-1106, tempoxyz/tempo tempo/v1.19.3 tips/tip-1106.md), and validAfter is optional. `stock` holds what stock mppx 0.22.10 on viem 2.58.10 signs for an opening, but for its salt: the stock client draws the salt at random and takes none from the challenge, so it never opens a channel whose salt is H, and lcp reads none of its own openings as an H session; the oracle serves that draw as H's bytes, the salt an H session's opening carries, as lcp's own client builds it. Its form is a random nonce, a random past validAfter and validBefore 270 seconds ahead. The recipient 0x742d35Cc6634c0532925a3b844bC9e7595F8fE00 is MPP's example recipient (draft-httpauth-payment-01, line 1588 at tempoxyz/mpp-specs 7904052) in its EIP-55 spelling: the draft spells it in a mixed case whose checksum fails, which lcp refuses, as stock mppx does.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "H2": "0x88d4266fd4e6338d13b845fcf289579d209c897823b9217da3e161936f031589",
@@ -9,12 +9,12 @@
   "now": 1790000000,
   "chainId": 42431,
   "pathUSD": "0x20c0000000000000000000000000000000000000",
-  "recipient": "0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00",
+  "recipient": "0x742d35Cc6634c0532925a3b844bC9e7595F8fE00",
   "escrowV2": "0x4D50500000000000000000000000000000000000",
   "escrowV1": "0xe1c4d3dce17BC111181DdF716F75Bae49e61a336",
   "deposit": "10000000",
-  "requestV2": "{\"amount\":\"100\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"chainId\":42431,\"escrowContract\":\"0x4D50500000000000000000000000000000000000\",\"sessionProtocol\":\"v2\"},\"recipient\":\"0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00\"}",
-  "requestV1": "{\"amount\":\"100\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"chainId\":42431,\"escrowContract\":\"0xe1c4d3dce17BC111181DdF716F75Bae49e61a336\",\"sessionProtocol\":\"v1\"},\"recipient\":\"0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00\"}"
+  "requestV2": "{\"amount\":\"100\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"chainId\":42431,\"escrowContract\":\"0x4D50500000000000000000000000000000000000\",\"sessionProtocol\":\"v2\"},\"recipient\":\"0x742d35Cc6634c0532925a3b844bC9e7595F8fE00\"}",
+  "requestV1": "{\"amount\":\"100\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"chainId\":42431,\"escrowContract\":\"0xe1c4d3dce17BC111181DdF716F75Bae49e61a336\",\"sessionProtocol\":\"v1\"},\"recipient\":\"0x742d35Cc6634c0532925a3b844bC9e7595F8fE00\"}"
  },
  "constants": {
   "OPEN_V2": "open(address,address,address,uint96,bytes32,address)",
@@ -57,7 +57,7 @@
      "0xe2f1917fc8ce8e37f178a1af084fe81a9e26212c968af355bd22ce04bb250035"
     ]
    },
-   "payee": "0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00"
+   "payee": "0x742d35Cc6634c0532925a3b844bC9e7595F8fE00"
   }
  },
  "TS4": {
@@ -114,7 +114,7 @@
      "0xd899ab4f2d89838752657ff5ffad68341e490cf87eb99a46ed4636f65d9bc5ce"
     ]
    },
-   "payee": "0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00"
+   "payee": "0x742d35Cc6634c0532925a3b844bC9e7595F8fE00"
   }
  },
  "TS6": {
@@ -265,7 +265,7 @@
        "realm": "api.seller.example",
        "method": "tempo",
        "intent": "session",
-       "request": "eyJhbW91bnQiOiIxMDAiLCJjdXJyZW5jeSI6IjB4MjBjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1ldGhvZERldGFpbHMiOnsiY2hhaW5JZCI6NDI0MzEsImVzY3Jvd0NvbnRyYWN0IjoiMHg0RDUwNTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwic2Vzc2lvblByb3RvY29sIjoidjIifSwicmVjaXBpZW50IjoiMHg3NDJkMzVDYzY2MzRDMDUzMjkyNWEzYjg0NEJjOWU3NTk1ZjhmRTAwIn0",
+       "request": "eyJhbW91bnQiOiIxMDAiLCJjdXJyZW5jeSI6IjB4MjBjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1ldGhvZERldGFpbHMiOnsiY2hhaW5JZCI6NDI0MzEsImVzY3Jvd0NvbnRyYWN0IjoiMHg0RDUwNTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwic2Vzc2lvblByb3RvY29sIjoidjIifSwicmVjaXBpZW50IjoiMHg3NDJkMzVDYzY2MzRjMDUzMjkyNWEzYjg0NGJDOWU3NTk1RjhmRTAwIn0",
        "expires": "2026-09-21T14:14:20Z",
        "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0.0",
        "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9"
@@ -295,7 +295,7 @@
        "realm": "api.seller.example",
        "method": "tempo",
        "intent": "session",
-       "request": "eyJhbW91bnQiOiIxMDAiLCJjdXJyZW5jeSI6IjB4MjBjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1ldGhvZERldGFpbHMiOnsiY2hhaW5JZCI6NDI0MzEsImVzY3Jvd0NvbnRyYWN0IjoiMHg0RDUwNTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwic2Vzc2lvblByb3RvY29sIjoidjIifSwicmVjaXBpZW50IjoiMHg3NDJkMzVDYzY2MzRDMDUzMjkyNWEzYjg0NEJjOWU3NTk1ZjhmRTAwIn0",
+       "request": "eyJhbW91bnQiOiIxMDAiLCJjdXJyZW5jeSI6IjB4MjBjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1ldGhvZERldGFpbHMiOnsiY2hhaW5JZCI6NDI0MzEsImVzY3Jvd0NvbnRyYWN0IjoiMHg0RDUwNTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwic2Vzc2lvblByb3RvY29sIjoidjIifSwicmVjaXBpZW50IjoiMHg3NDJkMzVDYzY2MzRjMDUzMjkyNWEzYjg0NGJDOWU3NTk1RjhmRTAwIn0",
        "expires": "2026-09-21T14:14:20Z",
        "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0.0",
        "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9"
@@ -309,7 +309,7 @@
        "authorizedSigner": "0x0000000000000000000000000000000000000000",
        "descriptor": {
         "payer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-        "payee": "0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00",
+        "payee": "0x742d35Cc6634c0532925a3b844bC9e7595F8fE00",
         "operator": "0x0000000000000000000000000000000000000000",
         "token": "0x20c0000000000000000000000000000000000000",
         "salt": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -352,7 +352,7 @@
      "realm": "api.seller.example",
      "method": "tempo",
      "intent": "session",
-     "request": "eyJhbW91bnQiOiIxMDAiLCJtZXRob2REZXRhaWxzIjp7ImNoYWluSWQiOjQyNDMxLCJlc2Nyb3dDb250cmFjdCI6IjB4NEQ1MDUwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNlc3Npb25Qcm90b2NvbCI6InYyIn0sInJlY2lwaWVudCI6IjB4NzQyZDM1Q2M2NjM0QzA1MzI5MjVhM2I4NDRCYzllNzU5NWY4ZkUwMCJ9",
+     "request": "eyJhbW91bnQiOiIxMDAiLCJtZXRob2REZXRhaWxzIjp7ImNoYWluSWQiOjQyNDMxLCJlc2Nyb3dDb250cmFjdCI6IjB4NEQ1MDUwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsInNlc3Npb25Qcm90b2NvbCI6InYyIn0sInJlY2lwaWVudCI6IjB4NzQyZDM1Q2M2NjM0YzA1MzI5MjVhM2I4NDRiQzllNzU5NUY4ZkUwMCJ9",
      "expires": "2026-09-21T14:14:20Z",
      "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0.0",
      "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9"
@@ -367,7 +367,7 @@
      "realm": "api.seller.example",
      "method": "tempo",
      "intent": "session",
-     "request": "eyJhbW91bnQiOiIxMDAiLCJjdXJyZW5jeSI6IjB4MjBjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1ldGhvZERldGFpbHMiOnsiY2hhaW5JZCI6NDI0MzEsImVzY3Jvd0NvbnRyYWN0IjoiMHg0RDUwNTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwic2Vzc2lvblByb3RvY29sIjoidjMifSwicmVjaXBpZW50IjoiMHg3NDJkMzVDYzY2MzRDMDUzMjkyNWEzYjg0NEJjOWU3NTk1ZjhmRTAwIn0",
+     "request": "eyJhbW91bnQiOiIxMDAiLCJjdXJyZW5jeSI6IjB4MjBjMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsIm1ldGhvZERldGFpbHMiOnsiY2hhaW5JZCI6NDI0MzEsImVzY3Jvd0NvbnRyYWN0IjoiMHg0RDUwNTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwic2Vzc2lvblByb3RvY29sIjoidjMifSwicmVjaXBpZW50IjoiMHg3NDJkMzVDYzY2MzRjMDUzMjkyNWEzYjg0NGJDOWU3NTk1RjhmRTAwIn0",
      "expires": "2026-09-21T14:14:20Z",
      "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0.0",
      "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9"

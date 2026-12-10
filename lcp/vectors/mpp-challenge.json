@@ -1,5 +1,5 @@
 {
- "about": "Vectors for MPP's challenge pieces in the mpp entry point of @integraledger/lcp, shared by every MPP pairing. H is SHA-256(\"abc\") from FIPS 180-2. C_E and C_T are fixed challenges; their request values are JSON, base64url without padding. Expected values were computed with eth-account 0.14.0, eth-abi 6.0.0, eth-utils 6.0.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4, mppx 0.15.0 (the challenge hash) and GNU coreutils 9.4. MV9's field values are MPP's own example (draft-httpauth-payment-01 at 08e7dd87, lines 1427-1430).",
+ "about": "Vectors for MPP's challenge pieces in the mpp entry point of @integraledger/lcp, shared by every MPP pairing. H is SHA-256(\"abc\") from FIPS 180-2. C_E and C_T are fixed challenges; their request values are JSON, base64url without padding. Expected values were computed with eth-account 0.14.0, eth-abi 6.0.0, eth-utils 6.0.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4, mppx 0.15.0 (the challenge hash) and GNU coreutils 9.4. MV9's field values are MPP's own example (draft-httpauth-payment-01 at 08e7dd87, lines 1427-1430). C_T's recipient is MPP's example recipient (draft-httpauth-payment-01, line 1588 at tempoxyz/mpp-specs 7904052) in its EIP-55 spelling, 0x742d35Cc6634c0532925a3b844bC9e7595F8fE00: the draft spells it in a mixed case whose checksum fails, which lcp refuses, as stock mppx does; MV4's expectT is SHA-256 (GNU coreutils 9.4) of the RFC 8785 form canonicalize 5.1.0 writes.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "realm": "api.seller.example",
@@ -8,7 +8,7 @@
   "link": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f",
   "agreementUrl": "https://pay.seller.example/agreement/1934d4c7-f71c-4da4-b435-8352ec29fe56",
   "R_E": "{\"amount\":\"10000\",\"currency\":\"0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"methodDetails\":{\"chainId\":84532,\"credentialTypes\":[\"permit2\",\"authorization\"],\"permit2Address\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\"},\"recipient\":\"0x209693Bc6afc0C5328bA36FaF03C514EF312287C\"}",
-  "R_T": "{\"amount\":\"1000000\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"chainId\":42431,\"supportedModes\":[\"pull\"]},\"recipient\":\"0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00\"}"
+  "R_T": "{\"amount\":\"1000000\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"chainId\":42431,\"supportedModes\":[\"pull\"]},\"recipient\":\"0x742d35Cc6634c0532925a3b844bC9e7595F8fE00\"}"
  },
  "MV1": {
   "case": "challengeId(H, 0), and challengeH of it and of two ids that are not ours",
@@ -33,7 +33,7 @@
   "expectE": "0x287e16b6d4424f7d078ac0fbb78936f961d59f2fb5cf3b623d72f96ed8c0ebd4",
   "header": "Payment-Authorization",
   "expectEWithHeader": "0x0eae0841102b20e7f740852687de3d042ee32963393d63d7264775e526df571a",
-  "expectT": "0x7f4fe533cb40d63829c2234826b381a3ac1df9da234aed7e2b84eb285d7b367c"
+  "expectT": "0x7eba6e19cec57d108aeae2983c4ac31081711a461f2059f42ff7fbebf0a02411"
  },
  "MV9": {
   "case": "parseChallenges of MPP's two-challenge example, as two field values and joined with \", \"",
@@ -134,7 +134,7 @@
     "case": "a Tempo v1 session without chainId: v1's default",
     "method": "tempo",
     "intent": "session",
-    "request": "{\"amount\":\"100\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"escrowContract\":\"0x33b901018174DDabE4841042ab76ba85D4e24f25\",\"sessionProtocol\":\"v1\"},\"recipient\":\"0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00\"}",
+    "request": "{\"amount\":\"100\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"escrowContract\":\"0x33b901018174DDabE4841042ab76ba85D4e24f25\",\"sessionProtocol\":\"v1\"},\"recipient\":\"0x742d35Cc6634c0532925a3b844bC9e7595F8fE00\"}",
     "expect": "eip155:4217",
     "source": "MPP's Tempo session draft: v1's chainId defaults to 4217"
    },
@@ -142,7 +142,7 @@
     "case": "a Tempo subscription without chainId",
     "method": "tempo",
     "intent": "subscription",
-    "request": "{\"amount\":\"10000000\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"accessKey\":{\"accessKeyAddress\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"keyType\":\"secp256k1\"}},\"periodCount\":\"30\",\"periodUnit\":\"day\",\"recipient\":\"0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00\",\"subscriptionExpires\":\"2026-12-20T00:00:00Z\"}",
+    "request": "{\"amount\":\"10000000\",\"currency\":\"0x20c0000000000000000000000000000000000000\",\"methodDetails\":{\"accessKey\":{\"accessKeyAddress\":\"0x70997970C51812dc3A010C7d01b50e0d17dc79C8\",\"keyType\":\"secp256k1\"}},\"periodCount\":\"30\",\"periodUnit\":\"day\",\"recipient\":\"0x742d35Cc6634c0532925a3b844bC9e7595F8fE00\",\"subscriptionExpires\":\"2026-12-20T00:00:00Z\"}",
     "expect": {
      "refused": true,
      "code": "mpp/chain-id-required"

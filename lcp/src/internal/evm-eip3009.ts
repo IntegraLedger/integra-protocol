@@ -310,7 +310,7 @@ export async function eip3009Acts(
   const acts: Acts = [];
   if (receipt.status === 0) {
     const tx = await view.tx();
-    if ("unreadable" in tx) return tx;
+    if ("unreadable" in tx || "undecodable" in tx) return tx;
     const input = bytesOf(tx.input);
     if (input === undefined) return { unreadable: "unparseable" };
     for (const c of eip3009CallsIn(input)) {
@@ -348,7 +348,7 @@ export async function eip3009Acts(
     let call: Eip3009Call | undefined;
     if (!onAsset || mine.length !== 1 || from.length > 1) {
       const tx = await view.tx();
-      if ("unreadable" in tx) return tx;
+      if ("unreadable" in tx || "undecodable" in tx) return tx;
       const input = bytesOf(tx.input);
       if (input === undefined) return { unreadable: "unparseable" };
       const calls = eip3009CallsIn(input).filter((c) => same(c.from, authorizer) && same(c.nonce, nonce));

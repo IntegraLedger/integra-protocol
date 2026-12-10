@@ -55,6 +55,22 @@ function oneBlock(header: EvmHeader, receipts: readonly EvmBlockReceipt[] | null
   };
 }
 
+/** A reader that serves the block before the use's, then the use's block with its receipts, as `oneBlock` serves one. */
+function twoBlocks(first: EvmHeader, header: EvmHeader, receipts: readonly EvmBlockReceipt[]): EvmBlockReader & { asked: string[] } {
+  const r = oneBlock(header, receipts);
+  return {
+    ...r,
+    async headers(from, to) {
+      r.asked.push(`headers ${from}-${to}`);
+      return [first, header].filter((h) => h.number >= from && h.number <= to);
+    },
+    async blockReceipts(h) {
+      r.asked.push(`receipts ${h.number}`);
+      return h.number === header.number ? receipts : [];
+    },
+  };
+}
+
 /** The real use each vector block holds: the payer and nonce of its `AuthorizationUsed`, and its transaction. */
 const USES = [
   {
@@ -212,35 +228,52 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
     expect(w.entries.map((e) => e.transactionHash)).toEqual([u.tx]);
   });
 
-  it("control, the next header's parentHash edited: the link fails, the walk ends at the next block, read whole no further", async () => {
-    const recordedNext = b.next!;
-    const next: EvmHeader = {
-      number: recordedNext.number,
-      hash: recordedNext.hash,
-      parentHash: recordedNext.parentHash,
-      logsBloom: `0x${"00".repeat(256)}` as Hex,
-      receiptsRoot: EMPTY_TRIE_ROOT,
-      gasUsed: 0n,
-    };
-    expect(recordedNext.parentHash).toBe(b.header.hash);
-    const at = { start: b.header.number, digest: searchDigest(b.network, [filterOf(u)]), final: b.header.number, latest: recordedNext.number };
-    const linked = await walkBlocks(oneBlock(b.header, b.receipts, next), [filterOf(u)], at);
-    expect(linked).toMatchObject({ whole: true });
-    const broken = await walkBlocks(oneBlock(b.header, b.receipts, { ...next, parentHash: lastNibble(next.parentHash) }), [filterOf(u)], at);
-    expect(broken.whole).toBe(false);
-    expect(broken.failed).toBeUndefined();
-    expect(broken.at()).toMatchObject({ next: recordedNext.number, parent: b.header.hash });
+  it("control, the receipts root emptied over the same gasUsed: the header shows nothing, the receipts are read, the root fails, unparseable", async () => {
+    // A block that used gas holds receipts, so an empty receipts root over a gasUsed that is not 0 is no block's header.
+    expect(b.header.gasUsed).toBeGreaterThan(0n);
+    const emptied = { ...b.header, receiptsRoot: EMPTY_TRIE_ROOT };
+    const reader = oneBlock(emptied, b.receipts);
+    const w = await walkOne(b, reader, [filterOf(u)]);
+    expect(reader.asked).toContain(`receipts ${b.header.number}`);
+    expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
+    // Answered no receipts, which reproduce the empty root, the block is short of the gas its header used: history-gap.
+    const none = await walkOne(b, oneBlock(emptied, []), [filterOf(u)]);
+    expect(none).toMatchObject({ whole: false, failed: "history-gap", entries: [] });
   });
 
-  it("control, the next header's parentHash edited where the walk's position begins, the block before read again with the hash it carries: unparseable", async () => {
-    const recordedNext = b.next!;
-    const next: EvmHeader = { number: recordedNext.number, hash: recordedNext.hash, parentHash: lastNibble(recordedNext.parentHash), logsBloom: `0x${"00".repeat(256)}` as Hex, receiptsRoot: EMPTY_TRIE_ROOT, gasUsed: 0n };
+  // The link controls edit the recorded header of the use's block, its parentHash alone, over the block before it: a
+  // stand-in that bears the recorded parent hash, its receipts root the empty trie's and its gas none, which the walk
+  // skips, or, read as the block before the walk's position, reads only for its hash.
+  const before = (): EvmHeader => ({
+    number: b.header.number - 1n,
+    hash: b.header.parentHash,
+    parentHash: lastNibble(b.header.parentHash),
+    logsBloom: `0x${"00".repeat(256)}` as Hex,
+    receiptsRoot: EMPTY_TRIE_ROOT,
+    gasUsed: 0n,
+  });
+
+  it("control, the recorded header's parentHash edited: the link fails, the walk ends at that block, read whole no further", async () => {
+    const at = { start: b.header.number - 1n, digest: searchDigest(b.network, [filterOf(u)]), final: b.header.number, latest: b.header.number };
+    const linked = await walkBlocks(twoBlocks(before(), b.header, b.receipts), [filterOf(u)], at);
+    expect(linked).toMatchObject({ whole: true });
+    expect(linked.entries.map((e) => e.transactionHash)).toEqual([u.tx]);
+    const broken = await walkBlocks(twoBlocks(before(), { ...b.header, parentHash: lastNibble(b.header.parentHash) }, b.receipts), [filterOf(u)], at);
+    expect(broken.whole).toBe(false);
+    expect(broken.failed).toBeUndefined();
+    expect(broken.entries).toEqual([]);
+    expect(broken.at()).toMatchObject({ next: b.header.number, parent: b.header.parentHash });
+  });
+
+  it("control, the recorded header's parentHash edited where the walk's position begins, the block before read again with the hash it carries: unparseable", async () => {
     const filters = [filterOf(u)];
     const digest = searchDigest(b.network, filters);
-    const proof = { from: b.header.number, filters: digest, next: recordedNext.number, parent: b.header.hash };
-    const w = await walkBlocks(oneBlock(b.header, b.receipts, next), filters, { start: b.header.number, digest, proof, final: b.header.number, latest: recordedNext.number });
+    const proof = { from: b.header.number - 1n, filters: digest, next: b.header.number, parent: b.header.parentHash };
+    const at = { start: b.header.number - 1n, digest, proof, final: b.header.number, latest: b.header.number };
+    expect(await walkBlocks(twoBlocks(before(), b.header, b.receipts), filters, at)).toMatchObject({ whole: true, restarted: false });
+    const w = await walkBlocks(twoBlocks(before(), { ...b.header, parentHash: lastNibble(b.header.parentHash) }, b.receipts), filters, at);
     expect(w).toMatchObject({ whole: false, failed: "unparseable", restarted: false });
-    expect(w.at()).toMatchObject({ next: recordedNext.number, parent: b.header.hash });
+    expect(w.at()).toMatchObject({ next: b.header.number, parent: b.header.parentHash });
   });
 
   it("control, a header answered for another block than the one asked: unparseable, though its bloom admits no filter", async () => {

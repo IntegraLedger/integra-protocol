@@ -7,7 +7,7 @@
  */
 import { agreementValue, type AtrHash } from "./core.js";
 import { addressOfWord, addressWord, bytesOf, concat, hexOf, keccakHex, uintOf, uintWord, wordAt, type Hex } from "../evm-abi.js";
-import { isAddress, isObject, normalHash, uint256Of } from "../fields.js";
+import { isHexAddress, isObject, normalHash, uint256Of } from "../fields.js";
 import {
   AUTHORIZATION_STATE_SELECTOR,
   AUTHORIZATION_USED_TOPIC,
@@ -43,6 +43,7 @@ import {
 } from "./read.js";
 import type { Coverage } from "./registry.js";
 import { searchDigest, walkBlocks, walkFloor, type EvmBlockReader, type EvmProof, type Walked } from "./evm-block-walk.js";
+import { signedBody } from "./evm-transaction.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)") */
 export const AUTHORIZATION_CANCELED_TOPIC = keccakHex("AuthorizationCanceled(address,bytes32)");
@@ -104,12 +105,36 @@ export interface Heads {
  * does not return, though it returned the receipt, is the node not holding a transaction its own receipt names,
  * `history-gap`, and one out of the reader's form, one that names another transaction among them, `unparseable`: either
  * ends the search at the transaction, which the next call reads again, and never makes it one the read cannot decode
- * (read-status rule 19).
+ * (read-status rule 19). The body of a transaction the block walk met is taken from the signed bytes the walk held to
+ * its hash, never from an answer by its hash (the profile `eip155-block-walk`, rule 8): `undecodable` where lcp does not
+ * read those bytes (`signedBody`), which makes the transaction an item the search could not decode.
  */
 export interface TxView {
   readonly hash: Hex;
   readonly receipt: EvmReceipt;
-  readonly tx: () => Promise<EvmTransaction | { readonly unreadable: UnreadableReason }>;
+  readonly tx: () => Promise<EvmTransaction | { readonly unreadable: UnreadableReason } | { readonly undecodable: true }>;
+}
+
+/**
+ * A transaction the block walk met: the receipt the walk read, held whole to its block's header, and the signed bytes it
+ * read by the transaction's hash and held to it.
+ */
+interface WalkMet {
+  readonly receipt: EvmReceipt;
+  readonly signed: Uint8Array;
+}
+
+/** What the walk met of the transaction `key`, the lowercase hash, where it met it. */
+function walkMet(walked: Walked | undefined, key: string): WalkMet | undefined {
+  const receipt = walked?.receipts.get(key);
+  const signed = walked?.signed.get(key);
+  return receipt === undefined || signed === undefined ? undefined : { receipt, signed };
+}
+
+/** The body of a transaction the walk met, from its signed bytes; `undecodable` where lcp does not read them. */
+export function walkedBody(hash: Hex, signed: Uint8Array): EvmTransaction | { readonly undecodable: true } {
+  const b = signedBody(signed);
+  return b === undefined ? { undecodable: true } : { hash, from: b.from, to: b.to, input: b.input };
 }
 
 /** What classifying a transaction gives: the acts it holds, an item the read cannot decode, or a read that failed. */
@@ -306,26 +331,31 @@ async function factsOf<R extends EvmReadRefBase>(
   // read cannot decode it; `missing` where the endpoint holds no receipt for it; `failed` where a read of it did not
   // complete: its receipt, its body or a call its classification makes failed, or answered out of its form.
   // A transaction the block walk met is classified by its receipt as the walk read it, held whole to its block's header,
-  // which stands for the receipt read by its hash.
+  // which stands for the receipt read by its hash, and by the body its signed bytes hold, which the walk held to its
+  // hash, never by an answer by its hash.
   const classified = async (
     key: string,
     hash: Hex,
-    verified?: EvmReceipt,
+    met?: WalkMet,
   ): Promise<{ seen: SeenEvm[] } | { undecodable: bigint } | { missing: true } | { failed: UnreadableReason }> => {
     let receipt: EvmReceipt | null;
     try {
-      receipt = verified ?? (await reader.receipt(hash));
+      receipt = met?.receipt ?? (await reader.receipt(hash));
     } catch (e) {
       return { failed: rejected(e) };
     }
     if (receipt === null) return { missing: true };
     if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return { failed: "unparseable" };
-    let body: EvmTransaction | { unreadable: UnreadableReason } | undefined;
+    let body: EvmTransaction | { unreadable: UnreadableReason } | { undecodable: true } | undefined;
     const view: TxView = {
       hash,
       receipt,
       tx: async () => {
         if (body !== undefined) return body;
+        if (met !== undefined) {
+          body = walkedBody(hash, met.signed);
+          return body;
+        }
         try {
           const t = await reader.transaction(hash);
           body =
@@ -428,8 +458,9 @@ async function factsOf<R extends EvmReadRefBase>(
   const below0 = query.search?.below ?? (query.after !== undefined ? query.after + 1n : undefined);
   const began = { block: start, ...(below0 === undefined ? {} : { below: below0 }), ...(carriedProof === undefined ? {} : { proof: carriedProof }) };
   // Each read that ended the search, with its reason: at the block it holds the search at, or, for one the search does
-  // not place by a block (the carried transaction's, a read below the position given), at the position answered.
-  const stops: { block?: bigint; why: UnreadableReason }[] = [];
+  // not place by a block (the carried transaction's, a read below the position given), at the position answered; with
+  // the transaction, by its lowercase hash, where it is the read of a transaction the search met (`hold`).
+  const stops: { block?: bigint; why: UnreadableReason; key?: string }[] = [];
   const searches = heads.latest !== undefined && reader.logs !== undefined && filters.length > 0;
   let whole = false;
   let at: bigint | undefined;
@@ -505,24 +536,48 @@ async function factsOf<R extends EvmReadRefBase>(
   const hold = (key: string, why: UnreadableReason): void => {
     const met = metAt.get(key)!;
     if (unread === undefined || met < unread) unread = met;
-    stops.push({ block: met, why });
+    stops.push({ block: met, why, key });
     whole = false;
   };
-  // Each transaction met and not yet read, classified: by the receipt the walk read where it read one. The transaction
-  // the reference names, which its lookup found no receipt for, is read so where the walk met it, and is otherwise
-  // unread.
+  // Sets aside what the search read of the transaction `key` before the walk: its rows, where the listing met it (the
+  // transaction the reference names, and the one the position given carries, keep what their lookups gave, which the
+  // walk's receipt replaces where the walk met them), the block it was met in, and the reads of it that held the search.
+  const forget = (key: string): void => {
+    if (key !== named && key !== carriedKey) {
+      for (let i = seen.length - 1; i >= 0; i--) if (seen[i]!.transaction.toLowerCase() === key) seen.splice(i, 1);
+      for (let i = undecoded.length - 1; i >= 0; i--) if (undecoded[i]!.transaction.toLowerCase() === key) undecoded.splice(i, 1);
+      hashes.delete(key);
+    }
+    metAt.delete(key);
+    for (let i = stops.length - 1; i >= 0; i--) if (stops[i]!.key === key) stops.splice(i, 1);
+    unread = undefined;
+    for (const x of stops) if (x.key !== undefined && (unread === undefined || x.block! < unread)) unread = x.block;
+  };
+  // Each transaction met and not yet read, classified: by the receipt the walk read where it read one. A transaction
+  // the walk met is classified by that receipt, held whole to its block's header, never by an answer by its hash: the
+  // transaction the reference names and the one the position given carries, each read by its hash before the search,
+  // are classified again so where the walk met them, what their lookups gave set aside. The transaction the reference
+  // names, which its lookup found no receipt for, met by the search where the walk read no receipt of it, is unread.
   const classify = async (met: readonly [string, Hex][]): Promise<void> => {
-    if (lookupMissing && named !== undefined && metAt.has(named) && !seen.some((x) => x.transaction.toLowerCase() === named)) {
-      const verified = walked?.receipts.get(named);
-      const c = verified === undefined ? undefined : await classified(named, ref.transaction!, verified);
-      if (c === undefined || "missing" in c) hold(named, "history-gap");
-      else if ("failed" in c) hold(named, c.failed);
+    const looked = [...new Set([named, carriedKey].filter((k): k is string => k !== undefined))];
+    for (const key of looked) {
+      const verified = walkMet(walked, key);
+      if (verified === undefined) {
+        if (key === named && lookupMissing && metAt.has(named)) hold(named, "history-gap");
+        continue;
+      }
+      const hash = key === named ? ref.transaction! : carried!;
+      for (let i = seen.length - 1; i >= 0; i--) if (seen[i]!.transaction.toLowerCase() === key) seen.splice(i, 1);
+      for (let i = undecoded.length - 1; i >= 0; i--) if (undecoded[i]!.transaction.toLowerCase() === key) undecoded.splice(i, 1);
+      const c = await classified(key, hash, verified);
+      if ("failed" in c) hold(key, c.failed);
+      else if ("missing" in c) hold(key, "history-gap");
       else if ("undecodable" in c) {
-        if (!valueIsSearch) undecoded.push({ transaction: ref.transaction!, block: c.undecodable });
+        if (!valueIsSearch) undecoded.push({ transaction: hash, block: c.undecodable });
       } else seen.push(...c.seen);
     }
     for (const [key, hash] of met) {
-      const c = await classified(key, hash, walked?.receipts.get(key));
+      const c = await classified(key, hash, walkMet(walked, key));
       if ("failed" in c) hold(key, c.failed);
       else if ("missing" in c) hold(key, "history-gap");
       else if ("undecodable" in c) {
@@ -724,6 +779,16 @@ async function factsOf<R extends EvmReadRefBase>(
   const answer = decide(read.facts, query, evmLedger(spec.coverage));
   if (answer.state !== "pending" || answer.reason !== "absence-unproven") return read;
   walked = await walkBlocks(walker, filters, walkFrom);
+  // The walk is the search for the blocks it read (the profile eip155-block-walk, rule 8): every transaction the listing
+  // met in them is classified again by the walk's receipt where the walk met it, and its rows are dropped where the walk
+  // did not, the listing's answer by hash, or its row of a transaction no block holds, set aside; one the walk met
+  // wherever the listing placed it, likewise. A transaction the listing met above the blocks the walk read keeps its
+  // row, classified as the listing's are.
+  const over = walked;
+  for (const key of [...metAt.keys()]) {
+    const at = metAt.get(key)!;
+    if (over.receipts.has(key) || (at >= over.from && at < over.next)) forget(key);
+  }
   await classify(meet(walked.entries));
   return compose();
 }
@@ -987,7 +1052,7 @@ export const SYSTEM_TRANSFER_EMITTER = "0xffffffffffffffffffffffffffffffffffffff
 export function transfersIn(logs: readonly EvmLog[]): TransferAt[] {
   const out: TransferAt[] = [];
   logs.forEach((l, i) => {
-    if (l.topics.length !== 3 || !same(l.topics[0], TRANSFER_TOPIC) || !isAddress(l.address)) return;
+    if (l.topics.length !== 3 || !same(l.topics[0], TRANSFER_TOPIC) || !isHexAddress(l.address)) return;
     if (same(l.address, SYSTEM_TRANSFER_EMITTER)) return;
     const from = topicAddress(l.topics[1]);
     const to = topicAddress(l.topics[2]);

@@ -2,7 +2,7 @@
 // makes, over the challenge as placed (`pairingsOfPlaced`). Every credential the MPP vector files hold is presented to
 // the pairing whose `bound` binds it, with its echoed challenge changed: one request member (or `methodDetails` member)
 // removed, set to null, "", 0, "0", "abc", 70000, true, 2^64, 2^128, 10^16 - 1, a 1900 date-time, {} or [], or changed in
-// its last character; a member that another MPP vector challenge carries added, with each value it carries there; or
+// its last character (an address so changed, its letters in both cases, is no longer its EIP-55 checksum); a member that another MPP vector challenge carries added, with each value it carries there; or
 // `expires` removed or moved (RFC 3339 date-times, as MPP's core writes `expires`). Under a challenge `pairingsOfPlaced`
 // does not name for the pairing, `bound` and `reference` refuse with the code `pairingsOf` gives the challenge as issued:
 // its refusal, or `mpp/not-this-pairing` where it names other pairings, or, on Lightning, `ln/invoice-malformed` where it
@@ -324,7 +324,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
 
   it("under a challenge pairingsOfPlaced does not name, bound and reference refuse with the code pairingsOf gives", () => {
     const refused = rowsOf(answers, "every answer", {
-      exact: 2138,
+      exact: 2150,
       keep: ["the challenges pairingsOfPlaced does not name for the pairing, nor the push form reads as landed", (a) => !a.named && !a.landed],
       leave: ["the challenges it names, or the push form reads as landed", (a) => a.named || a.landed],
     });
@@ -340,7 +340,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
 
   it("under a challenge it names, bound gives H again or a refusal naming what it compares, and reference reads", () => {
     const named = rowsOf(answers, "every answer", {
-      exact: 2857,
+      exact: 2845,
       keep: ["the challenges pairingsOfPlaced names for the pairing, or the push form reads as landed", (a) => a.named || a.landed],
       leave: ["the challenges it does not name, nor the push form reads as landed", (a) => !a.named && !a.landed],
     });
@@ -362,7 +362,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
         seen.add(`${a.pairing} ${code}`);
       }
     }
-    expect([bindings, named.length - bindings]).toEqual([2541, 316]);
+    expect([bindings, named.length - bindings]).toEqual([2533, 312]);
     const listed = Object.entries(COMPARES).flatMap(([id, codes]) => Object.keys(codes).map((c) => `${id} ${c}`));
     expect([...seen].sort()).toEqual(listed.sort());
   }, 0);

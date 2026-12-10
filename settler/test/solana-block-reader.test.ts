@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs";
 import { brotliDecompressSync } from "node:zlib";
 import { getBase58Decoder } from "@solana/kit";
 import { afterEach, describe, expect, it } from "vitest";
-import { BLOCK_IDLE_MS, postJsonWhileSending, svmReader } from "../src/modules/solana/reader.js";
+import { svmReader } from "../src/modules/solana/reader.js";
+import { NODE_TIMEOUT_MS, postJsonWhileActive } from "../src/http.js";
 import { stub, type Stub } from "./support.js";
 
 const DEVNET = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1" as const;
@@ -132,15 +133,15 @@ describe("the settler's Solana reader of a block", () => {
   });
 
   it("aborts where no byte arrives for the idle time, before the answer and within it, and sends nothing once the deadline has passed", async () => {
-    expect(BLOCK_IDLE_MS).toBe(5_000);
+    expect(NODE_TIMEOUT_MS).toBe(5_000);
     const text = JSON.stringify({ jsonrpc: "2.0", id: 1, result: BLOCK });
     const body = { jsonrpc: "2.0", id: 1, method: "getBlock", params: [SLOT] };
     const silent = await sending(text, 1, 10_000);
-    await expect(postJsonWhileSending(silent, body, performance.now() + 60_000, 150)).rejects.toMatchObject({ code: "timeout" });
+    await expect(postJsonWhileActive(silent, body, { deadline: performance.now() + 60_000, idleMs: 150 })).rejects.toMatchObject({ code: "timeout" });
     server!.closeAllConnections();
     await new Promise<void>((resolve) => server!.close(() => resolve()));
     const stalled = await sending(text, 4, 10, true);
-    await expect(postJsonWhileSending(stalled, body, performance.now() + 60_000, 150)).rejects.toMatchObject({ code: "timeout" });
-    await expect(postJsonWhileSending(stalled, body, performance.now() - 1, 150)).rejects.toMatchObject({ code: "spent", sent: false });
+    await expect(postJsonWhileActive(stalled, body, { deadline: performance.now() + 60_000, idleMs: 150 })).rejects.toMatchObject({ code: "timeout" });
+    await expect(postJsonWhileActive(stalled, body, { deadline: performance.now() - 1, idleMs: 150 })).rejects.toMatchObject({ code: "spent", sent: false });
   });
 });

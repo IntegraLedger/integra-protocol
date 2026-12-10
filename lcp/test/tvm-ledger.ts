@@ -176,20 +176,22 @@ export function ledgerReader(spec: LedgerSpec): TvmReader {
       const at = txs.findIndex((t) => t.hash === from.hash);
       return at < 0 ? [] : txs.slice(at, at + limit);
     },
+    // A message's hash commits to its destination, as a TON message's does: the internal transfer's names the Jetton
+    // wallet it goes to. Each transaction answered names the message it took (`inMsgHash`).
     byInMessage: async (msgHash) => {
       const [hash, tail] = msgHash.split(":") as [string, string];
       const kind = tail.slice(0, 1);
-      const place = Number(tail.slice(1));
+      const place = Number.parseInt(tail.slice(1), 10);
       const t = byHash.get(hash);
       if (t === undefined || (t.delivery ?? "payee") === "untaken") return [];
       const master = t.master ?? MASTERS.A;
       const finality = t.finality ?? 2;
-      if (kind === "t") {
-        const internal = t.delivery === "no-internal" ? [] : [{ hash: `${hash}:i${place}`, opcode: 0x178d4519 }];
-        return [{ hash: `${hash}-j${place}`, account: PAYER_JW[master]!, aborted: false, finality, inBody: null, outMsgs: internal }];
-      }
-      if (kind !== "i") return [];
       const to = t.delivery === "elsewhere" ? ELSEWHERE : PAYEE_JW[master]!;
+      if (kind === "t") {
+        const internal = t.delivery === "no-internal" ? [] : [{ hash: `${hash}:i${place}@${to}`, opcode: 0x178d4519 }];
+        return [{ hash: `${hash}-j${place}`, account: PAYER_JW[master]!, aborted: false, finality, inBody: null, outMsgs: internal, inMsgHash: msgHash }];
+      }
+      if (kind !== "i" || msgHash !== `${hash}:i${place}@${to}`) return [];
       return [
         {
           hash: `${hash}-d${place}`,
@@ -198,6 +200,7 @@ export function ledgerReader(spec: LedgerSpec): TvmReader {
           finality,
           inBody: t.delivery === "garbled" ? Uint8Array.of(9, 9, 9) : boc(internalTransfer(BigInt(t.transfers?.find((x) => x.place === place)?.amount ?? t.amount ?? "1"))),
           outMsgs: [],
+          inMsgHash: msgHash,
         },
       ];
     },

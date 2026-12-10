@@ -1,5 +1,5 @@
 {
- "about": "Two payments of one W5 wallet under one H, each a request the stock @x402/tvm 2.31.0 client signed at the next sequence number, run by @ton/sandbox 0.45.0 (the TVM, the W5R1 wallet, the TEP-74 reference Jetton, its wallet's two fee constants lowered below the stock client's attached value). The index answers are not a TON Center node: they were written from the sandbox's own record of every transaction it ran, one masterchain block per message, every transaction finalized. Each read is recorded call by call: its arguments and the answer, bodies as base64 bags of cells, bigints as decimal strings; with the payment and option the second payment answers, as the stock client and server wrote them. second-payment-landed: the first payment ran, then the second; the read is of the second. second-payment-unsent: the first payment ran; the second was signed and never sent; the read is of the second.",
+ "about": "Two payments of one W5 wallet under one H, each a request the stock @x402/tvm 2.31.0 client signed at the next sequence number, run by @ton/sandbox 0.45.0 (the TVM, the W5R1 wallet, the TEP-74 reference Jetton, its wallet's two fee constants lowered below the stock client's attached value). The index answers are not a TON Center node: they were written from the sandbox's own record of every transaction it ran, one masterchain block per message, every transaction finalized. Each read is recorded call by call: its arguments and the answer, bodies as base64 bags of cells, bigints as decimal strings; with the payment and option the second payment answers, as the stock client and server wrote them. second-payment-landed: the first payment ran, then the second; the read is of the second. second-payment-unsent: the first payment ran; the second was signed and never sent; the read is of the second. Each transaction a lookup by message hash answers carries, as its inbound message hash (`inMsgHash`), the hash the lookup asked: the recording answered each such lookup with the transaction the sandbox record shows taking that message.",
  "second-payment-landed": {
   "calls": [
    {
@@ -266,6 +266,7 @@
        }
       ],
       "inSource": "0:5f56751d57d9602f3399ff93163476f0a81a25cca3731e48519a2a6a39f6c79e",
+      "inMsgHash": "e060dbca6a8d12591f6e2835e9b90ac7e547b78b8f899246c7823ca2593cb8de",
       "mcSeqno": "20",
       "lt": "15000000",
       "prev": {
@@ -297,6 +298,7 @@
       "inBody": "te6cckEBAgEAhwABYReNRRkAAAAAAAAAACA+iAC+rOo6r7LAXmcz/yYsaO3hUDRLmUbmPJCjNFTUc+2PPAYBAKIAAAAAbGNwOnNoYTI1NjoweDVhZTU5MzUzNTMyODBkM2NhYTViYzFjNDk0NTU4MWMxMTg2Mjg5NTY3ZDBmYjgyYTgxZjk2ZjZmOWQ2YWVhYWFij1X2",
       "outMsgs": [],
       "inSource": "0:babc950d35845b64d8eaa76158a99db69f819e9d3d0bfc4083d76b3a34ad3125",
+      "inMsgHash": "4bd44b9dd2d6cd7cb93aee5b5318c44c2771da3b21947a7d3a897c1a27fa439c",
       "mcSeqno": "20",
       "lt": "16000000",
       "prev": {
@@ -349,6 +351,7 @@
        }
       ],
       "inSource": "0:5f56751d57d9602f3399ff93163476f0a81a25cca3731e48519a2a6a39f6c79e",
+      "inMsgHash": "a1cfd7843f90de54ce1626d8821b6878851c4fb57f9d6bf0ca7c68b887827cc7",
       "mcSeqno": "24",
       "lt": "18000000",
       "prev": {
@@ -380,6 +383,7 @@
       "inBody": "te6cckEBAgEAhwABYReNRRkAAAAAAAAAACA+iAC+rOo6r7LAXmcz/yYsaO3hUDRLmUbmPJCjNFTUc+2PPAYBAKIAAAAAbGNwOnNoYTI1NjoweDVhZTU5MzUzNTMyODBkM2NhYTViYzFjNDk0NTU4MWMxMTg2Mjg5NTY3ZDBmYjgyYTgxZjk2ZjZmOWQ2YWVhYWFij1X2",
       "outMsgs": [],
       "inSource": "0:babc950d35845b64d8eaa76158a99db69f819e9d3d0bfc4083d76b3a34ad3125",
+      "inMsgHash": "55e36314bbc50fdcdadbdf2a68ed14cca61a7188a9a19186529f4cd7e03931e7",
       "mcSeqno": "24",
       "lt": "19000000",
       "prev": {
@@ -731,6 +735,7 @@
        }
       ],
       "inSource": "0:5f56751d57d9602f3399ff93163476f0a81a25cca3731e48519a2a6a39f6c79e",
+      "inMsgHash": "982273284792b444c1383c1c6875af887a5d61e3829d1583fff4b6cbd16df04d",
       "mcSeqno": "28",
       "lt": "21000000",
       "prev": {
@@ -762,6 +767,7 @@
       "inBody": "te6cckEBAgEAhwABYReNRRkAAAAAAAAAACA+iAC+rOo6r7LAXmcz/yYsaO3hUDRLmUbmPJCjNFTUc+2PPAYBAKIAAAAAbGNwOnNoYTI1NjoweDQwOGM3OWVhZDFlNDg0MWFlZTZjZmU4NzlhM2JlNzg2M2UyNDJmM2M4Y2ZmMDgzN2JkNDMzN2VkYjM1NzZiMWNhVh62",
       "outMsgs": [],
       "inSource": "0:babc950d35845b64d8eaa76158a99db69f819e9d3d0bfc4083d76b3a34ad3125",
+      "inMsgHash": "48f7d0b5ac3e4fd448983f3a0f67ca2ef4a12d77b0be425249eee336fc92b412",
       "mcSeqno": "28",
       "lt": "22000000",
       "prev": {
