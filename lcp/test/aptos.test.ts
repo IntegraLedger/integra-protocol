@@ -316,6 +316,20 @@ describe("V4 · status", () => {
     // The second reference holds the signed gas members, which the trimmed REST answer does not show.
     expect(plain(await exactAptos.status(second, reader(at), paymentAct))).toEqual({ ...retry.expect, presented: "unshown" });
   });
+  // A load-balanced REST endpoint can answer `GET /v1` from a node behind the one that answered the lookup, its
+  // `ledger_version` below the version of the transaction the lookup gave. A failed answer's `through` is the head the
+  // read reached (read-status rule 25), which that transaction shows is at least its own version: the vector's failed
+  // transaction, read with the ledger 186 versions below it, answers `through` its own version, never the ledger's.
+  it("a ledger read below the version of the transaction the lookup gave: through is that transaction's version", async () => {
+    const [row] = rowsOf(
+      V.V4.status.filter((r: { case: string }) => r.case === "the same with success false"),
+      "x402-exact-aptos.json V4.status, the failed transaction",
+      { exact: 1 },
+    );
+    const version = BigInt((row.byHash as { version: string }).version);
+    const behind = reader({ ...row, ledgerVersion: (version - 186n).toString() });
+    expect(plain(await exactAptos.status(refOf(row.ref), behind, queryOf(row.query)))).toEqual({ ...row.expect, through: version.toString() });
+  });
   // aptos-core e53447e0, aptos-move/framework/aptos-framework/sources/transaction_validation.move:134-137: the
   // prologue asserts `timestamp::now_seconds() < txn_expiration_time`; timestamp.move:67-69 gives now_seconds as the
   // ledger's microseconds / 1000000. So from the ledger second equal to expiresAt, read in the answer that read the
