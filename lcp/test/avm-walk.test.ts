@@ -108,7 +108,7 @@ type Row = { case: string; reference?: Partial<AvmRef>; query: { after?: string;
 const decimals = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, BigInt(v)]));
 
 describe("V5 · rows: status over the recorded blocks", () => {
-  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 18 })) {
+  for (const row of rowsOf(V.rows as Row[], "x402-exact-algorand.json V5.rows", { exact: 20 })) {
     it(row.case, async () => {
       const ref: AvmRef = { ...V.reference, ...row.reference };
       const head = BigInt(row.reader.head);

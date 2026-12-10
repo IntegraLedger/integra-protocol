@@ -304,10 +304,11 @@ interface Walked {
  * asked about under the id presented, which nothing it could read later outranks (read-status rule 15).
  *
  * The position is the round through which the walk is read, and, where the walk met the id as a transaction that is
- * not the act asked about, `consumer`, its round, so that what consumed it is never lost, whatever the lookup finds. A
- * later call reads that block again only where it begins with the range read whole, before anything else; a failed
- * read of it there ends the walk where the call began. A walk read through the head is whole, and its position is that
- * round, from which the next call reads on. A read that ends the walk keeps what was read: where the walk moved on, the
+ * not the act asked about, `consumer`, its round, so that what consumed it is never lost, whatever the lookup finds;
+ * and, where the call that wrote it read the range whole with `consumer` carried, `wholeAt`, the head it was whole at.
+ * A call that begins with `wholeAt` reads the `consumer` block first, then the rounds since; a failed read of that block
+ * ends the walk where the call began. A call that begins without it reads the range on, and never that block. A walk
+ * read through the head is whole, and its position is that round, from which the next call reads on. A read that ends the walk keeps what was read: where the walk moved on, the
  * position is that of the last block read; where it did not, `ended` gives the read's reason. A position past the head,
  * or a position given past it, is `history-gap`.
  */
@@ -324,16 +325,17 @@ async function walkFor(
   const network = ref.network.slice("algorand:".length);
   const begun = cursor?.walked ?? span.start;
   const carried = cursor?.consumer;
-  const at = (through: bigint, consumer: bigint | undefined): AvmWalk => ({
+  const at = (through: bigint, consumer: bigint | undefined, wholeAt: bigint | undefined): AvmWalk => ({
     walked: through,
     after,
     ...(consumer === undefined ? {} : { consumer }),
+    ...(wholeAt === undefined ? {} : { wholeAt }),
   });
   const endedAt = (why: UnreadableReason): Walked => ({
     seen: [],
     undecoded: [],
     whole: false,
-    at: at(begun, carried),
+    at: at(begun, carried, cursor?.wholeAt),
     ended: why,
     consumed: carried !== undefined,
     through: begun,
@@ -351,11 +353,13 @@ async function walkFor(
   const seen: Seen[] = [];
   const undecoded: Undecoded[] = [];
   const presentedSeen = (t: AvmIndexed, carries: boolean): Seen => ({ ...classify(t, ref, given), carries });
-  // The id's block, carried from an earlier call, read again only in a call that begins with the range read whole, so
-  // that a reader serving fewer reads a call than the walk needs spends them on the range, which moves the walk on; a
-  // failed read of it there ends the walk where the call began, as the next call would make the same read (read-status
-  // rule 19). Unread, the id counts consumed and names no transaction: `pending`, `search-incomplete` (rule 23).
-  if (carried !== undefined && span.next(begun) > head) {
+  // The id's block, carried from an earlier call, read again first in a call whose position says the call that wrote it
+  // read the range whole (`wholeAt`): a failed read of it ends the walk where the call began, as the next call would
+  // make the same read (read-status rule 19), and once read it names the consumer while the call reads on through the
+  // rounds since. A call that begins without `wholeAt` spends its reads on the range, which moves the walk on, so that a
+  // reader serving fewer reads a call than the walk needs still moves it, and once whole the next call names the
+  // consumer. Unread, the id counts consumed and names no transaction: `pending`, `search-incomplete` (rule 23).
+  if (carried !== undefined && cursor?.wholeAt !== undefined) {
     const read = await blockAt(reader, carried, network);
     if (typeof read === "string") return endedAt(read);
     const entry = read.entries.find((e) => e.txid === ref.txid);
@@ -401,13 +405,14 @@ async function walkFor(
   }
   const moved = through > begun;
   const whole = stop === undefined && span.next(through) > head;
-  // The id met as the act asked about settles, and its round need not be carried.
+  // The id met as the act asked about settles, and its round need not be carried. A walk read whole with a consumer
+  // carried records the head it was whole at, so that the next call reads the consumer's block first.
   const keep = consumer !== undefined && !seen.some((s) => s.transaction === ref.txid && isAct(s)) ? consumer : undefined;
   return {
     seen,
     undecoded,
     whole,
-    at: at(through, keep),
+    at: at(through, keep, whole && keep !== undefined ? through : undefined),
     ...(stop !== undefined && !moved ? { ended: stop } : {}),
     consumed: consumer !== undefined,
     through,
@@ -735,13 +740,16 @@ function isListing(c: unknown): c is AvmSearch {
  * reference and position: `after`, the position given, so that a walk's position carried to a read from another
  * position, whose rounds below and after it differ, is refused; a round the walk writes a position at (`Span.holds`),
  * so that a position given never moves the walk back or into rounds it skips; `consumer`, where given, a round of the
- * id's validity at or before it, where the walk can have read; no `through`, which only the listing writes; and the
- * items it could not decode. A position forged in that form, a round the walk never read among them, is not told from
+ * id's validity at or before it, where the walk can have read; `wholeAt`, where given, the round the walk is read
+ * through, with a `consumer`, as the walk writes it once read whole; no `through`, which only the listing writes; and
+ * the items it could not decode. A position forged in that form, a round the walk never read among them, is not told from
  * the walk's own: the read trusts the position the caller carries back.
  */
 function isWalk(c: unknown, span: Span, ref: AvmRef, after: bigint): c is AvmWalk {
   if (!isObject(c) || c["through"] !== undefined || c["after"] !== after || typeof c["walked"] !== "bigint" || !span.holds(c["walked"])) return false;
   const consumer = c["consumer"];
+  const wholeAt = c["wholeAt"];
+  if (wholeAt !== undefined && (wholeAt !== c["walked"] || consumer === undefined)) return false;
   return (
     (consumer === undefined ||
       (typeof consumer === "bigint" &&

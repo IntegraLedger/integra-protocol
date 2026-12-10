@@ -4855,7 +4855,7 @@
     ]
    },
    {
-    "case": "C9 across calls: a reader that serves two blocks a call; the position carries the round the id was met in, and the call that begins with the range read whole reads it again before any other block",
+    "case": "C9 across calls: a reader that serves two blocks a call; the position carries the round the id was met in, and, once the walk is read whole, the head it was whole at, so that the next call reads that round's block again before any other",
     "reference": {
      "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954"
     },
@@ -4901,7 +4901,8 @@
       "search": {
        "walked": "70043023",
        "after": "70043019",
-       "consumer": "70043020"
+       "consumer": "70043020",
+       "wholeAt": "70043023"
       },
       "foreign": []
      },
@@ -5468,6 +5469,51 @@
      "search": {
       "walked": "70043025",
       "after": "70043030"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for the position given, 70043019: wholeAt not the round the walk is read through; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043019",
+     "search": {
+      "walked": "70043023",
+      "after": "70043019",
+      "consumer": "70043020",
+      "wholeAt": "70043022"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for the position given, 70043019: wholeAt with no consumer; unreadable, unparseable, no block asked",
+    "query": {
+     "after": "70043019",
+     "search": {
+      "walked": "70043023",
+      "after": "70043019",
+      "wholeAt": "70043023"
      }
     },
     "reader": {
