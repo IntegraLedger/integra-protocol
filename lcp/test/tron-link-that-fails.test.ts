@@ -60,6 +60,7 @@ describe("a Tron link that fails at or below the solidified head is a fault no c
     expect(plain(moved)).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: true,
       search: { number: "86542792", blockId: blockId(86542792n) },
       foreign: [],
     });
@@ -80,6 +81,7 @@ describe("a Tron link that fails above the solidified head is a fork, which clea
       expect(plain(got)).toEqual({
         state: "pending",
         reason: "search-incomplete",
+        rangeLeft: true,
         search: { number: SOLID.toString(), blockId: blockId(SOLID) },
         foreign: [],
       });

@@ -12,7 +12,9 @@
 // any other block is its number. A search the case does not read whole, finding nothing above the final head, is one
 // whose node fails its read of the full node's latest block, after the blocks to the solidified head were read.
 // Transactions are `raw_data` written with lcp's own protobuf writer, `encodeTronRaw`, or by hand for
-// a contract of another kind (`TransferContract`, `Tron.proto`'s type 1).
+// a contract of another kind (`TransferContract`, `Tron.proto`'s type 1). A case whose facts give no position runs with
+// none given, and one whose position is above the final head the reader serves runs through a node whose solidified
+// head is the block before it (read-status rule 28); every other case is read from the position given, or from block 1.
 import { sha256 } from "@noble/hashes/sha2.js";
 import { createBase58check } from "@scure/base";
 import { toLcpString, type AtrHash } from "../../../src/core.js";
@@ -190,6 +192,8 @@ function make(c: ReadCase): Made {
   const lows = [...infos.values()].filter((v) => !v.final).map((v) => v.at);
   let solid = lows.length > 0 ? lows.reduce((a, b) => (a < b ? a : b)) - 1n : 20n;
   for (const n of [...finals, ...[...blocks.keys()].filter((n) => !lows.includes(n))]) if (n > solid) solid = n;
+  // A position above the final head the reader serves: the solidified head the block before the position given.
+  if (f.start === "above-head") solid = after - 1n;
   const head = [solid + 1n, ...lows].reduce((a, b) => (a > b ? a : b));
   // The value's validity passed where the case says so. The read searches wherever the id is not found, its validity
   // passed or not, so an act other than the presented one is met by the search either way.
@@ -310,6 +314,10 @@ const COUNTED =
   "`absence-unproven`, and where it is not, or an item it could not decode stands, `pending`, `search-incomplete` " +
   "(rule 8, Absence and the history; read-status.md rule 22)";
 const PLACED = "*an act the read cannot place against the position given* (its three cases), since the search reads blocks by number";
+const OWN_ID =
+  "*a transaction that consumed the value at or before the position given, the search for H* (its two cases), whose " +
+  "transaction another account signed, since the value is the transaction id, the SHA-256 of the `raw_data` its owner " +
+  "signed, which only that transaction consumes, and its owner is the payer the reference names";
 
 /** The cases this read cannot meet, each by its reason or the opening words of its text, as the profile's rule 8 states them. */
 const DECLARED: readonly Inapplicable[] = [
@@ -326,13 +334,15 @@ const DECLARED: readonly Inapplicable[] = [
       "solidified head alone" + PROFILE,
   ),
   ...answeringFull(
-    ["instrument-unused", "instrument-consumed", "transaction-failed"],
+    ["instrument-unused", "instrument-consumed", "transaction-failed", "before-position"],
     ENTRY +
       "while the search proves no absence, the cases at coverage `full` answering `instrument-unused`, " +
-      "`instrument-consumed` or `transaction-failed`, which this read answers `pending`, `absence-unproven`: a complete " +
-      "search shows the chain of headers, not that a block's answer lists every transaction of its block, a fact no run " +
-      "has shown, so it proves no absence (rule 8, What the search proves; read-status.md rules 25 and 28)" + PROFILE,
+      "`instrument-consumed`, `transaction-failed` or `before-position`, which this read answers `pending`, " +
+      "`absence-unproven`: a complete search shows the chain of headers, not that a block's answer lists every " +
+      "transaction of its block, a fact no run has shown, so it proves no absence (rule 8, What the search proves; " +
+      "read-status.md rules 25 and 28)" + PROFILE,
   ),
+  ...opening("a transaction that consumed the value at or before the position given, the search for H", ENTRY + OWN_ID + PROFILE),
   ...answeringFull(["instrument-live"], ENTRY + COUNTED + PROFILE),
 ];
 
@@ -341,20 +351,24 @@ export const forms: readonly DeclaredForm[] = [
     form: {
       subject: "x402/exact/tron/lcp-trc20-memo",
       // A search read to its end answers at the solidified head. The read searches wherever an act under another id
-      // could change the answer (the profile, rule 8): every case it answers `pending` is one it searched.
+      // could change the answer (the profile, rule 8): every case it answers `pending` is one it searched, but a case
+      // with no position, in which it makes no search.
       reached: true,
       arrange: (c: ReadCase, act: Act) => {
         const declared = DECLARED.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (declared !== undefined) return { inapplicable: declared.stated };
         const m = make(c);
         return {
+          // With no position the read makes no search (read-status rule 18), and gives no position it reached.
+          ...(c.facts.start === "none" ? { searched: false as const } : {}),
           run: async () => {
             const ids = (t: string): string => [...m.names].find(([, v]) => v === t)?.[0] ?? t;
             const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: ids(o.transaction) } : o));
             const answer = await tronStatus(m.ref, m.reader, {
               act,
               finality: c.query.finality === "final" ? "solidified" : "head",
-              after: m.after,
+              // A case whose facts give no position runs with none given (read-status rule 28).
+              ...(c.facts.start === "none" ? {} : { after: m.after }),
               ...(others.length === 0 ? {} : { others: others as never }),
             });
             return back(answer, m, c);

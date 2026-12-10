@@ -111,6 +111,8 @@ const NO_BLOCKS = { blocks: async () => ({ head: null, blocks: [] }), block: asy
 const REF: TronRef = V.V4.ref;
 const Q = { act: "payment", finality: "solidified" } as const;
 const SEARCH = { state: "pending", reason: "search-incomplete", foreign: [] };
+/** With no position given, an absence the read would state: unproven, its lookups read whole (read-status rule 18). */
+const UNPROVEN = { state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] };
 const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 const TRANSPORT = { state: "unreadable", reason: "transport", foreign: [] };
 /** The recover input for V4's transaction id. */
@@ -384,7 +386,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     const at = { number: before.solidHead.number, blockId: blockId(BigInt(before.solidHead.number)) };
     for (const ref of [REF, { ...REF, expiration: "0" }]) {
       const got = plain(await exactTronMemo.status(ref, readerFor(before), { ...Q, after: BigInt(before.after) }));
-      expect([ref.expiration, got]).toEqual([ref.expiration, { ...SEARCH, search: at }]);
+      // The search read to the head, the value unread there: no range left.
+      expect([ref.expiration, got]).toEqual([ref.expiration, { ...SEARCH, rangeLeft: false, search: at }]);
     }
   });
 
@@ -414,15 +417,12 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     expect(plain(await exactTronMemo.status(REF, readerFor(solid), agreement))).toEqual(solid.expect);
     // Found only at the head, the transaction is below the solidified mark.
     const { presented: _h, ...headNamed } = head.expect;
-    expect(plain(await exactTronMemo.status(REF, readerFor(head), agreement))).toEqual({ ...headNamed, state: "pending", reason: "below-mark" });
-    // The settled transaction at its own block number is at the position given: before-position (read-status rule 16).
+    // With no position given the read makes no search, read whole: no range left (read-status rule 18).
+    expect(plain(await exactTronMemo.status(REF, readerFor(head), agreement))).toEqual({ ...headNamed, state: "pending", reason: "below-mark", rangeLeft: false });
+    // The settled transaction at its own block number is at the position given: settled all the same, an act found
+    // deciding wherever it lies, at or before the position given included (read-status rule 16).
     const block = BigInt(solid.expect.position);
-    const { presented: _s, ...solidNamed } = solid.expect;
-    expect(plain(await exactTronMemo.status(REF, readerFor(solid), { ...Q, after: block }))).toEqual({
-      ...solidNamed,
-      state: "failed",
-      reason: "before-position",
-    });
+    expect(plain(await exactTronMemo.status(REF, readerFor(solid), { ...Q, after: block }))).toEqual(solid.expect);
     expect(plain(await exactTronMemo.status(REF, readerFor(solid), { ...Q, after: block - 1n }))).toEqual(solid.expect);
     // A failed result found only at the head: below-mark, naming the transaction (read-status rule 17).
     const reverted = V.V4.status.find((r: { case: string }) => r.case === "solid REVERT");
@@ -430,6 +430,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     expect(plain(await exactTronMemo.status(REF, atHead, Q))).toEqual({
       state: "pending",
       reason: "below-mark",
+      rangeLeft: false,
       transaction: REF.txid,
       position: reverted.solid.blockNumber,
       finality: "head",
@@ -608,14 +609,20 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     const malformed = { ...missing, now: async () => ({ number: 1n, blockId: blockId(1n), timestamp: "1790300730000" }) as never };
     expect(await exactTronMemo.status(REF, malformed, Q)).toEqual(UNPARSEABLE);
     expect(await exactTronMemo.status(REF, missing, Q)).toEqual(TRANSPORT);
+    // A failed result found at the position given decides nothing on its own, before-position being held to the proof
+    // of every other failed and an act under another id deciding first (read-status rule 16): with the solid head
+    // unread, the search that would find such an act cannot run, so the read is unreadable by that read's reason.
+    const reverted = V.V4.status.find((r: { case: string }) => r.case === "solid REVERT");
+    expect(await exactTronMemo.status(REF, readerFor({ solid: reverted.solid }), { ...Q, after: BigInt(reverted.solid.blockNumber) })).toEqual(TRANSPORT);
   });
 
   it("a lookup answer of no documented shape is unreadable unparseable, and a not-found naming no time pending", async () => {
     const solidHead = { number: "86542801", timestamp: "1790300730000" };
     expect(await exactTronMemo.status(REF, readerFor({ solid: null, head: null, solidHead }), Q)).toEqual(UNPARSEABLE);
-    // On a node declared archival, with no position given: the history shown, and the search with no range.
+    // With no position given, on a node declared archival or not: the read makes no search, its lookups read whole, and
+    // the absence it would state is unproven (read-status rule 18).
     const unnamed = { ...readerFor({ solidHead, archival: true }), info: async () => ({ notFound: true }) as never };
-    expect(await exactTronMemo.status(REF, unnamed, Q)).toEqual(SEARCH);
+    expect(await exactTronMemo.status(REF, unnamed, Q)).toEqual(UNPROVEN);
   });
 
   // java-tron's gettransactioninfobyid answers {} for a transaction the node does not know, naming no block time
@@ -630,12 +637,12 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
       info: async () => ({ notFound: true, timestamp }),
       transaction: async () => null,
     });
-    // On a node declared archival, with no position given, the search has no range: pending, never expired.
-    expect(await exactTronMemo.status(REF, { ...lookup(null), archival: true }, Q)).toEqual(SEARCH);
-    // Each lookup naming no time, or each at the solid head past the lapse, with no position given on a node not
-    // declared archival: the read shows no history, so absence is history-gap (read-status rule 18).
-    expect(await exactTronMemo.status(REF, lookup(null), Q)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
-    expect(await exactTronMemo.status(REF, lookup(head), Q)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    // With no position given, the read makes no search and needs no history, on a node declared archival or not: each
+    // lookup naming no time, or each at the solid head past the lapse, answers absence-unproven, never expired and never
+    // history-gap (read-status rule 18).
+    expect(await exactTronMemo.status(REF, { ...lookup(null), archival: true }, Q)).toEqual(UNPROVEN);
+    expect(await exactTronMemo.status(REF, lookup(null), Q)).toEqual(UNPROVEN);
+    expect(await exactTronMemo.status(REF, lookup(head), Q)).toEqual(UNPROVEN);
   });
 
   // decodeTronTx reads at most 8192 hex characters, counted in UTF-16 code units (agreedRefusals rows "over 8192 hex

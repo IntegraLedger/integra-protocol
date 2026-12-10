@@ -93,6 +93,7 @@ describe("a Tron lookup that names no time shows nothing of where its node stand
     expect(plain(got)).toEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       search: { number: SOLID.toString(), blockId: blockId(SOLID) },
       foreign: [],
     });

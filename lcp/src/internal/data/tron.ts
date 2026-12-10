@@ -19,14 +19,19 @@ export const TRON = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["fullnode-http"],
       search:
-        "Found by the transaction id. Wherever the id is not found, and wherever the transaction under it is neither at or " +
-        "before the position given nor the act asked about at the finality asked for, a transaction's `data` equal to " +
+        "Found by the transaction id. Wherever the id is not found, and wherever the transaction under it is not the act " +
+        "asked about at the finality asked for, a transaction's `data` equal to " +
         "H's 77-byte LCP string, its hex digits in either case, over ranges of at most 100 blocks, each answer within the " +
         "reader's byte bound, at most `TRON_BOUNDS.searchBlocks` blocks a call, each block linked to the one before it, " +
         "resumed at the position its answer carries; " +
         "that a block's answer lists every transaction of its block is not yet shown, so the search proves no absence: " +
-        "read whole, it answers `pending`, `absence-unproven` where it would answer `failed` (the profile, rule 8).",
-      history: "the blocks from the position the caller gives to the solidified head, or a node the caller declares archival",
+        "read whole, it answers `pending`, `absence-unproven` where it would answer `failed` (the profile, rule 8). A " +
+        "position above the solidified head is a range the node has not reached, `pending`, `search-incomplete`, with " +
+        "range left; with no position and no search position, no search is made, and an absence the read would state is " +
+        "`pending`, `absence-unproven`.",
+      history:
+        "the blocks from the position the caller gives to the solidified head, or, for a search position given with no " +
+        "position, a node the caller declares archival; none with neither, the read making no search",
       contracts: [],
       lapse:
         "the signed `expiration` (milliseconds); the id is counted unconsumed only by its lookups and the search for H, " +
