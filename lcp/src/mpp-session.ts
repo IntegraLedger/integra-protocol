@@ -1270,7 +1270,7 @@ async function tempoOpeningFacts(
  * The value: the key slot the presented key authorization names in the payer's keychain, `getKey(payer, keyId)` read at
  * the final head and at the latest head (`readSlot`), consumed where it names the key or reads it revoked. The keychain
  * registers a key id for an account once, before the transaction's calls run and outside their checkpoint, so a
- * reverted activation registers it too (tempoxyz/tempo@c8b89f9b `crates/evm/src/handler.rs:831-834`). Its bound is the
+ * reverted activation registers it too (tempoxyz/tempo `tempo/v1.19.3` `crates/evm/src/handler.rs:833-836`). Its bound is the
  * key authorization's `expiry` (the reference's `accessKey.expiry`), where it signs one: the keychain registers no key
  * whose expiry is not after the block's timestamp and never clears a slot, so a slot unconsumed at a head past it is
  * never consumed by the presented key authorization. Beside the slot the read holds H's burn mark for the payer,
@@ -1340,7 +1340,7 @@ async function activationStatus(ref: SessionRef, reader: EvmSearchReader, query:
 
 /**
  * The one recipient a key authorization lets its key pay, lowercase, or none where it names none or several. A scope
- * with no selector rules lets the key make any call to its target (tempoxyz/tempo@c8b89f9b
+ * with no selector rules lets the key make any call to its target (tempoxyz/tempo `tempo/v1.19.3`
  * `crates/primitives/src/transaction/key_authorization.rs:41-44`), so it names no account.
  */
 export function landedRecipient(k: Pick<KeyAuthorizationRead, "allowedCalls">): Hex | undefined {

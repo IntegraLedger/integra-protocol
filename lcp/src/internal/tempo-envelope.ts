@@ -318,14 +318,15 @@ function signerOf(items: readonly RlpItem[]): { sender: Hex; key?: Hex } | Refus
 /**
  * The signatures of the envelope's `aa_authorization_list` (item 12), one per entry. Tempo writes each entry as
  * rlp([chain_id, address, nonce, signature]), its signature a Tempo signature as the sender's is (tempoxyz/tempo
- * `7d4fd03`, `crates/primitives/src/transaction/tt_authorization.rs`: `TempoSignedAuthorization`, whose `decode_fields`
+ * `tempo/v1.19.3` `crates/primitives/src/transaction/tt_authorization.rs:29`, `TempoSignedAuthorization`, whose `decode_fields`, `:95`,
  * reads `chain_id`, `address`, `nonce` and `signature` in that order). An entry that is not a list of four items whose
  * fourth is a byte string is `tempo/tx-malformed`, since it holds no signature to read. So is an entry whose signature
  * is a keychain signature of type `0x03`, a length other than 65 bytes and the first byte `0x03`
- * (`crates/primitives/src/transaction/tt_signature.rs`, `TempoSignature::from_bytes`): Tempo's node validates the
+ * (`crates/primitives/src/transaction/tt_signature.rs:795-833`, `TempoSignature::from_bytes`): Tempo's node validates the
  * keychain version of each entry's signature as it validates the sender's, and refuses `0x03` once T1C is active
- * (`crates/revm/src/handler.rs`: "Validate keychain signature version (outer + authorization list)", then
- * `auth.signature().validate_version(cfg.spec().is_t1c())` for each entry, which answers `LegacyKeychainSignature`), as
+ * (`crates/evm/src/handler.rs:1415-1426`: "Validate keychain signature version (outer + authorization list)", then
+ * `authorization.signature().validate_version(spec.is_t1c())` for each entry, which answers `LegacyKeychainSignature`,
+ * `crates/evm/src/transaction_error.rs:417`), as
  * it is on chains 4217 and 42431 (`tempoSender`). So is an entry signed by a configurable account, directly, a length
  * other than 65 bytes and the first byte `0x05`, or as a keychain signature's approval, `0x04` ‖ 20 bytes ‖ such a
  * signature: Tempo's node refuses an entry whose signature is or wraps one, `InvalidSignatureContext` (tempoxyz/tempo

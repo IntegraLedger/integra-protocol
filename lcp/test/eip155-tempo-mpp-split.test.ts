@@ -76,7 +76,7 @@ describe("mpp-charge-tempo-split-memo.json", () => {
   }
 
   // Tempo's node validates each `aa_authorization_list` entry's signature as it validates the sender's: it refuses a
-  // keychain signature of type 0x03 there once T1C is active (crates/revm/src/handler.rs), and Tempo's T14 upgrade notes
+  // keychain signature of type 0x03 there once T1C is active (tempoxyz/tempo `tempo/v1.19.3` crates/evm/src/handler.rs:1415-1426), and Tempo's T14 upgrade notes
   // state that the configurable account signature, 0x05 ‖ rlp([account, config, approvals]), "isn't valid as a fee payer
   // signature, in subblock transactions, or in authorization lists". The stock client's transaction is re-signed by its
   // own key with one entry in its list, on both pull envelopes and on the push form's fetched bytes: a 65-byte secp256k1

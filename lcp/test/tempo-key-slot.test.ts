@@ -1,5 +1,5 @@
 // The read of a key slot in Tempo's account keychain (src/internal/tempo-key-slot.ts) and the key authorization's
-// signed expiry. Oracles: the keychain's interface at tempoxyz/tempo@c8b89f9b
+// signed expiry. Oracles: the keychain's interface at tempoxyz/tempo `tempo/v1.19.3`
 // (`crates/contracts/src/precompiles/account_keychain.rs:76-82`, `:109-143`, `:180`), its selectors computed by viem
 // 2.57.4's `toFunctionSelector` and its `KeyInfo` answers encoded by viem's `encodeFunctionResult` over viem's own
 // keychain ABI (`viem/tempo` `Abis.accountKeychain`); the key authorization's RLP by Tempo's

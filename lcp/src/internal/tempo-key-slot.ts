@@ -2,10 +2,10 @@
  * The read of a key slot in Tempo's account keychain: the entry `keys[account][keyId]` the keychain writes when it
  * authorizes a key. The keychain registers a key id for an account once: it refuses a key id it holds
  * (`KeyAlreadyExists`) or has revoked (`KeyAlreadyRevoked`), and an authorization whose `expiry` is not after the
- * block's timestamp (`ExpiryInPast`) (tempoxyz/tempo@c8b89f9b `crates/precompiles/src/account_keychain/mod.rs:316-334`);
+ * block's timestamp (`ExpiryInPast`) (tempoxyz/tempo `tempo/v1.19.3` `crates/precompiles/src/account_keychain/mod.rs:316-334`);
  * a revoked key keeps `is_revoked` (`:484-490`). A transaction whose inline key authorization the keychain refuses is
- * invalid and is not included (`crates/evm/src/handler.rs:925-933`), and one it accepts registers the key before the
- * transaction's calls run, outside their checkpoint, so that a reverted transaction keeps it (`:831-834`, `:1270-1272`).
+ * invalid and is not included (`crates/evm/src/handler.rs:932-940`), and one it accepts registers the key before the
+ * transaction's calls run, outside their checkpoint, so that a reverted transaction keeps it (`:833-836`, `:1277-1279`).
  * `getKey(account, keyId)` answers the key id where the key is held, and a blank entry with `isRevoked` where it was
  * revoked (`mod.rs:552-575`; `crates/contracts/src/precompiles/account_keychain.rs:76-82`, `:180`).
  *

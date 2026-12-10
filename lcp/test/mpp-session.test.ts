@@ -886,7 +886,7 @@ describe("mpp-session-tempo.json", () => {
   // credential's "`descriptor.expiringNonceHash` matches the open transaction being broadcast", and (:1182-1183) the
   // server recovers "the `payer` address from the transaction"; (:870-872) "the descriptor matches the signed open
   // transaction", whose open call carries payee, operator, token, deposit, salt and authorizedSigner in that order
-  // (Tempo's ITIP20ChannelReserve, tempoxyz/tempo 9bb63953). TS2's opening carries TS2.expectNonceHash, ox's
+  // (Tempo's ITIP20ChannelReserve, tempoxyz/tempo tempo/v1.19.3 crates/contracts/src/precompiles/tip20_channel_reserve.rs:65). TS2's opening carries TS2.expectNonceHash, ox's
   // encodeForSigning and the sender; a row's descriptor names another hash, another payer with the hash ox's
   // encodeForSigning gives under it, or another payee, token or authorizedSigner than the call, and its channel id is the
   // draft's keccak256 (:339-352) over that descriptor, encoded with viem. A voucher carries the descriptor and no
@@ -961,10 +961,10 @@ describe("mpp-session-tempo.json", () => {
   });
 
   // The payer is the address Tempo recovers from the open transaction's signature (draft-tempo-session-00 :1182-1183).
-  // Tempo's signature forms (tempoxyz/tempo 9bb63953, crates/primitives/src/transaction/tt_signature.rs): secp256k1's
+  // Tempo's signature forms (tempoxyz/tempo tempo/v1.19.3, crates/primitives/src/transaction/tt_signature.rs): secp256k1's
   // 65 bytes, P256 (0x01), WebAuthn (0x02), and keychain, an account and an inner signature: 0x03, whose inner
   // signature signs the hash, and 0x04, whose inner signature signs keccak256(0x04 ‖ the hash ‖ the account). Tempo
-  // refuses 0x03 once T1C is active (tempoxyz/tempo 7d4fd03, crates/revm/src/handler.rs, validate_version), as it is on
+  // refuses 0x03 once T1C is active (tempoxyz/tempo tempo/v1.19.3, crates/evm/src/handler.rs:1415-1426, validate_version), as it is on
   // chains 4217 and 42431, so the forms that give a sender are the other four, and 0x03 is among the forms refused
   // below. Each signature here is written with ox's SignatureEnvelope.serialize, P256's and WebAuthn's signed with
   // noble's p256, and its sender is ox's extractAddress with root true. An opening built for that sender gives H.
@@ -1173,7 +1173,7 @@ describe("mpp-session-tempo.json", () => {
 
   // The descriptor matches the signed open transaction (draft-tempo-session-00 :870-872 and :1181-1184): its payee,
   // operator, token and authorizedSigner are words 0, 1, 2 and 5 of open(payee, operator, token, deposit, salt,
-  // authorizedSigner) (Tempo's ITIP20ChannelReserve, tempoxyz/tempo 9bb63953), each call encoded here with viem
+  // authorizedSigner) (Tempo's ITIP20ChannelReserve, tempoxyz/tempo tempo/v1.19.3 tip20_channel_reserve.rs:65), each call encoded here with viem
   // 2.57.4's tempo Abis.tip20ChannelReserve. build's descriptor names the challenge's recipient, operator and currency
   // and the buyer's authorizedSigner, so a transaction whose call names another party opens a channel other than the
   // descriptor's: build's voucher and complete refuse it with tempo/descriptor-mismatch, the code bound, reference and
@@ -1380,10 +1380,10 @@ describe("mpp-session-tempo.json", () => {
   });
 
   // Tempo's transaction specification (docs.tempo.xyz, Tempo Transactions Specification, "Keychain" and "Transaction
-  // Validation", step 1): "The legacy `0x03` format is rejected from T1C onward." tempoxyz/tempo 7d4fd03 activates T1C
+  // Validation", step 1): "The legacy `0x03` format is rejected from T1C onward." tempoxyz/tempo tempo/v1.19.3 activates T1C
   // on chain 4217 at 1773327600 and on chain 42431 at 1773068400 (crates/hardfork/src/constants.rs), and its handler
   // refuses a 0x03 signature once T1C is active, the sender's and each aa_authorization_list entry's
-  // (crates/revm/src/handler.rs, validate_version). An entry is rlp([chain_id, address, nonce, signature])
+  // (crates/evm/src/handler.rs:1415-1426, validate_version). An entry is rlp([chain_id, address, nonce, signature])
   // (crates/primitives/src/transaction/tt_authorization.rs), its signature over EIP-7702's keccak256(0x05 ‖
   // rlp([chain_id, address, nonce])). A row's opening is build's from fixed.payer for its protocol's challenge, its open
   // call in a transaction of TS2's other fields whose aa_authorization_list holds the row's entries. Each signature is a
@@ -1939,8 +1939,8 @@ describe("mpp-subscription-tempo.json", () => {
   // Tempo's subscription draft (tempoxyz/mpp-specs 79040523, draft-tempo-subscription-00.md :261-272 and :463-466): the
   // signed key authorization authorizes "the exact access key described by `methodDetails.accessKey`, including both
   // `accessKeyAddress` and `keyType`", and (:461-463) its chain ID equals `methodDetails.chainId`. Tempo numbers key
-  // types as IAccountKeychain's SignatureType (tempoxyz/tempo 9bb63953, crates/contracts/src/precompiles/account_keychain.rs
-  // :24-28): Secp256k1 0, P256 1, WebAuthn 2, and writes the chain id as the authorization's item 0
+  // types as IAccountKeychain's SignatureType (tempoxyz/tempo tempo/v1.19.3, crates/contracts/src/precompiles/account_keychain.rs
+  // :27-32): Secp256k1 0, P256 1, WebAuthn 2, ConfigurableAccount 3 from T14, and writes the chain id as the authorization's item 0
   // (crates/primitives/src/transaction/key_authorization.rs :177). Each key authorization here is SUB1's, written with
   // viem's RLP and signed by the payer key.
   it("agreedRefusals: a key authorization for a key other than the challenge's access key, or for another chain", async () => {

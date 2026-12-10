@@ -240,7 +240,7 @@ describe("the activation read by the key slot", () => {
 });
 
 describe("the activation read by the witness's burn mark", () => {
-  // The payer's `burnKeyAuthorizationWitness(H)` (tempoxyz/tempo@c8b89f9b `crates/precompiles/src/account_keychain/mod.rs:457-465`),
+  // The payer's `burnKeyAuthorizationWitness(H)` (tempoxyz/tempo `tempo/v1.19.3` `crates/precompiles/src/account_keychain/mod.rs:457-465`),
   // with its `KeyAuthorizationWitnessBurned(account, H)` log, in a block of its own; no activation lands.
   const BURN = `0x${"b0".repeat(32)}` as Hex;
   const burnTx = (block: bigint) => ({

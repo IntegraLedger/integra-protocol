@@ -2,7 +2,7 @@
 // (eip155-tempo-mpp-tempo-ledger.ts): a 2D-nonce transaction signed here with Anvil's published development key #0,
 // as viem 2.57.4 hashes and RLP-encodes a `0x76` envelope (ox 0.14.54 `tempo/TxEnvelopeTempo.js:374-448`), and an
 // EIP-1559 transaction viem's `signTransaction` signs, which Tempo takes under the protocol nonce
-// (tempoxyz/tempo@c8b89f9b `crates/primitives/src/transaction/envelope.rs:48-67`).
+// (tempoxyz/tempo `tempo/v1.19.3` `crates/primitives/src/transaction/envelope.rs:48-67`).
 import { concat, keccak256, toHex, toRlp, type Hex } from "viem";
 import { privateKeyToAccount, sign } from "viem/accounts";
 import { describe, expect, it } from "vitest";

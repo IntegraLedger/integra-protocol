@@ -496,7 +496,7 @@ describe("mpp/charge/tempo/split-memo status: whatever ends the search keeps wha
     const sig = await sign({ hash: keccak256(concat(["0x76", toRlp(fields as never)])), privateKey: DEV_KEY });
     const raw = concat(["0x76", toRlp([...fields, concat([sig.r, sig.s, toHex(Number(sig.v), { size: 1 })])] as never)]) as Hex;
     // The nonce precompile's `NonceIncremented(address indexed account, uint256 indexed nonceKey, uint64 newNonce)`
-    // (tempoxyz/tempo@c8b89f9b `crates/contracts/src/precompiles/nonce.rs`), the lane's nonce after the use being 1.
+    // (tempoxyz/tempo `tempo/v1.19.3` `crates/contracts/src/precompiles/nonce.rs:19`), the lane's nonce after the use being 1.
     const topic = keccak256(toHex("NonceIncremented(address,uint256,uint64)"));
     const lane: EvmLog = { address: NONCE_PRECOMPILE, topics: [topic, word(PAYER), uint(7n)], data: uint(1n) };
     const inner = ledgerReader(ledger([{ hash: keccak256(raw), block: 20n, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: [lane], raw }]));

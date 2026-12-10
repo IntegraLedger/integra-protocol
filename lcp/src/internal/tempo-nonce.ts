@@ -1,5 +1,5 @@
 /**
- * The read of a Tempo transaction's single-use value, its nonce, by its nonce key (TIP-1009 at tempoxyz/tempo@c8b89f9b, `tips/tip-1009.md:33-39`, `:191-196`), and the receive-policy guard's
+ * The read of a Tempo transaction's single-use value, its nonce, by its nonce key (TIP-1009, tempoxyz/tempo `tempo/v1.19.3` `tips/tip-1009.md:33-39`, `:191-196`), and the receive-policy guard's
  * `TransferBlocked` receipt (TIP-1028, `tips/tip-1028.md:238-258`, `:394-401`). Key 2^256 - 1 is the expiring nonce,
  * whose value is the hash over the transaction's sender-signed fields and its sender (`expiringNonceHash`), its `nonce`
  * among them, an opaque discriminator, zero or any other `uint64`, from T12 (TIP-1106, `tempo/v1.19.3`
@@ -27,8 +27,8 @@ export const GET_NONCE_SELECTOR = "0x89535803" as const;
 /**
  * keccak256("NonceIncremented(address,uint256,uint64)"): the nonce precompile's log of a 2D nonce lane's use, the
  * account and the key indexed and the lane's nonce after the use in its data. The chain takes a 2D lane's nonce through
- * `increment_nonce`, which emits it (tempoxyz/tempo@c8b89f9b `crates/precompiles/src/nonce/mod.rs`,
- * `crates/contracts/src/precompiles/nonce.rs`); it refuses key 0, the protocol nonce, which logs nothing, and the
+ * `increment_nonce`, which emits it (tempoxyz/tempo `tempo/v1.19.3` `crates/precompiles/src/nonce/mod.rs:78-94`,
+ * `crates/contracts/src/precompiles/nonce.rs:16`, `:19`); it refuses key 0, the protocol nonce, which logs nothing, and the
  * expiring nonce is marked seen with no log (`check_and_mark_expiring_nonce`).
  */
 export const NONCE_INCREMENTED_TOPIC = keccakHex("NonceIncremented(address,uint256,uint64)");
@@ -124,7 +124,7 @@ export function tempoValueOf(wire: Uint8Array): TempoValue | undefined {
 
 /**
  * The nonce of a signed legacy, EIP-2930, EIP-1559 or EIP-7702 transaction, the envelopes Tempo takes beside its own
- * under the protocol nonce (tempoxyz/tempo@c8b89f9b `crates/primitives/src/transaction/envelope.rs:48-67`): a legacy
+ * under the protocol nonce (tempoxyz/tempo `tempo/v1.19.3` `crates/primitives/src/transaction/envelope.rs:48-67`): a legacy
  * list's first item, a typed list's second. Undefined for any other bytes.
  */
 export function protocolNonceOf(wire: Uint8Array): bigint | undefined {
