@@ -63,7 +63,10 @@ export interface SolanaConfig {
   readonly network: SolanaNetwork;
   /**
    * The seller's Solana JSON-RPC endpoint, which lcp's read uses: one whose `getFirstAvailableBlock` is at or below the
-   * slot at which each payment was issued.
+   * slot at which each payment was issued. The reader trusts it for the size and the time of a block: where lcp's read
+   * walks the chain's blocks, which it does only given a position (`readOf` gives none), the reader reads each
+   * `getBlock` answer whole for as long as the node keeps sending it, aborting only where no byte arrives for 5 seconds.
+   * A proof of absence by that walk also trusts the node not to leave a transaction out of a block it serves.
    */
   readonly node: string;
   /** The seller's fee-payer key, as `@x402/svm`'s facilitator classes take it. */
