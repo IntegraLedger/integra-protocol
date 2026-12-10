@@ -4,18 +4,19 @@
  * `/settle` repeats that, submits, and reads the payment by lcp's read until it is final. Which payments were already
  * settled is the settler's record, not the rail's: the rail keeps no row.
  */
+import { AsyncLocalStorage } from "node:async_hooks";
 import { ApiPromise } from "@polkadot/api";
 import type { ApiOptions } from "@polkadot/api/types";
 import { pairingOf } from "@integraledger/lcp";
 import { isRefusal } from "@integraledger/lcp/core";
 import {
-  decodeProfileCall,
   exactPolkadotRemark,
   extrinsicHash,
   ss58Decode,
   type PolkadotCursor,
   type PolkadotNetwork,
   type PolkadotReader,
+  type PolkadotState,
   type PolkadotStatus,
 } from "@integraledger/lcp/polkadot";
 import {
@@ -157,8 +158,94 @@ function hexOf(b: Uint8Array): string {
   return Buffer.from(b).toString("hex");
 }
 
+/** The storage key of the runtime's code, `:code`. */
+const CODE_KEY = "0x3a636f6465";
+
+/**
+ * The most bytes a metadata answer may take: 16 MiB, past a node's own cap on any answer it sends, 15 MiB unless its
+ * operator raises it (polkadot-sdk at polkadot-stable2611, `substrate/client/cli/src/config.rs:56`), so no metadata a
+ * node serves is refused here; the largest measured is about 1.5 MB of hex.
+ */
+const METADATA_ANSWER_BYTES = 16 * 1024 * 1024;
+
+/** A SCALE `Compact<u32>` at the start of `b`: its value and the bytes it takes; undefined where `b` holds none. */
+function compactU32(b: Buffer): { value: number; size: number } | undefined {
+  const first = b[0];
+  if (first === undefined) return undefined;
+  const mode = first & 3;
+  if (mode === 0) return { value: first >> 2, size: 1 };
+  if (mode === 1) return b.length < 2 ? undefined : { value: b.readUInt16LE(0) >> 2, size: 2 };
+  if (mode === 2) return b.length < 4 ? undefined : { value: b.readUInt32LE(0) >>> 2, size: 4 };
+  return first === 3 && b.length >= 5 ? { value: b.readUInt32LE(1), size: 5 } : undefined;
+}
+
+/**
+ * The metadata versions `Metadata_metadata_versions` lists, a SCALE `Vec<u32>`; undefined for an answer that is not
+ * one. The unstable version, `u32::MAX`, is among them on some runtimes (polkadot-sdk at polkadot-stable2611,
+ * `substrate/primitives/metadata-ir/src/lib.rs:50`), and is never asked for.
+ */
+function versionsOf(answer: unknown): number[] | undefined {
+  if (!isLowerHex(answer)) return undefined;
+  const b = Buffer.from(answer.slice(2), "hex");
+  const count = compactU32(b);
+  if (count === undefined || b.length !== count.size + 4 * count.value) return undefined;
+  return Array.from({ length: count.value }, (_, i) => b.readUInt32LE(count.size + 4 * i));
+}
+
+/**
+ * The metadata `Metadata_metadata_at_version` answers, an `Option<OpaqueMetadata>`: `0x01`, a compact length, and that
+ * many bytes, given as hex; undefined for `None` or any answer that is not one.
+ */
+function optionalMetadata(answer: unknown): `0x${string}` | undefined {
+  if (!isLowerHex(answer) || !answer.startsWith("0x01")) return undefined;
+  const b = Buffer.from(answer.slice(4), "hex");
+  const length = compactU32(b);
+  if (length === undefined || length.value !== b.length - length.size) return undefined;
+  return `0x${b.subarray(length.size).toString("hex")}`;
+}
+
 function isLowerHex(v: unknown): v is string {
   return typeof v === "string" && /^0x(?:[0-9a-f]{2})+$/.test(v);
+}
+
+/** The id of the runtime's `Metadata` API in a runtime version's `apis`: BLAKE2b-64 of `Metadata`. */
+const METADATA_API = "0x37e397fc7c91f5e4";
+
+/**
+ * The version of the runtime's `Metadata` API its version's `apis` names, 0 where it names none; a version whose `apis`
+ * is no list of `[id, version]` is no answer the node gives. Version 2 added `Metadata_metadata_versions` and
+ * `Metadata_metadata_at_version` (polkadot-sdk at polkadot-stable2611, `substrate/primitives/api/src/lib.rs:846-860`).
+ */
+function metadataApiOf(version: unknown): number {
+  const apis = isObject(version) ? version["apis"] : undefined;
+  if (!Array.isArray(apis)) throw new NodeError("malformed", true, "state_getRuntimeVersion: apis");
+  const entry = apis.find((a) => Array.isArray(a) && a[0] === METADATA_API) as unknown[] | undefined;
+  if (entry === undefined) return 0;
+  if (!Number.isSafeInteger(entry[1])) throw new NodeError("malformed", true, "state_getRuntimeVersion: apis");
+  return entry[1] as number;
+}
+
+/**
+ * The node's answer that the runtime it ran has no `Metadata_metadata_versions`, as a node answers a runtime below the
+ * API's version 2 (measured at Polkadot Asset Hub's block 1,000,000: code 4003, "Exported method
+ * Metadata_metadata_versions is not found"): the only error the metadata read takes as an answer.
+ */
+function versionsNotFound(e: unknown): boolean {
+  return e instanceof RpcError && e.code === 4003 && /Exported method Metadata_metadata_versions is not found/.test(e.message);
+}
+
+/**
+ * A node's refusal of a read of state it no longer holds, a pruned node's (`sc-client-db`'s "State already discarded
+ * for" the block): the reader answers it does not hold that state, null.
+ */
+function stateDiscarded(e: unknown): boolean {
+  return e instanceof RpcError && /State already discarded/.test(`${e.message} ${e.data}`);
+}
+
+/** The read a node's reader serves: the network's metadata checked for the payment, and the read's deadline. */
+interface Reading {
+  readonly c?: Checked;
+  readonly deadline: number;
 }
 
 function blockNumber(header: unknown): number | undefined {
@@ -222,6 +309,10 @@ interface Local {
   extrinsic: string;
   call: string;
   id: string;
+  /** The option's asset id, amount and `payTo` account, as hex, which the call's transfer must name exactly. */
+  asset: bigint;
+  amount: bigint;
+  dest: string;
 }
 
 export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: number, log: OperatorLog) {
@@ -330,16 +421,16 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     if (!isLowerHex(extrinsic) || !isLowerHex(call)) return "invalid_payload";
     const bound = await exactPolkadotRemark.bound({ x402Version: 2, accepted: req as never, payload: { extrinsic, call } } as never);
     if (typeof bound !== "string") return "invalid_payload";
-    const profile = decodeProfileCall(Buffer.from(call.slice(2), "hex"));
     const dest = ss58Decode(req.payTo);
-    if (isRefusal(profile) || isRefusal(dest)) return "invalid_payload";
-    if (profile.assetId !== Number(req.asset) || profile.amount !== BigInt(req.amount)) return "invalid_payload";
-    if (hexOf(profile.dest) !== hexOf(dest)) return "invalid_payload";
+    if (isRefusal(dest)) return "invalid_payload";
     return {
       node,
       extrinsic,
       call,
       id: extrinsicHash(Buffer.from(extrinsic.slice(2), "hex")),
+      asset: BigInt(req.asset),
+      dest: hexOf(dest),
+      amount: BigInt(req.amount),
     };
   }
 
@@ -375,6 +466,14 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
       calls[1]!.section !== "system" ||
       calls[1]!.method !== "remarkWithEvent"
     ) {
+      return "invalid_payload";
+    }
+    // The transfer, as the network's metadata decodes it, for the option's asset, `payTo` and amount exactly.
+    // `@polkadot/api` gives a compact as a codec with `toBigInt`, and a `MultiAddress` as an enum: its variant's name as
+    // `type`, its value as `value`.
+    type Arg = { toBigInt?(): bigint; type?: unknown; value?: { toHex?(): string } } | undefined;
+    const [id, target, amount] = (calls[0] as unknown as { args: readonly Arg[] }).args;
+    if (id?.toBigInt?.() !== l.asset || amount?.toBigInt?.() !== l.amount || target?.type !== "Id" || target.value?.toHex?.() !== `0x${l.dest}`) {
       return "invalid_payload";
     }
     if (!xt.era.isMortalEra) return "invalid_payload";
@@ -477,124 +576,22 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     }
   }
 
-  /** A JSON-RPC block number, as a header prints it. */
-  function heightOf(header: unknown, call: string): bigint {
-    const n = blockNumber(header);
-    if (n === undefined) throw new NodeError("malformed", true, `${call}: number`);
-    return BigInt(n);
-  }
-
-  /**
-   * The reader lcp's Polkadot read takes, over the network's JSON-RPC node, each call bounded by `deadline` and by the
-   * node call bound: a block's extrinsics by `chain_getBlock`, read in one of `blockReads`' slots and bounded by the
-   * runtime's `System.BlockLength`; an extrinsic's events by `System.Events` at its block, decoded with the network's
-   * metadata, each argument as the codec gives it plainly (an account in SS58, an amount as an integer or its decimal,
-   * a result as `{ ok }` or `{ err }`); the account nonce from `System.Account` at the finalized head or the best
-   * block; the heights from the headers; the validation at the best block; and the runtime that executed a block, by
-   * `state_getRuntimeVersion` at its parent's hash, the `parentHash` of its `chain_getHeader`, a block running the
-   * runtime its parent's state holds (null where the node holds no block with that hash). A read that fails rejects, and
-   * lcp's read answers it `unreadable`.
-   */
-  function reader(c: Checked, deadline: number): PolkadotReader {
-    const url = byNetwork.get(c.network)!.rpc;
-    const left = () => deadline - performance.now();
-    const call = (method: string, params: unknown[], maxBytes?: number) => rpc(url, method, params, left(), maxBytes);
-    const hashAt = async (block: `0x${string}` | bigint): Promise<string | null> => {
-      if (typeof block !== "bigint") return block;
-      const hash = await call("chain_getBlockHash", [Number(block)]);
-      if (hash === null) return null;
-      if (!isLowerHex(hash) || hash.length !== 66) throw new NodeError("malformed", true, "chain_getBlockHash");
-      return hash;
-    };
-    const blockAt = async (hash: string): Promise<{ height: bigint; extrinsics: string[] } | null> => {
-      const release = await blockReads.take(left());
-      if (release === undefined) throw new NodeError("spent", false, "chain_getBlock: no block read slot");
-      let block: unknown;
-      try {
-        block = await call("chain_getBlock", [hash], c.bounds.blockAnswerBytes);
-      } finally {
-        release();
-      }
-      if (block === null) return null;
-      const inner = isObject(block) ? block["block"] : undefined;
-      const xts = isObject(inner) ? inner["extrinsics"] : undefined;
-      if (!isObject(inner) || !Array.isArray(xts) || !xts.every(isLowerHex)) throw new NodeError("malformed", true, "chain_getBlock");
-      return { height: heightOf(inner["header"], "chain_getBlock"), extrinsics: xts as string[] };
-    };
-    const finalizedHash = async () => {
-      const hash = await call("chain_getFinalizedHead", []);
-      if (!isLowerHex(hash) || hash.length !== 66) throw new NodeError("malformed", true, "chain_getFinalizedHead");
-      return hash;
-    };
-    return {
-      network: c.network,
-      async rawExtrinsics(block) {
-        const hash = await hashAt(block);
-        const read = hash === null ? null : await blockAt(hash);
-        return read === null ? null : (read.extrinsics as `0x${string}`[]);
-      },
-      async extrinsic(block, index) {
-        const hash = await hashAt(block);
-        const read = hash === null ? null : await blockAt(hash);
-        const xt = read?.extrinsics[index];
-        if (hash === null || read === null || xt === undefined) return null;
-        const raw = await call("state_getStorage", [c.eventsKey, hash]);
-        const records = c.api.createType("Vec<EventRecord>", raw) as unknown as readonly EventRecordLike[];
-        const mine = records.filter((r) => r.phase.isApplyExtrinsic && r.phase.asApplyExtrinsic.toNumber() === index);
-        const events = mine.map((r) => ({
-          pallet: r.event.section,
-          method: r.event.method,
-          data: r.event.data.map((d) => d.toPrimitive() as never),
-        }));
-        return {
-          at: { height: read.height, hash: hash as `0x${string}` },
-          hash: extrinsicHash(Buffer.from(xt.slice(2), "hex")),
-          success: events.some((e) => e.pallet === "system" && e.method === "ExtrinsicSuccess"),
-          events,
-        };
-      },
-      async finalizedHeight() {
-        return heightOf(await call("chain_getHeader", [await finalizedHash()]), "chain_getHeader");
-      },
-      async headHeight() {
-        return heightOf(await call("chain_getHeader", []), "chain_getHeader");
-      },
-      async accountNonce(account, at) {
-        const hash = at === "finalized" ? await finalizedHash() : await call("chain_getBlockHash", []);
-        const key = c.api.query["system"]?.["account"]?.key(account);
-        if (key === undefined) throw new NodeError("malformed", true, "metadata: System.Account");
-        const raw = await call("state_getStorage", [key, hash]);
-        if (raw === null) return 0n;
-        const info = c.api.createType("AccountInfo", raw) as unknown as { nonce: { toBigInt(): bigint } };
-        return info.nonce.toBigInt();
-      },
-      async validate(extrinsic) {
-        const best = await call("chain_getBlockHash", []);
-        if (!isLowerHex(best) || best.length !== 66) throw new NodeError("malformed", true, "chain_getBlockHash");
-        const head = heightOf(await call("chain_getHeader", [best]), "chain_getHeader");
-        const validity = await call("state_call", [
-          "TaggedTransactionQueue_validate_transaction",
-          `0x${EXTERNAL}${extrinsic.slice(2)}${best.slice(2)}`,
-          best,
-        ]);
-        if (typeof validity !== "string") throw new NodeError("malformed", true, "state_call: the validity");
-        return { valid: validity.startsWith("0x00"), head };
-      },
-      async runtime(block) {
-        const header = await call("chain_getHeader", [block]);
-        if (header === null) return null;
-        const parent = isObject(header) ? header["parentHash"] : undefined;
-        if (!isLowerHex(parent) || parent.length !== 66) throw new NodeError("malformed", true, "chain_getHeader: parentHash");
-        const version = await call("state_getRuntimeVersion", [parent]);
-        const specName = isObject(version) ? version["specName"] : undefined;
-        const specVersion = isObject(version) ? version["specVersion"] : undefined;
-        if (typeof specName !== "string" || !Number.isSafeInteger(specVersion)) {
-          throw new NodeError("malformed", true, "state_getRuntimeVersion: specName, specVersion");
-        }
-        return { specName, specVersion: specVersion as number };
-      },
-    };
-  }
+  /** The reader of each network's node, kept for the rail's life (`nodeReader`). */
+  const readers = new Map<string, PolkadotReader>();
+  /** The read each reader's call is part of. */
+  const reading = new AsyncLocalStorage<Reading>();
+  const readerFor = (network: string): PolkadotReader => {
+    let r = readers.get(network);
+    if (r === undefined) {
+      r = nodeReader(byNetwork.get(network)!, () => {
+        const now = reading.getStore();
+        if (now === undefined) throw new Error("a Polkadot node read outside a read");
+        return now;
+      });
+      readers.set(network, r);
+    }
+    return r;
+  };
 
   /**
    * lcp's read of the payment, the act `payment` at the final mark, `finalized`, after the position `from` the settler
@@ -616,12 +613,16 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     const h = await exactPolkadotRemark.bound(r.paymentPayload as never);
     if (isRefusal(ref) || isRefusal(h)) return { state: "unreadable", reason: "unparseable", foreign: [] };
     const resume = search ?? from?.search;
-    return exactPolkadotRemark.status({ ...ref, h }, reader(c, deadline), {
-      act: "payment",
-      finality: "finalized",
-      ...(from === undefined ? {} : { after: from.after }),
-      ...(resume === undefined ? {} : { search: resume as never }),
-    });
+    // The node's one reader, so that lcp parses each runtime's metadata once (its cache is the reader's); this read's
+    // deadline and checked metadata reach its calls through `reading`.
+    return reading.run({ c, deadline }, () =>
+      exactPolkadotRemark.status({ ...ref, h }, readerFor(c.network), {
+        act: "payment",
+        finality: "finalized",
+        ...(from === undefined ? {} : { after: from.after }),
+        ...(resume === undefined ? {} : { search: resume as never }),
+      }),
+    );
   }
 
   /**
@@ -769,6 +770,7 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
   async function close(): Promise<void> {
     const all = [...apis];
     apis.clear();
+    readers.clear();
     // A load that failed has gone to the operator log from `decode` or `apiFor`; a failed disconnect goes there here.
     await Promise.all(
       all.map(([network, p]) =>
@@ -781,4 +783,195 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
   }
 
   return { verify, settle, local, status, position, validity, close, networks: nodes.map((n) => n.network as string) };
+}
+
+/**
+ * The reader lcp's Polkadot read takes over one network's JSON-RPC node, kept for the rail's life so that lcp, whose
+ * cache of parsed metadata is the reader's, parses each runtime's metadata once. Each call is bounded by the deadline of
+ * the read it is part of, which `now` gives with the network's metadata checked for the payment, and by the node call
+ * bound: a block's hash by `chain_getBlockHash`; a block's extrinsics by `chain_getBlock`, read in one of `blockReads`'
+ * slots and bounded by the runtime's `System.BlockLength`; an extrinsic's events by `System.Events` at its block, decoded
+ * with that metadata, each argument as the codec gives it plainly (an account in SS58, an amount as an integer or its
+ * decimal, a result as `{ ok }` or `{ err }`); the account nonce from `System.Account` at the finalized head or the best
+ * block; the heights from the headers; the validation at the best block; and the runtime a state holds
+ * (`PolkadotState`), read at the block hash of that state, a block's parent's (the `parentHash` of its
+ * `chain_getHeader`) for the runtime that executed it, the block's own for `{ after: block }`: its version by
+ * `state_getRuntimeVersion` and its code hash by `state_getStorageHash` of `:code` there, and its metadata, where the
+ * version's `apis` names the `Metadata` API at version 2 or later, by `state_call` of `Metadata_metadata_at_version` at
+ * 16 where `Metadata_metadata_versions` lists 16, else at 15 where it lists 15, its `Option` and length stripped, and
+ * otherwise by `state_getMetadata`. A read the node refuses rejects, and lcp's read answers it `unreadable`, but a node
+ * that holds no such block, or answers that it no longer holds that state, is answered null; and a refusal of
+ * `Metadata_metadata_versions` that says the runtime has no such call is read as a runtime below the API's version 2.
+ */
+export function nodeReader(node: PolkadotNode, now: () => Reading): PolkadotReader {
+  const url = node.rpc;
+  const checked = (): Checked => {
+    const c = now().c;
+    if (c === undefined) throw new Error("a Polkadot node read with no checked metadata");
+    return c;
+  };
+  const call = (method: string, params: unknown[], maxBytes?: number) => rpc(url, method, params, now().deadline - performance.now(), maxBytes);
+  /** A read at a state, or null where the node answers that it no longer holds that state. */
+  const atState = async (method: string, params: unknown[], maxBytes?: number): Promise<{ ok: unknown } | null> => {
+    try {
+      return { ok: await call(method, params, maxBytes) };
+    } catch (e) {
+      if (stateDiscarded(e)) return null;
+      throw e;
+    }
+  };
+  const hashAt = async (block: `0x${string}` | bigint): Promise<string | null> => {
+    if (typeof block !== "bigint") return block;
+    const hash = await call("chain_getBlockHash", [Number(block)]);
+    if (hash === null) return null;
+    if (!isLowerHex(hash) || hash.length !== 66) throw new NodeError("malformed", true, "chain_getBlockHash");
+    return hash;
+  };
+  const blockAt = async (hash: string): Promise<{ height: bigint; extrinsics: string[] } | null> => {
+    const release = await blockReads.take(now().deadline - performance.now());
+    if (release === undefined) throw new NodeError("spent", false, "chain_getBlock: no block read slot");
+    let block: unknown;
+    try {
+      block = await call("chain_getBlock", [hash], checked().bounds.blockAnswerBytes);
+    } finally {
+      release();
+    }
+    if (block === null) return null;
+    const inner = isObject(block) ? block["block"] : undefined;
+    const xts = isObject(inner) ? inner["extrinsics"] : undefined;
+    if (!isObject(inner) || !Array.isArray(xts) || !xts.every(isLowerHex)) throw new NodeError("malformed", true, "chain_getBlock");
+    return { height: heightOf(inner["header"], "chain_getBlock"), extrinsics: xts as string[] };
+  };
+  /**
+   * The block hash of the state `state` names: a block's parent's, the state the block was executed in, the
+   * `parentHash` of its `chain_getHeader`; for `{ after: block }`, the block's own. Null where the node holds no such
+   * block.
+   */
+  const stateOf = async (state: PolkadotState): Promise<string | null> => {
+    if (typeof state === "object") return hashAt(state.after);
+    const hash = await hashAt(state);
+    const header = hash === null ? null : await call("chain_getHeader", [hash]);
+    if (header === null) return null;
+    const parent = isObject(header) ? header["parentHash"] : undefined;
+    if (!isLowerHex(parent) || parent.length !== 66) throw new NodeError("malformed", true, "chain_getHeader: parentHash");
+    return parent;
+  };
+  const finalizedHash = async () => {
+    const hash = await call("chain_getFinalizedHead", []);
+    if (!isLowerHex(hash) || hash.length !== 66) throw new NodeError("malformed", true, "chain_getFinalizedHead");
+    return hash;
+  };
+  return {
+    network: node.network,
+    async blockHash(height) {
+      return (await hashAt(height)) as `0x${string}` | null;
+    },
+    async rawExtrinsics(block) {
+      const hash = await hashAt(block);
+      const read = hash === null ? null : await blockAt(hash);
+      return read === null ? null : (read.extrinsics as `0x${string}`[]);
+    },
+    async extrinsic(block, index) {
+      const hash = await hashAt(block);
+      const read = hash === null ? null : await blockAt(hash);
+      const xt = read?.extrinsics[index];
+      if (hash === null || read === null || xt === undefined) return null;
+      const c = checked();
+      const raw = await call("state_getStorage", [c.eventsKey, hash]);
+      const records = c.api.createType("Vec<EventRecord>", raw) as unknown as readonly EventRecordLike[];
+      const mine = records.filter((r) => r.phase.isApplyExtrinsic && r.phase.asApplyExtrinsic.toNumber() === index);
+      const events = mine.map((r) => ({
+        pallet: r.event.section,
+        method: r.event.method,
+        data: r.event.data.map((d) => d.toPrimitive() as never),
+      }));
+      return {
+        at: { height: read.height, hash: hash as `0x${string}` },
+        hash: extrinsicHash(Buffer.from(xt.slice(2), "hex")),
+        success: events.some((e) => e.pallet === "system" && e.method === "ExtrinsicSuccess"),
+        events,
+      };
+    },
+    async finalizedHeight() {
+      return heightOf(await call("chain_getHeader", [await finalizedHash()]), "chain_getHeader");
+    },
+    async headHeight() {
+      return heightOf(await call("chain_getHeader", []), "chain_getHeader");
+    },
+    async accountNonce(account, at) {
+      const hash = at === "finalized" ? await finalizedHash() : await call("chain_getBlockHash", []);
+      const c = checked();
+      const key = c.api.query["system"]?.["account"]?.key(account);
+      if (key === undefined) throw new NodeError("malformed", true, "metadata: System.Account");
+      const raw = await call("state_getStorage", [key, hash]);
+      if (raw === null) return 0n;
+      const info = c.api.createType("AccountInfo", raw) as unknown as { nonce: { toBigInt(): bigint } };
+      return info.nonce.toBigInt();
+    },
+    async validate(extrinsic) {
+      const best = await call("chain_getBlockHash", []);
+      if (!isLowerHex(best) || best.length !== 66) throw new NodeError("malformed", true, "chain_getBlockHash");
+      const head = heightOf(await call("chain_getHeader", [best]), "chain_getHeader");
+      const validity = await call("state_call", [
+        "TaggedTransactionQueue_validate_transaction",
+        `0x${EXTERNAL}${extrinsic.slice(2)}${best.slice(2)}`,
+        best,
+      ]);
+      if (typeof validity !== "string") throw new NodeError("malformed", true, "state_call: the validity");
+      return { valid: validity.startsWith("0x00"), head };
+    },
+    async runtime(state) {
+      const at = await stateOf(state);
+      if (at === null) return null;
+      const version = await atState("state_getRuntimeVersion", [at]);
+      if (version === null) return null;
+      const specName = isObject(version.ok) ? version.ok["specName"] : undefined;
+      const specVersion = isObject(version.ok) ? version.ok["specVersion"] : undefined;
+      if (typeof specName !== "string" || !Number.isSafeInteger(specVersion)) {
+        throw new NodeError("malformed", true, "state_getRuntimeVersion: specName, specVersion");
+      }
+      const codeHash = await atState("state_getStorageHash", [CODE_KEY, at]);
+      if (codeHash === null) return null;
+      if (!isLowerHex(codeHash.ok) || codeHash.ok.length !== 66) throw new NodeError("malformed", true, "state_getStorageHash: :code");
+      return { specName, specVersion: specVersion as number, codeHash: codeHash.ok as `0x${string}` };
+    },
+    async metadata(state) {
+      const at = await stateOf(state);
+      if (at === null) return null;
+      const version = await atState("state_getRuntimeVersion", [at]);
+      if (version === null) return null;
+      // The version to ask for, from the runtime's own `apis`: never from an error, so that a refusal a busy node or a
+      // rate limit gives is a read that failed, never V14, which describes extension version 0 alone.
+      let versions: number[] | undefined = [];
+      if (metadataApiOf(version.ok) >= 2) {
+        try {
+          const listed = await atState("state_call", ["Metadata_metadata_versions", "0x", at]);
+          if (listed === null) return null;
+          versions = versionsOf(listed.ok);
+        } catch (e) {
+          if (!versionsNotFound(e)) throw e;
+        }
+      }
+      if (versions === undefined) throw new NodeError("malformed", true, "state_call: Metadata_metadata_versions");
+      const asked = versions.includes(16) ? "0x10000000" : versions.includes(15) ? "0x0f000000" : undefined;
+      if (asked === undefined) {
+        const metadata = await atState("state_getMetadata", [at], METADATA_ANSWER_BYTES);
+        if (metadata === null) return null;
+        if (!isLowerHex(metadata.ok)) throw new NodeError("malformed", true, "state_getMetadata");
+        return metadata.ok as `0x${string}`;
+      }
+      const answer = await atState("state_call", ["Metadata_metadata_at_version", asked, at], METADATA_ANSWER_BYTES);
+      if (answer === null) return null;
+      const metadata = optionalMetadata(answer.ok);
+      if (metadata === undefined) throw new NodeError("malformed", true, "state_call: Metadata_metadata_at_version");
+      return metadata;
+    },
+  };
+}
+
+/** A JSON-RPC block number, as a header prints it. */
+function heightOf(header: unknown, call: string): bigint {
+  const n = blockNumber(header);
+  if (n === undefined) throw new NodeError("malformed", true, `${call}: number`);
+  return BigInt(n);
 }

@@ -20,6 +20,8 @@ import {
 } from "../../../src/polkadot.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { answering, READ_STATUS } from "../harness.js";
+import { runtimeMembers } from "../../polkadot-metadata-store.js";
+import { runtimeFor } from "../../polkadot-runtime.js";
 
 const NETWORK = "polkadot:68d56f15f85d3136970ec16946040bc1" as const;
 const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as AtrHash;
@@ -50,7 +52,9 @@ const transferOnly = (asset: number, dest: Uint8Array, amount: number): Uint8Arr
  * The presented extrinsic where no act of the case is the one presented: the payer's, at the signed nonce, paying the
  * payee 99,999 of asset 1337, which no act of a case moves.
  */
-const NOT_LANDED = signed(PAYER, NONCE, encodeProfileCall({ assetId: 1337, dest: PAYEE, amount: 99_999n, remark: REMARK }));
+/** The runtime the profile's call is built by: Polkadot Asset Hub's at spec 2007000, from the store. */
+const RUNTIME = await runtimeFor("statemint-2007000-v16");
+const NOT_LANDED = signed(PAYER, NONCE, encodeProfileCall({ assetId: 1337, dest: PAYEE, amount: 99_999n, remark: REMARK }, RUNTIME));
 const refOf = (presented: Uint8Array): PolkadotRef => ({
   network: NETWORK,
   payee: PAYEE_SS58,
@@ -91,13 +95,15 @@ function readerOf(l: Ledger): PolkadotReader {
       if (n === undefined || n > l.head || n === l.missing) return null;
       return (l.blocks.get(n) ?? []).map((i) => hex(i.raw));
     },
+    blockHash: async (n) => (await at(), n > l.head ? null : blockHash(n)),
     finalizedHeight: async () => (await at(), (l.fault === "unparseable" ? "x" : l.finalized) as bigint),
     headHeight: async () => (await at(), l.head),
     accountNonce: async (_a, mark) => (await at(), mark === "finalized" ? l.nonce.finalized : l.nonce.head),
     validate: async () => (await at(), l.valid === undefined ? { valid: false, head: 0n } : { valid: true, head: l.valid }),
-    // Every block was executed by Polkadot Asset Hub's runtime at spec 2007001 (polkadot-fellows/runtimes v2.7.1), whose
-    // transaction extensions the read decodes.
-    runtime: async () => (await at(), { specName: "statemint", specVersion: 2_007_001 }),
+    // Every block was executed by Polkadot Asset Hub's runtime at spec 2007000, whose real metadata and code hash the
+    // vector file's store holds.
+    runtime: async () => (await at(), runtimeMembers("statemint-2007000-v16").runtime()),
+    metadata: async () => (await at(), runtimeMembers("statemint-2007000-v16").metadata()),
   };
 }
 
@@ -187,7 +193,7 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
             dest: first.to === "payee" ? PAYEE : ELSEWHERE,
             amount: BigInt(first.amount),
             remark: REMARK,
-          });
+          }, RUNTIME);
     const raw = signed(signer, nonce, call);
     if (signer === PAYER && s.presented === "yes") presented ??= raw;
     if (isX && s.presented !== "no") presented ??= raw;

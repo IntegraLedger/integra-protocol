@@ -67,11 +67,12 @@ describe("the instrument's extrinsic a search position carries, which the endpoi
       // An endpoint that holds block 100 reads the consumer again, and the search reads on to the head.
       { state: "pending", reason: "absence-unproven", search: { next: "116", instrument: T, validated: "98" }, foreign: [] },
     ]);
-    // The exercise: each call read the carried extrinsic's block first; where the endpoint did not hold it, the read
-    // ended there, the search not made.
+    // The exercise: each call read the carried extrinsic's block; where the endpoint did not hold it, the read ended
+    // there, the search not made, and nothing it read needed the reference held to the presented extrinsic, so no
+    // runtime was read.
     expect(asked[0]).toEqual(["raw 100"]);
     expect(asked[1]).toEqual(["raw 100"]);
-    expect(asked[2]).toEqual(expect.arrayContaining(["raw 100", "extrinsic 100 0", "raw 101", "raw 115"]));
+    expect(asked[2]).toEqual(expect.arrayContaining(["raw 100", "extrinsic 100 0", "hash 101", "raw 101", "hash 115", "raw 115"]));
   });
 
   it("its block held and its record answered absent: unreadable, history-gap", async () => {
@@ -79,7 +80,8 @@ describe("the instrument's extrinsic a search position carries, which the endpoi
     const query = await first(ref);
     const asked: Asked = [];
     const a = await polkadotStatus(ref, readerOf(ledger(105n, 108n, { noRecord: true }), asked), query);
-    expect(asked.slice(0, 2)).toEqual(["raw 100", "extrinsic 100 0"]);
+    // The carried extrinsic is the signer's own: its block's runtime and metadata are read to decode it, then its record.
+    expect(asked).toEqual(["raw 100", "runtime 100", "metadata 100", "extrinsic 100 0"]);
     expect(plain(a)).toEqual(GAP);
   });
 

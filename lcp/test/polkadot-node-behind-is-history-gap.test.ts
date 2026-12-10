@@ -29,7 +29,8 @@ describe("an endpoint behind what the read asks, at the position the call began 
       after: 90n,
       search: { next: 120n },
     });
-    // The endpoint's heights were read, and no block: the position names blocks it does not serve.
+    // The endpoint's heights were read, and no block and no runtime: the position names blocks it does not serve, and
+    // no answer needs the reference held to the presented extrinsic.
     expect(asked).toEqual([]);
     expect(plain(answer)).toEqual(GAP);
   });

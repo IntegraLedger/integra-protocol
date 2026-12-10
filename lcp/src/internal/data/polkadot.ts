@@ -16,8 +16,8 @@ export const POLKADOT = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["rest-api", "json-rpc"],
       note:
-        "`rest-api` is polkadot-rest-api; the `json-rpc` side endpoint serves the genesis hash, the head and the " +
-        "validation of a presented extrinsic",
+        "`rest-api` is polkadot-rest-api; the `json-rpc` side endpoint serves the genesis hash, the head, the " +
+        "validation of a presented extrinsic, and the version, code hash and metadata of the runtime that executed a block",
       search:
         "By the signer and its signed account nonce, decoding each extrinsic from the issue position to the latest head " +
         "the endpoint serves, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, never by the extrinsic's hash; every " +
@@ -26,8 +26,9 @@ export const POLKADOT = /* @__PURE__ */ freeze({
         "can land through an XCM alias the payer authorized with no extrinsic whose bytes hold it, so the read answers " +
         "`pending`, `absence-unproven`, where it would answer such a `failed`; an act so made is never found, and is " +
         "answered `pending` until a proof reading every block's `System.Events` for its `Remarked` is built. An " +
-        "extrinsic's call is decoded where the transaction extensions of the runtime that executed its block end, under " +
-        "a runtime whose extensions lcp knows, and not under another.",
+        "extrinsic is decoded by the metadata of the runtime that executed its block, which the reader serves: its call " +
+        "begins where its transaction extensions end, and its signer, era and nonce are read by identifier and shape; " +
+        "one that does not decode so is named among the items the search could not decode.",
       history:
         "every block from the issue position to the latest head (finalized for a `failed`); a block of the range at or below " +
         "finalized that the endpoint does not hold is `unreadable`, `history-gap`",

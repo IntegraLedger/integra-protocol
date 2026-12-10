@@ -2,11 +2,14 @@
 // endpoint answers these), each block's raw extrinsics and each item's record, the heights, the payer's nonce and the
 // validation. A signed v4 extrinsic is its length, 0x84, `MultiAddress::Id` and the signer, an Ed25519 signature of
 // zeros (the read verifies no signature), the era (period 4, phase 0), the compact nonce, a zero tip, no fee asset and
-// the metadata-hash mode 0, then the call. Every block was executed by Polkadot Asset Hub's runtime at spec 2007001
-// (`statemint`), whose transaction extensions the read decodes, unless the ledger names another.
+// the metadata-hash mode 0, then the call, as Polkadot Asset Hub's runtime at spec 2007000 (`statemint`) lays out
+// extension version 0. Every state holds that runtime, whose real metadata the reader serves from the vector file's
+// store, unless the ledger names another of the store's, or one for each height on from which a state holds it; a block
+// is executed by the runtime its parent's state holds, and the reader answers `runtime` and `metadata` so.
 import { blake2b } from "@noble/hashes/blake2.js";
 import { toLcpString, type AtrHash } from "../src/core.js";
-import { extrinsicHash, ss58Decode, type PolkadotExtrinsic, type PolkadotLanded, type PolkadotReader } from "../src/polkadot.js";
+import { extrinsicHash, ss58Decode, type PolkadotExtrinsic, type PolkadotLanded, type PolkadotNetwork, type PolkadotReader } from "../src/polkadot.js";
+import { metadataHex, runtimeAnswer, type RecordedRuntime, type StoreName } from "./polkadot-metadata-store.js";
 
 export const NETWORK = "polkadot:68d56f15f85d3136970ec16946040bc1" as const;
 export const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as AtrHash;
@@ -64,6 +67,8 @@ export const ev = {
 };
 
 export type Item = { raw: Uint8Array; events: readonly Event[]; success?: boolean; noRecord?: boolean };
+/** The state a runtime is read in, as the reader names it: a block's parent's, or `{ after }` a block's own. */
+type State = `0x${string}` | bigint | { readonly after: `0x${string}` | bigint };
 export type Ledger = {
   blocks: Map<bigint, Item[]>;
   finalized: bigint;
@@ -73,46 +78,93 @@ export type Ledger = {
   valid?: bigint;
   /** Heights whose raw extrinsics the endpoint answers it does not hold. */
   missing?: readonly bigint[];
-  /** The runtime that executed every block: `statemint` at spec 2007001 where the ledger names none. */
-  runtime?: { specName: string; specVersion: number };
+  /** The store's runtime every state holds: `statemint-2007000-v16` where the ledger names none. */
+  runtime?: StoreName;
+  /**
+   * The runtime the states hold from each height given on, in order, a state below the first holding `runtime`'s: a
+   * store file's, or one constructed, its `runtime` answer and its metadata. Block n is executed by the runtime the
+   * state of block n − 1 holds.
+   */
+  runtimes?: readonly (readonly [from: bigint, runtime: StoreName | HeldRuntime])[];
+  /** The hash of each height the ledger names one for; every other height's is the height in 32 bytes (`blockHash`). */
+  hashes?: ReadonlyMap<bigint, `0x${string}`>;
+  /** The network the reader reads: Polkadot Asset Hub where the ledger names none. */
+  network?: PolkadotNetwork;
+  /** The metadata the reader serves for that runtime, where it is not the store's own: a constructed control. */
+  metadata?: `0x${string}`;
 };
 
-/** Polkadot Asset Hub's runtime at spec 2007001 (polkadot-fellows/runtimes v2.7.1). */
-export const STATEMINT = { specName: "statemint", specVersion: 2_007_001 } as const;
+/** A runtime a state holds: the reader's `runtime` answer for it, and its metadata. */
+export type HeldRuntime = { readonly runtime: RecordedRuntime; readonly metadata: `0x${string}` };
 
-/** Every read the reader was asked, by its kind and its block or height, so that a test shows what it exercised. */
+/**
+ * Every read the reader was asked, by its kind and its block, so that a test shows what it exercised: a block named by
+ * its hash by its height, one named by its height by `#` and its height.
+ */
 export type Asked = string[];
 
-/** A reader of the ledger: every height from 0 to the head holds the block the ledger gives, or none (an empty one). */
+/**
+ * A reader of the ledger: every height from 0 to the head holds the block the ledger gives, or none (an empty one). The
+ * runtime it names for a block is the one the state of the block's parent holds, and for `{ after: block }` the one the
+ * state of that block holds, with that runtime's metadata.
+ */
 export function readerOf(l: Ledger, asked: Asked = []): PolkadotReader {
+  const hashOf = (n: bigint): `0x${string}` => l.hashes?.get(n) ?? blockHash(n);
   const heightOf = (b: `0x${string}` | bigint): bigint | undefined => {
     if (typeof b === "bigint") return b;
-    for (let n = 0n; n <= l.head; n++) if (blockHash(n) === b.toLowerCase()) return n;
-    return undefined;
+    const h = b.toLowerCase();
+    for (const [n, x] of l.hashes ?? []) if (x === h) return n;
+    if (!/^0x[0-9a-f]{64}$/.test(h)) return undefined;
+    const n = BigInt(h);
+    return n <= l.head && hashOf(n) === h ? n : undefined;
   };
+  /** The runtime the state of block `n` holds. */
+  const held = (n: bigint): HeldRuntime => {
+    let r: StoreName | HeldRuntime = l.runtime ?? "statemint-2007000-v16";
+    for (const [from, x] of l.runtimes ?? []) if (n >= from) r = x;
+    return typeof r === "string" ? { runtime: runtimeAnswer(r), metadata: metadataHex(r) } : r;
+  };
+  /** The height of the block whose state `s` names, or undefined where the ledger holds no such state. */
+  const stateOf = (s: State): bigint | undefined => {
+    const n = heightOf(typeof s === "object" ? s.after : s);
+    if (n === undefined || n > l.head) return undefined;
+    if (typeof s === "object") return n;
+    return n === 0n ? undefined : n - 1n;
+  };
+  const shown = (b: `0x${string}` | bigint): string => (typeof b === "bigint" ? `#${b}` : String(heightOf(b)));
+  const named = (s: State): string => (typeof s === "object" ? `after ${shown(s.after)}` : shown(s));
   return {
-    network: NETWORK,
+    network: l.network ?? NETWORK,
     extrinsic: async (b, index) => {
       const n = heightOf(b);
-      asked.push(`extrinsic ${String(n)} ${index}`);
+      asked.push(`extrinsic ${shown(b)} ${index}`);
       const item = n === undefined ? undefined : l.blocks.get(n)?.[index];
       if (item === undefined || n === undefined || item.noRecord === true || n > l.head || l.missing?.includes(n) === true) return null;
-      return { at: { height: n, hash: blockHash(n) }, hash: extrinsicHash(item.raw), success: item.success ?? true, events: item.events };
+      return { at: { height: n, hash: hashOf(n) }, hash: extrinsicHash(item.raw), success: item.success ?? true, events: item.events };
     },
     rawExtrinsics: async (b) => {
       const n = heightOf(b);
-      asked.push(`raw ${String(n)}`);
+      asked.push(`raw ${shown(b)}`);
       if (n === undefined || n > l.head || l.missing?.includes(n) === true) return null;
       return (l.blocks.get(n) ?? []).map((i) => hex(i.raw));
+    },
+    blockHash: async (n) => {
+      asked.push(`hash ${n}`);
+      return n > l.head ? null : hashOf(n);
     },
     finalizedHeight: async () => l.finalized,
     headHeight: async () => l.head,
     accountNonce: async (_a, mark) => (mark === "finalized" ? l.nonce.finalized : l.nonce.head),
     validate: async () => (l.valid === undefined ? { valid: false, head: 0n } : { valid: true, head: l.valid }),
-    runtime: async (b) => {
-      const n = heightOf(b);
-      asked.push(`runtime ${String(n)}`);
-      return n === undefined || n > l.head ? null : (l.runtime ?? STATEMINT);
+    runtime: async (s) => {
+      asked.push(`runtime ${named(s)}`);
+      const n = stateOf(s);
+      return n === undefined ? null : { ...held(n).runtime };
+    },
+    metadata: async (s) => {
+      asked.push(`metadata ${named(s)}`);
+      const n = stateOf(s);
+      return n === undefined ? null : (l.metadata ?? held(n).metadata);
     },
   };
 }

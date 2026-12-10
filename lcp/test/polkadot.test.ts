@@ -17,6 +17,8 @@ import {
 } from "../src/polkadot.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
+import { metadataHex, runtimeAnswer } from "./polkadot-metadata-store.js";
+import { runtimeFor } from "./polkadot-runtime.js";
 import { TypeRegistry } from "@polkadot/types";
 import type { ExtrinsicSignatureV4 } from "@polkadot/types/interfaces";
 
@@ -78,6 +80,8 @@ type Row = {
   strangers?: { at: string; count: number };
   /** The reads of an extrinsic's record the endpoint serves in the call, every one after them rejecting. */
   records?: string;
+  /** The presented extrinsic the row's reference reads, where it names another signer or nonce than V4's. */
+  presented?: string;
 };
 /** The account of the stranger who signs the extrinsics a row's `strangers` names. */
 const STRANGER = `0x${"33".repeat(32)}`;
@@ -93,16 +97,26 @@ const strangerAt = (i: number): string => {
 const hashOf = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(64, "0")}`;
 /**
  * A reader of the file's fixtures: V4's raw extrinsics at block 100 (or the row's `raws`), the block of the row's
- * `strangers`, and one bare item at every other height from 90 to 120, a read by height at or past the row's
- * `failFrom` rejecting, one at or past its `unshapedFrom` answered with no list, none at its `gapAt`, and a read of the
- * block its `failBlock` names by its hash rejecting; V4's record at index 2 of block 100, as the row changes it, and
- * each stranger's, which dispatched with `Remarked` for R, every read of a record rejecting where the row gives
- * `failRecords`, and those after the row's `records`; the row's
- * heights, nonces and validation. Sidecar answers a block by its hash or its height.
+ * `strangers`, and one bare item at every other height from 90 to 120, a read of a block's raw extrinsics at or past
+ * the row's `failFrom` rejecting, one at or past its `unshapedFrom` answered with no list, no block at its `gapAt`, and
+ * a read of the block its `failBlock` names by its hash rejecting; V4's record at index 2 of block 100, as the row
+ * changes it, and each stranger's, which dispatched with `Remarked` for R, every read of a record rejecting where the
+ * row gives `failRecords`, and those after the row's `records`; the row's heights, nonces and validation. Sidecar
+ * answers a block by its hash or its height: the block at height 100 is the row's `canonical`, V4's block where it gives
+ * none, and a read by its hash is the read by that height.
  */
 function readerOf(row: Row): PolkadotReader {
   const base = V.V4.extrinsicAt;
   const height = BigInt(base.at.height);
+  const canonical: `0x${string}` = (row.canonical as `0x${string}` | undefined) ?? V.V4.block;
+  /** The height of a block read by its height, or by the hash of the block at that height; undefined for any other. */
+  const heightOf = (block: `0x${string}` | bigint): bigint | undefined => {
+    if (typeof block === "bigint") return block;
+    if (block === canonical) return height;
+    if (!/^0x0{48}[0-9a-f]{16}$/.test(block)) return undefined;
+    const n = BigInt(block);
+    return n !== height && hashOf(n) === block ? n : undefined;
+  };
   const named = (): PolkadotExtrinsic => ({
     ...base,
     at: { height, hash: base.at.hash },
@@ -128,8 +142,8 @@ function readerOf(row: Row): PolkadotReader {
         return { at, hash: extrinsicHash(fromHex(strangerAt(index - 1))), success: true, events: [remarked, success] };
       }
       if (index !== V.V4.index) return null;
-      if (block === V.V4.block) return row.missing ? null : named();
-      if (block === height) {
+      if (block === V.V4.block && block !== canonical) return row.missing ? null : named();
+      if (heightOf(block) === height) {
         if (row.canonicalMissing) return null;
         const at = { height, hash: row.canonical ?? V.V4.block };
         return { ...named(), at, ...(row.canonicalExtrinsicHash !== undefined ? { hash: row.canonicalExtrinsicHash } : {}) };
@@ -138,22 +152,31 @@ function readerOf(row: Row): PolkadotReader {
     },
     rawExtrinsics: async (block) => {
       fail();
-      if (row.failFrom !== undefined && typeof block === "bigint" && block >= BigInt(row.failFrom)) throw new Error("rate limited");
-      if (row.unshapedFrom !== undefined && typeof block === "bigint" && block >= BigInt(row.unshapedFrom)) return {} as never;
-      if (row.gapAt !== undefined && block === BigInt(row.gapAt)) return null;
+      const n = heightOf(block);
+      if (row.failFrom !== undefined && n !== undefined && n >= BigInt(row.failFrom)) throw new Error("rate limited");
+      if (row.unshapedFrom !== undefined && n !== undefined && n >= BigInt(row.unshapedFrom)) return {} as never;
+      if (row.gapAt !== undefined && n === BigInt(row.gapAt)) return null;
       if (row.failBlock !== undefined && block === row.failBlock) throw new Error("rate limited");
-      if (block === V.V4.block || block === height) return row.raws ?? V.V4.raw;
+      if (block === V.V4.block || n === height) return row.raws ?? V.V4.raw;
       if (atStrangers(block)) return ["0x0c040000", ...Array.from({ length: strangers!.count }, (_, i) => strangerAt(i))];
       // A bare v4 item: its length, the version byte 0x04 and a two-byte call; the search passes it.
-      if (typeof block === "bigint" && block >= 90n && block <= 120n) return ["0x0c040000"];
+      if (n !== undefined && n >= 90n && n <= 120n) return ["0x0c040000"];
       return null;
+    },
+    blockHash: async (n) => {
+      fail();
+      if (row.gapAt !== undefined && n === BigInt(row.gapAt)) return null;
+      if (n === height) return canonical;
+      return n >= 90n && n <= 120n ? hashOf(n) : null;
     },
     finalizedHeight: async () => (fail(), BigInt(row.finalized ?? "0")),
     headHeight: async () => (fail(), BigInt(row.head ?? row.finalized ?? "0")),
     accountNonce: async (_account, at) => (fail(), BigInt((at === "finalized" ? row.nonceFinal : row.nonceHead) ?? "0")),
     validate: async () => (fail(), row.valid === undefined || row.valid === "invalid" ? { valid: false, head: 0n } : { valid: true, head: BigInt(row.valid) }),
-    // Every block was executed by Polkadot Asset Hub's runtime at spec 2005003 (polkadot-fellows/runtimes v2.5.3).
-    runtime: async () => (fail(), { specName: "statemint", specVersion: 2_005_003 }),
+    // Every block was executed by Polkadot Asset Hub's runtime at spec 2005003 (polkadot-fellows/runtimes v2.5.3), whose
+    // real metadata and code hash the vector file's store holds.
+    runtime: async () => (fail(), runtimeAnswer("statemint-2005003-v16")),
+    metadata: async () => (fail(), metadataHex("statemint-2005003-v16")),
   };
 }
 
@@ -170,10 +193,13 @@ const queryOf = (row: { act?: string; finality?: string; after?: string; search?
     ...(row.search === undefined ? {} : { search: { ...row.search, next: BigInt(row.search.next) } }),
   });
 
+/** The runtime the profile's call is built for and decoded by: Polkadot Asset Hub's at spec 2007000, from the store. */
+const RUNTIME = await runtimeFor("statemint-2007000-v16");
+
 describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
   const required: PaymentRequired = { x402Version: 2, resource: V.fixed.resource, accepts: [O] };
   const unsigned = async () => {
-    const u = await exactPolkadotRemark.build({ required, accepted: O }, H);
+    const u = await exactPolkadotRemark.build({ required, accepted: O, runtime: RUNTIME }, H);
     if ("refused" in u) throw new Error(u.code);
     return u as PolkadotUnsigned;
   };
@@ -204,10 +230,10 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
     const remark = new TextEncoder().encode(toLcpString(H));
     const dest = ss58Decode(O.payTo) as Uint8Array;
     const ok = { assetId: Number(O.asset), dest, amount: BigInt(O.amount), remark };
-    expect(toHex(encodeProfileCall(ok))).toBe(V.V2.expectCall);
+    expect(toHex(encodeProfileCall(ok, RUNTIME))).toBe(V.V2.expectCall);
     for (const edge of [{ assetId: 2 ** 32 - 1 }, { amount: 2n ** 128n - 1n }, { assetId: 0, amount: 0n }]) {
       const c = { ...ok, ...edge };
-      const back = decodeProfileCall(encodeProfileCall(c));
+      const back = decodeProfileCall(encodeProfileCall(c, RUNTIME), RUNTIME);
       if ("refused" in back) throw new Error(back.code);
       expect([back.assetId, back.amount]).toEqual([c.assetId, c.amount]);
     }
@@ -224,11 +250,11 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
       ["null", null],
       ["{}", {}],
     ];
-    for (const [name, c] of outside) expect(() => encodeProfileCall(c as never), name).toThrow(TypeError);
+    for (const [name, c] of outside) expect(() => encodeProfileCall(c as never, RUNTIME), name).toThrow(TypeError);
     // A member read twice could pass the check with one value and be encoded with another.
     let reads = 0;
     const shifting = { ...ok, get amount() { return reads++ === 0 ? 10000n : -1n; } };
-    const once = decodeProfileCall(encodeProfileCall(shifting));
+    const once = decodeProfileCall(encodeProfileCall(shifting, RUNTIME), RUNTIME);
     if ("refused" in once) throw new Error(once.code);
     expect([once.amount, reads]).toEqual([10000n, 1]);
   });
@@ -247,6 +273,13 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
     for (const row of rowsOf(V.V3.refusals, "x402-exact-polkadot-lcp-assets-remark.json V3.refusals")) {
       expect(await exactPolkadotRemark.bound(presentedOf(row.extrinsic, row.call))).toEqual({ refused: true, code: row.expect });
     }
+    // A call shaped as the profile's whose indices name other calls than the runtime's metadata names: bound reads no
+    // runtime and answers its H; decodeProfileCall, holding it to the runtime, refuses it.
+    for (const row of rowsOf(V.V3.decodeRefusals, "x402-exact-polkadot-lcp-assets-remark.json V3.decodeRefusals", { exact: 1 })) {
+      const runtime = await runtimeFor(row.runtime);
+      expect(decodeProfileCall(fromHex(row.call), runtime), row.case).toEqual({ refused: true, code: row.expect });
+      expect(await exactPolkadotRemark.bound(presentedOf(row.extrinsic, row.call)), row.case).toBe(row.expectBound);
+    }
   });
 
   // docs/reference/refusals.md: polkadot/extrinsic-too-large is an extrinsic, or the raw extrinsic a recovery reads,
@@ -256,8 +289,10 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
   // a raw extrinsic only when the chain's record of it has its BLAKE2b-256 as its hash (the Polkadot SDK hashes an
   // extrinsic's SCALE bytes with BlakeTwo256), so the record here carries the raw's hash; Sidecar answers each raw
   // extrinsic as hex, so raw text that is not hex, or bytes whose hash is not the record's, is the reader's answer out
-  // of its documented form.
-  it("V3 resized: over 4,096 bytes is polkadot/extrinsic-too-large at bound, reference, complete and recover", async () => {
+  // of its documented form. recover bounds no landed extrinsic's size, and decodes it whole by its runtime's metadata:
+  // the zero bytes these carry between their extensions and their call are no call, so no runtime executed either, and
+  // neither decodes whole.
+  it("V3 resized: over 4,096 bytes is polkadot/extrinsic-too-large at bound, reference and complete; recover reads either as an item that does not decode whole", async () => {
     const v3 = fromHex(V.V3.extrinsic);
     expect(v3[0]! & 3).toBe(1);
     const body = v3.subarray(2);
@@ -296,10 +331,10 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
     };
     const unreadable = { refused: true, code: "polkadot/unreadable" };
     const b2 = (b: Uint8Array) => toHex(blake2b(b, { dkLen: 32 }));
-    expect(await recoverWith(toHex(over), b2(over))).toEqual(tooLarge);
-    expect(await recoverWith(toHex(over).toUpperCase().replace("0X", "0x"), b2(over))).toEqual(tooLarge);
+    expect(await recoverWith(toHex(over), b2(over))).toEqual(unreadable);
+    expect(await recoverWith(toHex(over).toUpperCase().replace("0X", "0x"), b2(over))).toEqual(unreadable);
     expect(await recoverWith(`0x${"zz".repeat(4097)}`)).toEqual(unreadable);
-    expect(await recoverWith(toHex(at), b2(at))).toBe(V.V3.atBound.expectBound);
+    expect(await recoverWith(toHex(at), b2(at))).toEqual(unreadable);
     expect(await recoverWith(toHex(over))).toEqual(unreadable);
     expect(await recoverWith(toHex(at))).toEqual(unreadable);
   });
@@ -349,7 +384,9 @@ describe("x402-exact-polkadot-lcp-assets-remark.json", () => {
       // A row may name the reference's signer, the account its extrinsic's call runs as, and its signed nonce.
       const signer = row.signer === undefined ? {} : { signer: row.signer as `0x${string}` };
       const nonce = row.nonce === undefined ? {} : { nonce: row.nonce };
-      const ref = { ...V.V4.reference, ...signer, ...nonce, h: H, ...(row.hint ? { transaction: `${V.V4.block}-${V.V4.index}` } : {}) };
+      // And then the presented extrinsic its reference reads: V3's, with that signer and nonce, constructed.
+      const presented = row.presented === undefined ? {} : { extrinsic: row.presented as `0x${string}` };
+      const ref = { ...V.V4.reference, ...signer, ...nonce, ...presented, h: H, ...(row.hint ? { transaction: `${V.V4.block}-${V.V4.index}` } : {}) };
       // Soft, so that a run reports every row that fails, each by its case.
       expect.soft(withStrings(await polkadotStatus(ref, readerOf(row), queryOf(row))), row.case).toEqual(row.expect);
     }
