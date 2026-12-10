@@ -100,15 +100,18 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
     });
   }
   /**
-   * The lowest height whose block the node holds, `status`'s `sync_info.earliest_block_height`; undefined where the
-   * node names none. NEAR produces no block at some heights, and the RPC answers `UNKNOWN_BLOCK` for such a height as it
-   * does for a block it pruned, so only this tells the two apart.
+   * The lowest and the highest heights whose blocks the node holds, `status`'s `sync_info.earliest_block_height` and
+   * `sync_info.latest_block_height`; undefined where the node names none. NEAR produces no block at some heights, and
+   * the RPC answers `UNKNOWN_BLOCK` for such a height as it does for a block it pruned and for one above its own head,
+   * so only these tell the three apart.
    */
-  async function earliestHeight(): Promise<bigint | undefined> {
+  async function heldHeights(): Promise<{ earliest?: bigint; latest?: bigint }> {
     const a = await rpc("status", []);
     const sync = isObject(a.result) ? a.result["sync_info"] : undefined;
-    const earliest = isObject(sync) ? sync["earliest_block_height"] : undefined;
-    return typeof earliest === "number" && Number.isSafeInteger(earliest) && earliest >= 0 ? BigInt(earliest) : undefined;
+    const of = (v: unknown): bigint | undefined => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? BigInt(v) : undefined);
+    const earliest = isObject(sync) ? of(sync["earliest_block_height"]) : undefined;
+    const latest = isObject(sync) ? of(sync["latest_block_height"]) : undefined;
+    return { ...(earliest === undefined ? {} : { earliest }), ...(latest === undefined ? {} : { latest }) };
   }
   async function finalHeight(): Promise<bigint> {
     const a = await rpc("block", { finality: "final" });
@@ -134,12 +137,18 @@ export function nearReader(network: NearNetwork, url: string, deadline: number):
         if (h === from) return { history: "missing" };
         break;
       }
-      if (at === "none" && h === from) {
-        // A height with no block at the range's start is one NEAR skipped, which holds no change, where the node holds
-        // blocks from at or below it; below the node's earliest block, or where the node names none, it is history the
-        // node does not hold. The range ends at a head the read has seen, so it is no block yet to come.
-        const earliest = await earliestHeight();
-        if (earliest === undefined || h < earliest) return { history: "missing" };
+      if (at === "none") {
+        // A height with no block is one NEAR skipped, which holds no change, where the node holds blocks from at or
+        // below it to at or above it. Above the node's latest block it is one the node has not reached, as a node behind
+        // the head the read has seen answers, and the range ends before it, never read as empty; below its earliest
+        // block it is history the node does not hold; and where the node names neither, it is one the read cannot place.
+        // At the range's start, the node holds none of the range: history it does not hold.
+        const held = await heldHeights();
+        if (held.latest === undefined || h > held.latest) {
+          if (h === from) return { history: "missing" };
+          break;
+        }
+        if (h === from && (held.earliest === undefined || h < held.earliest)) return { history: "missing" };
       }
       if (at !== "none") changes.push(...at);
       through = h;

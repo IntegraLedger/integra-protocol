@@ -1,6 +1,8 @@
 // The NEAR reader's range read at a height NEAR produced no block at. The RPC answers `UNKNOWN_BLOCK` for such a height
 // as it does for a block it pruned, and lcp's NEAR search resumes at the height after the one it read last, which can be
-// one: read as history the node does not hold, a search held there answered `history-gap` on every call.
+// one: read as history the node does not hold, a search held there answered `history-gap` on every call. It answers
+// `UNKNOWN_BLOCK` too for a height above its own head, as a node behind the head the read has seen does: read as a height
+// NEAR skipped, the range came back empty above that head without saying so.
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,20 +15,21 @@ afterEach(async () => {
 });
 
 /**
- * An RPC node whose `status` names `earliest` as its earliest block (none where null), holding no block below it nor
- * at the heights `skipped`, and no access-key change in any block it holds.
+ * An RPC node whose `status` names `earliest` as its earliest block and `latest` as its latest (none where null),
+ * holding no block below the one nor above the other nor at the heights `skipped`, and no access-key change in any block
+ * it holds.
  */
-async function node(earliest: number | null, skipped: readonly number[]): Promise<string> {
+async function node(earliest: number | null, skipped: readonly number[], latest: number | null = 1_000): Promise<string> {
   server = createServer((req, res) => {
     let body = "";
     req.on("data", (c: Buffer) => (body += c.toString()));
     req.on("end", () => {
       const { id, method, params } = JSON.parse(body) as { id: number; method: string; params: { block_id?: number } };
       const unknown = { error: { name: "HANDLER_ERROR", cause: { name: "UNKNOWN_BLOCK", info: {} } } };
-      const held = (h: number) => earliest !== null && h >= earliest && !skipped.includes(h);
+      const held = (h: number) => earliest !== null && h >= earliest && (latest === null || h <= latest) && !skipped.includes(h);
       const answer =
         method === "status"
-          ? { result: { sync_info: { earliest_block_height: earliest } } }
+          ? { result: { sync_info: { earliest_block_height: earliest, latest_block_height: latest } } }
           : method === "EXPERIMENTAL_changes"
             ? held(params.block_id!)
               ? { result: { block_hash: "h", changes: [] } }
@@ -51,5 +54,13 @@ describe("the NEAR reader's range read at a height with no block", () => {
     await new Promise<void>((done) => server!.close(() => done()));
     const unnamed = nearReader("near:testnet", await node(null, []), performance.now() + 10_000);
     expect(await unnamed.accountKeyChanges("payer.testnet", 101n, 103n)).toEqual({ history: "missing" });
+  });
+
+  it("ends the range before a height above the node's latest block, and at the range's start reads it as history the node does not hold", async () => {
+    const behind = nearReader("near:testnet", await node(50, [], 102), performance.now() + 10_000);
+    expect(await behind.accountKeyChanges("payer.testnet", 101n, 105n)).toEqual({ changes: [], through: 102n });
+    await new Promise<void>((done) => server!.close(() => done()));
+    const below = nearReader("near:testnet", await node(50, [], 100), performance.now() + 10_000);
+    expect(await below.accountKeyChanges("payer.testnet", 101n, 105n)).toEqual({ history: "missing" });
   });
 });
