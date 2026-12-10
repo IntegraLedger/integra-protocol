@@ -22,6 +22,7 @@ import {
   withPosition as spendWithPosition,
 } from "../src/spend-permissions.js";
 import { exactEip3009, positionOf, withPosition, type PaymentRequired, type PaymentRequirements } from "../src/x402.js";
+import { isQuery } from "../src/internal/read-ledger.js";
 import { rowsOf } from "./rows.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/position-at-issue.json", import.meta.url), "utf8"));
@@ -115,5 +116,15 @@ describe("the checks every MPP pairing shares, on a position at issue", () => {
     if (isRefusal(other)) throw new Error(other.code);
     expect(mppTie([beside!.challenge, other])[1].challenges).toHaveLength(2);
     expect(await mppIssuedDigest(beside!.challenge)).not.toEqual(await mppIssuedDigest(other));
+  });
+});
+
+describe("the query check the account-chain reads share", () => {
+  // A query names no position: an `after` a caller writes into one, well formed or not, is not read, so it never makes
+  // a query unparseable (read-status rule 4).
+  it("reads a query whose after is no position of the pairing as it reads one without", () => {
+    for (const after of ["5", -1n, null, { number: "5" }]) {
+      expect(isQuery({ act: "payment", finality: "final", after }, ["final"])).toBe(true);
+    }
   });
 });
