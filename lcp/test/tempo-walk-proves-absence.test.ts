@@ -589,3 +589,50 @@ describe("a transaction read by its hash that the walk did not meet: held to the
     expect(await sessionTempo.status(ref as never, stale as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 12n } } });
   });
 });
+
+// ── The walk's hold above the final head and its progress across calls, on the session and the activation.
+
+describe("the walk's hold and progress on the session and the activation", () => {
+  it("session: the payer's retry opening above the final head that the walk met is met again by the next call, which settles on it once final", async () => {
+    const presented = await openingV2(11n, T0 + 30n);
+    const retry = await openingV2(12n, T0 + 44n);
+    const t: LedgerTx = { hash: retry.hash, block: 45n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: retry.logs, raw: retry.raw };
+    const first = await sessionTempo.status(presented.ref as never, readers(ledger([t], heads(40n, 50n)), [t.hash]).walking as never, session({ after: 10n }));
+    expect(first).toMatchObject({ state: "pending", reason: "below-mark", transaction: t.hash, search: { proof: { next: 45n } } });
+    const two = readers(ledger([t], heads(50n, 60n)), [t.hash]).walking;
+    expect(await sessionTempo.status(presented.ref as never, two as never, session({ after: 10n, search: searchOf(first) }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
+  });
+
+  it("activation: the payer's activation of another key carrying H above the final head that the walk met is met again by the next call, which settles on it once final", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 35n);
+    const other = await signedKeyAuthorization(DEV_KEY, keyAuthorizationItems(CURRENCY, OTHER_KEY, [PAYEE], T0 + 90n, H));
+    const raw = await activationTx(DEV_KEY, other.item, 300_000n);
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 45n, status: 1, from: PAYER, to: null, input: "0x", logs: [witnessLog(PAYER)], raw };
+    const first = await subscriptionTempo.status(a.ref as never, readers(ledger([t], heads(40n, 50n)), [t.hash]).walking as never, session({ after: 10n }));
+    expect(first).toMatchObject({ state: "pending", reason: "below-mark", transaction: t.hash, search: { proof: { next: 45n } } });
+    const two = readers(ledger([t], heads(60n, 70n)), [t.hash]).walking;
+    expect(await subscriptionTempo.status(a.ref as never, two as never, session({ after: 10n, search: searchOf(first) }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
+  });
+
+  it("session: a read that fails after the carried walk moved on answers search-incomplete there, and the call that begins there unreadable by its reason", async () => {
+    const o = await openingV2(11n, T0 + 30n);
+    const { ReaderError } = await import("../src/evm.js");
+    const base = readers(ledger([], heads(200n)), [], 1).walking;
+    const reader = { ...base, headers: (a: bigint, b: bigint) => (a === 100n ? Promise.reject(new ReaderError("transport", "connection reset")) : base.headers(a, b)) };
+    const first = await sessionTempo.status(o.ref as never, reader as never, session({ after: 10n }));
+    const second = await sessionTempo.status(o.ref as never, reader as never, session({ after: 10n, search: searchOf(first) }));
+    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 100n } } });
+    expect(await sessionTempo.status(o.ref as never, reader as never, session({ after: 10n, search: searchOf(second) }))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+
+  it("activation: a read that fails after the carried walk moved on answers search-incomplete there, and the call that begins there unreadable by its reason", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 50n);
+    const { ReaderError } = await import("../src/evm.js");
+    const base = readers(ledger([], heads(200n)), [], 1).walking;
+    const reader = { ...base, headers: (x: bigint, y: bigint) => (x === 100n ? Promise.reject(new ReaderError("transport", "connection reset")) : base.headers(x, y)) };
+    const first = await subscriptionTempo.status(a.ref as never, reader as never, session({ after: 10n }));
+    const second = await subscriptionTempo.status(a.ref as never, reader as never, session({ after: 10n, search: searchOf(first) }));
+    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 100n } } });
+    expect(await subscriptionTempo.status(a.ref as never, reader as never, session({ after: 10n, search: searchOf(second) }))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+});
