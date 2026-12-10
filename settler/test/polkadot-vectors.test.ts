@@ -328,8 +328,9 @@ async function settlerOn(answer: (method: string, params: unknown[]) => unknown,
 /** The x402 facilitator request for `p`. */
 const request = (p: X402Payment) => ({ x402Version: 2, paymentPayload: p.payload, paymentRequirements: p.requirements });
 
-function payment(extrinsic = V.V3.extrinsic, call = V.V2.expectCall, requirements: PaymentRequirements = O): X402Payment {
-  return { payload: { x402Version: 2, resource: V.fixed.resource, accepted: O, payload: { extrinsic, call } }, requirements };
+/** A payment of `extrinsic` and `call` under `requirements`, the option it accepts `accepted`, the requirements where none is given. */
+function payment(extrinsic = V.V3.extrinsic, call = V.V2.expectCall, requirements: PaymentRequirements = O, accepted: PaymentRequirements = requirements): X402Payment {
+  return { payload: { x402Version: 2, resource: V.fixed.resource, accepted, payload: { extrinsic, call } }, requirements };
 }
 
 /** Every bigint as its decimal string, as the vector file writes them. */
