@@ -1362,6 +1362,15 @@ async function tempoOpeningFacts(
     for (const o of await notHeld(walk)) {
       if (o.by === "walk") hold(o.why, o.block);
       else if (o.by === "earlier") byHash ??= o.why;
+      else if (o.by === "held") {
+      // Held to the root of a block an earlier call's walk read: classed again by that block's receipt and the signed
+      // bytes held to the hash alone, as a transaction the walk met is; a read of it that fails ends the search where the
+      // call began (`byHash`), the block lying below where this call's walk began.
+        const hash = (seen.find((s) => sameBytes(s.transaction, o.transaction))?.transaction ?? o.met.receipt.transactionHash) as Hex;
+        for (let i = seen.length - 1; i >= 0; i--) if (sameBytes(seen[i]!.transaction, o.transaction)) seen.splice(i, 1);
+        for (let i = undecoded.length - 1; i >= 0; i--) if (sameBytes(undecoded[i]!.transaction, o.transaction)) undecoded.splice(i, 1);
+        await readOne({ hash, ...(o.transaction === own ? { own: true as const } : {}) }, o.met);
+      }
     }
   };
   const compose = (): { facts: Facts<bigint, EvmMark, EvmCursor> } => {
@@ -2000,6 +2009,16 @@ async function activationFacts(
     for (const o of await notHeld(walk)) {
       if (o.by === "walk") hold(o.why, o.block);
       else if (o.by === "earlier") byHash ??= o.why;
+      else if (o.by === "held") {
+      // Held to the root of a block an earlier call's walk read: classed again by that block's receipt and the signed
+      // bytes held to the hash alone, as a transaction the walk met is; a read of it that fails ends the search where the
+      // call began (`byHash`), the block lying below where this call's walk began.
+        const hash = (seen.find((s) => sameBytes(s.transaction, o.transaction))?.transaction ?? o.met.receipt.transactionHash) as Hex;
+        for (let i = seen.length - 1; i >= 0; i--) if (sameBytes(seen[i]!.transaction, o.transaction)) seen.splice(i, 1);
+        for (let i = undecoded.length - 1; i >= 0; i--) if (sameBytes(undecoded[i]!.transaction, o.transaction)) undecoded.splice(i, 1);
+        if (o.transaction === own) await readOne({ hash, own: true }, o.met);
+        else if ((await readBurn({ hash }, true, o.met)) === "no-burn") await readOne({ hash, sender: slot.account.toLowerCase() as Hex }, o.met);
+      }
     }
   };
   const compose = (): { facts: Facts<bigint, EvmMark, EvmCursor> } => {

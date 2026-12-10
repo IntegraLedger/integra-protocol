@@ -705,6 +705,20 @@ async function factsOf<R extends EvmReadRefBase>(
         if (unread === undefined || o.block < unread) unread = o.block;
         whole = false;
       } else if (o.by === "earlier") stale ??= o.why;
+      else if (o.by === "held") {
+      // Held to the root of a block an earlier call's walk read: classed again by that block's receipt and the signed
+      // bytes held to the hash alone, as a transaction the walk met is; a read of it that fails ends the search where the
+      // call began, the block lying below where this call's walk began.
+        const hash = (seen.find((s) => s.transaction.toLowerCase() === o.transaction)?.transaction ?? o.met.receipt.transactionHash) as Hex;
+        for (let i = seen.length - 1; i >= 0; i--) if (seen[i]!.transaction.toLowerCase() === o.transaction) seen.splice(i, 1);
+        for (let i = undecoded.length - 1; i >= 0; i--) if (undecoded[i]!.transaction.toLowerCase() === o.transaction) undecoded.splice(i, 1);
+        const c = await classified(o.transaction, hash, o.met);
+        if ("failed" in c) stale ??= c.failed;
+        else if ("missing" in c) stale ??= "history-gap";
+        else if ("undecodable" in c) {
+          if (!valueIsSearch) undecoded.push({ transaction: hash, block: c.undecodable });
+        } else seen.push(...c.seen);
+      }
     }
   };
 

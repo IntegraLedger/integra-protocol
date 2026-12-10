@@ -543,14 +543,43 @@ export interface ValueAt {
  * A transaction a read classed by a receipt it read by its hash that does not stand (`notMet`), the block that receipt
  * places it in, and why: `walk`, a receipt out of the reader's form at a block the walk read in the call, which also
  * holds the walk at that block by `why`; `earlier`, one that does not hold to a block an earlier call's walk read, which
- * also ends the search where the call began by `why`; `value`, one that contradicts the value's read; `outside`, one below
- * the position given or above the latest head that the value's read does not hold. Each is set aside and decides
- * nothing.
+ * also ends the search where the call began by `why`; `absent`, one whose transaction that block, its receipts held whole
+ * to its root, does not hold at the index the receipt names; `value`, one that contradicts the value's read; `outside`,
+ * one below the position given or above the latest head that the value's read does not hold. Each is set aside and
+ * decides nothing. `held`: one that a block an earlier call's walk read holds at its index, held whole to the block's
+ * root, which the read classes again by what that read gives (`met`), as it classes a transaction the walk met
+ * (`walkMet`).
  */
 export type NotMet = { readonly transaction: string; readonly block: bigint } & (
   | { readonly by: "walk" | "earlier"; readonly why: UnreadableReason }
-  | { readonly by: "value" | "outside" }
+  | { readonly by: "value" | "outside" | "absent" }
+  | { readonly by: "held"; readonly met: WalkMet }
 );
+
+/**
+ * Block `n` read again as the walk reads a block, for a receipt read by hash that names it (`notMet`): its header by its
+ * number, and its receipts held whole to the header's receipts root (`heldWhole`); the reason where a read fails, or the
+ * endpoint does not hold the block or answers out of form.
+ */
+async function blockRead(reader: EvmBlockReader, n: bigint): Promise<{ readonly header: EvmHeader; readonly receipts: readonly EvmBlockReceipt[] } | UnreadableReason> {
+  let h: unknown;
+  try {
+    const page: unknown = await reader.headers(n, n);
+    h = Array.isArray(page) ? page[0] : undefined;
+  } catch (e) {
+    return rejected(e);
+  }
+  if (h === null) return "history-gap";
+  if (!isHeader(h, n)) return "unparseable";
+  let rs: unknown;
+  try {
+    rs = await reader.blockReceipts(h);
+  } catch (e) {
+    return rejected(e);
+  }
+  const held = heldWhole(h, rs);
+  return typeof held === "string" ? held : { header: h, receipts: held };
+}
 
 /**
  * The one rule, on every pairing the walk serves (the profile `eip155-block-walk`, rule 8), for a transaction a read
@@ -566,11 +595,16 @@ export type NotMet = { readonly transaction: string; readonly block: bigint } & 
  *   reader's form, `walk`, `unparseable`. A receipt that holds no such log, as a reverted transaction's that keeps none,
  *   is one the walk does not meet, and stands where its block hash is the walk's.
  * - **In a block an earlier call's walk read**, from the start of the walk position given (`carried.from`) to below the
- *   block it carries next, and not in the call: that block's header is read again by its number, once in the call
- *   (`reader.headers(n, n)`), and a receipt that names it under another hash, or under none, is `earlier`, `unparseable`;
- *   a header the endpoint does not hold `history-gap`, a read that fails by its reason, one out of form `unparseable`. The
- *   position keeps no list of the hashes or the transactions it read, so a receipt that holds no log the walk keeps is not
- *   told there from one the earlier walk met.
+ *   block it carries next, and not in the call: the position keeps no list of the hashes, receipts or transactions it
+ *   read, so that block is read again, once in the call, as the walk reads a block: its header by its number
+ *   (`reader.headers(n, n)`), and its receipts held whole to the header's receipts root (`heldWhole`). A receipt that
+ *   names the block under another hash, or under none, is `earlier`, `unparseable`; a header or receipts the endpoint
+ *   does not hold `history-gap`, a read that fails by its reason, an answer out of form `unparseable`. Where the block's
+ *   receipts hold no receipt at the index the receipt names (`transactionIndex`), or one the endpoint names by another
+ *   transaction's hash, the block does not hold it: `absent`. Where they hold it there, the receipt by hash is held to it
+ *   as the walk holds a receipt it keeps (`labelHeld`): the same status and the same logs, else `earlier`,
+ *   `unparseable`; and the transaction's signed bytes, read by its hash, hash to it. Held so, it is `held`, with the
+ *   root-verified receipt and those bytes, and the read classes it by them alone, never by its answer by hash.
  * - **Against the value's read** (`value`), with or without the walk: a transaction `seen` classes as taking the value
  *   (`consumed`) at a block at or below one the value was read at, while the value reads unconsumed there, is shown not to
  *   have taken it, the value keeping every take on every pairing the walk serves (an EIP-3009 nonce's and a Permit2 bit's
@@ -597,7 +631,7 @@ export async function notMet(
   },
 ): Promise<NotMet[]> {
   const out: NotMet[] = [];
-  const headers = new Map<bigint, Hex | UnreadableReason>();
+  const blocks = new Map<bigint, { readonly header: EvmHeader; readonly receipts: readonly EvmBlockReceipt[] } | UnreadableReason>();
   const { walked, carried, reader, value } = at;
   // Whether the value reads at or above block `n`, and reads consumed there or not.
   const reads = (m: { readonly block: bigint; readonly consumed: boolean } | undefined, n: bigint, consumed: boolean): boolean =>
@@ -614,25 +648,44 @@ export async function notMet(
         continue;
       }
     } else if (walked !== undefined && carried !== undefined && reader !== undefined && n >= carried.from && n < carried.next) {
-      let got = headers.get(n);
+      let got = blocks.get(n);
       if (got === undefined) {
-        try {
-          const page: unknown = await reader.headers(n, n);
-          const h: unknown = Array.isArray(page) ? page[0] : undefined;
-          got = h === null ? "history-gap" : isObject(h) && h["number"] === n && isWord(h["hash"]) ? h["hash"] : "unparseable";
-        } catch (e) {
-          got = rejected(e);
-        }
-        headers.set(n, got);
+        got = await blockRead(reader, n);
+        blocks.set(n, got);
       }
-      if (!isWord(got)) {
-        out.push({ transaction: key, block: n, by: "earlier", why: got as UnreadableReason });
+      if (typeof got === "string") {
+        out.push({ transaction: key, block: n, by: "earlier", why: got });
         continue;
       }
-      if (named === undefined || !sameHex(named, got)) {
+      if (named === undefined || !sameHex(named, got.header.hash)) {
         out.push({ transaction: key, block: n, by: "earlier", why: "unparseable" });
         continue;
       }
+      const index = r.transactionIndex;
+      const there = typeof index === "number" && Number.isSafeInteger(index) && index >= 0 ? got.receipts[index] : undefined;
+      if (there === undefined || !sameHex(there.transactionHash, key)) {
+        out.push({ transaction: key, block: n, by: "absent" });
+        continue;
+      }
+      if (r.status !== (there.status ?? 1) || !r.logs.every(isWalkLog) || !sameLogs(r.logs, there.logs)) {
+        out.push({ transaction: key, block: n, by: "earlier", why: "unparseable" });
+        continue;
+      }
+      let raw: unknown;
+      try {
+        raw = await reader.raw(r.transactionHash);
+      } catch (e) {
+        out.push({ transaction: key, block: n, by: "earlier", why: rejected(e) });
+        continue;
+      }
+      const signed = raw === null || raw === "0x" ? undefined : bytesOf(raw);
+      if (signed === undefined || !sameHex(hexOf(keccak(signed)), key)) {
+        out.push({ transaction: key, block: n, by: "earlier", why: raw === null || raw === "0x" ? "history-gap" : "unparseable" });
+        continue;
+      }
+      const receipt: EvmReceipt = { transactionHash: r.transactionHash, status: there.status ?? 1, blockNumber: n, logs: there.logs, blockHash: got.header.hash, transactionIndex: index! };
+      out.push({ transaction: key, block: n, by: "held", met: { receipt, signed } });
+      continue;
     }
     const takes = seen.some((s) => s.consumed && s.transaction.toLowerCase() === key);
     if (takes && (reads(value?.final, n, false) || reads(value?.latest, n, false))) {
@@ -646,13 +699,13 @@ export async function notMet(
 }
 
 /**
- * Moves each row of `seen` whose transaction `notMet` answered (`off`) into `aside`, so that it decides nothing. A read
- * that begins the walk after its listing puts the rows back once the walk has read (`seen.push(...aside.splice(0))`) and
- * holds them again, now to the walk's blocks as well, so that one receipt is answered alike whether the walk began in
- * the call or was carried into it.
+ * Moves each row of `seen` whose transaction `notMet` set aside (`off`, but `held`) into `aside`, so that it decides
+ * nothing. A read that begins the walk after its listing puts the rows back once the walk has read
+ * (`seen.push(...aside.splice(0))`) and holds them again, now to the walk's blocks as well, so that one receipt is
+ * answered alike whether the walk began in the call or was carried into it.
  */
 export function setAside<S extends { readonly transaction: string }>(seen: S[], off: readonly NotMet[], aside: S[]): void {
-  const keys = new Set(off.map((o) => o.transaction));
+  const keys = new Set(off.flatMap((o) => (o.by === "held" ? [] : [o.transaction])));
   for (let i = seen.length - 1; i >= 0; i--) if (keys.has(seen[i]!.transaction.toLowerCase())) aside.push(...seen.splice(i, 1));
 }
 

@@ -727,6 +727,16 @@ async function chargeFacts<R extends ChargeRefBase>(
         stops.push({ block: o.block, why: o.why, key: o.transaction });
         if (unread === undefined || o.block < unread) unread = o.block;
       } else if (o.by === "earlier") stale ??= o.why;
+      else if (o.by === "held") {
+      // Held to the root of a block an earlier call's walk read: classed again by that block's receipt and the signed
+      // bytes held to the hash alone, as a transaction the walk met is; a read of it that fails ends the search where the
+      // call began, the block lying below where this call's walk began.
+        const hash = (seen.find((s) => lower(s.transaction) === o.transaction)?.transaction ?? o.met.receipt.transactionHash) as Hex;
+        for (let i = seen.length - 1; i >= 0; i--) if (lower(seen[i]!.transaction) === o.transaction) seen.splice(i, 1);
+        for (let i = undecoded.length - 1; i >= 0; i--) if (lower(undecoded[i]!.transaction) === o.transaction) undecoded.splice(i, 1);
+        const r = await read(o.transaction, hash, false, o.met);
+        if (r !== undefined) stale ??= "failed" in r ? r.failed : "history-gap";
+      }
     }
   };
 
