@@ -3,7 +3,8 @@
 // positions are consensus timestamps that many seconds after 1700000000, its one final mark the mirror's `consensus`,
 // and its transactions Hedera transaction ids; the answer is put back in the case's terms. The stock session's cases
 // are made on the network's JSON-RPC relay and its mirror's account and contract-result reads, from HS7's rows of
-// mpp-session-hedera-solana-xrpl.json, its positions block numbers. The cases that cannot arise on these pairings are
+// mpp-session-hedera-solana-xrpl.json, its positions block numbers and the relay's newest block the head the case
+// gives. The cases that cannot arise on these pairings are
 // listed with the reason each profile states (x402-exact-hedera.md, rule 17; the lcp method's Hedera rail's in
 // mpp-method-lcp.md, rule 24; the session's in mpp-session-hedera-solana-xrpl.md, clause 1). A charge's case whose facts
 // give a search read whole that proves absence runs with a position, through the walk of the mirror's blocks the case
@@ -547,8 +548,12 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
   // the block before every block the case names, the agreement's bound at or below the opening.
   const position = c.query.after ?? (f.start === "none" ? undefined : 0);
   const after = position === undefined ? undefined : BLOCK + BigInt(position);
+  // The relay's newest block: the head the case gives, below the position where the position is above the final head
+  // the reader serves (read-status rule 28), and otherwise the highest of the position and every block the case names.
+  const head = BLOCK + BigInt(f.through ?? Math.max(position ?? 0, ...f.seen.map((x) => x.position ?? 0)));
   const reader: HederaStockReader = {
     network: f.unreadable === "chain-mismatch" ? "hedera:mainnet" : ref.network,
+    blockNumber: async () => head,
     receipt: async (tx) => {
       if (receipt === "throw") throw new Error("transport");
       if (receipt === "unparseable") return { transactionHash: tx, status: 2, blockNumber: BLOCK, logs: [] } as never;
@@ -568,6 +573,7 @@ function sessionBack(answer: HederaStockStatus, m: Mapping): CaseAnswer {
   const out: Record<string, unknown> = { ...answer };
   if ("transaction" in answer && answer.transaction !== undefined) out["transaction"] = m.nameOf(answer.transaction);
   if ("position" in answer && answer.position !== undefined) out["position"] = Number(answer.position - BLOCK);
+  if (answer.state === "failed") out["through"] = Number(answer.through - BLOCK);
   if ("finality" in answer && answer.finality !== undefined) out["finality"] = "final";
   if ("moved" in answer && answer.moved !== undefined) {
     out["moved"] = answer.moved.map((x) => ({
@@ -604,8 +610,6 @@ const SESSION =
   "the session's read takes the opening by the hash its credential names, reads no nonce state, makes no search and states no lapse (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const SESSION_SEARCH =
   "the session's read makes no search, decoding nothing but the receipt and the contract result of the hash its credential names (mpp-session-hedera-solana-xrpl.md, clause 1)";
-const SESSION_HEAD =
-  "the session's read reads no head of the relay: its position is the agreement's bound, the relay's block number read when the agreement settled, and a receipt at or before it answers failed, before-position, decided first (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const EXECUTOR =
   "the transfer-executor's read takes the transaction the facilitator names by its id, read as the charge reads its own, and makes no search (x402-exact-hedera.md, rules 15 and 17)";
 const COUNTED =
@@ -755,7 +759,6 @@ export const forms: readonly DeclaredForm[] = [
       ...answering("below-mark", BELOW),
       ...answering("instrument-live", SESSION),
       ...answering("instrument-unused", SESSION),
-      stated("at coverage none, a position given above the final head the reader serves", SESSION_HEAD),
       stated("at coverage none, a lookup read whole beside an item the search could not decode", SESSION_SEARCH),
     ],
   ),
