@@ -237,6 +237,41 @@ describe("the Hedera module, x402/exact/hedera", () => {
     }
   });
 
+  // The read passed no position, so lcp's read made the listing search, which proves no absence: a payment that never
+  // landed read pending at every read. The module now reads a position at the claim, the mirror's latest consensus
+  // timestamp lowered to the body's valid start, and its read walks the mirror's blocks from it.
+  it("reads a position at the claim, the body's valid start below the mirror's head, and its read walks the blocks from it to a failed answer", async () => {
+    const block = (number: number, from: string, to: string, count: number) => ({ number, count, timestamp: { from, to } });
+    // The newest block ends 300 s after the valid start; the walk reads block 11, which ends past the body's 120 s.
+    const head = V.V5.rows.find((r: { mirror: { newest?: unknown[] } }) => r.mirror.newest !== undefined).mirror.newest[0];
+    const late = { ...head, consensus_timestamp: "1700000250.000000000" };
+    node = await routes((path) => {
+      const q = new URLSearchParams(path.slice(path.indexOf("?") + 1));
+      if (path === "/api/v1/blocks?order=desc&limit=1") return { blocks: [block(12, "1700000300.000000000", "1700000300.000000000", 0)] };
+      if (path.startsWith("/api/v1/transactions/")) return new Status(404, { _status: { messages: [{ message: "Not found" }] } });
+      if (path.startsWith("/api/v1/blocks?") && q.get("timestamp") === "lte:1700000000.000000000") return { blocks: [block(10, "1699999998.000000000", "1699999999.000000000", 1)] };
+      if (path.startsWith("/api/v1/blocks?") && q.getAll("block.number").join() === "gte:11,lte:11") return { blocks: [block(11, "1700000001.000000000", "1700000250.000000000", 1)] };
+      if (path.startsWith("/api/v1/transactions?") && q.getAll("timestamp").join() === "gt:1699999999.000000000,lte:1700000250.000000000") {
+        return { transactions: [late], links: { next: null } };
+      }
+      return new Status(404, {});
+    });
+    const m = hederaModule({ network: NETWORK, signer: signerStub([]), mirror: node.url });
+    const payment = { payload: v2(), requirements: O };
+    const from = await m.record.position!(payment, { deadline: performance.now() + 5_000 });
+    expect(from).toBe(V.V2.expectReference.validStart);
+    const read = await m.record.read(payment, { deadline: performance.now() + 5_000, from });
+    expect(read).toEqual({ outcome: "final", answer: { state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] } });
+    expect(node.calls.map((c) => decodeURIComponent(c.path))).toEqual([
+      "/api/v1/blocks?order=desc&limit=1",
+      "/api/v1/blocks?order=desc&limit=1",
+      `/api/v1/transactions/${V.V2.expectReference.transactionId}`,
+      "/api/v1/blocks?timestamp=lte:1700000000.000000000&order=desc&limit=1",
+      "/api/v1/blocks?block.number=gte:11&block.number=lte:11&order=asc&limit=100",
+      "/api/v1/transactions?timestamp=gt:1699999999.000000000&timestamp=lte:1700000250.000000000&order=asc&limit=100",
+    ]);
+  });
+
   it("names the mirror by its origin alone in a failed call's error, which reaches the operator log", async () => {
     node = await routes(() => "x".repeat(NODE_MAX_BYTES));
     // A hosted mirror's path or query can hold the operator's API key.

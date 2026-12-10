@@ -4,7 +4,8 @@
  * as `extra.feePayer`, so the key is always the seller's fee-payer account's (`extra.key` `fee-payer`): it signs the
  * buyer's transfer as the account that pays its fee. It reaches the module as the `FacilitatorHederaSigner` the class
  * takes, and its account is in `signers` and the class's `extra.feePayer`. lcp's checks of the pairing come first and
- * name the instrument; lcp's read goes through the seller's Mirror Node.
+ * name the instrument; lcp's read goes through the seller's Mirror Node, from the position the module reads at the claim,
+ * which lets that read prove absence.
  *
  * The transfer-executor form, `x402/exact/hedera/transfer-executor`, is built in `./executor.ts` and is not started
  * from configuration: no member of this configuration names an executor, and x402's specification of the method
@@ -130,16 +131,33 @@ export function hederaModule(c: HederaConfig): Module {
           keep: lapseOf(ref),
         };
       },
+      /**
+       * The position lcp's read searches from, read just before the claim, before anything is sent: the mirror's latest
+       * consensus timestamp, lowered to the body's valid start where that is earlier. The read's walk starts at the
+       * earlier of the two in any case, a body under the id landing from its valid start, so the lower position costs it
+       * nothing, and an act the payer landed carrying H between its valid start and the claim is read as the act, never
+       * as one before the position. A payment lcp's checks refuse has none.
+       */
+      async position(p, at) {
+        const ref = await checked(p);
+        if (isRefusal(ref)) return undefined;
+        const head = await latestOf(mirror, at.deadline);
+        return nanos(ref.validStart) < nanos(head) ? ref.validStart : head;
+      },
       async read(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         // The search position an earlier live answer returned, a `HederaCursor`, which carries the entries the search
-        // could not decode; the read answers one out of its form `unparseable`.
+        // could not decode and, from a position, the walk's place; the read answers one out of its form `unparseable`.
+        // The position read at the claim (`position`), where the record holds one: with it the read walks the mirror's
+        // blocks, which proves absence; without it, it reads the payer's listing, which proves none.
         const search = at.search as HederaCursor | undefined;
+        const after = typeof at.from === "string" ? at.from : undefined;
         const answer = await exactHedera.status(ref, mirrorReader(mirror, at.deadline), {
           act: "payment",
           finality: "consensus",
           ...(search === undefined ? {} : { search }),
+          ...(after === undefined ? {} : { after }),
         });
         return outcomeOf(spelledAsSent(answer));
       },
