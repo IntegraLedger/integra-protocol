@@ -780,7 +780,7 @@ async function classify(
  * search from nonce 0, which proves it.
  */
 export async function stacksStatus(ref: StacksRef & { h: AtrHash }, reader: StacksReader, query: StacksQuery): Promise<StacksStatus> {
-  if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
+  if (!isQuery(query, MARKS)) return UNPARSEABLE;
   const search = query.search === undefined ? undefined : cursorOf(query.search);
   if (query.search !== undefined && search === undefined) return UNPARSEABLE;
   const k = keysOf(ref);

@@ -1346,7 +1346,7 @@ export async function tvmStatus(
   reader: TvmReader,
   query: StatusQuery<TvmRef, bigint, TvmMark, TvmSearch>,
 ): Promise<TvmStatus> {
-  if (!isQuery(query, MARKS, isPosition) || (query.search !== undefined && !isSearch(query.search))) return UNPARSEABLE;
+  if (!isQuery(query, MARKS) || (query.search !== undefined && !isSearch(query.search))) return UNPARSEABLE;
   const facts = await readTvm(ref, reader, query);
   // The position at issue the reference states, which `readTvm` held to its form; a ref that is not one is answered
   // `unparseable` by the facts, whatever position is passed.

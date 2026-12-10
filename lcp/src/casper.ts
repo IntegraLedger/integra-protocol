@@ -661,7 +661,7 @@ export async function casperStatus(
   // The position the read starts from is the reference's (read-status rule 4).
   const after = startOf(ref);
   const asked = after === null ? undefined : fromReference(query, after);
-  if (asked === undefined || !isQuery(asked, MARKS, (p) => typeof p === "bigint") || (asked.search !== undefined && !isCursor(asked.search))) {
+  if (asked === undefined || !isQuery(asked, MARKS) || (asked.search !== undefined && !isCursor(asked.search))) {
     return { state: "unreadable", reason: "unparseable", foreign: [] };
   }
   const k = await keysOf(ref, asked.act);

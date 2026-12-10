@@ -1038,7 +1038,7 @@ class Stop {
  * height reaches it, a record of another item there ends the search, `history-gap`.
  */
 export async function polkadotStatus(ref: PolkadotLanded, reader: PolkadotReader, query: PolkadotQuery): Promise<PolkadotStatus> {
-  if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
+  if (!isQuery(query, MARKS)) return UNPARSEABLE;
   const facts = await readPolkadot(ref, reader, query).catch((e: unknown) => {
     if (e instanceof Stop) return e;
     throw e;

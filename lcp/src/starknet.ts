@@ -1078,7 +1078,7 @@ export async function starknetStatus(
   const issued = startOf(isObject(ref) ? ref["position"] : undefined);
   if (issued === null) return UNPARSEABLE;
   const given = fromReference(query, issued);
-  if (!isQuery(given, MARKS, (p) => typeof p === "bigint" && p >= 0n) || (given.search !== undefined && !isCursor(given.search))) {
+  if (!isQuery(given, MARKS) || (given.search !== undefined && !isCursor(given.search))) {
     return UNPARSEABLE;
   }
   const k = await keysOf(ref, given.act);

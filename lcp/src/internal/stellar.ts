@@ -1352,7 +1352,7 @@ export async function stellarStatus(
   query: StellarQuery,
 ): Promise<StellarStatus> {
   const unparseable: StellarStatus = { state: "unreadable", reason: "unparseable", foreign: [] };
-  if (!isQuery(query, MARKS, isLedgerSequence)) return unparseable;
+  if (!isQuery(query, MARKS)) return unparseable;
   if (query.search !== undefined && !isStellarCursor(query.search)) return unparseable;
   const r = refOf(ref);
   if (r === null) return unparseable;

@@ -643,7 +643,7 @@ export async function nearStatus(ref: NearRef, reader: NearReader, query: NearQu
   const issued = startOf(isObject(ref) ? ref["position"] : undefined);
   if (issued === null) return NOT_READ;
   const asked = fromReference(query, issued);
-  if (!isQuery(asked, MARKS, isHeight) || (asked.search !== undefined && !isCursor(asked.search))) return NOT_READ;
+  if (!isQuery(asked, MARKS) || (asked.search !== undefined && !isCursor(asked.search))) return NOT_READ;
   const r = refOf(ref);
   if (r === null || !isObject(reader) || typeof reader.network !== "string") return NOT_READ;
   if (reader.network !== r.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };

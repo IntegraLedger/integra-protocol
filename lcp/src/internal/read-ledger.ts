@@ -31,16 +31,16 @@ export function numberOrder(a: number, b: number): number {
 }
 
 /**
- * True for a query whose act is `payment` or `agreement`, whose finality is one of `marks`, whose `others`, where given,
- * is an array of objects, and whose `after`, where given, passes `isPosition`.
+ * True for a query whose act is `payment` or `agreement`, whose finality is one of `marks`, and whose `others`, where
+ * given, is an array of objects. A query names no position: any `after` a caller writes into one is not read, the read's
+ * start being the reference's (read-status rule 4).
  */
-export function isQuery<Mark>(query: unknown, marks: readonly Mark[], isPosition: (p: unknown) => boolean): boolean {
+export function isQuery<Mark>(query: unknown, marks: readonly Mark[]): boolean {
   if (!isObject(query)) return false;
   if (query["act"] !== "payment" && query["act"] !== "agreement") return false;
   if (!marks.includes(query["finality"] as Mark)) return false;
   const others = query["others"];
-  if (others !== undefined && !(Array.isArray(others) && others.every(isObject))) return false;
-  return query["after"] === undefined || isPosition(query["after"]);
+  return others === undefined || (Array.isArray(others) && others.every(isObject));
 }
 
 /** The answer to a query that is not one: unreadable, unparseable. */

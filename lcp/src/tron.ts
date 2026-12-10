@@ -735,7 +735,7 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * the act found, `settled` or `below-mark` (the profile `x402/exact/tron/lcp-trc20-memo`).
  */
 export async function tronStatus(ref: TronRef, reader: TronReader, query: TronQuery): Promise<TronStatus> {
-  if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
+  if (!isQuery(query, MARKS)) return UNPARSEABLE;
   const facts = await readTron(ref, reader, query).catch((e: unknown) => {
     if (e instanceof Stop) return e;
     throw e;

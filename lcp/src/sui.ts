@@ -495,7 +495,7 @@ export async function suiStatus(
   const after = startOf(isObject(ref) ? ref["position"] : undefined);
   if (after === null) return UNPARSEABLE;
   const asked = fromReference(query, after);
-  if (!isQuery(asked, QUERY_MARKS, isCheckpoint)) return UNPARSEABLE;
+  if (!isQuery(asked, QUERY_MARKS)) return UNPARSEABLE;
   if (asked.search !== undefined && !isCursor(asked.search)) return UNPARSEABLE;
   const keys = keysOf(ref, asked);
   if (keys === undefined) return UNPARSEABLE;

@@ -355,7 +355,7 @@ export async function aptosStatus(
   const after = startOf(ref);
   if (after === null) return bad;
   const q = fromReference(query, after);
-  if (!isQuery(q, ["committed"], (p) => typeof p === "bigint" && p >= 0n && p < U64_LIMIT)) return bad;
+  if (!isQuery(q, ["committed"])) return bad;
   if (!isObject(ref)) return bad;
   const chainId = chainOf(ref.network);
   if (chainId === undefined) return bad;
