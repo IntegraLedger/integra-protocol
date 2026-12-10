@@ -160,6 +160,7 @@ describe("x402/exact/eip155/eip3009: two payments of the payer under one H on tw
     expect(a).toEqual({
       state: "pending",
       reason: "instrument-live",
+      rangeLeft: false,
       search: { block: chain.heads.finalized + 1n },
       foreign: [expect.objectContaining({ transaction: FIRST, reason: "given", position: BASE + 10n })],
     });

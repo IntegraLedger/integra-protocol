@@ -381,19 +381,15 @@ describe("x402-batch-settlement.json: EVM", () => {
     expect(await read([transfer(E.payer), created, deposited])).toMatchObject({ state: "settled", presented: "no", signer: E.payer.toLowerCase() });
   });
 
-  it("EB7: the settled deposit at or before the position the caller gives is failed before-position", async () => {
+  it("EB7: the settled deposit is settled at or before the position the caller gives, as after it: an act decides wherever it lies", async () => {
     const { payment } = await evmOpening();
     const ref = { ...unwrap(await evmReference(payment)), transaction: ("0x" + "ab".repeat(32)) as Hex };
     const read = (after: bigint) => batchEvm.status(ref, evmReaderFor(V.EB7.fullCall.receipt, BigInt(V.EB7.reader.used)), { ...Q, after });
-    expect(await read(100n)).toMatchObject({
-      state: "failed",
-      reason: "before-position",
-      transaction: ref.transaction,
-      position: 100n,
-      finality: "finalized",
-      foreign: [],
-    });
-    expect((await read(99n)).state).toBe("settled");
+    // The opening carries H, bound in what the payer signed: it is answered settled at or before the position given
+    // included, the position bounding the search, never the act (read-status rule 16).
+    const settled = { state: "settled", transaction: ref.transaction, position: 100n, finality: "finalized", foreign: [] };
+    expect(await read(100n)).toMatchObject(settled);
+    expect(await read(99n)).toMatchObject(settled);
   });
 
   // docs/guides/rails.md, "Reading settlement": a reader answer out of its form is the code the rail gives a failed

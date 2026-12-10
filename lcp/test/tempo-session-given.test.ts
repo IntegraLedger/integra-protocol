@@ -78,6 +78,7 @@ describe("the Tempo session read of an opening given as another act by its refer
       expect(first).toEqual({
         state: "pending",
         reason: "search-incomplete",
+        rangeLeft: true,
         search: { block: BLOCK + 6n, walk: { of: "nonce", consumed: BLOCK + 2n, step: 4n } },
         foreign: [],
       });
@@ -111,6 +112,7 @@ describe("the Tempo session read of an opening given as another act by its refer
     expect(await sessionTempo.status(ref as never, reader as never, { ...query, after: BLOCK - 2n })).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: true,
       search: { block: BLOCK },
       foreign: [],
     });

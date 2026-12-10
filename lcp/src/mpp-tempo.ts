@@ -475,9 +475,13 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * the carried one are read by their hash before the pages, moving the search nowhere: a read of one that does not
  * complete, a receipt the endpoint does not hold for the carried one (`history-gap`; the act's own, its receipt not
  * held, has not landed), or bytes or logs that do not decode (`unparseable`), is one no call passes by moving the search
- * on, and the answer is `unreadable` by its reason unless what was read settles the act, finds it below the mark or
- * answers `before-position`. So is a node whose latest head is below the block the position given has reached,
- * `history-gap`. The walk that finds the consumer (`consumerOf`) keeps its progress in the search position
+ * on, and the answer is `unreadable` by its reason unless what was read settles the act or finds it below the mark. A
+ * position given above the final head the reader serves is a range the reader has not reached (`start` `above-head`):
+ * the read makes no search from it, an act carrying H the reads by hash found standing, and answers otherwise `pending`,
+ * `search-incomplete`, with range left, the search position given returned as it was given. A node whose latest head is
+ * below the block the search has reached, the block before the search position's or the position given, that position
+ * at or below its final head, is one behind the search's own position, `history-gap`, as a read by hash that fails is.
+ * The walk that finds the consumer (`consumerOf`) keeps its progress in the search position
  * (`EvmCursor.walk`, of `nonce`), resumed by the next call, and is judged by its own position: a read of it that fails, a
  * transaction of the consuming block whose signed bytes the node does not return, or the consumer's own read failing,
  * ends it, `unreadable` by its reason where it ends it at the walk position the call began from, unless what was read
@@ -519,10 +523,14 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * (`proven`), and the read answers `failed` as read-status rules 24 and 25 state. Once begun it is the search
  * (`EvmCursor.proof`), the position's `block` staying where the pages reached: a walk position that did not begin at the
  * block after the position given, or walks other filters, is `unreadable`, `unparseable`, before anything is read, and
- * the walk is held at the block of a transaction it met and could not read, or met above the final head. With no
- * position given, or a reader without those members, no walk: where the read would answer `failed` for any reason but
- * `before-position` it answers `pending`, `absence-unproven`. A position given past the instrument's `validBefore`
- * answers `failed`, `before-position`, naming no transaction, where the read would answer `failed` (`pastLapse`).
+ * the walk is held at the block of a transaction it met and could not read, or met above the final head. Through a
+ * reader without those members, no walk: where the read would answer `failed`, `before-position` among them, it answers
+ * `pending`, `absence-unproven`. With no position given the read has none (`start` `none`, read-status rule 18): it makes
+ * no walk, and its pages read from block 0 to the latest head, every block of the chain in pages of at most 10,000
+ * blocks, at most 8 a call, read across calls; where it would answer `failed`, `not-found` or `history-gap` it answers
+ * `pending`, `absence-unproven`. Every `failed` answer states as `through` the latest head the read read, to which its
+ * search reads. A position given past the instrument's `validBefore` answers `failed`, `before-position`, naming no
+ * transaction, through the head that answer states, where the read would answer `failed` (`pastLapse`).
  */
 async function splitStatus(
   ref: TempoSplitRef & TempoSplitLanded,
@@ -647,6 +655,11 @@ async function splitFacts(
   } catch (e) {
     return nothing(rejected(e));
   }
+  // What every answer from here states beside what it read: the history as shown; `through`, the latest head the read
+  // reached, to which its search reads and which a `failed` answer states (read-status rule 25); and, with no position
+  // given, that the read has none (`start` `none`): it makes no walk, and its pages, from block 0, prove no absence
+  // (read-status rule 18).
+  const reached = { history, through: latest.number, ...(query.after === undefined ? { start: "none" as const } : {}) };
   const seen: Seen<bigint, EvmMark>[] = [];
   // Each receipt read by its transaction's hash that a transaction was classed by, by that hash in lowercase; one classed
   // by the receipt the walk held whole to its block's header is not in it (`placeByHash`, `notMet`).
@@ -688,17 +701,30 @@ async function splitFacts(
         ...(read === undefined ? {} : { value: read.value }),
         search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
         ended: why,
-        history,
+        ...reached,
       };
     }
     // The transaction the credential or the caller names is marked as soon as it is read, so that every answer, one that
     // ends the search included, settles on it by read-status rule 15's one order.
     if (r !== "missing") seen.push(item.own === true ? { ...(r as Seen<bigint, EvmMark>), referenced: true } : (r as Seen<bigint, EvmMark>));
   }
-  // An endpoint whose latest head is below the block the position given has reached (the block before the search
-  // position's, or the position the caller gives, which the search reads from) shows that it does not hold what the
-  // search asks: it ends the search where the call began, `history-gap`, never a range read whole with nothing in it
-  // (read-status rule 19).
+  // A position given above the final head the reader serves is a range the reader has not reached, not history it
+  // lacks (read-status rules 4, 18 and 19): the read makes no search from it, an act the reads by hash found standing,
+  // and answers with the whole range left, the search position given returned as it was given.
+  if (query.after !== undefined && query.after > final.number) {
+    await notHeld();
+    return {
+      seen,
+      ...(read === undefined ? {} : { value: read.value }),
+      search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
+      ...reached,
+      start: "above-head",
+    };
+  }
+  // An endpoint whose latest head is below the block the search has reached (the block before the search position's, or
+  // the position the caller gives, which the search reads from), the position given being at or below its final head,
+  // is a node behind the search's own position: it does not hold what the search asks, and ends the search where the
+  // call began, `history-gap`, never a range read whole with nothing in it (read-status rule 19).
   if (query.search !== undefined ? query.search.block > latest.number + 1n : start > latest.number) {
     await notHeld();
     return {
@@ -706,7 +732,7 @@ async function splitFacts(
       ...(read === undefined ? {} : { value: read.value }),
       search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
       ended: "history-gap",
-      history,
+      ...reached,
     };
   }
   const hits: { transaction: Hex; block: bigint; walked?: true; read?: true }[] = [];
@@ -762,7 +788,7 @@ async function splitFacts(
         ...(read === undefined ? {} : { value: read.value }),
         search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
         ended: found.unreadable,
-        history,
+        ...reached,
       };
     }
     listed = found;
@@ -925,7 +951,7 @@ async function splitFacts(
       search: { whole, at: position, ...(proven ? { proven } : {}) },
       ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
       ...(ended === undefined ? {} : { ended }),
-      history,
+      ...reached,
     };
   };
   await judge();

@@ -130,6 +130,8 @@ class Mapping {
   readonly blocks = new Map<bigint, number>();
   readonly marks = new Map<string, CaseMark>();
   readonly names = new TxNames();
+  /** The ledger's latest head, the head a read reaches: the case's `through`, where its facts give one. */
+  latest: bigint | undefined;
   constructor(readonly c: ReadCase) {}
   name(hash: string): string {
     return this.names.nameOf(hash);
@@ -139,6 +141,10 @@ class Mapping {
     const named = "transaction" in a && a.transaction !== undefined ? a.transaction : undefined;
     if (named !== undefined) out["transaction"] = this.name(named);
     if ("position" in a && a.position !== undefined) out["position"] = this.blocks.get(a.position as unknown as bigint) ?? a.position;
+    // The head a `failed` answer's absence is proven to: the ledger's latest head is the case's `through`.
+    if ("through" in a && a.through !== undefined && this.c.facts.through !== undefined && (a.through as unknown as bigint) === this.latest) {
+      out["through"] = this.c.facts.through;
+    }
     if ("finality" in a && a.finality !== undefined) {
       // Tempo's one mark: a transaction above `finalized` is read at the latest head, the case's own mark below the final one.
       const f = a.finality as unknown as string;
@@ -168,13 +174,18 @@ class Mapping {
  * from a position the caller gives, as MPP records the `finalized` block at issue, so such a case that gives none is read
  * from block 0, below every block a case places (no case places a transaction below block 10), the chain as it stood
  * when H was made. Every other case is read as it is given, one that gives no position through the listing alone, which
- * proves no absence.
+ * proves no absence; and a case whose facts give no position (`start` `none`) is read with none (read-status rule 28).
  */
-const walks = (c: ReadCase): boolean => c.coverage === "full" && c.facts.search.proven === true;
+const walks = (c: ReadCase): boolean => c.coverage === "full" && c.facts.search.proven === true && c.facts.start !== "none";
 
-/** The query of a case: its act, the final mark, its position (block 0 where it walks and gives none), and its search. */
+/**
+ * The query of a case: its act, the final mark, its position (block 0 where it walks and gives none), and its search. A
+ * case whose facts give the position above the final head the reader serves (`start` `above-head`) gives it that far
+ * above the ledger's final head, so that the reader has not reached it (read-status rule 28).
+ */
 function queryOf(c: ReadCase, act: Act, others: readonly unknown[]) {
-  const after = c.query.after !== undefined ? BigInt(c.query.after) : walks(c) ? 0n : undefined;
+  const given = c.query.after === undefined || c.facts.start === "none" ? undefined : BigInt(c.query.after);
+  const after = given !== undefined ? (c.facts.start === "above-head" ? FINAL + given : given) : walks(c) ? 0n : undefined;
   return {
     act,
     finality: "finalized" as const,
@@ -210,6 +221,7 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
   }
   const whole = f.search.whole;
   const latest = whole ? 3000n : 200_000n;
+  m.latest = latest;
   const validBefore = boundOf(c, latest);
   const txs: LedgerTx[] = [];
   let presented: { hash: Hex; raw: Hex } | undefined;
@@ -221,12 +233,16 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     m.blocks.set(block, s.position);
     m.marks.set(s.transaction, s.mark);
     // A consumer is the payer's: on Tempo only the payer's own signed transaction takes the payer's nonce, and rule 16
-    // answers before-position before it asks who signed the transaction that consumed the value.
+    // decides before-position by where the transaction that consumed the value lies, whoever signed it (read-status rule
+    // 28). On the act `agreement` a consumer the case gives another account is made as the payer's carrying no H: the
+    // payer's carrying H would be the act asked about, which another account's is not, and the answer names the consumer
+    // by its transaction, never as a foreign item, either way. The two cases whose answer names another account's
+    // consumer a foreign item are stated as ones that cannot arise (`BOTH`).
     const party = s.consumed ? "payer" : s.party;
     const moved = s.moved ?? [{ asset: "A", amount: "5", to: s.account === "payee" ? "payee" : "elsewhere" }];
     // An act that names no account is made as one that pays another (read-status rule 9 treats the two alike).
     const toOf = (to: string): Hex => (to === "payee" ? ADDRESS.payee : ELSEWHERE);
-    const memo = s.carries ? H : H2;
+    const memo = s.carries && !(act === "agreement" && s.consumed && s.party !== "payer") ? H : H2;
     const calls: [Hex, Hex][] = moved.map((mv, k) => [TOKENS[mv.asset]!, memoCall(toOf(mv.to), BigInt(mv.amount), k === 0 ? memo : H2)]);
     // A transaction that does not take the value is signed on a lane of its own: a lane's nonces are taken in order.
     const lane = s.consumed ? LANE : LANE + 1n + BigInt(i);
@@ -278,7 +294,9 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     const raw = undecodable(i);
     txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: TOKENS.A!, input: "0x", logs: [{ ...log, topics: [log.topics[0]!, word(ADDRESS.payer), log.topics[2]!, H] }], raw });
   }
-  if (!whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
+  // A search with range left gives its position, but where the position given is above the reader's final head, from
+  // which the read makes no search.
+  if (!whole && f.search.at === undefined && f.start !== "above-head") throw new Cannot("a search with range left gives its position");
   // On push the read holds the value only where the endpoint returns the named transaction's bytes: a value the case
   // gives is the named payment's, returned though it has not landed; a case with no value names one the endpoint lacks.
   const named = !push ? undefined : (namedHash ?? (v === undefined ? txHashOf("t-unknown") : presented.hash));
@@ -334,6 +352,17 @@ const STATED = (why: string, profile = "mpp-charge-tempo-split-memo.md, rule 14"
 
 const PLACED = "by the case's words, on every pairing at coverage `full`, since every log and transaction the read meets is in a block, which places it";
 
+/**
+ * The two cases whose answer names a transaction another account signed that consumed the value a foreign item: on Tempo
+ * no account's transaction but the payer's own consumes the payer's single-use value, so another account's consumer, and
+ * its being named `other-signer`, cannot arise. Each case is named by the opening words of its text alone, the words
+ * they share opening the case of `before-position` too.
+ */
+const OTHERS_CONSUMER = [
+  "a transaction that consumed the value at or before the position given, the search for H not read whole",
+  "a transaction that consumed the value at or before the position given, the search for H read whole through a listing",
+];
+
 /** The cases whose name opens with `words`, on both acts, as one statement; a phrase no case opens with is a fault. */
 function opening(words: string, stated: string): Inapplicable[] {
   const found = READ_STATUS.cases.filter((c) => c.case.startsWith(words)).map((c) => ({ case: c.case, stated }));
@@ -364,6 +393,16 @@ const BOTH: Inapplicable[] = [
     STATED(
       "on the split-memo charge, on pull and on push, since what an act of this pairing moved always holds the transfer of " +
         "`currency` that carries H, held or not (rules 7 and 11), so no act of its kind moves another asset alone",
+    ),
+  ),
+  ...OTHERS_CONSUMER.flatMap((words) =>
+    opening(
+      words,
+      STATED(
+        "by the case's words, on the split-memo charge, on pull and on push, since the transaction that consumed the value " +
+          "is another account's, named a foreign item, and on Tempo only the payer's own signed transaction takes the " +
+          "payer's nonce (rule 8)",
+      ),
     ),
   ),
 ];
@@ -434,6 +473,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     throw new Cannot("the read reads the value at the latest head whenever it reads it at the final mark");
   }
   const latest = f.search.whole ? 3000n : 200_000n;
+  m.latest = latest;
   const validBefore = boundOf(c, latest);
   const txs: LedgerTx[] = [];
   const consumed: { value: NonNullable<ReturnType<typeof tempoValueOf>>; from: bigint }[] = [];
@@ -481,12 +521,16 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     const raw = undecodable(i);
     txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: ESCROW, input: "0x", logs: [log], raw });
   }
-  if (!f.search.whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
+  // A search with range left gives its position, but where the position given is above the reader's final head, from
+  // which the read makes no search.
+  if (!f.search.whole && f.search.at === undefined && f.start !== "above-head") throw new Cannot("a search with range left gives its position");
   // A case that gives no value and meets a failed result of the payer's is made with a reference that holds no nonce, so
   // that the read has no means to read the value, and that names the failed transaction: a reverted opening emits no
-  // event, so a read without its value meets one only as the transaction its reference names.
+  // event, so a read without its value meets one only as the transaction its reference names. So is a case that gives
+  // no value and no position (`start` `none`), a read with no means to read the value.
   const failedUnread = f.value === undefined ? f.seen.find((s) => s.result === "failed" && s.party === "payer") : undefined;
   if (failedUnread !== undefined) named ??= m.names.hashOf(failedUnread.transaction);
+  const unread = failedUnread !== undefined || (f.value === undefined && f.start === "none");
   let network: string = NETWORK;
   if (f.unreadable === "too-large" || f.unreadable === "unparseable") named = txHashOf("t-named");
   if (f.unreadable === "chain-mismatch") network = "eip155:1";
@@ -524,7 +568,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     opened: { address: ESCROW, version: "v1", channel: CHANNEL, h: H, chainId: CHAIN },
     payer: ADDRESS.payer,
     signed: value.signed,
-    ...(failedUnread === undefined ? { nonce: { key: LANE.toString(), value: "0" } } : {}),
+    ...(unread ? {} : { nonce: { key: LANE.toString(), value: "0" } }),
     validBefore: validBefore.toString(),
     ...(named === undefined ? {} : { transaction: named }),
   };
@@ -544,8 +588,9 @@ const SESSION_ONE_DEPOSIT = STATED(
 
 /**
  * `mpp/session/tempo`'s declarations, as the profile mpp-session-evm-tempo.md rule 8 states
- * them. *A read with no means to read the single-use value* and *search-incomplete is answered before not-found* run:
- * the read answers no `failed` but `before-position`, and a search not read whole answers `search-incomplete`.
+ * them. *A read with no means to read the single-use value* and *search-incomplete is answered before not-found* run,
+ * through a reference that holds no nonce: such a read answers no `failed` (read-status rule 23), and a search not read
+ * whole answers `search-incomplete`.
  */
 const SESSION_TEMPO: Inapplicable[] = [
   ...answering("not-found", SESSION_HOLDS),
@@ -561,6 +606,17 @@ const SESSION_TEMPO: Inapplicable[] = [
   ),
   ...opening("each transfer of what moved is named by its transaction and its place", SESSION_ONE_DEPOSIT),
   ...opening("an act carrying H that names no account", SESSION_ONE_DEPOSIT),
+  ...OTHERS_CONSUMER.flatMap((words) =>
+    opening(
+      words,
+      STATED(
+        "by the case's words, on `session/tempo`, since the transaction that consumed the value is another account's, " +
+          "named a foreign item, and the opening's value is its transaction's nonce, which only the payer's own signed " +
+          "transaction takes",
+        "mpp-session-evm-tempo.md, rule 8",
+      ),
+    ),
+  ),
 ].filter((d, i, all) => all.findIndex((x) => x.case === d.case && JSON.stringify(x.acts) === JSON.stringify(d.acts)) === i);
 
 const sessionTempoForm: DeclaredForm = {
@@ -621,6 +677,7 @@ async function activationLedger(c: ReadCase, act: Act) {
   const v = f.value;
   if (v !== undefined && v.head === undefined && !v.lapsed && !v.consumed) throw new Cannot("the read reads the slot at `latest` whenever it reads it at `finalized`");
   const latest = f.search.whole ? 3000n : 200_000n;
+  m.latest = latest;
   // The bound: passed at the final head, at the latest head alone, or not signed. A case that gives no value is made
   // with the bound passed and the slot unconsumed where no transaction of it registers the key, so that the slot's read
   // decides nothing the case does not state.
@@ -691,7 +748,9 @@ async function activationLedger(c: ReadCase, act: Act) {
     const raw = await anotherType(KEYS.other, u.transaction);
     txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: null, input: "0x", logs: [witness(ADDRESS.other)], raw });
   }
-  if (!f.search.whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
+  // A search with range left gives its position, but where the position given is above the reader's final head, from
+  // which the read makes no search.
+  if (!f.search.whole && f.search.at === undefined && f.start !== "above-head") throw new Cannot("a search with range left gives its position");
   let named: Hex | undefined;
   if (f.unreadable === "too-large" || f.unreadable === "unparseable") named = txHashOf("t-named");
   const network = f.unreadable === "chain-mismatch" ? "eip155:1" : NETWORK;
@@ -762,6 +821,17 @@ const SUBSCRIPTION: Inapplicable[] = [
           "the walk holds the witness to a root, and the read answers the act asked about but for its result `pending`, " +
           "`absence-unproven`, beside which the walk proves no absence; it reads one as landed, `settled`, only where the " +
           "walk holds its witness and key logs to a root and its key reads in force",
+        "mpp-session-evm-tempo.md, rule 8",
+      ),
+    ),
+  ),
+  ...OTHERS_CONSUMER.flatMap((words) =>
+    opening(
+      words,
+      STATED(
+        "by the case's words, on `subscription/tempo`, since the transaction that consumed the value is another " +
+          "account's, named a foreign item, and only the payer's account's own transaction registers a key in its " +
+          "keychain or burns its witness",
         "mpp-session-evm-tempo.md, rule 8",
       ),
     ),

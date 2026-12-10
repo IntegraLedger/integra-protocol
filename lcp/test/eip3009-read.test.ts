@@ -178,6 +178,7 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     expect(await r.status(r.ref(PAYER), chainWith([tx(vrsCall(inAsset))], named("USDC", "2")), query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: false,
       search: { block: BASE + 41n, undecoded: [T1] },
       undecoded: [T1],
       foreign: [],
@@ -201,7 +202,9 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
         return chain.call!(to, data, block);
       },
     };
-    expect(await r.status(r.ref(PAYER), recent, query)).toMatchObject({ state: "failed", reason: "before-position", transaction: T1, position: BASE - 5n });
+    // The use is the payer's act, its authorization to the payee carrying H: settled where it lies, below the position
+    // given included (read-status rule 16).
+    expect(await r.status(r.ref(PAYER), recent, query)).toMatchObject({ state: "settled", transaction: T1, position: BASE - 5n });
   });
 
   it("takes the act in a transaction that another act's reference names as that act, whatever its members", async () => {

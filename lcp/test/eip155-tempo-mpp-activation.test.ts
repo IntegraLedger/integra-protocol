@@ -74,6 +74,7 @@ describe("the activation read on the live Moderato activation", () => {
     expect(await subscriptionTempo.status(ref({ payee: OTHER }) as never, ledger() as never, query)).toEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       search: { block: HEADS.finalized + 1n, found: TX },
       foreign: [{ transaction: TX, position: BLOCK, signer: account, moved: MOVED, named: LIVE.transferTo, reason: "other-account" }],
     });
@@ -83,6 +84,7 @@ describe("the activation read on the live Moderato activation", () => {
     expect(await subscriptionTempo.status(ref({ payer: OTHER }) as never, ledger() as never, query)).toEqual({
       state: "pending",
       reason: "instrument-live",
+      rangeLeft: false,
       search: { block: HEADS.finalized + 1n },
       foreign: [{ transaction: TX, position: BLOCK, signer: account, moved: MOVED, named: LIVE.transferTo, reason: "other-signer" }],
     });
@@ -114,19 +116,20 @@ describe("the activation read by the key slot", () => {
     expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       search: { block: HEADS.finalized + 1n, found: TX },
       foreign: [],
     });
     expect(reader.calls).toContain("blockTransactions");
   });
 
-  it("answers before-position where the slot reads consumed at the position given, naming the transaction below it", async () => {
+  it("settles on the activation the slot's read finds below the position given: an act found decides before the position (read-status rule 16)", async () => {
     expect(await subscriptionTempo.status(ref() as never, ledger() as never, { ...query, after: BLOCK + 2n })).toEqual({
-      state: "failed",
-      reason: "before-position",
+      state: "settled",
       transaction: TX,
       position: BLOCK,
       finality: "finalized",
+      presented: "yes",
       signer: account,
       moved: MOVED,
       named: LIVE.transferTo,
@@ -161,7 +164,7 @@ describe("the activation read by the key slot", () => {
     const reasons = ["history-gap", "transport", "transport"];
     for (const [i, reader] of readers.entries()) {
       const first = await subscriptionTempo.status(ref() as never, reader as never, { ...query, after });
-      expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { block: HEADS.finalized + 1n, walk: walks[i] }, foreign: [] });
+      expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { block: HEADS.finalized + 1n, walk: walks[i] }, foreign: [] });
       const next = await subscriptionTempo.status(ref() as never, reader as never, { ...query, after, search: (first as { search: object }).search } as never);
       expect(next).toEqual({ state: "unreadable", reason: reasons[i], foreign: [] });
     }
@@ -169,7 +172,7 @@ describe("the activation read by the key slot", () => {
 
   it("answers instrument-live while the slot is unconsumed, and once its signed expiry has passed absence-unproven, its search proving no absence", async () => {
     const empty = ledger({ txs: [] });
-    expect(await subscriptionTempo.status(ref() as never, empty as never, query)).toEqual({ state: "pending", reason: "instrument-live", search: { block: HEADS.finalized + 1n }, foreign: [] });
+    expect(await subscriptionTempo.status(ref() as never, empty as never, query)).toEqual({ state: "pending", reason: "instrument-live", rangeLeft: false, search: { block: HEADS.finalized + 1n }, foreign: [] });
     const lapsed = { ...ref().accessKey!, expiry: (timestamp(HEADS.finalized) - 1n).toString() };
     // The payer's activation under another key, carrying H, is found by the log listing alone, which proves no absence
     // (mpp-session-evm-tempo.md rule 7; read-status rule 25): where the lapse would answer instrument-unused, the read
@@ -177,12 +180,13 @@ describe("the activation read by the key slot", () => {
     expect(await subscriptionTempo.status(ref({ accessKey: lapsed }) as never, empty as never, query)).toEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       search: { block: HEADS.finalized + 1n },
       foreign: [],
     });
     // Passed at the latest head alone: the read waits for the final mark.
     const above = { ...ref().accessKey!, expiry: (timestamp(HEADS.latest) - 1n).toString() };
-    expect(await subscriptionTempo.status(ref({ accessKey: above }) as never, empty as never, query)).toEqual({ state: "pending", reason: "below-mark", search: { block: HEADS.finalized + 1n }, foreign: [] });
+    expect(await subscriptionTempo.status(ref({ accessKey: above }) as never, empty as never, query)).toEqual({ state: "pending", reason: "below-mark", rangeLeft: false, search: { block: HEADS.finalized + 1n }, foreign: [] });
   });
 
   it("answers search-incomplete where the slot reads consumed and no transaction of its block registers it", async () => {
@@ -191,6 +195,7 @@ describe("the activation read by the key slot", () => {
     expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: false,
       search: { block: HEADS.finalized + 1n, walk: { of: "slot", consumed: BLOCK, unconsumed: BLOCK - 1n } },
       foreign: [],
     });
@@ -202,6 +207,7 @@ describe("the activation read by the key slot", () => {
     expect(await subscriptionTempo.status(ref({ accessKey: lapsed }) as never, reader as never, query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: false,
       search: { block: HEADS.finalized + 1n, walk: { of: "slot", consumed: BLOCK, unconsumed: BLOCK - 1n } },
       foreign: [],
     });
@@ -217,6 +223,7 @@ describe("the activation read by the key slot", () => {
     expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: true,
       search: { block: HEADS.finalized + 1n, walk },
       foreign: [],
     });
@@ -259,21 +266,19 @@ describe("the activation read by the witness's burn mark", () => {
     expect(await subscriptionTempo.status(ref() as never, ledger({ txs: [burnTx(BLOCK + 1n)] }) as never, query)).toEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       search: { block: HEADS.finalized + 1n, found: BURN },
       foreign: [{ transaction: BURN, position: BLOCK + 1n, signer: account, moved: [], reason: "other-kind" }],
     });
   });
 
-  it("answers before-position where the burn lies at or before the position given", async () => {
+  it("answers absence-unproven where the burn lies at or before the position given and its search proves no absence: before-position needs the proof every failed needs (read-status rule 16)", async () => {
     expect(await subscriptionTempo.status(ref() as never, ledger({ txs: [burnTx(BLOCK + 1n)] }) as never, { ...query, after: BLOCK + 2n })).toEqual({
-      state: "failed",
-      reason: "before-position",
-      transaction: BURN,
-      position: BLOCK + 1n,
-      finality: "finalized",
-      signer: account,
-      moved: [],
-      foreign: [],
+      state: "pending",
+      reason: "absence-unproven",
+      rangeLeft: false,
+      search: { block: HEADS.finalized + 1n, found: BURN },
+      foreign: [{ transaction: BURN, position: BLOCK + 1n, signer: account, moved: [], reason: "other-kind" }],
     });
   });
 
@@ -282,6 +287,7 @@ describe("the activation read by the witness's burn mark", () => {
     expect(await subscriptionTempo.status(ref() as never, reader as never, query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: false,
       search: { block: HEADS.finalized + 1n, walk: { of: "burn", consumed: BLOCK, unconsumed: BLOCK - 1n } },
       foreign: [],
     });
@@ -302,6 +308,7 @@ describe("the activation read by the witness's burn mark", () => {
     expect(first).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: true,
       // Read burned at 1, 3, 7, 15, 31 and 63 blocks below the final head; the next read, 127 below, is refused.
       search: { block: HEADS.finalized + 1n, walk: { of: "burn", consumed: HEADS.finalized - 63n, step: 64n } },
       foreign: [],
@@ -377,6 +384,7 @@ describe("the recorded reverted activation (test/fixtures/tempo-access-key.json,
     expect(await subscriptionTempo.status(recorded as never, reader as never, q)).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: true,
       search: { block: heads.finalized + 1n, walk },
       foreign: [],
     });

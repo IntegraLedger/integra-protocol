@@ -12,21 +12,51 @@ const BLOCK_WALK_TEXT =
   "may hold a log of the search, held whole to its receipts root; read whole, the walk proves absence. With no position " +
   "given, no walk.";
 
+/**
+ * The position given, as the searches of the EVM charges and of the EVM session's opening hold it (read-status rules 18
+ * and 19): one above the reader's `finalized` block is a range the reader has not reached, and none given starts the
+ * listing at block 0, at its cost.
+ */
+const EVM_POSITION =
+  " A position given above the reader's `finalized` block is a range the reader has not reached: no search from it, and " +
+  "`pending`, `search-incomplete`, with range left, unless the lookup of the transaction the reference names finds the " +
+  "act. With no position given, the listing reads from block 0, every block from the chain's first block to the latest " +
+  "head, at most 8 pages a call, read across calls, and proves no absence.";
+
+/** What a `failed` answer of an EVM read states as `through` (read-status rules 13 and 25). */
+const EVM_THROUGH = " A `failed` answer states as `through` the latest head at the read.";
+
 const AUTHORIZATION_SEARCH =
   "`[AuthorizationUsed, payer, nonce]` on every contract, a hit on another contract counted only where the payer's " +
   "signature verifies in that contract's own domain, one the read cannot decode or verify holding the search at it; a " +
   "cancellation by `[AuthorizationCanceled, null, nonce]` on the asset. From the position the caller gives to the latest " +
   "head, in pages of at most 10,000 blocks halved where the endpoint refuses one or times out on it, the position reached " +
   "returned." +
-  BLOCK_WALK_TEXT;
+  BLOCK_WALK_TEXT +
+  EVM_POSITION +
+  EVM_THROUGH;
 
 const NAMED_TRANSACTION =
   "No search: the transaction the seller names, read after the position recorded when the agreement settled, and never " +
-  "the agreement's own transaction.";
+  "the agreement's own transaction. With no position given, a transaction the lookup does not find is `pending`, " +
+  "`absence-unproven`; a position given above the reader's `finalized` block places nothing, `pending`, " +
+  "`search-incomplete`, with range left." +
+  EVM_THROUGH;
 
 const NARROWED =
-  "it proves no absence: read to the latest head, it is read whole, and every answer that would be `failed` but " +
-  "`before-position` is `pending`, `absence-unproven`";
+  "it proves no absence: read to the latest head, it is read whole, and every answer that would be `failed`, " +
+  "`before-position` included, is `pending`, `absence-unproven`";
+
+/**
+ * The position given, as the searches of the pairings that live on Tempo alone hold it (read-status rules 18 and 19),
+ * and what a `failed` answer of theirs states as `through` (rules 13 and 25).
+ */
+const TEMPO_POSITION =
+  " A position given above the reader's `finalized` block is a range the reader has not reached: no search from it, and " +
+  "`pending`, `search-incomplete`, with range left, unless a read by hash finds the act. With no position given, the " +
+  "listing reads from block 0, every block from the chain's first block to the latest head, at most 8 pages a call, " +
+  "read across calls, and proves no absence: `pending`, `absence-unproven`, where the read would answer `failed`, " +
+  "`not-found` or `history-gap`. A `failed` answer states as `through` the latest head at the read.";
 
 const TEMPO_SPLIT_SEARCH =
   "`[TransferWithMemo, payer, any, H]` on `currency`, and the receive-policy guard's `TransferBlocked` with `currency` " +
@@ -41,7 +71,8 @@ const TEMPO_SPLIT_SEARCH =
   "`expiringNonceHash` hashes them equal the presented transaction's, on push the transaction is the one the credential " +
   "names. A value read consumed whose transaction the search, read whole to the latest head, did not find is found in " +
   "the first block it reads consumed at, read down from the head, and that block's transactions." +
-  BLOCK_WALK_TEXT;
+  BLOCK_WALK_TEXT +
+  TEMPO_POSITION;
 
 const TEMPO_SPLIT_LAPSE =
   "the transaction's signed `validBefore`; one that signs none has no bound. The single-use value is the Tempo " +
@@ -119,7 +150,9 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "cancellation by Permit2's `UnorderedNonceInvalidation` with the payer as owner; an " +
         "EIP-3009 use of the same nonce the token logged, the `authorization` charge of the same challenge, an act of " +
         "another kind. From the position the caller gives to the latest head, in pages of at most 10,000 blocks." +
-        BLOCK_WALK_TEXT,
+        BLOCK_WALK_TEXT +
+        EVM_POSITION +
+        EVM_THROUGH,
       history: "an archive JSON-RPC endpoint for Permit2 state the node no longer holds",
       contracts: ["Permit2"],
       lapse: "`deadline` (the challenge's `expires`): the Permit2 bit unset at a `finalized` block past it, and at the latest block",
@@ -183,7 +216,9 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       endpoint: ["json-rpc"],
       search: NAMED_TRANSACTION,
       contracts: [],
-      lapse: "none: never `failed` by lapse; while the named transaction is not found, `pending`, `not-found`",
+      lapse:
+        "none: never `failed` by lapse; while the named transaction is not found, `pending`, `not-found` where the reader " +
+        "shows the history it would be in, and `pending`, `absence-unproven` with no position given",
     },
     destination:
       "an asset contract's own `Transfer` in the named transaction to the challenge's `recipient`, never the system " +
@@ -223,7 +258,8 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "nonce not shown so is an item the read cannot decode. The nonce is a digest over the payee and the token as well as H, " +
         "and a permit's nonce any unused value, so an index narrows each search to one token and payee, and " +
         NARROWED +
-        ".",
+        "." +
+        EVM_POSITION,
       contracts: ["the session's escrow", "the token (an `authorization` opening) or Permit2 (a `permit2` opening)"],
       lapse:
         "the funding's value, `authorizationState(payer, nonce)` on the currency or the payer's Permit2 bit at the nonce " +
@@ -334,7 +370,8 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "expiring nonce hash, so that the payer's opening carrying H under any of them is met, each read by its salt, its " +
         "payee and its transaction's sender; on a 2D nonce lane also the nonce precompile's `[NonceIncremented, payer, " +
         "nonce key]`, the use that took the value." +
-        BLOCK_WALK_TEXT,
+        BLOCK_WALK_TEXT +
+        TEMPO_POSITION,
       contracts: ["the session's escrow", "the nonce precompile"],
       chains: { "the nonce precompile": TEMPO },
       lapse:
@@ -380,8 +417,11 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "the keychain's `KeyAuthorizationWitnessBurned` naming the payer's account and H, a burn of H. " +
         "A key slot read consumed whose transaction the search, read to the latest head, did not find is found in the " +
         "first block it reads consumed at, read down from the head, as the payer's transaction there whose key authorization names the key or " +
-        "whose own keychain call authorizes it, its receipt deciding: a reverted activation is `transaction-failed`." +
-        BLOCK_WALK_TEXT,
+        "whose own keychain call authorizes it, its receipt deciding: a reverted activation whose key authorization " +
+        "carries H and names the option's payee is never `failed`, the keychain keeping its key through the revert, and " +
+        "any other that consumed the slot is `instrument-consumed` where the walk proves absence." +
+        BLOCK_WALK_TEXT +
+        TEMPO_POSITION,
       contracts: ["the account keychain"],
       chains: { "the account keychain": TEMPO },
       lapse:

@@ -75,7 +75,7 @@ describe("x402/exact/eip155/eip3009: a fault no call passes", () => {
     const query = { act: "payment", finality: "finalized", after: 900n } as const;
     const first = await exactEip3009.status(ref as never, pruned(chain([use(500n, PAYEE)], 1040n, 500n)), query as never);
     // The read below began at the position given and read nothing there; the position marks it begun.
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 1041n, below: 901n }, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { block: 1041n, below: 901n }, foreign: [] });
     const search = (first as { search: EvmCursor }).search;
     // The next call, the head moved on by five blocks: the search after the position reads them, and the read below
     // fails again at block 901.
@@ -108,11 +108,14 @@ describe("x402/exact/eip155/eip3009: a fault no call passes", () => {
     expect(asked).toBe(1);
   });
 
-  it("is unreadable history-gap where the endpoint's latest head is below the position given", async () => {
-    // A node behind the position the caller gives: its latest head, 1050, below block 1100.
+  it("is pending search-incomplete, with range left, where the endpoint's final head is below the position given, and searches nothing", async () => {
+    // A node behind the position the caller gives: its final head, 1040, and its latest, 1050, below block 1100. The range
+    // is one the reader has not reached, not history it lacks (read-status rules 4, 18 and 19): no search is made from
+    // it, and the answer waits for the reader's final head to reach it.
     const reader = readerOf(chain([], 1040n));
     const a = await exactEip3009.status(ref as never, reader, { act: "payment", finality: "finalized", after: 1100n } as never);
     expect(reader.asked).toContain("block latest");
-    expect(a).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(reader.asked.filter((x) => x.startsWith("logs "))).toEqual([]);
+    expect(a).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
   });
 });

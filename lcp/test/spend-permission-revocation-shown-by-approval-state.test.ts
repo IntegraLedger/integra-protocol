@@ -70,6 +70,7 @@ describe("spend-permissions/eip155: a revocation, read against the manager's app
     expect(a).toEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       // The position carries the revocation, which consumed the value, for the next call to read again by its hash.
       search: { block: 1501n, found: REVOCATION },
       foreign: [{ transaction: REVOCATION, position: 1200n, signer: F.account, reason: "other-kind" }],

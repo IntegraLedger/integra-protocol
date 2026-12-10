@@ -117,7 +117,8 @@ describe("evmStatus", () => {
   };
   const final = { act: "payment" as const, finality: "finalized" as const };
   // No search for H is defined yet, so a read that finds no act answers pending search-incomplete (read-status rule 24).
-  const searching = { state: "pending", reason: "search-incomplete", foreign: [] };
+  // No search for H is made: its range is unread, so the answer has range left (read-status rule 13).
+  const searching = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
   it("a failed read and a reader for another network are unreadable, and no receipt is pending search-incomplete", async () => {
     expect(await evmStatus({ ...ref, transaction: TX }, reader("error"), final)).toEqual({
       state: "unreadable",
@@ -155,7 +156,8 @@ describe("evmStatus", () => {
       searching,
     );
   });
-  it("the token's transfer settles at its block, and is failed before-position at that block", async () => {
+  // An act carrying H decides wherever it lies, at or before the position given included (read-status rule 16).
+  it("the token's transfer settles at its block, with no position given and with the position given at that block", async () => {
     const digest = (await transferDigest({ from: PAYER, to: PAYTO })) as Hex;
     const paid: EvmReceipt = {
       transactionHash: TX,
@@ -166,11 +168,7 @@ describe("evmStatus", () => {
     const r = { ...ref, transferLog: { ...ref.transferLog, digest }, transaction: TX };
     const named = { transaction: TX, position: 100n, finality: "finalized", foreign: [] };
     expect(await evmStatus(r, reader(paid), final)).toEqual({ state: "settled", ...named, presented: "unshown" });
-    expect(await evmStatus(r, reader(paid), { ...final, after: 100n })).toEqual({
-      state: "failed",
-      reason: "before-position",
-      ...named,
-    });
+    expect(await evmStatus(r, reader(paid), { ...final, after: 100n })).toEqual({ state: "settled", ...named, presented: "unshown" });
   });
 });
 

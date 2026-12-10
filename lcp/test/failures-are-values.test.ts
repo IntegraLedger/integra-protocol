@@ -153,7 +153,8 @@ const EVM_STATUS = /^(x402\/(exact|upto|auth-capture|batch-settlement)\/eip155\/
 /** An EVM status's unreadable answer for `reason`. */
 const unreadable = (reason: string) => ({ state: "unreadable", reason, foreign: [] });
 /** An EVM status's answer for a transaction it did not read as the act, with no search for H yet. */
-const SEARCH_INCOMPLETE = { state: "pending", reason: "search-incomplete", foreign: [] };
+/** A read that makes no search for H, its range left whole (read-status rules 13 and 19). */
+const SEARCH_INCOMPLETE = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
 /** The reason an EVM status gives for `bad` in place of the ref or the reader. */
 type Reason = (bad: unknown, at: "ref" | "reader") => string;
 const isObjectValue = (v: unknown): boolean => typeof v === "object" && v !== null;

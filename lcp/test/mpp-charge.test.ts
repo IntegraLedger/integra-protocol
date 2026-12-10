@@ -78,7 +78,8 @@ const num = (n: number | bigint) => (BigInt(n) === 0n ? "0x" : toHex(BigInt(n)))
 const b6 = (V: { buyer: { rows: { name: string; input: { presented: unknown } }[] } }) => V.buyer.rows.find((r) => r.name === "B6")!.input.presented as MppCredential;
 /** The query of a payment read at the final mark. */
 const FINAL = { act: "payment", finality: "finalized" } as const;
-const pendingSearch = { state: "pending", reason: "search-incomplete", foreign: [] };
+// A search read whole to the latest head, with no range left below it (read-status rule 13).
+const pendingSearch = { state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] };
 
 describe("mpp-charge-evm-authorization.json", () => {
   const ch = placedOf(C_E);
@@ -161,16 +162,17 @@ describe("mpp-charge-evm-authorization.json", () => {
     // The agreement act on the same read is the same act: the pairing's data offers its payment as an agreement.
     expect(evmAuthorization.data.agreement).toBeDefined();
     expect(await status([used(A.fixed.payer), paid], { act: "agreement", finality: "finalized" })).toMatchObject(settled);
-    // A position the caller gives at the transaction's own block: the act is not after it.
+    // A position the caller gives at the transaction's own block: the act decides wherever it lies, at or before the
+    // position given included (read-status rule 16).
     expect(await status([used(A.fixed.payer), paid], { ...FINAL, after: 100n })).toEqual({
-      state: "failed",
-      reason: "before-position",
+      state: "settled",
       transaction: tx,
       position: "100",
       finality: "finalized",
       moved: [{ asset: USDC.toLowerCase(), amount: "10000", to: RECIPIENT_E.toLowerCase(), transaction: tx, place: 1 }],
       signer: A.fixed.payer.toLowerCase(),
       foreign: [],
+      presented: "yes",
     });
   });
 
@@ -421,7 +423,7 @@ describe("mpp-charge-evm-permit2.json", () => {
     // The search read to the latest head answers the block after the final head, from which the next call reads on.
     const reached = { search: { block: "101" } };
     const undecodable = { search: { block: "101", undecoded: [tx] } };
-    expect((await status(spend, 0n, 0n)).status).toEqual({ state: "pending", reason: "instrument-live", ...undecodable, foreign: [] });
+    expect((await status(spend, 0n, 0n)).status).toEqual({ state: "pending", reason: "instrument-live", ...undecodable, rangeLeft: false, foreign: [] });
     // The bit set before the receipt's block: the same, an item the search could not decode, and the value consumed
     // with no act found holds the search; a transaction that carries no nonce: no act, the value consumed.
     expect((await status(spend, bit, bit)).status).toEqual({ ...pendingSearch, ...undecodable, undecoded: [tx] });
@@ -429,15 +431,9 @@ describe("mpp-charge-evm-permit2.json", () => {
     // The agreement act on the same read is the same act: the pairing's data offers its payment as an agreement.
     expect(evmPermit2.data.agreement).toBeDefined();
     expect((await status(spend, bit, 0n, { act: "agreement", finality: "finalized" })).status).toMatchObject(settled);
-    // A position the caller gives at the transaction's own block: the act is not after it.
-    expect((await status(spend, bit, 0n, { ...FINAL, after: 100n })).status).toMatchObject({
-      state: "failed",
-      reason: "before-position",
-      transaction: tx,
-      position: "100",
-      finality: "finalized",
-      foreign: [],
-    });
+    // A position the caller gives at the transaction's own block: the act decides wherever it lies, at or before the
+    // position given included (read-status rule 16).
+    expect((await status(spend, bit, 0n, { ...FINAL, after: 100n })).status).toMatchObject(settled);
   });
 
   it("witnessOtherNonce: a permit under another nonce carrying this challenge's witness is an act carrying H", async () => {

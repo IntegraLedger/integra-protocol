@@ -115,7 +115,7 @@ export const eip3009Read = statusOf(EIP3009_READ);
  * The read of an EIP-3009 payment carried by a pairing at coverage `none`, whose nonce is no agreement's value and
  * carries no H: `x402/exact/eip155/eip3009`'s read, the authorization's own nonce standing in the reference where that
  * pairing has H. Every act it counts is a use of that nonce, on whatever token, so the read answers as one at coverage
- * `full`, the nonce standing where H stands: a `failed` but `before-position` comes only once its search for the nonce's
+ * `full`, the nonce standing where H stands: a `failed`, `before-position` included, comes only once its search for the nonce's
  * uses is read whole and proves absence (read-status rules 24 and 25). A listing of logs proves none; the block walk of
  * the profile `eip155-block-walk` does, on a network it lists, through a reader with `headers`, `blockReceipts` and `raw`. With
  * range left the answer is `pending`, `search-incomplete`.
@@ -530,7 +530,7 @@ function paymentInfoBefore(input: Uint8Array, salt: Hex): { payer: Hex; receiver
  * its read is no search for H. The escrow's two events are read by the search, each tested by its salt, so the acts
  * carrying H that the escrow recorded are named. That listing is narrowed to the deployment's escrow and proves no
  * absence (read-status rules 25 and 26): read to the latest head, with every transaction it met read, it is read whole,
- * never `proven`, and where the read would answer `failed` but `before-position` it answers `pending`,
+ * never `proven`, and where the read would answer `failed`, `before-position` included, it answers `pending`,
  * `absence-unproven`.
  */
 export const AUTH_CAPTURE_READ: ReadSpec<AuthCaptureRef> = {

@@ -87,7 +87,7 @@ describe("mpp/charge/tempo/split-memo: a node that serves too few reads a call f
     // payment there. Reverted, it would answer transaction-failed; its search proving no absence, absence-unproven.
     const whole = tempoLedgerReader(spec);
     const control = await tempoSplitMemo.status(ref as TempoSplitRef, whole, query);
-    expect(control).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 5_001n, found: keccak256(raw) }, foreign: [] });
+    expect(control).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { block: 5_001n, found: keccak256(raw) }, foreign: [] });
     const needed = whole.calls.length;
 
     // A node that serves twelve reads a call, about a third of what the control's call made: the heads, the history and

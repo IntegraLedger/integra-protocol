@@ -719,7 +719,7 @@
   ]
  },
  "ES10": {
-  "about": "The opening's read by its funding (mpp-session-evm-tempo.md rule 6), on the ledger each case states: the heads, each block's time (base + perBlock × block), the transactions with their receipts' logs, and the block from which the funding's value reads used (authorizationState(payer, nonce) on the currency for an authorization, ES3's nonce; the payer's Permit2 bit at the nonce it signed for a permit2, H as a uint256, on the canonical Permit2), null where it never does. The reference is sessionEvm.reference of the authorization or Permit2 opening of the channel for H (ES1's channel; validBefore and deadline 1790000060), with `named`, where a case gives it, as the transaction the caller names, and the query reads the payment at finalized, after `after` where given. The search reads the currency's AuthorizationUsed of the payer and the nonce, whose nonce is over the token, or every contract's Transfer from the payer to the escrow, since the payer's Permit2 bit is one across its tokens and the read compares no asset; the channel id and the authorization's nonce are digests over the payee and the token as well as H, and a permit's nonce any unused value (draft-evm-session-00, openWithAuthorization's nonce recomputation and openWithPermit2's table), so an index narrows each search to one token and payee, and neither proves absence (read-status rule 25): read to the latest head it is read whole, and no answer but before-position is failed, absence-unproven being answered where the read would answer failed. Each input is viem 2.57.4's encodeFunctionData of draft-evm-session-00's open, openWithAuthorization and openWithPermit2, or of ERC-20 transfer; each log viem's encodeEventTopics and encodeAbiParameters of the token's AuthorizationUsed (EIP-3009) and Transfer (ERC-20), in the order FiatToken's receiveWithAuthorization emits them. The draft's escrow emits no event (draft-evm-session-00, its contract functions), so an open call counts only where the receipt shows the escrow ran it: an openWithAuthorization by its token's AuthorizationUsed of its from and the nonce the escrow recomputes, keccak256(abi.encode(from, payee, token, salt, authorizedSigner)), an openWithPermit2 or an open only as the transaction's own call to the escrow; a call carrying H or the funding's nonce that the receipt does not show so makes its transaction an item the read cannot decode, which the answer names, the search reading on past it and its position carrying it (read-status rule 19). Where the value reads used at the position given and no transaction read took it, the first block it reads used at is found by halving from block 0, and the search's logs are read in that block. Signatures are 65 bytes of 0x11; no read checks one. moved names the channel's payee as the deposit's beneficiary, at the Transfer's place among the receipt's logs.",
+  "about": "The opening's read by its funding (mpp-session-evm-tempo.md rule 6), on the ledger each case states: the heads, each block's time (base + perBlock × block), the transactions with their receipts' logs, and the block from which the funding's value reads used (authorizationState(payer, nonce) on the currency for an authorization, ES3's nonce; the payer's Permit2 bit at the nonce it signed for a permit2, H as a uint256, on the canonical Permit2), null where it never does. The reference is sessionEvm.reference of the authorization or Permit2 opening of the channel for H (ES1's channel; validBefore and deadline 1790000060), with `named`, where a case gives it, as the transaction the caller names, and the query reads the payment at finalized, after `after` where given. The search reads the currency's AuthorizationUsed of the payer and the nonce, whose nonce is over the token, or every contract's Transfer from the payer to the escrow, since the payer's Permit2 bit is one across its tokens and the read compares no asset; the channel id and the authorization's nonce are digests over the payee and the token as well as H, and a permit's nonce any unused value (draft-evm-session-00, openWithAuthorization's nonce recomputation and openWithPermit2's table), so an index narrows each search to one token and payee, and neither proves absence (read-status rule 25): read to the latest head it is read whole, and no answer is failed, before-position included, absence-unproven being answered where the read would answer failed. Each input is viem 2.57.4's encodeFunctionData of draft-evm-session-00's open, openWithAuthorization and openWithPermit2, or of ERC-20 transfer; each log viem's encodeEventTopics and encodeAbiParameters of the token's AuthorizationUsed (EIP-3009) and Transfer (ERC-20), in the order FiatToken's receiveWithAuthorization emits them. The draft's escrow emits no event (draft-evm-session-00, its contract functions), so an open call counts only where the receipt shows the escrow ran it: an openWithAuthorization by its token's AuthorizationUsed of its from and the nonce the escrow recomputes, keccak256(abi.encode(from, payee, token, salt, authorizedSigner)), an openWithPermit2 or an open only as the transaction's own call to the escrow; a call carrying H or the funding's nonce that the receipt does not show so makes its transaction an item the read cannot decode, which the answer names, the search reading on past it and its position carrying it (read-status rule 19). Where the value reads used and no transaction the search read to the latest head took it, the funding's own logs are read downward from the position given, and an act found there decides wherever it lies (read-status rule 16). Signatures are 65 bytes of 0x11; no read checks one. moved names the channel's payee as the deposit's beneficiary, at the Transfer's place among the receipt's logs.",
   "cases": [
    {
     "case": "the escrow's openWithAuthorization, sent by a relayer: the token's AuthorizationUsed of the payer and the nonce, then its Transfer of the deposit from the payer to the escrow",
@@ -805,6 +805,7 @@
      "search": {
       "block": "101"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -828,6 +829,7 @@
      "search": {
       "block": "101"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -851,6 +853,7 @@
      "search": {
       "block": "101"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -918,11 +921,12 @@
      "search": {
       "block": "101"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
    {
-    "case": "the opening at block 90 named by the caller, the position given 95: before-position",
+    "case": "the opening at block 90 named by the caller, the position given 95: settled, the act deciding wherever it lies (read-status rule 16)",
     "funding": "authorization",
     "heads": {
      "finalized": "100",
@@ -967,8 +971,7 @@
      }
     ],
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
      "position": "90",
      "finality": "finalized",
@@ -984,11 +987,12 @@
       }
      ],
      "signer": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-     "foreign": []
+     "foreign": [],
+     "presented": "yes"
     }
    },
    {
-    "case": "the opening at block 90 the caller does not name, the position given 95: the authorization reads used at 95, the first block it reads used at is found below the position by halving, and the opening's logs there: before-position",
+    "case": "the opening at block 90 the caller does not name, the position given 95: the authorization reads used, the search above the position meets no act that took it, and the funding's logs read downward from the position find the opening: settled, the act deciding wherever it lies (read-status rule 16)",
     "funding": "authorization",
     "heads": {
      "finalized": "100",
@@ -1032,8 +1036,7 @@
      }
     ],
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
      "position": "90",
      "finality": "finalized",
@@ -1049,7 +1052,8 @@
       }
      ],
      "signer": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
-     "foreign": []
+     "foreign": [],
+     "presented": "yes"
     }
    },
    {
@@ -1202,6 +1206,7 @@
      "search": {
       "block": "101"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1246,6 +1251,7 @@
      "search": {
       "block": "101"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xc3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
@@ -1308,6 +1314,7 @@
       "block": "101",
       "found": "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xd4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4d4",
@@ -1372,6 +1379,7 @@
        "0xf6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6"
       ]
      },
+     "rangeLeft": false,
      "undecoded": [
       "0xf6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6f6"
      ],
@@ -1418,6 +1426,7 @@
      "search": {
       "block": "101"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0xe5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5",
@@ -1459,6 +1468,7 @@
      "search": {
       "block": "101"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    }

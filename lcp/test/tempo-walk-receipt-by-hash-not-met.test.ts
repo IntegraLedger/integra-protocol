@@ -191,7 +191,7 @@ describe("a receipt by hash stating success below the position given, the value 
     const live = stale(ledger(heads(15n)), pay.hash, pay.raw, () => succeeded(paidLogs(pay.raw), 5n, canonical(5n)));
     expect(await tempoSplitMemo.status(ref, live, split({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
     const lapsed = stale(ledger(heads(100n)), pay.hash, pay.raw, () => succeeded(paidLogs(pay.raw), 5n, canonical(5n)));
-    expect(await tempoSplitMemo.status(ref, lapsed, split({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(await tempoSplitMemo.status(ref, lapsed, split({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 
   it("session v2, the opening can still land: pending, instrument-live", async () => {

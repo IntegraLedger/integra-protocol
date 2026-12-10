@@ -84,12 +84,12 @@ describe("mpp/charge/evm/authorization's status, a use on another contract", () 
 
   it("counts for nothing where its signature does not verify in the domain that contract publishes", async () => {
     // The search read to the latest head answers the block after the final head, from which the next call reads on.
-    expect(await read(forged)).toEqual({ state: "pending", reason: "instrument-live", search: { block: 21n }, foreign: [] });
+    expect(await read(forged)).toEqual({ state: "pending", reason: "instrument-live", search: { block: 21n }, rangeLeft: false, foreign: [] });
   });
 
   it("names it, reading on past it, where the transaction carries no call the read can decode", async () => {
     // The search reads on to the block after the final head, its position carrying the transaction (read-status rule 19).
-    expect(await read("0x")).toEqual({ state: "pending", reason: "instrument-live", search: { block: 21n, undecoded: [tx] }, foreign: [] });
+    expect(await read("0x")).toEqual({ state: "pending", reason: "instrument-live", search: { block: 21n, undecoded: [tx] }, rangeLeft: false, foreign: [] });
     const answer = await evmAuthorization.status(
       { ...ref, authorization: { ...ref.authorization, deadline: "0" } },
       ledgerReader({
@@ -100,7 +100,7 @@ describe("mpp/charge/evm/authorization's status, a use on another contract", () 
       }),
       { act: "payment", finality: "finalized" },
     );
-    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 21n, undecoded: [tx] }, undecoded: [tx], foreign: [] });
+    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 21n, undecoded: [tx] }, undecoded: [tx], rangeLeft: false, foreign: [] });
   });
 });
 

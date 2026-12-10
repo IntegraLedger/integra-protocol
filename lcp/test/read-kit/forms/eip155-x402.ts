@@ -101,15 +101,32 @@ function layout(c: ReadCase, lapse: CaseMark | "never"): Layout {
   const max = (xs: bigint[]): bigint | undefined => (xs.length === 0 ? undefined : xs.reduce((a, b) => (a > b ? a : b)));
   const min = (xs: bigint[]): bigint | undefined => (xs.length === 0 ? undefined : xs.reduce((a, b) => (a < b ? a : b)));
   const above = [...of("safe"), ...of("included")];
-  const finalized = max([...of("final"), ...(after === undefined ? [] : [BigInt(after) * 1000n])]) ?? (min(above) ?? 40_300n) - 300n;
-  const safe = max(of("safe")) ?? finalized + 100n;
-  const latest = max([...of("included"), safe + 100n, ...(at === undefined ? [] : [block(at) + 100n])])!;
+  // A case whose answer states `through` reads to the head at its position `through`, the final and `safe` heads just
+  // below it; one whose position given is above the final head the reader serves (`start` `above-head`) through a reader
+  // whose three heads are at `through`, below that position.
+  const states = ACTS.some((a) => "through" in c.expect[a]);
+  const headAt = f.through !== undefined && (states || f.start === "above-head") ? block(f.through) : undefined;
+  const aboveHead = f.start === "above-head";
+  const finalized =
+    headAt !== undefined
+      ? aboveHead
+        ? headAt
+        : headAt - 200n
+      : (max([...of("final"), ...(after === undefined ? [] : [BigInt(after) * 1000n])]) ?? (min(above) ?? 40_300n) - 300n);
+  const safe = headAt !== undefined ? (aboveHead ? headAt : headAt - 100n) : (max(of("safe")) ?? finalized + 100n);
+  const latest = headAt ?? max([...of("included"), safe + 100n, ...(at === undefined ? [] : [block(at) + 100n])])!;
   const time = (b: bigint): bigint => T0 + b;
   const headOf = { final: finalized, safe, included: latest } as const;
   const validBefore = (inclusive: boolean): bigint =>
     lapse === "never" ? time(latest) + 1_000_000n : time(headOf[lapse]) - (inclusive ? 0n : 1n);
   const positions = new Map<bigint, number>();
-  for (const p of [...placed.map((s) => s.position!), ...(f.undecoded ?? []).flatMap((u) => (u.at === undefined ? [] : [u.at])), ...(at === undefined ? [] : [at]), ...(after === undefined ? [] : [after])]) {
+  for (const p of [
+    ...placed.map((s) => s.position!),
+    ...(f.undecoded ?? []).flatMap((u) => (u.at === undefined ? [] : [u.at])),
+    ...(at === undefined ? [] : [at]),
+    ...(after === undefined ? [] : [after]),
+    ...(headAt === undefined ? [] : [f.through!]),
+  ]) {
     positions.set(block(p), p);
   }
   return { block, posOf: (b) => positions.get(b) ?? b, heads: { finalized, safe, latest }, time, validBefore, start };
@@ -137,6 +154,8 @@ function back(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", EvmCursor
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = name(a.transaction);
   if ("position" in a && a.position !== undefined) out["position"] = l.posOf(a.position);
   if ("finality" in a && a.finality !== undefined) out["finality"] = mark(a.finality);
+  // The head a failed answer's absence is proven to, as a position where the case places it.
+  if ("through" in a && a.through !== undefined) out["through"] = l.posOf(a.through);
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
   // The search position is an `EvmCursor`; the case states its block alone, the transaction it carries being the read's
   // own way back to what an earlier call found.
@@ -287,9 +306,14 @@ async function valuesFor(act: Act): Promise<{ v: Hex; w: Hex }> {
 async function eip3009Tx(s: Seen, l: Layout, vb: bigint, values: { v: Hex; w: Hex }, assetTaken: { used: boolean }): Promise<ChainTx> {
   const hash = HASH[s.transaction]!;
   const block = l.block(s.position!);
-  // A transaction that consumed the payer's nonce carries an authorization the payer signed, since the token verifies it:
-  // a consumer another account signed is made as the payer's.
-  const party = s.party === "other" && s.consumed && s.result === "succeeded" ? "payer" : s.party;
+  // A transaction that consumed the payer's nonce carries the payer's signature, since the token verifies it: a consumer
+  // another account signed is made as the payer's cancellation of the act's value on the asset, an act of another kind
+  // that consumes the nonce and is never the act asked about, on either act (read-status rule 16 decides
+  // `before-position` by where the consumer lies, whoever signed it).
+  if (s.party === "other" && s.consumed && s.result === "succeeded") {
+    return { hash, block, status: 1, from: PAYER, to: ASSET, input: "0x", logs: [{ address: ASSET, topics: topics("AuthorizationCanceled", { authorizer: PAYER, nonce: values.v }), data: "0x" }] };
+  }
+  const party = s.party;
   const nonce = s.kind === "same" ? values.v : values.w;
   const to = s.account === "none" ? PAYEE : ACCOUNT_OF[s.account];
   const moved = s.moved ?? (s.account === "none" ? [] : [{ asset: "A", amount: AMOUNT.toString(), to: s.account === "payee" ? "payee" : "elsewhere" }]);
@@ -363,9 +387,18 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
       for (const s of c.facts.seen) txs.push(await eip3009Tx(s, l, vb, values, taken));
       for (const u of c.facts.undecoded ?? []) txs.push(await eip3009Undecodable(u.transaction, l.block(u.at!), vb, values.v));
       const consumedFrom = consumedFromOf(c, l, txs, (t) =>
-        t.logs.some((g) => g.address === ASSET && g.topics[1] === topics("AuthorizationUsed", { authorizer: PAYER, nonce: values.v })[1] && g.topics[2]?.toLowerCase() === values.v.toLowerCase()),
+        t.logs.some(
+          (g) =>
+            g.address === ASSET &&
+            (g.topics[0] === topics("AuthorizationUsed", { authorizer: PAYER, nonce: values.v })[0] || g.topics[0] === topics("AuthorizationCanceled", { authorizer: PAYER, nonce: values.v })[0]) &&
+            g.topics[1] === topics("AuthorizationUsed", { authorizer: PAYER, nonce: values.v })[1] &&
+            g.topics[2]?.toLowerCase() === values.v.toLowerCase(),
+        ),
       );
-      let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs, call: callsOf(consumedFrom, [], c.facts.history) };
+      // A case with no position given whose history is unshown is read through an endpoint that holds the value's state,
+      // the read holding its value at the heads: with no position, the history decides nothing (read-status rule 18).
+      const holds = c.facts.history || c.facts.start === "none";
+      let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs, call: callsOf(consumedFrom, [], holds) };
       chain = faulted(c, chain);
       // The payment presented, as `reference` holds it: the act's members, its value one more where the case's differs.
       const compared = c.facts.seen.find((s) => s.presented !== undefined) ?? c.facts.seen.find((s) => s.kind === "same");
@@ -460,15 +493,21 @@ const PROXY_AT = { exact: lower(EXACT_PERMIT2_PROXY), upto: lower(UPTO_PERMIT2_P
 function permit2Tx(proxy: Proxy, s: Seen, l: Layout, deadline: bigint, values: { v: Hex; w: Hex | undefined }): { tx: ChainTx; bit?: Bit } {
   const hash = HASH[s.transaction]!;
   const block = l.block(s.position!);
-  const party = s.party === "other" && s.consumed && s.result === "succeeded" ? "payer" : s.party;
+  // A transaction that took the payer's nonce carries the payer's signature, since Permit2 verifies it: a consumer
+  // another account signed is made as the payer's call over the act's value through the other scheme's proxy, an act of
+  // another kind that sets the payer's bit and is never the act asked about, on either act (read-status rule 16 decides
+  // `before-position` by where the consumer lies, whoever signed it).
+  const foreignTaker = s.party === "other" && s.consumed && s.result === "succeeded";
+  const party = foreignTaker ? "payer" : s.party;
   const owner = ADDRESS[party];
   const moved = s.moved ?? [{ asset: "A", amount: AMOUNT.toString(), to: s.account === "payee" ? "payee" : "elsewhere" }];
   const token = moved[0]!.asset === "B" ? TOKEN_B : ASSET;
   const to = s.account === "payee" ? PAYEE : ELSEWHERE;
   const amount = BigInt(moved[0]!.amount);
   // The other act: the other act's value through this proxy where the pairing has one, else this value through the other proxy.
-  const callProxy: Proxy = s.kind === "same" || values.w !== undefined ? proxy : proxy === "exact" ? "upto" : "exact";
-  const nonce = party !== "payer" || s.kind === "same" || values.w === undefined ? values.v : values.w;
+  const otherProxy: Proxy = proxy === "exact" ? "upto" : "exact";
+  const callProxy: Proxy = foreignTaker ? otherProxy : s.kind === "same" || values.w !== undefined ? proxy : otherProxy;
+  const nonce = foreignTaker || party !== "payer" || s.kind === "same" || values.w === undefined ? values.v : values.w;
   const input = settleCall(callProxy, owner, token, amount, nonce, deadline, to);
   if (s.result === "failed") return { tx: { hash, block, status: 0, logs: [], from: OTHER, to: PROXY_AT[callProxy], input } };
   const logs = [transferLog(token, owner, to, amount), ...(party === "payer" ? [] : [transferLog(TOKEN_B, PAYER, ELSEWHERE, 1n)])];
@@ -815,7 +854,9 @@ function arrangeErc7710(c: ReadCase, act: Act) {
       let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs, call: callsOf(undefined), ...(c.facts.history ? {} : { lowest: l.heads.finalized }) };
       chain = faulted(c, chain);
       const ref = { network: NETWORK, payee: PAYEE, h: H, payer: PAYER, asset: ASSET, transaction: HASH[named]! };
-      const given = c.query.after === undefined ? { ...c, query: { ...c.query, after: 1 } } : c;
+      // The read shows its history only by the block at the position given: a case that gives none but has a position at
+      // issue is read from position 1, and one whose facts give no position (`start` `none`) with none.
+      const given = c.query.after === undefined && c.facts.start !== "none" ? { ...c, query: { ...c.query, after: 1 } } : c;
       return back(await exactErc7710.status!(ref as never, readerOf(chain), queryOf(given, act, l)), l);
     },
   };
@@ -900,7 +941,10 @@ function arrangeErc7710Salt(c: ReadCase, act: Act) {
           logs: [{ address: lower(DELEGATION_MANAGER), topics: [REDEEMED_DELEGATION_TOPIC.toLowerCase() as Hex, topicOf(PAYER), topicOf(ELSEWHERE)], data: "0x" }],
         });
       }
-      let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs, ...(c.facts.history ? {} : { lowest: l.start + 1n }) };
+      // The read shows its history only by the block at the position given: with no position given (`start` `none`) it
+      // shows none whatever the endpoint holds, so such a case's history unshown is made by an endpoint that serves the
+      // listing from block 0, which the read's search, read whole, reads.
+      let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs, ...(c.facts.history || c.facts.start === "none" ? {} : { lowest: l.start + 1n }) };
       chain = faultedHead(c, chain);
       // The leaf delegation presented, whole, by its EIP-712 hash as viem's `hashStruct` gives it over the manager's
       // `Delegation` type: the leaf `saltTx` writes, its authority another where the case's differs.
@@ -1128,13 +1172,22 @@ const HELD_HEAD = [
   ...opening("search-incomplete is answered before not-found", `${MARKS}: on every pairing that holds its single-use value, search-incomplete is answered before not-found, since it reads the value at a finalized block and at the latest block`),
   ...opening("a read that did not read the value at the latest head", `${MARKS}: on every pairing that holds its single-use value, a read that did not read the value at the latest head, since it reads the value at a finalized block and at the latest block`),
 ];
+/**
+ * The two cases of a consumer another account signed that the read meets as a foreign item, at or before the position
+ * given with the search not read whole, or read whole through a listing that proves no absence: on every pairing that
+ * holds its single-use value, only the payer's own signature takes it.
+ */
+const ONE_SIGNER = opening(
+  "a transaction that consumed the value at or before the position given, the search for H",
+  `${MARKS}: on every pairing that holds its single-use value, the two cases of a transaction another account signed that consumed the value at or before the position given, the search for H not read whole or read whole through a listing that proves no absence, which name it a foreign item under another account's signature, since only the payer's own signature takes the value (an EIP-3009 nonce by its authorization or its cancellation, a Permit2 bit by its permit or its invalidation, the escrow's payment hash by the payer's authorization through the collector, a channel's deposit by the payer's deposit authorization, a spend permission by its account's approval or revocation or its spender's revocation, the spender being the option's payee): a consumer under the signature of an account that is neither payer nor payee cannot arise, and the payer's own consumer in its place is named by another reason of read-status rule 14, or is the act`,
+);
 const EACH_TRANSFER = opening(
   "each transfer of what moved is named by its transaction and its place",
   `${MARKS}: on eip3009 and both Permit2 pairings, each transfer of what moved is named by its transaction and its place, since a use moves one transfer and the scheme's proxy one`,
 );
 
 /** The declarations of `x402/exact/eip155/eip3009`. */
-export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER), [
+export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, ONE_SIGNER), [
   ["search-incomplete is answered before not-found", BOTH],
 ]);
 
@@ -1178,14 +1231,15 @@ const OTHER_ROOT = opening(
   `${MARKS}: on erc7710-salt, an act carrying H under another account's signature, since its search reads the redemptions whose root delegator, RedeemedDelegation's topic 1, is the payer, and a redemption under another root carries H only in its leaf delegation's salt, a member the event does not index, so the search would meet one only by reading and decoding every redemption the manager records on the network, which it does not; the cost: a redemption carrying H under another account's root is named in no answer, and, being a foreign item, it would decide nothing`,
 );
 
-const NO_FAILED_RESULT = opening(
-  "a read with no means to read the single-use value",
-  `${MARKS}: on erc7710-salt, the cases opening a read with no means to read the single-use value, each of which meets the payer's transaction with a failed result, since a reverted transaction holds no act there and the level holds no single-use value it could have taken (its profile's rules 9 and 10): its search, read to the latest head, finds nothing, and answers not-found`,
-);
+const NO_FAILED_RESULT_TEXT = `${MARKS}: on erc7710-salt, the two cases opening a read with no means to read the single-use value that meet the payer's transaction with a failed result, since a reverted transaction holds no act there and the level holds no single-use value it could have taken (its profile's rules 9 and 10): its search, read to the latest head, finds nothing, and answers not-found`;
+const NO_FAILED_RESULT = [
+  ...opening("a read with no means to read the single-use value never answers failed", NO_FAILED_RESULT_TEXT),
+  ...opening("a read with no means to read the single-use value that meets a failed result", NO_FAILED_RESULT_TEXT),
+];
 
 const HISTORY_AT_POSITION = opening(
   "not-found, where the read was whole, the reader showed its history",
-  `${MARKS}: on erc7710-salt, not-found where the reader showed its history and the caller gives no position, since the read shows its history only by the block at the position the caller gives (read-status rule 18; its profile's rule 9): with no position given, its search read whole answers unreadable, history-gap`,
+  `${MARKS}: on erc7710-salt, not-found where the reader showed its history and the caller gives no position, since the read shows its history only by the block at the position the caller gives (read-status rule 18; its profile's rule 9): with no position given, its search read whole answers pending, absence-unproven`,
 );
 
 /** The declarations of `x402/exact/eip155/erc7710-salt`. */
@@ -1220,23 +1274,23 @@ const BIT_PROVES = giving(
  * read names as a foreign item another owner's proxy call or nonce invalidation over H, and the payer's over the other
  * act's value, in a transaction its search finds.
  */
-export const PERMIT2_DECLARED: readonly Inapplicable[] = once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, PERMIT2_RULE26, BIT_PROVES);
+export const PERMIT2_DECLARED: readonly Inapplicable[] = once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, PERMIT2_RULE26, ONE_SIGNER, BIT_PROVES);
 
 const ONE_EVENT = opening(
   "each transfer of what moved is named by its transaction and its place",
   `${MARKS}: on both auth-capture pairings and batch-settlement, each transfer of what moved is named by its transaction and its place, since the escrow records each act as one event naming one amount and one receiver, and the channel contract each opening as one Deposited naming one amount`,
 );
 
-const NARROWED = `${MARKS}: instrument-unused and instrument-consumed on auth-capture and batch-settlement, whose search is a listing narrowed to the deployment's escrow or the channel contract, which proves no absence, the read taking no read of its single-use value as its search: each answers pending, absence-unproven where it would answer failed (read-status rules 25 and 26)`;
+const NARROWED = `${MARKS}: instrument-unused, instrument-consumed and before-position on auth-capture and batch-settlement, whose search is a listing narrowed to the deployment's escrow or the channel contract, which proves no absence, the read taking no read of its single-use value as its search: each answers pending, absence-unproven where it would answer failed (read-status rules 16, 25 and 26)`;
 /** The failed cases a read whose search proves no absence answers otherwise: on auth-capture and batch-settlement. */
-const NARROWED_SEARCH = [...answering("instrument-unused", NARROWED), ...answering("instrument-consumed", NARROWED)];
+const NARROWED_SEARCH = [...answering("instrument-unused", NARROWED), ...answering("instrument-consumed", NARROWED), ...answering("before-position", NARROWED)];
 
 /**
  * The declarations of both `auth-capture` pairings and of `x402/batch-settlement/eip155`. Each holds its single-use
  * value and reads it at a finalized block and at the latest block, and its search, a listing narrowed to one escrow or
  * channel contract, proves no absence: the cases of a whole search that proves none run through its read.
  */
-export const NARROWED_DECLARED: readonly Inapplicable[] = once(TX_FAILED, NOT_FOUND, NARROWED_SEARCH, NOPOS, HELD_HEAD, ONE_EVENT);
+export const NARROWED_DECLARED: readonly Inapplicable[] = once(TX_FAILED, NOT_FOUND, NARROWED_SEARCH, NOPOS, HELD_HEAD, ONE_EVENT, ONE_SIGNER);
 
 const SPEND = `${MARKS}: on spend-permissions/eip155, read for the act agreement alone`;
 const SPEND_UNUSED = answering("instrument-unused", `${MARKS}: instrument-unused on spend-permissions/eip155, which has no lapse by time`);
@@ -1279,14 +1333,12 @@ const SPEND_GIVEN_UNCONSUMED = opening(
   `${SPEND}, an act the caller gave as another act under the same H that consumed nothing, since the manager emits SpendPermissionApproved once for a hash, on the approval that consumes it; the cost: the read does not fetch a transaction the caller gives, so such a transaction is named in no answer`,
 );
 
-const SPEND_LISTING = answering(
-  "instrument-consumed",
-  `${SPEND}, instrument-consumed, since its search, the manager's events for the permission's hash, is a listing of logs that an endpoint behind the range or an index that leaves an entry out answers short without saying so, and that never meets an approval of another permission whose salt is H, the act asked about under another single-use value, so that it proves no absence (its profile's rule 16; read-status rules 7 and 25): read whole, it answers pending, absence-unproven`,
-);
+const SPEND_LISTED = `${SPEND}, instrument-consumed and before-position, since its search, the manager's events for the permission's hash, is a listing of logs that an endpoint behind the range or an index that leaves an entry out answers short without saying so, and that never meets an approval of another permission whose salt is H, the act asked about under another single-use value, so that it proves no absence (its profile's rule 16; read-status rules 7, 16 and 25): read whole, it answers pending, absence-unproven`;
+const SPEND_LISTING = [...answering("instrument-consumed", SPEND_LISTED), ...answering("before-position", SPEND_LISTED)];
 
 /** The declarations of `spend-permissions/eip155`, transcribed from what its profile states, on the act `agreement`. */
 export const SPEND_DECLARED: readonly Inapplicable[] = meeting(
-  once(TX_FAILED, NOT_FOUND, SPEND_UNUSED, NOPOS, HELD_HEAD, SPEND_MOVED, SPEND_NEVER_MET, SPEND_VALIDITY, SPEND_UNDECODED, SPEND_ONE_MESSAGE, SPEND_GIVEN_UNCONSUMED, SPEND_LISTING),
+  once(TX_FAILED, NOT_FOUND, SPEND_UNUSED, NOPOS, HELD_HEAD, SPEND_MOVED, SPEND_NEVER_MET, SPEND_VALIDITY, SPEND_UNDECODED, SPEND_ONE_MESSAGE, SPEND_GIVEN_UNCONSUMED, SPEND_LISTING, ONE_SIGNER),
   [["search-incomplete is answered before not-found", BOTH]],
 );
 

@@ -7,7 +7,18 @@ const PERMIT2_NOTE =
 
 const NARROWED_SEARCH =
   "The search is a listing narrowed to one contract, which proves no absence: read to the latest head, it is read " +
-  "whole, and every answer that would be `failed`, but `before-position`, is `pending`, `absence-unproven`.";
+  "whole, and every answer that would be `failed`, `before-position` included, is `pending`, `absence-unproven`.";
+
+/**
+ * What a read over the search of the x402 EVM reads answers of the position recorded at issue: one above the reader's
+ * final head, and none, and the head a `failed` answer states.
+ */
+const POSITION =
+  " A position recorded at issue above the final head the reader serves is a range the reader has not reached: no " +
+  "search from it, `pending`, `search-incomplete`, with range left. With no position, the search reads from block 0 to " +
+  "the latest head, makes no walk, and proves absence only by reads of the value's own state where the value is H's own " +
+  "carrier; otherwise, read whole, it answers `pending`, `absence-unproven`, where it would state an absence. A " +
+  "`failed` answer states as `through` the latest head the read reached.";
 
 /**
  * How a read that holds its single-use value finds, below the position recorded at issue, the transaction that consumed
@@ -16,8 +27,10 @@ const NARROWED_SEARCH =
 const belowPosition = (logs: string): string =>
   " Where the value reads consumed and the search, read to the latest head, has found no transaction that consumed it, " +
   logs + " are read downward from the position recorded at issue, in pages, resumed across calls, with no state read " +
-  "below the latest head, and name the transaction: `failed`, `before-position`, naming it, or, until it is found, " +
-  "`pending`, `search-incomplete`.";
+  "below the latest head: the act asked about found there is answered as found, wherever it lies; another transaction " +
+  "that consumed the value answers `failed`, `before-position`, naming it, only where the search proves absence, and " +
+  "`pending`, `absence-unproven` otherwise; until one is found, `pending`, `search-incomplete`." +
+  POSITION;
 
 /**
  * The block walk of the profile `eip155-block-walk`, which the searches that reach every act carrying H make where their
@@ -313,7 +326,9 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
       search:
         "The manager's `RedeemedDelegation` by root delegator (topic 1), each hit tested for a delegation whose salt is H, " +
         "the leaf's (its delegate the redeemer or the wildcard) the act; searched for as long as the caller asks, read " +
-        "whole to the latest head, a listing that proves no absence, so never `failed`: `not-found` with nothing found.",
+        "whole to the latest head, a listing that proves no absence, so never `failed`: `not-found` with nothing found " +
+        "where the reader holds the block at the position recorded at issue." +
+        POSITION,
       contracts: ["the reference delegation manager"],
       chains: { "the reference delegation manager": DELEGATION_MANAGER_NETWORKS },
       lapse: "none: a delegation signs no bound, so it is searched for as long as the caller asks and is never `failed`",
@@ -344,7 +359,9 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
       search:
         "No search: the transaction the seller names, read for a `Transfer` from the payment's `delegator` to the option's " +
         "`payTo`, whatever its amount, after the position recorded when the agreement settled, and never the agreement's " +
-        "own transaction.",
+        "own transaction. A position above the final head the reader serves places no transaction: `pending`, " +
+        "`search-incomplete`. With no position, a transaction the endpoint does not hold is `pending`, " +
+        "`absence-unproven`, a lookup by hash proving no absence.",
       contracts: [],
       lapse: "none: never `failed` for lapse",
     },
@@ -405,13 +422,16 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "approval, the permission decoding whole with `salt` H, signed by its `account`." +
         " Where the value reads consumed and the search, read to the latest head, has found no transaction that consumed " +
         "it, the same two logs are read downward from the position the caller gives, in pages, resumed across calls, with " +
-        "no state read below the latest head, and name the transaction: `failed`, `before-position`, naming it, or, until " +
-        "it is found, `pending`, `search-incomplete`.",
+        "no state read below the latest head: the approval, the act, is answered as found wherever it lies, and a " +
+        "revocation, the search proving no absence, `pending`, `absence-unproven`, never `failed`, `before-position`; " +
+        "until one is found, `pending`, `search-incomplete`." +
+        POSITION,
       history: "the log search from the position the caller gives to the latest head",
       contracts: ["the SpendPermissionManager"],
       lapse:
         "none: the manager approves at any time, so an unapproved permission is `pending`, `instrument-live`, for as " +
-        "long as the caller asks; `failed`, `instrument-consumed` on the manager's `SpendPermissionRevoked` before any approval",
+        "long as the caller asks; the manager's `SpendPermissionRevoked` before any approval consumed it, which the " +
+        "search, proving no absence, answers `pending`, `absence-unproven`, never `failed`, `instrument-consumed`",
     },
     destination: "the permission's `spender`, compared with nothing: the approval moves nothing and is held to no account",
     asset: "the permission's `token`, compared with nothing",

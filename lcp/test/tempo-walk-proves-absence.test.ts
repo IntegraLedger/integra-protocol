@@ -144,13 +144,13 @@ describe("mpp/charge/tempo/split-memo, pull: the block walk proves absence", () 
     expect(T0 + 100n).toBeGreaterThan(BigInt(pay.ref.validBefore!));
     const { listing, walking } = readers(ledger([]));
     // A listing of logs proves no absence, from a position or not.
-    expect(await tempoSplitMemo.status(pay.ref, listing, split({ after: 10n }))).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 101n }, foreign: [] });
+    expect(await tempoSplitMemo.status(pay.ref, listing, split({ after: 10n }))).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { block: 101n }, foreign: [] });
     // With no position given, no walk: the read keeps its listing and answers as before.
-    expect(await tempoSplitMemo.status(pay.ref, walking, split())).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 101n }, foreign: [] });
+    expect(await tempoSplitMemo.status(pay.ref, walking, split())).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { block: 101n }, foreign: [] });
     expect(walking.members.asked.filter((a) => a.startsWith("headers"))).toEqual([]);
     // From a position given, the walk reads every header from the block after it to the latest head: no block holds a log
     // of the search, so the search proves absence, and the value, read at the last block below validBefore, is unconsumed.
-    expect(await tempoSplitMemo.status(pay.ref, walking, split({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(await tempoSplitMemo.status(pay.ref, walking, split({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
     expect(walking.members.asked).toEqual(["headers 11-100"]);
   });
 
@@ -206,7 +206,7 @@ describe("mpp/charge/tempo/split-memo/push: the block walk proves absence", () =
     const { listing, walking } = readers(ledger([]));
     expect(await tempoSplitMemoPush.status(ref, named(listing), split({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
     const w = { ...named(walking), headers: walking.headers, blockReceipts: walking.blockReceipts };
-    expect(await tempoSplitMemoPush.status(ref, w, split({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(await tempoSplitMemoPush.status(ref, w, split({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 });
 
@@ -222,6 +222,7 @@ describe("the walk's position and what holds it", () => {
     expect(await tempoSplitMemo.status(pay.ref, walking, split({ after: 10n, search: searchOf(second) }))).toEqual({
       state: "failed",
       reason: "instrument-unused",
+      through: 200n,
       finality: "finalized",
       foreign: [],
     });
@@ -340,7 +341,7 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
     const { listing, walking } = readers(ledger([]));
     expect(await sessionTempo.status(o.ref as never, listing as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(await sessionTempo.status(o.ref as never, walking as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
-    expect(await sessionTempo.status(o.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(await sessionTempo.status(o.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 
   it("the payer's opening of another sale's channel, its salt not H, in a transaction lcp cannot decode, holds no absence of this sale: the walk failed, instrument-unused", async () => {
@@ -352,7 +353,7 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: foreign.logs, raw };
     const { listing, walking } = readers(ledger([t]));
     expect(await sessionTempo.status(o.ref as never, listing as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
-    expect(await sessionTempo.status(o.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(await sessionTempo.status(o.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
     // The search read no receipt or signed bytes of it.
     expect(walking.members.asked.some((a) => a.includes(t.hash))).toBe(false);
   });
@@ -361,7 +362,7 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
     const o = await openingV1(T0 + 30n);
     const { listing, walking } = readers(ledger([]));
     expect(await sessionTempo.status(o.ref as never, listing as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
-    expect(await sessionTempo.status(o.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(await sessionTempo.status(o.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 
   it("the payer's v2 opening under another expiring nonce, carrying H, is under another channel id: the search by the payer meets it, settled", async () => {
@@ -474,7 +475,7 @@ describe("mpp/subscription/tempo: the block walk proves absence", () => {
     const { listing, walking } = readers(ledger([]));
     expect(await subscriptionTempo.status(a.ref as never, listing as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(await subscriptionTempo.status(a.ref as never, walking as never, session())).toMatchObject({ state: "pending", reason: "absence-unproven" });
-    expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 
   it("the payer's activation of another key carrying H, which the listing leaves out: the walk finds it, settled", async () => {
@@ -741,25 +742,25 @@ describe("a position given past the instrument's lapse: failed, before-position,
     // Block 40's timestamp is past validBefore: no block from the position on can include the payment.
     expect(T0 + 40n).toBeGreaterThanOrEqual(BigInt(pay.ref.validBefore!));
     const { walking } = readers(ledger([]));
-    expect(await tempoSplitMemo.status(pay.ref, walking, split({ after: 40n }))).toEqual({ state: "failed", reason: "before-position", finality: "finalized", foreign: [] });
+    expect(await tempoSplitMemo.status(pay.ref, walking, split({ after: 40n }))).toEqual({ state: "failed", reason: "before-position", through: 100n, finality: "finalized", foreign: [] });
     // A position before the lapse reads the instrument as before: instrument-unused.
-    expect(await tempoSplitMemo.status(pay.ref, readers(ledger([])).walking, split({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(await tempoSplitMemo.status(pay.ref, readers(ledger([])).walking, split({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 
-  it("split-memo pull: the payment landed at block 20, before the position, its mark still held: before-position naming it, as before", async () => {
+  it("split-memo pull: the payment landed at block 20, before the position, its mark still held: settled on it, an act found deciding before the position (read-status rule 16)", async () => {
     const pay = await pulled();
     const t = landed("pay", 20n, pay.raw, paidLogs(pay.raw));
-    expect(await tempoSplitMemo.status(pay.ref, readers(ledger([t])).walking, split({ after: 40n }))).toMatchObject({ state: "failed", reason: "before-position", transaction: t.hash, position: 20n });
+    expect(await tempoSplitMemo.status(pay.ref, readers(ledger([t])).walking, split({ after: 40n }))).toMatchObject({ state: "settled", transaction: t.hash, position: 20n });
   });
 
   it("session v2: the opening never landed, its validBefore at or before the position's timestamp: before-position, never instrument-unused", async () => {
     const o = await openingV2(11n, T0 + 30n);
-    expect(await sessionTempo.status(o.ref as never, readers(ledger([])).walking as never, session({ after: 40n }))).toEqual({ state: "failed", reason: "before-position", finality: "finalized", foreign: [] });
+    expect(await sessionTempo.status(o.ref as never, readers(ledger([])).walking as never, session({ after: 40n }))).toEqual({ state: "failed", reason: "before-position", through: 100n, finality: "finalized", foreign: [] });
   });
 
   it("subscription: the key authorization never landed, its expiry at or before the position's timestamp: before-position, never instrument-unused", async () => {
     const a = await authorization(ACCESS_KEY, T0 + 30n);
-    expect(await subscriptionTempo.status(a.ref as never, readers(ledger([])).walking as never, session({ after: 40n }))).toEqual({ state: "failed", reason: "before-position", finality: "finalized", foreign: [] });
+    expect(await subscriptionTempo.status(a.ref as never, readers(ledger([])).walking as never, session({ after: 40n }))).toEqual({ state: "failed", reason: "before-position", through: 100n, finality: "finalized", foreign: [] });
   });
 });
 
@@ -863,7 +864,7 @@ describe("the listing's row of a transaction no block the walk read holds is dro
     expect(listed).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(named(listed, t.hash)).toBe(true);
     const a = await tempoSplitMemo.status(pay.ref, phantom([t]), split({ after: 10n }));
-    expect(a).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(a).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 
   it("session v2: another account's opening, its log naming the payer, carrying H", async () => {
@@ -875,7 +876,7 @@ describe("the listing's row of a transaction no block the walk read holds is dro
     expect(listed).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(named(listed, t.hash)).toBe(true);
     const a = await sessionTempo.status(o.ref as never, phantom([t]) as never, session({ after: 10n }));
-    expect(a).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(a).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 
   it("subscription: another account's activation, its witness of H", async () => {
@@ -888,6 +889,6 @@ describe("the listing's row of a transaction no block the walk read holds is dro
     expect(listed).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(named(listed, t.hash)).toBe(true);
     const r = await subscriptionTempo.status(a.ref as never, phantom([t]) as never, session({ after: 10n }));
-    expect(r).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(r).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 });
