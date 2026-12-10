@@ -164,7 +164,7 @@
  },
  "V5": {
   "case": "status for V2's reference, through a mirror whose answers each row gives, and recover from the transaction id",
-  "about": "Every row but one gives no position, so that its search is the listing of the payer's transactions, which proves no absence (rule 13); the one that gives a position is decided by the entry under the id, read before the walk of the mirror's blocks a position starts, whose rows are in test/hedera-walk.test.ts. Each row's mirror answers but the last are constructed, in the shape of the Mirror Node REST interface's OpenAPI description 0.163.1 (Transaction, TransactionsResponse, Block) and of a recorded testnet answer of GET /api/v1/transactions/{id}, for 0.0.3229-1791145265-469000038 (2026-10-04), in which the whole charged fee is credited to 0.0.802 and no row names its node: latest is the end of its newest block, the timestamp.to of the reader's newestBlock, oldest the start of its oldest block, byId the transactions of GET /api/v1/transactions/{id} (null for its 404), created, where a row gives it, the account creations of GET /api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT at or before a timestamp, newest, where a row gives it, the transactions of GET /api/v1/transactions?timestamp=lte:{t}&order=desc&limit=1, the read taking the newest of them at or before its timestamp, and pages the answers of the account search in order ('refused' for a page the mirror refuses); a row without created or newest answers it with no transaction. A row's created holds one creation, of 0.0.9999 at 1700000150.000000000, which credits the account it creates: the search's first witness (rule 13), which proves absence up to itself. A row whose search is read whole gives as newest the transaction at its latest timestamp, a transfer from 0.0.8000 to 0.0.8001, the search's witness of the head, which the row's last page lists, so that the search is read whole to the head. Each expected answer was written by hand from read-status.md and x402-exact-hedera.md, rules 11 to 14; where the search is not read whole, an answer that waits on it is pending, search-incomplete, at the search's position, its member at the point up to which the search proved absence and its member undecoded the entries it could not decode, which it reads on past (rule 13; read-status rule 19). Each transfer of what moved is named by the transaction id and its place, the asset and the credited account (rule 14). The last row's are recorded, not constructed: byId is the transactions of the Hedera testnet Mirror Node's answer (REST API 0.166.2) of GET https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11505931-1794955079-000000000, read 2026-11-17T22:41:37Z, unchanged, and latest is timestamp.to of its GET https://testnet.mirrornode.hedera.com/api/v1/blocks?order=desc&limit=1, read 2026-11-17T22:42:10Z; its reference is the one this pairing's reference returns for the payment presented under that id.",
+  "about": "Every row but one gives a reference that states no position at issue, so that its search is the listing of the payer's transactions, which proves no absence (rule 13); the one whose reference states a position, as the option states it in extra.legalContextPosition and reference gives it (a mirror block's number, a decimal string here, which the read takes as a bigint, and a constructed hash, 0x and the hex of 48 bytes, which no read checks yet), is decided by the entry under the id, read before the block the position names and the walk of the mirror's blocks from its end, whose rows are in test/hedera-walk.test.ts. Each row's mirror answers but the last are constructed, in the shape of the Mirror Node REST interface's OpenAPI description 0.163.1 (Transaction, TransactionsResponse, Block) and of a recorded testnet answer of GET /api/v1/transactions/{id}, for 0.0.3229-1791145265-469000038 (2026-10-04), in which the whole charged fee is credited to 0.0.802 and no row names its node: latest is the end of its newest block, the timestamp.to of the reader's newestBlock, numbered one past the last of blocks where a row gives them, blocks the blocks GET /api/v1/blocks?block.number=gte:{n}&block.number=lte:{n} lists, oldest the start of its oldest block, byId the transactions of GET /api/v1/transactions/{id} (null for its 404), created, where a row gives it, the account creations of GET /api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT at or before a timestamp, newest, where a row gives it, the transactions of GET /api/v1/transactions?timestamp=lte:{t}&order=desc&limit=1, the read taking the newest of them at or before its timestamp, and pages the answers of the account search in order ('refused' for a page the mirror refuses); a row without created or newest answers it with no transaction. A row's created holds one creation, of 0.0.9999 at 1700000150.000000000, which credits the account it creates: the search's first witness (rule 13), which proves absence up to itself. A row whose search is read whole gives as newest the transaction at its latest timestamp, a transfer from 0.0.8000 to 0.0.8001, the search's witness of the head, which the row's last page lists, so that the search is read whole to the head. Each expected answer was written by hand from read-status.md and x402-exact-hedera.md, rules 11 to 14; where the search is not read whole, an answer that waits on it is pending, search-incomplete, at the search's position, its member at the point up to which the search proved absence and its member undecoded the entries it could not decode, which it reads on past (rule 13; read-status rule 19). Each transfer of what moved is named by the transaction id and its place, the asset and the credited account (rule 14). The last row's are recorded, not constructed: byId is the transactions of the Hedera testnet Mirror Node's answer (REST API 0.166.2) of GET https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11505931-1794955079-000000000, read 2026-11-17T22:41:37Z, unchanged, and latest is timestamp.to of its GET https://testnet.mirrornode.hedera.com/api/v1/blocks?order=desc&limit=1, read 2026-11-17T22:42:10Z; its reference is the one this pairing's reference returns for the payment presented under that id.",
   "reference": {
    "network": "hedera:testnet",
    "transactionId": "0.0.1235-1700000000-000000000",
@@ -332,11 +332,12 @@
     }
    },
    {
-    "case": "the same entry, asked about with a position after its own consensus timestamp: settled, an act found deciding wherever it lies, at or before the position given included (the profile read-status, rule 16)",
-    "query": {
-     "act": "payment",
-     "finality": "consensus",
-     "after": "1700000003.000000001"
+    "case": "the same entry, asked about with a reference whose position at issue is block 5, which ends after the entry: settled, an act found deciding wherever it lies, at or before the position included, the lookup by id deciding before the block is read (the profile read-status, rule 16)",
+    "reference": {
+     "position": {
+      "number": "5",
+      "hash": "0xc0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffee"
+     }
     },
     "mirror": {
      "latest": "1700000010.000000000",
@@ -379,6 +380,16 @@
        "token_transfers": [],
        "staking_reward_transfers": [],
        "assessed_custom_fees": []
+      }
+     ],
+     "blocks": [
+      {
+       "number": 5,
+       "count": 1,
+       "timestamp": {
+        "from": "1700000004.000000000",
+        "to": "1700000004.000000000"
+       }
       }
      ]
     },
@@ -5426,5 +5437,239 @@
    "optionAmount": "2000",
    "expect": "x402/accepted-not-option"
   }
- ]
+ ],
+ "positionAtIssue": {
+  "about": "The position at issue (read-status rule 4), which the option states in extra.legalContextPosition: a mirror block's number as a decimal string and that block's hash, 0x and the hex of 48 bytes, here testnet block 43,220,787 and the hash the Mirror Node lists for it (test/fixtures/hedera-walk.json.gz). reference reads it from the option it is given, the seller's, never from the payment's accepted, and gives it as position, its number a bigint; an accepted that differs from the option in it is refused as in any other member. Each row gives the option, the accepted the payment presented with V2's transaction echoes, and the position reference gives (null for none) or the code it refuses with.",
+  "rows": [
+   {
+    "case": "the option states block 43,220,787 and the payment's accepted is that option: reference gives it as position, its number a bigint",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "expect": {
+     "position": {
+      "number": "43220787",
+      "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+     }
+    }
+   },
+   {
+    "case": "the option states none, and the payment's accepted is that option: reference gives no position",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235"
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235"
+     }
+    },
+    "expect": {
+     "position": null
+    }
+   },
+   {
+    "case": "the payment's accepted states another block number than the option: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220788",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the payment's accepted states another hash than the option: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c888"
+      }
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the payment's accepted leaves out the position the option states: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235"
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the payment's accepted states a position where the option states none: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235"
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the option and the payment's accepted state a hash of 47 bytes, which is no Hedera block hash: x402/position-malformed, from bound and from reference",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c8"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "1000",
+     "asset": "0.0.0",
+     "payTo": "0.0.1234",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "feePayer": "0.0.1235",
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c8"
+      }
+     }
+    },
+    "expect": "x402/position-malformed"
+   }
+  ]
+ }
 }

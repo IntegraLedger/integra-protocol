@@ -1,6 +1,7 @@
-// x402-exact-hedera.md, rules 11, 13 and 14, and read-status rules 19, 22, 24 and 25: a read given a position walks the
-// Mirror Node's blocks from the block after the one that ends at or before the earlier of the position and the valid
-// start, to the end of the block before the newest, each block's listing held to its `count`; that walk proves absence,
+// x402-exact-hedera.md, rules 11, 13 and 14, and read-status rules 4, 19, 22, 24 and 25: a read whose reference states a
+// position at issue, a mirror block, takes that block's end as its start and walks the Mirror Node's blocks from the
+// block after the one that ends at or before the earlier of the start and the valid start, to the end of the block
+// before the newest, each block's listing held to its `count`; that walk proves absence,
 // so a payment that never landed reads `failed`, and one whose id is still valid `instrument-live`. Through the listing
 // of the payer's transactions, the search before it, such a payment read `pending`, `absence-unproven`, at every read.
 //
@@ -19,7 +20,9 @@
 // reference with another transaction id, one nanosecond later, under which the mirror holds nothing, and another hash:
 // no one-member edit of V1 gives an id that never landed with no act carrying H, the payment being the act under any
 // other id. A walk longer than one call's reads is read on by the next call, from the search position the call before
-// answered (`walk`), until the answer is not `pending`, `search-incomplete`.
+// answered (`walk`), until the answer is not `pending`, `search-incomplete`. Each reference states as its position a
+// recorded block, by its number and the hash the mirror wrote for it: the block that ends at or before the position a
+// read was given before the position rode in the offer, the valid start where it was given that.
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
@@ -172,10 +175,17 @@ async function calls(status: Status, ref: HederaRef, mirror: (i: number) => Hede
 
 const T = recorded("testnet");
 const PAYMENT = "0.0.11505931-1794955079-000000000";
-const V1_REF: HederaRef = W8.A.reference;
+/** The valid start of V1's payment, at whose block, 43,220,787, the end of which is before it, the walk starts. */
 const AFTER = "1794955079.000000000";
-const ASKED = { act: "payment", finality: "consensus", after: AFTER } as const;
+const ASKED = { act: "payment", finality: "consensus" } as const;
 const block = (n: number): MirrorBlock => T.blocks.find((b) => b.number === n)!;
+/** A recorded block as the position at issue a reference states: its number, and its hash as the mirror wrote it. */
+const stated = (b: MirrorBlock): Pick<HederaRef, "position"> => ({
+  position: { number: BigInt(b.number), hash: (b as MirrorBlock & { hash: `0x${string}` }).hash },
+});
+/** The newest of `blocks` that ends at or before `t`. */
+const endingBy = (blocks: readonly MirrorBlock[], t: string): MirrorBlock => blocks.filter((b) => key(b.timestamp.to) <= key(t)).at(-1)!;
+const V1_REF: HederaRef = { ...W8.A.reference, ...stated(block(43220787)) };
 const V1: Holdings = { network: "hedera:testnet", blocks: T.blocks, listing: T.listing, byId: T.byId, newest: block(43220851) };
 /** B: V1's reference with another transaction id, a nanosecond later, under which the mirror holds nothing, and another hash. */
 const B: HederaRef = {
@@ -237,9 +247,9 @@ describe("V1, testnet: the payment the walk finds", () => {
   // under the id can land from its valid start: no test gave a position after the valid start. The act it meets there
   // decides first, wherever it lies (read-status rule 16): the read answered it `failed`, `before-position`.
   it("a position after the payment, the lookup answering the mirror's 404: the walk from the valid start meets the payment before the position: settled, the act deciding wherever it lies", async () => {
-    const after = "1794955100.000000000";
-    expect(key(ACT.consensus_timestamp)).toBeLessThan(key(after));
-    const answers = await calls(x402, V1_REF, () => mirrorOf(with_(V1, { byId: NO_ID })), { ...ASKED, after });
+    const after = endingBy(T.blocks, "1794955100.000000000");
+    expect(key(ACT.consensus_timestamp)).toBeLessThan(key(after.timestamp.to));
+    const answers = await calls(x402, { ...V1_REF, ...stated(after) }, () => mirrorOf(with_(V1, { byId: NO_ID })), ASKED);
     expect(answers.at(-1)).toMatchObject({ state: "settled", transaction: PAYMENT, position: ACT.consensus_timestamp, presented: "yes" });
   });
 
@@ -323,9 +333,13 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     expect((answers.at(-1) as { search: HederaCursor }).search).toMatchObject({ at: HEAD, walk: { target: 43220851, next: 43220851 }, undecoded: [odd.transaction_id] });
   });
 
-  it("X11: the mirror lists no block at or before the start: unreadable, history-gap", async () => {
-    const m = mirrorOf(with_(V1, { ending: null }));
+  it("X11: the mirror does not list the block the position names, below its newest, or lists no block at or before an earlier valid start: unreadable, history-gap", async () => {
+    const m = mirrorOf(with_(V1, { blocks: T.blocks.filter((b) => b.number !== 43220787) }));
     expect(await x402(B, m, ASKED)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(m.asked).toEqual(["newest block", "id", "blocks"]);
+    const later = { ...B, ...stated(block(43220790)) };
+    expect(key(later.validStart)).toBeLessThan(key(block(43220790).timestamp.to));
+    expect(await x402(later, mirrorOf(with_(V1, { ending: null })), ASKED)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
   // A mirror stopped by importer.endDate serves its newest block short, its count what it kept, so the walk never takes
@@ -383,22 +397,25 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     });
   });
 
-  // A position at or after the start of the newest block lies above the walk's head, the end of the block before it: the
-  // reader has not reached it (read-status rule 18). The walk read the id's window, then went on after the block that
-  // ends at or before the position, 43,220,850, and took the walk as whole at its end, below the position, answering
-  // as of a head that had not reached the position given, its range read.
-  it("a position at the start of the newest block 43,220,851, above the walk's head, the end of 43,220,850: pending, search-incomplete, range left, no walk made", async () => {
-    const after = block(43220851).timestamp.from;
-    expect(key(after)).toBeGreaterThan(key(HEAD));
-    const m = mirrorOf(V1);
-    expect(await x402(B, m, { ...ASKED, after })).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
-    expect(m.asked).toEqual(["newest block", "id"]);
+  // A position in the newest block lies above the walk's head, the end of the block before it: the reader has not
+  // reached it (read-status rule 18). The walk read the id's window, then went on after the block that ends at or before
+  // the position, 43,220,850, and took the walk as whole at its end, below the position, answering as of a head that had
+  // not reached the position given, its range read.
+  it("a position naming the newest block 43,220,851, above the walk's head, the end of 43,220,850: pending, search-incomplete, range left, no walk made", async () => {
+    expect(key(block(43220851).timestamp.to)).toBeGreaterThan(key(HEAD));
+    for (const n of [43220851, 43220900]) {
+      const m = mirrorOf(V1);
+      const ref = { ...B, position: { number: BigInt(n), hash: V1_REF.position!.hash } };
+      expect(await x402(ref, m, ASKED)).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
+      expect(m.asked).toEqual(["newest block", "id"]);
+    }
   });
 
   it("one read a call: no transaction is listed twice, and a block page asks again only the last block the page before it listed, whose count waits for the block after it", async () => {
     const pages: number[][] = [];
     const listed: string[] = [];
-    // The first call makes its three reads before the walk and one walk read; every later call one read.
+    // The first call makes its three reads before the walk, the newest block, the lookup and the block the position
+    // names, and one walk read; every later call one read.
     const answers = await calls(x402, B, (i) => {
       let served = i === 0 ? -3 : 0;
       const m = mirrorOf(V1, () => ++served <= 1);
@@ -406,7 +423,8 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
         ...m,
         blocks: async (q) => {
           const p = await m.blocks(q);
-          pages.push(p.map((b) => b.number));
+          // The walk's block pages: the read of the block the position names asks that one block alone.
+          if (q.last > q.first) pages.push(p.map((b) => b.number));
           return p;
         },
         transactionsIn: async (q) => {
@@ -426,14 +444,13 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
   // The walk started at the earlier of the position and the valid start, which the buyer chooses, and read everything from
   // there: a valid start far before the position lengthened the walk by the whole time between, at the buyer's choice.
   // Below the position only the presented id's own window can hold what the answer needs (read-status rule 4), so the
-  // walk now reads that window's blocks and then goes on from the block that ends at or before the position.
+  // walk now reads that window's blocks and then goes on from the block the position names.
   it("a window that ends 91 seconds before the position: the walk reads the window's blocks and those after the position, and nothing between", async () => {
-    const ref = { ...B, validDuration: 20 };
-    const position = "1794955190.000000000";
     const windowEnd = key(B.validStart) + 20_000_000_000n;
     const last = T.blocks.find((b) => key(b.timestamp.to) >= windowEnd)!;
-    const before = T.blocks.filter((b) => key(b.timestamp.to) <= key(position)).at(-1)!;
+    const before = endingBy(T.blocks, "1794955190.000000000");
     expect([last.number, before.number]).toEqual([43220798, 43220841]);
+    const ref = { ...B, validDuration: 20, ...stated(before) };
     const listed: string[] = [];
     const answers = await calls(x402, ref, () => {
       const m = mirrorOf(V1);
@@ -445,7 +462,7 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
           return p;
         },
       };
-    }, { ...ASKED, after: position });
+    }, ASKED);
     expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: HEAD, foreign: [] });
     const between = (e: { consensus_timestamp: string }) => key(e.consensus_timestamp) > key(last.timestamp.to) && key(e.consensus_timestamp) <= key(before.timestamp.to);
     expect(listed.filter((t) => between({ consensus_timestamp: t }))).toEqual([]);
@@ -453,20 +470,28 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     expect(listed).toEqual(walked.map((e) => e.consensus_timestamp));
   });
 
-  // On the call that starts the walk, the reads before it, the newest block, the lookup and the block the walk starts
-  // after, are made once, and the walk's start is a place the next call reads on from without them: a walk read that
-  // fails on that call answers pending at the walk's start, and one that fails where a later call began, unreadable.
+  // On the call that starts the walk, the reads before it, the newest block, the lookup and the block the position names,
+  // after which the walk starts, are made once, and the walk's start is a place the next call reads on from without
+  // them, the walk carrying that block and its end: a walk read that fails on that call answers pending at the walk's
+  // start, and one that fails where a later call began, unreadable.
   it("the first block page refused on the call that starts the walk: pending, search-incomplete, at the walk's start; the next call, refused alike, unreadable, transport", async () => {
-    const refusing = () => mirrorOf(V1, (r) => r !== "blocks");
+    const refusing = () => {
+      let read = 0;
+      return mirrorOf(V1, (r) => r !== "blocks" || ++read === 1);
+    };
     const first = await x402(B, refusing(), ASKED);
+    const issued = { number: 43220787, at: block(43220787).timestamp.to };
     expect(first).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: { at: block(43220787).timestamp.to, walk: { target: 43220851, next: 43220788 } },
+      search: { at: block(43220787).timestamp.to, walk: { target: 43220851, next: 43220788, issued } },
       rangeLeft: true,
       foreign: [],
     });
-    expect(await x402(B, refusing(), { ...ASKED, search: (first as { search: HederaCursor }).search })).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    // The next call reads no block the position names: its first read is the walk's block page.
+    const later = mirrorOf(V1, (r) => r !== "blocks");
+    expect(await x402(B, later, { ...ASKED, search: (first as { search: HederaCursor }).search })).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(later.asked).toEqual([]);
   });
 
   it("X14: a mirror that refuses every read after two transaction pages, then one that serves one read a call: each call moves on, and the last ends as X3", async () => {
@@ -603,7 +628,8 @@ describe("a staking reward row beside a dropped HBAR table", () => {
       byId,
       newest: M.blocks.at(-1)!,
     });
-    const asked = { act: "payment", finality: "consensus", after: ref.validStart };
+    const asked = ASKED;
+    Object.assign(ref, stated(endingBy(M.blocks, ref.validStart)));
 
     it("the recorded entry: the receiver's row holds the reward, which 0.0.800 pays, and the fee is the sender's", () => {
       expect(real).toMatchObject({ name: "CRYPTOTRANSFER", result: "SUCCESS", memo_base64: "", charged_tx_fee: 69605, token_transfers: [], nft_transfers: [] });
@@ -680,7 +706,7 @@ describe("V2, mainnet: the id's failed result, read on mpp/charge/lcp/hedera", (
 
   it("V2: the walk read whole to the end of 87,908,998 finds no act carrying H: failed, instrument-consumed, naming the failed result", async () => {
     expect(M.blocks.at(-2)!.timestamp.to).toBe("1764529431.456560000");
-    const answers = await calls(mpp, ref, () => mirrorOf(h), { act: "payment", finality: "consensus", after: ref.validStart });
+    const answers = await calls(mpp, { ...ref, ...stated(endingBy(M.blocks, ref.validStart)) }, () => mirrorOf(h), ASKED);
     expect(answers.at(-1)).toEqual({
       state: "failed",
       reason: "instrument-consumed",
@@ -712,8 +738,8 @@ describe("V3, previewnet: the walk across the cutover from record files to block
 
   it("V3: walked whole to the end of 8,025, with no entry under the id and no act carrying H: failed, instrument-unused", async () => {
     const m = mirrorOf(h);
-    const answers = await calls(x402, ref, () => m, { act: "payment", finality: "consensus", after: ref.validStart });
+    const answers = await calls(x402, { ...ref, ...stated(endingBy(P.blocks, ref.validStart)) }, () => m, ASKED);
     expect(answers).toEqual([{ state: "failed", reason: "instrument-unused", finality: "consensus", through: b(8025).timestamp.to, foreign: [] }]);
-    expect(m.asked).toEqual(["newest block", "id", "block ending by", "blocks", "transactions"]);
+    expect(m.asked).toEqual(["newest block", "id", "blocks", "blocks", "transactions"]);
   });
 });

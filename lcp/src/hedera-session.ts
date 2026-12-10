@@ -13,7 +13,18 @@ import { isAddress, normalHash } from "./fields.js";
 import { HEDERA } from "./internal/data/hedera.js";
 import { isLog, isReceipt, namesAsked, type EvmLog, type EvmReceipt } from "./internal/evm.js";
 import { CHANNEL_OPENED_TOPIC, hederaChannelId } from "./internal/hedera-session.js";
-import { decide, type Act, type Facts, type Ledger, type Seen, type StatusAnswer, type StatusQuery, type UnreadableReason } from "./internal/read.js";
+import { bigintAtIssue, type AtIssue } from "./internal/position.js";
+import {
+  decide,
+  fromReference,
+  type Act,
+  type Facts,
+  type Ledger,
+  type Seen,
+  type StatusAnswer,
+  type StatusQuery,
+  type UnreadableReason,
+} from "./internal/read.js";
 import type { ChannelKind, Entry } from "./internal/registry.js";
 import {
   credentialOf,
@@ -26,6 +37,7 @@ import {
   measuringAsync,
   offeredFor,
   place,
+  positionOf,
   read,
   sessionBroadcaster,
   tie,
@@ -51,9 +63,8 @@ const MAX_LOGS = 64;
 
 /**
  * The read keys of a stock opening: the network, the opening's transaction hash its credential names, the escrow the
- * challenge names, the channel the credential names, and the challenge's `recipient`, the payee. Addresses and hashes
- * are lowercase. The position the opening must come after, the relay's block number read when the agreement settled,
- * is the caller's.
+ * challenge names, the channel the credential names, the challenge's `recipient`, the payee, and the position at issue
+ * the challenge states, where it states one. Addresses and hashes are lowercase.
  */
 export interface HederaStockRef {
   network: HederaNetwork;
@@ -61,6 +72,13 @@ export interface HederaStockRef {
   escrow: Hex;
   channel: Hex;
   payee: Hex;
+  /**
+   * The position at issue the challenge the payment answers states in its `opaque`, as the seller issued it (read-status
+   * rule 4): a block number of the relay and that block's hash, `0x` and the hex of 32 bytes, as the relay writes it, or
+   * of 48. It is the agreement's bound the opening must come after (the profile `mpp/session/hedera-solana-xrpl`).
+   * `reference` takes it from that challenge alone (`positionOf`); absent where it states none.
+   */
+  readonly position?: AtIssue<bigint, Hex>;
 }
 
 /**
@@ -93,7 +111,7 @@ export interface HederaStockReader {
   /**
    * The number of the oldest block the mirror holds, from which the relay answers, `number` of
    * `GET /api/v1/blocks?order=asc&limit=1`, or `archival` where the endpoint is declared archival. Read only by a read
-   * given a position that finds no receipt.
+   * whose reference states a position that finds no receipt.
    */
   oldestBlock(): Promise<bigint | "archival">;
 }
@@ -208,11 +226,13 @@ async function stockBound(input: unknown, _given?: { act: Act; h: AtrHash }): Pr
 
 /**
  * The read keys of an opening (`HederaStockRef`): the network; the payload's `txHash` and `channelId`, each a 32-byte
- * hash, else `mpp/credential-malformed`; the challenge's `methodDetails.escrowContract`; and the `recipient` of
- * `option`, the challenge the payment answers, an address, else `mpp/request-malformed`. Another action is
- * `mpp/session-action`. `option` is held to the challenge the credential echoes by its `id` and each member MPP binds
- * the id to (`echoesOption`): one that is not it is `mpp/challenge-not-option`, since the payee the read tests is the
- * one of the challenge the payment answers; one that is no challenge is `mpp/challenge-malformed`.
+ * hash, else `mpp/credential-malformed`; the challenge's `methodDetails.escrowContract`; the `recipient` of `option`,
+ * the challenge the payment answers, an address, else `mpp/request-malformed`; and the position at issue `option`
+ * states in its `opaque`, where it states one (`positionOf`; malformed, `mpp/position-malformed`): a block number of the
+ * relay and that block's hash. Another action is `mpp/session-action`. `option` is held to the challenge the credential
+ * echoes by its `id` and each member MPP binds the id to (`echoesOption`), its `opaque` among them: one that is not it
+ * is `mpp/challenge-not-option`, a position the buyer changed among it, since the payee the read tests and the position
+ * it starts from are those of the challenge the payment answers; one that is no challenge is `mpp/challenge-malformed`.
  */
 async function stockReference(
   input: unknown,
@@ -226,6 +246,8 @@ async function stockReference(
   if (e.payload["action"] !== "open") return refusal("mpp/session-action");
   const held = echoesOption(presented.challenge, option);
   if (held !== true) return held;
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
   const network = hederaSessionNetworkOf(e.checked.details);
   if (isRefusal(network)) return network;
   const escrow = e.checked.details["escrowContract"];
@@ -242,29 +264,32 @@ async function stockReference(
     escrow: escrow.toLowerCase() as Hex,
     channel: channel as Hex,
     payee: payee.toLowerCase() as Hex,
+    ...(position === undefined ? {} : { position: bigintAtIssue(position) as AtIssue<bigint, Hex> }),
   };
 }
 
 // ── the read ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 function isStockRef(ref: unknown): ref is HederaStockRef {
+  if (!isObject(ref)) return false;
+  const p = ref["position"];
   return (
-    isObject(ref) &&
     typeof ref["network"] === "string" &&
     normalHash(ref["transaction"]) !== null &&
     normalHash(ref["channel"]) !== null &&
     isAddress(ref["escrow"]) &&
-    isAddress(ref["payee"])
+    isAddress(ref["payee"]) &&
+    (p === undefined || (isObject(p) && typeof p["number"] === "bigint" && p["number"] >= 0n && typeof p["hash"] === "string"))
   );
 }
 
+/** A query asking about an act at the one mark; an `after` the caller writes into it is not read. */
 function isStockQuery(q: unknown): q is StockQuery {
   if (!isObject(q)) return false;
-  const { act, finality, after, others } = q;
+  const { act, finality, others } = q;
   return (
     (act === "payment" || act === "agreement") &&
     finality === "finalized" &&
-    (after === undefined || (typeof after === "bigint" && after >= 0n)) &&
     (others === undefined || (Array.isArray(others) && others.every(isObject)))
   );
 }
@@ -331,9 +356,11 @@ async function namesPayee(address: Hex, recipient: Hex, reader: HederaStockReade
  * payee's account where its `payee` is the `recipient` or resolves to the same account. What moved is the deposit, its
  * beneficiary the log's `payee` (no contract, the read resolving no id for the escrow), by the transaction and the
  * log's place among the receipt's logs. Any other receipt that succeeded consumed the opening's
- * transaction and is no opening of the channel. No receipt is, given a position, `not-found` where the mirror holds the
- * blocks after it, or is archival, and `history-gap` otherwise, and given none, `absence-unproven`, no history asked
- * (read-status rule 18). The position is the agreement's bound, decided first: the read reads no head of the relay. A
+ * transaction and is no opening of the channel. No receipt is, where the reference states a position at issue,
+ * `not-found` where the mirror holds the blocks after it, or is archival, and `history-gap` otherwise, and where it
+ * states none, `absence-unproven`, no history asked (read-status rule 18). The position is the one the reference
+ * states, which `reference` takes from the challenge the payment answers (read-status rule 4), and never an `after` a
+ * caller writes into its query: the agreement's bound, decided first; the read reads no head of the relay. A
  * `failed` answer states as `through` the receipt's block. The read reads no nonce state and makes no
  * search, the named transaction's receipt, and for a revert its contract result, being all it reads of the opening's
  * sender nonce; it reads the payer against no account: the caller compares the signer with the account that signed the
@@ -347,6 +374,10 @@ export async function hederaStockStatus(
   const unreadable = (reason: UnreadableReason): HederaStockStatus => ({ state: "unreadable", reason, foreign: [] });
   if (!isStockRef(ref) || !isStockQuery(query)) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
+  // The agreement's bound: the position at issue the reference states, never an `after` the caller writes (read-status
+  // rule 4).
+  const after = ref.position?.number;
+  const asked = fromReference(query, after);
   const tx = ref.transaction.toLowerCase() as Hex;
   let receipt: EvmReceipt | null;
   try {
@@ -355,9 +386,9 @@ export async function hederaStockStatus(
     return unreadable("transport");
   }
   if (receipt === null) {
-    // With no position the read states no absence it does not prove: `pending`, `absence-unproven`, never `not-found`
-    // or `history-gap` (read-status rule 18), and it asks no history.
-    if (query.after === undefined) return decide({ seen: [], search: { whole: true }, history: false, start: "none" }, query, LEDGER);
+    // Where the reference states no position the read states no absence it does not prove: `pending`,
+    // `absence-unproven`, never `not-found` or `history-gap` (read-status rule 18), and it asks no history.
+    if (after === undefined) return decide({ seen: [], search: { whole: true }, history: false, start: "none" }, asked, LEDGER);
     let oldest: bigint | "archival";
     try {
       oldest = await reader.oldestBlock();
@@ -365,8 +396,8 @@ export async function hederaStockStatus(
       return unreadable("transport");
     }
     if (oldest !== "archival" && typeof oldest !== "bigint") return unreadable("unparseable");
-    const history = oldest === "archival" || oldest <= query.after + 1n;
-    return decide({ seen: [], search: { whole: true }, history }, query, LEDGER);
+    const history = oldest === "archival" || oldest <= after + 1n;
+    return decide({ seen: [], search: { whole: true }, history }, asked, LEDGER);
   }
   if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, tx) || !receipt.logs.every(isLog)) return unreadable("unparseable");
   if (receipt.logs.length > MAX_LOGS) return unreadable("too-large");
@@ -442,12 +473,12 @@ export async function hederaStockStatus(
   // (read-status rule 23). The lookup is read whole either way: the read makes no search, and only a later block gives
   // it more to read (`rangeLeft` false). The head the read reached is the receipt's block, which the relay served: the
   // read reads no head, and a `failed` answer states what the receipt shows as of that block (read-status rule 25).
-  // With no position given, the read has none at issue (read-status rule 18).
-  const read = { search: { whole: true }, history: true, through: receipt.blockNumber, ...(query.after === undefined ? { start: "none" as const } : {}) };
+  // Where the reference states no position, the read has none at issue (read-status rule 18).
+  const read = { search: { whole: true }, history: true, through: receipt.blockNumber, ...(after === undefined ? { start: "none" as const } : {}) };
   const facts: Facts<bigint, "finalized", bigint> = executed
     ? { seen: [seen], value: { consumed: true, lapsed: false, mark: "finalized", head: { consumed: true } }, ...read }
     : { seen: [seen], ...read };
-  return decide(facts, query, LEDGER);
+  return decide(facts, asked, LEDGER);
 }
 
 // ── the record ───────────────────────────────────────────────────────────────────────────────────────────────────

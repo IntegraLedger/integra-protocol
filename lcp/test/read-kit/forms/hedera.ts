@@ -8,8 +8,10 @@
 // mpp-method-lcp.md, rule 24; the session's in mpp-session-hedera-solana-xrpl.md, clause 1). A charge's case whose facts
 // give a search read whole that proves absence runs with a position, through the walk of the mirror's blocks the case
 // describes, each with its count (x402-exact-hedera.md, rule 13): the block the walk starts after, one block that holds
-// the case's transactions and ends at the head with a transaction the case names nowhere, and the newest block after it;
-// the position is the case's, or with none the valid start, at or below the chain as it stood when H was made. A payer's
+// the case's transactions and ends at the head with a transaction the case names nowhere, and the newest block after it.
+// The position is the reference's, as the option states it: a mirror block, whose end the read takes as its start, the
+// block 99 ending at the case's position, or with none the block the walk starts after, at or below the chain as it
+// stood when H was made; a case whose position is above the head names block 103, past the newest. A payer's
 // act carrying H that credits no payee is made in a token, its fee in HBAR, so that the entry shows both tables a
 // mirror may drop (rule 14). Every other case runs with no position, through the listing search. The lcp method's
 // Hedera rail reads its reference from mpp-method-lcp-hedera.json's first accepted credential through its own
@@ -50,6 +52,11 @@ const SHOWN = "0.0.6001";
 class Cannot extends Error {}
 
 const ts = (p: number, nanos = 0): string => `${BASE + BigInt(p)}.${String(nanos).padStart(9, "0")}`;
+/** A block's hash as the mirror writes it, `0x` and the hex of 48 bytes: no read checks it yet. */
+const BLOCK_HASH = `0x${"c0ffee".repeat(16)}` as const;
+/** A reference stating, as its position at issue, the mirror block numbered `number`, where one is given. */
+const stating = <R extends HederaRef>(ref: R, number: number | undefined): R =>
+  number === undefined ? ref : { ...ref, position: { number: BigInt(number), hash: BLOCK_HASH } };
 
 /** The mapping of one case: its transactions and positions to the mirror's and back. */
 class Mapping {
@@ -189,7 +196,7 @@ function x402Mirror(
   c: ReadCase,
   act: Act,
   m: Mapping,
-): { reader: HederaReader; query: object; credits: "payee" | "other"; duration?: number } {
+): { reader: HederaReader; query: object; credits: "payee" | "other"; duration?: number; position: number | undefined } {
   const f = c.facts;
   // A search read whole that proves absence is the walk, which a position starts, and so is a case's search that gives a
   // position and is not read whole, or a position above the head (x402-exact-hedera.md, rule 13). A search read whole
@@ -200,12 +207,17 @@ function x402Mirror(
   if (c.position !== undefined && f.search.whole && f.search.proven !== true) {
     throw new Cannot("with a position the search is the walk of the mirror's blocks, which proves absence; the listing, which proves none, is made with no position");
   }
-  if (f.start === "above-head") return { reader: aboveHead(c, m), query: q(), credits: "payee" };
+  // The block the reference's position names: the case's position, block 99, ending there, which the mirror lists; with
+  // none, for a walk, the block the walk starts after, 100, which it lists where it shows its history; above the head,
+  // block 103, past the newest, which it does not yet list.
+  const position = f.start === "above-head" ? 103 : c.position !== undefined ? 99 : after !== undefined ? 100 : undefined;
+  const issued: MirrorBlock | undefined = c.position === undefined ? undefined : { number: 99, count: 1, timestamp: { from: ts(c.position), to: ts(c.position) } };
+  if (f.start === "above-head") return { reader: aboveHead(c, m), query: q(), credits: "payee", position };
   if (f.unreadable !== undefined) {
-    if (f.unreadable === "unparseable") return { reader: readerOf({ byId: [entryOf(own(), ID, "bGNw=")] }), query: q(), credits: "payee" };
-    if (f.unreadable === "too-large") return { reader: readerOf({ byId: Array(65).fill(entryOf(own(), ID)) }), query: q(), credits: "payee" };
-    if (f.unreadable === "chain-mismatch") return { reader: readerOf({ byId: null }, "hedera:mainnet"), query: q(), credits: "payee" };
-    if (f.unreadable === "transport") return { reader: readerOf({ byId: null, latest: "throw" }), query: q(), credits: "payee" };
+    if (f.unreadable === "unparseable") return { reader: readerOf({ byId: [entryOf(own(), ID, "bGNw=")] }), query: q(), credits: "payee", position };
+    if (f.unreadable === "too-large") return { reader: readerOf({ byId: Array(65).fill(entryOf(own(), ID)) }), query: q(), credits: "payee", position };
+    if (f.unreadable === "chain-mismatch") return { reader: readerOf({ byId: null }, "hedera:mainnet"), query: q(), credits: "payee", position };
+    if (f.unreadable === "transport") return { reader: readerOf({ byId: null, latest: "throw" }), query: q(), credits: "payee", position };
     throw new Cannot("the read answers history-gap from its own reads alone");
   }
   // The chain takes one transaction under a transaction id: a case's second act that consumed the value is made as the
@@ -258,8 +270,8 @@ function x402Mirror(
     const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) } };
     const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: latest } };
     const newest: MirrorBlock = { number: 102, count: 0, timestamp: { from: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1), to: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1) } };
-    const reader = readerOf({ byId, walk: { start: f.history ? start : null, blocks: [held], newest, listing } });
-    return { reader, query: q(), credits, ...(duration === undefined ? {} : { duration }) };
+    const reader = readerOf({ byId, issued, walk: { start: f.history ? start : null, blocks: [held], newest, listing } });
+    return { reader, query: q(), credits, position, ...(duration === undefined ? {} : { duration }) };
   }
   if (walkPart) {
     // A walk not read whole: one block of every transaction of the case, ending at the case's search position; the next
@@ -272,8 +284,8 @@ function x402Mirror(
     const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: ts(at) } };
     const next: MirrorBlock = { number: 102, count: 2, timestamp: { from: ts(at + 1), to: ts(at + 2) } };
     const newest: MirrorBlock = { number: 103, count: 0, timestamp: { from: ts(at + 3), to: ts(at + 3) } };
-    const reader = readerOf({ byId, walk: { start, blocks: [held, next], newest, listing: [...listing, filler], refusedAfter: filler.consensus_timestamp } });
-    return { reader, query: q(), credits };
+    const reader = readerOf({ byId, issued, walk: { start, blocks: [held, next], newest, listing: [...listing, filler], refusedAfter: filler.consensus_timestamp } });
+    return { reader, query: q(), credits, position };
   }
   const pages: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[] = [];
   if (f.search.whole) pages.push({ transactions: [...page, witness], next: null }, { transactions: [head], next: null });
@@ -289,13 +301,12 @@ function x402Mirror(
     ...(f.search.whole ? { newest: [head] } : {}),
     pages,
   });
-  return { reader, query: q(), credits };
+  return { reader, query: q(), credits, position };
 
   function q(): object {
     return {
       act,
       finality: "consensus",
-      ...(after === undefined ? {} : { after: ts(after) }),
       ...(c.query.search === undefined ? {} : { search: { at: ts(c.query.search) } }),
       ...(c.query.others === undefined
         ? {}
@@ -395,6 +406,8 @@ function readerOf(
      * newest; and, where given, the last entry a transaction page lists, the next page asked after it refused.
      */
     walk?: { start: MirrorBlock | null; blocks: MirrorBlock[]; newest: MirrorBlock; listing: MirrorEntry[]; refusedAfter?: string };
+    /** The block the reference's position names, where the mirror lists it apart from the walk's. */
+    issued?: MirrorBlock | undefined;
   },
   network = "hedera:testnet",
 ): HederaReader {
@@ -414,8 +427,9 @@ function readerOf(
       return w.start;
     },
     blocks: async ({ first, last }) => {
-      if (w === undefined) throw new Error("no walk");
-      return [...w.blocks, w.newest].filter((b) => b.number >= first && b.number <= last);
+      if (w === undefined && m.issued === undefined) throw new Error("no walk");
+      const listed = [...(m.issued === undefined ? [] : [m.issued]), ...(w === undefined ? [] : [...(w.start === null ? [] : [w.start]), ...w.blocks, w.newest])];
+      return listed.filter((b) => b.number >= first && b.number <= last);
     },
     transactionsIn: async ({ after, until }) => {
       if (w === undefined) throw new Error("no walk");
@@ -458,10 +472,16 @@ async function executorRun(c: ReadCase, act: Act): Promise<CaseAnswer> {
   // The mirror's latest consensus timestamp is the head the case gives, where it gives one. A case that gives no position
   // in its facts runs with none (read-status rule 18); every other runs with the case's, or one below every transaction
   // the case names.
-  const reader = readerOf({ byId, oldest: f.history ? "archival" : ts(1), ...(f.through === undefined ? {} : { latest: ts(f.through) }) });
+  // The reference's position, a mirror block: block 0, ending at the case's position, or one below every transaction the
+  // case names, which the mirror lists below its newest, block 1; or, where the position is past the mirror's latest
+  // consensus timestamp, block 2, past the newest, which it does not yet list.
   const after = c.position ?? (f.start === "none" ? undefined : 0);
-  const query = { act, finality: "consensus", ...(after === undefined ? {} : { after: ts(after) }) };
-  return back(await executorStatus(ref, reader, query as never), m);
+  const above = after !== undefined && after > (f.through ?? 100);
+  const issued: MirrorBlock | undefined = after === undefined || above ? undefined : { number: 0, count: 1, timestamp: { from: ts(after), to: ts(after) } };
+  const reader = readerOf({ byId, oldest: f.history ? "archival" : ts(1), ...(f.through === undefined ? {} : { latest: ts(f.through) }), ...(issued === undefined ? {} : { issued }) });
+  const query = { act, finality: "consensus" };
+  const position = after === undefined ? undefined : { number: above ? 2n : 0n, hash: BLOCK_HASH };
+  return back(await executorStatus({ ...ref, ...(position === undefined ? {} : { position }) }, reader, query as never), m);
 }
 
 /**
@@ -547,6 +567,8 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
   // the block before every block the case names, the agreement's bound at or below the opening.
   const position = c.position ?? (f.start === "none" ? undefined : 0);
   const after = position === undefined ? undefined : BLOCK + BigInt(position);
+  // The reference states it as the challenge does: the relay's block number, and a hash as the relay writes one.
+  if (after !== undefined) ref = { ...ref, position: { number: after, hash: `0x${"5e".repeat(32)}` } };
   const reader: HederaStockReader = {
     network: f.unreadable === "chain-mismatch" ? "hedera:mainnet" : ref.network,
     receipt: async (tx) => {
@@ -560,7 +582,7 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
     // No position given: the mirror holds the blocks only where the endpoint is declared archival.
     oldestBlock: async () => (f.history ? "archival" : (after ?? BLOCK) + 2n),
   };
-  return { ref, reader, query: { act, finality: "finalized", ...(after === undefined ? {} : { after }) }, m };
+  return { ref, reader, query: { act, finality: "finalized" }, m };
 }
 
 /** The session's answer in the case's terms: the hash by its case name, block numbers as the case's positions. */
@@ -599,7 +621,7 @@ const UNDER_ID =
   "the search is made only where no deciding entry under the id is the act asked about, and the case's act is the entry under the id (x402-exact-hedera.md, rules 13 and 17)";
 const PLACED = "every entry carries its consensus timestamp (x402-exact-hedera.md, rules 11 and 17)";
 const WALKED =
-  "with a position the search is the walk of the mirror's blocks, which proves absence, and the listing, which proves none, is made only with no position (x402-exact-hedera.md, rules 13 and 17)";
+  "where the option states a position the search is the walk of the mirror's blocks, which proves absence, and the listing, which proves none, is made only where it states none (x402-exact-hedera.md, rules 13 and 17)";
 const SESSION =
   "the session's read takes the opening by the hash its credential names, reads no nonce state, makes no search and states no lapse (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const SESSION_SEARCH =
@@ -710,8 +732,8 @@ export const forms: readonly DeclaredForm[] = [
     (c, act) => {
       const m = new Mapping();
       try {
-        const { reader, query, credits, duration } = x402Mirror(c, act, m);
-        return { run: async () => back(await hederaStatus(lasting(crediting(REF, credits), duration), reader, query as never), m) };
+        const { reader, query, credits, duration, position } = x402Mirror(c, act, m);
+        return { run: async () => back(await hederaStatus(stating(lasting(crediting(REF, credits), duration), position), reader, query as never), m) };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };
         throw e;
@@ -725,9 +747,10 @@ export const forms: readonly DeclaredForm[] = [
     (c, act) => {
       const m = new Mapping();
       try {
-        const { reader, query, credits, duration } = x402Mirror(c, act, m);
+        const { reader, query, credits, duration, position } = x402Mirror(c, act, m);
         return {
-          run: async () => back(await chargeLcpHedera.status(lasting(crediting(await lcpReference(), credits), duration), reader, query as never), m),
+          run: async () =>
+            back(await chargeLcpHedera.status(stating(lasting(crediting(await lcpReference(), credits), duration), position), reader, query as never), m),
         };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };

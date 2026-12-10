@@ -5,6 +5,7 @@
  * `x402/exact/hedera` is.
  */
 import { hash, toLcpString, type AtrHash, type Json } from "./core.js";
+import type { Hex } from "./evm-abi.js";
 import { deepFreeze } from "./fields.js";
 import {
   decodeHederaTx,
@@ -38,6 +39,7 @@ import {
   writeBody,
 } from "./internal/hedera-wire.js";
 import { mppPayee } from "./internal/payee.js";
+import { bigintAtIssue, type AtIssue } from "./internal/position.js";
 import type { Act, StatusQuery } from "./internal/read.js";
 import type { Entry } from "./internal/registry.js";
 import {
@@ -52,6 +54,7 @@ import {
   mppBroadcaster,
   offeredFor,
   place,
+  positionOf,
   pushedField,
   read,
   tie,
@@ -337,10 +340,12 @@ async function validate(input: unknown, now: number, _reader?: HederaReader): Pr
  * network, the transaction id in the Mirror Node's spelling, the valid start to the nanosecond, the valid duration, the
  * memo, the SHA-256 of the signed body's bytes, the one account the rows debit, which is the payer (rows that debit no account or more than one are
  * `hedera/transfer-mismatch`, and a payer that does not stand to the transaction id's account as `feePayer` states
- * `hedera/payer-not-buyer`), and each body's node, the maximum fee and the transfer rows; and the payee, the `recipient` of `option`,
- * the challenge the payment answers. A credential whose echoed challenge is not `option`, by its `id` whole or by a
- * member MPP binds the id to (`echoesOption`), is `mpp/challenge-not-option`, and an `option` that is no challenge
- * `mpp/challenge-malformed`. For a `hash` credential the same members come from the landed
+ * `hedera/payer-not-buyer`), and each body's node, the maximum fee and the transfer rows; and, from `option`, the
+ * challenge the payment answers, the payee, its `recipient`, and the position at issue it states in its `opaque`, where
+ * it states one (`positionOf`; malformed, `mpp/position-malformed`): a mirror block's number and that block's hash. A
+ * credential whose echoed challenge is not `option`, by its `id` whole or by a member MPP binds the id to
+ * (`echoesOption`), its `opaque` among them, is `mpp/challenge-not-option`, a position the buyer changed among it, and an
+ * `option` that is no challenge `mpp/challenge-malformed`. For a `hash` credential the same members come from the landed
  * entry `fetchPresented` wrote, its rows read as `x402/exact/hedera` reads them, and the reference is `named`. No
  * amount, asset or credited account is compared with the challenge.
  */
@@ -351,6 +356,9 @@ async function reference(input: unknown, option: MppChallenge, _given?: { act: A
   if (held !== true) return held;
   const payee = mppPayee(option);
   if (isRefusal(payee)) return payee;
+  const stated = positionOf(option);
+  if (isRefusal(stated)) return stated;
+  const position = stated === undefined ? {} : { position: bigintAtIssue(stated) as AtIssue<bigint, Hex> };
   const d = c.details;
   const network = d["network"] as HederaNetwork;
   const expectMemo = toLcpString(c.h);
@@ -369,6 +377,7 @@ async function reference(input: unknown, option: MppChallenge, _given?: { act: A
       payer,
       payee,
       presented: { nodes: [e.node as string], maxFee: e.max_fee as string, transfer },
+      ...position,
       named: true,
     };
   }
@@ -384,6 +393,7 @@ async function reference(input: unknown, option: MppChallenge, _given?: { act: A
     payer,
     payee,
     presented: { nodes: c.bodies!.map((b) => b.node), maxFee: body.maxFee, transfer: body.transfer! },
+    ...position,
     bodyDigest: await hash(body.bodyBytes),
   };
 }

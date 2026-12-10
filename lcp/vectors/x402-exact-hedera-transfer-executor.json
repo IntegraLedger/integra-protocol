@@ -339,11 +339,24 @@
      "rangeLeft": false,
      "foreign": []
     },
-    "case": "no entry under the named id (the mirror's 404), which a view behind the transaction or one that left it out answers as well: given a position, the lookup reads no value, not-found, the mirror holding records back to the valid start (rule 15)",
-    "query": {
-     "act": "payment",
-     "finality": "consensus",
-     "after": "1755499000.000000000"
+    "case": "no entry under the named id (the mirror's 404), which a view behind the transaction or one that left it out answers as well: with a position at issue, block 100, the lookup reads no value, not-found, the mirror holding records back to the valid start (rule 15)",
+    "reference": {
+     "position": {
+      "number": "100",
+      "hash": "0xc0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffee"
+     }
+    },
+    "mirror": {
+     "blocks": [
+      {
+       "number": 100,
+       "count": 1,
+       "timestamp": {
+        "from": "1755498999.000000000",
+        "to": "1755499000.000000000"
+       }
+      }
+     ]
     }
    },
    {
@@ -360,23 +373,32 @@
     }
    },
    {
-    "case": "given a position, no entry under a named id whose nanoseconds are written in one digit, 0.0.9000-1755499920-5: its valid start is 1755499920.000000005, the nanoseconds an integer as the id's spelling writes them, so a mirror whose oldest block begins at 1755499920.000000006 holds no record back to it: history-gap",
+    "case": "with a position at issue, block 100, no entry under a named id whose nanoseconds are written in one digit, 0.0.9000-1755499920-5: its valid start is 1755499920.000000005, the nanoseconds an integer as the id's spelling writes them, so a mirror whose oldest block begins at 1755499920.000000006 holds no record back to it: history-gap",
     "reference": {
-     "transaction": "0.0.9000-1755499920-5"
+     "transaction": "0.0.9000-1755499920-5",
+     "position": {
+      "number": "100",
+      "hash": "0xc0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffee"
+     }
     },
     "mirror": {
-     "oldest": "1755499920.000000006"
+     "oldest": "1755499920.000000006",
+     "blocks": [
+      {
+       "number": 100,
+       "count": 1,
+       "timestamp": {
+        "from": "1755498999.000000000",
+        "to": "1755499000.000000000"
+       }
+      }
+     ]
     },
     "entries": null,
     "expect": {
      "state": "unreadable",
      "reason": "history-gap",
      "foreign": []
-    },
-    "query": {
-     "act": "payment",
-     "finality": "consensus",
-     "after": "1755499000.000000000"
     }
    },
    {
@@ -1257,7 +1279,7 @@
     "source": "the Mirror Node's staking_reward_transfers is an array; another shape is an unreadable answer"
    },
    {
-    "case": "only a node due-diligence failure under the named id, no entry that decides, given a position: the lookup reads no value, not-found (rule 15)",
+    "case": "only a node due-diligence failure under the named id, no entry that decides, with a position at issue, block 100: the lookup reads no value, not-found (rule 15)",
     "entries": [
      {
       "result": "INVALID_PAYER_SIGNATURE",
@@ -1275,10 +1297,23 @@
      "foreign": []
     },
     "source": "hiero-consensus-node RecordCache: records with INVALID_NODE_ACCOUNT or INVALID_PAYER_SIGNATURE 'do not prevent valid transactions with the same id from reaching consensus and being handled'",
-    "query": {
-     "act": "payment",
-     "finality": "consensus",
-     "after": "1755499000.000000000"
+    "reference": {
+     "position": {
+      "number": "100",
+      "hash": "0xc0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffee"
+     }
+    },
+    "mirror": {
+     "blocks": [
+      {
+       "number": 100,
+       "count": 1,
+       "timestamp": {
+        "from": "1755498999.000000000",
+        "to": "1755499000.000000000"
+       }
+      }
+     ]
     }
    },
    {
@@ -1582,12 +1617,7 @@
     "source": "the Mirror Node's Transaction carries charged_tx_fee; an answer without it cannot separate the fee payer's fee from what it paid"
    },
    {
-    "case": "the payer's debit, asked about after its own consensus timestamp: failed before-position",
-    "query": {
-     "act": "payment",
-     "finality": "consensus",
-     "after": "1755500003.000000001"
-    },
+    "case": "the payer's debit, asked about with a position at issue, block 100, that ends at its own consensus timestamp: failed before-position",
     "entries": [
      {
       "result": "SUCCESS",
@@ -1648,15 +1678,28 @@
      "signer": "0.0.5001",
      "through": "1755500010.000000000",
      "foreign": []
+    },
+    "reference": {
+     "position": {
+      "number": "100",
+      "hash": "0xc0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffee"
+     }
+    },
+    "mirror": {
+     "blocks": [
+      {
+       "number": 100,
+       "count": 1,
+       "timestamp": {
+        "from": "1755500002.000000000",
+        "to": "1755500003.000000001"
+       }
+      }
+     ]
     }
    },
    {
-    "case": "the payer's debit, asked about with a position after the mirror's latest consensus timestamp, its newest block's end: a position the mirror has not reached places no act, search-incomplete, its range left, never before-position (the profile read-status, rules 16 and 18)",
-    "query": {
-     "act": "payment",
-     "finality": "consensus",
-     "after": "1755500020.000000000"
-    },
+    "case": "the payer's debit, asked about with a position at issue, block 200, past the mirror's newest block, 101, whose end is its latest consensus timestamp: a position the mirror has not reached places no act, search-incomplete, its range left, never before-position, the lookup not made (the profile read-status, rules 16 and 18)",
     "entries": [
      {
       "result": "SUCCESS",
@@ -1704,6 +1747,92 @@
      "reason": "search-incomplete",
      "rangeLeft": true,
      "foreign": []
+    },
+    "reference": {
+     "position": {
+      "number": "200",
+      "hash": "0xc0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffee"
+     }
+    },
+    "mirror": {
+     "blocks": [
+      {
+       "number": 100,
+       "count": 1,
+       "timestamp": {
+        "from": "1755498999.000000000",
+        "to": "1755499000.000000000"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "case": "the payer's debit, asked about with a position at issue, block 50, below the mirror's newest block, which the mirror does not list: no history shown, history-gap, the lookup not made (the profile read-status, rule 18)",
+    "reference": {
+     "position": {
+      "number": "50",
+      "hash": "0xc0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffeec0ffee"
+     }
+    },
+    "mirror": {
+     "blocks": [
+      {
+       "number": 100,
+       "count": 1,
+       "timestamp": {
+        "from": "1755498999.000000000",
+        "to": "1755499000.000000000"
+       }
+      }
+     ]
+    },
+    "entries": [
+     {
+      "result": "SUCCESS",
+      "nonce": 0,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000001",
+      "charged_tx_fee": 5000000,
+      "transfers": [
+       {
+        "account": "0.0.9000",
+        "amount": -5000000
+       },
+       {
+        "account": "0.0.3",
+        "amount": 250000
+       },
+       {
+        "account": "0.0.98",
+        "amount": 4750000
+       }
+      ],
+      "node": "0.0.3"
+     },
+     {
+      "result": "SUCCESS",
+      "nonce": 1,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000002",
+      "transfers": [
+       {
+        "account": "0.0.5001",
+        "amount": -100000000
+       },
+       {
+        "account": "0.0.4001",
+        "amount": 100000000
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "state": "unreadable",
+     "reason": "history-gap",
+     "foreign": []
     }
    }
   ],
@@ -1711,7 +1840,7 @@
    "oldest": "archival",
    "latest": "1755500010.000000000"
   },
-  "about": "executorStatus reads the transaction the facilitator names as the act at coverage none: its merged record's one debited account is the payer where its digest is the one reference recorded, it pays where it credits the payee, what moved is recorded and judged by nothing, and its transaction id is single-use. Each row's entries are what GET /api/v1/transactions/{id} answers (null for its 404); mirror gives the start of the reader's oldest block and `latest`, the end of its newest block, which the read reads where a row gives a position, a row's own mirror members replacing them. The expected answers were written by hand. Each transfer of what moved is named by the transaction id and its place, the asset and the credited account, `<asset>/<account>` (x402-exact-hedera.md, rule 14)."
+  "about": "executorStatus reads the transaction the facilitator names as the act at coverage none: its merged record's one debited account is the payer where its digest is the one reference recorded, it pays where it credits the payee, what moved is recorded and judged by nothing, and its transaction id is single-use. Each row's entries are what GET /api/v1/transactions/{id} answers (null for its 404); mirror gives the start of the reader's oldest block, `latest`, the end of its newest block, and `blocks`, where a row gives them, the blocks GET /api/v1/blocks?block.number=gte:{n}&block.number=lte:{n} lists by number, the newest block numbered one past the last of them, a row's own mirror members replacing them. A row whose reference states a position at issue gives it as the option states it in extra.legalContextPosition and reference gives it: a mirror block's number, a decimal string here, which the read takes as a bigint, and a constructed hash, 0x and the hex of 48 bytes, which no read checks yet. The read reads the newest block first, then takes the end of the block the position names, as the mirror lists it, as its bound. The expected answers were written by hand. Each transfer of what moved is named by the transaction id and its place, the asset and the credited account, `<asset>/<account>` (x402-exact-hedera.md, rule 14)."
  },
  "plant": {
   "case": "a debit from an account other than the payer settles nothing: instrument-consumed",
@@ -2093,6 +2222,282 @@
      }
     },
     "expect": "hedera/option-malformed"
+   }
+  ]
+ },
+ "positionAtIssue": {
+  "about": "The position at issue (read-status rule 4), which the option states in extra.legalContextPosition: a mirror block's number as a decimal string and that block's hash, 0x and the hex of 48 bytes, here testnet block 43,220,787 and the hash the Mirror Node lists for it (test/fixtures/hedera-walk.json.gz). reference reads it from the option it is given, the seller's, never from the payment's accepted, and gives it as position, its number a bigint; an accepted that differs from the option in it is refused as in any other member. Each row gives the option, the accepted the payment built from the file's payload echoes, and the position reference gives (null for none) or the code it refuses with.",
+  "rows": [
+   {
+    "case": "the option states block 43,220,787 and the payment's accepted is that option: reference gives it as position, its number a bigint",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "expect": {
+     "position": {
+      "number": "43220787",
+      "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+     }
+    }
+   },
+   {
+    "case": "the option states none, and the payment's accepted is that option: reference gives no position",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ]
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ]
+     }
+    },
+    "expect": {
+     "position": null
+    }
+   },
+   {
+    "case": "the payment's accepted states another block number than the option: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220788",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the payment's accepted states another hash than the option: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c888"
+      }
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the payment's accepted leaves out the position the option states: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ]
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the payment's accepted states a position where the option states none: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ]
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c889"
+      }
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the option and the payment's accepted state a hash of 47 bytes, which is no Hedera block hash: x402/position-malformed, from bound and from reference",
+    "option": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c8"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "hedera:testnet",
+     "amount": "100000000",
+     "asset": "0.0.0",
+     "payTo": "0.0.4001",
+     "maxTimeoutSeconds": 120,
+     "extra": {
+      "assetTransferMethod": "transferExecutor",
+      "executors": [
+       "0.0.7000"
+      ],
+      "legalContextPosition": {
+       "number": "43220787",
+       "hash": "0x7d37d130891f06d3a331e7044daea60ed784fc6379292a68d7e3977ab8adfd47dd65d6d493a7bdeb1e997de0c958c8"
+      }
+     }
+    },
+    "expect": "x402/position-malformed"
    }
   ]
  }
