@@ -23,8 +23,8 @@ import { namesAsked, ReaderError, rejected, type EvmReader, type EvmWalk } from 
 import { addressTopic, search } from "./evm-x402.js";
 import type { UnreadableReason } from "./read.js";
 import { readKeyAuthorization } from "./key-authorization.js";
-import { carriedKeyAuthorization, tempoSender } from "./tempo-envelope.js";
-import { protocolNonceOf, scanBlock, walkDown, type ConsumedAt, type TempoSearchReader, type Walked } from "./tempo-nonce.js";
+import { carriedKeyAuthorization, tempoSender, type Inclusion } from "./tempo-envelope.js";
+import { inclusionIn, protocolNonceOf, scanBlock, walkDown, type ConsumedAt, type TempoSearchReader, type Walked } from "./tempo-nonce.js";
 
 /** `getKey(address,address)`. */
 export const GET_KEY_SELECTOR = "0xbc298553" as const;
@@ -186,12 +186,13 @@ export interface SlotWalked extends Walked {
  * `hi`: the first block at which the slot reads consumed (`walkTo`), whatever position the caller gave; then, in that
  * block's transactions in their order from the walk's `tx` on (`scanBlock`), the first of the account's whose key
  * authorization names the key id, or whose own call to the keychain authorizes it, read from the transaction's signed
- * bytes. A transaction whose bytes do not decode is named in `undecoded`. A read that fails, of the slot or of the block's
- * transactions, ends the walk at its position by the reason the reader names (`rejected`), `history-gap` where the
- * endpoint does not hold that block's state; and where none is found, one of the block's transactions whose signed bytes,
- * body or receipt the endpoint does not return ends it at that transaction, `history-gap`, the node not holding what its
- * own block's list names, and one it answers out of the reader's form `unparseable`, never a transaction that does not
- * decode, so that the next call reads it again (read-status rule 19).
+ * bytes as that block includes it (`inclusionIn`: its header read once where a transaction carries a keychain signature
+ * of type `0x03`). A transaction whose bytes do not decode is named in `undecoded`. A read that fails, of the slot or
+ * of the block's transactions or its header, ends the walk at its position by the reason the reader names (`rejected`),
+ * `history-gap` where the endpoint does not hold that block's state; and where none is found, one of the block's
+ * transactions whose signed bytes, body or receipt the endpoint does not return ends it at that transaction,
+ * `history-gap`, the node not holding what its own block's list names, and one it answers out of the reader's form
+ * `unparseable`, never a transaction that does not decode, so that the next call reads it again (read-status rule 19).
  */
 export async function slotConsumer(slot: KeySlot, reader: TempoSearchReader, hi: bigint, from?: EvmWalk): Promise<SlotWalked> {
   const w = await walkTo((block) => slotConsumedAt(slot, reader, block), "slot", hi, from);
@@ -202,7 +203,8 @@ export async function slotConsumer(slot: KeySlot, reader: TempoSearchReader, hi:
   } catch (e) {
     return { walk: w.walk, why: rejected(e), undecoded: [] };
   }
-  const scan = await scanBlock(hashes, w.walk.tx ?? 0, (hash) => registers(slot, hash, reader));
+  const included = inclusionIn(reader, w.walk.consumed);
+  const scan = await scanBlock(hashes, w.walk.tx ?? 0, (hash) => registers(slot, hash, reader, included));
   const walk: EvmWalk = { ...w.walk, ...(scan.index === 0 ? {} : { tx: scan.index }) };
   return {
     walk,
@@ -221,13 +223,19 @@ function authorizes(to: Hex | null, input: Uint8Array, keyId: Hex): boolean {
 
 /**
  * Whether the transaction `hash` is the account's and registers the slot's key: a `0x76` or `0x78` transaction by its
- * sender, its key authorization (item 13) and its calls, from its signed bytes; a transaction of another type by the
- * sender, recipient and input the node reads for it. A keychain call counts only where the transaction succeeded.
- * `undecodable` where its bytes do not decode; `unreadable` where the node does not return its bytes (`null` or empty),
- * its body or its receipt, `history-gap`, the node not holding a transaction its own block's list names, or answers one
- * out of the reader's form, signed bytes whose keccak256 is not `hash` among them, `unparseable`.
+ * sender, read as its block includes it (`included`), its key authorization (item 13) and its calls, from its signed
+ * bytes; a transaction of another type by the sender, recipient and input the node reads for it. A keychain call counts
+ * only where the transaction succeeded. `undecodable` where its bytes do not decode; `unreadable` where the node does
+ * not return its bytes (`null` or empty), its body or its receipt, `history-gap`, the node not holding a transaction
+ * its own block's list names, or answers one out of the reader's form, signed bytes whose keccak256 is not `hash` among
+ * them, `unparseable`.
  */
-async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): Promise<boolean | "undecodable" | { readonly unreadable: UnreadableReason }> {
+async function registers(
+  slot: KeySlot,
+  hash: Hex,
+  reader: TempoSearchReader,
+  included: (wire: Uint8Array) => Promise<Inclusion | undefined>,
+): Promise<boolean | "undecodable" | { readonly unreadable: UnreadableReason }> {
   const raw = await reader.raw(hash);
   const wire = typeof raw === "string" ? bytesOf(raw) : undefined;
   if (raw !== null && wire === undefined) return { unreadable: "unparseable" };
@@ -236,7 +244,7 @@ async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): P
   if (!sameBytes(keccakHex(wire), hash)) return { unreadable: "unparseable" };
   if (wire[0] === 0x76 || wire[0] === 0x78) {
     const tx = decodeTempoTx(wire);
-    const sender = tempoSender(wire);
+    const sender = tempoSender(wire, await included(wire));
     const carried = carriedKeyAuthorization(wire);
     if (isRefusal(tx) || isRefusal(sender) || isRefusal(carried)) return "undecodable";
     if (!sameBytes(sender, slot.account)) return false;

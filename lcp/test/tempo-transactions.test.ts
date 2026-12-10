@@ -93,7 +93,7 @@ const V = JSON.parse(readFileSync(new URL("../vectors/tempo-transactions.json", 
 };
 const ROWS = rowsOf(V.rows, "tempo-transactions.json rows", { exact: 34 });
 const row = (name: string): Row => ROWS.find((r) => r.name === name)!;
-const CONTROLS = rowsOf(V.controls, "tempo-transactions.json controls", { exact: 5 });
+const CONTROLS = rowsOf(V.controls, "tempo-transactions.json controls", { exact: 6 });
 const control = (name: string): Control => CONTROLS.find((c) => c.name === name)!;
 
 const lower = (a: string): Hex => a.toLowerCase() as Hex;

@@ -76,12 +76,15 @@ describe("mpp-charge-tempo-split-memo.json", () => {
   }
 
   // Tempo's node validates each `aa_authorization_list` entry's signature as it validates the sender's: it refuses a
-  // keychain signature of type 0x03 there once T1C is active (tempoxyz/tempo `tempo/v1.19.3` crates/evm/src/handler.rs:1415-1426), and Tempo's T14 upgrade notes
-  // state that the configurable account signature, 0x05 ‖ rlp([account, config, approvals]), "isn't valid as a fee payer
-  // signature, in subblock transactions, or in authorization lists". The stock client's transaction is re-signed by its
-  // own key with one entry in its list, on both pull envelopes and on the push form's fetched bytes: a 65-byte secp256k1
-  // signature (read), a 0x03 keychain signature, and the 0x05 sender signature a T14 node included
-  // (tempo-t14-configurable.json, k1/transaction), byte for byte.
+  // keychain signature of type 0x03 there from T1C (tempoxyz/tempo `tempo/v1.19.3` crates/evm/src/handler.rs:1415-1426),
+  // and Tempo's T14 upgrade notes state that the configurable account signature, 0x05 ‖ rlp([account, config,
+  // approvals]), "isn't valid as a fee payer signature, in subblock transactions, or in authorization lists". The stock
+  // client's transaction is re-signed by its own key with one entry in its list, on both pull envelopes and on the push
+  // form's fetched bytes: a 65-byte secp256k1 signature (read), a 0x03 keychain signature, and the 0x05 sender signature
+  // a T14 node included (tempo-t14-configurable.json, k1/transaction), byte for byte. A pull's transaction is read with
+  // no block that includes it, by the rule in force now, and the push form's in the block the vector's push names, whose
+  // timestamp fetchPresented reads for a transaction carrying a 0x03 signature: the oracle's clock (`fixed.now`), past
+  // T1C.
   it("bound and reference refuse a transaction whose authorization list carries a 0x03 or a 0x05 signature", async () => {
     const k1 = (T14.entries as { id: string; hex: string }[]).find((e) => e.id === "k1/transaction")!;
     const five = (fromRlp(`0x${k1.hex.slice(4)}`) as unknown[]).at(-1) as ViemHex;
@@ -118,7 +121,7 @@ describe("mpp-charge-tempo-split-memo.json", () => {
       const raw = await resigned(p.fetched!.raw as ViemHex, list);
       const transaction = keccak256(raw);
       const presented = { ...structuredClone(p.credential), payload: { ...p.credential.payload, hash: transaction } };
-      return heldOf({ presented, fetched: { ...p.fetched!, transaction, raw } });
+      return heldOf({ presented, fetched: { ...p.fetched!, transaction, raw, timestamp: BigInt(V.fixed.now) } });
     };
     forms.push(["push", tempoSplitMemoPush, pushed, p.placed]);
     const txMalformed = { refused: true, code: "tempo/tx-malformed" };

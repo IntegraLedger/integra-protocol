@@ -1,8 +1,9 @@
 // The read kit's Tempo ledgers hold only bytes a chain holds: its transactions of another kind are EIP-1559
 // transactions signed with a published development key, and those the read cannot decode are real Tempo transactions,
-// signed with a keychain signature of type 0x03, which Tempo's node took before T1C and lcp refuses
-// (test/read-kit/forms/eip155-tempo-mpp-tempo.ts). They were bytes no chain holds: `0x02` followed by 40 bytes of 0xab
-// and the transaction's name, and `0x76` followed by eight bytes of 0xc1 and the name.
+// signed with a keychain signature of type 0x03, which Tempo's node took before T1C and refuses from it, as lcp does in
+// the ledger's blocks, which are past T1C (test/read-kit/forms/eip155-tempo-mpp-tempo.ts). They were bytes no chain
+// holds: `0x02` followed by 40 bytes of 0xab and the transaction's name, and `0x76` followed by eight bytes of 0xc1 and
+// the name.
 import { keccak256 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
@@ -19,13 +20,15 @@ const NAMED = [
 const KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as const;
 
 describe("the read kit's Tempo ledgers hold only bytes a chain holds", () => {
-  it("each transaction the read cannot decode is a real one: its bytes hash to its name, a 0x76 with a keychain signature of type 0x03", () => {
+  it("each transaction the read cannot decode is a real one: its bytes hash to its name, a 0x76 with a keychain signature of type 0x03, refused past T1C", () => {
     expect(UNDECODABLE.map((raw) => keccak256(raw))).toEqual(NAMED);
     for (const raw of UNDECODABLE) {
       const items = decodeEnvelope(bytesOf(raw)!);
       if (!Array.isArray(items)) throw new Error("the envelope does not decode");
       expect((items.at(-1) as { bytes: Uint8Array }).bytes[0]).toBe(0x03);
       expect(tempoSender(bytesOf(raw)!)).toEqual({ refused: true, code: "tempo/tx-malformed" });
+      // In a block of the ledger's chain at the ledger's first timestamp, past T1C.
+      expect(tempoSender(bytesOf(raw)!, { network: "eip155:42431", timestamp: 1_800_000_000n })).toEqual({ refused: true, code: "tempo/tx-malformed" });
     }
   });
 

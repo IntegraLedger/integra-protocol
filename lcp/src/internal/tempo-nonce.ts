@@ -17,7 +17,8 @@ import { decodeTempoTx, expiringNonceHash } from "../tempo.js";
 import { namesAsked, ReaderError, rejected, type EvmWalk } from "./evm.js";
 import type { EvmSearchReader } from "./evm-search.js";
 import type { UnreadableReason } from "./read.js";
-import { decodeEnvelope, EXPIRING_NONCE_KEY, tempoSender } from "./tempo-envelope.js";
+import { decodeEnvelope, EXPIRING_NONCE_KEY, readsByInclusion, tempoSender, type Inclusion } from "./tempo-envelope.js";
+import { TEMPO_HARDFORKS } from "./tempo-hardforks.js";
 
 /** The nonce precompile, which keeps 2D nonce lanes and the expiring nonces seen. */
 export const NONCE_PRECOMPILE = "0x4e4f4e4345000000000000000000000000000000" as const;
@@ -67,18 +68,6 @@ export interface TempoValue {
 }
 
 /**
- * The timestamps at which T1 and T1B activate on each chain whose schedule Tempo's node holds (tempoxyz/tempo
- * `tempo/v1.19.3` `crates/hardfork/src/constants.rs`: chain 4217 `:196-208`, T1 2026-02-12 15:00 UTC and T1B 2026-02-23
- * 15:00 UTC; chain 42431 `:266-284`, T1 with T0, 2026-02-05 15:00 UTC, and T1B 2026-02-23 15:00 UTC). From T1 the
- * nonce precompile marks a transaction under nonce key 2^256 - 1 as an expiring nonce: before T1B under the
- * transaction's hash, `envelope.tx_hash()`, and from T1B under its replay hash, keccak256 over what the sender signed and
- * the sender (`expiringNonceHash`); before T1 that key is a 2D lane like any other (`crates/evm/src/handler.rs:1173-1192`).
- */
-const FORKS: Readonly<Record<string, { readonly t1: bigint; readonly t1b: bigint }>> = {
-  "eip155:4217": { t1: 1_770_908_400n, t1b: 1_771_858_800n },
-  "eip155:42431": { t1: 1_770_303_600n, t1b: 1_771_858_800n },
-};
-/**
  * Before T11 an expiring nonce's `validBefore` is at most 30 seconds after the including block's timestamp
  * (`crates/hardfork/src/lib.rs:355-364`, `expiring_nonce_max_expiry_secs`; `crates/precompiles/src/nonce/mod.rs:133-136`).
  */
@@ -86,18 +75,22 @@ const PRE_T11_MAX_EXPIRY = 30n;
 
 /**
  * Where the chain marks a transaction under nonce key 2^256 - 1, by the hardfork in force at the block that includes
- * it, which `validBefore` bounds: that block's timestamp is below `validBefore` and at most 30 seconds before it. On a
- * chain whose schedule lcp knows (`FORKS`): the 2D lane's nonce, `getNonce(sender, 2^256 - 1)`, where a block before T1
- * can include it; the nonce precompile slot `keccak256(transaction hash ‖ uint256(1))` where a block from T1 and before
- * T1B can; and the slot `keccak256(replay hash ‖ uint256(1))` where a block from T1B can. On any other chain the replay
- * hash's slot, the chain read as one on which T1B is active from its first block. Before T1 the chain held no bound
- * between a transaction's `validBefore` and its block: one under that key whose `validBefore` is more than 30 seconds
- * past T1 is read as an expiring nonce only. Undefined where the transaction hash's slot is needed and the value does
- * not carry the transaction's hash: its mark cannot then be read.
+ * it, which `validBefore` bounds: that block's timestamp is below `validBefore` and at most 30 seconds before it. From
+ * T1 the nonce precompile marks a transaction under that key as an expiring nonce: before T1B under the transaction's
+ * hash, `envelope.tx_hash()`, and from T1B under its replay hash, keccak256 over what the sender signed and the sender
+ * (`expiringNonceHash`); before T1 that key is a 2D lane like any other (tempoxyz/tempo `tempo/v1.19.3`
+ * `crates/evm/src/handler.rs:1173-1192`). On a chain whose schedule lcp knows (`TEMPO_HARDFORKS`): the 2D lane's nonce,
+ * `getNonce(sender, 2^256 - 1)`, where a block before T1 can include it; the nonce precompile slot
+ * `keccak256(transaction hash ‖ uint256(1))` where a block from T1 and before T1B can; and the slot `keccak256(replay
+ * hash ‖ uint256(1))` where a block from T1B can. On any other chain the replay hash's slot, the chain read as one on
+ * which T1B is active from its first block. Before T1 the chain held no bound between a transaction's `validBefore` and
+ * its block: one under that key whose `validBefore` is more than 30 seconds past T1 is read as an expiring nonce only.
+ * Undefined where the transaction hash's slot is needed and the value does not carry the transaction's hash: its mark
+ * cannot then be read.
  */
 export function expiringMarks(v: TempoValue, network: string): readonly ({ readonly lane: true } | { readonly slot: Hex })[] | undefined {
   const slot = (hash: Hex): { slot: Hex } => ({ slot: keccakHex(concat([bytesOf(hash)!, uintWord(1n)])) });
-  const f = FORKS[network];
+  const f = TEMPO_HARDFORKS[network];
   const vb = v.validBefore;
   if (f === undefined || vb === null || vb >= f.t1b + PRE_T11_MAX_EXPIRY) return [slot(v.signed)];
   const byHash = vb > f.t1;
@@ -109,10 +102,13 @@ export function expiringMarks(v: TempoValue, network: string): readonly ({ reado
   ];
 }
 
-/** The single-use value of a signed `0x76` or `0x78` transaction, or undefined where it does not decode. */
-export function tempoValueOf(wire: Uint8Array): TempoValue | undefined {
+/**
+ * The single-use value of a signed `0x76` or `0x78` transaction, its sender read as a block including it at `at` reads
+ * it, or, with none, by the rule in force now (`tempoSender`); undefined where it does not decode.
+ */
+export function tempoValueOf(wire: Uint8Array, at?: Inclusion): TempoValue | undefined {
   const items = decodeEnvelope(wire);
-  const sender = tempoSender(wire);
+  const sender = tempoSender(wire, at);
   const tx = decodeTempoTx(wire);
   if (isRefusal(items) || isRefusal(sender) || isRefusal(tx)) return undefined;
   const signed = expiringNonceHash(wire, sender);
@@ -134,6 +130,25 @@ export function protocolNonceOf(wire: Uint8Array): bigint | undefined {
   const top = rlpDecode(typed ? wire.subarray(1) : wire, 8);
   if (top === undefined || top.kind !== "list") return undefined;
   return rlpUint(top.items[typed ? 1 : 0]);
+}
+
+/**
+ * The inclusion (`Inclusion`) at which a transaction of block `block`, on the reader's network, is read, where its read
+ * depends on it (`readsByInclusion`, a keychain signature of type `0x03`): the network and the block's timestamp, read
+ * by `block` once for every transaction of that block given. Undefined, with no call, for any other transaction, whose
+ * read is the same at any inclusion. A header that names another block or carries no timestamp rejects `malformed`, and
+ * a read that fails rejects as the reader rejects.
+ */
+export function inclusionIn(reader: Pick<EvmSearchReader, "network" | "block">, block: bigint): (wire: Uint8Array) => Promise<Inclusion | undefined> {
+  let timestamp: Promise<bigint> | undefined;
+  return async (wire) => {
+    if (!readsByInclusion(wire, reader.network)) return undefined;
+    timestamp ??= reader.block(block).then((h) => {
+      if (!isObject(h) || h.number !== block || typeof h.timestamp !== "bigint") throw new ReaderError("malformed", "ill-formed block header");
+      return h.timestamp;
+    });
+    return { network: reader.network, timestamp: await timestamp };
+  };
 }
 
 /** Whether two signed transactions take one value: one expiring nonce hash, or one sender, key and nonce. */
@@ -325,18 +340,20 @@ export async function scanBlock(
 
 /**
  * The transaction that consumed `v`, read consumed at `hi` (`read-status` rule 23), the walk resumed from `from`, else
- * begun at `hi`: the first block at or below `hi` at which the value reads consumed, found by reading down (`walkDown`),
- * whatever position the caller gave, so that the answer can be `before-position` and an endpoint that keeps recent state
- * only finds a recent use; then that block's transactions, from the walk's `tx` on (`scanBlock`), the one whose signed
- * bytes take the value (`sameValue`), or, on the protocol nonce, a transaction of another type that takes it
- * (`takesProtocolNonce`), being the one found. A transaction of the block whose signed bytes the node does not return,
- * `null` or empty, or whose body it does not return where the read needs its sender, is unread, `history-gap`, the node
- * not holding what its own block lists, and one it answers out of the reader's form, signed bytes whose keccak256 is
- * not its hash among them, `unparseable`: never a transaction that does not take the value (read-status rule 19). A read of the value that fails is unreadable by the reason the
- * reader names (`rejected`), and `history-gap` where it names none, since the endpoint then does not hold that block's
- * state; a read of the block's transactions by the reason the reader names. A read keeps it for a value no transaction it
- * met took: the protocol nonce, which logs nothing, a use of a 2D lane whose log the search did not meet, and an expiring
- * nonce taken by a transaction the search did not meet.
+ * begun at `hi`: the first block at or below `hi` at which the value reads consumed, found by reading down
+ * (`walkDown`), whatever position the caller gave, so that the answer can be `before-position` and an endpoint that
+ * keeps recent state only finds a recent use; then that block's transactions, from the walk's `tx` on (`scanBlock`),
+ * the one whose signed bytes take the value (`sameValue`), each read as that block includes it (`inclusionIn`: its
+ * header read once where a transaction carries a keychain signature of type `0x03`), or, on the protocol nonce, a
+ * transaction of another type that takes it (`takesProtocolNonce`), being the one found. A transaction of the block
+ * whose signed bytes the node does not return, `null` or empty, or whose body it does not return where the read needs
+ * its sender, is unread, `history-gap`, the node not holding what its own block lists, and one it answers out of the
+ * reader's form, signed bytes whose keccak256 is not its hash among them, `unparseable`: never a transaction that does
+ * not take the value (read-status rule 19). A read of the value that fails is unreadable by the reason the reader names
+ * (`rejected`), and `history-gap` where it names none, since the endpoint then does not hold that block's state; a read
+ * of the block's transactions, or of its header, by the reason the reader names. A read keeps it for a value no
+ * transaction it met took: the protocol nonce, which logs nothing, a use of a 2D lane whose log the search did not
+ * meet, and an expiring nonce taken by a transaction the search did not meet.
  */
 export async function consumerOf(v: TempoValue, reader: TempoSearchReader, hi: bigint, from?: EvmWalk): Promise<Walked> {
   const at: ConsumedAt = async (block) => {
@@ -354,6 +371,7 @@ export async function consumerOf(v: TempoValue, reader: TempoSearchReader, hi: b
   } catch (e) {
     return { walk: w.walk, why: rejected(e) };
   }
+  const included = inclusionIn(reader, w.walk.consumed);
   const scan = await scanBlock(hashes, w.walk.tx ?? 0, async (hash) => {
     const raw = await reader.raw(hash);
     const wire = typeof raw === "string" ? bytesOf(raw) : undefined;
@@ -361,7 +379,7 @@ export async function consumerOf(v: TempoValue, reader: TempoSearchReader, hi: b
     if (wire === undefined || wire.length === 0) return { unreadable: "history-gap" };
     // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
     if (!sameBytes(keccakHex(wire), hash)) return { unreadable: "unparseable" };
-    const other = tempoValueOf(wire);
+    const other = tempoValueOf(wire, await included(wire));
     if (other !== undefined) return sameValue(v, other);
     return takesProtocolNonce(v, wire, hash, reader);
   });

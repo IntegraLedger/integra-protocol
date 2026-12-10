@@ -7,6 +7,7 @@ import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { concat, hexOf, keccak, type Hex } from "../evm-abi.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import { rlpBytes, rlpDecode, rlpList, rlpUint, type RlpItem } from "../rlp.js";
+import { TEMPO_HARDFORKS } from "./tempo-hardforks.js";
 
 /** The type byte of a Tempo transaction. */
 export const TEMPO_TX_TYPE = 0x76;
@@ -259,56 +260,120 @@ function compareBytes(a: Uint8Array, b: Uint8Array): number {
 }
 
 /**
+ * Where a block includes a transaction: the block's chain and its timestamp, from which Tempo's node takes the hardfork
+ * in force there (`TEMPO_HARDFORKS`). A transaction presented with none, not shown included, is read by the rule in
+ * force now.
+ */
+export interface Inclusion {
+  readonly network: string;
+  readonly timestamp: bigint;
+}
+
+/**
+ * Whether a keychain signature of type `0x03` (V1) is read at `at`: only in a block whose timestamp is before T1C on a
+ * chain whose schedule lcp holds (`TEMPO_HARDFORKS`). Tempo's node refuses one from T1C, `LegacyKeychainSignature`, for
+ * the sender's signature and each authorization entry's (tempoxyz/tempo `tempo/v1.19.3`
+ * `crates/evm/src/handler.rs:1415-1426`, `validate_version(spec.is_t1c())`;
+ * `crates/primitives/src/transaction/tt_signature.rs:963-977`; `crates/evm/src/transaction_error.rs:225-230`), the
+ * fork being the one in force at the including block's timestamp, and Tempo's transaction specification rejects that
+ * format from T1C onward ("Keychain"; "Transaction Validation", step 1). A transaction not shown included is read by
+ * the rule in force now, T1C's on both chains, and a chain whose schedule lcp does not hold as one on which T1C is in
+ * force from its first block: neither reads one.
+ */
+function keychainV1Reads(at: Inclusion | undefined): boolean {
+  const t1c = at === undefined ? undefined : TEMPO_HARDFORKS[at.network]?.t1c;
+  return t1c !== undefined && at!.timestamp < t1c;
+}
+
+/** Whether `sig` is a keychain signature: not 65 bytes, its first byte `0x03` (V1) or `0x04` (V2). */
+const isKeychain = (sig: Uint8Array): boolean => sig.length !== SECP256K1_LENGTH && (sig[0] === KEYCHAIN_V1 || sig[0] === KEYCHAIN_V2);
+/** Whether `sig` is a keychain signature of type `0x03` (V1). */
+const isKeychainV1 = (sig: Uint8Array): boolean => sig.length !== SECP256K1_LENGTH && sig[0] === KEYCHAIN_V1;
+
+/**
+ * Whether reading the signed `0x76` or `0x78` transaction on `network` depends on the block that includes it
+ * (`Inclusion`): it carries a keychain signature of type `0x03` (V1), as the sender's signature or an authorization
+ * entry's, on a chain whose schedule lcp holds, where T1C decides whether it is read (`keychainV1Reads`). Bytes that do
+ * not decode do not.
+ */
+export function readsByInclusion(wire: Uint8Array, network: string): boolean {
+  if (TEMPO_HARDFORKS[network] === undefined) return false;
+  const items = decodeEnvelope(wire);
+  if (isRefusal(items)) return false;
+  const sig = items[items.length - 1]!;
+  if (sig.kind === "bytes" && isKeychainV1(sig.bytes)) return true;
+  return (items[AUTHORIZATION_LIST] as Extract<RlpItem, { kind: "list" }>).items.some(
+    (e) => e.kind === "list" && e.items.length === 4 && e.items[3]!.kind === "bytes" && isKeychainV1(e.items[3]!.bytes),
+  );
+}
+
+/**
  * The sender of a signed `0x76` transaction, or of the `0x78` form, as Tempo's node reads it from the sender's
  * signature over what the sender signed (`senderSigned`), a `0x78` envelope whose item 11 names another account being
- * `tempo/tx-malformed` (`tempoSignature`).
+ * `tempo/tx-malformed`, the transaction read as included at `at`, or, with none, by the rule in force now
+ * (`tempoSignature`).
  */
-export function tempoSender(wire: Uint8Array): Hex | Refusal {
-  const s = tempoSignature(wire);
+export function tempoSender(wire: Uint8Array, at?: Inclusion): Hex | Refusal {
+  const s = tempoSignature(wire, at);
   return isRefusal(s) ? s : s.sender;
 }
 
 /**
- * The sender of a signed `0x76` transaction, or of the `0x78` form, and, under a keychain signature, the access key that
- * signed for it, as Tempo's node reads them from the sender's signature over what the sender signed (`senderSigned`,
- * whose keccak256 is the transaction's `sig_hash`; tempoxyz/tempo `tempo/v1.19.3`
+ * The sender of a signed `0x76` transaction, or of the `0x78` form, and, under a keychain signature, the access key
+ * that signed for it, as Tempo's node reads them from the sender's signature over what the sender signed
+ * (`senderSigned`, whose keccak256 is the transaction's `sig_hash`; tempoxyz/tempo `tempo/v1.19.3`
  * `crates/primitives/src/transaction/tt_signature.rs`, `TempoSignature::from_bytes`, `:795-833`, and `recover_signer`,
- * `:925-944`), a `0x78` envelope whose item 11 names another account being `tempo/tx-malformed`:
+ * `:925-944`), by the hardfork in force at `at`, the block that includes the transaction, or, with none, by the rule in
+ * force now (`Inclusion`), a `0x78` envelope whose item 11 names another account being `tempo/tx-malformed`:
  * - a primitive signature: its signer (`primitiveSigner`);
  * - a configurable account signature (`0x05`, Tempo T14): the account its owners approve `sig_hash` for
  *   (`configurableAccount`);
- * - a keychain signature (`0x04` ‖ a 20-byte account ‖ an approval): that account, the approval signing
- *   keccak256(`0x04` ‖ `sig_hash` ‖ the account) (`KeychainSignature::signing_hash`, `:522-534`), and `key` the access
- *   key the approval gives (`key_id`, `:497-515`): a primitive signature's signer, or, for a configurable account
- *   approval, the configurable account its owners approve for, the delegate a configurable access key names (TIP-1111),
- *   which Tempo reads from T14 (`AccountSignature`, `:588-612`).
+ * - a keychain signature of type `0x04` (V2) ‖ a 20-byte account ‖ an approval: that account, the approval signing
+ *   keccak256(`0x04` ‖ `sig_hash` ‖ the account) (`KeychainVersion::signing_hash`, `:393-401`;
+ *   `KeychainSignature::signing_hash`, `:522-534`), and `key` the access key the approval gives (`key_id`, `:491-515`):
+ *   a primitive signature's signer, or, for a configurable account approval, the configurable account its owners
+ *   approve for, the delegate a configurable access key names (TIP-1111), which Tempo reads from T14
+ *   (`AccountSignature`, `:588-612`);
+ * - a keychain signature of type `0x03` (V1) ‖ a 20-byte account ‖ a primitive signature, where a block whose timestamp
+ *   is before T1C includes the transaction (`keychainV1Reads`): that account, and `key` the signature's signer, the
+ *   signature signing `sig_hash` itself (`KeychainVersion::V1`, `:375-401`), which commits to no account: the node took
+ *   the account named as the sender and checked the key against that account's keychain as it executed the transaction
+ *   (`crates/evm/src/handler.rs:477-501`, `:666-676`). One whose signature is a configurable account's the node does
+ *   not decode (`:819-821`), and one at T1C or after, or not shown included, it refuses (`validate_version`,
+ *   `:963-977`).
+ *
  * Only a secp256k1 signature's signer is recovered; a P256 or WebAuthn signature is not verified offline, an approval of
  * a configurable account among them, and neither a keychain's key nor a configurable account's config is checked
- * against the chain's state. A keychain signature of type `0x03` is `tempo/tx-malformed`: Tempo's transaction
- * specification rejects that format from T1C onward ("Keychain"; "Transaction Validation", step 1), and Tempo's node
- * refuses it once T1C is active (`validate_version`, `:963-977`, which answers `LegacyPostT1C`), from timestamp
- * 1773327600 on chain 4217 and 1773068400 on chain 42431 (`crates/hardfork/src/constants.rs`, `MAINNET_T1C_TIMESTAMP`
- * and `MODERATO_T1C_TIMESTAMP`). Any other signature is `tempo/tx-malformed`. A configurable account signature, alone
- * or in a keychain signature, is read on any chain: before T14 Tempo's node answers it "Unknown signature type
- * identifier", so no such transaction lands there.
+ * against the chain's state. Any other signature is `tempo/tx-malformed`. A keychain signature of type `0x04`, and a
+ * configurable account signature, alone or in a keychain signature, are read at any inclusion and on any chain: before
+ * T1C Tempo's node refuses a `0x04` (`V2KeychainBeforeActivation`, `:963-977`), and before T14 answers a `0x05`
+ * "Unknown signature type identifier", so no such transaction lands there.
  */
-export function tempoSignature(wire: Uint8Array): { sender: Hex; key?: Hex } | Refusal {
+export function tempoSignature(wire: Uint8Array, at?: Inclusion): { sender: Hex; key?: Hex } | Refusal {
   const items = decodeEnvelope(wire);
   if (isRefusal(items)) return items;
-  const signed = signerOf(items);
+  const signed = signerOf(items, at);
   if (isRefusal(signed) || wire[0] !== TEMPO_FEE_PAYER_TX_TYPE) return signed;
   const named = hexOf((items[FEE_PAYER_SIGNATURE] as Extract<RlpItem, { kind: "bytes" }>).bytes);
   return named.toLowerCase() === signed.sender.toLowerCase() ? signed : refusal("tempo/tx-malformed");
 }
 
-/** The sender, and a keychain signature's key, read from the envelope's last item over the bytes the sender signed. */
-function signerOf(items: readonly RlpItem[]): { sender: Hex; key?: Hex } | Refusal {
+/**
+ * The sender, and a keychain signature's key, read from the envelope's last item over the bytes the sender signed, the
+ * transaction included at `at`.
+ */
+function signerOf(items: readonly RlpItem[], at: Inclusion | undefined): { sender: Hex; key?: Hex } | Refusal {
   const sig = (items[items.length - 1] as Extract<RlpItem, { kind: "bytes" }>).bytes;
   const hash = keccak(senderSigned(items));
-  if (sig.length !== SECP256K1_LENGTH && sig[0] === KEYCHAIN_V2) {
+  if (isKeychain(sig)) {
     const account = sig.subarray(1, 21);
     if (account.length !== 20) return refusal("tempo/tx-malformed");
-    const key = accountSigner(sig.subarray(21), keccak(concat([Uint8Array.of(KEYCHAIN_V2), hash, account])));
+    const v1 = sig[0] === KEYCHAIN_V1;
+    if (v1 && !keychainV1Reads(at)) return refusal("tempo/tx-malformed");
+    // V1: a primitive signature over `sig_hash` itself; V2: an account signature over
+    // keccak256(0x04 ‖ sig_hash ‖ account).
+    const approval = sig.subarray(21);
+    const key = v1 ? primitiveSigner(approval, hash) : accountSigner(approval, keccak(concat([Uint8Array.of(KEYCHAIN_V2), hash, account])));
     return isRefusal(key) ? key : { sender: hexOf(account), key };
   }
   const sender = accountSigner(sig, hash);
@@ -319,31 +384,32 @@ function signerOf(items: readonly RlpItem[]): { sender: Hex; key?: Hex } | Refus
  * The signatures of the envelope's `aa_authorization_list` (item 12), one per entry. Tempo writes each entry as
  * rlp([chain_id, address, nonce, signature]), its signature a Tempo signature as the sender's is (tempoxyz/tempo
  * `tempo/v1.19.3` `crates/primitives/src/transaction/tt_authorization.rs:29`, `TempoSignedAuthorization`, whose `decode_fields`, `:95`,
- * reads `chain_id`, `address`, `nonce` and `signature` in that order). An entry that is not a list of four items whose
- * fourth is a byte string is `tempo/tx-malformed`, since it holds no signature to read. So is an entry whose signature
- * is a keychain signature of type `0x03`, a length other than 65 bytes and the first byte `0x03`
- * (`crates/primitives/src/transaction/tt_signature.rs:795-833`, `TempoSignature::from_bytes`): Tempo's node validates the
- * keychain version of each entry's signature as it validates the sender's, and refuses `0x03` once T1C is active
+ * reads `chain_id`, `address`, `nonce` and `signature` in that order), the transaction included at `at`, or, with none,
+ * read by the rule in force now (`Inclusion`). An entry that is not a list of four items whose fourth is a byte string
+ * is `tempo/tx-malformed`, since it holds no signature to read. So is an entry whose signature is a keychain signature
+ * of type `0x03`, a length other than 65 bytes and the first byte `0x03`
+ * (`crates/primitives/src/transaction/tt_signature.rs:795-833`, `TempoSignature::from_bytes`), but where a block whose
+ * timestamp is before T1C includes the transaction (`keychainV1Reads`): Tempo's node validates the keychain version of
+ * each entry's signature as it validates the sender's, and refuses `0x03` once T1C is in force at the including block
  * (`crates/evm/src/handler.rs:1415-1426`: "Validate keychain signature version (outer + authorization list)", then
  * `authorization.signature().validate_version(spec.is_t1c())` for each entry, which answers `LegacyKeychainSignature`,
- * `crates/evm/src/transaction_error.rs:417`), as
- * it is on chains 4217 and 42431 (`tempoSender`). So is an entry signed by a configurable account, directly, a length
- * other than 65 bytes and the first byte `0x05`, or as a keychain signature's approval, `0x04` ‖ 20 bytes ‖ such a
- * signature: Tempo's node refuses an entry whose signature is or wraps one, `InvalidSignatureContext` (tempoxyz/tempo
- * `tempo/v1.19.3` `crates/evm/src/handler.rs:1404-1411`, `is_or_wraps_configurable_account`,
+ * `crates/evm/src/transaction_error.rs:417`). So is an entry signed by a configurable account, directly, a length
+ * other than 65 bytes and the first byte `0x05`, or as a keychain signature's approval, `0x03` or `0x04` ‖ 20 bytes ‖
+ * such a signature: Tempo's node refuses an entry whose signature is or wraps one, `InvalidSignatureContext`
+ * (tempoxyz/tempo `tempo/v1.19.3` `crates/evm/src/handler.rs:1404-1411`, `is_or_wraps_configurable_account`,
  * `crates/primitives/src/transaction/tt_signature.rs:1000-1004`), and its T14 upgrade notes state that the `0x05`
  * signature "isn't valid as a fee payer signature, in subblock transactions, or in authorization lists". No other part
  * of an entry is read.
  */
-export function authorizationSignatures(wire: Uint8Array): Uint8Array[] | Refusal {
+export function authorizationSignatures(wire: Uint8Array, at?: Inclusion): Uint8Array[] | Refusal {
   const items = decodeEnvelope(wire);
   if (isRefusal(items)) return items;
   const signatures: Uint8Array[] = [];
   for (const entry of (items[AUTHORIZATION_LIST] as Extract<RlpItem, { kind: "list" }>).items) {
     const sig = entry.kind === "list" && entry.items.length === 4 ? entry.items[3]! : undefined;
     if (sig === undefined || sig.kind !== "bytes") return refusal("tempo/tx-malformed");
-    if (sig.bytes.length !== SECP256K1_LENGTH && sig.bytes[0] === KEYCHAIN_V1) return refusal("tempo/tx-malformed");
-    const approval = sig.bytes.length !== SECP256K1_LENGTH && sig.bytes[0] === KEYCHAIN_V2 ? sig.bytes.subarray(21) : sig.bytes;
+    if (isKeychainV1(sig.bytes) && !keychainV1Reads(at)) return refusal("tempo/tx-malformed");
+    const approval = isKeychain(sig.bytes) ? sig.bytes.subarray(21) : sig.bytes;
     if (approval.length !== SECP256K1_LENGTH && approval[0] === CONFIGURABLE) return refusal("tempo/tx-malformed");
     signatures.push(sig.bytes);
   }

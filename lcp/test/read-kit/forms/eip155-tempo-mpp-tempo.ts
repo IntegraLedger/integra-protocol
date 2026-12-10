@@ -84,12 +84,14 @@ export async function anotherType(key: Hex, name: string): Promise<Hex> {
 
 /**
  * The bytes a node holds for a transaction the read cannot decode: real Tempo transactions, signed with a keychain
- * signature of type `0x03`, which Tempo's node took before T1C and refuses from it, and lcp refuses as it refuses that
- * form (`tempo/tx-malformed`). Read from the public endpoints with eth_getRawTransactionByHash on 2026-12-10: mainnet
- * (eip155:4217) 0x07b0cda086cd906d53c89b5d27f1dafd1f4de31f754d823bfe338f6e68a6e873, block 6195257, and Moderato (eip155:42431) 0xe30cb18f5d8bcae5641d155029f7ae2fbe969ca3e6f9bf3384cfcac376f727ed, block 5355109. A case
- * meets at most two such items, the first served these bytes and the second those. The activation read of
- * `mpp/subscription/tempo` decodes both, reading only the envelope and its key authorization: its items are another
- * type's transactions (`anotherType`).
+ * signature of type `0x03`, which Tempo's node took before T1C and refuses from it; the ledger's blocks are past T1C
+ * (`T0`), and lcp, reading a transaction as its block includes it, refuses them there as the node does
+ * (`tempo/tx-malformed`), reading each block's header to know it. Read from the public endpoints with
+ * eth_getRawTransactionByHash on 2026-12-10: mainnet (eip155:4217)
+ * 0x07b0cda086cd906d53c89b5d27f1dafd1f4de31f754d823bfe338f6e68a6e873, block 6195257, and Moderato (eip155:42431)
+ * 0xe30cb18f5d8bcae5641d155029f7ae2fbe969ca3e6f9bf3384cfcac376f727ed, block 5355109. A case meets at most two such
+ * items, the first served these bytes and the second those. The activation read of `mpp/subscription/tempo` decodes
+ * both, reading only the envelope and its key authorization: its items are another type's transactions (`anotherType`).
  */
 export const UNDECODABLE: readonly Hex[] = [
   ("0x76f901d08210798085059682f000830d95b3f87ef87c9420c000000000000000000000b9537d11c60e8b5080b86495777d5900" +

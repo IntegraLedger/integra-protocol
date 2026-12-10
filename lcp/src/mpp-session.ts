@@ -103,7 +103,7 @@ import type { Broadcaster } from "./internal/broadcaster.js";
 import type { HederaVoucherTypedData } from "./internal/hedera-session.js";
 import { readKeyAuthorization, type KeyAuthorizationRead } from "./internal/key-authorization.js";
 import { keyAccount } from "./internal/tempo.js";
-import { consumerOf, laneFilter, NONCE_PRECOMPILE, readValue, sameValue, takesLane, takesProtocolNonce, tempoValueOf, type TempoSearchReader, type TempoValue } from "./internal/tempo-nonce.js";
+import { consumerOf, inclusionIn, laneFilter, NONCE_PRECOMPILE, readValue, sameValue, takesLane, takesProtocolNonce, tempoValueOf, type TempoSearchReader, type TempoValue } from "./internal/tempo-nonce.js";
 import { KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, burnConsumer, burnFilter, readSlot, slotConsumer, type KeySlot, type SlotRead } from "./internal/tempo-key-slot.js";
 import {
   asTempoWrites,
@@ -115,6 +115,7 @@ import {
   keyAuthorizationAsWritten,
   keyAuthorizationSigner,
   tempoSender,
+  type Inclusion,
 } from "./internal/tempo-envelope.js";
 import { movedFrom } from "./mpp-tempo.js";
 import { readReceiptAtMark } from "./receipt.js";
@@ -811,22 +812,24 @@ function partyOf(signer: string | undefined, payer: string, payee: string): "pay
 }
 
 /**
- * The Tempo transaction a hit names, read by its signed bytes (`eth_getRawTransactionByHash`): its sender, read from
- * its `0x76` form whatever envelope carried it (`tempoSender`: as Tempo's node reads it, a P256 or WebAuthn signature
- * not verified offline), the open calls it
- * makes to `escrow` under `selector`, and what its sender signed (`expiringNonceHash`). A transaction of another type
- * is no Tempo transaction, its sender read from `eth_getTransactionByHash`; one the node holds no bytes for (`null` or
- * empty) is read so too, its type and what it signed not shown (`tempo` unknown); a `0x76` or `0x78` transaction that
- * does not decode is an item the read cannot decode. A transaction the node does not return from
- * `eth_getTransactionByHash`, though it returned its receipt, is the node not holding what its own receipt names,
- * `history-gap`, and one out of the reader's form, one that names another transaction among them, `unparseable`, as are
- * signed bytes whose keccak256 is not the hash asked, another transaction's.
+ * The Tempo transaction a hit names, read by its signed bytes (`eth_getRawTransactionByHash`) as `block`, the block its
+ * receipt names, includes them (`inclusionIn`, the block's header read where that block decides the read): its sender,
+ * read from its `0x76` form whatever envelope carried it (`tempoSender`: as Tempo's node reads it, a P256 or WebAuthn
+ * signature not verified offline), the open calls it makes to `escrow` under `selector`, and what its sender signed
+ * (`expiringNonceHash`). A transaction of another type is no Tempo transaction, its sender read from
+ * `eth_getTransactionByHash`; one the node holds no bytes for (`null` or empty) is read so too, its type and what it
+ * signed not shown (`tempo` unknown); a `0x76` or `0x78` transaction that does not decode is an item the read cannot
+ * decode. A transaction the node does not return from `eth_getTransactionByHash`, though it returned its receipt, is
+ * the node not holding what its own receipt names, `history-gap`, and one out of the reader's form, one that names
+ * another transaction among them, `unparseable`, as are signed bytes whose keccak256 is not the hash asked, another
+ * transaction's.
  */
 async function tempoTxOf(
   hash: Hex,
   reader: EvmSearchReader,
   escrow: Hex,
   selector: Hex,
+  block: bigint,
 ): Promise<{ tempo: boolean | "unknown"; sender: Hex; opens: Uint8Array[]; signed?: Hex; value?: TempoValue; wire?: Uint8Array } | "undecodable" | { unreadable: UnreadableReason }> {
   let raw: unknown;
   try {
@@ -841,11 +844,17 @@ async function tempoTxOf(
   // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
   if (bytes !== undefined && !sameBytes(keccakHex(bytes), hash)) return { unreadable: "unparseable" };
   if (bytes !== undefined && (bytes[0] === 0x76 || bytes[0] === 0x78)) {
+    let at: Inclusion | undefined;
+    try {
+      at = await inclusionIn(reader, block)(bytes);
+    } catch (e) {
+      return { unreadable: rejected(e) };
+    }
     const tx = decodeTempoTx(bytes);
-    const sender = tempoSender(bytes);
+    const sender = tempoSender(bytes, at);
     if (isRefusal(tx) || isRefusal(sender)) return "undecodable";
     const signed = expiringNonceHash(bytes, sender);
-    const value = tempoValueOf(bytes);
+    const value = tempoValueOf(bytes, at);
     const opens = tx.calls.filter((c) => c.to !== null && sameBytes(c.to, escrow) && c.input.length >= 4 && sameBytes(hexOf(c.input.subarray(0, 4)), selector));
     return {
       tempo: true,
@@ -1054,7 +1063,7 @@ async function tempoOpeningFacts(
     // reference names, missing, has not landed.
     if (receipt === null) return own === true ? undefined : hold("history-gap", at);
     if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return hold("unparseable", at);
-    const tx = await tempoTxOf(hash, reader, o.address, selector);
+    const tx = await tempoTxOf(hash, reader, o.address, selector, receipt.blockNumber);
     if (typeof tx === "object" && "unreadable" in tx) return hold(tx.unreadable, at);
     if (tx === "undecodable") {
       // One the search met is named and read past; one the read names by its hash ends the search, `unparseable`.
