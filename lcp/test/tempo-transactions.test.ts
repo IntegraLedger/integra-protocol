@@ -10,7 +10,7 @@ import { toHex, toRlp, fromRlp, type Hex as ViemHex } from "viem";
 import { privateKeyToAccount, sign } from "viem/accounts";
 import { bytesOf, concat, hexOf, keccakHex, uintWord, type Hex } from "../src/evm-abi.js";
 import { ReaderError, type EvmLog } from "../src/evm.js";
-import { tempoSplitMemo, type TempoSplitRef } from "../src/mpp-tempo.js";
+import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitRef } from "../src/mpp-tempo.js";
 import { sessionTempo } from "../src/mpp-session.js";
 import { isRefusal } from "../src/refusal.js";
 import {
@@ -93,7 +93,7 @@ const V = JSON.parse(readFileSync(new URL("../vectors/tempo-transactions.json", 
 };
 const ROWS = rowsOf(V.rows, "tempo-transactions.json rows", { exact: 34 });
 const row = (name: string): Row => ROWS.find((r) => r.name === name)!;
-const CONTROLS = rowsOf(V.controls, "tempo-transactions.json controls", { exact: 4 });
+const CONTROLS = rowsOf(V.controls, "tempo-transactions.json controls", { exact: 5 });
 const control = (name: string): Control => CONTROLS.find((c) => c.name === name)!;
 
 const lower = (a: string): Hex => a.toLowerCase() as Hex;
@@ -115,7 +115,7 @@ const openedLog = (r: Row): EvmLog => r.receipt.logs.find((l) => lower(l.address
  * are not Tempo transactions), and rejects anything else, so a read that asks for something the chain was not asked
  * fails rather than meeting an invented answer.
  */
-function servedReader(r: Row, edit: { getKeyAt?: Hex; next?: Served } = {}): TempoSearchReader & { readonly asked: string[] } {
+function servedReader(r: Row, edit: { getKeyAt?: Hex; next?: Served; rawAs?: Hex; heads?: true } = {}): TempoSearchReader & { readonly asked: string[] } {
   const asked: string[] = [];
   const block = BigInt(r.block);
   const no = (what: string): never => {
@@ -159,7 +159,7 @@ function servedReader(r: Row, edit: { getKeyAt?: Hex; next?: Served } = {}): Tem
     },
     async raw(tx) {
       asked.push(`raw ${tx}`);
-      if (lower(tx) === lower(r.hash)) return r.raw;
+      if (lower(tx) === lower(r.hash)) return edit.rawAs ?? r.raw;
       return r.preceding[tx] ?? r.preceding[lower(tx)] ?? edit.next?.raw[tx] ?? edit.next?.raw[lower(tx)] ?? no(`raw ${tx}`);
     },
     async receipt(tx) {
@@ -176,11 +176,13 @@ function servedReader(r: Row, edit: { getKeyAt?: Hex; next?: Served } = {}): Tem
     async blockNumber() {
       return no("blockNumber");
     },
-    async block() {
+    async block(at) {
+      // With `heads`, the row's block is the finalized and the latest head, and the only block served.
+      if (edit.heads === true && (at === "finalized" || at === "latest" || at === block)) return { number: block, timestamp: BigInt(r.blockTimestamp) };
       return no("block");
     },
     async logs() {
-      return no("logs");
+      return edit.heads === true ? [] : no("logs");
     },
   };
 }
@@ -453,6 +455,26 @@ describe("the controls (tempo-transactions.json `controls`)", () => {
     const last = BigInt(r.block) + 2n * (BigInt(r.node.validBefore!) - BigInt(r.blockTimestamp)) - 1n;
     expect(await left.storageAt(NONCE_PRECOMPILE, r.state.replaySlot!.slot, last)).toBe(hexOf(uintWord(0n)));
     expect(await tempoSplitMemo.status(ref, left, fromBelowR1())).toMatchObject(c.expect);
+  });
+
+  it("C-2: R-1's signed bytes served under R-4's hash: every read that fetches R-4 by its hash holds them to it, unparseable", async () => {
+    const c = control("C-2");
+    const [from, under] = [row(c.of), row("R-4")];
+    expect([from.network, keccakHex(wire(from))]).toEqual([under.network, lower(from.hash)]);
+    const served = servedReader(under, { rawAs: from.raw, heads: true });
+    // The nonce walk, reading R-4's block for the transaction that took R-4's value.
+    const block = BigInt(under.block);
+    expect(await consumerOf(valueOf(under), served, block)).toEqual({
+      walk: { of: "nonce", consumed: block, unconsumed: block - 1n, ...(under.transactionIndex === 0 ? {} : { tx: under.transactionIndex }) },
+      why: c.expect["walk"],
+    });
+    // The split-memo read of a push naming R-4, its value read from the bytes served for it.
+    const ref = { ...referenceOf(under), named: lower(under.hash) };
+    const query = { act: "payment" as const, finality: "finalized" as const, search: { block } };
+    expect(await tempoSplitMemoPush.status(ref, servedReader(under, { rawAs: from.raw, heads: true }), query)).toMatchObject(c.expect["status"] as object);
+    // The same reads of R-4's own bytes: the walk finds R-4, and the read is not refused.
+    expect((await consumerOf(valueOf(under), servedReader(under, { heads: true }), block)).transaction).toBe(lower(under.hash));
+    expect(await tempoSplitMemoPush.status(ref, servedReader(under, { heads: true }), query)).not.toMatchObject({ state: "unreadable" });
   });
 
   it("C-3: R-5 signed again, and again with its nonce plus one: another expiring nonce hash, so an act under it is not the payment presented", async () => {

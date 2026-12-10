@@ -3100,6 +3100,19 @@
    }
   },
   {
+   "name": "C-2",
+   "of": "R-1",
+   "edit": "R-1's signed bytes served under R-4's hash, both mainnet transactions, by the endpoint's eth_getRawTransactionByHash; the row's block the finalized and the latest head",
+   "rule": "the signed bytes an endpoint serves for a transaction are that transaction's only where their keccak256 is its hash: a read that fetches signed bytes by hash holds them to it, and bytes of another transaction are out of the reader's form, never that transaction's",
+   "expect": {
+    "walk": "unparseable",
+    "status": {
+     "state": "unreadable",
+     "reason": "unparseable"
+    }
+   }
+  },
+  {
    "name": "C-3",
    "of": "R-5",
    "edit": "the row signed again by Anvil's published development key #0, and the same with item 7, the nonce, plus one, each signed again so: R-5 pays its own fee, so no fee payer's signature commits to its sender and a chain could hold either; the two differ in the nonce alone, and the receipt's logs name the key's account as the payer for both",
