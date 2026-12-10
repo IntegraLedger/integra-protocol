@@ -111,7 +111,7 @@ describe("the origin's transaction a search position carries as `found`, whose r
     const position = { nonce: "1", low: BLOCK.toString(), high: BLOCK.toString(), page: 1, found: RETRY };
     expect(answers).toEqual([
       // The first call read the block's first page, which holds the retry, and the node rejected the second.
-      { state: "pending", reason: "search-incomplete", search: position, foreign: [] },
+      { state: "pending", reason: "search-incomplete", search: position, rangeLeft: true, foreign: [] },
       // The second call's read of the retry failed where the position given holds it: nothing was read past where the
       // call began, and nothing read decides, so the answer is unreadable by that read's reason.
       { state: "unreadable", reason, foreign: [] },

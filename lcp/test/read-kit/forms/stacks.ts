@@ -6,13 +6,16 @@
 // fillers: contract calls that carry no H and move nothing. A case transaction of the payer that consumed the value is
 // the origin's at n0; one that consumed nothing is the origin's at n0 + 1, or, with a failed result, a skipped one at
 // n0; one the payee or another account signed is theirs, met as the reference's transaction, the hint the read takes
-// first. Only the origin's own transaction consumes its nonce, so one another account signed that consumed the value
-// is the origin's (case "a transaction that consumed the value at or before the position given"), and so is a second
-// one that consumed it, at another nonce, since two that decide at one nonce are an answer no chain gives (case "a
-// second act of the payer that meets every test", whose rule 21 asks nothing of the nonce). It carries H in the
+// first. Only the origin's own transaction consumes its nonce, so a second one that consumed it is the origin's, at
+// another nonce, since two that decide at one nonce are an answer no chain gives (case "a second act of the payer that
+// meets every test", whose rule 21 asks nothing of the nonce); a case whose transaction another account signed consumed
+// the value is one the profile states (`STACKS_INAPPLICABLE`). It carries H in the
 // pairing's form (`transfer` with `(some H)`) or, for another kind, as an argument of another function; its account is
 // the recipient of its token's transfer events, and of a failed one, which moved nothing, its recipient argument; a failed result is `abort_by_response`; a final mark is a block at or
-// below `finalThrough`; a position p is block 1000 + p, and none an unanchored transaction. A value consumed with no
+// below `finalThrough`; a position p is block 1000 + p, and none an unanchored transaction; the tip is block 2000, or,
+// where the case gives the position above the head the node serves, the case's head (`through`): no lapse decides such
+// a case, so the validity it gives as passed, which no Stacks transaction has, is made as a nonce unconsumed,
+// read-status rules 18 and 19 answering the two alike. A value consumed with no
 // case transaction at n0 leaves n0 empty under a filler at n0 + 1; a value unconsumed has the fillers stop below n0.
 // A search not read whole has the origin's nonces run 44 past where the search starts, and an item it cannot decode is
 // a pair of the origin's transactions that decide at a nonce of its own, an answer no chain gives, past which the
@@ -169,7 +172,8 @@ function arrange(c: ReadCase, act: Act) {
   const ledger: Ledger = {
     network: NETWORK,
     txs,
-    tipHeight: BASE + 1000n,
+    // The tip at the case's head where the case gives the position above it, so that the node has not reached it.
+    tipHeight: f.start === "above-head" && f.through !== undefined ? BASE + BigInt(f.through) : BASE + 1000n,
     finalThrough,
   };
   if (f.unreadable === "transport") ledger.faults = { tip: { kind: "transport" } };
@@ -243,8 +247,15 @@ const NOT_FOUND =
 
 const PROVEN =
   `${RULE_16}: every case whose facts give a search read whole that proves no absence, which the read answers ` +
-  "otherwise by mpp-charge-usdc-stacks.md rule 14: the kit's cases give no position, and a search from nonce 0 proves absence";
+  "otherwise by mpp-charge-usdc-stacks.md rule 14: each such case gives no position, and a search from nonce 0 proves absence";
 const UNPROVEN = new Set(giving("a search read whole that proves no absence", PROVEN).map((d) => d.case));
+const FROM_POSITION =
+  `${RULE_16}: \`before-position\`, whose cases give a position, from which the search proves no absence ` +
+  "(mpp-charge-usdc-stacks.md rule 14), so that the read answers them `pending`, `absence-unproven`";
+const SIGNER_CASE = "a transaction that consumed the value at or before the position given, the search for H";
+const SIGNER =
+  `${RULE_16}: *${SIGNER_CASE}*, since only the origin's own transaction takes its nonce: no transaction another account ` +
+  "signed consumes it, and the origin's that carries H is the act on an agreement and on a payment a foreign item `other-account`";
 
 /** The cases the profile names by their words, each by the opening words of its text. */
 const BY_WORDS = [
@@ -252,17 +263,24 @@ const BY_WORDS = [
   "a read that did not read the value at the latest head",
 ];
 
+/** The acts on which a case answers `reason`. */
+const answers = (c: ReadCase, reason: string) => ACTS.filter((a) => "reason" in c.expect[a] && c.expect[a].reason === reason);
+
 /**
  * The cases the profile states cannot arise on this ledger, or answers otherwise, each under the first statement that
- * takes it: every case whose facts give a value whose validity passed; every other whose facts give a search read whole
- * that proves no absence; the two the profile names by their words; and, by its reason, every other case whose answer
- * is `not-found`. (`instrument-unused`, by its reason, takes no case the first does not.)
+ * takes it: every case that reads a value whose validity passed (a position given above the head reads none); the two
+ * whose transaction another account signed consumed the value and carries H; every other whose facts give a search read
+ * whole that proves no absence; the two the profile names by their words; and, by their reasons, every other case whose
+ * answer is `before-position` or `not-found`. (`instrument-unused`, by its reason, takes no case the first does not.)
  */
 export const STACKS_INAPPLICABLE: readonly Inapplicable[] = READ_STATUS.cases.flatMap((c): Inapplicable[] => {
-  if (c.facts.value?.lapsed === true) return [{ case: c.case, stated: NO_EXPIRY }];
+  if (c.facts.value?.lapsed === true && c.facts.start !== "above-head") return [{ case: c.case, stated: NO_EXPIRY }];
+  if (c.case.startsWith(SIGNER_CASE)) return [{ case: c.case, stated: SIGNER }];
   if (UNPROVEN.has(c.case)) return [{ case: c.case, stated: PROVEN }];
   if (BY_WORDS.some((w) => c.case.startsWith(w))) return [{ case: c.case, stated: HOLDS_THE_NONCE }];
-  const acts = ACTS.filter((a) => "reason" in c.expect[a] && c.expect[a].reason === "not-found");
+  const before = answers(c, "before-position");
+  if (before.length > 0) return [{ case: c.case, acts: before, stated: FROM_POSITION }];
+  const acts = answers(c, "not-found");
   if (acts.length > 0) return [{ case: c.case, acts, stated: NOT_FOUND }];
   return [];
 });

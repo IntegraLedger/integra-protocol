@@ -183,6 +183,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -318,6 +319,7 @@
      "finality": "bitcoin",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "through": "9021900",
      "foreign": []
     }
    },
@@ -339,6 +341,7 @@
      "finality": "block",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -354,6 +357,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -369,6 +373,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -383,6 +388,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -459,6 +465,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -486,6 +493,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "through": "9021900",
      "foreign": [],
      "carries": "other-account"
     }
@@ -544,6 +552,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "through": "9021900",
      "foreign": []
     }
    },
@@ -659,6 +668,7 @@
      "finality": "bitcoin",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "through": "9021900",
      "foreign": [
       {
        "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
@@ -748,6 +758,7 @@
      "finality": "bitcoin",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "through": "9021900",
      "foreign": [
       {
        "transaction": "0xa2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2a2",
@@ -774,6 +785,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -795,6 +807,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "33"
@@ -822,6 +835,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "3"
@@ -829,7 +843,7 @@
     }
    },
    {
-    "case": "an unanchored act is not placed against a position: search-incomplete",
+    "case": "an unanchored act, which no block places against the position given, is the act all the same: settled, an act deciding wherever it lies",
     "txs": [
      {
       "like": "L",
@@ -840,13 +854,25 @@
      "after": "9021800"
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
+     "state": "settled",
+     "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+     "finality": "bitcoin",
+     "moved": [
+      {
+       "asset": "ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM.usdcx::usdcx-token",
+       "amount": "1000000",
+       "to": "ST3FBR2AGK5H9QBDH3EEN6DF8EK8JY7RX8NQXMNRQ",
+       "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+       "place": 0
+      }
+     ],
+     "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "presented": "yes",
      "foreign": []
     }
    },
    {
-    "case": "L at the position given: before-position",
+    "case": "L at the position given: settled, an act deciding wherever it lies, at or before the position given included",
     "txs": [
      {
       "like": "L"
@@ -856,8 +882,7 @@
      "after": "9021832"
     },
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
      "position": "9021832",
      "finality": "bitcoin",
@@ -871,6 +896,26 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "presented": "yes",
+     "foreign": []
+    }
+   },
+   {
+    "case": "L unmined and a position given above the tip the node serves: a range the node has not reached, the nonce unused and no act found, pending, search-incomplete, with range left, never history-gap",
+    "txs": [
+     {
+      "mined": false,
+      "txid": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
+      "status": "pending"
+     }
+    ],
+    "query": {
+     "after": "9021901"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -909,6 +954,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "through": "9021900",
      "foreign": [],
      "carries": "given"
     }
@@ -935,6 +981,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "1"
@@ -1045,6 +1092,7 @@
      "finality": "bitcoin",
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "through": "9021900",
      "foreign": []
     }
    },
@@ -1076,6 +1124,7 @@
      "moved": [],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
      "carries": "other-account",
+     "through": "9021900",
      "foreign": []
     }
    },
@@ -1135,11 +1184,12 @@
       "0xa1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1",
       "0xa3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3a3"
      ],
+     "rangeLeft": false,
      "foreign": []
     }
    },
    {
-    "case": "the fallback from a position the signed nonce was already consumed at bisects from height 1: before-position",
+    "case": "the fallback from a position the signed nonce was already consumed at bisects from height 1, and settles on L at or before the position",
     "ref": "nohint",
     "txs": [
      {
@@ -1158,8 +1208,7 @@
      "after": "9021845"
     },
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
      "position": "9021832",
      "finality": "bitcoin",
@@ -1173,6 +1222,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "presented": "yes",
      "foreign": []
     }
    },
@@ -1288,6 +1338,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "3"
@@ -1329,6 +1380,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "2"
@@ -1359,6 +1411,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "1",
@@ -1434,6 +1487,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "1"
@@ -1473,6 +1527,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "1"
@@ -1520,7 +1575,7 @@
     }
    },
    {
-    "case": "L at the position given below Bitcoin finality, and the lookup of the nonce the search starts from rejected: nothing was read, and L answers before-position",
+    "case": "L at the position given below Bitcoin finality, and the lookup of the nonce the search starts from rejected: L, the act, stands below the mark, pending, below-mark, at the nonce the search resumes from",
     "txs": [
      {
       "like": "L"
@@ -1540,8 +1595,8 @@
      "byNonce": 1
     },
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "pending",
+     "reason": "below-mark",
      "transaction": "0x4621fc1b170fb322aa8572f6ee51c44981596188c2b0f2f31753d96fffad6baa",
      "position": "9021832",
      "finality": "block",
@@ -1555,6 +1610,10 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "search": {
+      "nonce": "1"
+     },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1598,6 +1657,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "1",
@@ -1642,6 +1702,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": [],
      "search": {
       "nonce": "1",
@@ -1703,6 +1764,7 @@
       }
      ],
      "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+     "rangeLeft": false,
      "foreign": []
     },
     "query": {
@@ -1862,6 +1924,7 @@
    "finality": "bitcoin",
    "moved": [],
    "signer": "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF",
+   "through": "9021900",
    "foreign": []
   },
   "expectRecover": {
