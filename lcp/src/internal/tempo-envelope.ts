@@ -6,7 +6,7 @@
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import { concat, hexOf, keccak, type Hex } from "../evm-abi.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
-import { rlpDecode, rlpList, rlpUint, type RlpItem } from "../rlp.js";
+import { rlpBytes, rlpDecode, rlpList, rlpUint, type RlpItem } from "../rlp.js";
 
 /** The type byte of a Tempo transaction. */
 export const TEMPO_TX_TYPE = 0x76;
@@ -359,6 +359,35 @@ export function carriedKeyAuthorization(wire: Uint8Array): Hex | undefined | Ref
   const items = decodeEnvelope(wire);
   if (isRefusal(items)) return items;
   return items.length === 15 ? hexOf(items[13]!.raw) : undefined;
+}
+
+/**
+ * A signature as Tempo's node writes it back: a 65-byte secp256k1 signature with its `v` as 27 or 28, whatever `v` it
+ * was given (0, 1, 27, 28, or 35 and above), the node decoding the 65 bytes to their parity and writing that parity back
+ * (tempoxyz/tempo `tempo/v1.19.3` `crates/primitives/src/transaction/tt_signature.rs:134`, `Signature::try_from`, and
+ * `:205`, `as_bytes`); any other signature, a `v` it refuses among them, as given.
+ */
+export function asTempoWrites(sig: Uint8Array): Uint8Array {
+  if (sig.length !== SECP256K1_LENGTH) return sig;
+  const v = sig[64]!;
+  const parity = v === 0 || v === 1 ? v : v === 27 || v === 28 ? v - 27 : v >= 35 ? (v - 35) % 2 : -1;
+  if (parity < 0) return sig;
+  const out = Uint8Array.from(sig);
+  out[64] = 27 + parity;
+  return out;
+}
+
+/**
+ * A signed key authorization, rlp([authorization, signature]), as Tempo's node writes it back (`asTempoWrites`): the
+ * bytes a landed transaction carries for it, whatever `v` its secp256k1 signature was given. Any other bytes as given.
+ */
+export function keyAuthorizationAsWritten(signed: Uint8Array): Uint8Array {
+  const top = rlpDecode(signed, MAX_WIRE_DEPTH);
+  if (top === undefined || top.kind !== "list" || top.items.length !== 2) return signed;
+  const [auth, sig] = top.items as [RlpItem, RlpItem];
+  if (auth.kind !== "list" || sig.kind !== "bytes") return signed;
+  const written = asTempoWrites(sig.bytes);
+  return written === sig.bytes ? signed : rlpList([auth.raw, rlpBytes(written)]);
 }
 
 /**

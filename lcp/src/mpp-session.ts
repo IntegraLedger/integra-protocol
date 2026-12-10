@@ -106,11 +106,13 @@ import { keyAccount } from "./internal/tempo.js";
 import { consumerOf, laneFilter, NONCE_PRECOMPILE, readValue, sameValue, takesLane, takesProtocolNonce, tempoValueOf, type TempoSearchReader, type TempoValue } from "./internal/tempo-nonce.js";
 import { KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, burnConsumer, burnFilter, readSlot, slotConsumer, type KeySlot, type SlotRead } from "./internal/tempo-key-slot.js";
 import {
+  asTempoWrites,
   authorizationSignatures,
   carriedKeyAuthorization,
   decodeEnvelope,
   EXPIRING_NONCE_KEY,
   expiringWithoutBound,
+  keyAuthorizationAsWritten,
   keyAuthorizationSigner,
   tempoSender,
 } from "./internal/tempo-envelope.js";
@@ -2852,7 +2854,7 @@ async function subscriptionBound(input: unknown): Promise<AtrHash | Refusal> {
  * `accessKey` records the key, the challenge's issued key that the key authorization authorizes (`authorizedKey`), with
  * that token and recipient for `keySearch`, and the key authorization's `expiry`, the bound of the key's slot. `payer` is the account that signed the key authorization
  * (`keyAuthorizationSigner`), and `signed` the payment presented, keccak-256 over the signed key authorization's bytes
- * whole; with them `status` reads the activation by its search (`activationStatus`). Of the request it reads only the
+ * whole, a secp256k1 signature's `v` as Tempo's node writes it back, 27 or 28 (`keyAuthorizationAsWritten`); with them `status` reads the activation by its search (`activationStatus`). Of the request it reads only the
  * chain.
  */
 async function subscriptionReference(input: unknown, option: MppChallenge): Promise<SessionRef | Refusal> {
@@ -2880,7 +2882,8 @@ async function subscriptionKeys(input: unknown): Promise<Omit<SessionRef, "payee
     search: { address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_TOPIC, null, w.h] },
     accessKey: { keyId: w.keyId, token: scope.token, to, ...(w.key.expiry === undefined ? {} : { expiry: w.key.expiry.toString() }) },
     payer,
-    signed: keccakHex(signed),
+    // The key authorization as a landed transaction carries it, its secp256k1 `v` written back as Tempo writes it.
+    signed: keccakHex(keyAuthorizationAsWritten(signed)),
   };
 }
 
@@ -2944,10 +2947,13 @@ async function subscriptionBuild(choice: SessionChoice, h: AtrHash): Promise<Key
     request: { kind: "tempo-key-authorization", authorization, digest: keccakHex(unsigned) },
     complete(accountSignature: Hex): MppCredential<MppChallenge> | Refusal {
       if (!isHexBytes(accountSignature, 1, MAX_SIGNATURE_BYTES)) return refusal("mpp/credential-malformed");
-      const signed = encodeKeyAuthorization(authorization, accountSignature);
+      // As Tempo's node writes the signature back, so that the credential's key authorization is the one a landed
+      // transaction carries, whatever `v` the account's signer gave (`asTempoWrites`).
+      const written = hexOf(asTempoWrites(bytesOf(accountSignature)!));
+      const signed = encodeKeyAuthorization(authorization, written);
       // A key authorization over its own bound is still measured in its credential first, as `bound` reads them: the
       // same RLP list, rlp([authorization, signature]), that `encodeKeyAuthorization` writes within the bound.
-      const carried = signed instanceof Uint8Array ? signed : rlpList([unsigned, rlpBytes(bytesOf(accountSignature)!)]);
+      const carried = signed instanceof Uint8Array ? signed : rlpList([unsigned, rlpBytes(bytesOf(written)!)]);
       const credential = measured({ challenge, source, payload: { type: "keyAuthorization", signature: hexOf(carried) } });
       if (isRefusal(credential)) return credential;
       return signed instanceof Uint8Array ? credential : signed;

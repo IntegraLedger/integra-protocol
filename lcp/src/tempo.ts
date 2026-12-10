@@ -178,7 +178,9 @@ export interface KeyAuthorizationUnsigned {
    */
   request: { kind: "tempo-key-authorization"; authorization: TempoKeyAuthorization; digest: Hex };
   /**
-   * The credential for the account's signature over `digest`, checked in `bound`'s order: a credential over the
+   * The credential for the account's signature over `digest`, a 65-byte secp256k1 signature's `v` written 27 or 28
+   * whatever the signer gave (0, 1, 27, 28, or 35 and above), as Tempo's node writes it back, so that the credential's
+   * key authorization is byte for byte the one a landed transaction carries; checked in `bound`'s order: a credential over the
    * credential size bound, 64 KiB, its echoed challenge included, is `mpp/credential-malformed`, then a signed key
    * authorization over 8,192 bytes is `tempo/key-authorization-malformed`, as `bound` refuses each.
    */
