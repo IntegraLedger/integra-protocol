@@ -310,12 +310,14 @@ function isBlockReceipt(r: unknown): r is EvmBlockReceipt {
 
 /**
  * Whether a header shows that its block holds no log a filter matches, so that the walk skips its receipts: its receipts
- * root is the empty trie's; or its bloom is 256 bytes, admits no filter, and is not all zero over a receipts root that
- * is not the empty trie's. A bloom of another length shows nothing, and an all-zero bloom over receipts is read as one
- * that shows nothing, so that a chain that empties its blooms (EIP-7668) never makes the walk skip a block.
+ * root is the empty trie's and it used no gas; or its bloom is 256 bytes, admits no filter, and is not all zero over a
+ * receipts root that is not the empty trie's. A bloom of another length shows nothing, and an all-zero bloom over
+ * receipts is read as one that shows nothing, so that a chain that empties its blooms (EIP-7668) never makes the walk
+ * skip a block. An empty receipts root over gas used shows nothing either, since a block that used gas holds receipts:
+ * the header contradicts itself, and the receipts are read and held to it.
  */
 function skips(h: EvmHeader, filters: readonly WalkFilter[]): boolean {
-  if (sameHex(h.receiptsRoot, EMPTY_TRIE_ROOT)) return true;
+  if (sameHex(h.receiptsRoot, EMPTY_TRIE_ROOT)) return h.gasUsed === 0n;
   const bloom = bytesOf(h.logsBloom)!;
   if (bloom.length !== 256 || bloom.every((b) => b === 0)) return false;
   return !filters.some((f) => bloomAdmits(bloom, f));
@@ -324,7 +326,8 @@ function skips(h: EvmHeader, filters: readonly WalkFilter[]): boolean {
 /**
  * Holds a receipts answer to its header: each receipt names the block asked, and the root of their encodings is the
  * header's receipts root. Short of the block, the endpoint does not hold its receipts (`history-gap`): `null`, an empty
- * list where the root is not the empty trie's, or a list whose last cumulative gas is below the header's `gasUsed`.
+ * list where the root is not the empty trie's or the header used gas, or a list whose last cumulative gas is below the
+ * header's `gasUsed`.
  * Any other answer that does not reproduce the root, or that names another block, is out of the reader's form
  * (`unparseable`), a receipt type lcp encodes otherwise than the chain among them.
  */
@@ -332,6 +335,8 @@ function heldWhole(h: EvmHeader, rs: unknown): readonly EvmBlockReceipt[] | Unre
   if (rs === null) return "history-gap";
   if (!Array.isArray(rs) || !rs.every(isBlockReceipt)) return "unparseable";
   if (rs.some((r) => !sameHex(r.blockHash, h.hash))) return "unparseable";
+  // No receipts for a block that used gas are short of it, whatever root its header names.
+  if (rs.length === 0 && h.gasUsed > 0n) return "history-gap";
   if (sameHex(receiptsRoot(rs), h.receiptsRoot)) return rs;
   if (rs.length === 0 || rs[rs.length - 1]!.cumulativeGasUsed < h.gasUsed) return "history-gap";
   return "unparseable";
