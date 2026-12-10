@@ -43,7 +43,7 @@ import {
 import type { Act, StatusAnswer } from "../../../src/internal/read.js";
 import { CASE_MARK_OF, ledgerReader, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, READ_STATUS, answering, giving } from "../harness.js";
+import { ACTS, READ_STATUS, answering } from "../harness.js";
 import { signedTx, walkingReader } from "../../evm-blocks.js";
 
 /**
@@ -233,11 +233,19 @@ function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", Evm
 }
 
 /** The query of a case on this ledger: its block numbers, and the other acts it gives by their hashes. */
+/**
+ * The query of a case. The EIP-3009 and Permit2 charges' reads walk the blocks (the profile eip155-block-walk) only from
+ * a position the caller gives, as MPP records the `finalized` block at issue: a case whose search, read whole, proves
+ * absence is read with the position it gives, or, where it gives none, block 0, below every block a case places (no
+ * case places a position below 10), the chain as it stood when H was made; every other case as it is given, a case that
+ * gives no position read through the listing alone, which proves no absence.
+ */
 function queryOf(c: ReadCase, act: Act) {
+  const after = c.query.after !== undefined ? BigInt(c.query.after) : c.coverage === "full" && c.facts.search.proven === true ? 0n : undefined;
   return {
     act,
     finality: ({ included: "latest", safe: "safe", final: "finalized" } as const)[c.query.finality],
-    ...(c.query.after === undefined ? {} : { after: BigInt(c.query.after) }),
+    ...(after === undefined ? {} : { after }),
     ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
     ...(c.query.others === undefined
       ? {}
@@ -357,7 +365,7 @@ function chargeCannot(c: ReadCase, act: Act): string | undefined {
 
 /** An EIP-3009 form: the case on the ledger, through the pairing's own `status`. */
 function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): DeclaredForm {
-  const inapplicable = declarations([...CHARGE_DECLARED, ...WALK_PROVES_DECLARED, ...HELD_DECLARED, ...ONE_TRANSFER_DECLARED]);
+  const inapplicable = declarations([...CHARGE_DECLARED, ...HELD_DECLARED, ...ONE_TRANSFER_DECLARED]);
   return {
     form: {
       subject: entry.id,
@@ -565,7 +573,7 @@ function permit2Ledger(c: ReadCase, plan: Plan): LedgerSpec {
 
 /** The Permit2 form: the case on the ledger, through the pairing's own `status`. */
 function permit2Form(): DeclaredForm {
-  const inapplicable = declarations([...CHARGE_DECLARED, ...WALK_PROVES_DECLARED, ...HELD_DECLARED, ...PERMIT2_DECLARED]);
+  const inapplicable = declarations([...CHARGE_DECLARED, ...HELD_DECLARED, ...PERMIT2_DECLARED]);
   return {
     form: {
       subject: evmPermit2.id,
@@ -887,19 +895,6 @@ function walking(spec: LedgerSpec): ReturnType<typeof ledgerReader> {
   });
   return walkingReader(ledgerReader({ ...spec, txs }), { txs, latest: spec.heads.latest }) as ReturnType<typeof ledgerReader>;
 }
-
-/**
- * On `evm/authorization`, `usdc/evm` and `evm/permit2`: through a reader that walks the blocks, on a network the profile
- * eip155-block-walk lists, as the read kit's is, the search read whole is the walk, which proves absence, so the cases
- * whose search, read whole, proves none cannot arise (read-status rules 25 and 28).
- */
-const WALK_PROVES_DECLARED: readonly Inapplicable[] = giving(
-  "a search read whole that proves no absence",
-  `${DECLARED}: on evm/authorization, usdc/evm and evm/permit2, the cases whose search, read whole, proves no absence, ` +
-    "since on a network the profile eip155-block-walk lists, through a reader with headers, blockReceipts and raw, as the read " +
-    "kit's is, the search read whole is the block walk, which proves absence (mpp-charge.md rule 15; eip155-block-walk; " +
-    "read-status rules 25 and 28)",
-);
 
 /** On `evm/authorization`, `usdc/evm` and `evm/permit2`: the reads hold their value and read it at both heads. */
 const HELD_TEXT =

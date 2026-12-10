@@ -496,15 +496,16 @@ async function chargeFacts<R extends ChargeRefBase>(
     };
   }
   const filters = spec.filters(ref);
-  // The block walk (the profile `eip155-block-walk`): on a charge whose search reaches every act carrying H, on a
-  // network that profile lists from a block at or below the search's start, through a reader with `headers` and
-  // `blockReceipts`. It begins only where the read would otherwise answer `absence-unproven` (below), and once begun, as
-  // the position given carries it (`EvmCursor.proof`), it is the search for the range it covers, from the search's start
-  // to the latest head, and the listing is no longer read.
+  // The block walk (the profile `eip155-block-walk`): on a charge whose search reaches every act carrying H, from a
+  // position the caller gives, on a network that profile lists from a block at or below the search's start, through a
+  // reader with `headers`, `blockReceipts` and `raw`; with no position given, no walk, and the listing answers. It
+  // begins only where the read would otherwise answer `absence-unproven` (below), and once begun, as the position given
+  // carries it (`EvmCursor.proof`), it is the search for the range it covers, from the search's start to the latest
+  // head, and the listing is no longer read.
   const from = query.after !== undefined ? query.after + 1n : 0n;
   const floor = spec.walks === true ? walkFloor(ref.network) : undefined;
   const walker: EvmBlockReader | undefined =
-    floor !== undefined && from >= floor && filters.length > 0 && reader.headers !== undefined && reader.blockReceipts !== undefined && reader.raw !== undefined
+    query.after !== undefined && floor !== undefined && from >= floor && filters.length > 0 && reader.headers !== undefined && reader.blockReceipts !== undefined && reader.raw !== undefined
       ? { headers: (a, b) => reader.headers!(a, b), blockReceipts: (h) => reader.blockReceipts!(h), receipt: (t) => reader.receipt(t), raw: (t) => reader.raw!(t) }
       : undefined;
   const carriedProof = walker === undefined ? undefined : query.search?.proof;
@@ -780,9 +781,9 @@ function isEip3009Ref(r: unknown): r is MppEip3009Ref {
  * the search `[AuthorizationUsed, payer, nonce]` on every contract and `[AuthorizationCanceled, null, nonce]` on
  * `currency`; where the value reads used and no transaction the search read to the latest head took it, `currency`'s use
  * or cancellation of the payer's nonce, read downward from the position given; `presented` on `settled`, from the token's two
- * paired logs. The search, a listing of logs, proves no absence; through a reader with `headers`, `blockReceipts` and `raw`, on
- * a network the profile `eip155-block-walk` lists, the read walks the blocks where it would otherwise answer
- * `absence-unproven`, and the walk, read whole, proves absence.
+ * paired logs. The search, a listing of logs, proves no absence; through a reader with `headers`, `blockReceipts` and
+ * `raw`, from a position the caller gives, on a network the profile `eip155-block-walk` lists, the read walks the blocks
+ * where it would otherwise answer `absence-unproven`, and the walk, read whole, proves absence.
  */
 export const mppEip3009Status = statusOf(
   eip3009Spec<MppEip3009Ref>({
@@ -1126,9 +1127,10 @@ const PERMIT2_SPEC: ChargeSpec<MppPermit2Ref> = {
  * `Transfer` from the payer and Permit2's `UnorderedNonceInvalidation` of the payer; each transaction met classified as
  * `permit2Classify` states; `presented` on `settled`, from the decoded call where it is the transaction's own. The search
  * is a log listing and proves no absence (read-status rule 25), so where the read would answer `failed` for any reason
- * but `before-position` it answers `pending`, `absence-unproven`; through a reader with `headers`, `blockReceipts` and `raw`, on
- * a network the profile `eip155-block-walk` lists, the read then walks the blocks, and the walk, read whole, proves
- * absence, but of an invalidation shown to have taken the bit only within its block. The transaction the position
+ * but `before-position` it answers `pending`, `absence-unproven`; through a reader with `headers`, `blockReceipts` and
+ * `raw`, from a position the caller gives, on a network the profile `eip155-block-walk` lists, the read then walks the
+ * blocks, and the walk, read whole, proves absence, but of an invalidation shown to have taken the bit only within its
+ * block. The transaction the position
  * carries is read by its hash before the pages; a read below the position given is judged by its own position (`below`);
  * and an endpoint whose latest head is below the block the position given has reached ends the search where the call
  * began, `history-gap` (read-status rule 19).

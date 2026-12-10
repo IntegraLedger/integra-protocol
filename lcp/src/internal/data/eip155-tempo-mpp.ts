@@ -7,9 +7,10 @@ import { freeze } from "./freeze.js";
  */
 const BLOCK_WALK_TEXT =
   " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, where the " +
-  "search read whole would answer `absence-unproven`, the read walks the blocks from the block after the position to " +
-  "the latest head: every header, linked, and the receipts of each block whose bloom may hold a log of the search, held " +
-  "whole to its receipts root; read whole, the walk proves absence.";
+  "search read whole from a position the caller gives would answer `absence-unproven`, the read walks the blocks from " +
+  "the block after the position to the latest head: every header, linked, and the receipts of each block whose bloom " +
+  "may hold a log of the search, held whole to its receipts root; read whole, the walk proves absence. With no position " +
+  "given, no walk.";
 
 const AUTHORIZATION_SEARCH =
   "`[AuthorizationUsed, payer, nonce]` on every contract, a hit on another contract counted only where the payer's " +

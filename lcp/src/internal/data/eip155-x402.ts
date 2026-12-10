@@ -25,9 +25,10 @@ const belowPosition = (logs: string): string =>
  */
 const BLOCK_WALK =
   " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, where the " +
-  "search read whole would answer `absence-unproven`, the read walks the blocks from the block after the position to " +
-  "the latest head: every header, linked, and the receipts of each block whose bloom may hold a log of the search, held " +
-  "whole to its receipts root; read whole, the walk proves absence.";
+  "search read whole from a position the caller gives would answer `absence-unproven`, the read walks the blocks from " +
+  "the block after the position to the latest head: every header, linked, and the receipts of each block whose bloom " +
+  "may hold a log of the search, held whole to its receipts root; read whole, the walk proves absence. With no position " +
+  "given, no walk.";
 
 const ESCROW_LAPSE =
   "`preApprovalExpiry`: the value unconsumed at a final block past it; answered `pending`, `absence-unproven`, never `failed`, " +

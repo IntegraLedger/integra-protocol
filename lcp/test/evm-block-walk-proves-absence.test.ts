@@ -618,3 +618,28 @@ describe("mpp/charge/evm/permit2: an invalidation of the nonce's bit, shown to t
     expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: wrapped.hash, carries: "other-account" });
   });
 });
+
+describe("a read given no position makes no walk, on any network", () => {
+  // With no position the walk would start at block 0: on Ethereum below Byzantium, whose receipts no endpoint gives in a
+  // form their root admits, and over the network's whole history. The read keeps its listing and answers
+  // absence-unproven, as the other families' reads do.
+  it.each([EXACT, PERMIT2_CHARGE].map((p) => [p.id, p] as const))("%s: absence-unproven, no header read", async (id, p) => {
+    const status = statusOf(id);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    const { reader, members } = walking(spec);
+    expect(await status(p.ref(NETWORK), reader, { act: "payment", finality: "finalized" })).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(members.asked).toEqual([]);
+  });
+
+  it("x402/exact/eip155/eip3009 on Ethereum walks from Byzantium, 4,370,000, and no lower", async () => {
+    const status = statusOf(EXACT.id);
+    const heads = { finalized: 4_370_040n, safe: 4_370_045n, latest: 4_370_050n };
+    const spec: LedgerSpec = { network: "eip155:1", heads, txs: [], call: EXACT.calls() };
+    const below = walking(spec);
+    expect(await status(EXACT.ref("eip155:1"), below.reader, query(4_369_998n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(below.members.asked).toEqual([]);
+    const from = walking(spec);
+    expect(await status(EXACT.ref("eip155:1"), from.reader, query(4_369_999n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(from.members.asked).toEqual(["headers 4370000-4370050"]);
+  });
+});

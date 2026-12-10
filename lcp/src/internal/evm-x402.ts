@@ -409,15 +409,16 @@ async function factsOf<R extends EvmReadRefBase>(
   // The search, from the position the caller gives, or the one an earlier answer returned, to the latest head.
   const start = query.search?.block ?? (query.after !== undefined ? query.after + 1n : 0n);
   const filters = spec.filters(ref, values);
-  // The block walk (the profile `eip155-block-walk`): on a pairing whose search reaches every act carrying H, on a
-  // network that profile lists from a block at or below the search's start, through a reader with `headers` and
-  // `blockReceipts`. It begins only where the read would otherwise answer `absence-unproven` (below), and once begun, as
-  // the position given carries it (`EvmCursor.proof`), it is the search for the range it covers, from the search's start
-  // to the latest head, and the listing is no longer read.
+  // The block walk (the profile `eip155-block-walk`): on a pairing whose search reaches every act carrying H, from a
+  // position the caller gives, on a network that profile lists from a block at or below the search's start, through a
+  // reader with `headers`, `blockReceipts` and `raw`; with no position given, no walk, and the listing answers. It
+  // begins only where the read would otherwise answer `absence-unproven` (below), and once begun, as the position given
+  // carries it (`EvmCursor.proof`), it is the search for the range it covers, from the search's start to the latest
+  // head, and the listing is no longer read.
   const from = query.after !== undefined ? query.after + 1n : 0n;
   const floor = spec.walks === true ? walkFloor(ref.network) : undefined;
   const walker: EvmBlockReader | undefined =
-    floor !== undefined && from >= floor && heads.latest !== undefined && filters.length > 0 && reader.headers !== undefined && reader.blockReceipts !== undefined && reader.raw !== undefined
+    query.after !== undefined && floor !== undefined && from >= floor && heads.latest !== undefined && filters.length > 0 && reader.headers !== undefined && reader.blockReceipts !== undefined && reader.raw !== undefined
       ? { headers: (a, b) => reader.headers!(a, b), blockReceipts: (h) => reader.blockReceipts!(h), receipt: (t) => reader.receipt(t), raw: (t) => reader.raw!(t) }
       : undefined;
   const carriedProof = walker === undefined ? undefined : query.search?.proof;

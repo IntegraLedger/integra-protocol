@@ -91,13 +91,14 @@ export const MAX_WALK_CALLS = 64;
 
 /**
  * The networks the walk proves absence on, each with the first block from which its source shows that the header's
- * `logsBloom` is computed over every log of the block's receipts, as the profile `eip155-block-walk` states for each:
- * OP Mainnet from Bedrock, Arbitrum One from its Nitro genesis, and Polygon PoS and Amoy from Madhugiri, whose
- * state-sync logs before it are in no receipt and outside the bloom. A search on any other network, or one that starts
- * below its network's block, makes no walk and proves no absence.
+ * `logsBloom` is computed over every log of the block's receipts and every receipt is in an encoding the walk reads, as
+ * the profile `eip155-block-walk` states for each: Ethereum from Byzantium, before which a receipt commits to a state
+ * root endpoints no longer give; OP Mainnet from Bedrock; Arbitrum One from its Nitro genesis; and Polygon PoS and Amoy
+ * from Madhugiri, whose state-sync logs before it are in no receipt and outside the bloom. A search on any other
+ * network, or one that starts below its network's block, makes no walk and proves no absence.
  */
 export const BLOCK_WALK_NETWORKS: Readonly<Record<string, bigint>> = Object.freeze({
-  "eip155:1": 0n,
+  "eip155:1": 4_370_000n,
   "eip155:11155111": 0n,
   "eip155:560048": 0n,
   "eip155:8453": 0n,
@@ -395,7 +396,7 @@ async function labelHeld(reader: EvmBlockReader, h: EvmHeader, index: number, r:
 
 /** Where a walk starts in a call, and what it reads. */
 export interface WalkAt {
-  /** The search's start: the block after the position the caller gives, or block 0 where it gives none. */
+  /** The search's start: the block after the position the caller gives. */
   readonly start: bigint;
   /** The digest of the network and the filters (`searchDigest`), which the position carries. */
   readonly digest: Hex;

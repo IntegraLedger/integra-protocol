@@ -383,12 +383,24 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
       // listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
       const signed = chain.txs.map((t) => ({ ...t, raw: RAW_OF[t.hash.toLowerCase()]! }));
       const reader = walkingReader(readerOf(chain), { txs: signed, latest: chain.heads.latest });
-      return back(await read.status(ref as never, reader as never, queryOf(c, act, l)), l);
+      return back(await read.status(ref as never, reader as never, walkingQuery(c, act, l)), l);
     },
   };
 }
 
 /** The query in the ledger's terms: its marks, and its position as a block. */
+/**
+ * The query of a case on a read that walks the blocks (the profile eip155-block-walk), which walks only from a position
+ * the caller gives: a case whose search, read whole, proves absence is read with the position it gives, or, where it
+ * gives none, block 0, below every block a case places (no case places a position below 10, block 10,000), the chain
+ * as it stood when H was made; every other case as it is given, a case that gives no position read through the
+ * listing alone, which proves no absence.
+ */
+function walkingQuery(c: ReadCase, act: Act, l: Layout) {
+  const q = queryOf(c, act, l) as { after?: bigint };
+  return (q.after === undefined && c.coverage === "full" && c.facts.search.proven === true ? { ...q, after: 0n } : q) as never;
+}
+
 function queryOf(c: ReadCase, act: Act, l: Layout) {
   const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: HASH[o.transaction] ?? o.transaction } : o));
   return {
@@ -1104,18 +1116,8 @@ const EACH_TRANSFER = opening(
   `${MARKS}: on eip3009 and both Permit2 pairings, each transfer of what moved is named by its transaction and its place, since a use moves one transfer and the scheme's proxy one`,
 );
 
-/**
- * The cases whose search, read whole, proves no absence: on x402/exact/eip155/eip3009 through a reader that walks the
- * blocks, on a network the profile eip155-block-walk lists, as the read kit's reader does, the search read whole is the
- * walk, which proves absence.
- */
-const WALK_PROVES = giving(
-  "a search read whole that proves no absence",
-  `${MARKS}: on x402/exact/eip155/eip3009, the cases whose search, read whole, proves no absence, since on a network the profile eip155-block-walk lists, through a reader with headers, blockReceipts and raw, as the read kit's is, the search read whole is the block walk, which proves absence (its profile's rules 13 and 22; eip155-block-walk; read-status rule 25)`,
-);
-
 /** The declarations of `x402/exact/eip155/eip3009`. */
-export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, WALK_PROVES), [
+export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER), [
   ["search-incomplete is answered before not-found", BOTH],
 ]);
 

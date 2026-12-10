@@ -245,10 +245,11 @@ export interface EvmReader {
   headers?(from: bigint, to: bigint): Promise<readonly (EvmHeader | null)[]>;
   /**
    * `eth_getBlockReceipts(header.hash)`: the receipts of the block `header` names, in order; `null` where the endpoint
-   * holds none. The walk holds the answer whole to the header's `receiptsRoot`. A bound the reader sets on the answer is
-   * derived from the header it is given, by the chain's own rules for that block, never a constant a busier block
-   * outgrows: an answer over it rejects `too-large` and ends the walk at that block. Absent where the reader reads no
-   * block's receipts: the read makes no walk.
+   * holds none. The walk holds the answer whole to the header's `receiptsRoot`, so lcp sets no bound on it and derives
+   * none: a bound derived from the header's `gasUsed` would not admit what a chain adds outside its gas, as Polygon's
+   * state-sync receipt (`0x7f`) holds logs and uses none (block 98,792,256: 18 logs, `gasUsed` 0). A reader that bounds
+   * the answer, or the time it takes, ends the walk at a block whose answer is over its bound, `too-large` or `timeout`,
+   * at every later call. Absent where the reader reads no block's receipts: the read makes no walk.
    */
   blockReceipts?(header: EvmHeader): Promise<readonly EvmBlockReceipt[] | null>;
   /**
