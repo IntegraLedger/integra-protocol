@@ -1220,9 +1220,9 @@ async function walkBlocks(
     }
     if (calls >= SVM_WALK_CALLS) break;
     calls++;
-    const next = walk.next!;
-    const asked = BigInt(next.slot);
-    const answer = await call(() => reader.block(asked));
+    const next: NonNullable<NonNullable<SvmCursor["walk"]>["next"]> = walk.next!;
+    const asked: bigint = BigInt(next.slot);
+    const answer: SvmBlock | { noBlock: true } | Unread = await call(() => reader.block(asked));
     if (isUnread(answer)) {
       stopped = answer.unreadable;
       break;
@@ -1241,7 +1241,7 @@ async function walkBlocks(
       stopped = "unparseable";
       break;
     }
-    const b = answer;
+    const b: SvmBlock = answer;
     const later = top !== undefined && walk.below === undefined;
     // A later descent ends at the block that names `top` as its parent, by its blockhash; one whose parent lies below
     // `top` is on no chain `top` is on.
@@ -1257,7 +1257,7 @@ async function walkBlocks(
       if (walk.from === undefined && b.blockhash === message) base = { slot: b.slot.toString(), above: read - 1 };
       else if (b.previousBlockhash === message) base = { slot: b.parent.toString(), above: Math.min(WINDOW, read) };
     }
-    const parent = { slot: b.parent.toString(), blockhash: b.previousBlockhash };
+    const parent: { slot: string; blockhash: string } = { slot: b.parent.toString(), blockhash: b.previousBlockhash };
     let done: boolean;
     if (walk.below !== undefined) {
       const below: number = walk.below + 1;
