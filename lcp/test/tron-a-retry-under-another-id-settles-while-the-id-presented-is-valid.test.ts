@@ -66,7 +66,9 @@ function node(o: { retry: boolean; solidTime?: bigint | null; presentedAt?: bigi
   return { reader, asked, retryId };
 }
 
-const Q = { act: "payment", finality: "solidified", after: AFTER } as const;
+const Q = { act: "payment", finality: "solidified" } as const;
+/** The reference with the position at issue its option states: block `AFTER` and its `blockID`, with no 0x. */
+const AT: TronRef = { ...REF, position: { number: AFTER, hash: blockId(AFTER).slice(2) } };
 
 /** The answer the rules give where the search meets the retry at the solidified level: settled on it, presented no. */
 async function settledOnRetry(retryId: string) {
@@ -86,7 +88,7 @@ async function settledOnRetry(retryId: string) {
 describe("the payer's retry under another Tron transaction id, while the id presented is valid", () => {
   it("is found by the search and settles the read, where neither lookup finds the id presented", async () => {
     const { reader, asked, retryId } = node({ retry: true });
-    const got = await exactTronMemo.status(REF, reader, Q);
+    const got = await exactTronMemo.status(AT, reader, Q);
     // The exercise: the search asked for the blocks after the position given.
     expect(asked[0]).toBe(`solid ${AFTER + 1n}`);
     expect(plain(got)).toEqual(await settledOnRetry(await retryId));
@@ -94,7 +96,7 @@ describe("the payer's retry under another Tron transaction id, while the id pres
 
   it("with none in the range, answers absence-unproven at the search's position, never instrument-live", async () => {
     const { reader, asked } = node({ retry: false });
-    const got = await exactTronMemo.status(REF, reader, Q);
+    const got = await exactTronMemo.status(AT, reader, Q);
     expect(asked[0]).toBe(`solid ${AFTER + 1n}`);
     // The id is counted unconsumed only by the lookups and the search, which prove no absence (read-status rule 22).
     expect(plain(got)).toEqual({
@@ -108,7 +110,7 @@ describe("the payer's retry under another Tron transaction id, while the id pres
 
   it("is found by the search where the solidified lookup names no time and reads no value", async () => {
     const { reader, asked, retryId } = node({ retry: true, solidTime: null });
-    const got = await exactTronMemo.status(REF, reader, Q);
+    const got = await exactTronMemo.status(AT, reader, Q);
     expect(asked[0]).toBe(`solid ${AFTER + 1n}`);
     expect(plain(got)).toEqual(await settledOnRetry(await retryId));
   });
@@ -118,16 +120,41 @@ describe("the payer's retry under another Tron transaction id, while the id pres
   // id lies (read-status rule 16).
   it("is found by the search where the id presented is found at the position given with a failed result, and settles the read", async () => {
     const { reader, asked, retryId } = node({ retry: true, revertedAt: AFTER });
-    const got = await exactTronMemo.status(REF, reader, Q);
+    const got = await exactTronMemo.status(AT, reader, Q);
     expect(asked[0]).toBe(`solid ${AFTER + 1n}`);
     expect(plain(got)).toEqual(await settledOnRetry(await retryId));
   });
 
   it("settles on the retry solidified where the payment presented is found at the head alone, asked at solidified", async () => {
     const { reader, asked, retryId } = node({ retry: true, presentedAt: HEAD });
-    const got = await exactTronMemo.status(REF, reader, Q);
+    const got = await exactTronMemo.status(AT, reader, Q);
     expect(asked[0]).toBe(`solid ${AFTER + 1n}`);
     // Of the acts found, the one at the finality asked for: the retry (read-status rule 15).
     expect(plain(got)).toEqual(await settledOnRetry(await retryId));
+  });
+});
+
+// The position the search starts from is the position at issue the reference states, which `reference` takes from the
+// option the payment answers as the seller issued it (read-status rule 4). `tronStatus` took it from the query its
+// caller passed, `query.after`, so a caller could start the search past the retry, or give a start where the option
+// states none. A caller that still writes `after` into its query changes nothing now: the read follows the reference.
+describe("the retry, where the caller writes after into its query", () => {
+  /** A query as a caller that still writes `after` into it passes it at run time. */
+  const withAfter = (after: bigint) => ({ ...Q, after }) as typeof Q;
+
+  it("is found by the search from the position the reference states, not from the query's, past the retry", async () => {
+    const { reader, asked, retryId } = node({ retry: true });
+    const got = await exactTronMemo.status(AT, reader, withAfter(RETRY_AT));
+    // The exercise: the search asked for the blocks after the reference's position, the retry's block among them.
+    expect(asked[0]).toBe(`solid ${AFTER + 1n}`);
+    expect(plain(got)).toEqual(await settledOnRetry(await retryId));
+  });
+
+  it("is not searched for where the reference states no position, whatever after the query carries", async () => {
+    const { reader, asked } = node({ retry: true });
+    const got = await exactTronMemo.status(REF, reader, withAfter(AFTER));
+    // The exercise: no block was read, so no search was made (read-status rule 18).
+    expect(asked).toEqual([]);
+    expect(plain(got)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
   });
 });

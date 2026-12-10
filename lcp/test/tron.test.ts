@@ -106,6 +106,13 @@ function readerFor(a: {
   };
 }
 const blockId = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(16, "0")}${"ab".repeat(24)}`;
+/**
+ * The reference `reference` gives where the option states the position at issue at block `n`: its number, and that
+ * block's `blockID` as java-tron writes it, with no 0x; `REF`, with none, where `n` is undefined.
+ */
+const refAt = (n: bigint | undefined, ref: TronRef = REF): TronRef => (n === undefined ? ref : { ...ref, position: { number: n, hash: blockId(n).slice(2) } });
+/** The position at issue a vector row's reference states, its number a decimal string. */
+const rowAt = (row: { position?: { number: string } }): bigint | undefined => (row.position === undefined ? undefined : BigInt(row.position.number));
 /** The block reads of a reader whose node answers {} for every block and names no head. */
 const NO_BLOCKS = { blocks: async () => ({ head: null, blocks: [] }), block: async () => ({ block: null }) };
 const REF: TronRef = V.V4.ref;
@@ -247,8 +254,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
 
   it("V4: status and recover on reader fixtures", async () => {
     for (const row of rowsOf(V.V4.status, "x402-exact-tron-lcp-trc20-memo.json V4.status")) {
-      const after = row.after === undefined ? {} : { after: BigInt(row.after) };
-      const got = await exactTronMemo.status(REF, readerFor(row), { ...Q, finality: row.finality ?? "solidified", ...after });
+      const got = await exactTronMemo.status(refAt(rowAt(row)), readerFor(row), { ...Q, finality: row.finality ?? "solidified" });
       expect([row.case, plain(got)]).toEqual([row.case, row.expect]);
     }
     for (const row of rowsOf(V.V4.recover, "x402-exact-tron-lcp-trc20-memo.json V4.recover")) {
@@ -263,9 +269,11 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
   // its 20 bytes; reference writes 0x, 41 and those 20 bytes.
   it("V4: a ref whose txid or asset is malformed is unreadable unparseable, with nothing read", async () => {
     const landed = V.V4.status[0];
+    // A position whose number is the decimal string a JSON copy of the reference holds is not the reference's form.
     const malformed = [
       { txid: undefined }, { txid: REF.txid.slice(2) }, { txid: `0x${REF.txid.slice(4)}` },
       { asset: undefined }, { asset: `0x${REF.asset.slice(4)}` }, { asset: V.fixed.O.asset },
+      { position: { number: "86542799", hash: blockId(86542799n).slice(2) } },
     ];
     for (const change of malformed) {
       const { reader, calls } = counting(readerFor(landed));
@@ -284,7 +292,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
   it("V5: the search for H over constructed blocks", async () => {
     type Receipt = { level: "solid" | "head"; blockNumber: string; result?: string; logs: TronInfo["logs"] };
     type Row = {
-      case: string; after: string; solid: { number: string; timestamp: string }; head: string;
+      case: string; position: { number: string; hash: string }; solid: { number: string; timestamp: string }; head: string;
       blocks?: Record<string, string[]>; receipts?: Record<string, Receipt | "reader-error" | "out-of-form" | "not-held" | "behind">; lookup?: Receipt;
       linkBreak?: string; missing?: string; nodeHead?: string; tooLarge?: string; rejectFrom?: string; headFails?: boolean;
       headUnshaped?: boolean; unshaped?: string; lookups?: string; timesOutWider?: string;
@@ -363,7 +371,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
         },
       };
       const search = row.search === undefined ? {} : { search: { ...row.search, number: BigInt(row.search.number) } };
-      const got = await exactTronMemo.status(REF, reader, { ...Q, after: BigInt(row.after), ...search });
+      const got = await exactTronMemo.status(refAt(rowAt(row)), reader, { ...Q, ...search });
       // Soft, so that a run reports every row that fails, each by its case.
       expect.soft([row.case, plain(got)]).toEqual([row.case, row.expect]);
     }
@@ -374,6 +382,20 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     expect(await exactTronMemo.reference(p, { ...O, amount: "1" })).toEqual({ refused: true, code: "x402/accepted-not-option" });
   });
 
+  it("issued: reference gives the position the option states, never the accepted's, and refuses a changed or malformed one", async () => {
+    type Stated = { number: string; hash: string } | null;
+    const stating = (p: Stated): PaymentRequirements => (p === null ? O : { ...O, extra: { ...O.extra, legalContextPosition: p } });
+    const rows: { case: string; option: Stated; accepted: Stated; expect: Stated | string }[] = V.issued.rows;
+    for (const row of rowsOf(rows, "x402-exact-tron-lcp-trc20-memo.json issued", { exact: 7 })) {
+      const pay = { ...payment(V.V2.expectTransactionHex), accepted: stating(row.accepted) };
+      const want =
+        typeof row.expect === "string"
+          ? { refused: true, code: row.expect }
+          : { ...V.V3.expectReference, ...(row.expect === null ? {} : { position: { number: BigInt(row.expect.number), hash: row.expect.hash } }) };
+      expect(await exactTronMemo.reference(pay, stating(row.option)), row.case).toEqual(want);
+    }
+  });
+
   // The lapse changes the answer only where the value is unread at the latest head: the head lookup naming no time, the
   // value unconsumed at the final mark before the lapse is search-incomplete (read-status rule 22), and past it, the
   // search read whole, absence-unproven (V4's row of the head lookup naming no time). The reference's member, "0",
@@ -381,11 +403,11 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
   it("the lapse is the signed expiration in the presented raw data, not the reference's expiration member", async () => {
     const past = V.V4.status[10];
     expect(past.expect.reason).toBe("absence-unproven");
-    expect(plain(await exactTronMemo.status(REF, readerFor(past), { ...Q, after: BigInt(past.after) }))).toEqual(past.expect);
+    expect(plain(await exactTronMemo.status(refAt(rowAt(past)), readerFor(past), Q))).toEqual(past.expect);
     const before = { ...V.V4.status[4], head: { notFound: true, timestamp: null } };
     const at = { number: before.solidHead.number, blockId: blockId(BigInt(before.solidHead.number)) };
     for (const ref of [REF, { ...REF, expiration: "0" }]) {
-      const got = plain(await exactTronMemo.status(ref, readerFor(before), { ...Q, after: BigInt(before.after) }));
+      const got = plain(await exactTronMemo.status(refAt(rowAt(before), ref), readerFor(before), Q));
       // The search read to the head, the value unread there: no range left.
       expect([ref.expiration, got]).toEqual([ref.expiration, { ...SEARCH, rangeLeft: false, search: at }]);
     }
@@ -422,8 +444,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     // The settled transaction at its own block number is at the position given: settled all the same, an act found
     // deciding wherever it lies, at or before the position given included (read-status rule 16).
     const block = BigInt(solid.expect.position);
-    expect(plain(await exactTronMemo.status(REF, readerFor(solid), { ...Q, after: block }))).toEqual(solid.expect);
-    expect(plain(await exactTronMemo.status(REF, readerFor(solid), { ...Q, after: block - 1n }))).toEqual(solid.expect);
+    expect(plain(await exactTronMemo.status(refAt(block), readerFor(solid), Q))).toEqual(solid.expect);
+    expect(plain(await exactTronMemo.status(refAt(block - 1n), readerFor(solid), Q))).toEqual(solid.expect);
     // A failed result found only at the head: below-mark, naming the transaction (read-status rule 17).
     const reverted = V.V4.status.find((r: { case: string }) => r.case === "solid REVERT");
     const atHead = readerFor({ solid: head.solid, head: reverted.solid, solidHead: head.solidHead });
@@ -613,7 +635,7 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     // of every other failed and an act under another id deciding first (read-status rule 16): with the solid head
     // unread, the search that would find such an act cannot run, so the read is unreadable by that read's reason.
     const reverted = V.V4.status.find((r: { case: string }) => r.case === "solid REVERT");
-    expect(await exactTronMemo.status(REF, readerFor({ solid: reverted.solid }), { ...Q, after: BigInt(reverted.solid.blockNumber) })).toEqual(TRANSPORT);
+    expect(await exactTronMemo.status(refAt(BigInt(reverted.solid.blockNumber)), readerFor({ solid: reverted.solid }), Q)).toEqual(TRANSPORT);
   });
 
   it("a lookup answer of no documented shape is unreadable unparseable, and a not-found naming no time pending", async () => {

@@ -4,7 +4,7 @@
 // solidified level and a lower mark the head; the transaction whose id is the single-use value is the presented one,
 // the reference's, and every other act is a transaction carrying H in a block the search reads; an item the search
 // cannot decode is a transaction that is no protobuf message, in the block at its position, or, where the case gives
-// none, in the block after the position given. A case that gives no value is one whose lookup at the solidified level
+// none, in the block after the position at issue. A case that gives no value is one whose lookup at the solidified level
 // finds nothing and names no time, which reads no value (the profile, rule 8, Absence and the history). Blocks are named
 // by their number, the 8 bytes java-tron's `blockID`
 // begins with, and the bytes `ab` after it, each block's `parentHash` the one before it. The search reads to the head,
@@ -13,8 +13,9 @@
 // whose node fails its read of the full node's latest block, after the blocks to the solidified head were read.
 // Transactions are `raw_data` written with lcp's own protobuf writer, `encodeTronRaw`, or by hand for
 // a contract of another kind (`TransferContract`, `Tron.proto`'s type 1). A case whose facts give no position runs with
-// none given, and one whose position is above the final head the reader serves runs through a node whose solidified
-// head is the block before it (read-status rule 28); every other case is read from the position given, or from block 1.
+// a reference that states none, and one whose position is above the final head the reader serves runs through a node
+// whose solidified head is the block before it (read-status rule 28); every other case is read from the position at
+// issue its reference states, the case's, or block 1, with that block's `blockID` as java-tron writes it.
 import { sha256 } from "@noble/hashes/sha2.js";
 import { createBase58check } from "@scure/base";
 import { toLcpString, type AtrHash } from "../../../src/core.js";
@@ -192,7 +193,7 @@ function make(c: ReadCase): Made {
   const lows = [...infos.values()].filter((v) => !v.final).map((v) => v.at);
   let solid = lows.length > 0 ? lows.reduce((a, b) => (a < b ? a : b)) - 1n : 20n;
   for (const n of [...finals, ...[...blocks.keys()].filter((n) => !lows.includes(n))]) if (n > solid) solid = n;
-  // A position above the final head the reader serves: the solidified head the block before the position given.
+  // A position above the final head the reader serves: the solidified head the block before the position at issue.
   if (f.start === "above-head") solid = after - 1n;
   const head = [solid + 1n, ...lows].reduce((a, b) => (a > b ? a : b));
   // The value's validity passed where the case says so. The read searches wherever the id is not found, its validity
@@ -364,11 +365,11 @@ export const forms: readonly DeclaredForm[] = [
           run: async () => {
             const ids = (t: string): string => [...m.names].find(([, v]) => v === t)?.[0] ?? t;
             const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: ids(o.transaction) } : o));
-            const answer = await tronStatus(m.ref, m.reader, {
+            // A case whose facts give no position runs with a reference that states none (read-status rule 28).
+            const ref: TronRef = c.facts.start === "none" ? m.ref : { ...m.ref, position: { number: m.after, hash: blockId(m.after).slice(2) } };
+            const answer = await tronStatus(ref, m.reader, {
               act,
               finality: c.query.finality === "final" ? "solidified" : "head",
-              // A case whose facts give no position runs with none given (read-status rule 28).
-              ...(c.facts.start === "none" ? {} : { after: m.after }),
               ...(others.length === 0 ? {} : { others: others as never }),
             });
             return back(answer, m, c);
