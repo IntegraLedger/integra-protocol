@@ -18,7 +18,11 @@ export const NEAR = /* @__PURE__ */ freeze({
         "The payer's access key (account and public key): the change that carried its nonce to or past the signed one, " +
         "from the position recorded at issue to the delegate's `max_block_height`, and, where the nonce is read at or " +
         "past the signed one, to the block it was read so at. The search for H reads the changes of every access key of " +
-        "the payer's account from the issue position to the latest head at the read. A hash a settler names is a hint. " +
+        "the payer's account from the issue position to the latest head at the read, each change named by the " +
+        "transaction its cause names or, for a receipt, the transaction the node reads it back to or one the read read " +
+        "that lists it. Every act of the payer's carrying H is read: a delegate action, or a transaction of its own, " +
+        "whose `ft_transfer` or `ft_transfer_call` memo is H, whatever other actions it holds. A hash a settler names is " +
+        "a hint, read with its relayer's account. " +
         "Not yet shown whole on a live relayed delegate; until a run shows it whole, a search read whole proves no " +
         "absence, and no read answers a `failed` but `before-position`, answering `pending`, `absence-unproven`.",
       history: "from the position recorded at issue (the final block height); below the node's floor, the declared archival fallback",
@@ -26,29 +30,30 @@ export const NEAR = /* @__PURE__ */ freeze({
       lapse:
         "the access key's nonce still below the signed nonce at a final block past `max_block_height`, and the changes of " +
         "every access key of the payer's account from the issue position to the latest head at the read, read whole, " +
-        "holding no delegate of the act asked about; a nonce at or past the signed one whose change is not found, and a " +
+        "holding no act asked about; a nonce at or past the signed one whose change is not found, and a " +
         "key deleted before that block, are never a lapse",
     },
     destination:
-      "the `receiver_id` of the executed `ft_transfer`, recorded as observed; on a charge the delegate pays only where it " +
-      "is the payee's account",
-    asset: "the token the delegate's `ft_transfer` executes on, recorded as observed and compared with nothing",
-    payer: "the delegate's sender and its key",
+      "the `receiver_id` of each executed NEP-141 transfer, recorded as observed; on a charge the act pays only where " +
+      "one is the payee's account",
+    asset: "the token the act's transfer executes on, recorded as observed and compared with nothing",
+    payer: "the act's signer and its key: the delegate's sender, or the transaction's signer",
     confirmed: "yes",
     agreement: {
       floor: "1",
       fee: "the relayer, always",
       feePayer: { may: ["settler"], default: "settler" },
       succeeded:
-        "the relayer's transaction at the mark, the delegate's `ft_transfer` receipt with outcome success and its memo H; " +
-        "its token and `receiver_id` recorded as observed",
+        "the transaction at the mark, the receipt that ran the act's calls with outcome success, a NEP-141 transfer's " +
+        "memo H; its token and `receiver_id` recorded as observed",
     },
     proves:
-      "Paid: the payer's account signed a NEP-366 delegate action whose one ft_transfer carries this ATR's hash in its " +
-      "memo, in LCP string form, so the payer's own signed act carries the hash. The runtime verified that signature " +
-      "and ran the delegate, and the transfer succeeded on the token contract the delegate names, reaching the account " +
-      "its receiver_id names, both as read. The signer is the delegate's sender, named apart from any other act's. This " +
-      "states nothing of the amount, nor that the token, the account reached or the time meet a term of the ATR.",
+      "Paid: the payer's account signed an act, a NEP-366 delegate action or a transaction of its own, whose NEP-141 " +
+      "transfer, an ft_transfer or an ft_transfer_call, carries this ATR's hash in its memo, in LCP string form, so the " +
+      "payer's own signed act carries the hash. The runtime verified that signature and ran the act, and the transfer " +
+      "succeeded on the token contract the act names, reaching the account its receiver_id names, both as read. The " +
+      "signer is the act's signer, named apart from any other act's. This states nothing of the amount, nor that the " +
+      "token, the account reached or the time meet a term of the ATR.",
   },
   "mpp/charge/nearintents": {
     coverage: "none",

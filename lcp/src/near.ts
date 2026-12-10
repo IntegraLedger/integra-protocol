@@ -87,16 +87,30 @@ export interface NearFunctionCall {
 
 /**
  * A transaction as nearcore's `EXPERIMENTAL_tx_status` answers it (NEAR RPC, `RpcTransactionResponse`,
- * https://docs.near.org/api-reference/post-experimental_tx_status, read 2026-11-16).
+ * https://docs.near.org/api-reference/post-experimental_tx_status, read 2026-12-10).
  */
 export interface NearOutcome {
   /** `final_execution_status`: `FINAL` once the transaction and all its receipts are in final blocks. */
   status: "FINAL" | "EXECUTED" | string;
   /**
-   * The delegate action the transaction carries, as the RPC writes a `Delegate` action's `delegate_action` (NEP-366):
-   * its `sender_id`, `public_key`, `nonce`, `max_block_height` and `receiver_id`, and its actions in order, each a
-   * `FunctionCall` or null for an action of any other kind. The sender and the receiver are NEAR account ids, and the
-   * key is written as the RPC writes one. Null: the transaction carries no delegate action.
+   * The signed transaction, as the RPC writes `transaction`: its signer (`signer_id`), the public key it is signed with
+   * (`public_key`), written as the RPC writes one, its nonce, its receiver (`receiver_id`), and its actions in order,
+   * each a `FunctionCall` or null for an action of any other kind, a `Delegate` among them. The signer and the receiver
+   * are NEAR account ids. Null where the RPC's transaction is not a signed transaction.
+   */
+  transaction: null | {
+    signerId: string;
+    publicKey: string;
+    nonce: bigint;
+    receiverId: string;
+    actions: readonly (NearFunctionCall | null)[];
+  };
+  /**
+   * The delegate action among the transaction's actions, as the RPC writes a `Delegate` action's `delegate_action`
+   * (NEP-366): its `sender_id`, `public_key`, `nonce`, `max_block_height` and `receiver_id`, and its actions in order,
+   * each a `FunctionCall` or null for an action of any other kind. The sender and the receiver are NEAR account ids,
+   * and the key is written as the RPC writes one. Null: the transaction carries no delegate action. A transaction
+   * carries one at most: nearcore refuses an action list that holds two (`DelegateActionMustBeOnlyOne`).
    */
   delegate: null | {
     senderId: string;
@@ -107,26 +121,42 @@ export interface NearOutcome {
     actions: readonly (NearFunctionCall | null)[];
   };
   /**
-   * Each receipt of `receipts_outcome`: its `id`, its `executor_id`, a NEAR account id, its outcome (`SuccessValue` or
-   * `SuccessReceiptId` as `success`, `Failure` as `failure`, `Unknown` as `pending`), and the height of the block it
-   * executed in, which the reader reads from the outcome's `block_hash`, absent while it has not executed.
+   * Each receipt of `receipts_outcome`, in the RPC's order: its `id`, its `executor_id`, a NEAR account id, its outcome
+   * (`SuccessValue` or `SuccessReceiptId` as `success`, `Failure` as `failure`, `Unknown` as `pending`), and the height
+   * of the block it executed in, which the reader reads from the outcome's `block_hash`, absent while it has not
+   * executed; and, where its outcome gives one, `value`, the `SuccessValue` the receipt returned, base64 as the RPC
+   * writes it, or `next`, the receipt id a `SuccessReceiptId` names, whose outcome is this receipt's result.
    */
-  receipts: readonly { id: string; executor: string; outcome: "success" | "failure" | "pending"; height?: bigint }[];
+  receipts: readonly NearReceipt[];
+}
+
+/** A receipt of a transaction's outcome, as `NearOutcome.receipts` states it. */
+export interface NearReceipt {
+  id: string;
+  executor: string;
+  outcome: "success" | "failure" | "pending";
+  height?: bigint;
+  value?: string;
+  next?: string;
 }
 
 /**
  * One change of an access key, as the RPC's `changes` answers it for `all_access_key_changes`
- * (https://docs.near.org/api-reference/post-changes, read 2026-11-16): the height of the
- * block it is in; the key, written as the RPC writes one; the key's nonce after it, or null where it deleted the key
- * (`access_key_deletion`); and, where the reader can name them, the transaction that carried it and that
- * transaction's signer. The change's `cause` names a transaction (`transaction_processing`) or a receipt
- * (`receipt_processing`), which for a delegate action is the receipt the relayer's transaction made; the reader names
- * the transaction from it where it can, as a run on `near:testnet` showed (the profile `x402-exact-near-memo`, rule 9).
+ * (https://docs.near.org/api-reference/post-changes, read 2026-11-16): the height of the block it is in; the key,
+ * written as the RPC writes one; the key's nonce after it, or null where it deleted the key (`access_key_deletion`);
+ * `receipt`, the id of the receipt the change's `cause` names where it names one (`receipt_processing`, its
+ * `receipt_hash`), as it does for a delegate action's nonce, which the receipt the relayer's transaction made changes;
+ * and, where the reader can name them, the transaction that carried it and that transaction's signer: the one a
+ * `transaction_processing` cause names by its `tx_hash`, with the account whose key it is, and for a receipt, the one
+ * `EXPERIMENTAL_receipt_to_tx` reads it back to (https://docs.near.org/api-reference/post-experimental_receipt_to_tx,
+ * nearcore 2.12.0 and later), its `transaction_hash` and `sender_account_id`. A transaction named for a receipt must list
+ * that receipt among its outcome's receipts (the profile `x402-exact-near-memo`, rule 8).
  */
 export interface NearKeyChange {
   readonly height: bigint;
   readonly publicKey: string;
   readonly nonce: bigint | null;
+  readonly receipt?: string;
   readonly transaction?: { readonly hash: string; readonly signer: string };
 }
 
@@ -162,7 +192,11 @@ export interface NearReader {
    * `block_height` of the block whose state the answer reads, which the RPC gives in both answers.
    */
   accessKeyNonce(account: string, publicKey: string, finality: NearMark): Promise<{ nonce: bigint | null; blockHeight: bigint }>;
-  /** `changes` `all_access_key_changes` for every key of the account, block by block from `from` to `to`. */
+  /**
+   * `changes` `all_access_key_changes` for every key of the account, block by block from `from` to `to`, each change
+   * as `NearKeyChange` states it: the receipt its cause names, and the transaction that carried it where the reader can
+   * name it.
+   */
   accountKeyChanges(account: string, from: bigint, to: bigint): Promise<NearKeyChanges>;
 }
 
@@ -224,7 +258,7 @@ export type Answer = StatusAnswer<bigint, NearMark, NearCursor>;
  * a `NearCursor`. A `settled` answer states `presented`: `yes` where the delegate action it settled on is, member by
  * member, the one the reference was built from, `no` where a member differs, `unshown` where the read could not read
  * the delegate. Each transfer it names in `moved` is named by the transaction and, as `place`, the id of the receipt
- * the token contract executed for it.
+ * the token contract executed for it and the index of its call among the act's actions, `<receipt>:<index>`.
  */
 export type NearStatus = Answer;
 
@@ -506,21 +540,33 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  *   transaction that carried it. Where an earlier answer's position carries that change, its transaction is read again
  *   by its hash, before the search, since the range resumed from no longer lists it; one the node no longer gives stays
  *   carried;
- * - the transaction the reference names as a hint, which proves nothing and stops no search.
- * A transaction read is a delegate of the payer's that carries H where one of its function calls is an `ft_transfer`
- * or `ft_transfer_call` whose memo is H's LCP string, read as the token contract reads the arguments; it is this
- * pairing's kind where it holds exactly one action, an `ft_transfer`. Its signer is the delegate's sender, compared with
- * the reference's payer and the option's payee; the account it names is its `receiver_id`, compared with the payee; it
- * consumed the single-use value where it carried the key's nonce to or past the signed one; it succeeded where the
- * payer's account ran the delegate and the token contract's receipt for it succeeded, and failed where either failed;
- * and one whose token receipt has not run is kept below the final mark. Its mark is `final` where the RPC's
- * `final_execution_status` is `FINAL` and its change is at or below the final height, `optimistic` otherwise. What it
- * moved is the transfer the token contract ran: the token, the amount the arguments name and the `receiver_id`, named
- * by the transaction and, as `place`, the id of the token contract's receipt. A transaction it is given as another act
- * under the same H is matched by its hash, or, given by its reference, by the delegate's sender, key and nonce; its
- * arguments are read up to the protocol's own bound on a function call's, 4,194,304 bytes. A change whose transaction
- * the reader cannot name, as a change the RPC gives a receipt as the cause of is where the reader names no transaction
- * from it, holds the search at that change, `history-gap`, and the search reads on past it; a transaction whose
+ * - the transaction the reference names as a hint, read before the search with no signer named, which the reader
+ *   resolves; it proves nothing and stops no search.
+ * The act a transaction holds is its delegate action, where it holds one, and otherwise the transaction itself: its
+ * signer is the delegate's sender or the transaction's signer, its key and nonce theirs, and its calls the delegate's
+ * actions or the transaction's own, all run by the one receipt the act's receiver executes. It carries H where one of
+ * its calls is a NEP-141 `ft_transfer` or `ft_transfer_call`, this pairing's kind, or else a NEP-245 `mt_transfer` or
+ * `mt_transfer_call`, another kind, whose memo is H's LCP string, read as the token contract reads the arguments,
+ * whatever else the act holds. Its signer is compared with the reference's payer and the option's payee; the account it
+ * names is the `receiver_id` of one of its transfers of its kind, the payee's where one is; it consumed the single-use
+ * value where it carried the key's nonce to or past the signed one; it succeeded where it ran, a delegate where the
+ * payer's account ran it, and the receipt its receiver executed for its calls succeeded, and failed where either
+ * failed; and one whose receipt, or whose `ft_transfer_call`'s chain, has not run is kept below the final mark. Its
+ * mark is `final` where the RPC's `final_execution_status` is `FINAL` and its change is at or below the final height,
+ * `optimistic` otherwise. What it moved is each NEP-141 transfer of its calls the token contract ran: the token, the
+ * amount and the `receiver_id`, named by the transaction and, as `place`, the id of the receipt that ran it and the
+ * call's index among the act's actions, `<receipt>:<index>`. An `ft_transfer` moved the amount its arguments name; an
+ * `ft_transfer_call` the amount its chain resolved with, which NEP-141's `ft_resolve_transfer` returns as what the
+ * sender spent once it refunded what the receiver did not use, read from the receipt's result, `partial`; where that
+ * resolution failed, which refunds nothing, the amount its arguments name. An act whose `ft_transfer_call` is not its
+ * receipt's last action, whose result is in no outcome, or whose chain resolved with a value that is no such amount, is
+ * named as one the search could not decode. A transaction it is given as another act under the same H is matched by its
+ * hash, or, given by its reference, by the act's signer, key and nonce; its arguments are read up to the protocol's own
+ * bound on a function call's, 4,194,304 bytes. A change is named by the transaction the reader names for it, which,
+ * where the change's cause is a receipt the reader names, must list that receipt among its outcome's receipts, or a
+ * node that does not show it holds what the read asked ends the search, `history-gap`; or, where the reader names none,
+ * by a transaction the read read whose outcome lists that receipt. A change it cannot name this way holds the search
+ * at that change, `history-gap`, and the search reads on past it; a transaction whose
  * arguments are not base64 is named as one the search could not decode, and the search reads on past it (one the
  * caller gave is named `given`); a find above the final mark other than the access-key search's holds the search at
  * its change. A read of the search's that rejects, that answers out of the reader's form, whose range the node holds no
@@ -667,6 +713,8 @@ function changesOf(c: unknown, from: bigint, to: bigint): { changes: NearKeyChan
     if (t !== undefined && !(isObject(t) && typeof t["hash"] === "string" && t["hash"] !== "" && isNearAccountId(t["signer"]))) {
       malformed();
     }
+    const receipt = x["receipt"];
+    if (receipt !== undefined && !(typeof receipt === "string" && receipt !== "")) malformed();
     return x as unknown as NearKeyChange;
   });
   return { changes: changes.sort(changeOrder), through };
@@ -754,13 +802,30 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   let carry = given?.consumed;
   let consumerSeen: Seen<bigint, NearMark> | undefined;
 
+  // Each transaction's outcome as the read read it, by its hash: the hint's, read before the search, and every one read
+  // after, so that a change whose cause is a receipt is named by a transaction whose outcome lists that receipt, and no
+  // transaction is read twice.
+  const outcomes = new Map<string, NearOutcome>();
   // A transaction the node does not know, `unknown`, is no item the search could not decode: it decides by what the
-  // node answers, and the next read asks it again.
-  const readTx = async (tx: { hash: string; signer: string }, height: bigint): Promise<Seen<bigint, NearMark> | undefined | "undecodable" | "unknown"> => {
-    const o: unknown = await reader.txStatus(tx.hash, tx.signer);
-    // An answer out of the reader's form is read as a rejection of the read is.
-    if (o !== null && !isOutcome(o)) malformed();
-    return o === null ? "unknown" : classify(o, tx.hash, height);
+  // node answers, and the next read asks it again. A transaction named for a change whose cause is a receipt must list
+  // that receipt among its outcome's receipts: one that does not, as a node that has not yet executed the receipt
+  // answers, does not show the node holds what the read asked, `history-gap` (read-status rule 19).
+  const readTx = async (
+    tx: { hash: string; signer: string },
+    height: bigint,
+    receipt?: string,
+  ): Promise<Seen<bigint, NearMark> | undefined | "undecodable" | "unknown"> => {
+    let o: unknown = outcomes.get(tx.hash);
+    if (o === undefined) {
+      o = await reader.txStatus(tx.hash, tx.signer);
+      // An answer out of the reader's form is read as a rejection of the read is.
+      if (o !== null && !isOutcome(o)) malformed();
+      if (o === null) return "unknown";
+      outcomes.set(tx.hash, o as NearOutcome);
+    }
+    const outcome = o as NearOutcome;
+    if (receipt !== undefined && !outcome.receipts.some((x) => x.id === receipt)) throw new HistoryMissing();
+    return classify(outcome, tx.hash, height);
   };
 
   const classify = async (
@@ -768,9 +833,9 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
     tx: string,
     position: bigint | undefined,
   ): Promise<Seen<bigint, NearMark> | undefined | "undecodable"> => {
-    const d = o.delegate;
     const isConsumer = tx === consumingTx;
-    if (d === null) {
+    const act = actOf(o);
+    if (act === null) {
       if (!isConsumer) return undefined;
       return {
         transaction: tx,
@@ -785,62 +850,89 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
         presented: "no",
       };
     }
-    const calls: ({ call: NearFunctionCall; args: Record<string, unknown> | null; bytes: Uint8Array } | null)[] = [];
-    for (const a of d.actions) {
-      if (a === null) {
-        calls.push(null);
-        continue;
-      }
+    const calls: { index: number; call: NearFunctionCall; args: Record<string, unknown> | null; bytes: Uint8Array }[] = [];
+    for (const [index, a] of act.calls.entries()) {
+      if (a === null) continue;
       const bytes = fromBase64(a.argsBase64);
       if (bytes === null) return "undecodable";
       const args = argsObject(bytes, NEAR_MAX_ARGUMENTS_LENGTH);
-      calls.push({ call: a, args: isRefusal(args) ? null : args, bytes });
+      calls.push({ index, call: a, args: isRefusal(args) ? null : args, bytes });
     }
-    let carrying: (typeof calls)[number] = null;
-    for (const c of calls) {
-      if (c === null || c.args === null || (c.call.methodName !== "ft_transfer" && c.call.methodName !== "ft_transfer_call")) continue;
+    // The call carrying H: a NEP-141 transfer's, this pairing's kind, before a NEP-245 transfer's, another kind.
+    const carriesH = (c: (typeof calls)[number]): boolean => {
+      if (c.args === null) return false;
       const m = memoIn(c.args);
-      if (!isRefusal(m) && hashEquals(m, r.h)) {
-        carrying = c;
-        break;
+      return !isRefusal(m) && hashEquals(m, r.h);
+    };
+    const carrying = calls.find((c) => NEP141.has(c.call.methodName) && carriesH(c)) ?? calls.find((c) => NEP245.has(c.call.methodName) && carriesH(c));
+    const ran = act.delegated ? act.own?.outcome === "success" : true;
+    const sameKey = act.signer === r.payer && act.key === r.key && act.nonce >= r.signed;
+    const consumed = isConsumer || (consumingTx === undefined && ran && sameKey);
+    if (carrying === undefined && !consumed) return undefined;
+    const kind = (carrying === undefined ? calls.some((c) => NEP141.has(c.call.methodName)) : NEP141.has(carrying.call.methodName)) ? "same" : "other";
+    // The transfers of the act's kind, each to the `receiver_id` its arguments name.
+    const transfers = calls.filter((c) => c.args !== null && (kind === "same" ? NEP141 : NEP245).has(c.call.methodName));
+    const token = act.token;
+    let notRun = act.delegated && !ran ? act.own === undefined || act.own.outcome === "pending" : token === undefined || token.outcome === "pending";
+    const succeeded = ran && token?.outcome === "success";
+    // What each NEP-141 transfer delivered: an `ft_transfer` the amount its arguments name; an `ft_transfer_call` the
+    // amount NEP-141 has its call chain resolve with, what the sender spent once `ft_resolve_transfer` refunded what the
+    // receiver did not use, which is the act's receipt's result where the call is its receipt's last action.
+    const delivered = new Map<number, string>();
+    if (succeeded && kind === "same") {
+      for (const t of transfers) {
+        if (t.call.methodName === "ft_transfer") {
+          delivered.set(t.index, amountOf(t.args!["amount"]));
+          continue;
+        }
+        // A receipt's result is its last action's: the result of an earlier `ft_transfer_call` is in no outcome.
+        if (t.index !== act.calls.length - 1) return "undecodable";
+        const result = resultOf(token!, o.receipts);
+        if (result === "pending") notRun = true;
+        // A chain whose resolution failed refunded nothing: the call delivered the amount its arguments name.
+        else if (result === "failed") delivered.set(t.index, amountOf(t.args!["amount"]));
+        else {
+          const spent = spentOf(result);
+          if (spent === null) return "undecodable";
+          delivered.set(t.index, spent);
+        }
       }
     }
-    const ownReceipt = o.receipts.find((x) => x.executor === d.senderId);
-    const ran = ownReceipt?.outcome === "success";
-    const sameKey = d.senderId === r.payer && d.publicKey === r.key && d.nonce >= r.signed;
-    const consumed = isConsumer || (consumingTx === undefined && ran && sameKey);
-    if (carrying === null && !consumed) return undefined;
-    const one = calls.length === 1 ? calls[0] : null;
-    const named = carrying ?? (one !== null && one !== undefined && one.call.methodName === "ft_transfer" ? one : null);
-    const receiver = named?.args?.["receiver_id"];
-    const token = ran ? o.receipts.find((x) => x !== ownReceipt && x.executor === d.receiverId) : undefined;
-    const notRun = !ran ? ownReceipt === undefined || ownReceipt.outcome === "pending" : token === undefined || token.outcome === "pending";
-    const succeeded = ran && token?.outcome === "success";
-    const kind = one !== null && one !== undefined && one.call.methodName === "ft_transfer" ? "same" : "other";
-    const at = position ?? ownReceipt?.height;
+    const at = position ?? (act.delegated ? act.own?.height : token?.height);
     const moved: Moved[] =
-      succeeded && kind === "same" && token !== undefined && typeof receiver === "string" && named !== null
-        ? [{ asset: d.receiverId, amount: amountOf(named.args?.["amount"]), to: receiver, transaction: tx, place: token.id }]
+      succeeded && kind === "same" && !notRun
+        ? transfers.map((t) => ({
+            asset: act.receiver,
+            amount: delivered.get(t.index)!,
+            to: t.args!["receiver_id"] as string,
+            ...(t.call.methodName === "ft_transfer_call" ? { partial: true as const } : {}),
+            transaction: tx,
+            place: `${token!.id}:${t.index}`,
+          }))
         : [];
-    const given = givenTx.has(tx) || givenRefs.some((g) => g.payer === d.senderId && g.key === d.publicKey && g.signed === d.nonce);
+    const receivers = transfers.map((t) => t.args!["receiver_id"]);
+    const given = givenTx.has(tx) || givenRefs.some((g) => g.payer === act.signer && g.key === act.key && g.signed === act.nonce);
     const seen: Omit<Seen<bigint, NearMark>, "presented"> = {
       transaction: tx,
       ...(at === undefined ? {} : { position: at }),
       mark: notRun ? "optimistic" : markOf(o.status === "FINAL", at, final),
-      // A delegate whose token receipt has not run is kept below the final mark: its facts would answer `failed`.
+      // An act whose token receipt, or whose call's chain, has not run is kept below the final mark: its facts would
+      // answer `failed`.
       result: succeeded ? "succeeded" : "failed",
       consumed,
-      carries: carrying !== null,
-      party: d.senderId === r.payee ? "payee" : d.senderId === r.payer ? "payer" : "other",
+      carries: carrying !== undefined,
+      party: act.signer === r.payee ? "payee" : act.signer === r.payer ? "payer" : "other",
       kind,
-      account: typeof receiver !== "string" ? "none" : receiver === r.payee ? "payee" : "other",
+      account: receivers.includes(r.payee) ? "payee" : receivers.length > 0 ? "other" : "none",
       ...(given ? { given: true } : {}),
       ...(moved.length === 0 ? {} : { moved }),
-      signer: d.senderId,
-      authority: d.publicKey,
+      signer: act.signer,
+      authority: act.key,
     };
+    const one = calls.length === 1 && act.calls.length === 1 ? calls[0]! : undefined;
+    const d = o.delegate;
     const isPresented =
-      one !== null &&
+      d !== null &&
       one !== undefined &&
       one.call.methodName === "ft_transfer" &&
       d.senderId === r.payer &&
@@ -865,28 +957,52 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
     if (typeof s === "object") consumerSeen = s;
   }
 
+  // The hint, read before the search and kept: it proves nothing and stops nothing, a read of it that fails included,
+  // and a change whose cause is a receipt its outcome lists is named by it. The read names no signer: the RPC takes the
+  // hash with its signer's account, which the reader resolves (`NearReader.txStatus`).
+  if (r.hint !== undefined && !outcomes.has(r.hint)) {
+    try {
+      const o: unknown = await reader.txStatus(r.hint);
+      if (o !== null && isOutcome(o)) outcomes.set(r.hint, o);
+    } catch {
+      // A hint the reader cannot read is no read of the search.
+    }
+  }
+  // The transaction that carried a change: the one the reader names, or, for a change whose cause is a receipt, a
+  // transaction the read read whose outcome lists that receipt.
+  const nameOf = (change: NearKeyChange): { hash: string; signer: string } | undefined => {
+    if (change.transaction !== undefined) return change.transaction;
+    if (change.receipt === undefined) return undefined;
+    for (const [hash, o] of outcomes) {
+      if (o.transaction !== null && o.receipts.some((x) => x.id === change.receipt)) return { hash, signer: o.transaction.signerId };
+    }
+    return undefined;
+  };
+
   // The lowest place a find above the final mark held the search at, where one did: a lag, which clears.
   let held: Place | undefined;
   const hold = (p: Place): void => {
     if (held === undefined || placeOrder(p, held) < 0) held = p;
   };
-  // The lowest place of a change whose transaction the reader cannot name, where the search met one. The RPC names a
+  // The lowest place of a change whose transaction the read cannot name, where the search met one. The RPC names a
   // change's cause: a transaction (`transaction_processing`, its hash) where the key's nonce moved as that transaction
   // was taken in, and otherwise a receipt (`receipt_processing`, its hash), as a delegate action's nonce, a key added
-  // and an account an implicit transfer created are, or none; it gives no read from a receipt back to the transaction
-  // that made it. A reader that does not name the transaction behind such a change does not show it holds the history
-  // the act would be in, and no later read shows it otherwise: it holds the search at that change, `history-gap`, and
-  // the search reads on past it, so that an act found after it answers as found (read-status rule 19).
+  // and an account an implicit transfer created are, or none. It reads a receipt back to the transaction that made it
+  // with `EXPERIMENTAL_receipt_to_tx` only on a node that keeps or can rebuild that mapping (nearcore 2.12.0 and later,
+  // tracking every shard). A change the reader names no transaction for, and whose receipt no transaction the read read
+  // lists, does not show the node holds the history the act would be in, and no later read of it shows it otherwise: it
+  // holds the search at that change, `history-gap`, and the search reads on past it, so that an act found after it
+  // answers as found (read-status rule 19).
   let unnamed: Place | undefined;
   const visit = async (change: NearKeyChange, here: Place): Promise<void> => {
-    const tx = change.transaction;
+    const tx = nameOf(change);
     if (tx === undefined) {
       if (unnamed === undefined || placeOrder(here, unnamed) < 0) unnamed = here;
       return;
     }
     if (read.has(tx.hash)) return;
     read.add(tx.hash);
-    const s = await readTx(tx, change.height);
+    const s = await readTx(tx, change.height, change.receipt);
     // A transaction the node does not know ends the search at its change, as a rejected read does, so that the next
     // call reads it again: a node that lags never loses it (rule 19).
     if (s === "unknown") {
@@ -943,7 +1059,7 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
       if (change.nonce === null) continue;
       if (!consumerKnown && consumedAt !== undefined && change.publicKey === r.key && change.nonce >= r.signed && change.height <= consumedAt) {
         consumerKnown = true;
-        consumingTx = change.transaction?.hash;
+        consumingTx = nameOf(change)?.hash;
       }
       try {
         await visit(change, here);
@@ -954,18 +1070,11 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
     }
   }
 
-  // The hint: read where the search did not read it; it proves nothing and stops nothing.
-  if (r.hint !== undefined && !read.has(r.hint)) {
-    let o: unknown = null;
-    try {
-      o = await reader.txStatus(r.hint);
-    } catch {
-      o = null;
-    }
-    if (o !== null && isOutcome(o)) {
-      const s = await classify(o, r.hint, undefined);
-      if (s !== undefined && s !== "undecodable") seen.set(r.hint, s);
-    }
+  // The hint, where the search did not read it: classified as read before the search.
+  const hinted = r.hint === undefined || read.has(r.hint) ? undefined : outcomes.get(r.hint);
+  if (hinted !== undefined) {
+    const s = await classify(hinted, r.hint!, undefined);
+    if (typeof s === "object") seen.set(r.hint!, s);
   }
 
   // The value at the final mark and at the latest head. A key absent at either read leaves the value unread.
@@ -1015,6 +1124,88 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
     history: true,
     ...(stopped === undefined ? {} : { ended: stopped }),
   };
+}
+
+/** The NEP-141 transfers, this pairing's kind, and the NEP-245 transfers, another kind; each carries a `memo`. */
+const NEP141: ReadonlySet<string> = new Set(["ft_transfer", "ft_transfer_call"]);
+const NEP245: ReadonlySet<string> = new Set(["mt_transfer", "mt_transfer_call"]);
+
+/**
+ * The act a transaction holds: its delegate action, run by the receipt the delegate's sender executed (`own`), whose
+ * actions the receipt its receiver executed after it ran (`token`); or, where it holds none, the transaction itself,
+ * whose actions the receipt its receiver executed ran. Null where it is neither.
+ */
+interface NearAct {
+  readonly signer: string;
+  readonly key: string;
+  readonly nonce: bigint;
+  readonly receiver: string;
+  readonly calls: readonly (NearFunctionCall | null)[];
+  readonly delegated: boolean;
+  readonly own?: NearReceipt;
+  readonly token?: NearReceipt;
+}
+
+function actOf(o: NearOutcome): NearAct | null {
+  const d = o.delegate;
+  if (d !== null) {
+    const own = o.receipts.find((x) => x.executor === d.senderId);
+    const token = own === undefined ? undefined : o.receipts.find((x) => x !== own && x.executor === d.receiverId);
+    return {
+      signer: d.senderId,
+      key: d.publicKey,
+      nonce: d.nonce,
+      receiver: d.receiverId,
+      calls: d.actions,
+      delegated: true,
+      ...(own === undefined ? {} : { own }),
+      ...(token === undefined ? {} : { token }),
+    };
+  }
+  const t = o.transaction;
+  if (t === null) return null;
+  const token = o.receipts.find((x) => x.executor === t.receiverId);
+  return { signer: t.signerId, key: t.publicKey, nonce: t.nonce, receiver: t.receiverId, calls: t.actions, delegated: false, ...(token === undefined ? {} : { token }) };
+}
+
+/**
+ * A receipt's result, by its outcome: the value it returned, base64; or, where it returned a receipt
+ * (`SuccessReceiptId`), that receipt's result: `pending` where one on the way has not executed or is not in the
+ * outcome, `failed` where one failed.
+ */
+function resultOf(first: NearReceipt, receipts: readonly NearReceipt[]): string | "pending" | "failed" {
+  const met = new Set<string>();
+  let r = first;
+  while (r.next !== undefined) {
+    if (met.has(r.id)) return "pending";
+    met.add(r.id);
+    const id = r.next;
+    const n = receipts.find((x) => x.id === id);
+    if (n === undefined || n.outcome === "pending") return "pending";
+    if (n.outcome === "failure") return "failed";
+    r = n;
+  }
+  return r.value ?? "";
+}
+
+/**
+ * What an `ft_transfer_call` spent, from the value its chain resolved with: NEP-141's `ft_resolve_transfer` returns "a
+ * string representing a string version of an unsigned 128-bit integer of how many total tokens were spent by
+ * sender_id" (near/NEPs `neps/nep-0141.md`): a JSON string of decimal digits below 2^128. Null for any other value.
+ */
+function spentOf(value: string): string | null {
+  const bytes = fromBase64(value);
+  if (bytes === null) return null;
+  let text: string;
+  try {
+    text = strictUtf8.decode(bytes);
+  } catch {
+    return null;
+  }
+  const v = parseJson(text);
+  if (typeof v !== "string" || !/^[0-9]+$/.test(v)) return null;
+  const n = BigInt(v);
+  return n < U128_LIMIT ? n.toString() : null;
 }
 
 /** The mark of a transaction: `final` where its status is `FINAL` and it is placed at or below the final height. */
@@ -1078,12 +1269,9 @@ const RECEIPT_OUTCOMES: ReadonlySet<unknown> = new Set(["success", "failure", "p
  */
 function isOutcome(o: unknown): o is NearOutcome {
   if (!isObject(o) || typeof o["status"] !== "string" || !Array.isArray(o["receipts"])) return false;
-  const d = o["delegate"];
-  if (d !== null) {
-    if (!isObject(d) || !isNearAccountId(d["senderId"]) || !isNearAccountId(d["receiverId"])) return false;
-    if (typeof d["publicKey"] !== "string" || !isHeight(d["nonce"]) || !isHeight(d["maxBlockHeight"])) return false;
-    if (!Array.isArray(d["actions"])) return false;
-    const callsOk = (d["actions"] as unknown[]).every(
+  const callsOk = (actions: unknown): boolean =>
+    Array.isArray(actions) &&
+    actions.every(
       (a) =>
         a === null ||
         (isObject(a) &&
@@ -1095,7 +1283,16 @@ function isOutcome(o: unknown): o is NearOutcome {
           a["deposit"] >= 0n &&
           a["deposit"] < U128_LIMIT),
     );
-    if (!callsOk) return false;
+  const t = o["transaction"];
+  if (t !== null) {
+    if (!isObject(t) || !isNearAccountId(t["signerId"]) || !isNearAccountId(t["receiverId"])) return false;
+    if (typeof t["publicKey"] !== "string" || !isHeight(t["nonce"]) || !callsOk(t["actions"])) return false;
+  }
+  const d = o["delegate"];
+  if (d !== null) {
+    if (!isObject(d) || !isNearAccountId(d["senderId"]) || !isNearAccountId(d["receiverId"])) return false;
+    if (typeof d["publicKey"] !== "string" || !isHeight(d["nonce"]) || !isHeight(d["maxBlockHeight"])) return false;
+    if (!callsOk(d["actions"])) return false;
   }
   return o["receipts"].every(
     (x) =>
@@ -1103,7 +1300,9 @@ function isOutcome(o: unknown): o is NearOutcome {
       typeof x["id"] === "string" &&
       isNearAccountId(x["executor"]) &&
       RECEIPT_OUTCOMES.has(x["outcome"]) &&
-      (x["height"] === undefined || isHeight(x["height"])),
+      (x["height"] === undefined || isHeight(x["height"])) &&
+      (x["value"] === undefined || typeof x["value"] === "string") &&
+      (x["next"] === undefined || (typeof x["next"] === "string" && x["next"] !== "")),
   );
 }
 

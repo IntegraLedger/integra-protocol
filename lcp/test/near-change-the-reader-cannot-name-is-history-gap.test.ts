@@ -1,8 +1,8 @@
 // A change of one of the payer's access keys whose transaction the reader cannot name. The RPC's `changes` gives each
 // change its cause: a transaction (`transaction_processing`) where the key's nonce moved as that transaction was taken
-// in, and a receipt (`receipt_processing`) where a receipt changed the key, as a key added to the account is, with no
-// read from the receipt back to its transaction; the settler's reader names the first alone
-// (settler/src/modules/near/index.ts, `changesAt`). Such a change held the search at it with no reason: every call that
+// in, and a receipt (`receipt_processing`) where a receipt changed the key, as a key added to the account is, which a
+// reader names only where the node reads the receipt back to its transaction (`EXPERIMENTAL_receipt_to_tx`) or a
+// transaction the read read lists it. Such a change held the search at it with no reason: every call that
 // began there answered `pending`, `search-incomplete`, at the same position, for ever. Under read-status rule 19 the
 // call that moves the search on answers `pending` at that change, and the call that begins at it answers `unreadable`,
 // `history-gap`.
@@ -23,7 +23,14 @@ const LEDGER: LedgerJson = {
     { account: REF.payer, height: "200000010", publicKey: KEY2, nonce: "7", transaction: { hash: "N1", signer: REF.payer } },
     { account: REF.payer, height: "200000020", publicKey: KEY3, nonce: "200000019000000" },
   ],
-  txs: { N1: { status: "FINAL", delegate: null, receipts: [{ id: "N1-own", executor: REF.payer, outcome: "success", height: "200000010" }] } },
+  txs: {
+    N1: {
+      status: "FINAL",
+      transaction: { signerId: REF.payer, publicKey: KEY2, nonce: "7", receiverId: REF.payer, actions: [null] },
+      delegate: null,
+      receipts: [{ id: "N1-own", executor: REF.payer, outcome: "success", height: "200000010" }],
+    },
+  },
 };
 
 /** The reader over the ledger, each range of key changes and each transaction it is asked for recorded. */

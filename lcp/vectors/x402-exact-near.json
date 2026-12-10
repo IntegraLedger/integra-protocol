@@ -89,7 +89,7 @@
   }
  },
  "read": {
-  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, block, query view_access_key, changes all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16), not a recorded answer of a real endpoint. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions being block heights and search positions NearCursor objects: the height read through, the count of the next block's changes read where the search stopped inside it, and the change that consumed the value, its height and transaction, where the position carries it. A ledger's searchFails makes the read of every key's changes reject with a transport failure, as a rate limit fails it, or answer out of the reader's form; its txFails makes the transaction status of each transaction it names do so.",
+  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, its signed transaction, the delegate action among its actions and each receipt's outcome; block; query view_access_key; changes all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16 and 2026-12-10), not a recorded answer of a real endpoint. A relayed delegate's transaction is the relayer's, relayer.testnet, holding one Delegate action; each transfer's place is the id of the receipt that ran it and the call's index among the act's actions. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions being block heights and search positions NearCursor objects: the height read through, the count of the next block's changes read where the search stopped inside it, and the change that consumed the value, its height and transaction, where the position carries it. A ledger's searchFails makes the read of every key's changes reject with a transport failure, as a rate limit fails it, or answer out of the reader's form; its txFails makes the transaction status of each transaction it names do so.",
   "rows": [
    {
     "case": "the presented delegate, run by the relayer's transaction, FINAL: settled, presented yes",
@@ -121,6 +121,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -169,7 +178,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -188,7 +197,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -228,6 +237,15 @@
      "txs": {
       "T1": {
        "status": "EXECUTED_OPTIMISTIC",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -277,7 +295,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -306,7 +324,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -355,6 +373,15 @@
      "txs": {
       "T1": {
        "status": "EXECUTED_OPTIMISTIC",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -403,7 +430,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -422,7 +449,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -462,6 +489,15 @@
      "txs": {
       "T1": {
        "status": "EXECUTED_OPTIMISTIC",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -622,6 +658,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer2.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -654,6 +699,15 @@
       },
       "T2": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -696,7 +750,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -715,7 +769,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -756,6 +810,15 @@
      "txs": {
       "T3": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
@@ -804,7 +867,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T3",
-        "place": "T3-token"
+        "place": "T3-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -823,7 +886,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T3",
-        "place": "T3-token"
+        "place": "T3-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -863,6 +926,15 @@
      "txs": {
       "T4": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -925,7 +997,7 @@
           "amount": "1000000",
           "to": "other.testnet",
           "transaction": "T4",
-          "place": "T4-token"
+          "place": "T4-token:0"
          }
         ],
         "reason": "other-account"
@@ -943,7 +1015,7 @@
         "amount": "1000000",
         "to": "other.testnet",
         "transaction": "T4",
-        "place": "T4-token"
+        "place": "T4-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -972,6 +1044,15 @@
      "txs": {
       "T5": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "merchant.testnet",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "merchant.testnet",
         "publicKey": "ed25519:CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8",
@@ -1027,7 +1108,7 @@
           "amount": "1000000",
           "to": "merchant.testnet",
           "transaction": "T5",
-          "place": "T5-token"
+          "place": "T5-token:0"
          }
         ],
         "reason": "payee-signed"
@@ -1052,7 +1133,7 @@
           "amount": "1000000",
           "to": "merchant.testnet",
           "transaction": "T5",
-          "place": "T5-token"
+          "place": "T5-token:0"
          }
         ],
         "reason": "payee-signed"
@@ -1092,6 +1173,15 @@
      "txs": {
       "T1": {
        "status": "EXECUTED_OPTIMISTIC",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -1141,7 +1231,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -1163,7 +1253,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -1194,6 +1284,15 @@
      "txs": {
       "T6": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -1274,6 +1373,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -1635,6 +1743,15 @@
      "txs": {
       "T7": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -1661,6 +1778,15 @@
       },
       "T8": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+        "nonce": "101",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": null,
        "receipts": [
         {
@@ -1741,6 +1867,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -1790,7 +1925,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -1809,7 +1944,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -1849,6 +1984,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -1928,7 +2072,7 @@
           "amount": "1000000",
           "to": "merchant.testnet",
           "transaction": "T1",
-          "place": "T1-token"
+          "place": "T1-token:0"
          }
         ],
         "reason": "given"
@@ -1960,7 +2104,7 @@
           "amount": "1000000",
           "to": "merchant.testnet",
           "transaction": "T1",
-          "place": "T1-token"
+          "place": "T1-token:0"
          }
         ],
         "reason": "given"
@@ -1999,6 +2143,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -2106,6 +2259,15 @@
      "txs": {
       "T3": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
@@ -2157,7 +2319,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T3",
-        "place": "T3-token"
+        "place": "T3-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -2176,7 +2338,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T3",
-        "place": "T3-token"
+        "place": "T3-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -2216,6 +2378,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -2306,6 +2477,15 @@
      "txs": {
       "N1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": null,
        "receipts": [
         {
@@ -2384,6 +2564,15 @@
      "txs": {
       "N1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": null,
        "receipts": [
         {
@@ -2501,6 +2690,15 @@
      "txs": {
       "T3": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
@@ -2549,7 +2747,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T3",
-        "place": "T3-token"
+        "place": "T3-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -2568,7 +2766,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T3",
-        "place": "T3-token"
+        "place": "T3-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -2628,6 +2826,15 @@
      "txs": {
       "N1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": null,
        "receipts": [
         {
@@ -2640,6 +2847,15 @@
       },
       "N3": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": null,
        "receipts": [
         {
@@ -2733,6 +2949,15 @@
      "txs": {
       "N2": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": null,
        "receipts": [
         {
@@ -2745,6 +2970,15 @@
       },
       "T3": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR",
@@ -2800,7 +3034,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T3",
-        "place": "T3-token"
+        "place": "T3-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -2819,7 +3053,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T3",
-        "place": "T3-token"
+        "place": "T3-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -2859,6 +3093,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -2917,7 +3160,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -2936,7 +3179,7 @@
         "amount": "1000000",
         "to": "merchant.testnet",
         "transaction": "T1",
-        "place": "T1-token"
+        "place": "T1-token:0"
        }
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
@@ -2967,6 +3210,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -3021,6 +3273,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -3075,6 +3336,15 @@
      "txs": {
       "T8": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": null,
        "receipts": [
         {
@@ -3109,6 +3379,15 @@
      "txs": {
       "T9": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
@@ -3164,6 +3443,15 @@
      "txs": {
       "T1": {
        "status": "FINAL",
+       "transaction": {
+        "signerId": "relayer.testnet",
+        "publicKey": "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC",
+        "nonce": "1",
+        "receiverId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+        "actions": [
+         null
+        ]
+       },
        "delegate": {
         "senderId": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
         "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",

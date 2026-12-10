@@ -33,6 +33,7 @@ export interface LedgerJson {
     readonly height: string;
     readonly publicKey: string;
     readonly nonce: string | null;
+    readonly receipt?: string;
     readonly transaction?: { readonly hash: string; readonly signer: string };
   }[];
   readonly txs: Readonly<Record<string, TxJson>>;
@@ -47,18 +48,35 @@ export interface LedgerJson {
   readonly txFails?: Readonly<Record<string, "transport" | "unparseable">>;
 }
 
+/** A function call as `txStatus` answers it, in JSON. */
+type CallJson = null | { readonly methodName: string; readonly argsBase64: string; readonly gas: string; readonly deposit: string };
+
 /** A transaction as `txStatus` answers it, in JSON. */
 export interface TxJson {
   readonly status: string;
+  readonly transaction: null | {
+    readonly signerId: string;
+    readonly publicKey: string;
+    readonly nonce: string;
+    readonly receiverId: string;
+    readonly actions: readonly CallJson[];
+  };
   readonly delegate: null | {
     readonly senderId: string;
     readonly publicKey: string;
     readonly nonce: string;
     readonly maxBlockHeight: string;
     readonly receiverId: string;
-    readonly actions: readonly (null | { readonly methodName: string; readonly argsBase64: string; readonly gas: string; readonly deposit: string })[];
+    readonly actions: readonly CallJson[];
   };
-  readonly receipts: readonly { readonly id: string; readonly executor: string; readonly outcome: string; readonly height?: string }[];
+  readonly receipts: readonly {
+    readonly id: string;
+    readonly executor: string;
+    readonly outcome: string;
+    readonly height?: string;
+    readonly value?: string;
+    readonly next?: string;
+  }[];
 }
 
 /** The reader over a constructed ledger, for the reference's payer and key. */
@@ -72,6 +90,7 @@ export function ledgerReader(l: LedgerJson, payer: string, key: string): NearRea
         height: BigInt(c.height),
         publicKey: c.publicKey,
         nonce: c.nonce === null ? null : BigInt(c.nonce),
+        ...(c.receipt === undefined ? {} : { receipt: c.receipt }),
         ...(c.transaction === undefined ? {} : { transaction: c.transaction }),
       }));
     return { changes, through };
@@ -99,7 +118,7 @@ export function ledgerReader(l: LedgerJson, payer: string, key: string): NearRea
       const fails = l.txFails?.[hash];
       if (fails === "transport") throw new Error("rate limited");
       // An outcome with no receipts is out of the reader's form.
-      if (fails === "unparseable") return { status: "FINAL", delegate: null } as unknown as NearOutcome;
+      if (fails === "unparseable") return { status: "FINAL", transaction: null, delegate: null } as unknown as NearOutcome;
       const t = l.txs[hash];
       return t === undefined ? null : outcomeOf(t);
     },
@@ -109,8 +128,11 @@ export function ledgerReader(l: LedgerJson, payer: string, key: string): NearRea
 /** A transaction in JSON as `txStatus` answers it. */
 export function outcomeOf(t: TxJson): NearOutcome {
   const d = t.delegate;
+  const tx = t.transaction;
+  const calls = (actions: readonly CallJson[]) => actions.map((a) => (a === null ? null : { ...a, gas: BigInt(a.gas), deposit: BigInt(a.deposit) }));
   return {
     status: t.status,
+    transaction: tx === null ? null : { ...tx, nonce: BigInt(tx.nonce), actions: calls(tx.actions) },
     delegate:
       d === null
         ? null
@@ -118,13 +140,15 @@ export function outcomeOf(t: TxJson): NearOutcome {
             ...d,
             nonce: BigInt(d.nonce),
             maxBlockHeight: BigInt(d.maxBlockHeight),
-            actions: d.actions.map((a) => (a === null ? null : { ...a, gas: BigInt(a.gas), deposit: BigInt(a.deposit) })),
+            actions: calls(d.actions),
           },
     receipts: t.receipts.map((r) => ({
       id: r.id,
       executor: r.executor,
       outcome: r.outcome as "success" | "failure" | "pending",
       ...(r.height === undefined ? {} : { height: BigInt(r.height) }),
+      ...(r.value === undefined ? {} : { value: r.value }),
+      ...(r.next === undefined ? {} : { next: r.next }),
     })),
   };
 }
@@ -143,13 +167,19 @@ const PAYEE_KEY = "ed25519:CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8";
 const OTHER_KEY = "ed25519:GgBaCs3NCBuZN12kCJgAW63ydqohFkHEdfdEXBPzLHq";
 const OTHER = "other.testnet";
 const RELAYER = "relayer.testnet";
+const RELAYER_KEY = "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC";
 const GAS = "30000000000000";
 const LCP_H = `lcp:sha256:${REF.h}`;
 const LCP_OTHER = "lcp:sha256:0xa52d159f262b2c6ddb724a61840befc36eb30c88877a4030b65cbe86298449c9";
 
 const at = (p: number): string => (BASE + BigInt(p)).toString();
-const argsOf = (receiver: string, amount: string, memo: string): string =>
-  Buffer.from(JSON.stringify({ receiver_id: receiver, amount, memo }), "utf8").toString("base64");
+const argsOf = (receiver: string, amount: string, memo?: string, tokenId?: string): string =>
+  Buffer.from(
+    JSON.stringify({ receiver_id: receiver, ...(tokenId === undefined ? {} : { token_id: tokenId }), amount, ...(memo === undefined ? {} : { memo }) }),
+    "utf8",
+  ).toString("base64");
+/** The transaction a relayer signs to run a delegate of `sender`'s, as the RPC writes it: one `Delegate` action. */
+const relayed = (sender: string): TxJson["transaction"] => ({ signerId: RELAYER, publicKey: RELAYER_KEY, nonce: "1", receiverId: sender, actions: [null] });
 
 /**
  * A case made on NEAR for the act: the ledger, the query and the names that put the answer back in the case's terms;
@@ -186,6 +216,8 @@ export function onNear(c: ReadCase, act: Act): {
   const nonceLatest = keyAbsent ? null : (consumed || f.value?.head?.consumed === true ? SIGNED : SIGNED - 1n).toString();
 
   const names = new Map<string, string>();
+  /** The case's place of each transfer it names one for, by NEAR's: the token receipt's id and the action's index. */
+  const places = new Map<string, number | string>();
   const tokens = new Map<string, string>();
   const receivers = new Map<string, string>();
   const changes: LedgerJson["changes"][number][] = [];
@@ -225,22 +257,31 @@ export function onNear(c: ReadCase, act: Act): {
     if (!byChange) outside.push(s.transaction);
     if (!byChange && hint === undefined) hint = hash;
     const heightOf = height === undefined ? {} : { height };
+    // Each transfer the case moves is one `ft_transfer` of the delegate's, the first carrying the case's memo; an act
+    // of another kind is a NEP-245 `mt_transfer`, its token named as NEAR Intents names a NEP-141 token it holds.
+    const transfers = s.moved !== undefined && s.moved.length > 1 ? s.moved : [undefined];
+    const memo = s.carries ? LCP_H : LCP_OTHER;
+    transfers.forEach((m, k) => {
+      if (m?.place !== undefined) places.set(`R${i + 1}b:${k}`, m.place);
+    });
     txs[hash] = {
       status: s.mark === "final" ? "FINAL" : "EXECUTED_OPTIMISTIC",
+      transaction: relayed(sender),
       delegate: {
         senderId: sender,
         publicKey: key,
         nonce: (usesKey ? SIGNED : 7n).toString(),
         maxBlockHeight: REF.maxBlockHeight,
         receiverId: token,
-        actions: [
-          {
-            methodName: s.kind === "same" ? "ft_transfer" : "ft_transfer_call",
-            argsBase64: argsOf(receiver, moved?.amount ?? "1000000", s.carries ? LCP_H : LCP_OTHER),
-            gas: GAS,
-            deposit: "1",
-          },
-        ],
+        actions: transfers.map((m, k) => ({
+          methodName: s.kind === "same" ? "ft_transfer" : "mt_transfer",
+          argsBase64:
+            m === undefined
+              ? argsOf(receiver, moved?.amount ?? "1000000", memo, s.kind === "same" ? undefined : `nep141:${token}`)
+              : argsOf(m.to === "payee" ? REF.payee : `${m.to.toLowerCase()}.testnet`, m.amount, k === 0 ? memo : undefined),
+          gas: GAS,
+          deposit: "1",
+        })),
       },
       receipts: [
         { id: `R${i + 1}a`, executor: sender, outcome: ran ? "success" : "failure", ...heightOf },
@@ -259,6 +300,7 @@ export function onNear(c: ReadCase, act: Act): {
     changes.push({ account: PAYER, height, publicKey: KEY2, nonce: "7", transaction: { hash, signer: RELAYER } });
     txs[hash] = {
       status: "FINAL",
+      transaction: relayed(PAYER),
       delegate: {
         senderId: PAYER,
         publicKey: KEY2,
@@ -311,7 +353,13 @@ export function onNear(c: ReadCase, act: Act): {
     }
     if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map((t) => names.get(t) ?? t);
     if ("moved" in a && a.moved !== undefined) {
-      out["moved"] = a.moved.map((m) => ({ asset: tokens.get(m.asset) ?? "A", amount: m.amount, to: m.to === REF.payee ? "payee" : (receivers.get(m.to) ?? m.to) }));
+      out["moved"] = a.moved.map((m) => ({
+        asset: tokens.get(m.asset) ?? "A",
+        amount: m.amount,
+        to: m.to === REF.payee ? "payee" : (receivers.get(m.to) ?? m.to),
+        ...(m.transaction === undefined ? {} : { transaction: names.get(m.transaction) ?? m.transaction }),
+        ...(m.place === undefined ? {} : { place: places.get(String(m.place)) ?? m.place }),
+      }));
     }
     return out as CaseAnswer;
   };
@@ -331,9 +379,6 @@ export const NOT_FOUND =
 export const ZERO =
   "*a payment act carrying H that transferred zero* and *an act carrying H that transferred zero*: the standard token " +
   "refuses a zero `ft_transfer` (inferred from NEP-141's reference token, not yet shown by a run)";
-export const ONE =
-  "*each transfer of what moved is named by its transaction and its place in it*: a delegate holds one action, an " +
-  "`ft_transfer`, which moves one transfer";
 export const HEAD =
   "*a read that did not read the value at the latest head*: the read reads the access key's nonce and its changes to " +
   "the latest head";
@@ -350,7 +395,6 @@ export const DECLARED: readonly Inapplicable[] = (() => {
   const all: Inapplicable[] = [
     ...answering("not-found", NOT_FOUND),
     ...byWords(ZERO, "a payment act carrying H that transferred zero", "an act carrying H that transferred zero"),
-    ...byWords(ONE, "each transfer of what moved is named by its transaction and its place in it"),
     ...byWords(HEAD, "a read that did not read the value at the latest head"),
     ...byWords(NOPOS, "an act the read cannot place against the position given"),
     ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNSHOWN)),

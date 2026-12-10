@@ -477,7 +477,12 @@ describe("x402-exact-near.json", () => {
   it("a node serving one transaction-status read a call: the search moves on, inside a block too, and never reads a change again", async () => {
     const KEY2 = "ed25519:8qbHbw2BbbTHBW1sbeqakYXVKRQM8Ne7pLK7m6CVfeR";
     const change = (height: string, nonce: string, hash: string) => ({ account: REF.payer, height, publicKey: KEY2, nonce, transaction: { hash, signer: "relayer.testnet" } });
-    const plain = (hash: string, height: string) => ({ status: "FINAL", delegate: null, receipts: [{ id: `${hash}-own`, executor: REF.payer, outcome: "success", height }] });
+    const plain = (hash: string, height: string) => ({
+      status: "FINAL",
+      transaction: { signerId: "relayer.testnet", publicKey: "ed25519:2BbmuXbcj1xQTtcM3VdTm9X7RGD6MEB5D5h8ZfdiD5dC", nonce: "1", receiverId: REF.payer, actions: [null] },
+      delegate: null,
+      receipts: [{ id: `${hash}-own`, executor: REF.payer, outcome: "success", height }],
+    });
     // The key's nonce below the signed one at a final block past max_block_height: what the search decides.
     const ledgerOf = (heights: string[]): LedgerJson => ({
       final: "200000070",

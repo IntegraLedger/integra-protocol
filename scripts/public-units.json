@@ -464,7 +464,7 @@
     {
       "unit": "NEAR",
       "exports": {
-        "./near": ["NearCursor", "FT_TRANSFER_GAS", "MAX_FT_TRANSFER_ARGS_BYTES", "MAX_SIGNED_DELEGATE_BASE64", "NEP461_DELEGATE", "NearFunctionCall", "NearKeyChange", "NearKeyChanges", "NearMark", "NearNetwork", "NearOutcome", "NearQuery", "NearReader", "NearRef", "NearStatus", "NearUnsigned", "exactNear", "ftTransferArgs", "nearCarrier", "nearRecover", "nearRequest", "nearStatus", "Answer", "NearChoice", "NearPayment", "X402Payment", "X402Read"]
+        "./near": ["NearCursor", "FT_TRANSFER_GAS", "MAX_FT_TRANSFER_ARGS_BYTES", "MAX_SIGNED_DELEGATE_BASE64", "NEP461_DELEGATE", "NearFunctionCall", "NearKeyChange", "NearKeyChanges", "NearMark", "NearNetwork", "NearOutcome", "NearQuery", "NearReader", "NearReceipt", "NearRef", "NearStatus", "NearUnsigned", "exactNear", "ftTransferArgs", "nearCarrier", "nearRecover", "nearRequest", "nearStatus", "Answer", "NearChoice", "NearPayment", "X402Payment", "X402Read"]
       },
       "use": "Any NEAR buyer's client signs a delegate action whose ft_transfer memo is H, any relayer or server checks it, and anyone reads the payment through the payer's access key and the relayed transaction's receipts.",
       "fixedBy": "x402-exact-near-memo.md; NEP-366; NEP-141."

@@ -19,7 +19,14 @@ const ledgerAt = (final: string, latest: string): LedgerJson => ({
   latest,
   key: { final: { nonce: "100", blockHeight: final }, optimistic: { nonce: "100", blockHeight: latest } },
   changes: [{ account: REF.payer, height: "200000010", publicKey: KEY2, nonce: "7", transaction: { hash: "N1", signer: REF.payer } }],
-  txs: { N1: { status: "FINAL", delegate: null, receipts: [{ id: "N1-own", executor: REF.payer, outcome: "success", height: "200000010" }] } },
+  txs: {
+    N1: {
+      status: "FINAL",
+      transaction: { signerId: REF.payer, publicKey: KEY2, nonce: "7", receiverId: REF.payer, actions: [null] },
+      delegate: null,
+      receipts: [{ id: "N1-own", executor: REF.payer, outcome: "success", height: "200000010" }],
+    },
+  },
 });
 
 /** The reader over a node, each read it is asked recorded. */
