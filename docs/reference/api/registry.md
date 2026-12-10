@@ -205,6 +205,12 @@ Re-exports [Carrier](index.md#carrier)
 
 ***
 
+### CarriesUndecoded
+
+Re-exports [CarriesUndecoded](index.md#carriesundecoded)
+
+***
+
 ### ChannelKind
 
 Re-exports [ChannelKind](index.md#channelkind)

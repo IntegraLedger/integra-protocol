@@ -28,7 +28,7 @@ values.
 
 ##### complete()
 
-> **complete**(`accountSignature`): [`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)
+> **complete**(`accountSignature`): [`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)\<[`MppChallenge`](mpp.md#mppchallenge)\>
 
 The credential for the account's signature over `digest`, checked in `bound`'s order: a credential over the
 credential size bound, 64 KiB, its echoed challenge included, is `mpp/credential-malformed`, then a signed key
@@ -42,7 +42,7 @@ authorization over 8,192 bytes is `tempo/key-authorization-malformed`, as `bound
 
 ###### Returns
 
-[`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)
+[`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)\<[`MppChallenge`](mpp.md#mppchallenge)\>
 
 ***
 
@@ -251,7 +251,8 @@ position, `null` matching any.
 
 > **receipt**(`tx`): `Promise`\<[`EvmReceipt`](evm.md#evmreceipt) \| `null`\>
 
-`eth_getTransactionReceipt`; null when the node holds none.
+`eth_getTransactionReceipt`: the receipt of `tx`, which names `tx` as its `transactionHash`; null when the node
+holds none. An answer that names another transaction is out of the reader's form, and every read takes it as one.
 
 ###### Parameters
 
@@ -289,8 +290,9 @@ position, `null` matching any.
 
 > **transaction**(`tx`): `Promise`\<[`EvmTransaction`](evm.md#evmtransaction) \| `null`\>
 
-`eth_getTransactionByHash`: the sender, the recipient (null for a contract creation) and the calldata; null when
-none.
+`eth_getTransactionByHash`: the transaction `tx`, which it names as its `hash`, with its sender, its recipient
+(null for a contract creation) and its calldata; null when none. An answer that names another transaction is out of
+the reader's form, and every read takes it as one.
 
 ###### Parameters
 

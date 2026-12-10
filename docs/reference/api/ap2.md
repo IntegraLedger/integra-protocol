@@ -183,7 +183,7 @@ The marks of an EVM read, from the lowest: the block at the head, at or below `s
 
 ### EvmQuery
 
-> **EvmQuery**\<`Ref`\> = [`StatusQuery`](index.md#statusquery)\<`Ref`, `bigint`, [`EvmMark`](#evmmark)\>
+> **EvmQuery**\<`Ref`\> = [`StatusQuery`](index.md#statusquery)\<`Ref`, `bigint`, [`EvmMark`](#evmmark), [`EvmCursor`](evm.md#evmcursor)\>
 
 What an EVM `status` takes beside the reference and the reader.
 
@@ -259,12 +259,15 @@ before the merchant saw them. Nothing here reads the payment. A value outside `b
 
 ### checkoutMandateX402
 
-> `const` **checkoutMandateX402**: `Readonly`\<\{ `advertise`: (`payload`, `h`, `link`, `offer`, `agreementUrl?`) => [`Refusal`](index.md#refusal) \| [`Payload`](#payload); `bound`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| `` `0x${string}` ``\>; `broadcaster`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`Broadcaster`](index.md#broadcaster)\>; `build`: (`offer`, `h`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`Unsigned`](#unsigned)\>; `claims`: `boolean`; `data`: [`PairingData`](index.md#pairingdata); `id`: `"ap2/checkout-mandate/x402"`; `pattern`: [`LcpPattern`](x402.md#lcppattern); `read`: (`doc`) => [`Refusal`](index.md#refusal) \| \{ `agreement?`: `string`; `h`: `` `0x${string}` ``; `link`: `string`; `offer`: [`Ap2Offer`](#ap2offer); \}; `reference`: (`presented`, `option`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`X402Ref`](#x402ref)\>; `status`: (`ref`, `reader`, `query`) => `Promise`\<[`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](#evmmark)\>\>; `tie`: (`options`) => \[`"ap2"`, \{ `options`: readonly [`CheckoutOption`](#checkoutoption)[]; \}\]; `unplaced`: (`option`) => [`Refusal`](index.md#refusal) \| [`CheckoutOption`](#checkoutoption); \}\>
+> `const` **checkoutMandateX402**: `Readonly`\<\{ `advertise`: (`payload`, `h`, `link`, `offer`, `agreementUrl?`) => [`Refusal`](index.md#refusal) \| [`Payload`](#payload); `bound`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| `` `0x${string}` ``\>; `broadcaster`: (`presented`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`Broadcaster`](index.md#broadcaster)\>; `build`: (`offer`, `h`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`Unsigned`](#unsigned)\>; `claims`: `boolean`; `data`: [`PairingData`](index.md#pairingdata); `id`: `"ap2/checkout-mandate/x402"`; `pattern`: [`LcpPattern`](x402.md#lcppattern); `read`: (`doc`) => [`Refusal`](index.md#refusal) \| \{ `agreement?`: `string`; `h`: `` `0x${string}` ``; `link`: `string`; `offer`: [`Ap2Offer`](#ap2offer); \}; `reference`: (`presented`, `option`) => `Promise`\<[`Refusal`](index.md#refusal) \| [`X402Ref`](#x402ref)\>; `status`: (`ref`, `reader`, `query`) => `Promise`\<[`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](#evmmark), [`EvmCursor`](evm.md#evmcursor)\>\>; `tie`: (`options`) => \[`"ap2"`, \{ `options`: readonly [`CheckoutOption`](#checkoutoption)[]; \}\]; `unplaced`: (`option`) => [`Refusal`](index.md#refusal) \| [`CheckoutOption`](#checkoutoption); \}\>
 
 `ap2/checkout-mandate/x402`. The payee broadcasts (`broadcaster` answers `"payee"`): the merchant forwards AP2's x402
 credential to its payment processor, which submits the authorization. `status` reads it by this pairing's
-`reference` as `x402/exact/eip155/eip3009`'s read does, at coverage `none`, the authorization's own nonce standing
-where that pairing has H. A value that is not a JSON object gets `ap2/mandate-malformed`, as `bound` refuses it.
+`reference` as `x402/exact/eip155/eip3009`'s read does, the authorization's own nonce standing where that pairing has
+H: the payer's use of that nonce on whatever token is the act, and a `failed` but `before-position` comes only once
+the search for those uses is read whole and proves absence, which a listing of logs never does, so that the read
+answers `pending`, `search-incomplete` with range left and `absence-unproven` read whole, where it would answer
+`failed`. A value that is not a JSON object gets `ap2/mandate-malformed`, as `bound` refuses it.
 
 ***
 

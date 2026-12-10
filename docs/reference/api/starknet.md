@@ -69,16 +69,23 @@ One call of an outside execution: the contract, the selector and the calldata, e
 ### StarknetCursor
 
 The search's position: the blocks it reads (`from` to `to`, both included; `to` absent where the nonce has not been
-read consumed), the continuation of the page to read, and the events of that page already read.
+read consumed), the continuation of the page to read, and the events of that page already read; and `undecoded`, the
+items the search could not decode, by their transactions, which `decide` writes (read-status rule 19): the search
+reads on past each, and the next call names it again without reading it again.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
 
 #### Properties
 
-| Property | Modifier | Type |
-| ------ | ------ | ------ |
-| <a id="property-continuation"></a> `continuation?` | `readonly` | `string` |
-| <a id="property-from"></a> `from` | `readonly` | `bigint` |
-| <a id="property-skip"></a> `skip?` | `readonly` | `number` |
-| <a id="property-to-1"></a> `to?` | `readonly` | `bigint` |
+| Property | Modifier | Type | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-continuation"></a> `continuation?` | `readonly` | `string` | - |
+| <a id="property-from"></a> `from` | `readonly` | `bigint` | - |
+| <a id="property-skip"></a> `skip?` | `readonly` | `number` | - |
+| <a id="property-to-1"></a> `to?` | `readonly` | `bigint` | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
 
 ***
 
@@ -195,7 +202,7 @@ An outside execution as the payer signed it, its signature apart, every member a
 ### StarknetReader
 
 Bounded, read-only calls against one network's JSON-RPC node. Every failure rejects, for example with `ReaderError`
-from `@integraledger/lcp/evm`; any rejection reads as unreadable.
+from `@integraledger/lcp/evm`; `starknetStatus` states how it reads a rejection.
 
 #### Properties
 
@@ -492,7 +499,9 @@ returns its position, from which the next call resumes.
 
 > `const` **STARKNET\_MAX\_EVENTS**: `1024` = `1024`
 
-The most events lcp reads in one receipt, and in one page of `starknet_getEvents`. More are beyond the read's bound.
+The most events of one page of `starknet_getEvents` lcp reads in one `status` call, the page's size being the
+reader's choice: where a page gives more, the search returns its position at the first event left unread, and the
+next call reads the same page again and resumes at that event.
 
 ***
 
@@ -507,18 +516,13 @@ or a few felts, a multisig's one pair per signer.
 
 ### STARKNET\_MAX\_TRACE\_DEPTH
 
-> `const` **STARKNET\_MAX\_TRACE\_DEPTH**: `16` = `16`
+> `const` **STARKNET\_MAX\_TRACE\_DEPTH**: `50` = `50`
 
-The deepest trace lcp walks, in levels, the root being 1: a forwarder, the payer's account, a proxy's library call
-and the token's transfer sit well within it. A deeper trace is beyond the read's bound.
-
-***
-
-### STARKNET\_MAX\_TRACE\_INVOCATIONS
-
-> `const` **STARKNET\_MAX\_TRACE\_INVOCATIONS**: `512` = `512`
-
-The most invocations of one trace lcp walks. A larger trace is beyond the read's bound.
+The deepest trace lcp walks, in levels, the root being 1: Starknet's own bound on nested calls, `max_recursion_depth`,
+50 in every versioned constants file Starknet has published from 0.13.0 to 0.14.1 (starkware-libs/sequencer at
+v0.16.0-rc.1, `crates/blockifier/resources/blockifier_versioned_constants_*.json`), which counts the transaction's
+own entry point as the first call (`RecursionDepthGuard` in `crates/blockifier/src/execution/entry_point.rs`). A
+deeper trace is no execution of those versions, and is beyond the read's bound.
 
 ***
 
@@ -648,8 +652,8 @@ or a ref whose `transaction` or `asset` is not a felt or whose `idDigest` is not
 `starknet/wrong-reader`, with nothing read. A failed read, a receipt that is not well formed, or a trace that is
 missing or holds an invocation that is not well formed, is `starknet/unreadable`, and no receipt `starknet/not-found`.
 A receipt at `ACCEPTED_ON_L2` or `ACCEPTED_ON_L1` gives the verdict: a reverted transaction is `starknet/reverted`; a
-trace that holds no such transfer, or that is nested deeper than 16 levels or holds more than 512 invocations, which
-it reads no further, is `starknet/no-transfer`; and transfers under more than one nonce are `starknet/ambiguous`. A
+trace that holds no such transfer, or that is nested deeper than `STARKNET_MAX_TRACE_DEPTH` (50) levels, which it
+reads no further, is `starknet/no-transfer`; and transfers under more than one nonce are `starknet/ambiguous`. A
 `PRE_CONFIRMED` receipt, or one with no block number, gives each of these as `starknet/not-final`, since a
 pre-confirmed block can change. Two calls.
 
@@ -679,8 +683,8 @@ its executed outside execution whose calls reach a `transfer` on the token the o
 and 64 hex digits; H's low 250 bits on a payment, the agreement value's on an agreement, which a holder of the ATR
 compares with the same bits of its own H, or of `agreementValue` of it. A reader for another network, or an input whose
 `tx` or option's `asset` is not a felt, is `starknet/wrong-reader`, with nothing read. A failed read, a receipt that is
-not well formed, or a trace that is missing, holds an invocation that is not well formed, or is beyond lcp's bounds,
-which it reads no further, is `starknet/unreadable`, and no receipt `starknet/not-found`. A receipt at
+not well formed, or a trace that is missing, holds an invocation that is not well formed, or is nested deeper than
+`STARKNET_MAX_TRACE_DEPTH` levels, which it reads no further, is `starknet/unreadable`, and no receipt `starknet/not-found`. A receipt at
 `ACCEPTED_ON_L2` or `ACCEPTED_ON_L1` gives the verdict: a reverted transaction is `starknet/reverted`; a trace that
 holds no such execution `starknet/no-transfer`; and executions under more than one nonce `starknet/ambiguous`. A
 `PRE_CONFIRMED` receipt, or one with no block number, gives each of these as `starknet/not-final`. Two calls.
@@ -706,8 +710,19 @@ The read of the act the query asks about, as the profile `read-status` answers i
 `x402/exact/starknet`'s rules 12 to 22: the named transaction, the nonce as state, and the event search. A query, a
 reference or a search position that is not one is `unreadable`, `unparseable`, with nothing read, a reader for
 another network `chain-mismatch`, and a query that gives more than `STARKNET_MAX_CANDIDATES` other acts by their
-transaction `too-large`. Felts compare as numbers, and transactions are named in their shortest lowercase spelling.
-On `settled` the answer states `presented`.
+transaction `too-large`. A read before the event search that fails is `unreadable` by its reason: a rejection by its
+`ReaderError` kind, `too-large` or `unparseable` (`malformed`), and any other `transport`; an answer out of the
+reader's form `unparseable`; a block whose state the node does not serve, or a named transaction it gives no trace
+for, `history-gap`; and a named transaction whose trace is nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels
+`too-large`; unless a transaction it read before, the named one or one the caller gave, settles the act, finds it
+below the mark asked for, or answers `failed`, `before-position`. A read inside the event search that fails the same
+way, a range the node does not hold, or a candidate's receipt or trace the node answers it does not hold
+(`history-gap`), ends the search: after the search's position moved in the call, `pending`, `search-incomplete`,
+held at that read, from which the next call reads it again; before, `unreadable` by its reason, unless what the call
+read settles the act, finds it below the mark asked for, or answers `failed`, `before-position`. An item the search
+could not decode, by what it holds, is named, and the search reads on past it, its position carrying it; once the
+transaction that consumed the nonce is found, none stands. Felts compare as numbers, and transactions are named in
+their shortest lowercase spelling. On `settled` the answer states `presented`.
 
 #### Parameters
 

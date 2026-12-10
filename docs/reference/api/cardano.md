@@ -16,6 +16,30 @@ which the body spends.
 
 ## Interfaces
 
+### CardanoCursor
+
+The search's position: the next read of the payer's credential's listing, which lists its transactions ordered by
+height and then by id. `from` is the height of the block it reads first, and `skip` the count of that block's listed
+transactions, in the listing's order, already read, which the listing passes over; absent where none was. A search
+read to the tip gives the first block above the final mark, so that the next call reads again every block that can
+still change.
+`undecoded` holds the transactions the search could not decode, by their ids, which `decide` writes (the profile
+`read-status`, rule 19), so that each later call names them again.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
+
+#### Properties
+
+| Property | Modifier | Type | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-from"></a> `from` | `readonly` | `bigint` | - |
+| <a id="property-skip"></a> `skip?` | `readonly` | `number` | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
+
+***
+
 ### CardanoOnChain
 
 #### Properties
@@ -78,17 +102,20 @@ The payload x402's Cardano scheme defines.
 ### CardanoReader
 
 Bounded, read-only calls against one network's indexer. Every failure rejects, for example with `ReaderError` from
-`@integraledger/lcp/evm`; any rejection reads as unreadable. `slotAt` answers the slot of the block at a height, or
-null when the indexer holds no block at it. `transaction` answers `notFound` when the indexer does not hold the
-transaction, with `slot`: the slot of the latest block the indexer that answered held, read from that same indexer
-before the lookup, or null when the reader cannot read it from that indexer. A lookup naming no slot never reads
-failed. `securityParam` is the ledger's security parameter from the endpoint's genesis, the count of confirmations
-that is the final mark. `output` answers the output an input names (`<transaction id>#<index>`), or `notFound`
-where the endpoint documents the transaction that created it as absent. `inputAddresses` answers the addresses that
-hold a transaction's inputs, in its body's order. `credentialTransactions` answers one page of the transactions of a
-payment credential (`key:` or `script:` and its 28 bytes in hex) with block heights from `from` through `to`. No run
-has yet shown that any endpoint's listing holds every transaction that spends an output of the credential, or that
-a page with `more` false is the last (the profile `x402-exact-cardano`), so no search through it is read whole.
+`@integraledger/lcp/evm`; a rejection ends the read, and reads as unreadable, by its kind, where it ends the search
+for H at the position the call began from and nothing read before it decides; once the search has moved past that
+position, it holds the search at the rejected read (`cardanoStatus`). `slotAt` answers the slot of the block at a
+height, or null when the indexer holds no block at it. `transaction` answers `notFound`
+when the indexer does not hold the transaction, with `slot`: the slot of the latest block the indexer that answered
+held, read from that same indexer before the lookup, or null when the reader cannot read it from that indexer. A
+lookup naming no slot never reads failed. `securityParam` is the ledger's security parameter from the endpoint's
+genesis, the count of confirmations that is the final mark. `output` answers the output an input names (`<transaction
+id>#<index>`), or `notFound` where the endpoint documents the transaction that created it as absent. `inputAddresses`
+answers the addresses that hold a transaction's inputs, in its body's order. `credentialTransactions` answers one
+page of the transactions of a payment credential (`key:` or `script:` and its 28 bytes in hex) with block heights
+from `from` through `to`. An endpoint can answer the listing short without saying so, and no run has shown that any
+endpoint's listing holds every transaction that spends an output of the credential (the profile
+`x402-exact-cardano`, rule 20), so a search through it, read to the tip, proves no absence.
 
 #### Properties
 
@@ -272,19 +299,19 @@ x402's Cardano asset transfer methods: `default` is the address method, `masumi`
 
 ### CardanoQuery
 
-> **CardanoQuery** = [`StatusQuery`](index.md#statusquery)\<[`CardanoRef`](#cardanoref), `bigint`, `bigint`, `bigint`\>
+> **CardanoQuery** = [`StatusQuery`](index.md#statusquery)\<[`CardanoRef`](#cardanoref), `bigint`, `bigint`, [`CardanoCursor`](#cardanocursor)\>
 
 ***
 
 ### CardanoStatus
 
-> **CardanoStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, `bigint`, `bigint`\>
+> **CardanoStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, `bigint`, [`CardanoCursor`](#cardanocursor)\>
 
-The answer of `cardanoStatus`: positions and the search's position are block heights, and marks are counts of
-confirmations, the newer blocks above the transaction's; the final mark is the ledger's security parameter. Each
-transfer of what moved is named by its transaction's id and, as `place`, its output's index among the body's
-outputs. A `settled` answer states `presented`: `yes` where the act is the body the reference was built from, `no`
-where it is another.
+The answer of `cardanoStatus`: positions are block heights, the search's position is a `CardanoCursor`, and marks
+are counts of confirmations, the newer blocks above the transaction's; the final mark is the ledger's security
+parameter. Each transfer of what moved is named by its transaction's id and, as `place`, its output's index among the
+body's outputs. A `settled` answer states `presented`: `yes` where the act is the body the reference was built from,
+`no` where it is another.
 
 ## Variables
 
@@ -293,8 +320,9 @@ where it is another.
 > `const` **CARDANO\_MAX\_TX\_BYTES**: `number`
 
 lcp's bound on a presented or read transaction: 64 KiB. The ledger's own `maxTxSize` is 16,384 bytes on mainnet
-and the public testnets; lcp reads up to four times that, so that a parameter change does not refuse a payment the
-ledger takes, and refuses beyond it so that a stranger's bytes cost a bounded decode.
+and the public testnets, and governance can raise it to at most 32,768 bytes (the Cardano constitution's guardrail
+MTS-01); lcp reads twice that, so that no transaction the ledger takes is refused, and refuses beyond it so that a
+stranger's bytes cost a bounded decode.
 
 ***
 
@@ -303,8 +331,9 @@ ledger takes, and refuses beyond it so that a stranger's bytes cost a bounded de
 > `const` **CARDANO\_SEARCH\_BOUND**: `1000` = `1000`
 
 lcp's bound on the work of one `status` call: at most 1,000 transactions of the payer's credential read whole by the
-search for H, the size of one page of Koios's listing. A search with more to read answers `pending`,
-`search-incomplete`, with its position, and the next call resumes from it.
+search for H, the size of one page of Koios's listing. Where it stops the search, inside a block as well, the answer
+is `pending`, `search-incomplete`, with the position of the first listed transaction it did not read (a
+`CardanoCursor`), from which the next call resumes, so that every call moves the search on.
 
 ***
 
@@ -390,7 +419,7 @@ parameter that is not a positive bigint is `cardano/floor-input`. An agreement's
 The inputs a transaction's body spends (body key 0), each as `<transaction id hex>#<index>`, in the body's order: the
 inputs whose addresses `CardanoReader.inputAddresses` answers. `tx` is the transaction's CBOR bytes as included
 (`CardanoOnChain.cbor`), `[body, witness set, validity, auxiliary data]`, read with definite and indefinite lengths
-and at most 64 levels of nesting. Bytes over `CARDANO_MAX_TX_BYTES` are `cardano/tx-too-large`; bytes that are not one
+at any depth of nesting. Bytes over `CARDANO_MAX_TX_BYTES` are `cardano/tx-too-large`; bytes that are not one
 such array whose body is a map of unique unsigned keys holding, at key 0, a set of `[32-byte id, index]` inputs, an
 array or one under tag 258, are `cardano/tx-malformed`.
 
@@ -438,9 +467,10 @@ final mark, read from the reader. It reads, in order: the security parameter; th
 position the caller gives, where the endpoint answers no such block the answer being `unreadable`, `history-gap`
 (where the caller gives none, the genesis block shows the history the act would be in); the output the reference's
 input names, with the payment credential that holds it, the payer's, and the transaction that spent it; the
-transaction the reference names, by its id; the spending transaction; and the search for H: the transactions of the
-payer's payment credential from the block after the position given, or after the position an earlier answer
-returned, to the tip read first, each read whole, at most `CARDANO_SEARCH_BOUND` of them. Each transaction met is
+transaction the reference names, by its id; the spending transaction; where the input is unspent and the body has a
+TTL, the block the security parameter below the tip; and the search for H: the transactions of the payer's payment
+credential from the block after the position given, or from the search position an earlier answer returned, to the
+tip read first, each read whole, at most `CARDANO_SEARCH_BOUND` of them a call. Each transaction met is
 classified from what landed: it carries H where its label 674 holds the reference's H; it consumed the input where it
 is valid and spends it, or is invalid and takes it as collateral; its signer is the option's payee where an input of
 the payee's payment credential is among its inputs, the payer where one of the payer's is, and another account
@@ -453,12 +483,39 @@ its result.
 What moved is each output to another credential than the payer's, as observed, compared with nothing, and none for a
 transaction included with `valid_contract` false, which created no output; each is named by the transaction's id and
 its output's index. A `settled` answer states `presented`, `yes` where the act's id is the reference's and `no` where it
-is another. The search is never read whole: no run has yet shown that a listing holds every transaction of the
-credential (the profile `x402-exact-cardano`), so every `failed` but `before-position` answers `pending`,
-`search-incomplete`. Every page is read to the last; the search is held at the lowest height the endpoint named
-before a page where that is below the tip, or before the first listed transaction it did not read where the bound or
-an absent transaction stopped it. A listed transaction that does not decode is named, and the answer holds the search
-there, no item past the position the search is held at; a search read to the tip gives no position.
+is another. The search rests on a listing an endpoint can answer short without saying so, so it proves no absence
+(the profile `x402-exact-cardano`, rule 20): read to the tip it is whole, and every `failed` but `before-position`
+answers `pending`, `absence-unproven`. The input read unspent is counted unconsumed only from the indexer and that
+search, so the read never answers `instrument-live`, but `absence-unproven` where the search is read whole and
+`search-incomplete` where it is not (the profile, rule 17; read-status rule 22). The search's position, a `CardanoCursor`, is the listing's next read: a block's height and the
+count of that block's listed transactions already read, so that it can stand inside a block. Every page is read to
+the last; the search is held at the first listed transaction it did not read where `CARDANO_SEARCH_BOUND` stopped
+it. A read inside the search that ends it keeps what was read: an endpoint that names a height below the tip before a
+page, behind the range asked, at the block after the lowest height it named, `history-gap`, and a tip below the block
+the search resumes from, at that block, `history-gap`; a page, or a listed transaction's reads, that the endpoint
+rejects or answers out of the reader's form (a listed height outside the range asked, or below the one listed before
+it, among them), and a listed transaction it answers it does not hold, hold the search at that transaction, or for a
+page just after the last transaction listed, from which the next call reads on. Where that is not past the position
+the call began from, the search did not move on, and the answer is `unreadable`, by the rejection's kind,
+`unparseable` for an answer out of form, `history-gap` for a transaction not held, unless what the read found
+settles, is below the mark asked for, or is at or before the position given (`failed`, `before-position`). A listed
+transaction whose bytes are no transaction body is named as one the search could not decode, and the search reads on
+past it, its position carrying it; bytes over `CARDANO_MAX_TX_BYTES`, `too-large`, and a body whose id is not the one
+asked, `unparseable`, are answers that end the search, as above. Read to the tip, the search gives the first block
+above the final mark (the tip less the security parameter, plus one), from which the next call reads on, reading
+again every block that can still change; a listed transaction of the payer's carrying H read above the final mark
+holds the search at its block, none of that block's transactions counted read, so that the next call reads it again;
+and no position stands before the one the call began from. A search position that is not a `CardanoCursor` (a `from`
+that is not a bigint of 0 or more, a `skip` that is not a whole number of 0 or more, an `undecoded` that is not a
+list of transaction ids) is `unparseable`, with nothing read.
+The reads before the search are no part of it and move it nowhere. Those up to the transaction the reference names,
+by its id, that lookup among them (the security parameter, the tip, the block at the position given, the input's
+output), are `unreadable` by their reason where they fail: a rejection by its kind, an answer out of the reader's
+form `unparseable`, no block at the position given `history-gap`. One after it, of the transaction that spent the
+input or of the block the security parameter below the tip, that fails ends the search at the position the call began
+from, keeping what was read: `unreadable` by its reason unless what was read decides, as above. The spender's bytes,
+read by the id the output names, that are no transaction body are such an answer out of the reader's form,
+`unparseable`, never an item the search could not decode.
 
 #### Parameters
 

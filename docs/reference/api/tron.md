@@ -49,27 +49,45 @@ header's `raw_data`, and the `raw_data_hex` of each of its `transactions`, in or
 
 ### TronCursor
 
-The search's position: the last block it linked, by its number and `blockID`, at or below the solidified head. A
-`pending` answer returns it, and the next call takes it as `query.search` and reads on from the block after it.
+The search's position: the last block it linked, by its number and `blockID`, at or below the solidified head; and
+`skip`, the transactions of the block after it already read, in the block's order, where a read ended the search
+inside that block and the block is at or below the solidified head; `span`, where the node answered ranges of fewer
+than `TRON_BOUNDS.rangeBlocks` blocks, the blocks of the last range it answered at the width asked, or fewer where it
+refused a range since, over the reader's byte bound or not in time; and `undecoded`, the items the search could not
+decode, by their ids, which `decide` writes (the profile `read-status`, rule 19). A `pending` answer returns it, and
+the next call takes it as `query.search` and reads on from the block after it, passing over the first `skip` of its
+transactions where it reads that block at the solidified level, its first range asking twice `span` blocks, at most
+`TRON_BOUNDS.rangeBlocks`, and names each item it carries again. Only `number` and `skip` move the search.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
 
 #### Properties
 
-| Property | Modifier | Type |
-| ------ | ------ | ------ |
-| <a id="property-blockid-1"></a> `blockId` | `readonly` | `` `0x${string}` `` |
-| <a id="property-number-1"></a> `number` | `readonly` | `bigint` |
+| Property | Modifier | Type | Description | Inherited from |
+| ------ | ------ | ------ | ------ | ------ |
+| <a id="property-blockid-1"></a> `blockId` | `readonly` | `` `0x${string}` `` | - | - |
+| <a id="property-number-1"></a> `number` | `readonly` | `bigint` | - | - |
+| <a id="property-skip"></a> `skip?` | `readonly` | `number` | A positive integer; absent where no transaction of the block after `number` was read. | - |
+| <a id="property-span"></a> `span?` | `readonly` | `number` | A positive integer; absent where the node answered every range at the width asked, up to `TRON_BOUNDS.rangeBlocks`. | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | - | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
 
 ***
 
 ### TronInfo
 
+A transaction in a block as `gettransactioninfobyid` answers it, java-tron's `TransactionInfo` (java-tron at
+`4e8389f1`, `protocol/src/main/protos/core/Tron.proto:453-490`).
+
 #### Properties
 
 | Property | Type | Description |
 | ------ | ------ | ------ |
-| <a id="property-blocknumber"></a> `blockNumber` | `bigint` | - |
+| <a id="property-blocknumber"></a> `blockNumber` | `bigint` | `blockNumber`: the number of the block that holds the transaction. |
+| <a id="property-failed"></a> `failed?` | `boolean` | True where the answer's top-level `result` is `FAILED`, java-tron's mark of a transaction whose run failed (`chainbase/src/main/java/org/tron/core/capsule/utils/TransactionUtil.java:67-72`); absent or false where that `result` is `SUCESS` or absent, java-tron writing none at that default. The read takes a transaction so marked to have failed, whatever its receipt's result. |
 | <a id="property-logs"></a> `logs` | readonly `object`[] | `address` is 20-byte hex as the node returns it; `data`, where given, the log's data in hex. |
-| <a id="property-result"></a> `result` | `string` | `receipt.result` as the node returns it: "SUCCESS", "REVERT", … |
+| <a id="property-result"></a> `result?` | `string` | `receipt.result` as the node returns it, where it gives one: "SUCCESS", "REVERT", "OUT_OF_ENERGY", … for a transaction that runs contract code, its one contract a `TriggerSmartContract` or a `CreateSmartContract`. Absent where the node gives none, as java-tron gives none for a transaction that runs no contract code, a TRX `TransferContract` or a TRC-10 `TransferAssetContract` among them: it sets the receipt's result only for a transaction that runs contract code (`chainbase/src/main/java/org/tron/core/db/TransactionTrace.java:117-120`, `:354-359`), and writes no field left at its default (`framework/src/main/java/org/tron/core/services/http/JsonFormat.java:154`). The read takes a transaction that runs contract code to have succeeded only where this is `SUCCESS`, and an answer that gives none for one as out of the reader's documented shape. It reads none for a transaction that runs no contract code: java-tron puts such a transaction in a block only where its contract ran (`framework/src/main/java/org/tron/common/runtime/RuntimeImpl.java:44-59`, `framework/src/main/java/org/tron/core/db/Manager.java:1739-1754`, `:1897`), so in a block it succeeded. |
 
 ***
 
@@ -120,7 +138,10 @@ any backing.
 Bounded, read-only calls against one network's FullNode: its `/walletsolidity` API for solidified data and its
 `/wallet` API at the head. Every failure rejects, for example with `ReaderError` from `@integraledger/lcp/evm`, and
 reads as unreadable `transport`; a rejection whose `kind` is `too-large`, as `ReaderError` carries it, is an answer over
-the reader's byte bound.
+the reader's byte bound, and one whose `kind` is `timeout` a call the node did not answer in the reader's time. A
+reader's bound on an answer that holds one block, `block`'s and `blocks`' asked for one block, admits
+`TRON_BOUNDS.blockAnswerBytes`, the largest a block the network takes can answer, so that a valid block is never over
+it; a range of `blocks` of more blocks that rejects `too-large` or `timeout` is asked again at half its width.
 
 #### Properties
 
@@ -133,9 +154,10 @@ the reader's byte bound.
 
 ##### block()
 
-> **block**(`num`, `level`): `Promise`\<\{ `block`: [`TronBlock`](#tronblock) \| `null`; `head`: `bigint` \| `null`; \}\>
+> **block**(`num`, `level`): `Promise`\<\{ `block`: [`TronBlock`](#tronblock) \| `null`; \}\>
 
-`getblockbynum` at the level: the block, or null for the node's `{}`; and `head`, as `blocks` gives it.
+`getblockbynum` at the level: the block, or null for the node's `{}`, java-tron's answer for a block it does not hold
+at that level, which the read takes as that, whatever the node's latest block.
 
 ###### Parameters
 
@@ -146,7 +168,7 @@ the reader's byte bound.
 
 ###### Returns
 
-`Promise`\<\{ `block`: [`TronBlock`](#tronblock) \| `null`; `head`: `bigint` \| `null`; \}\>
+`Promise`\<\{ `block`: [`TronBlock`](#tronblock) \| `null`; \}\>
 
 ##### blocks()
 
@@ -154,7 +176,23 @@ the reader's byte bound.
 
 `getblockbylimitnext` under `/walletsolidity` ("solid") or `/wallet` ("head"): the blocks from `start` up to `end`,
 not including it, at most 100, in the order the node gives them, none for its `{}`; and `head`, the number of that
-node's latest block at that level, read from that same node before the call, or null where the reader cannot.
+node's latest block at that level, read from that same node before the call, or null where the reader cannot. A
+block the answer leaves out ends the search, `history-gap`, where `head` is below it, the node's own statement
+that it is behind; where `head` is at or past it, or null, which shows nothing of where the node stands, the block
+is read alone by `block`. java-tron answers the first `end - start` blocks its block store holds whose key is at or
+above `start`'s, a key being the block's number, eight bytes big-endian, then its hash, so in the order of their
+numbers: for a `start` below the lowest block a node holds above the genesis block, as a lite full node keeps the
+genesis block and only its latest blocks, 65,536 by default, the answer begins at that lowest block, above the one
+asked, and is never empty (java-tron at `4e8389f1`:
+`framework/src/main/java/org/tron/core/services/http/GetBlockByLimitNextServlet.java:45-46`,
+`framework/src/main/java/org/tron/core/Wallet.java:1848-1855`,
+`chainbase/src/main/java/org/tron/core/db/BlockStore.java:41-44`,
+`chainbase/src/main/java/org/tron/core/db2/core/Chainbase.java:172-205`,
+`chainbase/src/main/java/org/tron/common/storage/leveldb/LevelDbDataSourceImpl.java:345-363`,
+`chainbase/src/main/java/org/tron/common/storage/rocksdb/RocksDbDataSourceImpl.java:362-378`,
+`common/src/main/java/org/tron/common/utils/Sha256Hash.java:252-258`,
+`plugins/src/main/java/common/org/tron/plugins/DbLite.java:47`, `:460-485`). A block above the one asked at its
+place so shows the node holds none from that one up to it, and ends the search, `history-gap`.
 
 ###### Parameters
 
@@ -172,10 +210,16 @@ node's latest block at that level, read from that same node before the call, or 
 
 > **info**(`txid`, `level`): `Promise`\<[`TronInfo`](#troninfo) \| \{ `notFound`: `true`; `timestamp`: `bigint` \| `null`; \}\>
 
-`/walletsolidity/gettransactioninfobyid` ("solid") or `/wallet/gettransactioninfobyid` ("head"). When the node does
+`/walletsolidity/gettransactioninfobyid` ("solid") or `/wallet/gettransactioninfobyid` ("head"). Found, a
+`TronInfo`: its block number, its logs, `result`, its `receipt.result`, only where the node gives one, which java-tron
+gives for a transaction that runs contract code and not for one that runs none, and `failed`, true where the
+answer's top-level `result` is `FAILED`. When the node does
 not know the transaction, `notFound` with `timestamp`: the time in milliseconds of the latest block at that level
 on the node that answered (`/walletsolidity/getnowblock` or `/wallet/getnowblock`), read from that same node before
-the lookup, or null when the reader cannot read it from that node. A lookup naming no time never reads failed.
+the lookup, or null when the reader cannot read it from that node. For the presented transaction, a time below the
+solidified head the read took first shows the node behind that head and ends the read, `history-gap`, and a lookup
+naming no time reads the id at its level as neither consumed nor unconsumed; a transaction the search finds that a
+lookup does not return ends the search, `history-gap`, whatever time it names.
 
 ###### Parameters
 
@@ -361,7 +405,7 @@ keccak256("Transfer(address,address,uint256)")
 
 ### TRON\_BOUNDS
 
-> `const` **TRON\_BOUNDS**: `Readonly`\<\{ `callData`: `68`; `feeLimit`: `15000000000`; `maxTimeoutSeconds`: `86340`; `rangeBlocks`: `100`; `searchBlocks`: `200`; `signatureBytes`: `65`; `signatures`: `5`; `transactionHex`: `8192`; \}\>
+> `const` **TRON\_BOUNDS**: `Readonly`\<\{ `blockAnswerBytes`: `52026000`; `callData`: `68`; `feeLimit`: `15000000000`; `maxTimeoutSeconds`: `86340`; `rangeBlocks`: `100`; `searchBlocks`: `200`; `signatureBytes`: `65`; `signatures`: `5`; `transactionHex`: `8192`; \}\>
 
 The pairing's bounds, each the chain's, the profile's or lcp's own resource bound, with its reason.
 `transactionHex`: lcp's bound on a signed transaction's hex digits, which the profile's transaction fits many times
@@ -371,7 +415,25 @@ its selector and two 32-byte words. `feeLimit`: the network's largest `fee_limit
 profile's, which keeps a signed `expiration` within the node's 24-hour cap. `rangeBlocks`: the node's own bound on a
 range of `getblockbylimitnext` (java-tron at `4e8389f1`, `GetBlockByLimitNextServlet.java:18`). `searchBlocks`: lcp's
 resource bound, the blocks one call of `tronStatus` reads of its search, two full ranges, so that each call's reads
-are bounded; the next call takes the search's position.
+are bounded; the next call takes the search's position. `blockAnswerBytes`: the bytes of the largest answer of one
+block the network can give, which a reader's bound on an answer of one block admits (`TronReader`), since no HTTP
+call of java-tron lists a block's transactions in parts, so that a block is read whole or not at all; derived from
+java-tron at `GreatVoyage-v4.8.2.4` (`4e8389f1`). A block takes at most 2,001,000 bytes, the most a node takes from
+a peer: `BLOCK_SIZE`, 2,000,000, and 1,000 (`common/src/main/java/org/tron/core/config/Parameter.java:76`,
+`framework/src/main/java/org/tron/core/net/messagehandler/BlockMsgHandler.java:54`, `:65`). Its answer
+(`framework/src/main/java/org/tron/core/services/http/Util.java:137-149`, `:252-303`) writes each field set, by
+`JsonFormat` (`framework/src/main/java/org/tron/core/services/http/JsonFormat.java:152-190`, `:322-445`; unknown
+fields are not written), as its name and its value: over every message a block reaches in
+`protocol/src/main/protos/core/Tron.proto` and the contracts of `protocol/src/main/protos/core/contract/`, at most 19
+characters for each byte the field takes, the most being `"consume_user_resource_percent":"127",` for two bytes, an
+int64 written as a string; each byte of `raw_data` again as two hex digits in `raw_data_hex`; and, for each
+transaction, at most 300 characters more (`txID`, the name of `raw_data_hex`, `contract_address`, and its one contract
+written with its `type` even where that is the default; `framework/src/main/java/org/tron/core/db/Manager.java:1518`).
+A transaction takes at least 67 bytes, a signature of at least 65 bytes with its tag and length
+(`chainbase/src/main/java/org/tron/core/capsule/TransactionCapsule.java:244`, `:654`), or a shielded spend in its
+place (`actuator/src/main/java/org/tron/core/actuator/ShieldedTransferActuator.java:370-373`), so those take under 4.5
+characters a byte. Under 25.5 characters for each byte of a block, with the answer's own members (`blockID`, the
+`block` of `getblockbylimitnext`): 26 for each of 2,001,000 bytes.
 
 ## Functions
 
@@ -513,24 +575,60 @@ Answers the read of the act the query asks about as the profile `read-status` gi
 holds whole as the payment presented. The read takes the latest solidified block first, then the transaction by id at
 the solidified level and at the head, each lookup naming its own node's latest block time. Found, the transaction
 consumed the id: it is the payer's act where its owner is the reference's payer and not the option's payee, it
-succeeded where its receipt's result is `SUCCESS`, and what it moved is each `Transfer` log of its receipt whose
-sender is the owner, named by the id and the log's place among the receipt's logs, or, where the receipt holds no
+succeeded where its receipt's result is `SUCCESS` and the answer does not mark it `FAILED` (`TronInfo`), and what
+it moved is each `Transfer` log of its receipt whose sender is the owner, named by the id and the log's place among the receipt's logs, or, where the receipt holds no
 `Transfer` log and its signed call is a transfer of zero, that call's transfer of zero to its `to`; on the act
 `payment` it is the payment only where one of those names `payTo`. Its owner is the answer's signer, and its
-`Permission_id` the answer's authority. Absent from both lookups, each lookup's node at or past the solidified head's time, and the node holding the
-block at the position the caller gave (or declared archival where it gave none), the id is unconsumed: before the
-lapse, two slots past `expiration`, `instrument-live`. Only a `failed` answer needs the search for H, which the read
-makes only then: it reads every block after the position given, or after the search position an earlier answer
-returned, up to the solidified head read first through `/walletsolidity`, then on to the full node's head under
-`/wallet`, at most `TRON_BOUNDS.rangeBlocks` a call and `TRON_BOUNDS.searchBlocks` a read, each block linked to the one
-before it by its `parentHash`. Each transaction whose `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
+`Permission_id` the answer's authority. Absent from both lookups, each lookup's node at or past the solidified head's
+time, and the node holding the block at the position the caller gave (or declared archival where it gave none), the
+id is counted unconsumed, by those lookups and the search for H alone: a lookup by id is no read of the id's state, a
+node that does not hold the transaction answering it as one that never landed, and the search proves no absence, so
+the read never answers `instrument-live`: before the lapse, two slots past `expiration`, it answers `pending`,
+`absence-unproven` where the search was read whole, and `search-incomplete` where it was not. A lookup that finds
+nothing and names its node's latest block below the solidified head's time is a node shown behind, and `{}` for the
+block at the position given is a block the node does not hold, whatever its latest block: either ends the read where
+the call begins, `history-gap`, keeping what the lookups found. A lookup that names no time shows nothing of where its
+node stands and reads no value at its level: at the solidified level the id is unread, so the read answers no
+`failed`, the search runs, and read whole with nothing found the answer is `pending`, `not-found`; at the head alone,
+the id is unread there. The search for H runs wherever an act of the payer under another id could change the answer
+(the profile `read-status`, rules 7 and 15): wherever neither lookup finds the id, before the lapse as after it, and
+wherever the transaction found under it is neither at or before the position given nor the act asked about at the
+finality asked for, the presented payment, which the one order settles on before any act under another id. It reads
+every block after the position given, or after the search position an earlier answer returned, up to the solidified
+head read first through `/walletsolidity`, then on to the full node's head under `/wallet`, at most
+`TRON_BOUNDS.rangeBlocks` a call and `TRON_BOUNDS.searchBlocks` a read, each block linked to the one before it by its
+`parentHash`, so that each call reads only the blocks after the position the last one reached; a range of more than
+one block the node answers over the reader's byte bound, or not in time, is asked again at half its width, the
+narrower width kept for the read's later ranges and carried by the search position as `span`, from which the next
+call's first range asks twice it. A block a range leaves out is read alone by `getblockbynum`, unless the head the
+node names for that range is below it: a node that names none is no node shown behind. A range whose answer gives, at
+a block's place, a block above it, as java-tron answers for a range that starts below the lowest block a pruned node
+holds, shows the node holds no block from that one up to it (`TronReader`), `history-gap`. A search that rests on a
+solidified head the read could not read ends where the call began, by that read's reason. Each transaction whose
+`data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
 in either case as `bound` reads it, is read by its id: one of the form whose owner is the payer and that meets the act's tests is the act asked about; any other is
-named as a foreign item where a reason holds. Until a run shows that a block's answer lists every transaction of its
-block, a search read whole proves no absence, so no `failed` but `before-position` is answered. A ref, a reader or a
+named as a foreign item where a reason holds, its success read as java-tron defines it (`TronInfo`): one that runs
+contract code where its receipt's result is `SUCCESS`, and one that runs none, a TRX or TRC-10 transfer among them,
+for which java-tron gives no receipt result, by being in a block, either only where the answer does not mark it
+`FAILED`. A transaction that is no protobuf message is named as an item the search
+could not decode, and the search reads on past it, its position carrying it. Until a run shows that a block's answer
+lists every transaction of its block, a search read whole proves no absence, so where the read would answer `failed`,
+but for `before-position`, it answers `pending`, `absence-unproven`. A link that fails above the solidified head, a
+fork, holds the search at the last block linked at or below it; one at or below it ends the search, `history-gap`.
+A ref, a reader or a
 query that is not one, a ref whose `raw` does not hash to its `txid`, is not the form's or is not owned by its
 `payer`, or a search position that is not a `TronCursor`, is unreadable `unparseable`, with nothing read; a reader for
-another network `chain-mismatch`; a read that rejects `transport`; one block over the reader's byte bound
-`too-large`; and absence where the node does not hold the history `history-gap`.
+another network `chain-mismatch`; a read that rejects `transport`, one block over the reader's byte bound
+`too-large`, an answer out of the reader's documented shape `unparseable`, and absence where the node does not hold
+the history, or is shown behind it, `history-gap`. In the search, such a read, and an answer that shows the node does not hold what the read
+asked, `history-gap`: `{}` for a block, a block a range leaves out from a node that names its head below it, a range
+that gives a block above the one asked at its place, a part
+whose head the node names below the last block linked, and a lookup that does not return a transaction a block
+lists, keeps what was read and holds the search at the last block linked before it, from which the next call
+reads it again, and, where that read is of a transaction of a block at or below the solidified head, at the
+transactions of that block read before it, which the next call passes over; it is unreadable by its reason only where
+that is the position the search started from and what was read answers neither the act found, `settled` or
+`below-mark`, nor `failed`, `before-position` (the profile `x402/exact/tron/lcp-trc20-memo`).
 
 #### Parameters
 

@@ -93,18 +93,29 @@ One executed contract call, as the reader reports it.
 
 ### CasperCursor
 
-The search's position: a height at which the item was read unset, above which the block that set it lies; or that
-block, the start of the next page of its transactions to read, and the transaction that set the item where an
-earlier page held it.
+The search's position: while it looks for the block that set the item, a height at which the item was read unset,
+above which that block lies, and a height at which it was read set, at or below which it lies, at least one of the
+two (without `unset` the next call starts from the lowest height the node serves); or that block, the start of the
+next page of its transactions to read, the calls of that page already read, and the transaction that set the item
+where an earlier page held it. `undecoded` holds the items the search could not decode, by their transactions, which
+`decide` writes (read-status rule 19): the search reads on past each, and the next call names it again without
+reading it again.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
 
 #### Properties
 
-| Property | Modifier | Type |
-| ------ | ------ | ------ |
-| <a id="property-block"></a> `block?` | `readonly` | `bigint` |
-| <a id="property-found"></a> `found?` | `readonly` | `string` |
-| <a id="property-next-1"></a> `next?` | `readonly` | `number` |
-| <a id="property-unset"></a> `unset?` | `readonly` | `bigint` |
+| Property | Modifier | Type | Description | Inherited from |
+| ------ | ------ | ------ | ------ | ------ |
+| <a id="property-block"></a> `block?` | `readonly` | `bigint` | - | - |
+| <a id="property-found"></a> `found?` | `readonly` | `string` | - | - |
+| <a id="property-next-1"></a> `next?` | `readonly` | `number` | - | - |
+| <a id="property-set"></a> `set?` | `readonly` | `bigint` | A height, above `unset` where it is given, at which the item was read set; never given with `block`. | - |
+| <a id="property-skip"></a> `skip?` | `readonly` | `number` | The calls of the page that starts at `next` already read, which the next call passes over; given only with `block`. | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | - | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
+| <a id="property-unset"></a> `unset?` | `readonly` | `bigint` | - | - |
 
 ***
 
@@ -124,7 +135,7 @@ The newest block a node has executed, every block being final: its height and it
 ### CasperReader
 
 Bounded, read-only calls against one network's node or its sidecar. Every failure rejects, for example with
-`ReaderError` from `@integraledger/lcp/evm`; any rejection reads as unreadable.
+`ReaderError` from `@integraledger/lcp/evm`; `casperStatus` states how it reads a rejection.
 
 #### Properties
 
@@ -399,8 +410,9 @@ bounds what it hashes into the domain.
 
 > `const` **CASPER\_MAX\_PAGE\_CALLS**: `1024` = `1024`
 
-The most calls lcp reads on one page of a block's transactions, the reader's page being its own choice. A page that
-gives more is beyond the read's bound, `unreadable`, `too-large`.
+The most calls lcp reads of one page of a block's transactions in one `status` call, the reader's page being its own
+choice. Where a page gives more, the search returns its position at the first call left unread, and the next call
+reads the same page again and resumes at that call.
 
 ***
 
@@ -418,7 +430,8 @@ returns its position, from which the next call resumes.
 > `const` **CASPER\_MAX\_PROBES**: `64` = `64`
 
 The most reads of the nonce's item one `status` call makes to find the block that set it: a bisection of 64-bit
-block heights ends within 64. A search cut short returns its position, from which the next call resumes.
+block heights ends within 64. A search cut short returns its position, the heights it read the item unset and set
+at, from which the next call resumes.
 
 ***
 
@@ -498,9 +511,17 @@ own H. An input whose `tx` is not 64 hex digits, or whose option names no packag
 The read of the act the query asks about, as the profile `read-status` answers it through the profile
 `x402/exact/casper`'s rules 12 to 22: the nonce's item, the block that set it and its transactions. A query, a
 reference or a search position that is not one, a reference without the authorization as presented among them, is
-`unreadable`, `unparseable`, with nothing read, and a reader for another network `chain-mismatch`; a read the node
-does not serve is `history-gap`. On `settled` the answer states `presented`, the executed call compared with the
-authorization as presented.
+`unreadable`, `unparseable`, with nothing read, and a reader for another network `chain-mismatch`. A read that fails
+before the search is `unreadable` by its reason: a rejection by its `ReaderError` kind, `too-large` or `unparseable`
+(`malformed`), and any other `transport`; an answer out of the reader's form `unparseable`; and the node's answer that
+it does not serve a block's state, or a transaction a search position names, `history-gap`. A read inside the search
+(a probe of the item, a page of the block's transactions, or a call of a page) that fails the same way, or a block
+the node does not serve, ends the search: after the search's position moved in the call, `pending`,
+`search-incomplete`, held at that read, from which the next call reads it again, an act read before it answering as
+found; before, `unreadable` by its reason, unless what the call read settles the act or answers `failed`,
+`before-position`. The act asked about is the payer's authorization under the act's own nonce on whatever package it
+calls, the read comparing no asset. On `settled` the answer states `presented`, the executed call, its package among
+its members, compared with the authorization as presented.
 
 #### Parameters
 

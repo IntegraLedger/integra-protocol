@@ -143,13 +143,24 @@ may add `transaction`, a hash a settler named, which the read takes as a hint.
 
 ### CcdSearch
 
-The search's position: the next of the sender's sequence numbers to locate.
+The search's position: `next`, the next of the sender's sequence numbers to locate; where a call stopped inside the
+bisection that locates it, `from` and `to`, the finalized heights the bisection had narrowed that number's block to,
+both included, from which the next call bisects on, so that a node that serves fewer reads a call than one number's
+bisection needs still moves the search on; and `undecoded`, the hashes of the items the search could not decode,
+which `decide` writes (the profile `read-status`, rule 19), so that each later call names them again.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-next"></a> `next` | `bigint` |
+| Property | Modifier | Type | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-from"></a> `from?` | `public` | `bigint` | - |
+| <a id="property-next"></a> `next` | `public` | `bigint` | - |
+| <a id="property-to"></a> `to?` | `public` | `bigint` | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
 
 ***
 

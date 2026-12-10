@@ -246,15 +246,6 @@ sequence number.
 
 ***
 
-### MAX\_APTOS\_READ\_ITEMS
-
-> `const` **MAX\_APTOS\_READ\_ITEMS**: `4096` = `4096`
-
-The most events, and the most write-set changes, the read takes of one committed transaction: lcp's own bound on the
-work one reader's answer asks of it. Aptos sets no count a REST answer is held to; an answer over it is `unparseable`.
-
-***
-
 ### MAX\_APTOS\_TX\_BYTES
 
 > `const` **MAX\_APTOS\_TX\_BYTES**: `number`

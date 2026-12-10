@@ -81,7 +81,7 @@ The buyer's choice: the 402 document, the option it pays, its validation time in
 
 ##### complete()
 
-> **complete**(`preimage`): [`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)
+> **complete**(`preimage`): [`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)\<[`MppChallenge`](mpp.md#mppchallenge)\>
 
 The credential for the paid invoice's preimage. A credential over the credential size bound, 64 KiB, its echoed
 challenge included, is `mpp/credential-malformed`, as `bound` refuses it, and is read first; a preimage that is not
@@ -95,7 +95,7 @@ challenge included, is `mpp/credential-malformed`, as `bound` refuses it, and is
 
 ###### Returns
 
-[`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)
+[`Refusal`](index.md#refusal) \| [`MppCredential`](mpp.md#mppcredential)\<[`MppChallenge`](mpp.md#mppchallenge)\>
 
 ***
 

@@ -96,6 +96,41 @@ Where H rides.
 
 ***
 
+### CarriesUndecoded
+
+What a search position carries beside where the search resumes (read-status rule 19): `undecoded`, every item the
+search could not decode in the calls before, by its transaction, in the order the search met it; absent where there
+is none. The search reads on past such an item, and the next call names it again without reading it again, and holds
+every absence while it stands. `decide` writes it on each search position that is an object, so that a pairing whose
+read can meet an item it cannot decode gives its search position as an object.
+
+#### Extended by
+
+- [`AvmSearch`](avm.md#avmsearch)
+- [`CardanoCursor`](cardano.md#cardanocursor)
+- [`CasperCursor`](casper.md#caspercursor)
+- [`CcdSearch`](ccd.md#ccdsearch)
+- [`HederaCursor`](hedera.md#hederacursor)
+- [`NearCursor`](near.md#nearcursor)
+- [`PolkadotCursor`](polkadot.md#polkadotcursor)
+- [`StacksCursor`](stacks.md#stackscursor)
+- [`StarknetCursor`](starknet.md#starknetcursor)
+- [`SuiCursor`](sui.md#suicursor)
+- [`TronCursor`](tron.md#troncursor)
+- [`TvmSearch`](tvm.md#tvmsearch)
+- [`EvmCursor`](evm.md#evmcursor)
+- [`StellarCursor`](stellar.md#stellarcursor)
+- [`SvmCursor`](svm.md#svmcursor)
+- [`XrplCursor`](xrpl.md#xrplcursor)
+
+#### Properties
+
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] |
+
+***
+
 ### CloudflarePaymentPayload
 
 The request's payment document: the option's amount and asset, with the challenge's `extensions` echoed.
@@ -374,13 +409,13 @@ other acts under the same H.
 
 #### Properties
 
-| Property | Modifier | Type |
-| ------ | ------ | ------ |
-| <a id="property-act"></a> `act` | `readonly` | [`Act`](#act) |
-| <a id="property-after"></a> `after?` | `readonly` | `Position` |
-| <a id="property-finality-1"></a> `finality` | `readonly` | `Mark` |
-| <a id="property-others"></a> `others?` | `readonly` | readonly [`OtherAct`](#otheract)\<`Ref`\>[] |
-| <a id="property-search-1"></a> `search?` | `readonly` | `Cursor` |
+| Property | Modifier | Type | Description |
+| ------ | ------ | ------ | ------ |
+| <a id="property-act"></a> `act` | `readonly` | [`Act`](#act) | - |
+| <a id="property-after"></a> `after?` | `readonly` | `Position` | The final position the transaction must come after: the caller's statement that no act asked about can precede it. At coverage `full`, any position at or below the chain as it stood when H was made is correct, and a lower one costs only the search's length. A position above the act answers `failed`, `before-position`, which the read cannot tell from a real one (read-status rules 4 and 16). |
+| <a id="property-finality-1"></a> `finality` | `readonly` | `Mark` | - |
+| <a id="property-others"></a> `others?` | `readonly` | readonly [`OtherAct`](#otheract)\<`Ref`\>[] | - |
+| <a id="property-search-1"></a> `search?` | `readonly` | `Cursor` | - |
 
 ***
 
@@ -774,7 +809,7 @@ option's `extra` to hold fixed values, `option` (`OptionData`), whose `extra` na
 
 ### PendingReason
 
-> **PendingReason** = `"below-mark"` \| `"instrument-live"` \| `"search-incomplete"` \| `"not-found"`
+> **PendingReason** = `"below-mark"` \| `"instrument-live"` \| `"search-incomplete"` \| `"absence-unproven"` \| `"not-found"`
 
 The reasons of a `pending` answer, in the order in which they are answered: the first that holds.
 
@@ -952,6 +987,16 @@ one raises it.
 
 The deepest nesting of arrays and objects lcp reads in an MPP challenge's decoded `request` and `opaque`. A challenge
 is read before anything is bound to it, so it is held to less depth than an ATR.
+
+***
+
+### MAX\_CHALLENGE\_MEMBER\_BYTES
+
+> `const` **MAX\_CHALLENGE\_MEMBER\_BYTES**: `8192` = `8192`
+
+The largest `request` or `opaque` of an MPP challenge lcp reads or writes, in bytes of its UTF-8 JSON: 8 KiB. A
+base64url `request` or `opaque` that decodes to more is not read, and no placement writes one longer; an `opaque` a
+credential echoes as the object of its members is held to it as RFC 8785 text. The MPP draft sets no size.
 
 ***
 

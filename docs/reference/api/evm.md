@@ -239,7 +239,6 @@ The reference the `exact` EIP-3009 read takes.
 | Property | Modifier | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ | ------ |
 | <a id="property-asset-2"></a> `asset` | `readonly` | `` `0x${string}` `` | The token under whose domain the authorization is signed, the option's `asset`. | - |
-| <a id="property-byauthorization"></a> `byAuthorization?` | `readonly` | `boolean` | True where the read is made by the authorization the reference names, its use on the asset, as a caller that relays that authorization makes it: the payer's use of H on another token is then a second act, never the answer. | - |
 | <a id="property-h-2"></a> `h` | `readonly` | `` `0x${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`h`](#property-h-5) |
 | <a id="property-network-2"></a> `network` | `readonly` | `` `eip155:${string}` `` | - | [`X402EvmRefBase`](#x402evmrefbase).[`network`](#property-network-9) |
 | <a id="property-payee-2"></a> `payee` | `readonly` | `string` | - | [`X402EvmRefBase`](#x402evmrefbase).[`payee`](#property-payee-8) |
@@ -294,6 +293,44 @@ The reference the ERC-7710 reads take.
 | <a id="property-payer-3"></a> `payer` | `readonly` | `` `0x${string}` `` | The payment's `delegator`: at the salt level the root delegator, whose account the transfer comes from. | - |
 | <a id="property-presented-1"></a> `presented?` | `readonly` | `Readonly`\<`Record`\<`string`, `string`\>\> | The payment presented: `delegation`, the EIP-712 hash of the leaf delegation its permission context encodes (`delegationHash`), which covers the leaf's caveats and, through its `authority`, every delegation above it, and which `status` compares with the leaf a `RedeemedDelegation` log carries. Absent where the context does not decode as the reference manager's: the read then shows no member, and `presented` is `unshown`. | - |
 | <a id="property-transaction-3"></a> `transaction?` | `readonly` | `` `0x${string}` `` | A transaction a settler or the caller named, read beside the search; never needed. | [`X402EvmRefBase`](#x402evmrefbase).[`transaction`](#property-transaction-7) |
+
+***
+
+### EvmCursor
+
+The search's position, which a `pending` answer returns and the next call takes: `block`, the block the search
+resumes from; `found`, the hash of the transaction an earlier call met that consumed the single-use value, which
+the next call reads again by its hash, since the range it resumes from no longer lists it, so that a search resumed
+across calls answers as one read whole in one call; `span`, the blocks of the last page the endpoint answered, from
+which the next call's first page asks twice as many, at most `SEARCH_PAGE_BLOCKS`; and `below`, where the read has
+begun to look below the position the caller gave for the transaction that consumed the value, the lowest block it
+has read down to, every block from it to that position read, the next page ending one block below it, or the block
+after that position where it has read nothing there yet; and `undecoded`, the hashes of
+the transactions the search met in the calls before and could not decode, in the order it met them, which `decide`
+writes (read-status rule 19): the search reads on past each, and the next call names each again without reading it
+again; and `walk`, on a Tempo read whose value reads consumed and whose search met no transaction that consumed it,
+how far the walk down from the head to the block that consumed it, and through that block's transactions, has read
+(`EvmWalk`), so that the next call resumes it there. `found` is absent where no call met such a transaction, and on a
+read that carries none; `span` where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read
+has not begun to read below the position given; `undecoded` where the search met no transaction it could not decode;
+`walk` where no walk has begun, or where one found the transaction that consumed the value and read it. Only `block`,
+`below` and `walk` move the search: a position is past another where its `block` is later, or, at the same block, its
+`below` lower, or, at the same block and `below`, its `walk` further on (`movedOn`).
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
+
+#### Properties
+
+| Property | Modifier | Type | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-below"></a> `below?` | `readonly` | `bigint` | - |
+| <a id="property-block"></a> `block` | `readonly` | `bigint` | - |
+| <a id="property-found"></a> `found?` | `readonly` | `` `0x${string}` `` | - |
+| <a id="property-span"></a> `span?` | `readonly` | `bigint` | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
+| <a id="property-walk"></a> `walk?` | `readonly` | [`EvmWalk`](#evmwalk) | - |
 
 ***
 
@@ -414,7 +451,8 @@ search then holds its search open and answers no `failed` that rests on one.
 
 > **receipt**(`tx`): `Promise`\<[`EvmReceipt`](#evmreceipt) \| `null`\>
 
-`eth_getTransactionReceipt`; null when the node holds none.
+`eth_getTransactionReceipt`: the receipt of `tx`, which names `tx` as its `transactionHash`; null when the node
+holds none. An answer that names another transaction is out of the reader's form, and every read takes it as one.
 
 ###### Parameters
 
@@ -430,8 +468,9 @@ search then holds its search open and answers no `failed` that rests on one.
 
 > **transaction**(`tx`): `Promise`\<[`EvmTransaction`](#evmtransaction) \| `null`\>
 
-`eth_getTransactionByHash`: the sender, the recipient (null for a contract creation) and the calldata; null when
-none.
+`eth_getTransactionByHash`: the transaction `tx`, which it names as its `hash`, with its sender, its recipient
+(null for a contract creation) and its calldata; null when none. An answer that names another transaction is out of
+the reader's form, and every read takes it as one.
 
 ###### Parameters
 
@@ -466,6 +505,10 @@ The reference every read over `statusOf` takes: the network, the option's payee,
 
 ### EvmReceipt
 
+A receipt as `eth_getTransactionReceipt` gives it: `transactionHash`, the hash it names its transaction by, which is
+the transaction asked; `status`, 1 where the transaction succeeded and 0 where it reverted; the block that holds it;
+and its logs. A receipt that names another transaction than the one asked is out of the reader's form.
+
 #### Properties
 
 | Property | Type |
@@ -473,6 +516,7 @@ The reference every read over `statusOf` takes: the network, the option's payee,
 | <a id="property-blocknumber"></a> `blockNumber` | `bigint` |
 | <a id="property-logs"></a> `logs` | readonly [`EvmLog`](#evmlog)[] |
 | <a id="property-status"></a> `status` | `0` \| `1` |
+| <a id="property-transactionhash"></a> `transactionHash` | `` `0x${string}` `` |
 
 ***
 
@@ -502,13 +546,16 @@ The read keys for a later settlement read of an EVM payment, and nothing else.
 
 ### EvmTransaction
 
-A transaction as `eth_getTransactionByHash` gives it: `from`, the address that signed it; `to`; and `input`.
+A transaction as `eth_getTransactionByHash` gives it: `hash`, the hash it names it by, which is the transaction
+asked; `from`, the address that signed it; `to`; and `input`. A transaction that names another than the one asked is
+out of the reader's form.
 
 #### Properties
 
 | Property | Type |
 | ------ | ------ |
 | <a id="property-from"></a> `from` | `` `0x${string}` `` |
+| <a id="property-hash"></a> `hash` | `` `0x${string}` `` |
 | <a id="property-input"></a> `input` | `` `0x${string}` `` |
 | <a id="property-to"></a> `to` | `` `0x${string}` `` \| `null` |
 
@@ -526,6 +573,29 @@ The reference an EIP-3009 `status` reads: the network, the token, the transactio
 | <a id="property-network-7"></a> `network` | `` `eip155:${string}` `` |
 | <a id="property-payee-6"></a> `payee` | `string` |
 | <a id="property-transaction-5"></a> `transaction` | `` `0x${string}` `` |
+
+***
+
+### EvmWalk
+
+How far a Tempo read's walk to the transaction that consumed its value has read (read-status rule 19): `of`, the value
+walked, a nonce (`nonce`), an access key's slot (`slot`) or its witness's burn mark (`burn`); `consumed`, the lowest
+block at which the value has read consumed; `unconsumed`, the highest block below it at which it has read unconsumed,
+absent while the walk reads down from `consumed` at a doubling distance, `step`, the distance below `consumed` of its
+next read (1 where absent); and, once the two are adjacent, or `consumed` is block 0, so that `consumed` is the first
+block at which the value reads consumed, `tx`, the index of the next transaction of that block the walk reads (0
+where absent), the block's transactions being read in their order. A value read consumed stays consumed at every later
+block, so the bracket holds while the head moves on.
+
+#### Properties
+
+| Property | Modifier | Type |
+| ------ | ------ | ------ |
+| <a id="property-consumed"></a> `consumed` | `readonly` | `bigint` |
+| <a id="property-of"></a> `of` | `readonly` | `"slot"` \| `"nonce"` \| `"burn"` |
+| <a id="property-step"></a> `step?` | `readonly` | `bigint` |
+| <a id="property-tx"></a> `tx?` | `readonly` | `number` |
+| <a id="property-unconsumed"></a> `unconsumed?` | `readonly` | `bigint` |
 
 ***
 
@@ -681,7 +751,7 @@ CAIP-2 for EVM chains; the reference is the decimal chain id.
 
 ### EvmBreadthStatus
 
-> **EvmBreadthStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark)\>
+> **EvmBreadthStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark), [`EvmCursor`](#evmcursor)\>
 
 What the EVM breadth pairings' `status` answers, in the same terms as `EvmStatus`.
 
@@ -705,9 +775,10 @@ A log as `eth_getLogs` gives it: the log, the transaction that emitted it, its b
 
 ### EvmStatus
 
-> **EvmStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark)\>
+> **EvmStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark), [`EvmCursor`](#evmcursor)\>
 
-What an EVM `status` answers: its positions are block numbers, its marks `EvmMark`.
+What an EVM `status` answers: its positions are block numbers, its search position an `EvmCursor`, its marks
+`EvmMark`.
 
 ***
 
@@ -782,7 +853,7 @@ The chain ids on which an `erc7710` payment through `DELEGATION_MANAGER` is read
 
 ### eip3009Status
 
-> `const` **eip3009Status**: (`ref`, `reader`, `query`) => `Promise`\<[`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark)\>\>
+> `const` **eip3009Status**: (`ref`, `reader`, `query`) => `Promise`\<[`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark), [`EvmCursor`](#evmcursor)\>\>
 
 `status` of `x402/exact/eip155/eip3009`.
 
@@ -796,7 +867,7 @@ The chain ids on which an `erc7710` payment through `DELEGATION_MANAGER` is read
 
 #### Returns
 
-`Promise`\<[`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark)\>\>
+`Promise`\<[`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`EvmMark`](ap2.md#evmmark), [`EvmCursor`](#evmcursor)\>\>
 
 ***
 
@@ -992,16 +1063,17 @@ carry 12 zero bytes, and there are at most 8 delegations, 16 caveats each, and 8
 
 > **eip3009Recover**(`input`, `reader`): `Promise`\<[`Refusal`](index.md#refusal) \| `` `0x${string}` ``\>
 
-Recovers the hash from a settlement transaction alone: the one distinct nonce among the `AuthorizationUsed` logs
-that the option's `asset` emitted in it; none is `evm/no-authorization-use`, and more than one `evm/ambiguous`. A
-failed read, a reader answer that is neither `null` nor a receipt, or a receipt holding a log that is not an object
-with a string `address`, an array of string `topics` and a string `data`, is `evm/unreadable`; no receipt (`null`) is
-`evm/not-found`. A reverted transaction is `evm/reverted`. A revert, `evm/no-authorization-use` and `evm/ambiguous`
-are given only where the receipt's block is at or below the reader's `finalized` mark; above it, or where that mark
-cannot be read, each is `evm/not-final`, a read to repeat: a block above the mark can be replaced by one in which the
-transaction succeeds or holds other logs, and a refusal names no mark. The mark is read only for those. An input or
-reader that is not an object, a reader for another network, a `tx` that is not a 32-byte hash, or an option whose
-`asset` is not an address, is `evm/wrong-reader`, with nothing read. At most two calls.
+Recovers the hash from a settlement transaction alone: the one distinct nonce among the `AuthorizationUsed` logs that
+the option's `asset` emitted in it; none is `evm/no-authorization-use`, and more than one `evm/ambiguous`. A failed
+read, a reader answer that is neither `null` nor a receipt, a receipt that names another transaction than `tx`, or a
+receipt holding a log that is not an object with a string `address`, an array of string `topics` and a string `data`,
+is `evm/unreadable`; no receipt (`null`) is `evm/not-found`. A reverted transaction is `evm/reverted`. A revert,
+`evm/no-authorization-use` and `evm/ambiguous` are given only where the receipt's block is at or below the reader's
+`finalized` mark; above it, or where that mark cannot be read, each is `evm/not-final`, a read to repeat: a block
+above the mark can be replaced by one in which the transaction succeeds or holds other logs, and a refusal names no
+mark. The mark is read only for those. An input or reader that is not an object, a reader for another network, a `tx`
+that is not a 32-byte hash, or an option whose `asset` is not an address, is `evm/wrong-reader`, with nothing read.
+At most two calls.
 
 #### Parameters
 
@@ -1065,8 +1137,9 @@ at that mark, `settled` at or above the finality asked for and `below-mark` unde
 hold, a reverted one, a missing log, and a transfer a Tempo receive policy sent to `RECEIVE_POLICY_GUARD` are no act,
 and with no search for H yet answer `pending` `search-incomplete`. A reader that rejects is unreadable by its error
 (`rejected`), a reader for another network `chain-mismatch`, and a ref whose `transaction` is not a 32-byte hash, or
-whose `bindingLog` or `transferLog` is present and not of the form a reference writes, a malformed reader answer, or a
-query that is not one `status` takes, `unparseable`, with nothing read for a ref or a query. At most three calls.
+whose `bindingLog` or `transferLog` is present and not of the form a reference writes, a malformed reader answer, a
+receipt that names another transaction than the ref's among them, or a query that is not one `status` takes,
+`unparseable`, with nothing read for a ref or a query. At most three calls.
 
 #### Parameters
 

@@ -26,6 +26,12 @@ Re-exports [MAX_CHALLENGE_DEPTH](index.md#max_challenge_depth)
 
 ***
 
+### MAX\_CHALLENGE\_MEMBER\_BYTES
+
+Re-exports [MAX_CHALLENGE_MEMBER_BYTES](index.md#max_challenge_member_bytes)
+
+***
+
 ### MAX\_CHALLENGES
 
 Re-exports [MAX_CHALLENGES](index.md#max_challenges)

@@ -14,8 +14,8 @@ moves. BCS decoding uses @mysten/sui, loaded once when this module is, and decod
 step that needs it: without it a function refuses `sui/peer-missing` only when it reaches that step, after the checks
 that need no peer; `build` gives the request it gives with it; and `status` reads as it does with it until it meets a
 transaction's bytes, where the transaction the digest names is unreadable `unparseable`, and each transaction of the
-sender's that the search passes is an item it could not decode, at which the search is held. A digest is base58, read
-and written with the package's own dependency @scure/base, so it is checked without the peer.
+sender's that the search passes is an item it could not decode, which it names and reads on past. A digest is base58,
+read and written with the package's own dependency @scure/base, so it is checked without the peer.
 
 ## Interfaces
 
@@ -33,6 +33,32 @@ One owner's net change in one coin type, an entry of the effects' `balanceChange
 
 ***
 
+### SuiCursor
+
+The search's position, which a `pending` answer returns and the next call takes: `checkpoint`, the checkpoint after
+which the search reads the sender's transactions; and, where it stopped inside the range it was reading, `head`, the
+last checkpoint of that range, and `cursor`, the endpoint's `endCursor` of the last page it read, with which the next
+call asks the page after it under the same filter, so that a page the endpoint ends at its own scan limit, or a
+checkpoint holding more of the sender's transactions than one call reads, still moves the search on. `head` and
+`cursor` are given together or not at all; `head` is above `checkpoint`, and `cursor` is a non-empty string of at
+most `MAX_SUI_CURSOR_LENGTH` characters. `undecoded` holds the items the search could not decode, by their digests,
+which `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
+
+#### Properties
+
+| Property | Modifier | Type | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-checkpoint"></a> `checkpoint` | `readonly` | `bigint` | - |
+| <a id="property-cursor"></a> `cursor?` | `readonly` | `string` | - |
+| <a id="property-head"></a> `head?` | `readonly` | `bigint` | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
+
+***
+
 ### SuiExecuted
 
 #### Extended by
@@ -44,7 +70,7 @@ One owner's net change in one coin type, an entry of the effects' `balanceChange
 | Property | Type | Description |
 | ------ | ------ | ------ |
 | <a id="property-balancechanges"></a> `balanceChanges` | readonly [`SuiBalanceChange`](#suibalancechange)[] | The effects' balance changes, each owner's net change in each coin type (`balanceChangesJson`). |
-| <a id="property-checkpoint"></a> `checkpoint` | `bigint` \| `null` | The checkpoint that holds the effects, or null for a transaction executed and not yet in one. |
+| <a id="property-checkpoint-1"></a> `checkpoint` | `bigint` \| `null` | The checkpoint that holds the effects, or null for a transaction executed and not yet in one. |
 | <a id="property-status"></a> `status` | `"SUCCESS"` \| `"FAILURE"` | - |
 | <a id="property-transactionbcs"></a> `transactionBcs` | `Uint8Array` | - |
 
@@ -63,7 +89,7 @@ A transaction a page of the search returns: its digest as the endpoint names it,
 | Property | Type | Description | Inherited from |
 | ------ | ------ | ------ | ------ |
 | <a id="property-balancechanges-1"></a> `balanceChanges` | readonly [`SuiBalanceChange`](#suibalancechange)[] | The effects' balance changes, each owner's net change in each coin type (`balanceChangesJson`). | [`SuiExecuted`](#suiexecuted).[`balanceChanges`](#property-balancechanges) |
-| <a id="property-checkpoint-1"></a> `checkpoint` | `bigint` \| `null` | The checkpoint that holds the effects, or null for a transaction executed and not yet in one. | [`SuiExecuted`](#suiexecuted).[`checkpoint`](#property-checkpoint) |
+| <a id="property-checkpoint-2"></a> `checkpoint` | `bigint` \| `null` | The checkpoint that holds the effects, or null for a transaction executed and not yet in one. | [`SuiExecuted`](#suiexecuted).[`checkpoint`](#property-checkpoint-1) |
 | <a id="property-digest"></a> `digest` | `string` | - | - |
 | <a id="property-status-1"></a> `status` | `"SUCCESS"` \| `"FAILURE"` | - | [`SuiExecuted`](#suiexecuted).[`status`](#property-status) |
 | <a id="property-transactionbcs-1"></a> `transactionBcs` | `Uint8Array` | - | [`SuiExecuted`](#suiexecuted).[`transactionBcs`](#property-transactionbcs) |
@@ -72,7 +98,9 @@ A transaction a page of the search returns: its digest as the endpoint names it,
 
 ### SuiPage
 
-One page of the sender's transactions, in checkpoint order, with the endpoint's `pageInfo`.
+One page of the sender's transactions, in checkpoint order, with the endpoint's `pageInfo`. A page may hold fewer
+transactions than were asked for, none included, where the endpoint ends it at its own scan limit: `hasNextPage` is
+then true and `endCursor` names where it ended, from which the next page reads on.
 
 #### Properties
 
@@ -100,7 +128,7 @@ The payload x402's Sui scheme defines.
 ### SuiReader
 
 Bounded, read-only calls against one network's GraphQL endpoint. Every failure rejects, for example with
-`ReaderError` from `@integraledger/lcp/evm`; any rejection reads as unreadable. `read` is one request, so one
+`ReaderError` from `@integraledger/lcp/evm`; `suiStatus` states what a rejection answers. `read` is one request, so one
 snapshot: `query($d:String!){transaction(digest:$d){transactionBcs effects{status checkpoint{sequenceNumber}
 balanceChangesJson}} checkpoint{epoch{epochId}} serviceConfig{availableRange(type:"Query",field:"transaction"){first{sequenceNumber}}
 sender:availableRange(type:"Query",field:"transactions",filters:["sentAddress"]){first{sequenceNumber}
@@ -138,7 +166,9 @@ the last one's epoch (`SuiSearchRange`). Every executed transaction carries its 
 
 One page of the sender's transactions: `transactions(first, after: cursor, filter: {sentAddress: sender,
 afterCheckpoint, beforeCheckpoint}) { pageInfo { hasNextPage endCursor } nodes { digest transactionBcs effects {
-status checkpoint { sequenceNumber } balanceChangesJson } } }`, `cursor` null for the first page.
+status checkpoint { sequenceNumber } balanceChangesJson } } }`, `cursor` null for the first page of a search, and
+otherwise the `endCursor` of the page before it, which a search position carries from one call to the next under
+the same `afterCheckpoint` and `beforeCheckpoint`.
 
 ###### Parameters
 
@@ -284,12 +314,12 @@ the amount or remove the lapse under a valid H.
 
 ### SuiStatus
 
-> **SuiStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`SuiMark`](#suimark), `bigint`\>
+> **SuiStatus** = [`StatusAnswer`](index.md#statusanswer)\<`bigint`, [`SuiMark`](#suimark), [`SuiCursor`](#suicursor)\>
 
 The answer of `suiStatus`, as the profile `read-status` gives it, and on `settled` whether its act is the payment
-presented. Positions are checkpoint sequence numbers, and so is the search's position. The one mark a query can ask
-for is `final`, certified effects in a checkpoint; `executed`, a transaction the endpoint returns with no checkpoint,
-is the state below it that the endpoint tells apart and no query names.
+presented. Positions are checkpoint sequence numbers, and the search's position is a `SuiCursor`. The one mark a query
+can ask for is `final`, certified effects in a checkpoint; `executed`, a transaction the endpoint returns with no
+checkpoint, is the state below it that the endpoint tells apart and no query names.
 
 ## Variables
 
@@ -304,20 +334,41 @@ transaction the payer signed; `status` reads it by the digest the signed bytes f
 
 ### MAX\_SUI\_BALANCE\_CHANGES
 
-> `const` **MAX\_SUI\_BALANCE\_CHANGES**: `4096` = `4096`
+> `const` **MAX\_SUI\_BALANCE\_CHANGES**: `5461` = `5461`
 
-The most balance changes the read takes of one executed transaction: lcp's own bound on the work one reader's answer
-asks of it. Sui sets no count a GraphQL answer is held to; a transaction with more is out of the reader's form.
+The most balance changes the read takes of one executed transaction, Sui's own maximum. Each balance change is an
+address's net change in one coin type, read from a coin the address holds among the objects the transaction modified
+or wrote, or from an accumulator it wrote (`crates/sui-types/src/balance_change.rs`); execution fails a transaction
+whose effects, as Sui estimates them, are over `max_serialized_tx_effects_size_bytes`, 512 KiB, and the estimate
+counts 128 bytes for each object written or modified and at least 96 for each accumulator written
+(`crates/sui-types/src/effects/mod.rs`, `estimate_effects_size_upperbound_v2`, which counts accumulator writes from
+protocol version 141). So a transaction holds at most 524,288 / 96 = 5,461 (MystenLabs/sui mainnet-v1.85.3,
+`crates/sui-protocol-config/src/lib.rs`). One with more is out of the reader's form.
 
 ***
 
 ### MAX\_SUI\_COIN\_TYPE\_LENGTH
 
-> `const` **MAX\_SUI\_COIN\_TYPE\_LENGTH**: `4096` = `4096`
+> `const` **MAX\_SUI\_COIN\_TYPE\_LENGTH**: `42112` = `42_112`
 
-The longest coin type, in characters, the read takes from a balance change: lcp's own bound on a reader's answer. Sui
-bounds a type by its nesting (16) and its identifiers, not by its text; a coin type with type parameters, such as a
-pool's share `…::reserve::CToken<P, T>`, is a coin type all the same.
+The longest coin type, in characters, the read takes from a balance change, Sui's own maximum: a coin type holds at
+most 128 nodes, the Move VM's limit on a type it writes, which the read also holds it to, each written in at most 329
+characters, an address of `0x` and 64 hex digits, two identifiers of at most 128 characters
+(`max_move_identifier_len`, from protocol version 9) after `::` each, and the `<`, `, ` or `>` that set it among its
+type parameters: 128 × 329 = 42,112. A coin type with type parameters, such as a pool's share
+`…::reserve::CToken<P, T>`, is a coin type all the same.
+
+***
+
+### MAX\_SUI\_CURSOR\_LENGTH
+
+> `const` **MAX\_SUI\_CURSOR\_LENGTH**: `5000` = `5000`
+
+The longest page cursor, in characters, a search position carries: lcp's own bound on what a position holds. The
+endpoint takes a cursor back as an argument of a request, and Sui's GraphQL service takes a request of at most 5,000
+bytes at its defaults (`max_query_payload_size`, MystenLabs/sui mainnet-v1.85.3,
+`crates/sui-indexer-alt-graphql/src/config.rs`), so no cursor it can take back is longer. A page whose cursor is
+longer is an answer over this bound.
 
 ***
 
@@ -326,7 +377,7 @@ pool's share `…::reserve::CToken<P, T>`, is a coin type all the same.
 > `const` **MAX\_SUI\_SEARCH\_PAGES**: `8` = `8`
 
 The pages one call of `status` reads of the search before it answers with the search's position: lcp's own bound on
-the reads one call makes. The next call resumes from that position.
+the reads one call makes. The position carries the cursor of the last page read, and the next call resumes from it.
 
 ## Functions
 
@@ -437,16 +488,30 @@ option's payee and the reference's sender; the account it names, a positive bala
 or a recipient a signed transfer names, against the payee; and whether it is another act the caller gave by its
 reference. One with no checkpoint is in the state `executed`, after every checkpoint, so after the position given,
 and below the final mark. An absent transaction can still land while the endpoint holds transactions from the
-position given and the epoch at the search's head is not past its bound, or it has none; past it, it lapsed. Where
-the read would answer `failed` for any reason but `before-position`, it reads the search for H: the sender's
-transactions after the position given, or after the search's position an earlier answer returned, to the last
-checkpoint the endpoint states it holds for the sender filter, at most `MAX_SUI_SEARCH_PAGES` pages a call, each kept
-as it is read, each transaction read as `bound` reads one, those that carry H classified as the digest's is. A
-transaction it passes that does not hash to its digest or does not decode is named among the items the search could
-not decode, held at the checkpoint before it. A page the endpoint fails after a page before it was read holds the
-search where it stopped, as the bound does. Any other rejected read is unreadable `transport`; an answer out of the
-reader's form `unparseable`; transaction bytes over the bound `too-large`; a reader for another network
-`chain-mismatch`; a ref, a reader or a query that is not one is `unparseable`, with nothing read.
+position given and the epoch at the search's head is not past its bound, or it has none; past it, it lapsed. No read
+shows the digest's state: an absent digest is counted unconsumed only by its lookup and by the search for H, which
+prove no absence, so the read never answers `instrument-live`, but `absence-unproven` where the search is read whole
+and `search-incomplete` where it is not (read-status rule 22). Wherever the digest is not found, and where the read
+would answer `failed` for any reason but `before-position`, it reads the search for H: the sender's
+transactions after the position given, or from the search's position an earlier answer returned, to the last
+checkpoint the endpoint states it holds for the sender filter, or to the head a position's cursor was read under, at
+most `MAX_SUI_SEARCH_PAGES` pages a call, each kept as it is read, each transaction read as `bound` reads one, those
+that carry H classified as the digest's is. The search rests on the endpoint's `sentAddress` listing, which can
+answer short without saying so, so it proves no absence: read to the range's last checkpoint it is whole, and where
+the read would answer `failed` for any reason but `before-position` it answers `pending`, `absence-unproven`, its
+position that checkpoint, from which the next call reads on. A transaction it passes that does not hash to its
+digest or does not decode is named among the items the search could not decode, and the search reads on past it,
+its position carrying it. A page the endpoint fails, answers out of the reader's form, or answers with a cursor
+longer than `MAX_SUI_CURSOR_LENGTH` ends the search at the position before that page, from which the next call reads
+it again:
+where a page was read before it in the same call, the answer keeps what was read, `pending`, `search-incomplete` at
+that position, or the act found;
+otherwise it is unreadable by the page's reason, `transport`, `unparseable` or `too-large`, unless what was read
+settles the act, names it below the mark, or answers `failed`, `before-position`. A range the endpoint does not state
+for the sender filter, one that begins after the position, or one that ends before the checkpoint the search reads
+after or a position's head, an endpoint behind the search, is unreadable `history-gap`. The digest's own read rejected is unreadable `transport`; its answer out of the reader's form
+`unparseable`; transaction bytes over the bound `too-large`; a reader for another network `chain-mismatch`; a ref, a
+reader, a query or a search position that is not one is `unparseable`, with nothing read.
 
 #### Parameters
 
@@ -454,7 +519,7 @@ reader's form `unparseable`; transaction bytes over the bound `too-large`; a rea
 | ------ | ------ |
 | `ref` | [`SuiRef`](#suiref) & `object` |
 | `reader` | [`SuiReader`](#suireader) |
-| `query` | [`StatusQuery`](index.md#statusquery)\<[`SuiRef`](#suiref) & `object`, `bigint`, [`SuiMark`](#suimark), `bigint`\> |
+| `query` | [`StatusQuery`](index.md#statusquery)\<[`SuiRef`](#suiref) & `object`, `bigint`, [`SuiMark`](#suimark), [`SuiCursor`](#suicursor)\> |
 
 #### Returns
 

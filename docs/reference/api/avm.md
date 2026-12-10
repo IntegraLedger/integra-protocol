@@ -184,16 +184,26 @@ else `snd`), and the option's payee.
 
 ### AvmSearch
 
-The search's position: the round through which it is read whole, and, for a sub-range under way, its top and the
-`next` token of the last page read.
+The search's position: the round through which it is read whole, and, for a sub-range under way, its top, past that
+round, and the `next` token of the last page read; a position given in any other form is `unreadable`, `unparseable`,
+with nothing read. A call moves the search on where the position it answers is read through a later
+round, or, through the same one, begins a sub-range or names a later page of the one under way (read-status rule
+19). `undecoded` holds the items the search could not decode, by their ids, which `decide` writes (read-status rule
+19): the search reads on past each, and the next call names it again without reading it again; absent where the
+search met none.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
 
 #### Properties
 
-| Property | Type |
-| ------ | ------ |
-| <a id="property-next-1"></a> `next?` | `string` |
-| <a id="property-through"></a> `through` | `bigint` |
-| <a id="property-top"></a> `top?` | `bigint` |
+| Property | Modifier | Type | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-next-1"></a> `next?` | `public` | `string` | - |
+| <a id="property-through"></a> `through` | `public` | `bigint` | - |
+| <a id="property-top"></a> `top?` | `public` | `bigint` | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
 
 ***
 
@@ -378,7 +388,14 @@ option is not read further. One call.
 > **avmStatus**(`ref`, `reader`, `query`): `Promise`\<[`AvmStatus`](#avmstatus)\>
 
 The read of the payment by the transaction id and, where it decides, the search for H, as the profiles
-`read-status` and `x402/exact/algorand/note` answer it. A search read whole proves absence (the profile's rule 16).
+`read-status` and `x402/exact/algorand/note` answer it. The search pages the payer's transactions on the Indexer, an
+index's listing that it can answer short without saying so, so a search read whole proves no absence: where the read
+would answer `failed`, `instrument-unused` or `instrument-consumed`, it answers `pending`, `absence-unproven` (the
+profile's rule 16). The transaction id is counted unconsumed only by its lookup and by that search, neither a read of
+its state, so the search runs wherever the id is not found, and the read never answers `instrument-live`: where it
+would, it answers `pending`, `absence-unproven`, the search read whole, and `pending`, `search-incomplete`, before
+(read-status rule 22; the profile's rule 14). A page the Indexer answers from behind the round it asks ends the search at that page, and is
+`unreadable`, `history-gap`, where it ends it at the position the call began from.
 
 #### Parameters
 

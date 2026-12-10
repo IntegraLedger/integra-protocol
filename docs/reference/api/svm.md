@@ -67,22 +67,37 @@ payment-channels pieces are its instructions and PDAs, the voucher, the session 
 
 ### SvmCursor
 
-The search's handle, which a `pending` answer returns and the next call takes: `before`, the signature below which
-the buyer's account has range left to read; `head`, the newest signature an earlier pass read, so the next pass reads
-the head down to it; `met`, the signatures of the transactions carrying H an earlier pass met that the answer rests
-on, each a transaction that consumed the value or one the payer signed, other than those the caller gave, which the
-next pass looks up by signature, since the ranges it resumes no longer list them; and `validAt`, the context slot of
-the first `isBlockhashValid` answer of `true` at `confirmed`, as a decimal string, which bounds the blockhash's own
-slot from above.
+The search's handle, which a `pending` answer returns and the next call takes: `before`, the signature the next pass
+asks its first page below, in the range the buyer's account has left to read, the first signature below it being one
+an earlier pass listed, which that page lists again to show that the node holds `before`; `to`, where that range ends
+above the position given: a signature an earlier pass listed, below which every range down to the position was read,
+the range ending where its listing lists it; `head`, the newest signature an earlier pass read, so the next pass,
+once it has read the range below `before`, reads from the head down until it lists that signature; `met`, the
+signatures of the transactions carrying H an earlier pass met that the answer rests on, each a transaction that
+consumed the value or one the payer signed, other than those the caller gave and the transaction the reference names,
+which the next pass looks up by signature, since the ranges it resumes no longer list them; `validAt`, the context
+slot of the first `isBlockhashValid` answer of `true` at `confirmed`, as a decimal string, which bounds the
+blockhash's own slot from above; and `undecoded`, the items the search could not decode, by their signatures, which
+`decide` writes (read-status rule 19): the search reads on past each, and the next call names it again. Only
+`before` moves the search on (read-status rule 19): a pass moves it where the handle it answers resumes below a
+signature that pass listed other than the `before` the handle given resumes below (a handle with no `head` resumes
+below none, its pass reading from the head), or where it read to its end the range below that `before`, or from a
+handle with no `head` the whole listing; `to`, `head`, `met`, `validAt` and `undecoded` move it nowhere.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
 
 #### Properties
 
-| Property | Modifier | Type |
-| ------ | ------ | ------ |
-| <a id="property-before"></a> `before?` | `readonly` | `string` |
-| <a id="property-head"></a> `head?` | `readonly` | `string` |
-| <a id="property-met"></a> `met?` | `readonly` | readonly `string`[] |
-| <a id="property-validat"></a> `validAt?` | `readonly` | `string` |
+| Property | Modifier | Type | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-before"></a> `before?` | `readonly` | `string` | - |
+| <a id="property-head"></a> `head?` | `readonly` | `string` | - |
+| <a id="property-met"></a> `met?` | `readonly` | readonly `string`[] | - |
+| <a id="property-to"></a> `to?` | `readonly` | `string` | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
+| <a id="property-validat"></a> `validAt?` | `readonly` | `string` | - |
 
 ***
 
@@ -159,8 +174,10 @@ the message carries in its blockhash field.
 ### SvmReader
 
 Bounded, read-only calls against one network's endpoint. Every failure rejects, for example with `ReaderError` from
-`@integraledger/lcp/evm`, and no function in this package reads a rejection as finding nothing: a rejected call is
-`unreadable`, `transport` (`too-large` or `unparseable` for a `ReaderError` of kind `too-large` or `malformed`).
+`@integraledger/lcp/evm`, and no function in this package reads a rejection as finding nothing: a call rejected
+before the search, or one that ends the search at the handle the call began from, is `unreadable`, `transport`
+(`too-large` or `unparseable` for a `ReaderError` of kind `too-large` or `malformed`), unless what was read decides;
+one that ends it after the search moved on holds the search where it is made again (read-status rule 19).
 
 #### Properties
 
@@ -220,21 +237,28 @@ node evaluated it at.
 
 > **signatures**(`address`, `page`): `Promise`\<readonly [`SvmSignature`](#svmsignature)[]\>
 
-`getSignaturesForAddress` at that commitment, newest first, `before` and `until` as the RPC takes them (each
-exclusive), and `minContextSlot`, "the minimum slot that the request can be evaluated at", so a node that has not
-reached it fails the call.
+`getSignaturesForAddress` at that commitment, newest first, `before` as the RPC takes it (exclusive), and
+`minContextSlot`, "the minimum slot that the request can be evaluated at", so a node that has not reached it fails
+the call. A node that does not hold the `before` signature fails the call from Agave 4.0.0 and answers an empty list
+before it, and a node without long-term storage lists nothing below its first available block; the read takes none
+of these as the end of the listing. A node that has reached `minContextSlot` can still list less than the ledger
+holds, and says nothing of it: it lists from the address index its transaction-status service writes behind replay,
+through Agave 4.4 to the confirmed bank's slot with no check that the index holds each slot it lists, a slot
+`getBlock` answers `BlockStatusNotAvailableYet` (`rpc/src/rpc.rs`, `get_signatures_for_address`); it lists across
+slots its ledger lacks, as a ledger that jumped to a newer snapshot lacks them, which `getBlock` answers -32007,
+"missing due to ledger jump to recent snapshot"; and an endpoint with long-term storage lists below the node's own
+ledger from that storage, which its upload fills behind the node. So no listing proves absence (read-status rule 25).
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
 | `address` | `string` |
-| `page` | \{ `before?`: `string`; `commitment`: [`SvmCommitment`](#svmcommitment); `limit`: `1000`; `minContextSlot?`: `bigint`; `until?`: `string`; \} |
+| `page` | \{ `before?`: `string`; `commitment`: [`SvmCommitment`](#svmcommitment); `limit`: `1000`; `minContextSlot?`: `bigint`; \} |
 | `page.before?` | `string` |
 | `page.commitment` | [`SvmCommitment`](#svmcommitment) |
 | `page.limit` | `1000` |
 | `page.minContextSlot?` | `bigint` |
-| `page.until?` | `string` |
 
 ###### Returns
 
@@ -258,11 +282,11 @@ reached it fails the call.
 
 ##### transaction()
 
-> **transaction**(`signature`, `commitment`): `Promise`\<[`SvmLanded`](#svmlanded) \| \{ `notFound`: `true`; `slot`: `bigint` \| `null`; \}\>
+> **transaction**(`signature`, `commitment`): `Promise`\<[`SvmLanded`](#svmlanded) \| \{ `notFound`: `true`; \}\>
 
 `getTransaction` at that commitment, with encoding `base64` and `maxSupportedTransactionVersion: 1`, or `notFound`
-with the node's slot there (`getSlot`, read from the same node before the lookup), or null when the reader cannot
-read it. A reader must ask with 1: a node asked with 0 answers a version-1 transaction with an error (-32015).
+where the node answers null. A reader must ask with 1: a node asked with 0 answers a version-1 transaction with an
+error (-32015). No read takes a lookup that finds nothing as absence, so the answer names no slot.
 
 ###### Parameters
 
@@ -273,7 +297,7 @@ read it. A reader must ask with 1: a node asked with 0 answers a version-1 trans
 
 ###### Returns
 
-`Promise`\<[`SvmLanded`](#svmlanded) \| \{ `notFound`: `true`; `slot`: `bigint` \| `null`; \}\>
+`Promise`\<[`SvmLanded`](#svmlanded) \| \{ `notFound`: `true`; \}\>
 
 ***
 
@@ -326,7 +350,7 @@ One entry of `meta.preTokenBalances` or `meta.postTokenBalances`.
 | ------ | ------ | ------ |
 | <a id="property-account-1"></a> `account` | `number` | `accountIndex`: the token account, indexing the keys as an instruction does. |
 | <a id="property-mint-2"></a> `mint` | `string` | - |
-| <a id="property-owner"></a> `owner?` | `string` | The token account's owner, which the read requires: a landed transaction whose balances name no owner cannot show whose account a transfer reached, so the search holds it as an item it could not decode, never another account. |
+| <a id="property-owner"></a> `owner?` | `string` | The token account's owner, which the read requires: a landed transaction whose balances name no owner cannot show whose account a transfer reached, so the search names it as an item it could not decode, never another account. |
 
 ***
 
@@ -520,18 +544,6 @@ The Rent sysvar id.
 The most candidates one pass of the search reads: lcp's own bound, since each candidate costs up to two
 `getTransaction` calls, so one pass makes at most 100 lookups beside its 10 pages. A pass that meets more is not read
 whole, and the next call resumes it.
-
-***
-
-### SVM\_SEARCH\_SHOWN
-
-> `const` **SVM\_SEARCH\_SHOWN**: `true` = `true`
-
-Whether a run has shown the fact the search's completeness rests on: that `getSignaturesForAddress` lists under an
-account each transaction the account signs, whichever account pays the fee, writable or read-only, in a legacy,
-version-0 or version-1 message, succeeded or failed, and that each entry's `memo` renders the transaction's top-level
-Memo instructions, v3 and v4, as `[length] text`. A run has shown it, on solana-core 4.5.0-rc.1 on Solana devnet
-(`test/fixtures/svm-search-devnet.json`), so a search read whole proves absence (read-status rule 25).
 
 ***
 

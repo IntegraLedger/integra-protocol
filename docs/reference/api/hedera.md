@@ -62,6 +62,28 @@ the seller's read onto a credential.
 
 ***
 
+### HederaCursor
+
+The search position of the search for H (the profile `x402/exact/hedera`, rule 13), which a `pending` answer of
+`hederaStatus` returns and the next call takes: `at`, the consensus timestamp (`seconds.nanos`) of the last entry a
+page listed, a point the view that answered the page had reached, from which the next call reads on; and
+`undecoded`, the entries the search could not decode, each by
+its transaction id, or by its consensus timestamp where its id is not in the mirror's form, which `decide` writes
+(read-status rule 19): the search reads on past each, and the next call names it again.
+
+#### Extends
+
+- [`CarriesUndecoded`](index.md#carriesundecoded)
+
+#### Properties
+
+| Property | Modifier | Type | Inherited from |
+| ------ | ------ | ------ | ------ |
+| <a id="property-at"></a> `at` | `readonly` | `string` | - |
+| <a id="property-undecoded"></a> `undecoded?` | `readonly` | readonly `string`[] | [`CarriesUndecoded`](index.md#carriesundecoded).[`undecoded`](index.md#property-undecoded) |
+
+***
+
 ### HederaPresented
 
 The members of the body the payer signed that the read compares with the landed entry, as presented.
@@ -92,33 +114,34 @@ Bounded, read-only calls against one network's Mirror Node. Every failure reject
 
 > **accountTransactions**(`q`): `Promise`\<[`MirrorPage`](#mirrorpage)\>
 
-One page of an account's transactions, oldest first: `GET /api/v1/transactions` with `account.id` the account,
-`timestamp` `gt:` `after` and `lte:` `until`, `order` `asc` and `limit` 100. Where `witness` is given, `account.id`
-is given twice, the account and then the witness (`account.id=<account>&account.id=<witness>`), and the page lists
-the transactions of either.
+One page of the transactions of an account and of a witness's account, oldest first: `GET /api/v1/transactions`
+with `account.id` given twice, the account and then the witness (`account.id=<account>&account.id=<witness>`),
+`timestamp` `gt:` `after` and `lte:` `until`, `order` `asc` and `limit` 100. The page lists the transactions of
+either account; a page that lists the witness's transaction shows that the view answering it reached that
+transaction, never that it holds every row before it (the profile `x402/exact/hedera`, rule 13).
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
-| `q` | \{ `account`: `string`; `after`: `string`; `until`: `string`; `witness?`: `string`; \} |
+| `q` | \{ `account`: `string`; `after`: `string`; `until`: `string`; `witness`: `string`; \} |
 | `q.account` | `string` |
 | `q.after` | `string` |
 | `q.until` | `string` |
-| `q.witness?` | `string` |
+| `q.witness` | `string` |
 
 ###### Returns
 
 `Promise`\<[`MirrorPage`](#mirrorpage)\>
 
-##### created()?
+##### created()
 
-> `optional` **created**(`t`): `Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
+> **created**(`t`): `Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
 
 The account creations at or before `t`, newest first: the answer's `transactions` to `GET /api/v1/transactions`
 with `transactiontype` `CRYPTOCREATEACCOUNT`, `result` `success`, `timestamp` `lte:` `t`, `order` `desc` and
-`limit` 100. The search for H takes its witnesses from them (the profile `x402/exact/hedera`, rule 13); a reader
-without it gives the search none, and the search is never read whole.
+`limit` 100. The search for H takes witnesses from them, which carry its position past the payer's own entries
+(the profile `x402/exact/hedera`, rule 13).
 
 ###### Parameters
 
@@ -135,11 +158,29 @@ without it gives the search none, and the search is never read whole.
 > **latest**(): `Promise`\<`string`\>
 
 The mirror's latest consensus timestamp: the end of its newest block, `timestamp.to` of
-`GET /api/v1/blocks?order=desc&limit=1`.
+`GET /api/v1/blocks?order=desc&limit=1`, which is the consensus timestamp of the block's last transaction.
 
 ###### Returns
 
 `Promise`\<`string`\>
+
+##### newest()
+
+> **newest**(`t`): `Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
+
+The newest transaction at or before `t`: the answer's `transactions` to `GET /api/v1/transactions` with
+`timestamp` `lte:` `t`, `order` `desc` and `limit` 1. The search for H takes from it the witness of the head, the
+transaction at the mirror's latest consensus timestamp (the profile `x402/exact/hedera`, rule 13).
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `t` | `string` |
+
+###### Returns
+
+`Promise`\<readonly [`MirrorEntry`](#mirrorentry)[]\>
 
 ##### oldest()
 
@@ -371,7 +412,7 @@ that finds that transaction when no one reports it.
 
 ### HederaQuery
 
-> **HederaQuery**\<`Ref`\> = [`StatusQuery`](index.md#statusquery)\<`Ref`, `string`, `"consensus"`, `string`\>
+> **HederaQuery**\<`Ref`\> = [`StatusQuery`](index.md#statusquery)\<`Ref`, `string`, `"consensus"`, [`HederaCursor`](#hederacursor)\>
 
 #### Type Parameters
 
@@ -383,11 +424,12 @@ that finds that transaction when no one reports it.
 
 ### HederaStatus
 
-> **HederaStatus** = [`StatusAnswer`](index.md#statusanswer)\<`string`, `"consensus"`, `string`\>
+> **HederaStatus** = [`StatusAnswer`](index.md#statusanswer)\<`string`, `"consensus"`, [`HederaCursor`](#hederacursor)\>
 
 The answer of `hederaStatus` and `executorStatus`: positions are the Mirror Node's `consensus_timestamp`
-(`seconds.nanos`), and the one mark is `consensus`, the record the Mirror Node serves, which is final. A `settled`
-answer of `hederaStatus` states `presented` (the profile `x402/exact/hedera`, rule 12).
+(`seconds.nanos`), the search position a `HederaCursor`, and the one mark is `consensus`, the record the Mirror Node
+serves, which is final. A `settled` answer of `hederaStatus` states `presented` (the profile `x402/exact/hedera`, rule
+12). `executorStatus` makes no search, and its answer gives no search position.
 
 ## Variables
 
@@ -457,14 +499,15 @@ it at coverage `none` (the profile `x402/exact/hedera`, rule 15): the named tran
 merged consensus record, the user entry and its child entries, each account's net change in every asset taken with
 HIP-406 staking rewards taken back out and the user entry's `charged_tx_fee` added back to the fee payer. Its signer
 is the one account the record debits, which is the payer where its digest is the one `reference` recorded and the
-option's payee where it is that account; it pays where it credits the payee. The named transaction id is single-use:
-an entry under it that decides consumed it, and with none it lapses once its valid start plus the chain's longest
-valid duration, 180 seconds, is strictly before the mirror's latest consensus timestamp, read first, the mirror
-holding records back to that valid start; no search is made, the act being the transaction named. A ref whose
-`transaction` is not a Mirror Node transaction id, whose `asset` is not `shard.realm.num` (it is read for nothing
-else), or whose `idDigest` is not `0x` and 64 hex digits, is
-`unparseable`, with nothing read; a record whose rows are not well formed is `unparseable`, and more than 64 entries
-`too-large`.
+option's payee where it is that account; it pays where it credits the payee. The named transaction id is single-use,
+and an entry under it that decides consumed it. The lookup by the id reads the value only where it finds such an
+entry: the mirror answers its 404, or entries none of which decides, as well from a view behind the transaction or
+one that left it out, so such an answer reads no value, the id neither consumed nor lapsed (read-status rule 25), and
+the answer is `pending`, `not-found`, where the mirror holds records back to the id's valid start, else `unreadable`,
+`history-gap`; never `failed`. No search is made, the act being the transaction named. A ref whose `transaction` is
+not a Mirror Node transaction id, whose `asset` is not `shard.realm.num` (it is read for nothing else), or whose
+`idDigest` is not `0x` and 64 hex digits, is `unparseable`, with nothing read; a record whose rows are not well
+formed is `unparseable`, and more than 64 entries `too-large`.
 
 #### Parameters
 
@@ -525,15 +568,33 @@ The read of the act the query asks about (the profiles `read-status` and `x402/e
 consensus timestamp is read first, then the entries under the presented transaction id, its single-use value. An
 entry under the id that decides consumed the id: it is the act where it succeeded, its memo is H's string, it is the
 payer's own transfer and, for the act `payment`, it credits the option's payee; a failed result under the id is the
-act's own failed result. With no such entry the id is unconsumed, live while the mirror holds records back to the
-valid start (else `history-gap`), and lapsed once the valid start plus the valid duration is strictly before the
-timestamp read first. Before a `failed`, the search for H over the payer's transactions, from the position the
-caller gives, or the search position an earlier answer returned, to a witness, an account's creation at or before
-that timestamp, whose account each page lists beside the payer's; an act it finds is the act. A search that lists the
-witness is read whole and proves absence up to the witness's creation, its moment, where the validity passed before
-the moment or the entry under the id lies at or before it; with no act found the answer is then `failed`, and
-otherwise `pending`, `search-incomplete`, at the search's position. A reader without `created` gives the search no
-witness. A `settled` answer states `presented`.
+act's own failed result. With no such entry the id is unconsumed while the valid start plus the valid duration is
+not strictly before the timestamp read first, and lapsed after it; but no read shows the id's state, the entries under
+it being a lookup that a view behind the head, or one that left the entry out, answers alike, so the id is counted
+unconsumed only by that lookup and by the search (`fromSearch`), which prove no absence: the read never answers
+`instrument-live`, which `decide` answers `absence-unproven` where the search is read whole and `search-incomplete`
+where it is not (read-status rule 22). Wherever no entry under the id is the act asked about, the search for H over
+the payer's transactions, from the position the caller gives, or the search position an earlier answer returned, to that timestamp, the head;
+an act it finds, under whatever transaction id, is the act. Each page names beside the payer's account a witness's,
+and the search's position is the last entry a page lists, a point the view that answered the page had reached: it is
+read to the newest account creation at or before the head that credits the account it creates, and then to the
+transaction at the head, and is read whole where a page lists that transaction. The search reads the mirror's
+listing, which a view behind the head or one that left a row out answers short without saying so, so it proves no
+absence (read-status rule 25) and the read gives no `Facts.search.proven`: where it is read whole and finds no act,
+and the entry under the id lies at or before its position, the answer is `pending`, `absence-unproven`, at that
+position, and never `failed` but `before-position`; otherwise `pending`, `search-incomplete`, at the search's position, from
+which the next call resumes. An entry the search cannot decode is named by its transaction id, or by
+its consensus timestamp where its id is not in the mirror's form, and the search reads on past it; the search
+position carries it, and while one stands, met in this call or carried by the position given, the answer is never
+`failed` but `before-position` (read-status rule 19). A page the mirror refuses or answers out of its form, a `next`
+the read cannot follow among it, ends the search there, and so do a witness read that fails where the search has no other witness to read to and a read of a
+window's witness that fails. The search moves on where its position, the last entry a page listed, is past the one
+the call began from, the search position given or, with none, the search's start; the read of the entries under the
+id moves it nowhere. Where it moved on, what it read stands, an act found settles, and the answer is otherwise
+`pending`, `search-incomplete`, at the last entry read; where it did not, the answer is `unreadable` by the reason of
+the read that ended it, `transport` for a refused read, unless what was read settles the act or answers `failed`,
+`before-position` (read-status rule 19). A search position given that is not a `HederaCursor` is `unreadable`,
+`unparseable`, with nothing read. A `settled` answer states `presented`.
 
 #### Parameters
 
