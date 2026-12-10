@@ -10,6 +10,41 @@ const HEDERA_PAYEE = [
   "for an HTS token, the account is granted KYC where the token has a KYC key, and is not frozen for the token",
 ];
 
+/** The search for H of both pairings whose payment carries H (x402-exact-hedera.md rule 13, mpp-method-lcp.md rule 21). */
+const SEARCH =
+  "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Wherever no entry under " +
+  "the id is the act, the search for H, each `memo_base64` compared with H's string. Given a position, the walk of the " +
+  "mirror's blocks (`GET /api/v1/blocks`), from the block after the newest that ends at or before the earlier of the " +
+  "position and the valid start to the end of the block before the newest block read, the head, each block's listing of " +
+  "every transaction in its range (`GET /api/v1/transactions?timestamp=`), 100 a page, held to the block's `count`, at " +
+  "most 16 reads a call, the search position carrying the walk to the next; the count shows the listing whole against a " +
+  "view behind the head and against an index that leaves an entry out, so the walk proves absence " +
+  "(`test/fixtures/hedera-walk.json.gz`), and an entry carrying H whose rows a mirror may have dropped is held as one the " +
+  "read cannot decode. Given none, the listing of the debited account's transactions " +
+  "(`GET /api/v1/transactions?account.id=`), 100 a page, at most 8 pages a read, to the end of the newest block, the " +
+  "head, each page naming beside the payer's account a witness's: first the account of the newest of the account " +
+  "creations at or before the head that credit the account they create, then an account the transaction at the head " +
+  "names (`GET /api/v1/transactions?timestamp=lte:`, the newest). A page that lists an entry was answered by a view that " +
+  "had reached it, so the listing's position is the last entry a page lists, and it is read whole only where a page lists " +
+  "the transaction at the head (`test/fixtures/hedera-witness-testnet.json`); the witness shows only that the view " +
+  "reached that point, never that it left no row out, so the listing proves no absence and answers `pending`, " +
+  "`absence-unproven`, where the read would answer `failed`.";
+
+/** Where the read shows the history its search reads (x402-exact-hedera.md rules 11 and 13). */
+const HISTORY =
+  "given a position, the mirror lists a block that ends at or before the earlier of the position and the valid start; " +
+  "given none, it holds records back to the start of the chain, by the first timestamp of its oldest block or the " +
+  "endpoint's archival declaration; otherwise `unreadable`, `history-gap`";
+
+/** When the id can no longer land (x402-exact-hedera.md rule 11). */
+const LAPSE =
+  "the transaction id consumed by a record that does not settle the payment, or unconsumed with valid start plus " +
+  "`validDuration` strictly before the head, each only once the search for H, read whole to the head, finds no record " +
+  "that settles, the record at or before the head. Given a position, the head is the end of the block before the newest " +
+  "block the walk read, and the walk proves absence: `failed`, and before the lapse `pending`, `instrument-live`. Given " +
+  "none, the head is the end of the newest block, and the listing proves no absence: `pending`, `absence-unproven`, and " +
+  "never `instrument-live`";
+
 export const HEDERA = /* @__PURE__ */ freeze({
   "x402/exact/hedera": {
     coverage: "full",
@@ -20,28 +55,10 @@ export const HEDERA = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["mirror-rest"],
       note: "the mirror node's REST interface",
-      search:
-        "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Wherever no entry " +
-        "under the id is the act, the search for H over the debited account's transactions after the position " +
-        "(`GET /api/v1/transactions?account.id=`), 100 a page, at most 8 pages a read, to the mirror's latest consensus " +
-        "timestamp, the head, each `memo_base64` compared with H's string. Each page names beside the payer's account a " +
-        "witness's: first the account of the newest of the account creations at or before the head that credit the " +
-        "account they create, then an account the transaction at the head names (`GET /api/v1/transactions?timestamp=lte:`, " +
-        "the newest). A page that lists an entry was answered by a view that had reached it, so the search's position is " +
-        "the last entry a page lists, and it is read whole only where a page lists the transaction at the head " +
-        "(`test/fixtures/hedera-witness-testnet.json`); the witness shows only that the view reached that point, never that " +
-        "it left no row out, so the search proves no absence and answers `pending`, `absence-unproven`, where the read " +
-        "would answer `failed` for any reason but `before-position`.",
-      history:
-        "the mirror holds records back to the valid start, and for the search back to the position, by the first timestamp " +
-        "of its oldest block or the endpoint's archival declaration; otherwise `unreadable`, `history-gap`",
+      search: SEARCH,
+      history: HISTORY,
       contracts: [],
-      lapse:
-        "the transaction id consumed by a record that does not settle the payment, or unconsumed with valid start plus " +
-        "`validDuration` strictly before the mirror's latest consensus timestamp; each only once the search for H, read " +
-        "whole to that timestamp, finds no record that settles, the record at or before the search's position. The id is " +
-        "counted unconsumed only by the entries under it and that search, which prove no absence, so before the lapse the " +
-        "read answers `pending`, `absence-unproven`, the search read whole, and never `instrument-live`",
+      lapse: LAPSE,
       life: {
         value: 180,
         unit: "seconds",
@@ -79,28 +96,10 @@ export const HEDERA = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["mirror-rest"],
       note: "the mirror node's REST interface",
-      search:
-        "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Wherever no entry " +
-        "under the id is the act, the search for H over the debited account's transactions after the position " +
-        "(`GET /api/v1/transactions?account.id=`), 100 a page, at most 8 pages a read, to the mirror's latest consensus " +
-        "timestamp, the head, each `memo_base64` compared with H's string. Each page names beside the payer's account a " +
-        "witness's: first the account of the newest of the account creations at or before the head that credit the " +
-        "account they create, then an account the transaction at the head names (`GET /api/v1/transactions?timestamp=lte:`, " +
-        "the newest). A page that lists an entry was answered by a view that had reached it, so the search's position is " +
-        "the last entry a page lists, and it is read whole only where a page lists the transaction at the head " +
-        "(`test/fixtures/hedera-witness-testnet.json`); the witness shows only that the view reached that point, never that " +
-        "it left no row out, so the search proves no absence and answers `pending`, `absence-unproven`, where the read " +
-        "would answer `failed` for any reason but `before-position`.",
-      history:
-        "the mirror holds records back to the valid start, and for the search back to the position, by the first timestamp " +
-        "of its oldest block or the endpoint's archival declaration; otherwise `unreadable`, `history-gap`",
+      search: SEARCH,
+      history: HISTORY,
       contracts: [],
-      lapse:
-        "the transaction id consumed by a record that does not settle the payment, or unconsumed with valid start plus " +
-        "`validDuration` strictly before the mirror's latest consensus timestamp; each only once the search for H, read " +
-        "whole to that timestamp, finds no record that settles, the record at or before the search's position. The id is " +
-        "counted unconsumed only by the entries under it and that search, which prove no absence, so before the lapse the " +
-        "read answers `pending`, `absence-unproven`, the search read whole, and never `instrument-live`",
+      lapse: LAPSE,
       life: {
         value: 180,
         unit: "seconds",

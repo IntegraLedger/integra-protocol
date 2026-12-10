@@ -408,7 +408,7 @@
     {
       "unit": "Hedera transactions",
       "exports": {
-        "./hedera": ["decodeHederaTx", "HederaBody", "HederaUnsigned", "exactHedera", "exactHederaExecutor", "ExecutorRef", "HederaNetwork", "HederaTxId", "txIdMirror", "txIdText", "hederaIdDigest", "HederaReader", "MirrorEntry", "MirrorRow", "MirrorNftRow", "MirrorPage", "HederaRef", "HederaPresented", "HederaRow", "HederaTransfer", "HederaStatus", "hederaStatus", "executorStatus", "ExecutorPayload", "ExecutorPaymentPayload", "HederaQuery", "HederaCursor", "X402Payment", "X402Read"]
+        "./hedera": ["decodeHederaTx", "HederaBody", "HederaUnsigned", "exactHedera", "exactHederaExecutor", "ExecutorRef", "HederaNetwork", "HederaTxId", "txIdMirror", "txIdText", "hederaIdDigest", "HederaReader", "MirrorEntry", "MirrorRow", "MirrorNftRow", "MirrorPage", "MirrorBlock", "HederaWalk", "HederaRef", "HederaPresented", "HederaRow", "HederaTransfer", "HederaStatus", "hederaStatus", "executorStatus", "ExecutorPayload", "ExecutorPaymentPayload", "HederaQuery", "HederaCursor", "X402Payment", "X402Read"]
       },
       "use": "Any settler or resource server validates a Hedera transfer whose signed memo carries H, and anyone reads it back from the Mirror Node.",
       "fixedBy": "Hedera's transaction format and Mirror Node API; x402-exact-hedera.md."

@@ -17,6 +17,7 @@ import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import type { Network, SchemeNetworkFacilitator } from "@x402/core/types";
 import type { FacilitatorHederaSigner } from "@x402/hedera";
 import { ExactHederaScheme } from "@x402/hedera/exact/facilitator";
+import { isObject } from "../../answers.js";
 import { NodeError } from "../../http.js";
 import {
   outcomeOf,
@@ -74,6 +75,15 @@ function nanos(t: string): bigint {
   const m = /^(\d+)(?:\.(\d{1,9}))?$/.exec(t);
   if (m === null) throw new NodeError("malformed", true, "a consensus timestamp");
   return BigInt(m[1]!) * 1_000_000_000n + BigInt((m[2] ?? "").padEnd(9, "0"));
+}
+
+/** The mirror's latest consensus timestamp: `timestamp.to` of its newest block, a malformed one rejecting. */
+async function latestOf(mirror: Mirror, deadline: number): Promise<string> {
+  const newest = await mirrorReader(mirror, deadline).newestBlock();
+  const t = isObject(newest) && isObject(newest.timestamp) ? newest.timestamp.to : undefined;
+  if (typeof t !== "string") throw new NodeError("malformed", true, "a block's timestamp");
+  nanos(t);
+  return t;
 }
 
 /**
@@ -143,7 +153,7 @@ export function hederaModule(c: HederaConfig): Module {
       async validity(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return "passed";
-        const head = await mirrorReader(mirror, at.deadline).latest();
+        const head = await latestOf(mirror, at.deadline);
         const end = nanos(ref.validStart) + BigInt(ref.validDuration) * 1_000_000_000n;
         return nanos(head) >= end ? "passed" : "open";
       },

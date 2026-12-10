@@ -82,7 +82,7 @@ interface RowMirror {
 function mirrorOfRow(row: { mirror: RowMirror }) {
   let page = 0;
   return (path: string) => {
-    if (path.startsWith("/api/v1/blocks?order=desc")) return { blocks: [{ timestamp: { from: row.mirror.latest, to: row.mirror.latest } }] };
+    if (path.startsWith("/api/v1/blocks?order=desc")) return { blocks: [{ number: 1, count: 1, timestamp: { from: row.mirror.latest, to: row.mirror.latest } }] };
     if (path.startsWith("/api/v1/blocks?order=asc")) return { blocks: [{ timestamp: { from: row.mirror.oldest ?? "0.000000000", to: "0.000000001" } }] };
     if (path.startsWith("/api/v1/transactions/")) return row.mirror.byId === null ? new Status(404, { _status: { messages: [{ message: "Not found" }] } }) : { transactions: row.mirror.byId };
     if (path.startsWith("/api/v1/transactions?")) {

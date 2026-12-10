@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { hederaStatus, type HederaReader, type HederaRef, type MirrorEntry } from "../src/hedera.js";
+import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
 
 const F = JSON.parse(readFileSync(new URL("./fixtures/hedera-nft-mainnet.json", import.meta.url), "utf8")) as { entry: MirrorEntry };
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-hedera.json", import.meta.url), "utf8"));
@@ -32,7 +33,8 @@ const REF: HederaRef = {
 const mirror = (entry: MirrorEntry): HederaReader => ({
   network: "hedera:mainnet",
   transactions: async () => [entry],
-  latest: async () => "1796891028.429303312",
+  newestBlock: async () => blockEndingAt("1796891028.429303312"),
+  ...NO_WALK,
   oldest: async () => "archival",
   created: async () => [],
   newest: async () => [],
