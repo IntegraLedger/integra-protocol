@@ -131,7 +131,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const statedUtime = lapsed ? (final ? head : VU) : w5 || whole ? head : head - 1;
   // A case whose facts give no position runs with none given (read-status rule 28); every other is read from the
   // position it gives, or from block 1, below every transaction of the cases.
-  const after = f.start === "none" ? undefined : (c.query.after ?? 1);
+  const after = f.start === "none" ? undefined : (c.position ?? 1);
   const spec: LedgerSpec = {
     ref,
     head:

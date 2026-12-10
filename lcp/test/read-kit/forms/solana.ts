@@ -497,7 +497,7 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
   const unproven = UNPROVEN_LISTING.has(c.case) && !nonce;
   // A case whose facts give no position is read with none (read-status rule 18), and so, at coverage `full`, is one whose
   // search, read whole, proves no absence where the value is no durable nonce: the listing alone, read to its end.
-  const after = c.query.after !== undefined ? SLOT(c.query.after) : f.start === "none" || (coverage === "full" && unproven) ? undefined : SLOT(0);
+  const after = c.position !== undefined ? SLOT(c.position) : f.start === "none" || (coverage === "full" && unproven) ? undefined : SLOT(0);
   // The chain: each final transaction that gives a position in the block at its slot.
   const inBlocks = new Map<bigint, SvmLanded[]>();
   f.seen.forEach((s, i) => {

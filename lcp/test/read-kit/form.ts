@@ -30,6 +30,11 @@ export interface ReadCase {
   readonly rules: string;
   readonly coverage: "full" | "none";
   readonly facts: CaseFacts;
+  /**
+   * The position at issue the case's reference states, where it gives one: a pairing's form writes it into the reference
+   * its `status` reads, as the option the payment answers states it, and `decide` takes it as `after`.
+   */
+  readonly position?: number;
   readonly query: Omit<StatusQuery<never, number, CaseMark, number>, "act">;
   readonly expect: { readonly payment: CaseAnswer; readonly agreement: CaseAnswer };
 }

@@ -150,7 +150,7 @@ const executed = (b: Built) => ({
 
 async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const f = c.facts;
-  const after = BigInt(c.query.after ?? 0);
+  const after = BigInt(c.position ?? 0);
   // The digest names the payment presented: a case whose act is another message (presented no) is a transaction the
   // search finds under its own digest, the presented one never landing.
   const consumedRow = f.seen.find((s) => s.consumed && s.presented !== "no");

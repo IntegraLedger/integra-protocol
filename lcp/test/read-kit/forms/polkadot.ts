@@ -163,7 +163,7 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
   const f = c.facts;
   const marks = [...f.seen.map((s) => s.mark), ...(f.value ? [f.value.mark] : []), c.query.finality];
   const lower: CaseMark = marks.includes("safe") ? "safe" : "included";
-  const after = BigInt(c.query.after ?? 1);
+  const after = BigInt(c.position ?? 1);
   const undecodedAt = (f.undecoded ?? []).map((u, i) => BigInt(u.at ?? 40 + i));
   const finals = [...f.seen.filter((s) => s.mark === "final").map((s) => BigInt(s.position!)), ...undecodedAt];
   const nonFinals = f.seen.filter((s) => s.mark !== "final").map((s) => BigInt(s.position!));

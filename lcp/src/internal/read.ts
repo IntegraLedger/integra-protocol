@@ -77,24 +77,44 @@ export type OtherAct<Ref> = { readonly ref: Ref } | { readonly transaction: stri
 
 /**
  * What `status` takes beside the reference and the reader: the act, the finality asked for, and, where the caller gives
- * them, the final position the transaction must come after, the search position an earlier answer returned, and the
- * other acts under the same H.
+ * them, the search position an earlier answer returned and the other acts under the same H. The position the read starts
+ * from is not among them: it is the position at issue the reference states, which the pairing's `reference` takes from
+ * the option the payment answers, as the seller issued it (read-status rule 4).
  */
 export interface StatusQuery<Ref, Position, Mark, Cursor = Position> {
   readonly act: Act;
   readonly finality: Mark;
-  /**
-   * The final position the transaction must come after: the caller's statement that no act asked about can precede it.
-   * At coverage `full`, any position at or below the chain as it stood when H was made is correct, and a lower one costs
-   * only the search's length; an act carrying H is answered as found wherever it lies, at or before this position
-   * included, and only a transaction that consumed the instrument presented, or answers `transaction-failed`, at or
-   * before it answers `failed`, `before-position`, and only where every other `failed` could be answered (read-status
-   * rules 4 and 16). At coverage `none` it is the bound the pairing's profile states, and a transaction the reference
-   * names at or before it answers `failed`, `before-position`.
-   */
-  readonly after?: Position;
   readonly search?: Cursor;
   readonly others?: readonly OtherAct<Ref>[];
+}
+
+/** What `decide` takes: a pairing's query, with the position at issue its reference states. */
+export interface DecideQuery<Ref, Position, Mark, Cursor = Position> extends StatusQuery<Ref, Position, Mark, Cursor> {
+  /**
+   * The position at issue the reference states, in the pairing's spelling of a position, where it states one: the
+   * seller's statement, written into the option before H was made, that no act asked about can precede it. At coverage
+   * `full`, any position at or below the chain as it stood when H was made is correct, and a lower one costs only the
+   * search's length; an act carrying H is answered as found wherever it lies, at or before this position included, and
+   * only a transaction that consumed the instrument presented, or answers `transaction-failed`, at or before it answers
+   * `failed`, `before-position`, and only where every other `failed` could be answered (read-status rules 4 and 16). At
+   * coverage `none` it is the bound the pairing's profile states, and a transaction the reference names at or before it
+   * answers `failed`, `before-position`.
+   */
+  readonly after?: Position;
+}
+
+/**
+ * The query `decide` takes for a read whose reference states `after` as its position at issue, or states none: the
+ * caller's query with `after` set to it, and with no `after` the caller wrote into its query, which `status` never takes
+ * from its caller. A query that is not an object comes back as it is, for `decide` to answer `unparseable`.
+ */
+export function fromReference<Ref, Position, Mark, Cursor>(
+  query: StatusQuery<Ref, Position, Mark, Cursor>,
+  after: Position | undefined,
+): DecideQuery<Ref, Position, Mark, Cursor> {
+  if (typeof query !== "object" || query === null) return query;
+  const { after: _given, ...own } = query as DecideQuery<Ref, Position, Mark, Cursor>;
+  return after === undefined ? own : { ...own, after };
 }
 
 export interface Named<Position, Mark> {
@@ -405,7 +425,7 @@ const PENDING_ORDER: readonly PendingReason[] = [
  */
 export function decide<Ref, Position, Mark, Cursor>(
   facts: Facts<Position, Mark, Cursor>,
-  query: StatusQuery<Ref, Position, Mark, Cursor>,
+  query: DecideQuery<Ref, Position, Mark, Cursor>,
   ledger: Ledger<Position, Mark>,
 ): StatusAnswer<Position, Mark, Cursor> {
   const answer = answerOf(facts, query, ledger);
@@ -438,7 +458,7 @@ function carriedOf(search: unknown): readonly string[] | null {
 
 function answerOf<Ref, Position, Mark, Cursor>(
   facts: Facts<Position, Mark, Cursor>,
-  query: StatusQuery<Ref, Position, Mark, Cursor>,
+  query: DecideQuery<Ref, Position, Mark, Cursor>,
   ledger: Ledger<Position, Mark>,
 ): StatusAnswer<Position, Mark, Cursor> {
   if (facts.unreadable !== undefined) {

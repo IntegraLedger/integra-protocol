@@ -198,7 +198,7 @@ function arrange(c: ReadCase, act: Act) {
   const query: StacksQuery = {
     act,
     finality: toMark(c.query.finality),
-    ...(c.query.after === undefined ? {} : { after: BASE + BigInt(c.query.after) }),
+    ...(c.position === undefined ? {} : { after: BASE + BigInt(c.position) }),
     ...(c.query.others === undefined
       ? {}
       : { others: c.query.others.map((o): OtherAct<never> => ("transaction" in o ? { transaction: txOf(o.transaction) } : o)) }),

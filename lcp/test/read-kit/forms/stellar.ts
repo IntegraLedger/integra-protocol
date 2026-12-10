@@ -219,7 +219,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const query = {
     act,
     finality: "finalized" as const,
-    ...(c.query.after === undefined ? {} : { after: ledgerOf(c.query.after) }),
+    ...(c.position === undefined ? {} : { after: ledgerOf(c.position) }),
     ...(c.query.search === undefined ? {} : { search: { position: positionOf(c.query.search) } }),
     ...(others.length === 0 ? {} : { others }),
   };

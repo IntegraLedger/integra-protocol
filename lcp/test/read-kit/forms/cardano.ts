@@ -81,7 +81,7 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   const heightOf = (s: Seen<number, CaseMark>): bigint => BASE + BigInt(s.position ?? 0);
   // The position given: the case's, or, where its facts give the position but the case states none, one below every
   // transaction it names; none where its facts give no position (`start` `none`).
-  const position = c.query.after ?? (f.start === "none" ? undefined : -1);
+  const position = c.position ?? (f.start === "none" ? undefined : -1);
   // The tip: the lowest height that gives each transaction its mark, and, where the case states the head the read
   // reached (`through`), at least that head; with no transaction, that head, or 50 blocks above the base.
   const stated = f.through === undefined ? undefined : BASE + BigInt(f.through);
@@ -154,7 +154,7 @@ export function arrangeOn(method: CardanoRef["method"], c: ReadCase, act: Act): 
   // gives none, in the block after the position given. The search reads on past it.
   undecoded.forEach((u, n) => {
     const id = `0x${(n + 1).toString(16).padStart(2, "0").repeat(32)}` as `0x${string}`;
-    const height = BASE + BigInt(u.at ?? (c.query.after ?? 0) + 1);
+    const height = BASE + BigInt(u.at ?? (c.position ?? 0) + 1);
     ids.set(u.transaction, id);
     own.set(id, { bytes: Uint8Array.from([0x80]), height, valid: true, holders: [] });
     listed.push({ txId: id, blockHeight: height });

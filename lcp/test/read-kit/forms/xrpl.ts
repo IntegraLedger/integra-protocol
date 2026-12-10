@@ -234,7 +234,7 @@ function ledgerOf(form: Form, c: ReadCase) {
   const query = {
     act: undefined as unknown as Act,
     finality: "validated" as const,
-    ...(c.query.after === undefined ? {} : { after: BASE + c.query.after }),
+    ...(c.position === undefined ? {} : { after: BASE + c.position }),
     ...(c.query.search === undefined ? {} : { search: { ledger: BASE + c.query.search } }),
     ...(others.length === 0 ? {} : { others }),
   };

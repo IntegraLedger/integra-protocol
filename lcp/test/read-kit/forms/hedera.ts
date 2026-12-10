@@ -195,9 +195,9 @@ function x402Mirror(
   // position and is not read whole, or a position above the head (x402-exact-hedera.md, rule 13). A search read whole
   // that proves no absence is the listing, which the read makes with no position.
   const walks = c.coverage === "full" && f.search.whole && f.search.proven === true;
-  const walkPart = c.coverage === "full" && !f.search.whole && c.query.after !== undefined && f.start === undefined;
-  const after = c.query.after ?? (walks ? 0 : undefined);
-  if (c.query.after !== undefined && f.search.whole && f.search.proven !== true) {
+  const walkPart = c.coverage === "full" && !f.search.whole && c.position !== undefined && f.start === undefined;
+  const after = c.position ?? (walks ? 0 : undefined);
+  if (c.position !== undefined && f.search.whole && f.search.proven !== true) {
     throw new Cannot("with a position the search is the walk of the mirror's blocks, which proves absence; the listing, which proves none, is made with no position");
   }
   if (f.start === "above-head") return { reader: aboveHead(c, m), query: q(), credits: "payee" };
@@ -310,7 +310,7 @@ function x402Mirror(
  * (x402-exact-hedera.md, rule 13). The read makes no walk, and a walk read would fail the case.
  */
 function aboveHead(c: ReadCase, m: Mapping): HederaReader {
-  const head = c.facts.through ?? c.query.after! - 1;
+  const head = c.facts.through ?? c.position! - 1;
   const consumer = c.facts.seen.find((s) => s.consumed);
   if (consumer !== undefined) m.ids.set(consumer.transaction, ID);
   const byId = consumer === undefined ? null : [entryOf(consumer, ID, undefined, m)];
@@ -459,7 +459,7 @@ async function executorRun(c: ReadCase, act: Act): Promise<CaseAnswer> {
   // in its facts runs with none (read-status rule 18); every other runs with the case's, or one below every transaction
   // the case names.
   const reader = readerOf({ byId, oldest: f.history ? "archival" : ts(1), ...(f.through === undefined ? {} : { latest: ts(f.through) }) });
-  const after = c.query.after ?? (f.start === "none" ? undefined : 0);
+  const after = c.position ?? (f.start === "none" ? undefined : 0);
   const query = { act, finality: "consensus", ...(after === undefined ? {} : { after: ts(after) }) };
   return back(await executorStatus(ref, reader, query as never), m);
 }
@@ -545,7 +545,7 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
   if (f.unreadable === "too-large") receipt = { status: 1, blockNumber: BLOCK, logs: Array(65).fill(OPENED.relay.receipt!.logs[0]!) };
   // A case that gives no position in its facts runs with none (read-status rule 18); every other with the case's, or with
   // the block before every block the case names, the agreement's bound at or below the opening.
-  const position = c.query.after ?? (f.start === "none" ? undefined : 0);
+  const position = c.position ?? (f.start === "none" ? undefined : 0);
   const after = position === undefined ? undefined : BLOCK + BigInt(position);
   const reader: HederaStockReader = {
     network: f.unreadable === "chain-mismatch" ? "hedera:mainnet" : ref.network,

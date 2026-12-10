@@ -285,7 +285,7 @@ function arrange(c: ReadCase, act: Act): Arranged {
   let next = after ? 2n : 1n;
   const items: NodeItem[] = [];
   const cursors = new Map<bigint, number>();
-  const fillerAt = BigInt((c.query.after ?? 0) + 1);
+  const fillerAt = BigInt((c.position ?? 0) + 1);
   if (consumedFinal || consumedHead) {
     if (atN !== undefined) {
       items.push(itemOf(atN, nonce, atHeight(atN.position ?? 10, atN.mark !== "final")));
@@ -429,7 +429,7 @@ function arrange(c: ReadCase, act: Act): Arranged {
       const query = {
         act,
         finality: "finalized" as const,
-        ...(c.query.after === undefined ? {} : { after: BASE + BigInt(c.query.after) }),
+        ...(c.position === undefined ? {} : { after: BASE + BigInt(c.position) }),
         ...(given === undefined ? {} : { search: given }),
         ...(c.query.others === undefined
           ? {}

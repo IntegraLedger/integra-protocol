@@ -153,7 +153,7 @@ function planOf(c: ReadCase): Plan {
   const min = (xs: bigint[]) => xs.reduce((a, b) => (a < b ? a : b));
   const fin = at("final");
   const above = [...at("safe"), ...at("included")];
-  const given = c.query.after !== undefined ? BigInt(c.query.after) : undefined;
+  const given = c.position !== undefined ? BigInt(c.position) : undefined;
   let finalized = fin.length > 0 ? max(fin) + 1n : above.length > 0 ? min(above) - 1n : 50n;
   // The final head the reader serves is at or above the position given, which the reader has reached, but where the
   // case gives the position above it (`start` `above-head`), where it is the block below that position (read-status
@@ -259,8 +259,8 @@ function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", Evm
  */
 function queryOf(c: ReadCase, act: Act, rename: (h: Hex) => Hex = (h) => h) {
   const after =
-    c.query.after !== undefined
-      ? BigInt(c.query.after)
+    c.position !== undefined
+      ? BigInt(c.position)
       : c.facts.start === "none"
         ? undefined
         : c.coverage === "none"
@@ -332,7 +332,7 @@ function eip3009Tx(s: CaseSeen, c: ReadCase, plan: Plan): LedgerTx | undefined {
 
 /** The block of the case's consumer at or before the position it gives, from which the value reads consumed. */
 function belowConsumer(c: ReadCase): bigint | undefined {
-  const after = c.query.after;
+  const after = c.position;
   if (after === undefined) return undefined;
   const at = c.facts.seen.filter((s) => s.position !== undefined && s.position <= after && s.result === "succeeded" && s.consumed);
   return at.length === 0 ? undefined : at.map((s) => BigInt(s.position!)).reduce((a, b) => (a < b ? a : b));

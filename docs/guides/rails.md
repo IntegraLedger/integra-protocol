@@ -169,8 +169,10 @@ lists the pairings that answer by the kind of payment.
 read-only calls against one network's endpoint. The package makes those calls and nothing else, so the endpoint, the
 credentials, the timeouts and the retries are yours. Each `status` makes a bounded number of calls. `query` names the act
 asked about (`payment` or `agreement`) and the finality asked for, one of the rail's marks below, and, where you have
-them, a final ledger position the transaction must come after (`after`), the search position an earlier `pending`
-answer returned (`search`), and other acts under the same H (`others`), which `status` never settles on.
+them, the search position an earlier `pending` answer returned (`search`) and other acts under the same H (`others`),
+which `status` never settles on. The read starts from the position at issue the reference states (`ref.position`), which
+the pairing's `reference` takes from the option the payment answers, as the seller issued it; a reference with none is
+read with no position ([read-status](../../lcp/profiles/read-status.md) rules 4 and 18).
 
 `status` answers `settled`, `pending`, `failed` or `unreadable`. Every answer but `settled` carries one reason of the
 closed list the [read-status profile](../../lcp/profiles/read-status.md) states (rule 12):

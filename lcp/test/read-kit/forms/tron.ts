@@ -144,7 +144,7 @@ function make(c: ReadCase): Made {
   const f = c.facts;
   const marks = [...f.seen.map((s) => s.mark), ...(f.value ? [f.value.mark] : []), c.query.finality];
   const lower: CaseMark = marks.includes("safe") ? "safe" : "included";
-  const after = BigInt(c.query.after ?? 1);
+  const after = BigInt(c.position ?? 1);
   const names = new Map<string, string>();
   const blocks = new Map<bigint, string[]>();
   const infos = new Map<string, { at: bigint; info: TronInfo; final: boolean }>();

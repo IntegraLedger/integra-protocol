@@ -265,7 +265,7 @@ function arrangeWalk(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } 
   const consumer = f.seen.find((s) => s.consumed && s.result === "succeeded");
   const others = f.seen.filter((s) => s !== consumer && s.carries);
   const lands = consumer !== undefined && (f.value?.consumed === true || (others.length === 0 && consumer.presented !== "no"));
-  const after = BASE + BigInt(c.query.after ?? 0);
+  const after = BASE + BigInt(c.position ?? 0);
   const rounds = [...f.seen.map((s) => s.position!), ...(f.undecoded ?? []).map((u) => u.at ?? 1), 1];
   const named_ = BASE + BigInt(Math.max(...rounds));
   // The head the case gives (`through`), where it gives one: the latest round algod holds, or, where the case's position
@@ -375,7 +375,7 @@ export const forms: readonly DeclaredForm[] = [
         const stated = declared(c, act);
         if (stated !== undefined) return { inapplicable: stated.stated };
         if (LISTING.has(c.case)) {
-          if (c.query.after !== undefined) throw new Error(`${c.case}: a case of the listing gives a position`);
+          if (c.position !== undefined) throw new Error(`${c.case}: a case of the listing gives a position`);
           return arrangeListing(c, act);
         }
         return arrangeWalk(c, act);

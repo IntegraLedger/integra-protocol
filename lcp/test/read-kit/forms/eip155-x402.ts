@@ -92,7 +92,7 @@ interface Layout {
 function layout(c: ReadCase, lapse: CaseMark | "never"): Layout {
   const f = c.facts;
   const at = f.search.whole ? undefined : f.search.at;
-  const after = c.query.after;
+  const after = c.position;
   const start = after === undefined ? 0n : BigInt(after) * 1000n + 1n;
   const shift = at === undefined ? 0n : start + BigInt(PAGE * PAGES) - BigInt(at) * 1000n;
   const block = (p: number): bigint => BigInt(p) * 1000n + (at !== undefined && p >= at ? shift : 0n);
@@ -456,7 +456,7 @@ function queryOf(c: ReadCase, act: Act, l: Layout, rename: (h: Hex) => Hex = (h)
   return {
     act,
     finality: c.query.finality === "final" ? "finalized" : c.query.finality === "included" ? "latest" : "safe",
-    ...(c.query.after === undefined ? {} : { after: l.block(c.query.after) }),
+    ...(c.position === undefined ? {} : { after: l.block(c.position) }),
     ...(others.length === 0 ? {} : { others }),
   } as never;
 }
@@ -856,7 +856,7 @@ function arrangeErc7710(c: ReadCase, act: Act) {
       const ref = { network: NETWORK, payee: PAYEE, h: H, payer: PAYER, asset: ASSET, transaction: HASH[named]! };
       // The read shows its history only by the block at the position given: a case that gives none but has a position at
       // issue is read from position 1, and one whose facts give no position (`start` `none`) with none.
-      const given = c.query.after === undefined && c.facts.start !== "none" ? { ...c, query: { ...c.query, after: 1 } } : c;
+      const given = c.position === undefined && c.facts.start !== "none" ? { ...c, position: 1 } : c;
       return back(await exactErc7710.status!(ref as never, readerOf(chain), queryOf(given, act, l)), l);
     },
   };

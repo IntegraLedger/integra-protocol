@@ -184,7 +184,7 @@ const walks = (c: ReadCase): boolean => c.coverage === "full" && c.facts.search.
  * above the ledger's final head, so that the reader has not reached it (read-status rule 28).
  */
 function queryOf(c: ReadCase, act: Act, others: readonly unknown[]) {
-  const given = c.query.after === undefined || c.facts.start === "none" ? undefined : BigInt(c.query.after);
+  const given = c.position === undefined || c.facts.start === "none" ? undefined : BigInt(c.position);
   const after = given !== undefined ? (c.facts.start === "above-head" ? FINAL + given : given) : walks(c) ? 0n : undefined;
   return {
     act,

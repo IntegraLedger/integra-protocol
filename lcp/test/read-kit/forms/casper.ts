@@ -404,7 +404,7 @@ export const forms: readonly DeclaredForm[] = [
             const query = {
               act,
               finality: "finalized" as const,
-              ...(c.query.after === undefined ? {} : { after: height(c.query.after) }),
+              ...(c.position === undefined ? {} : { after: height(c.position) }),
               ...(s.resume === true ? { search: { unset: HEAD - 10n } } : {}),
               ...(others.length === 0 ? {} : { others }),
             };

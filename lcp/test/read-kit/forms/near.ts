@@ -230,7 +230,7 @@ export function onNear(c: ReadCase, act: Act): {
   const outside: string[] = [];
   // A case that gives no position reads after the case's position 0, save one whose facts give none, which runs with no
   // position given (read-status rule 18).
-  const after = c.query.after ?? (f.start === "none" ? undefined : 0);
+  const after = c.position ?? (f.start === "none" ? undefined : 0);
 
   f.seen.forEach((s: CaseSeen, i) => {
     const hash = `T${i + 1}near`;

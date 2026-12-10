@@ -494,7 +494,7 @@ export const forms: readonly DeclaredForm[] = [
             const agreed = BigInt(await agreementValue(H)) & MASK;
             const nonce = act === "agreement" ? agreed : own;
             const other = act === "agreement" ? own : agreed;
-            const start = c.query.after === undefined ? 0n : block(c.query.after);
+            const start = c.position === undefined ? 0n : block(c.position);
             const { reader } = nodeOf(s, nonce, other, start);
             const named = (s.txs ?? []).find((x) => x.named === true);
             const act0 = (s.txs ?? []).find((x) => (x.signer ?? "payer") === "payer" && (x.value ?? "own") === "own" && x.neither !== true);
@@ -525,7 +525,7 @@ export const forms: readonly DeclaredForm[] = [
             const query = {
               act,
               finality: c.query.finality === "final" ? ("ACCEPTED_ON_L1" as const) : ("ACCEPTED_ON_L2" as const),
-              ...(c.query.after === undefined ? {} : { after: block(c.query.after) }),
+              ...(c.position === undefined ? {} : { after: block(c.position) }),
               ...(others.length === 0 ? {} : { others }),
             };
             return toCase(await exactStarknet.status(ref as never, reader, query as never), c, s, start);

@@ -12,7 +12,7 @@ export const forms: readonly DeclaredForm[] = [
       subject: "decide",
       arrange: (c, act) => ({
         run: async () =>
-          decide({ ...c.facts, seen: c.facts.seen.map((s) => ({ ...s, presented: s.presented ?? "yes" })) }, { ...c.query, act }, {
+          decide({ ...c.facts, seen: c.facts.seen.map((s) => ({ ...s, presented: s.presented ?? "yes" })) }, { ...c.query, act, ...(c.position === undefined ? {} : { after: c.position }) }, {
             coverage: c.coverage,
             final: "final",
             markOrder: (a, b) => rank(a) - rank(b),

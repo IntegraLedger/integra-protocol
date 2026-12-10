@@ -46,8 +46,8 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const names = new Map<string, string>();
   const found = at === undefined ? undefined : committed(at);
   if (found !== undefined) names.set(found.hash, at!.transaction);
-  const after = BigInt(c.query.after ?? 0);
-  const head = BigInt(f.through ?? Math.max(c.query.after ?? 0, ...f.seen.map((s) => s.position ?? 0)));
+  const after = BigInt(c.position ?? 0);
+  const head = BigInt(f.through ?? Math.max(c.position ?? 0, ...f.seen.map((s) => s.position ?? 0)));
   const expiry = BigInt(REF.expiresAt) * 1_000_000n;
   const lapsed = f.value?.lapsed ?? true;
   const floor = f.history ? 0n : after + 1n;
