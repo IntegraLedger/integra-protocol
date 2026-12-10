@@ -505,19 +505,22 @@ describe("lcp's vectors through the module (the contract's members)", () => {
 });
 
 describe("lcp's read vectors through the module's reader", () => {
-  const queryOf = (q: { after?: string; search?: Record<string, string | number> }) => ({
+  const queryOf = (q: { search?: Record<string, string | number> }) => ({
     ...q,
-    ...(q.after === undefined ? {} : { after: big(q.after) }),
     ...(q.search === undefined
       ? {}
       : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : v])) }),
   });
-  for (const row of V.S5.rows as { case: string; node: FixtureNode; query: never; expect: unknown; transaction?: string }[]) {
+  // The read starts from the position at issue the reference states (lcp's read-status rule 4): the row's, its number a
+  // bigint, never an after in the query.
+  type Position = { number: string; hash: string };
+  const positioned = (position?: Position) => (position === undefined ? {} : { position: { number: big(position.number), hash: position.hash } });
+  for (const row of V.S5.rows as { case: string; node: FixtureNode; query: never; expect: unknown; transaction?: string; position?: Position }[]) {
     it(`S5: ${row.case}`, async () => {
       chain.node = structuredClone(row.node);
       const url = await startNode();
       const reader = starknetNode(NETWORK, url).reader(performance.now() + 10_000);
-      const ref = { ...V.S5.ref, ...(row.transaction === undefined ? {} : { transaction: row.transaction }) };
+      const ref = { ...V.S5.ref, ...(row.transaction === undefined ? {} : { transaction: row.transaction }), ...positioned(row.position) };
       expect(plain(await exactStarknet.status(ref, reader, queryOf(row.query) as never))).toEqual(row.expect);
     });
   }
@@ -525,6 +528,7 @@ describe("lcp's read vectors through the module's reader", () => {
     chain.node = structuredClone(V.S7.status.node);
     const url = await startNode();
     const reader = starknetNode(NETWORK, url).reader(performance.now() + 10_000);
-    expect(plain(await exactStarknet.status({ ...V.S7.reference, h: H }, reader, queryOf(V.S7.status.query) as never))).toEqual(V.S7.status.expect);
+    const ref = { ...V.S7.reference, h: H, ...positioned(V.S7.status.position) };
+    expect(plain(await exactStarknet.status(ref, reader, queryOf(V.S7.status.query) as never))).toEqual(V.S7.status.expect);
   });
 });

@@ -468,11 +468,14 @@ describe("lcp's read vectors (V4) through the module's reader", () => {
       chain.reader = row;
       const url = await startNode();
       const own = row.tx === undefined ? {} : { digest: V.search[row.tx].digest, untilEpoch: row.untilEpoch };
-      const ref = { ...V.V4.ref, payee: PAY_TO, sender: V.fixed.sender, network: row.refNetwork ?? V.V4.ref.network, ...own };
+      // The read starts from the position at issue the reference states (lcp's read-status rule 4): V4's, its number a
+      // bigint, never an after in the query.
+      const position = { number: BigInt(V.V4.ref.position.number), hash: V.V4.ref.position.hash as string };
+      const ref = { ...V.V4.ref, payee: PAY_TO, sender: V.fixed.sender, network: row.refNetwork ?? V.V4.ref.network, ...own, position };
       const reader = suiNode((row.readerNetwork ?? V.V4.ref.network) as never, url).reader(performance.now() + 10_000);
       const p = row.query?.search;
       const search = p === undefined ? {} : { search: { checkpoint: BigInt(p.checkpoint), ...(p.head === undefined ? {} : { head: BigInt(p.head), cursor: p.cursor }) } };
-      const q = { act: "payment", finality: "final", after: BigInt(V.V4.position), ...row.query, ...search };
+      const q = { act: "payment", finality: "final", ...row.query, ...search };
       expect(plain(await exactSui.status(ref, reader, q as never))).toEqual(row.expect);
     });
   }
