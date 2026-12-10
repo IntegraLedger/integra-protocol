@@ -197,8 +197,10 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
     expect(w.entries.map((e) => e.transactionHash)).toEqual([u.tx]);
   });
 
-  it("control, the bloom cut to 255 bytes: the bloom shows nothing, the receipts are read, the use found", async () => {
-    const cut = { ...b.header, logsBloom: b.header.logsBloom.slice(0, -2) as Hex };
+  it("control, the bloom cut to 255 bytes, its first byte dropped: the bloom shows nothing, the receipts are read, the use found", async () => {
+    // The first byte, which holds bits 2,040 to 2,047: read as a bloom, the 255 bytes left would put every bit one byte
+    // off, and the block, read as holding no log of the filter, would be skipped.
+    const cut = { ...b.header, logsBloom: `0x${b.header.logsBloom.slice(4)}` as Hex };
     const reader = oneBlock(cut, b.receipts);
     const w = await walkOne(b, reader, [filterOf(u)]);
     expect(reader.asked).toContain(`receipts ${b.header.number}`);
@@ -234,6 +236,13 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
     const w = await walkBlocks(oneBlock(b.header, b.receipts, next), filters, { start: b.header.number, digest, proof, final: b.header.number, latest: recordedNext.number });
     expect(w).toMatchObject({ whole: false, failed: "unparseable", restarted: false });
     expect(w.at()).toMatchObject({ next: recordedNext.number, parent: b.header.hash });
+  });
+
+  it("control, a header answered for another block than the one asked: unparseable, though its bloom admits no filter", async () => {
+    const reader = { ...oneBlock(b.header, b.receipts), headers: async () => [{ ...b.header, number: b.header.number + 1n }] };
+    const w = await walkOne(b, reader, [filterOf(u, lastNibble(u.nonce!))]);
+    expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
+    expect(reader.asked).toEqual([]);
   });
 
   it("control, a header read the reader rejects: the walk ends where it began, transport", async () => {

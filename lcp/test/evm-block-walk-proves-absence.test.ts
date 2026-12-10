@@ -278,6 +278,53 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     // The block before the position, 74, read and found replaced (one call); block 40, the settled one, read and found
     // standing (one call); and on from 41, one block a call, to 102.
     expect(second.search!.proof).toMatchObject({ next: 103n, settled: { block: 40n } });
+    // A read that fails after the restart, before the walk passes the position it began from: the chain changed, and no
+    // read failed at that position, so the answer is pending, never unreadable.
+    (blocks as { headersFault?: Blocks["headersFault"] }).headersFault = { from: 60n, error: () => new ReaderError("transport", "rate limited") };
+    blocks.fork = { from: 50n, tag: 2 };
+    const third = await status(ref, reader, query(10n, second.search));
+    expect(third).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(third.search!.proof).toMatchObject({ next: 60n, settled: { block: 40n } });
+  });
+
+  it("refuses a position whose settled block is not one the walk read, below its next: unparseable", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 40n, safe: 45n, latest: 200n }, txs: [], call: eip3009Calls() };
+    const { reader } = walking(spec, { page: 1 });
+    const first = await status(ref, reader, query(10n));
+    const proof = first.search!.proof!;
+    expect(proof).toMatchObject({ next: 75n, settled: { block: 40n } });
+    const edited = { ...first.search!, proof: { ...proof, settled: { ...proof.settled!, block: proof.next } } };
+    expect(await status(ref, reader, query(10n, edited))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("carries as found no transaction that consumed the value above the final head: one the walk did not meet is not read again as the position's", async () => {
+    // The transaction the reference names, a cancellation of H by the payer, which the endpoint answers by its hash at
+    // block 45, above the final head, in the second call only, and which no block the walk reads holds. The walk, carried
+    // past block 45, does not carry it as found; once the endpoint no longer answers it, the walk, read whole, proves
+    // that nothing took the value.
+    const c = cancellation(45n);
+    const heads = { finalized: 40n, safe: 45n, latest: 200n };
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [], call: eip3009Calls() };
+    const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
+    const { reader } = walking(spec, blocks);
+    let answered = false;
+    const lookup = {
+      ...reader,
+      receipt: async (h: Hex) => (h.toLowerCase() === c.hash && answered ? { transactionHash: c.hash, status: 1 as const, blockNumber: 45n, logs: c.logs } : reader.receipt(h)),
+      transaction: async (h: Hex) => (h.toLowerCase() === c.hash && answered ? { hash: c.hash, from: PAYER, to: ASSET, input: "0x" as Hex } : reader.transaction(h)),
+    };
+    const named = { ...ref, transaction: c.hash };
+    const first = await status(named, lookup, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 75n } } });
+    answered = true;
+    const second = await status(named, lookup, query(10n, first.search));
+    expect(second).toMatchObject({ state: "pending", reason: "below-mark", transaction: c.hash });
+    expect(second.search?.proof?.next).toBe(138n);
+    expect(second.search?.found).toBeUndefined();
+    answered = false;
+    let a = second;
+    for (let i = 0; i < 5 && a.state === "pending"; i++) a = await status(named, lookup, query(10n, a.search));
+    expect(a).toMatchObject({ state: "failed", reason: "instrument-unused" });
   });
 
   it("answers unreadable where the read at the walk's position fails, and pending where the call that begins the walk fails there", async () => {
@@ -297,6 +344,18 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     expect(below.members.asked).toEqual([]);
     const from = walking(spec);
     expect(await status(PAIRINGS[0].ref("eip155:137"), from.reader, query(80_084_799n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
+  });
+
+  it("mpp/charge/evm/permit2 makes no walk from below the network's first block either", async () => {
+    const heads = { finalized: 80_084_840n, safe: 80_084_845n, latest: 80_084_850n };
+    const spec: LedgerSpec = { network: "eip155:137", heads, txs: [], call: PERMIT2_CHARGE.calls() };
+    const status2 = statusOf(PERMIT2_CHARGE.id);
+    const below = walking(spec);
+    expect(await status2(PERMIT2_CHARGE.ref("eip155:137"), below.reader, query(80_084_798n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(below.members.asked).toEqual([]);
+    const from = walking(spec);
+    expect(await status2(PERMIT2_CHARGE.ref("eip155:137"), from.reader, query(80_084_799n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
     expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
   });
 });
@@ -454,6 +513,14 @@ describe("x402/exact/eip155/eip3009: a walk position that is not this search's",
     for (let i = 0; i < 10 && a.state === "pending"; i++) a = await status(ref, reader, query(after, a.search));
     return a;
   };
+
+  it("one that names no digest of its search: unparseable, as a position out of form", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [], call: p.calls() };
+    const reader = walking(spec, { page: 1 }).reader;
+    const a = await status(p.ref(NETWORK), reader, query(10n));
+    const { filters: _, ...unnamed } = a.search!.proof!;
+    expect(await status(p.ref(NETWORK), reader, query(10n, { ...a.search!, proof: unnamed as never }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
 
   it("one whose next was edited past the act asked about: unparseable", async () => {
     const retry = await p.retry(20n, 84532);
