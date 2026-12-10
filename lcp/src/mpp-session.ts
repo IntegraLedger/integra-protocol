@@ -978,7 +978,8 @@ async function tempoOpeningStatus(
   if (query.finality !== "finalized") return { state: "unreadable", reason: "unparseable", foreign: [] };
   const facts = await tempoOpeningFacts(ref, reader, query);
   if ("unreadable" in facts) return { state: "unreadable", reason: facts.unreadable, foreign: [] };
-  // A position given past the opening's `validBefore` answers by rule 16's reading (`pastLapse`).
+  // A position given past the opening's `validBefore` answers by the pairing's own lapse reading (`pastLapse`;
+  // mpp-session-evm-tempo.md rule 6, under read-status rule 28).
   const bound = ref.nonce === undefined || ref.validBefore === undefined ? undefined : BigInt(ref.validBefore);
   return pastLapse(decide(facts.facts, query, evmLedger(EIP155_TEMPO_MPP[SESSION_TEMPO].coverage)), query, bound, "finalized", reader);
 }
@@ -1585,7 +1586,8 @@ async function activationStatus(ref: SessionRef, reader: EvmSearchReader, query:
   if (query.finality !== "finalized") return { state: "unreadable", reason: "unparseable", foreign: [] };
   const facts = await activationFacts(ref, reader, query);
   if ("unreadable" in facts) return { state: "unreadable", reason: facts.unreadable, foreign: [] };
-  // A position given past the key authorization's `expiry` answers by rule 16's reading (`pastLapse`).
+  // A position given past the key authorization's `expiry` answers by the pairing's own lapse reading (`pastLapse`;
+  // mpp-session-evm-tempo.md rule 7, under read-status rule 28).
   const expiry: unknown = isObject(ref.accessKey) ? ref.accessKey.expiry : undefined;
   const bound = typeof expiry === "string" ? BigInt(expiry) : undefined;
   return pastLapse(decide(facts.facts, query, evmLedger(EIP155_TEMPO_MPP[SUBSCRIPTION].coverage)), query, bound, "finalized", reader);
