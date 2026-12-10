@@ -83,6 +83,12 @@ export type OtherAct<Ref> = { readonly ref: Ref } | { readonly transaction: stri
 export interface StatusQuery<Ref, Position, Mark, Cursor = Position> {
   readonly act: Act;
   readonly finality: Mark;
+  /**
+   * The final position the transaction must come after: the caller's statement that no act asked about can precede it.
+   * At coverage `full`, any position at or below the chain as it stood when H was made is correct, and a lower one costs
+   * only the search's length. A position above the act answers `failed`, `before-position`, which the read cannot tell
+   * from a real one (read-status rules 4 and 16).
+   */
   readonly after?: Position;
   readonly search?: Cursor;
   readonly others?: readonly OtherAct<Ref>[];
