@@ -482,8 +482,10 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
    * runtime's `System.BlockLength`; an extrinsic's events by `System.Events` at its block, decoded with the network's
    * metadata, each argument as the codec gives it plainly (an account in SS58, an amount as an integer or its decimal,
    * a result as `{ ok }` or `{ err }`); the account nonce from `System.Account` at the finalized head or the best
-   * block; the heights from the headers; and the validation at the best block. A read that fails rejects, and lcp's
-   * read answers it `unreadable`.
+   * block; the heights from the headers; the validation at the best block; and the runtime that executed a block, by
+   * `state_getRuntimeVersion` at its parent's hash, the `parentHash` of its `chain_getHeader`, a block running the
+   * runtime its parent's state holds (null where the node holds no block with that hash). A read that fails rejects, and
+   * lcp's read answers it `unreadable`.
    */
   function reader(c: Checked, deadline: number): PolkadotReader {
     const url = byNetwork.get(c.network)!.rpc;
@@ -569,6 +571,19 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
         ]);
         if (typeof validity !== "string") throw new NodeError("malformed", true, "state_call: the validity");
         return { valid: validity.startsWith("0x00"), head };
+      },
+      async runtime(block) {
+        const header = await call("chain_getHeader", [block]);
+        if (header === null) return null;
+        const parent = isObject(header) ? header["parentHash"] : undefined;
+        if (!isLowerHex(parent) || parent.length !== 66) throw new NodeError("malformed", true, "chain_getHeader: parentHash");
+        const version = await call("state_getRuntimeVersion", [parent]);
+        const specName = isObject(version) ? version["specName"] : undefined;
+        const specVersion = isObject(version) ? version["specVersion"] : undefined;
+        if (typeof specName !== "string" || !Number.isSafeInteger(specVersion)) {
+          throw new NodeError("malformed", true, "state_getRuntimeVersion: specName, specVersion");
+        }
+        return { specName, specVersion: specVersion as number };
       },
     };
   }

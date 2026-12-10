@@ -152,6 +152,8 @@ function readerOf(row: Row): PolkadotReader {
     headHeight: async () => (fail(), BigInt(row.head ?? row.finalized ?? "0")),
     accountNonce: async (_account, at) => (fail(), BigInt((at === "finalized" ? row.nonceFinal : row.nonceHead) ?? "0")),
     validate: async () => (fail(), row.valid === undefined || row.valid === "invalid" ? { valid: false, head: 0n } : { valid: true, head: BigInt(row.valid) }),
+    // Every block was executed by Polkadot Asset Hub's runtime at spec 2005003 (polkadot-fellows/runtimes v2.5.3).
+    runtime: async () => (fail(), { specName: "statemint", specVersion: 2_005_003 }),
   };
 }
 

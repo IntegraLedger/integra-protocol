@@ -180,6 +180,13 @@ function rowNode(row: StatusRow) {
     if (method === "chain_getHeader" && p === JSON.stringify([BEST_HASH])) return { result: { number: hex(validAt ?? 0) } };
     if (method === "chain_getHeader" && p === "[]") return { result: { number: hex(Number(row.head ?? row.finalized ?? 0)) } };
     if (method === "state_call") return { result: validAt === undefined ? BAD_PROOF : VALID };
+    // A block's header, naming its parent, and the runtime at the parent, the one that executed the block: the
+    // recorded node's, Polkadot Asset Hub's at spec 2005000, whose extensions lcp decodes.
+    if (method === "chain_getHeader") {
+      const n = [...Array(31).keys()].map((i) => 90 + i).find((h) => hashAt(h) === params[0]);
+      return { result: n === undefined ? null : { number: hex(n), parentHash: hashAt(n - 1) } };
+    }
+    if (method === "state_getRuntimeVersion") return { result: init.find((c) => c.method === "state_getRuntimeVersion")!.result };
     if (method === "chain_getBlockHash") {
       const n = params[0] as number;
       if (row.failFrom !== undefined && n >= Number(row.failFrom)) return { error: { code: -32000, message: "rate limited" } };

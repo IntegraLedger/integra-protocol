@@ -95,6 +95,9 @@ function readerOf(l: Ledger): PolkadotReader {
     headHeight: async () => (await at(), l.head),
     accountNonce: async (_a, mark) => (await at(), mark === "finalized" ? l.nonce.finalized : l.nonce.head),
     validate: async () => (await at(), l.valid === undefined ? { valid: false, head: 0n } : { valid: true, head: l.valid }),
+    // Every block was executed by Polkadot Asset Hub's runtime at spec 2007001 (polkadot-fellows/runtimes v2.7.1), whose
+    // transaction extensions the read decodes.
+    runtime: async () => (await at(), { specName: "statemint", specVersion: 2_007_001 }),
   };
 }
 
@@ -327,7 +330,7 @@ const DECLARED: readonly Inapplicable[] = once([
   ...opening("a read that did not read the value at the latest head", ENTRY + NONCE_HELD + PROFILE),
   ...opening(
     "a read that established nothing: too-large",
-    ENTRY + "*a read that established nothing: too-large*, since the read decodes an item over its bound by its preamble and its events, and names one it cannot read so among the items the search could not decode" + PROFILE,
+    ENTRY + "*a read that established nothing: too-large*, since the read reads every item's preamble and events, and decodes its call, whatever its size, and names one it cannot read so among the items the search could not decode" + PROFILE,
   ),
   ...byReasonAtFull("instrument-unused", UNPROVEN),
   ...byReasonAtFull("instrument-consumed", UNPROVEN),

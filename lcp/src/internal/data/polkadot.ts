@@ -24,7 +24,10 @@ export const POLKADOT = /* @__PURE__ */ freeze({
         "extrinsic whose bytes hold the remark of H is read for the search for H, which every `failed` but " +
         "`before-position` waits for. Read whole, it proves no absence: a call that runs as the payer and holds the remark " +
         "can land through an XCM alias the payer authorized with no extrinsic whose bytes hold it, so the read answers " +
-        "`pending`, `absence-unproven`, where it would answer such a `failed`.",
+        "`pending`, `absence-unproven`, where it would answer such a `failed`; an act so made is never found, and is " +
+        "answered `pending` until a proof reading every block's `System.Events` for its `Remarked` is built. An " +
+        "extrinsic's call is decoded where the transaction extensions of the runtime that executed its block end, under " +
+        "a runtime whose extensions lcp knows, and not under another.",
       history:
         "every block from the issue position to the latest head (finalized for a `failed`); a block of the range at or below " +
         "finalized that the endpoint does not hold is `unreadable`, `history-gap`",
