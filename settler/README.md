@@ -333,9 +333,15 @@ to buyers until the registry says `yes`.
 Each member, one entry per network unless it says otherwise:
 
 - **`algorand`**: `network`; `signer`, the seller's fee payer as `@x402/avm`'s class takes it (`FacilitatorAvmSigner`),
-  with its algod node; `indexer`, the seller's Indexer, which lcp's read uses; `archival`, optional, true where that
-  Indexer holds every round. The fee payer pools the group's fee by its own zero-amount payment in the same atomic
-  group. The class signs every entry of the group that one of the key's addresses sends, so a group may hold one such
+  with its algod node; `indexer`, the seller's Indexer, which lcp's read uses; `algod`, optional, the seller's archival
+  algod, whose blocks lcp's walk reads (`GET /v2/status` and `GET /v2/blocks/{round}?format=msgpack`) where the read is
+  given a position. The module gives it none: a position that lets the read prove absence is one from when H was made,
+  which no x402 call carries to the settler, and one read at the claim would read a payer's body that landed before the
+  claim as `before-position`, or not at all. So the read searches the Indexer's listing, which proves no absence: an
+  Algorand payment that never landed reads `pending`, `absence-unproven`, never `failed`. The settler trusts its algod
+  for the size of an answer: it caps none, a block's payset alone reaching 5 MiB, and ends an algod read only where algod
+  sends no byte for 5 s, never by a total deadline. The fee payer pools the group's fee by its own zero-amount payment
+  in the same atomic group. The class signs every entry of the group that one of the key's addresses sends, so a group may hold one such
   entry, and only where the option's `extra.feePayer` names its sender: a group with two, or with one the option's
   `extra.feePayer` does not name, is refused `invalid_exact_avm_invalid_fee_payer`; with no `extra.feePayer` the buyer
   pays its own fee. An entry a logic signature authorises, and one that names `asnd`, are refused before anything
