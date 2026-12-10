@@ -552,8 +552,11 @@ Each member, one entry per network unless it says otherwise:
   carrying the `type` (`deposit`, `claim`) that server adds. A claim needs the voucher of the option's
   `extra.receiverAuthorizer`, which the module does not sign: the resource server signs it with its own key.
   A claim is read from its channel: it has landed where a finalized transaction on the channel succeeded with the
-  payment-channels program's `settle_and_seal` of it and, for a positive amount, the ed25519 check of the claim's own
-  voucher signature, and it has not landed while the channel account reads `Open`. A claim landed by another route, a
+  payment-channels program's `settle_and_seal` of it and, for a positive amount, the voucher the program checked is
+  the claim's own: the instruction just before `settle_and_seal`, which alone the program reads, is the ed25519
+  precompile's check of the claim's voucher signature by the authorized signer the payload names over the channel,
+  the amount and the expiry, byte for byte in the one layout the program takes; and it has not landed while the
+  channel account reads `Open`. A claim landed by another route, a
   transaction the settler did not name, that carries the presented claim's voucher signature is read as the body
   presented only for a row the settler gave to the class at a `confirmed` slot below the slot the transaction landed
   in, which the module keeps when it first gives the row to the class, and of those, for the first row read against

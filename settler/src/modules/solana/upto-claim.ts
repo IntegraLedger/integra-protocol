@@ -8,9 +8,13 @@
  * so. Once it lands the channel is no longer `Open`. So:
  *
  * - the claim landed where a finalized transaction on the channel succeeded with a `settle_and_seal` of that channel
- *   and, for a positive amount, the precompile instruction carrying this claim's voucher signature, which shows the
- *   claim presented is the one that landed, whoever sent it;
- * - another act ended the channel where such a transaction carries another voucher, or none for a positive amount;
+ *   and, for a positive amount, the voucher the program checked is this claim's: the instruction just before the
+ *   `settle_and_seal` is the ed25519 precompile's, and its data is exactly the check of this claim's voucher, the
+ *   authorized signer the payload names, the voucher signature presented, and the message over the channel, the
+ *   claim's amount and the payload's expiry, in the one layout the program takes, which shows the claim presented is
+ *   the one that landed, whoever sent it (`actOf`);
+ * - another act ended the channel where such a transaction's checked voucher is another, or none for a positive
+ *   amount;
  * - the claim has not landed while the channel account reads `Open` at `finalized`.
  *
  * Where the record names a transaction sent for the claim, the read also says whether it can still land: not where the
@@ -31,6 +35,8 @@ export const PAYMENT_CHANNELS_PROGRAM = "CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEka
 const ED25519_PROGRAM = "Ed25519SigVerify111111111111111111111111111";
 /** The program's `settle_and_seal` instruction discriminator; its one argument byte says whether a voucher is checked. */
 const SETTLE_AND_SEAL = 4;
+/** The voucher message's `tag || version` (solana-foundation/payment-channels `ab36e9b4`, `instructions/mod.rs`). */
+const VOUCHER_MAGIC = [0x56, 0x01];
 /** A channel account's `status` byte, after its discriminator, version and bump; `Open` is 0. */
 const STATUS_OFFSET = 3;
 const OPEN = 0;
@@ -138,8 +144,53 @@ export function blockhashOf(wireBase64: string): string | undefined {
 /** What one landed transaction did to the channel: this claim, another claim or cancel, or nothing of either. */
 type Act = "this" | "other" | "none";
 
-/** The program's settle of `channel` in a `getTransaction` answer (JSON encoding), against this claim. */
-function actOf(tx: unknown, channel: string, amount: bigint, voucher: Uint8Array | undefined): Act {
+/**
+ * The voucher message the receiver authorizer signs and the program reads back, 50 bytes: the magic, the channel, the
+ * cumulative amount as a little-endian u64 and the expiry as a little-endian i64 (solana-foundation/payment-channels
+ * `ab36e9b4`, `instructions/mod.rs`, `VoucherArgs`; @x402/svm 2.31.0 `encodeVoucherMessageBytes`).
+ */
+function voucherMessage(channel: Uint8Array, amount: bigint, expiresAt: bigint): Uint8Array {
+  const m = new Uint8Array(50);
+  m.set(VOUCHER_MAGIC, 0);
+  m.set(channel, 2);
+  const view = new DataView(m.buffer);
+  view.setBigUint64(34, amount, true);
+  view.setBigInt64(42, expiresAt, true);
+  return m;
+}
+
+/**
+ * The data of the ed25519 precompile instruction that checks `signature` by `signer` over `message`, in the one layout
+ * the program takes (solana-foundation/payment-channels `ab36e9b4`, `instructions/helpers/ed25519/parse.rs`, `parse`,
+ * and `consts.rs`): one signature, a zero padding byte, one offsets record whose three instruction indexes are
+ * `u16::MAX`, the instruction itself, with the public key at 16, the signature at 48 and the 50-byte message at 112,
+ * 162 bytes in all, as @x402/svm 2.31.0's `buildEd25519VerifyInstruction` writes it.
+ */
+function voucherCheck(signer: Uint8Array, signature: Uint8Array, message: Uint8Array): Uint8Array {
+  const data = new Uint8Array(112 + message.length);
+  const view = new DataView(data.buffer);
+  data[0] = 1;
+  data[1] = 0;
+  for (const [at, v] of [[2, 48], [4, 0xffff], [6, 16], [8, 0xffff], [10, 112], [12, message.length], [14, 0xffff]] as const) {
+    view.setUint16(at, v, true);
+  }
+  data.set(signer, 16);
+  data.set(signature, 48);
+  data.set(message, 112);
+  return data;
+}
+
+/**
+ * The program's settle of `channel` in a `getTransaction` answer (JSON encoding), against this claim, whose voucher
+ * check is `check` (none for a cancel). The program checks a voucher only where `settle_and_seal`'s argument byte is not
+ * zero, and then only in the instruction just before it, which must be the ed25519 precompile's and parse in its one
+ * layout, its public key the channel's authorized signer and its message the voucher (payment-channels `ab36e9b4`,
+ * `settle_and_seal.rs` `process`; `instructions/helpers/voucher.rs` `verify_voucher`, which loads the instruction at
+ * `current - 1`, and `verify_parsed`). So the settle is this claim's only where that instruction's program is the
+ * precompile and its data is exactly `check`; one that carries this claim's voucher elsewhere in the transaction is a
+ * settle under another voucher.
+ */
+function actOf(tx: unknown, channel: string, amount: bigint, check: Uint8Array | undefined): Act {
   if (!isObject(tx)) return "none";
   const transaction = tx["transaction"];
   const meta = tx["meta"];
@@ -151,22 +202,30 @@ function actOf(tx: unknown, channel: string, amount: bigint, voucher: Uint8Array
     ...(Array.isArray(loaded["writable"]) ? loaded["writable"] : []),
     ...(Array.isArray(loaded["readonly"]) ? loaded["readonly"] : []),
   ] as unknown[];
-  const instructions = Array.isArray(message["instructions"]) ? message["instructions"] : [];
-  let settle: number | undefined;
-  let carries = false;
-  for (const ix of instructions) {
-    if (!isObject(ix) || typeof ix["data"] !== "string" || typeof ix["programIdIndex"] !== "number") continue;
-    const program = keys[ix["programIdIndex"]];
-    const data = new Uint8Array(getBase58Encoder().encode(ix["data"]));
-    const accounts = Array.isArray(ix["accounts"]) ? (ix["accounts"] as unknown[]) : [];
-    if (program === PAYMENT_CHANNELS_PROGRAM && data[0] === SETTLE_AND_SEAL && accounts.some((k) => typeof k === "number" && keys[k] === channel)) {
-      settle = data[1] ?? 0;
+  const instructions: unknown[] = Array.isArray(message["instructions"]) ? message["instructions"] : [];
+  // An instruction's program and data, where it is one in the answer's form.
+  const decoded = (ix: unknown): { program: unknown; data: Uint8Array; accounts: unknown[] } | undefined => {
+    if (!isObject(ix) || typeof ix["data"] !== "string" || typeof ix["programIdIndex"] !== "number") return undefined;
+    try {
+      const data = new Uint8Array(getBase58Encoder().encode(ix["data"]));
+      return { program: keys[ix["programIdIndex"]], data, accounts: Array.isArray(ix["accounts"]) ? (ix["accounts"] as unknown[]) : [] };
+    } catch {
+      return undefined;
     }
-    if (program === ED25519_PROGRAM && voucher !== undefined && Buffer.from(data).includes(Buffer.from(voucher))) carries = true;
+  };
+  let settle: { flag: number; at: number } | undefined;
+  for (const [at, ix] of instructions.entries()) {
+    const d = decoded(ix);
+    if (d === undefined) continue;
+    if (d.program === PAYMENT_CHANNELS_PROGRAM && d.data[0] === SETTLE_AND_SEAL && d.accounts.some((k) => typeof k === "number" && keys[k] === channel)) {
+      settle = { flag: d.data[1] ?? 0, at };
+    }
   }
   if (settle === undefined) return "none";
-  if (amount === 0n) return settle === 0 ? "this" : "other";
-  return settle === 1 && carries ? "this" : "other";
+  if (amount === 0n) return settle.flag === 0 ? "this" : "other";
+  if (settle.flag === 0 || check === undefined) return "other";
+  const checked = settle.at > 0 ? decoded(instructions[settle.at - 1]) : undefined;
+  return checked !== undefined && checked.program === ED25519_PROGRAM && Buffer.from(checked.data).equals(Buffer.from(check)) ? "this" : "other";
 }
 
 const pendingAs = (reason: "instrument-live" | "below-mark" | "not-found" | "search-incomplete", transaction?: string): ReadAnswer => ({
@@ -228,15 +287,28 @@ export async function uptoClaimRead(
   const body = p.payload.payload;
   const channel = body["channelId"];
   const signature = body["voucherSignature"];
+  const signer = body["authorizedSigner"];
+  const expiresAt = body["expiresAt"];
   let amount: bigint;
   let voucher: Uint8Array | undefined;
+  // The precompile check of this claim's voucher, as the program takes it before `settle_and_seal` (`actOf`): the
+  // authorized signer the payload names, the voucher signature presented, and the message over the channel, the
+  // claim's amount, which x402's upto server signs as the cumulative amount, and the payload's expiry.
+  let check: Uint8Array | undefined;
   try {
     amount = BigInt(p.requirements.amount);
     voucher = typeof signature === "string" && signature !== "" ? new Uint8Array(getBase58Encoder().encode(signature)) : undefined;
+    if (amount > 0n && voucher !== undefined && typeof channel === "string" && typeof signer === "string" && Number.isSafeInteger(expiresAt)) {
+      const channelKey = new Uint8Array(getBase58Encoder().encode(channel));
+      const signerKey = new Uint8Array(getBase58Encoder().encode(signer));
+      if (channelKey.length === 32 && signerKey.length === 32 && voucher.length === 64) {
+        check = voucherCheck(signerKey, voucher, voucherMessage(channelKey, amount, BigInt(expiresAt as number)));
+      }
+    }
   } catch {
     return { state: "unreadable", reason: "unparseable", foreign: [] };
   }
-  if (typeof channel !== "string" || (amount > 0n && voucher?.length !== 64)) return { state: "unreadable", reason: "unparseable", foreign: [] };
+  if (typeof channel !== "string" || (amount > 0n && check === undefined)) return { state: "unreadable", reason: "unparseable", foreign: [] };
   try {
     const history = await solanaRpc(node, "getSignaturesForAddress", [channel, { commitment: "finalized", limit: HISTORY }], at.deadline);
     if (!Array.isArray(history)) return { state: "unreadable", reason: "unparseable", foreign: [] };
@@ -250,7 +322,7 @@ export async function uptoClaimRead(
         at.deadline,
       );
       if (isObject(tx) && isObject(tx["meta"]) && tx["meta"]["err"] !== null) continue;
-      const act = actOf(tx, channel, amount, voucher);
+      const act = actOf(tx, channel, amount, check);
       if (act === "this") {
         const landed = h["signature"];
         const settled = (presented: "yes" | "unshown"): ReadAnswer => ({ state: "settled", transaction: landed, finality: "finalized", presented, foreign: [] });

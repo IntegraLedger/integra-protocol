@@ -17,6 +17,7 @@ import {
   getAddressEncoder,
   getArrayEncoder,
   getBase58Decoder,
+  getBase58Encoder,
   getCompiledTransactionMessageDecoder,
   getI64Encoder,
   getStructEncoder,
@@ -26,12 +27,13 @@ import {
   getU8Encoder,
 } from "@solana/kit";
 import type { PaymentPayload, PaymentRequirements } from "@x402/core/types";
-import { getChannelDistributionHash, toFacilitatorSvmSigner } from "@x402/svm";
+import { encodeVoucherMessageBytes, getChannelDistributionHash, toFacilitatorSvmSigner } from "@x402/svm";
 import { UptoSvmScheme as UptoSvmServer } from "@x402/svm/upto/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { serveSettler } from "../src/core.js";
 import { listed } from "../src/modules/index.js";
 import { starter, type SolanaConfig } from "../src/modules/solana/index.js";
+import { uptoClaimRead, type SentBlockhashes } from "../src/modules/solana/upto-claim.js";
 import { freshDatabase, onLockedPort, stub, type Stub } from "./support.js";
 
 const UPTO = JSON.parse(readFileSync(new URL("../../lcp/vectors/x402-upto-solana.json", import.meta.url), "utf8"));
@@ -600,5 +602,95 @@ describe("x402/upto/solana: a settle whose hold another settle took, within its 
     expect(chain.sent).toHaveLength(1);
     expect(secondAnswer).toEqual(landedBy(chain.sent[0]!.txid));
     expect((firstAnswer as { success: boolean }).success).toBe(false);
+  });
+});
+
+describe("x402/upto/solana: the read of a landed claim, by the voucher the program checked", () => {
+  const ED25519 = "Ed25519SigVerify111111111111111111111111111";
+  /** The signature of the transaction that sealed the channel. */
+  const SETTLED = b58(new Uint8Array(64).fill(7));
+  const enc = (s: string) => new Uint8Array(getBase58Encoder().encode(s));
+
+  /**
+   * The ed25519 precompile instruction that checks `signature` by `signer` over `message`, as @x402/svm 2.31.0's
+   * `buildEd25519VerifyInstruction` writes it (dist/esm/chunk-DP3B4MQJ.mjs:582-612) and the payment-channels program
+   * parses it (solana-foundation/payment-channels ab36e9b4, `instructions/helpers/ed25519/parse.rs`): one signature, its
+   * offsets into the instruction itself, the public key at 16, the signature at 48 and the message at 112.
+   */
+  function ed25519Check(signer: string, signature: string, message: Uint8Array): string {
+    const data = new Uint8Array(112 + message.length);
+    const view = new DataView(data.buffer);
+    data[0] = 1;
+    for (const [at, v] of [[2, 48], [4, 0xffff], [6, 16], [8, 0xffff], [10, 112], [12, message.length], [14, 0xffff]] as const) view.setUint16(at, v, true);
+    data.set(enc(signer), 16);
+    data.set(enc(signature), 48);
+    data.set(message, 112);
+    return b58(data);
+  }
+
+  /** The voucher x402's upto server stamps for a charge of `amount`, as `claim` stamps the vector's charge. */
+  async function voucherFor(amount: string): Promise<{ signature: string; message: Uint8Array }> {
+    const authorizer = await createKeyPairSignerFromPrivateKeyBytes(new Uint8Array(32).fill(3));
+    const server = new UptoSvmServer({ receiverAuthorizerSigner: authorizer } as never);
+    const stamp = (await server.enrichSettlementPayload({ phase: "after-handler", paymentPayload: OPENING, requirements: { ...CHARGE, amount } } as never)) as { voucherSignature: string };
+    const expiresAt = BigInt((OPENING.payload as { expiresAt: number }).expiresAt);
+    return { signature: stamp.voucherSignature, message: encodeVoucherMessageBytes({ channelId: OPEN.channelId, cumulativeAmount: BigInt(amount), expiresAt }) };
+  }
+
+  /** A node whose channel is sealed by one finalized transaction holding `checks`, in order, then the program's `settle_and_seal` with a voucher. */
+  async function sealedBy(checks: readonly string[]): Promise<Stub> {
+    const feePayer = (OPENING.accepted.extra as { feePayer: string }).feePayer;
+    const keys = [feePayer, OPEN.channelId, OPEN.from, "Sysvar1nstructions1111111111111111111111111", ED25519, PAYMENT_CHANNELS_PROGRAM];
+    const instructions = [
+      ...checks.map((data) => ({ programIdIndex: 4, accounts: [], data, stackHeight: null })),
+      { programIdIndex: 5, accounts: [2, 1, 3], data: b58(new Uint8Array([4, 1])), stackHeight: null },
+    ];
+    const tx = { slot: 1000, meta: { err: null, fee: 5000, loadedAddresses: { writable: [], readonly: [] } }, transaction: { signatures: [SETTLED], message: { accountKeys: keys, recentBlockhash: OPEN.channelId, instructions } } };
+    return stub(async (_path, body) => {
+      const { id, method, params } = body as { id: number; method: string; params: unknown[] };
+      const result =
+        method === "getSignaturesForAddress" && params[0] === OPEN.channelId
+          ? [{ signature: SETTLED, slot: 1000, err: null, memo: null, confirmationStatus: "finalized" }]
+          : method === "getTransaction" && params[0] === SETTLED
+            ? tx
+            : method === "getAccountInfo" && params[0] === OPEN.channelId
+              ? { context: { slot: 1000 }, value: { data: [channelAccount(1), "base64"], executable: false, lamports: 2_000_000, owner: PAYMENT_CHANNELS_PROGRAM, rentEpoch: 0, space: 256 } }
+              : null;
+      return { jsonrpc: "2.0", id, result };
+    });
+  }
+
+  /** No transaction the settler named for the claim: the read rests on the chain alone. */
+  const noneSent: SentBlockhashes = {
+    remember: async () => {},
+    blockhashOf: async () => undefined,
+    validAt: async () => {},
+    validSince: async () => undefined,
+    given: async () => {},
+    givenAt: async () => undefined,
+    landedFor: async () => false,
+  };
+
+  // solana-foundation/payment-channels ab36e9b4: `settle_and_seal` checks a voucher only where its argument byte is not
+  // zero (`settle_and_seal.rs`, `process`), and then only in the instruction just before it (`helpers/voucher.rs`,
+  // `verify_voucher`, the instruction at `current - 1`), whose public key must be the channel's authorized signer and
+  // whose message is the voucher. The read took a settle as this claim's where any ed25519 instruction of the
+  // transaction held this claim's voucher signature: a transaction that settled the channel under another voucher, this
+  // claim's check sitting before the checked one, was answered settled for a claim that never landed.
+  it("answers a settle that checked another voucher instrument-consumed, though this claim's check is in the transaction, and settled where its own is the one checked", async () => {
+    const c = await claim();
+    const own = await voucherFor(CHARGE.amount);
+    expect(own.signature).toBe((c.payload as { voucherSignature: string }).voucherSignature);
+    const other = await voucherFor("5000");
+    const signer = (OPENING.payload as { authorizedSigner: string }).authorizedSigner;
+    const read = () => uptoClaimRead(node!.url, { payload: c, requirements: CHARGE }, { deadline: performance.now() + 10_000, row: "row" }, noneSent);
+
+    node = await sealedBy([ed25519Check(signer, own.signature, own.message), ed25519Check(signer, other.signature, other.message)]);
+    expect(await read()).toEqual({ state: "failed", reason: "instrument-consumed", transaction: SETTLED, foreign: [] });
+    expect(node.calls.map((x) => (x.body as { method: string }).method)).toContain("getTransaction");
+    await node.close();
+
+    node = await sealedBy([ed25519Check(signer, other.signature, other.message), ed25519Check(signer, own.signature, own.message)]);
+    expect(await read()).toMatchObject({ state: "settled", transaction: SETTLED });
   });
 });
