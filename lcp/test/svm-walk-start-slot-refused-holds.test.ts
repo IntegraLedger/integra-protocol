@@ -57,7 +57,7 @@ describe("a root getSlot named, answered with no block in the call that named it
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { walk: { next: { slot: HEAD.toString() }, read: 0 } } });
     expect((first as { search?: SvmCursor }).search?.walk?.next?.blockhash).toBeUndefined();
     const rest = await untilWalked<SvmStatus>((search) => svmStatus(ref, reader, { ...query, search: search as never }), (first as { search?: unknown }).search);
-    expect(rest.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(rest.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", through: HEAD, foreign: [] });
   });
 
   it("refused again at the position the next call begins from: history-gap, at that call", async () => {

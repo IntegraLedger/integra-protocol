@@ -73,6 +73,6 @@ describe("the read takes every position it writes, however many transactions met
     const carried = answers.map((a) => ((a as { search?: SvmCursor }).search?.met ?? []).length);
     expect(Math.max(...carried)).toBe(51);
     expect(answers.filter((a) => a.state === "unreadable")).toEqual([]);
-    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", through: 531_155_986n, foreign: [] });
   });
 });

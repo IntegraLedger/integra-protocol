@@ -75,7 +75,8 @@ describe("the walk over devnet's recorded blocks", () => {
     const asked: bigint[] = [];
     const answers = await walked(await refOf(hPrime), node(531_155_986n, asked));
     expect(answers.slice(0, -1).every((a) => a.state === "pending" && a.reason === "search-incomplete")).toBe(true);
-    expect(last(answers)).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    // The walk read whole to the head, 531,155,986, its top, to which the answer's absence is proven (read-status rule 25).
+    expect(last(answers)).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", through: 531_155_986n, foreign: [] });
     expect(asked).toEqual(between(BASE, 531_155_986n).reverse());
   });
 

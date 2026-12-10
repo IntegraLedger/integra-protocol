@@ -926,7 +926,8 @@ async function search(
         }
         if (range.before === undefined) newest ??= entry.signature;
         // An entry at or below the position shows the listing's end; the pages end below the position, and a candidate
-        // already listed there is read all the same, since it can only answer `before-position`.
+        // already listed there is read all the same: an act asked about found there answers as found, wherever it lies
+        // (read-status rule 16).
         if (position !== undefined && entry.slot <= position) reached = "position";
         if (position !== undefined && entry.slot < position) ended = true;
         const prior = last ?? range.before;
@@ -1126,8 +1127,9 @@ interface Walked {
  * `unparseable`. A pass is a series of descents: each from a slot `getSlot` names at `finalized` above the walk's `top`
  * (above the position, on the first), down to the block that names `top` as its parent (on the first, down to the first
  * block whose parent is at or below the position, the walk's `anchor`), after which `top` is the block it began at; the
- * pass is read whole once `top` is at or past `until`. Where `getSlot` names no slot above `top`, the pass waits for the
- * next call.
+ * pass is read whole once `top` is at or past `until`. Where `getSlot` names no slot above `top`, or, before the first
+ * descent, none above the position given, the pass waits for the next call: the walk is not read whole, and the read
+ * answers, but for an act found, `pending`, `search-incomplete`, with range left.
  *
  * In each block it examines every transaction the buyer signed and, under a durable nonce, every one that writes the
  * nonce account, static or loaded: each is classified as a looked-up one is (`classify`), and kept where it carries H or
@@ -1137,7 +1139,8 @@ interface Walked {
  * linked, up to `WINDOW`. Where the first descent reaches the first block above the position without placing it, and
  * the message is not found consumed (`found`, or a transaction the walk met), it reads on below, at most `WINDOW` − 1
  * ancestors of that block, so that the window's every block is read; a block below the position that it reads is
- * classified as any other, and an act it finds there answers `before-position`.
+ * classified as any other, and an act asked about it finds there answers as found, wherever it lies (read-status rule
+ * 16).
  *
  * It makes at most `SVM_WALK_CALLS` reader calls. A read that fails, answers out of form or holds no block stops it at
  * that read, which the next call makes again: where this call took no block, `ended` is its reason. A descent's first
@@ -1213,7 +1216,8 @@ async function walkBlocks(
         stopped = "unparseable";
         break;
       }
-      // Nothing finalized above the range read: the pass waits for a later call.
+      // Nothing finalized above the range read, or, before the first descent, above the position given: the pass waits
+      // for a later call (read-status rule 19).
       if (s <= (top === undefined ? position : BigInt(top.slot))) break;
       walk = { until: walk.until, next: { slot: s.toString() }, read: 0 };
       named = s;
@@ -1501,19 +1505,6 @@ function valueOf(
 }
 
 /**
- * The transactions met, as the read takes them under a durable nonce: one that the nonce rule alone names as consuming
- * the value, another message whose first instruction advanced the nonce account from the presented value (`presented`
- * `no`), placed at or before the position given, is read as no consumer. No run has shown that rule on a real
- * transaction, and a `failed`, `before-position`, resting on it would rest on a rule not shown (read-status rule 25):
- * the nonce, read spent, then answers `pending`, `search-incomplete` (read-status rule 23). An act asked about there
- * still answers `before-position`, which rests on the caller's position and on no rule of the nonce (read-status rule 16).
- */
-function nonceHeld(seen: readonly Classified[], ref: SvmRef, after: bigint | undefined): Classified[] {
-  if (ref.nonce === undefined || after === undefined) return [...seen];
-  return seen.map((s) => (s.consumed && s.presented === "no" && s.position !== undefined && s.position <= after ? { ...s, consumed: false } : s));
-}
-
-/**
  * The transactions met, ordered for `decide`, which settles by read-status rule 15's one order and does not choose for
  * the read: the transaction the reference names marked (`referenced`), and the rest by slot, the lowest first, those
  * met in one slot in the order met.
@@ -1558,7 +1549,12 @@ function walkOf(c: SvmCursor): Pick<SvmCursor, "anchor" | "top" | "base" | "walk
  * of the latest head's slot and the nonce account's context slots; the listing finds acts and, an endpoint being able
  * to answer it short (`SvmReader.signatures`), proves no absence. A listing read whole with a position given shows the
  * history the act would be in (read-status rule 18); with none it shows no history, and is read whole where it reaches
- * its end as the node lists it.
+ * its end as the node lists it, the read having no position (`start` `none`). A position given above the final head the
+ * reader serves is a range the reader has not reached, from which no walk reads: above the latest head (`start`
+ * `above-head`), the transaction the reference names is looked up, and the read makes no search and no read of the
+ * value; above the `finalized` slot the nonce account's read names (`start` `above-head`), the listing, which reads down
+ * to the position, is the read's whole search; and above the `finalized` slot the walk's first descent would begin at,
+ * the walk waits, its pass not read whole.
  *
  * Where a position is given, the listing is read whole, and what it found answers `pending`, `absence-unproven`,
  * `not-found` or `search-incomplete`, whatever items the search could not decode stand, the read walks the chain's blocks
@@ -1571,7 +1567,8 @@ function walkOf(c: SvmCursor): Pick<SvmCursor, "anchor" | "top" | "base" | "walk
  * the walk has read the 151 blocks above the blockhash's own block (`base`) and the message is in none; unconsumed
  * where fewer are read, at the latest head only where the pass read whole began in this call (read-status rule 22); and
  * unread where the walk has not met the blockhash's block. A blockhash message with no walk is counted unconsumed only
- * from the listing (`fromSearch`), which proves no absence. A transaction alone reads no value.
+ * from the listing (`fromSearch`), which proves no absence. A transaction alone reads no value. The walk read whole
+ * reached its top, the head its absence is proven to (`Facts.through`).
  */
 async function observe(
   kind: SvmActKind,
@@ -1586,12 +1583,30 @@ async function observe(
   if (isUnread(headSlot)) return headSlot;
   if (typeof headSlot !== "bigint") return { unreadable: "unparseable" };
 
+  // A position given above the latest head is above the final head the reader serves, a range the reader has not
+  // reached (read-status rules 4 and 19): the read makes no search, no walk and no read of the value. The transaction the
+  // reference names is looked up, an act found standing, and the handle given is kept, so that a later call, from a node
+  // that has reached the position, reads on from it.
+  if (query.after !== undefined && query.after > headSlot) {
+    const named = await lookUpNamed(kind, ref, reader, query);
+    if (isUnread(named)) return named;
+    return {
+      seen: ordered(named, ref),
+      search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
+      history: false,
+      start: "above-head",
+    };
+  }
+
   // The value of a durable nonce, at the final mark and at the latest head, before the search, whose pages are asked
-  // at or past every slot it was read at.
+  // at or past every slot it was read at. The read at `finalized` names the final head the reader serves, its context
+  // slot: a position given above it is a range the reader has not reached, which the listing reads to and no walk reads
+  // from (read-status rule 19).
   let floor = headSlot;
   let read: bigint | undefined;
   const holdsValue = ref.digest !== undefined;
   let spent: { final: boolean; head: boolean } | undefined;
+  let aboveFinal = false;
   if (holdsValue && ref.nonce !== undefined) {
     const final = await nonceSpent(ref.nonce, reader, "finalized");
     if (isUnread(final)) return final;
@@ -1600,17 +1615,13 @@ async function observe(
     spent = { final: final.spent, head: head.spent };
     read = final.slot > head.slot ? final.slot : head.slot;
     if (read > floor) floor = read;
+    aboveFinal = query.after !== undefined && query.after > final.slot;
   }
 
-  const named: Classified[] = [];
-  if (ref.transaction !== undefined) {
-    const looked = await lookUp(reader, ref.transaction);
-    if (isUnread(looked)) return looked;
-    if ("undecodable" in looked) return { unreadable: "unparseable" };
-    if (!("missing" in looked)) named.push(await classify(kind, ref, query, ref.transaction, looked.landed, looked.mark, looked.o));
-  }
+  const named = await lookUpNamed(kind, ref, reader, query);
+  if (isUnread(named)) return named;
   const found = await search(kind, ref, reader, query, floor, handle, named);
-  const listed = nonceHeld([...named, ...found.seen], ref, query.after);
+  const listed = [...named, ...found.seen];
   const position = query.after;
   // The walk's state the handle carries, kept beside the listing's handle so that no block read is read again, with the
   // transactions met that the answer rests on.
@@ -1627,6 +1638,9 @@ async function observe(
       ? undefined
       : answered({ ...newest, ...(kept.length === 0 ? {} : { met: kept }), ...carried });
   const listingValue = holdsValue ? valueOf(listed, found.whole, spent) : undefined;
+  // With no position given the read has no start for a search to prove absence from, and makes no walk: `start` `none`,
+  // so that an absence the listing would state is answered `pending`, `absence-unproven` (read-status rule 18). A
+  // position above the final head the nonce's read named makes no walk either: `start` `above-head`.
   const listing: Facts<bigint, Reached, SvmCursor> = {
     seen: ordered(listed, ref),
     ...(listingValue === undefined ? {} : { value: listingValue }),
@@ -1634,8 +1648,9 @@ async function observe(
     history: position !== undefined && found.whole,
     ...(found.undecoded.length === 0 ? {} : { undecoded: found.undecoded }),
     ...(found.ended === undefined ? {} : { ended: found.ended }),
+    ...(position === undefined ? { start: "none" as const } : aboveFinal ? { start: "above-head" as const } : {}),
   };
-  if (position === undefined || !found.whole) return listing;
+  if (position === undefined || !found.whole || aboveFinal) return listing;
   // The listing finds; the walk proves. It runs only where what the listing found leaves absence to state, whatever
   // items the search could not decode stand: such an item holds every answer of absence, never the walk, which can still
   // find the act, and an act found anywhere in the range answers as found (read-status rule 19).
@@ -1663,14 +1678,10 @@ async function observe(
   // A transaction the walk read in its block, at `finalized` and at the block's slot, stands for one the listing met only
   // above the final head, or whose lookup named no slot.
   const placed = (s: Classified) => s.mark === "finalized" && s.position !== undefined;
-  const seen = nonceHeld(
-    [
-      ...listed.filter((s) => placed(s) || !walked.seen.some((w) => w.transaction === s.transaction)),
-      ...walked.seen.filter((w) => !listed.some((s) => s.transaction === w.transaction && placed(s))),
-    ],
-    ref,
-    position,
-  );
+  const seen = [
+    ...listed.filter((s) => placed(s) || !walked.seen.some((w) => w.transaction === s.transaction)),
+    ...walked.seen.filter((w) => !listed.some((s) => s.transaction === w.transaction && placed(s))),
+  ];
   const whole = walked.whole;
   let value: Facts<bigint, Reached>["value"];
   if (holdsValue) {
@@ -1699,6 +1710,8 @@ async function observe(
     position,
   );
   const undecoded = [...found.undecoded, ...walked.undecoded];
+  // The walk read whole proves absence from the position to its `top`, the highest block it has read linked down to
+  // the first block above the position: the head a `failed` answer states as `through` (read-status rule 25).
   return {
     seen: ordered(seen, ref),
     ...(value === undefined ? {} : { value }),
@@ -1706,18 +1719,38 @@ async function observe(
     history: true,
     ...(undecoded.length === 0 ? {} : { undecoded }),
     ...(walked.ended === undefined ? {} : { ended: walked.ended }),
+    ...(whole && walked.top !== undefined ? { through: BigInt(walked.top.slot) } : {}),
   };
 }
 
 /**
+ * The transaction the reference names, looked up at `finalized` and at the latest head, classified where it landed;
+ * none where neither lookup finds it, or where the reference names none. One that, as the node answered it in the
+ * reader's form, does not decode is `unparseable`, the reference naming it by its id.
+ */
+async function lookUpNamed(kind: SvmActKind, ref: SvmRef, reader: SvmReader, query: SvmQuery): Promise<Classified[] | Unread> {
+  if (ref.transaction === undefined) return [];
+  const looked = await lookUp(reader, ref.transaction);
+  if (isUnread(looked)) return looked;
+  if ("undecodable" in looked) return { unreadable: "unparseable" };
+  if ("missing" in looked) return [];
+  return [await classify(kind, ref, query, ref.transaction, looked.landed, looked.mark, looked.o)];
+}
+
+/**
  * What the read observed at coverage `none`, where it makes no search: the transaction the reference names, looked up
- * at `finalized` and at the latest head, is the act whether or not it carries H. The value is the signed message,
- * consumed where that transaction landed, whatever its result; where the lookup finds nothing the read holds no value,
- * and answers `not-found` where the node shows the history, its first available block at or below the position given
- * (at 0 where none is given), and `history-gap` otherwise, since with no search nothing else shows it. A named
- * transaction that, as the node answered it in the reader's form, does not decode (`lookUp`) is an item the read could
- * not decode, named, the answer giving no search position: the next call looks the transaction up again. A lookup
- * answered out of the reader's form is `unreadable`, `unparseable`, as one the node rejects is by its reason.
+ * at `finalized` and at the latest head, is the act whether or not it carries H. The read first reads the final head the
+ * reader serves, `getSlot` at `finalized`, which a `failed` answer states as `through`. A position given above that head
+ * is a range the reader has not reached: the read makes no lookup, and answers `pending`, `search-incomplete`, with range
+ * left (`start` `above-head`; read-status rules 16 and 19). The value is the signed message, consumed where that
+ * transaction landed, whatever its result; where the lookup finds nothing the read holds no value, and, with a position
+ * given, answers `not-found` where the node shows the history, its first available block at or below the position, and
+ * `history-gap` otherwise, since with no search nothing else shows it. With no position given, no read shows the
+ * history, and the read does not ask for the first available block: a lookup that finds nothing answers `pending`,
+ * `absence-unproven` (`start` `none`; read-status rule 18). A named transaction that, as the node answered it in the
+ * reader's form, does not decode (`lookUp`) is an item the read could not decode, named, the answer giving no search
+ * position: the next call looks the transaction up again. A lookup answered out of the reader's form is `unreadable`,
+ * `unparseable`, as one the node rejects is by its reason.
  */
 async function observeNamed(
   kind: SvmActKind,
@@ -1725,21 +1758,31 @@ async function observeNamed(
   reader: SvmReader,
   query: SvmQuery,
 ): Promise<Facts<bigint, Reached, SvmCursor> | Unread> {
-  const first = await call(() => reader.firstAvailableBlock());
-  if (isUnread(first)) return first;
-  if (typeof first !== "bigint") return { unreadable: "unparseable" };
-  const history = query.after === undefined ? first === 0n : first <= query.after;
+  const finalHead = await call(() => reader.slot("finalized"));
+  if (isUnread(finalHead)) return finalHead;
+  if (typeof finalHead !== "bigint") return { unreadable: "unparseable" };
+  const position = query.after;
+  if (position !== undefined && position > finalHead) return { seen: [], search: { whole: false }, history: false, start: "above-head" };
+  let history = false;
+  if (position !== undefined) {
+    const first = await call(() => reader.firstAvailableBlock());
+    if (isUnread(first)) return first;
+    if (typeof first !== "bigint") return { unreadable: "unparseable" };
+    history = first <= position;
+  }
+  const held = { through: finalHead, ...(position === undefined ? { start: "none" as const } : {}) };
   const looked = await lookUp(reader, ref.transaction!);
   if (isUnread(looked)) return looked;
   // The lookup is the search at coverage `none`: an answer that does not decode is an item it could not decode, which
   // holds every absence, and the next call looks it up again.
-  if ("undecodable" in looked) return { seen: [], search: { whole: true }, history, undecoded: [{ transaction: ref.transaction! }] };
-  if ("missing" in looked) return { seen: [], search: { whole: true }, history };
+  if ("undecodable" in looked) return { seen: [], search: { whole: true }, history, undecoded: [{ transaction: ref.transaction! }], ...held };
+  if ("missing" in looked) return { seen: [], search: { whole: true }, history, ...held };
   return {
     seen: [await classify(kind, ref, query, ref.transaction!, looked.landed, looked.mark, looked.o)],
     value: { consumed: looked.mark === "finalized", lapsed: false, mark: "finalized", head: { consumed: true } },
     search: { whole: true },
     history,
+    ...held,
   };
 }
 
@@ -1760,22 +1803,30 @@ function atMark(answer: StatusAnswer<bigint, Reached, SvmCursor>): SvmStatus {
  * where the search moved on from the handle the call began from (`SvmCursor`), `pending`, `search-incomplete`, at that
  * read, an act found answering as found; where it did not, `unreadable` by the read's reason, `history-gap` where the
  * node does not hold what a listing named, unless what was read decides: an act found, `settled` or `pending`,
- * `below-mark`, or `failed`, `before-position`. The named transaction's lookup, made before the search, moves it
- * nowhere (read-status rule 19). At coverage `full` the listing, read whole, proves no absence
- * (`SvmReader.signatures`); where a position is given and what it found leaves absence to state, the walk of the chain's
- * blocks (`walkBlocks`) proves it, read whole, and moves the search on with each block it reads: a block read that fails,
- * answers out of form or holds no block ends the walk at that read, `pending`, `search-incomplete`, where the call read
- * a block, and otherwise `unreadable` by its reason, `history-gap` for a block the chain names that the node does not
- * hold; a root `getSlot` named in the call that the node answers it holds no block for holds the call, `pending`,
- * `search-incomplete`, and is `history-gap` where it is so answered at the position the next call begins from. With no position the read makes no walk, and where it would answer `failed` for any reason but
- * `before-position`, or `instrument-live` on a blockhash message, it answers `pending`, `absence-unproven` (read-status
- * rule 25). At coverage `full` the calls are: `getSlot` at the latest head; for a durable nonce the nonce account at
- * `finalized` and at `confirmed`; the named transaction's lookup; the lookups of the handle's `met`; the search's pages,
- * each asked with `minContextSlot` the highest of the latest head's slot and the nonce account's context slots, and its
- * candidates' lookups; and, where the walk runs, at most `SVM_WALK_CALLS` calls of `getSlot` at `finalized` and
- * `getBlock`, and, where a durable nonce's pass begins, `getSlot` at `confirmed` with `minContextSlot` the nonce
- * account's highest context slot. At coverage `none` (`observeNamed`) the calls are `firstAvailableBlock` and the named
- * transaction's lookup, and the read makes no search.
+ * `below-mark`. The named transaction's lookup, made before the search, moves it nowhere (read-status rule 19). At
+ * coverage `full` the listing, read whole, proves no absence (`SvmReader.signatures`); where a position is given and what
+ * it found leaves absence to state, the walk of the chain's blocks (`walkBlocks`) proves it, read whole, and moves the
+ * search on with each block it reads: a block read that fails, answers out of form or holds no block ends the walk at
+ * that read, `pending`, `search-incomplete`, where the call read a block, and otherwise `unreadable` by its reason,
+ * `history-gap` for a block the chain names that the node does not hold; a root `getSlot` named in the call that the node
+ * answers it holds no block for holds the call, `pending`, `search-incomplete`, and is `history-gap` where it is so
+ * answered at the position the next call begins from. A `failed` answer states as `through` the walk's top, the highest
+ * block the walk read whole, linked down to the first block above the position (read-status rule 25). A position given
+ * above the final head the reader serves is a range the reader has not reached, and answers `pending`,
+ * `search-incomplete`, with range left, an act found standing (read-status rules 16 and 19): above the latest head, the
+ * read's first call, it looks up the transaction the reference names, makes no search, no walk and no read of the value,
+ * and keeps the search position given; above the `finalized` slot the nonce account's read names, or the one the walk's
+ * first descent would begin at, the listing, which reads down to the position, finds what it finds, and the walk reads
+ * no block. With no position given the read makes no walk, and its listing shows no history (`start` `none`): where it
+ * would answer `failed`, `not-found` or `history-gap`, or `instrument-live` on a blockhash message, it answers `pending`,
+ * `absence-unproven` (read-status rules 18 and 25). At coverage `full` the calls are: `getSlot` at the latest head; for
+ * a durable nonce the nonce account at `finalized` and at `confirmed`; the named transaction's lookup; the lookups of
+ * the handle's `met`; the search's pages, each asked with `minContextSlot` the highest of the latest head's slot and the
+ * nonce account's context slots, and its candidates' lookups; and, where the walk runs, at most `SVM_WALK_CALLS` calls
+ * of `getSlot` at `finalized` and `getBlock`, and, where a durable nonce's pass begins, `getSlot` at `confirmed` with
+ * `minContextSlot` the nonce account's highest context slot. At coverage `none` (`observeNamed`) the calls are `getSlot`
+ * at `finalized`, `firstAvailableBlock` where a position is given at or below that head, and the named transaction's
+ * lookup, and the read makes no search; a `failed` answer states as `through` that `finalized` slot.
  */
 export async function svmRead(
   kind: SvmActKind,
