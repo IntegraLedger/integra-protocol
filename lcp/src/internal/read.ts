@@ -178,6 +178,11 @@ export interface Seen<Position, Mark> {
   /** True where the pairing's read matched it to an other act the caller gave by its reference. */
   readonly given?: boolean;
   /**
+   * True where it is the transaction the reference names, as a settler names the one it sent. Among the acts found at
+   * one finality, `decide` settles on it first (read-status rule 15); it makes no transaction an act.
+   */
+  readonly referenced?: boolean;
+  /**
    * Whether the message signed in it equals, member by member as the pairing's form names them, the payment presented:
    * `yes`; `no` where a member differs; `unshown` where the read could not read every member. A `settled` answer
    * states the act's.
@@ -284,8 +289,10 @@ const PENDING_ORDER: readonly PendingReason[] = [
  * The answer the profile `read-status` gives for what a read observed. A query that is not an object naming the act
  * `payment` or `agreement` is `unreadable`, `unparseable`, as a malformed reference is. Applies, in order:
  * `before-position` first; the act asked about, identified by its binding and its parties, under whatever single-use
- * value, and never one the caller gave, settled at or above the finality asked for and `below-mark` under it, where
- * several are found one at the finality asked for being settled on; `transaction-failed` only for the act
+ * value, and never one the caller gave, settled at or above the finality asked for and `below-mark` under it; where
+ * several are found, the one settled on is, of those at the finality asked for, the transaction the reference names
+ * (`Seen.referenced`), then one whose `presented` is `yes`, then the first that landed, and with none at that finality
+ * the first in the same order below it, answered `below-mark`; `transaction-failed` only for the act
  * asked about but for its result, any other transaction that consumed the value, whatever its result, being the
  * transaction of `instrument-consumed`; `failed` only at the final mark and, at
  * coverage `full`, only once the search was read whole, an item it could not decode that the caller did not give
@@ -425,9 +432,11 @@ function answerOf<Ref, Position, Mark, Cursor>(
 
   const acts = facts.seen.filter(isAct);
   const placed = query.after === undefined ? acts : acts.filter((s) => s.position !== undefined);
-  // Every act found is the act, under whatever single-use value (rule 15): one read at the finality asked for is settled
-  // on, whatever order the read met them in, and with none there the first is below the mark.
-  const act = placed.find((s) => ledger.markOrder(s.mark, query.finality) >= 0) ?? placed[0];
+  // Every act found is the act, under whatever single-use value, and the answer settles on one by one order (rule 15),
+  // whatever order the read met them in: of those read at the finality asked for, the first by `firstOf`; with none
+  // there, the first of those below it, answered `below-mark`.
+  const reached = placed.filter((s) => ledger.markOrder(s.mark, query.finality) >= 0);
+  const act = firstOf(reached.length > 0 ? reached : placed, ledger);
   if (act !== undefined) {
     if (ledger.markOrder(act.mark, query.finality) >= 0) {
       return {
@@ -507,6 +516,27 @@ function answerOf<Ref, Position, Mark, Cursor>(
       foreign: foreignOf(by),
     };
   }
+}
+
+/**
+ * The act an answer settles on among several found (read-status rule 15), the first in one order, the same on every
+ * pairing: the transaction the reference names (`Seen.referenced`); then one whose signed message is the payment
+ * presented (`presented` `yes`); then the first that landed, by ledger position, and of two whose positions do not tell
+ * them apart, the one the read met first.
+ */
+function firstOf<Position, Mark>(acts: readonly Seen<Position, Mark>[], ledger: Ledger<Position, Mark>): Seen<Position, Mark> | undefined {
+  const rank = (s: Seen<Position, Mark>): number => (s.referenced === true ? 0 : s.presented === "yes" ? 1 : 2);
+  let first: Seen<Position, Mark> | undefined;
+  for (const s of acts) {
+    if (first === undefined) {
+      first = s;
+      continue;
+    }
+    const by = rank(s) - rank(first);
+    const earlier = s.position !== undefined && first.position !== undefined && ledger.positionOrder(s.position, first.position) < 0;
+    if (by < 0 || (by === 0 && earlier)) first = s;
+  }
+  return first;
 }
 
 /**

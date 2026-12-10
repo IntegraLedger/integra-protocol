@@ -368,10 +368,33 @@ describe("decide on more than one act asked about", () => {
       presented: "yes",
       foreign: [],
     });
-    // Asked at the lower mark, the first the read met is settled on, as before.
-    expect(decide(facts, { act: "payment", finality: 0 }, ledger)).toMatchObject({ state: "settled", transaction: "r" });
-    // With none at the finality asked for, the answer is below-mark, naming the first the read met.
+    // Asked at the lower mark, both are read at it, and the payment presented is settled on, though the read met the
+    // retry first.
+    expect(decide(facts, { act: "payment", finality: 0 }, ledger)).toMatchObject({ state: "settled", transaction: "p" });
+    // With none at the finality asked for, the answer is below-mark, naming the first in the same order.
     const neither = { ...facts, seen: [retry, { ...presented, mark: 0 }] };
-    expect(decide(neither, { act: "payment", finality: 1 }, ledger)).toMatchObject({ state: "pending", reason: "below-mark", transaction: "r" });
+    expect(decide(neither, { act: "payment", finality: 1 }, ledger)).toMatchObject({ state: "pending", reason: "below-mark", transaction: "p" });
+  });
+
+  it("settles on the transaction the reference names, then the payment presented, then the first that landed, on every pairing (read-status rule 15)", async () => {
+    const { decide } = await import("../src/internal/read.js");
+    // Three acts at the final mark, met in an order that is not the order they landed in: two retries under other
+    // single-use values, and the payment presented, landed last.
+    const later = { ...act, transaction: "a", position: 20, mark: 1, consumed: false, presented: "no" as const };
+    const earlier = { ...act, transaction: "b", position: 15, mark: 1, consumed: false, presented: "no" as const };
+    const own = { ...act, transaction: "c", position: 30, mark: 1, consumed: true, presented: "yes" as const };
+    const at = (seen: readonly (typeof later)[], finality = 1) =>
+      decide({ seen, search: { whole: true, proven: true }, history: true }, { act: "payment", finality }, ledger);
+    // The first that landed, whatever order the read met them in.
+    expect(at([later, earlier])).toMatchObject({ state: "settled", transaction: "b", position: 15 });
+    // The payment presented before an act that landed before it.
+    expect(at([later, earlier, own])).toMatchObject({ state: "settled", transaction: "c", presented: "yes" });
+    // The transaction the reference names before the payment presented.
+    const named = { ...later, referenced: true };
+    expect(at([named, earlier, own])).toMatchObject({ state: "settled", transaction: "a", presented: "no" });
+    // Each at the finality asked for: the one the reference names, below it, gives way to the payment presented, at it.
+    expect(at([{ ...named, mark: 0 }, earlier, own])).toMatchObject({ state: "settled", transaction: "c" });
+    // With none at the finality asked for, the same order below it: the one the reference names, below-mark.
+    expect(at([{ ...own, mark: 0 }, { ...named, mark: 0 }])).toMatchObject({ state: "pending", reason: "below-mark", transaction: "a" });
   });
 });
