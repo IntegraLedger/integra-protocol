@@ -5,8 +5,9 @@
 // what a rail's `complete` returns; and `X402Advertise`, `XrplQuery`, `CasperRefRead` and `StarknetRefRead`. TypeScript
 // checks each line here (`pnpm run typecheck`): a type no entry point exports does not import.
 import { describe, expectTypeOf, it } from "vitest";
-import { exactAptos, type AptosPaymentPayload, type AptosUnsigned, type X402Read } from "../src/aptos.js";
-import { casperStatus, exactCasper, type CasperRefRead, type X402Advertise } from "../src/casper.js";
+import { exactAptos, type AptosPaymentPayload, type AptosRef, type AptosUnsigned, type AtIssue as AptosAtIssue, type X402Read } from "../src/aptos.js";
+import { casperStatus, exactCasper, type AtIssue as CasperAtIssue, type CasperRefRead, type X402Advertise } from "../src/casper.js";
+import type { AtIssue as CcdAtIssue, CcdRef } from "../src/ccd.js";
 import type { EvmMark, EvmQuery } from "../src/evm.js";
 import type { Presented, PresentedOn, Surface } from "../src/index.js";
 import {
@@ -40,5 +41,8 @@ describe("the types public signatures name", () => {
     expectTypeOf<EvmQuery<unknown>["finality"]>().toEqualTypeOf<EvmMark>();
     expectTypeOf<SvmPaymentPayload>().toMatchTypeOf<Presented>();
     expectTypeOf<XrplPaymentPayload>().toMatchTypeOf<Presented>();
+    expectTypeOf<AptosRef["position"]>().toEqualTypeOf<AptosAtIssue<bigint, `0x${string}`> | undefined>();
+    expectTypeOf<CasperRefRead["position"]>().toEqualTypeOf<CasperAtIssue<bigint> | undefined>();
+    expectTypeOf<CcdRef["position"]>().toEqualTypeOf<CcdAtIssue<bigint> | undefined>();
   });
 });
