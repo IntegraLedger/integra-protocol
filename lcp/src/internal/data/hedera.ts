@@ -14,7 +14,8 @@ const HEDERA_PAYEE = [
 const SEARCH =
   "Found by the transaction id fixed in what the buyer signs (`GET /api/v1/transactions/{id}`). Wherever no entry under " +
   "the id is the act, the search for H, each `memo_base64` compared with H's string. Given a position, the walk of the " +
-  "mirror's blocks (`GET /api/v1/blocks`), from the block after the newest that ends at or before the earlier of the " +
+  "mirror's blocks (`GET /api/v1/blocks`), none where the position is at or after the start of the newest block, above " +
+  "the walk's head (`pending`, `search-incomplete`, with range left), from the block after the newest that ends at or before the earlier of the " +
   "position and the valid start to the end of the block before the newest block read, the head, below the position the " +
   "presented id's validity window alone, each block's listing of " +
   "every transaction in its range (`GET /api/v1/transactions?timestamp=`), 100 a page, held to the block's `count`, " +
@@ -22,8 +23,8 @@ const SEARCH =
   "carrying the walk to the next; the count shows the listing whole against a " +
   "view behind the head and against an index that leaves an entry out, so the walk proves absence " +
   "(`test/fixtures/hedera-walk.json.gz`), and an entry carrying H whose rows a mirror may have dropped is held as one the " +
-  "read cannot decode. Given none, the listing of the debited account's transactions " +
-  "(`GET /api/v1/transactions?account.id=`), 100 a page, at most 8 pages a read, to the end of the newest block, the " +
+  "read cannot decode. Given none, no walk: the listing of the debited account's transactions " +
+  "(`GET /api/v1/transactions?account.id=`), from the earliest history the mirror serves, 100 a page, at most 8 pages a read, to the end of the newest block, the " +
   "head, each page naming beside the payer's account a witness's: first the account of the newest of the account " +
   "creations at or before the head that credit the account they create, then an account the transaction at the head " +
   "names (`GET /api/v1/transactions?timestamp=lte:`, the newest). A page that lists an entry was answered by a view that " +
@@ -34,9 +35,9 @@ const SEARCH =
 
 /** Where the read shows the history its search reads (x402-exact-hedera.md rules 11 and 13). */
 const HISTORY =
-  "given a position, the mirror lists a block that ends at or before the earlier of the position and the valid start; " +
-  "given none, it holds records back to the start of the chain, by the first timestamp of its oldest block or the " +
-  "endpoint's archival declaration; otherwise `unreadable`, `history-gap`";
+  "given a position, the mirror lists a block that ends at or before the earlier of the position and the valid start, " +
+  "otherwise `unreadable`, `history-gap`; given none, no history is asked: the listing reads from the earliest history " +
+  "the mirror serves, and the read answers `pending`, `absence-unproven`, where it would answer `history-gap`";
 
 /** When the id can no longer land (x402-exact-hedera.md rule 11). */
 const LAPSE =
@@ -147,8 +148,9 @@ export const HEDERA = /* @__PURE__ */ freeze({
         "The transaction the facilitator names, by its id (`GET /api/v1/transactions/{id}`), in its merged consensus " +
         "record, the user entry and its child entries; no search, the act being the transaction named.",
       history:
-        "the mirror holds records back to the named transaction's valid start, by the first timestamp of its oldest block " +
-        "or the endpoint's archival declaration; otherwise `unreadable`, `history-gap`",
+        "given a position, the mirror holds records back to the named transaction's valid start, by the first timestamp of " +
+        "its oldest block or the endpoint's archival declaration, otherwise `unreadable`, `history-gap`; given none, no " +
+        "history is asked, and a lookup that finds no entry is `pending`, `absence-unproven`",
       contracts: [],
       lapse:
         "the named transaction id, single-use: consumed by an entry under it that decides, or unconsumed with its valid " +
@@ -184,12 +186,13 @@ export const HEDERA = /* @__PURE__ */ freeze({
         "The opening by the transaction hash its credential names (`eth_getTransactionReceipt`), at the relay's " +
         "`finalized` block, every block the relay serves being final; no search.",
       history:
-        "the mirror holds the blocks after the position the opening must come after, by the number of its oldest block " +
-        "or the endpoint's archival declaration; otherwise a hash with no receipt is `unreadable`, `history-gap`",
+        "given a position, the mirror holds the blocks after the position the opening must come after, by the number of " +
+        "its oldest block or the endpoint's archival declaration, otherwise a hash with no receipt is `unreadable`, " +
+        "`history-gap`; given none, no history is asked, and a hash with no receipt is `pending`, `absence-unproven`",
       contracts: ["the escrow the challenge's `methodDetails.escrowContract` names"],
       lapse:
         "none but the revert: a named hash that never lands is read until the caller's own bound ends, answering " +
-        "`pending`, `not-found`",
+        "`pending`, `not-found` given a position and `absence-unproven` given none",
     },
     destination:
       "the escrow's `ChannelOpened` `payee`, resolved by the mirror (`GET /api/v1/accounts/{address}`) to an account id " +

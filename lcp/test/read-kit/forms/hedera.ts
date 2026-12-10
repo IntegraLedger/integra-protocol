@@ -164,6 +164,7 @@ function back(answer: HederaStatus, m: Mapping): CaseAnswer {
   if ("position" in answer && answer.position !== undefined) out["position"] = m.positionOf(answer.position);
   if ("finality" in answer && answer.finality !== undefined) out["finality"] = "final";
   if ("search" in answer && answer.search !== undefined) out["search"] = m.positionOf(answer.search.at);
+  if ("through" in answer && answer.through !== undefined) out["through"] = m.positionOf(answer.through);
   if ("undecoded" in answer && answer.undecoded !== undefined) out["undecoded"] = answer.undecoded.map((t) => m.nameOf(t));
   if ("moved" in answer && answer.moved !== undefined) {
     out["moved"] = answer.moved.map((x) => ({
@@ -179,15 +180,27 @@ function back(answer: HederaStatus, m: Mapping): CaseAnswer {
 }
 
 /**
- * The mirror a case describes, for the x402 pairing, and the query in its terms; and the account the body presented
+ * The mirror a case describes, for the x402 pairing, and the query in its terms; the account the body presented
  * credits, `other` where the case's failed result under the id names another account, since the read names a failed
- * result's account from the body presented (x402-exact-hedera.md, rule 11).
+ * result's account from the body presented (x402-exact-hedera.md, rule 11); and, where the case gives the head its read
+ * reached and its validity passed, the valid duration that ends the validity before that head.
  */
-function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; query: object; credits: "payee" | "other" } {
+function x402Mirror(
+  c: ReadCase,
+  act: Act,
+  m: Mapping,
+): { reader: HederaReader; query: object; credits: "payee" | "other"; duration?: number } {
   const f = c.facts;
-  // A search read whole that proves absence is the walk, which a position starts (x402-exact-hedera.md, rule 13).
+  // A search read whole that proves absence is the walk, which a position starts, and so is a case's search that gives a
+  // position and is not read whole, or a position above the head (x402-exact-hedera.md, rule 13). A search read whole
+  // that proves no absence is the listing, which the read makes with no position.
   const walks = c.coverage === "full" && f.search.whole && f.search.proven === true;
+  const walkPart = c.coverage === "full" && !f.search.whole && c.query.after !== undefined && f.start === undefined;
   const after = c.query.after ?? (walks ? 0 : undefined);
+  if (c.query.after !== undefined && f.search.whole && f.search.proven !== true) {
+    throw new Cannot("with a position the search is the walk of the mirror's blocks, which proves absence; the listing, which proves none, is made with no position");
+  }
+  if (f.start === "above-head") return { reader: aboveHead(c, m), query: q(), credits: "payee" };
   if (f.unreadable !== undefined) {
     if (f.unreadable === "unparseable") return { reader: readerOf({ byId: [entryOf(own(), ID, "bGNw=")] }), query: q(), credits: "payee" };
     if (f.unreadable === "too-large") return { reader: readerOf({ byId: Array(65).fill(entryOf(own(), ID)) }), query: q(), credits: "payee" };
@@ -209,7 +222,10 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
   if (under !== undefined) m.ids.set(under.transaction, ID);
   const credits = under !== undefined && under.result === "failed" && under.account === "other" ? "other" : "payee";
   const lapsed = f.value === undefined ? under === undefined : f.value.lapsed;
-  const latest = lapsed ? ts(1000) : ts(100);
+  // A walk whose case gives the head its read reached ends at it, the validity, where it passed, ending a second before.
+  const head_ = walks && f.through !== undefined ? f.through : undefined;
+  const latest = head_ !== undefined ? ts(head_) : lapsed ? ts(1000) : ts(100);
+  const duration = head_ !== undefined && lapsed ? head_ - 1 : undefined;
   // The search is read to a witness, an account's creation one second before the latest timestamp, which a page lists
   // after the payer's entries, and then to the transaction at the latest timestamp, which the next page lists: a search
   // read whole is read to the head (x402-exact-hedera.md, rule 13).
@@ -243,6 +259,20 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
     const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: latest } };
     const newest: MirrorBlock = { number: 102, count: 0, timestamp: { from: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1), to: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1) } };
     const reader = readerOf({ byId, walk: { start: f.history ? start : null, blocks: [held], newest, listing } });
+    return { reader, query: q(), credits, ...(duration === undefined ? {} : { duration }) };
+  }
+  if (walkPart) {
+    // A walk not read whole: one block of every transaction of the case, ending at the case's search position; the next
+    // block, of one transaction the case names nowhere, which the walk lists to close the first; and the newest block.
+    // The page after that transaction is refused, so the walk, having moved on, answers at the end of the first block.
+    const at = f.search.at ?? 50;
+    const listing = [...(byId ?? []), ...page].sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
+    const filler = headOf(ts(at + 1));
+    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) } };
+    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: ts(at) } };
+    const next: MirrorBlock = { number: 102, count: 2, timestamp: { from: ts(at + 1), to: ts(at + 2) } };
+    const newest: MirrorBlock = { number: 103, count: 0, timestamp: { from: ts(at + 3), to: ts(at + 3) } };
+    const reader = readerOf({ byId, walk: { start, blocks: [held, next], newest, listing: [...listing, filler], refusedAfter: filler.consensus_timestamp } });
     return { reader, query: q(), credits };
   }
   const pages: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[] = [];
@@ -272,6 +302,20 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
         : { others: c.query.others.map((o) => ("transaction" in o ? { transaction: m.ids.get(o.transaction) ?? m.idOf(o.transaction) } : o)) }),
     };
   }
+}
+
+/**
+ * A mirror whose final head is below the case's position: its newest block starts a nanosecond after the head the case
+ * gives, at or before the position, so the walk's head, the end of the block before it, is below the position
+ * (x402-exact-hedera.md, rule 13). The read makes no walk, and a walk read would fail the case.
+ */
+function aboveHead(c: ReadCase, m: Mapping): HederaReader {
+  const head = c.facts.through ?? c.query.after! - 1;
+  const consumer = c.facts.seen.find((s) => s.consumed);
+  if (consumer !== undefined) m.ids.set(consumer.transaction, ID);
+  const byId = consumer === undefined ? null : [entryOf(consumer, ID, undefined, m)];
+  const newest: MirrorBlock = { number: 102, count: 1, timestamp: { from: ts(head, 1), to: ts(head, 1) } };
+  return readerOf({ byId, walk: { start: null, blocks: [], newest, listing: [] } });
 }
 
 /** An account's creation at `t`, crediting the account it creates: the search's witness. */
@@ -326,6 +370,11 @@ function crediting<R extends HederaRef>(ref: R, credits: "payee" | "other"): R {
   };
 }
 
+/** The reference with the body presented valid for `duration` seconds from its valid start, where given. */
+function lasting<R extends HederaRef>(ref: R, duration: number | undefined): R {
+  return duration === undefined ? ref : { ...ref, validDuration: duration };
+}
+
 function own(): Seen {
   return { transaction: "own", position: 3, mark: "final", result: "succeeded", consumed: true, carries: true, party: "payer", kind: "same", account: "payee", presented: "yes" };
 }
@@ -341,8 +390,11 @@ function readerOf(
     created?: MirrorEntry[];
     newest?: MirrorEntry[];
     pages?: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[];
-    /** The walk's blocks: the one it starts after (null where none ends at or before the start), those it reads, and the newest. */
-    walk?: { start: MirrorBlock | null; blocks: MirrorBlock[]; newest: MirrorBlock; listing: MirrorEntry[] };
+    /**
+     * The walk's blocks: the one it starts after (null where none ends at or before the start), those it reads, and the
+     * newest; and, where given, the last entry a transaction page lists, the next page asked after it refused.
+     */
+    walk?: { start: MirrorBlock | null; blocks: MirrorBlock[]; newest: MirrorBlock; listing: MirrorEntry[]; refusedAfter?: string };
   },
   network = "hedera:testnet",
 ): HederaReader {
@@ -367,8 +419,11 @@ function readerOf(
     },
     transactionsIn: async ({ after, until }) => {
       if (w === undefined) throw new Error("no walk");
+      const cut = w.refusedAfter;
+      if (cut !== undefined && key(after) >= key(cut)) throw new Error("refused");
       const left = w.listing.filter((e) => key(e.consensus_timestamp) > key(after) && key(e.consensus_timestamp) <= key(until));
-      return { transactions: left.slice(0, 100), next: left.length > 100 ? "/api/v1/transactions?limit=100" : null };
+      const listed = cut === undefined ? left.slice(0, 100) : left.filter((e) => key(e.consensus_timestamp) <= key(cut));
+      return { transactions: listed, next: cut !== undefined || left.length > listed.length ? "/api/v1/transactions?limit=100" : null };
     },
     oldest: async () => m.oldest ?? "archival",
     accountTransactions: async () => {
@@ -400,8 +455,12 @@ async function executorRun(c: ReadCase, act: Act): Promise<CaseAnswer> {
     ] : e.transfers!;
     byId = [{ ...e, transfers: rows }];
   }
-  const reader = readerOf({ byId, oldest: f.history ? "archival" : ts(1) });
-  const query = { act, finality: "consensus", ...(c.query.after === undefined ? {} : { after: ts(c.query.after) }) };
+  // The mirror's latest consensus timestamp is the head the case gives, where it gives one. A case that gives no position
+  // in its facts runs with none (read-status rule 18); every other runs with the case's, or one below every transaction
+  // the case names.
+  const reader = readerOf({ byId, oldest: f.history ? "archival" : ts(1), ...(f.through === undefined ? {} : { latest: ts(f.through) }) });
+  const after = c.query.after ?? (f.start === "none" ? undefined : 0);
+  const query = { act, finality: "consensus", ...(after === undefined ? {} : { after: ts(after) }) };
   return back(await executorStatus(ref, reader, query as never), m);
 }
 
@@ -484,7 +543,10 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
     }
   } else if (f.value !== undefined) throw new Cannot("the read reads no nonce state: with no receipt it reads nothing consumed or lapsed");
   if (f.unreadable === "too-large") receipt = { status: 1, blockNumber: BLOCK, logs: Array(65).fill(OPENED.relay.receipt!.logs[0]!) };
-  const after = c.query.after === undefined ? undefined : BLOCK + BigInt(c.query.after);
+  // A case that gives no position in its facts runs with none (read-status rule 18); every other with the case's, or with
+  // the block before every block the case names, the agreement's bound at or below the opening.
+  const position = c.query.after ?? (f.start === "none" ? undefined : 0);
+  const after = position === undefined ? undefined : BLOCK + BigInt(position);
   const reader: HederaStockReader = {
     network: f.unreadable === "chain-mismatch" ? "hedera:mainnet" : ref.network,
     receipt: async (tx) => {
@@ -536,10 +598,14 @@ const ZERO =
 const UNDER_ID =
   "the search is made only where no deciding entry under the id is the act asked about, and the case's act is the entry under the id (x402-exact-hedera.md, rules 13 and 17)";
 const PLACED = "every entry carries its consensus timestamp (x402-exact-hedera.md, rules 11 and 17)";
+const WALKED =
+  "with a position the search is the walk of the mirror's blocks, which proves absence, and the listing, which proves none, is made only with no position (x402-exact-hedera.md, rules 13 and 17)";
 const SESSION =
   "the session's read takes the opening by the hash its credential names, reads no nonce state, makes no search and states no lapse (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const SESSION_SEARCH =
-  "the one case at coverage none that answers search-incomplete is a search's item it could not decode, and the session's read makes no search, decoding nothing but the receipt and the contract result of the hash its credential names (mpp-session-hedera-solana-xrpl.md, clause 1)";
+  "the session's read makes no search, decoding nothing but the receipt and the contract result of the hash its credential names (mpp-session-hedera-solana-xrpl.md, clause 1)";
+const SESSION_HEAD =
+  "the session's read reads no head of the relay: its position is the agreement's bound, the relay's block number read when the agreement settled, and a receipt at or before it answers failed, before-position, decided first (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const EXECUTOR =
   "the transfer-executor's read takes the transaction the facilitator names by its id, read as the charge reads its own, and makes no search (x402-exact-hedera.md, rules 15 and 17)";
 const COUNTED =
@@ -581,6 +647,7 @@ const chargeLedger: Inapplicable[] = [
   stated("an act carrying H that transferred zero", ZERO),
   stated("the settled act's answer names every foreign item", UNDER_ID),
   ...statedAll("an act the read cannot place against the position given", 3, PLACED),
+  stated("a transaction that consumed the value at or before the position given, the search for H read whole through a listing", WALKED),
 ];
 
 /**
@@ -643,8 +710,8 @@ export const forms: readonly DeclaredForm[] = [
     (c, act) => {
       const m = new Mapping();
       try {
-        const { reader, query, credits } = x402Mirror(c, act, m);
-        return { run: async () => back(await hederaStatus(crediting(REF, credits), reader, query as never), m) };
+        const { reader, query, credits, duration } = x402Mirror(c, act, m);
+        return { run: async () => back(await hederaStatus(lasting(crediting(REF, credits), duration), reader, query as never), m) };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };
         throw e;
@@ -658,9 +725,9 @@ export const forms: readonly DeclaredForm[] = [
     (c, act) => {
       const m = new Mapping();
       try {
-        const { reader, query, credits } = x402Mirror(c, act, m);
+        const { reader, query, credits, duration } = x402Mirror(c, act, m);
         return {
-          run: async () => back(await chargeLcpHedera.status(crediting(await lcpReference(), credits), reader, query as never), m),
+          run: async () => back(await chargeLcpHedera.status(lasting(crediting(await lcpReference(), credits), duration), reader, query as never), m),
         };
       } catch (e) {
         if (e instanceof Cannot) return { inapplicable: e.message };
@@ -688,7 +755,8 @@ export const forms: readonly DeclaredForm[] = [
       ...answering("below-mark", BELOW),
       ...answering("instrument-live", SESSION),
       ...answering("instrument-unused", SESSION),
-      ...answering("search-incomplete", SESSION_SEARCH),
+      stated("at coverage none, a position given above the final head the reader serves", SESSION_HEAD),
+      stated("at coverage none, a lookup read whole beside an item the search could not decode", SESSION_SEARCH),
     ],
   ),
 ];

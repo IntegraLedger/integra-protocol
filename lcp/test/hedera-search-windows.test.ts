@@ -120,17 +120,21 @@ describe("the search for H over the mirror's empty 60-day windows", () => {
       expect(m.asked).toEqual(["0.0"]);
       return a;
     };
-    expect(await answers(link(both, "1896066647.592514104"))).toEqual({ state: "pending", reason: "search-incomplete", search: { at: "0.0" }, foreign: [] });
+    expect(await answers(link(both, "1896066647.592514104"))).toEqual({ state: "pending", reason: "search-incomplete", search: { at: "0.0" }, rangeLeft: true, foreign: [] });
     for (const next of [link(both, "0.0"), link("account.id=0.0.98&account.id=0.0.9999", "5184000.000000000"), `/api/v1/transactions?${both}`]) {
       expect(await answers(next)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     }
   });
 
-  it("a mirror that dropped the records the search starts at answers a history gap, and reads no page", async () => {
-    const m = mirror({ oldest: "1735153305.000000000", created: [WITNESS] });
-    const a = (await read(m.reader)) as { state: string; reason?: string };
-    expect(a).toMatchObject({ state: "unreadable", reason: "history-gap" });
-    expect(m.asked).toEqual([]);
+  // read-status rule 18: with no position the read asks no history of the mirror. It answered `unreadable`,
+  // `history-gap`, and asked no page, where the mirror's records begin after the start of the chain; it now lists from
+  // the earliest history the mirror serves, as it lists an archival mirror, the first page asked from the start.
+  it("a mirror that dropped the records before its oldest block is listed from the earliest history it serves, as an archival one is", async () => {
+    const pruned = mirror({ oldest: "1735153305.000000000", created: [WITNESS] });
+    const archival = mirror({ created: [WITNESS] });
+    expect(await read(pruned.reader)).toEqual(await read(archival.reader));
+    expect(pruned.asked).toEqual(["0.0"]);
+    expect(archival.asked).toEqual(["0.0"]);
   });
 
   // read-status rule 19: the read of the entries under the id, made before the search, moves it nowhere, so a failure

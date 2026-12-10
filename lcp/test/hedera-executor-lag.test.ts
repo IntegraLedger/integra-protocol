@@ -45,10 +45,14 @@ it("the mirror holding the record: the named transaction settles", async () => {
   expect(m.asked).toEqual([`id ${REF.transaction}`]);
 });
 
-it("the lookup answered 404 by a replica behind the named transaction, past its valid start plus 180 s: no value read, not-found, never failed", async () => {
+// With no position the read states no absence it does not prove: `absence-unproven` (read-status rule 18); given one,
+// below the transaction, `not-found`, the mirror holding records back to the valid start.
+it("the lookup answered 404 by a replica behind the named transaction, past its valid start plus 180 s: no value read, never failed", async () => {
   const m = mirror(null);
   const a = await executorStatus(REF as never, m.reader, ASKED as never);
   expect(a.state).not.toBe("failed");
-  expect(a).toEqual({ state: "pending", reason: "not-found", foreign: [] });
+  expect(a).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
   expect(m.asked).toEqual([`id ${REF.transaction}`]);
+  const given = await executorStatus(REF as never, mirror(null).reader, { ...ASKED, after: "1755499000.000000000" } as never);
+  expect(given).toEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
 });

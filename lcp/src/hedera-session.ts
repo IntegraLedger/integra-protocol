@@ -92,7 +92,8 @@ export interface HederaStockReader {
   contractResult(tx: Hex): Promise<string | null>;
   /**
    * The number of the oldest block the mirror holds, from which the relay answers, `number` of
-   * `GET /api/v1/blocks?order=asc&limit=1`, or `archival` where the endpoint is declared archival.
+   * `GET /api/v1/blocks?order=asc&limit=1`, or `archival` where the endpoint is declared archival. Read only by a read
+   * given a position that finds no receipt.
    */
   oldestBlock(): Promise<bigint | "archival">;
 }
@@ -322,16 +323,18 @@ async function namesPayee(address: Hex, recipient: Hex, reader: HederaStockReade
  * `eth_getTransactionByHash` gives the call; an `open` to another account consumed the opening's nonce,
  * `instrument-consumed`, and so does a revert of any other call. Any other failed result, or none on the mirror, shows
  * no nonce taken, `INSUFFICIENT_GAS` coming both before and in the EVM (HIP-844, *Backward Compatibility*), and the
- * same signed bytes can still land under the same hash: with the value unread and the lookup not ended, it is
- * `pending`, `search-incomplete`, never `failed`. A receipt that succeeded holding exactly one `ChannelOpened` from the
+ * same signed bytes can still land under the same hash: with the value unread, it is `pending`, `search-incomplete`,
+ * never `failed`, the lookup read whole and no range left, since only a later block can show more. A receipt that succeeded holding exactly one `ChannelOpened` from the
  * escrow naming the channel, whose members give the channel id it names, is the opening: its signer is the account id
  * the mirror resolves its payer to, or the payer's address where the mirror resolves none, an address of no account; it
  * is the payee's own act where that account is the one the challenge's `recipient` resolves to; and it names the
  * payee's account where its `payee` is the `recipient` or resolves to the same account. What moved is the deposit, its
  * beneficiary the log's `payee` (no contract, the read resolving no id for the escrow), by the transaction and the
  * log's place among the receipt's logs. Any other receipt that succeeded consumed the opening's
- * transaction and is no opening of the channel. No receipt is `not-found` where the mirror holds the blocks after the
- * position the caller gives, or is archival, and `history-gap` otherwise. The read reads no nonce state and makes no
+ * transaction and is no opening of the channel. No receipt is, given a position, `not-found` where the mirror holds the
+ * blocks after it, or is archival, and `history-gap` otherwise, and given none, `absence-unproven`, no history asked
+ * (read-status rule 18). The position is the agreement's bound, decided first: the read reads no head of the relay. A
+ * `failed` answer states as `through` the receipt's block. The read reads no nonce state and makes no
  * search, the named transaction's receipt, and for a revert its contract result, being all it reads of the opening's
  * sender nonce; it reads the payer against no account: the caller compares the signer with the account that signed the
  * agreement.
@@ -352,6 +355,9 @@ export async function hederaStockStatus(
     return unreadable("transport");
   }
   if (receipt === null) {
+    // With no position the read states no absence it does not prove: `pending`, `absence-unproven`, never `not-found`
+    // or `history-gap` (read-status rule 18), and it asks no history.
+    if (query.after === undefined) return decide({ seen: [], search: { whole: true }, history: false, start: "none" }, query, LEDGER);
     let oldest: bigint | "archival";
     try {
       oldest = await reader.oldestBlock();
@@ -359,7 +365,7 @@ export async function hederaStockStatus(
       return unreadable("transport");
     }
     if (oldest !== "archival" && typeof oldest !== "bigint") return unreadable("unparseable");
-    const history = oldest === "archival" || (query.after !== undefined && oldest <= query.after + 1n);
+    const history = oldest === "archival" || oldest <= query.after + 1n;
     return decide({ seen: [], search: { whole: true }, history }, query, LEDGER);
   }
   if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, tx) || !receipt.logs.every(isLog)) return unreadable("unparseable");
@@ -431,16 +437,16 @@ export async function hederaStockStatus(
     }
   }
   // The opening's own transaction is included and, where it succeeded or was executed in the EVM, consumed the
-  // opening's account nonce, the act's one value read. A failed result not shown executed there leaves the value unread
-  // and the lookup not ended, since the same signed bytes can still land under the same hash.
+  // opening's account nonce, the act's one value read. A failed result not shown executed there leaves the value unread,
+  // since the same signed bytes can still land under the same hash: `decide` answers it `pending`, `search-incomplete`
+  // (read-status rule 23). The lookup is read whole either way: the read makes no search, and only a later block gives
+  // it more to read (`rangeLeft` false). The head the read reached is the receipt's block, which the relay served: the
+  // read reads no head, and a `failed` answer states what the receipt shows as of that block (read-status rule 25).
+  // With no position given, the read has none at issue (read-status rule 18).
+  const read = { search: { whole: true }, history: true, through: receipt.blockNumber, ...(query.after === undefined ? { start: "none" as const } : {}) };
   const facts: Facts<bigint, "finalized", bigint> = executed
-    ? {
-        seen: [seen],
-        value: { consumed: true, lapsed: false, mark: "finalized", head: { consumed: true } },
-        search: { whole: true },
-        history: true,
-      }
-    : { seen: [seen], search: { whole: false }, history: true };
+    ? { seen: [seen], value: { consumed: true, lapsed: false, mark: "finalized", head: { consumed: true } }, ...read }
+    : { seen: [seen], ...read };
   return decide(facts, query, LEDGER);
 }
 

@@ -287,6 +287,7 @@
      "position": "1755500003.000000001",
      "finality": "consensus",
      "moved": [],
+     "through": "1755500003.000000001",
      "foreign": [],
      "signer": "0.0.9000"
     },
@@ -325,6 +326,7 @@
      "position": "1755500003.000000001",
      "finality": "consensus",
      "moved": [],
+     "through": "1755500003.000000001",
      "foreign": []
     },
     "case": "the named transaction's failed result consumed its id: transaction-failed"
@@ -334,12 +336,31 @@
     "expect": {
      "state": "pending",
      "reason": "not-found",
+     "rangeLeft": false,
      "foreign": []
     },
-    "case": "no entry under the named id (the mirror's 404), which a view behind the transaction or one that left it out answers as well: the lookup reads no value, not-found, the mirror holding records back to the valid start (rule 15)"
+    "case": "no entry under the named id (the mirror's 404), which a view behind the transaction or one that left it out answers as well: given a position, the lookup reads no value, not-found, the mirror holding records back to the valid start (rule 15)",
+    "query": {
+     "act": "payment",
+     "finality": "consensus",
+     "after": "1755499000.000000000"
+    }
    },
    {
-    "case": "no entry under a named id whose nanoseconds are written in one digit, 0.0.9000-1755499920-5: its valid start is 1755499920.000000005, the nanoseconds an integer as the id's spelling writes them, so a mirror whose oldest block begins at 1755499920.000000006 holds no record back to it: history-gap",
+    "case": "no entry under the named id (the mirror's 404) with no position given, the mirror's records beginning after the valid start: the read has no position at issue and states no absence it does not prove, absence-unproven, never not-found or history-gap (the profile read-status, rule 18)",
+    "mirror": {
+     "oldest": "1755500001.000000000"
+    },
+    "entries": null,
+    "expect": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "given a position, no entry under a named id whose nanoseconds are written in one digit, 0.0.9000-1755499920-5: its valid start is 1755499920.000000005, the nanoseconds an integer as the id's spelling writes them, so a mirror whose oldest block begins at 1755499920.000000006 holds no record back to it: history-gap",
     "reference": {
      "transaction": "0.0.9000-1755499920-5"
     },
@@ -351,6 +372,11 @@
      "state": "unreadable",
      "reason": "history-gap",
      "foreign": []
+    },
+    "query": {
+     "act": "payment",
+     "finality": "consensus",
+     "after": "1755499000.000000000"
     }
    },
    {
@@ -412,6 +438,7 @@
        "place": "0.0.0/0.0.4002"
       }
      ],
+     "through": "1755500003.000000001",
      "foreign": [],
      "signer": "0.0.5001"
     },
@@ -544,6 +571,7 @@
        "place": "0.0.0/0.0.4001"
       }
      ],
+     "through": "1755500003.000000001",
      "foreign": []
     },
     "source": "x402 scheme_exact_hedera.md at 8228bd6d: 'The facilitator constructs `from`, `asset`, `to` and `amount` itself', and 'Settlement success MUST reflect actual on-chain effects'; the read identifies the payment by the named transaction and the payer's debit; x402 rule 3: 'the only debited accounts are `payer` (by `amount` in `asset`) and the fee payer (by the transaction fee in HBAR)'"
@@ -1229,7 +1257,7 @@
     "source": "the Mirror Node's staking_reward_transfers is an array; another shape is an unreadable answer"
    },
    {
-    "case": "only a node due-diligence failure under the named id, no entry that decides: the lookup reads no value, not-found (rule 15)",
+    "case": "only a node due-diligence failure under the named id, no entry that decides, given a position: the lookup reads no value, not-found (rule 15)",
     "entries": [
      {
       "result": "INVALID_PAYER_SIGNATURE",
@@ -1243,9 +1271,15 @@
     "expect": {
      "state": "pending",
      "reason": "not-found",
+     "rangeLeft": false,
      "foreign": []
     },
-    "source": "hiero-consensus-node RecordCache: records with INVALID_NODE_ACCOUNT or INVALID_PAYER_SIGNATURE 'do not prevent valid transactions with the same id from reaching consensus and being handled'"
+    "source": "hiero-consensus-node RecordCache: records with INVALID_NODE_ACCOUNT or INVALID_PAYER_SIGNATURE 'do not prevent valid transactions with the same id from reaching consensus and being handled'",
+    "query": {
+     "act": "payment",
+     "finality": "consensus",
+     "after": "1755499000.000000000"
+    }
    },
    {
     "case": "the payer is the fee payer, on HBAR",
@@ -1351,6 +1385,7 @@
      "position": "1755500003.000000001",
      "finality": "consensus",
      "moved": [],
+     "through": "1755500003.000000001",
      "foreign": [],
      "signer": "0.0.5001"
     },
@@ -1611,14 +1646,72 @@
       }
      ],
      "signer": "0.0.5001",
+     "through": "1755500010.000000000",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the payer's debit, asked about with a position after the mirror's latest consensus timestamp, its newest block's end: a position the mirror has not reached places no act, search-incomplete, its range left, never before-position (the profile read-status, rules 16 and 18)",
+    "query": {
+     "act": "payment",
+     "finality": "consensus",
+     "after": "1755500020.000000000"
+    },
+    "entries": [
+     {
+      "result": "SUCCESS",
+      "nonce": 0,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000001",
+      "charged_tx_fee": 5000000,
+      "transfers": [
+       {
+        "account": "0.0.9000",
+        "amount": -5000000
+       },
+       {
+        "account": "0.0.3",
+        "amount": 250000
+       },
+       {
+        "account": "0.0.98",
+        "amount": 4750000
+       }
+      ],
+      "node": "0.0.3"
+     },
+     {
+      "result": "SUCCESS",
+      "nonce": 1,
+      "scheduled": false,
+      "memo_base64": null,
+      "consensus_timestamp": "1755500003.000000002",
+      "transfers": [
+       {
+        "account": "0.0.5001",
+        "amount": -100000000
+       },
+       {
+        "account": "0.0.4001",
+        "amount": 100000000
+       }
+      ]
+     }
+    ],
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": []
     }
    }
   ],
   "mirror": {
-   "oldest": "archival"
+   "oldest": "archival",
+   "latest": "1755500010.000000000"
   },
-  "about": "executorStatus reads the transaction the facilitator names as the act at coverage none: its merged record's one debited account is the payer where its digest is the one reference recorded, it pays where it credits the payee, what moved is recorded and judged by nothing, and its transaction id is single-use. Each row's entries are what GET /api/v1/transactions/{id} answers (null for its 404); mirror gives the start of the reader's oldest block, a row's own mirror members replacing them. The expected answers were written by hand. Each transfer of what moved is named by the transaction id and its place, the asset and the credited account, `<asset>/<account>` (x402-exact-hedera.md, rule 14)."
+  "about": "executorStatus reads the transaction the facilitator names as the act at coverage none: its merged record's one debited account is the payer where its digest is the one reference recorded, it pays where it credits the payee, what moved is recorded and judged by nothing, and its transaction id is single-use. Each row's entries are what GET /api/v1/transactions/{id} answers (null for its 404); mirror gives the start of the reader's oldest block and `latest`, the end of its newest block, which the read reads where a row gives a position, a row's own mirror members replacing them. The expected answers were written by hand. Each transfer of what moved is named by the transaction id and its place, the asset and the credited account, `<asset>/<account>` (x402-exact-hedera.md, rule 14)."
  },
  "plant": {
   "case": "a debit from an account other than the payer settles nothing: instrument-consumed",
@@ -1679,6 +1772,7 @@
      "place": "0.0.0/0.0.4001"
     }
    ],
+   "through": "1755500003.000000001",
    "foreign": [],
    "signer": "0.0.5002"
   }

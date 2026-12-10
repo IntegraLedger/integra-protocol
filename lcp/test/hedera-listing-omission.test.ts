@@ -145,7 +145,7 @@ describe("a payment the mirror's listing leaves out, read through x402/exact/hed
     const m = mirror(true, (p) => omit(p, (e) => e.transaction_id === PAYMENT));
     const a = await read(m.reader);
     expect(a.state).not.toBe("failed");
-    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { at: LATEST }, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { at: LATEST }, rangeLeft: false, foreign: [] });
     expect(m.asked).toContain(`newest ${LATEST}`);
     expect(toHead(m.asked)).toBe(true);
     expect(m.served.length).toBeGreaterThan(0);
@@ -157,7 +157,7 @@ describe("a payment the mirror's listing leaves out, read through x402/exact/hed
     const m = mirror(true, (p) => omit(p, (e) => names(e, BUYER)));
     const a = await read(m.reader);
     expect(a.state).not.toBe("failed");
-    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { at: LATEST }, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { at: LATEST }, rangeLeft: false, foreign: [] });
     expect(toHead(m.asked)).toBe(true);
     expect(m.served.flatMap((p) => p.transactions).some((e) => names(e, BUYER))).toBe(false);
   });
@@ -165,14 +165,14 @@ describe("a payment the mirror's listing leaves out, read through x402/exact/hed
   it("the id's read answers 404 and the pages are whole: the page lists the payment under its id, and the search holds before it", async () => {
     const m = mirror(true);
     const a = await read(m.reader);
-    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { at: A.query.after }, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { at: A.query.after }, rangeLeft: true, foreign: [] });
     expect(m.served.some(listsPayment)).toBe(true);
   });
 
   it("the id's read answers 404 and the page lists the payment with its memo left out: the search holds before it", async () => {
     const m = mirror(true, (p) => ({ ...p, transactions: p.transactions.map((e) => (e.transaction_id === PAYMENT ? { ...e, memo_base64: "" } : e)) }));
     const a = await read(m.reader);
-    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { at: A.query.after }, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "search-incomplete", search: { at: A.query.after }, rangeLeft: true, foreign: [] });
     expect(m.served.some(listsPayment)).toBe(true);
   });
 
@@ -199,7 +199,7 @@ describe("a payment the mirror's listing leaves out, read through x402/exact/hed
     const m = mirror(true, (p) => omit(p, (e) => e.transaction_id === PAYMENT), RETRY_REF.transactionId);
     const a = await read(m.reader, RETRY_REF);
     expect(a.state).not.toBe("failed");
-    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { at: LATEST }, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { at: LATEST }, rangeLeft: false, foreign: [] });
     expect(toHead(m.asked)).toBe(true);
     expect(m.served.some(listsPayment)).toBe(false);
   });

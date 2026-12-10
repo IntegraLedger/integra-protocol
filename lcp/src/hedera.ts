@@ -248,8 +248,9 @@ export interface HederaReader {
   transactionsIn(q: { after: string; until: string }): Promise<MirrorPage>;
   /**
    * How far back the mirror holds records: the start of its oldest block, `timestamp.from` of
-   * `GET /api/v1/blocks?order=asc&limit=1`, or `archival` where the endpoint is declared archival. Read by a read given
-   * no position, and by the transfer-executor's.
+   * `GET /api/v1/blocks?order=asc&limit=1`, or `archival` where the endpoint is declared archival. Read only by the
+   * transfer-executor's read given a position, where its lookup finds no entry that decides; a read given no position
+   * asks no history (the profile `read-status`, rule 18).
    */
   oldest(): Promise<string | "archival">;
   /**
@@ -1228,9 +1229,11 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  *
  * With a position (`query.after`), the search is the walk of the mirror's blocks, which proves absence: from the block
  * after the newest that ends at or before the earlier of the position and the valid start, to the end of the block
- * before the newest block the walk read, its head; below the position it reads the presented id's validity window
- * alone, and where that window ends before the position, it goes on after the block that ends at or before the
- * position once the window is shown whole. Each block's listing of every transaction in its range is held to the
+ * before the newest block the walk read, its head, which a `failed` answer states as `through`. A position at or after
+ * the start of the newest block read first lies above that head: the read makes no walk, and answers `pending`,
+ * `search-incomplete`, with range left, an act the lookup by id found standing. Below the position the walk reads the
+ * presented id's validity window alone, and where that window ends before the position, it goes on after the block that
+ * ends at or before the position once the window is shown whole. Each block's listing of every transaction in its range is held to the
  * block's `count`, taken only from a block page that also lists the block after it, its numbers consecutive; a listing
  * short of a count is `history-gap`, one past it, an entry outside every block or a page out of its form `unparseable`,
  * and a block page that lists no block after the first it asks holds the walk where it is. Each entry that carries H
@@ -1240,14 +1243,18 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * `unparseable`. The id is
  * unconsumed while the walk meets no entry under it that decides: `pending`, `instrument-live` until the valid start plus
  * the valid duration is strictly before the head, and `failed`, `instrument-unused` after it; a deciding entry under the
- * id that is not the act answers `failed`, `instrument-consumed` or `transaction-failed`, each once the walk is whole and
- * found no act. A call makes at most 16 reader calls on the walk, and the search position, `walk`, carries it to the next
+ * id that is not the act answers `failed`, `instrument-consumed` or `transaction-failed`, or `before-position` where it
+ * lies at or before the position, each once the walk is whole and found no act, an act found deciding first wherever it
+ * lies; one after the head, as the lookup can find one in the newest block, answers `pending`, `search-incomplete`, with
+ * no range left. A call makes at most 16 reader calls on the walk, and the search position, `walk`, carries it to the next
  * call, which reads on where this one stopped and reads the newest block again only once the walk reaches the block it
  * carries, holding where that newest block is an earlier one, since the head is the one the endpoint serves at the
  * read; an id's entry an earlier call met is read again by the lookup once the walk is whole, to name it.
  *
- * With no position, the search is the listing of the payer's transactions, from the start of the chain or the search
- * position an earlier answer returned to the end of the newest block, read to the newest account creation at or before
+ * With no position, the read has none at issue (read-status rule 18): it asks the mirror no history and makes no walk,
+ * and the search is the listing of the payer's transactions, from the start of the chain, which a mirror that keeps less
+ * answers from the earliest history it serves, or from the search position an earlier answer returned, to the end of the
+ * newest block, read to the newest account creation at or before
  * it that credits the account it creates and then to the transaction at the head, a witness's account named on each
  * page: it proves no absence, the listing able to leave a row out, so where it is read whole and finds no act the answer
  * is `pending`, `absence-unproven`, and never `failed`; an id with no deciding entry is counted unconsumed only by that
@@ -1256,8 +1263,8 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * On either search, an entry the search cannot decode is named by its transaction id, or by its consensus timestamp
  * where its id is not in the mirror's form, and the search reads on past it; the search position carries it, and while
  * one stands no answer states absence (read-status rule 19). A read that ends the search where the call began is
- * `unreadable` by its reason, `transport` for a refused read, unless what was read settles the act or answers
- * `failed`, `before-position`; where the search moved on, the answer is `pending`, `search-incomplete`, at its position.
+ * `unreadable` by its reason, `transport` for a refused read, unless what was read settles the act; where the search
+ * moved on, the answer is `pending`, `search-incomplete`, at its position.
  * A search position given that is not a `HederaCursor`, one that carries `walk` given to a read with no position, or
  * one that carries none given to a read with a position, is `unreadable`, `unparseable`, with nothing read, and so is a
  * position that is not a consensus timestamp. A `settled` answer states `presented`.
@@ -1304,15 +1311,12 @@ async function listingStatus(ref: HederaRef, reader: HederaReader, query: Hedera
   const lapsed = under === undefined && validEnd < consensusKey(head);
 
   let search: Search = { seen: [], undecoded: [], whole: false };
-  let history = false;
   // The search runs wherever no entry under the id is the act asked about, its validity open or passed: an id with no
   // entry that decides is counted unconsumed only by that lookup and by the search, so nothing else reads it unconsumed.
+  // It lists from the start of the chain, which the mirror answers from the earliest history it serves, archival or
+  // not: with no position the read proves no absence from it (read-status rule 18), so no history is asked of it.
   if (underSeen === undefined || !c.isAct(underSeen)) {
     const from = query.search !== undefined ? query.search.at : "0.0";
-    const held = await holds(reader, "0.0");
-    if (typeof held === "string") return unreadable(held);
-    if (!held) return unreadable("history-gap");
-    history = true;
     search = await searchForH(ref, reader, from, head, under !== undefined, async (e) => {
       if (!executes(e)) return undefined;
       const m = memoOf(e);
@@ -1337,7 +1341,13 @@ async function listingStatus(ref: HederaRef, reader: HederaReader, query: Hedera
     value: { consumed: under !== undefined, lapsed, mark: "consensus", head: { consumed: under !== undefined }, fromSearch: true },
     // The position the search reached, on which `decide` writes the entries it could not decode (read-status rule 19).
     search: { whole, ...(search.at === undefined ? {} : { at: { at: search.at } }) },
-    history,
+    // No position: the read finds the act by the id and by the listing, and states no absence that a read of state does
+    // not prove, so a `failed`, a `not-found` or a `history-gap` it would otherwise give is `absence-unproven`
+    // (read-status rule 18). It shows no history the act would be in.
+    start: "none",
+    history: false,
+    // The head the listing reads to, the end of the newest block read first.
+    through: head,
     ...(search.undecoded.length === 0 ? {} : { undecoded: search.undecoded }),
     // A read that ended the search at the position the call began from: `decide` answers `unreadable` by its reason
     // unless what was read decides (read-status rule 19). The entry under the id, read before the search, moves it
@@ -1424,10 +1434,10 @@ async function walkStatus(
     if (typeof entries === "string") return entries;
     return counted(entries)[0] ?? null;
   };
-  // An act found, or an entry at or before the position that would settle the act or consumed the id, decides whatever a
-  // read not made would show (read-status rules 16 and 19): the walk reads no further.
-  const decided = (): boolean =>
-    seen.some((s) => c.isAct(s) || (s.consumed && s.position !== undefined && consensusKey(s.position) <= consensusKey(position)));
+  // An act found decides whatever a read not made would show, wherever it lies, at or before the position included
+  // (read-status rules 16 and 19): the walk reads no further. An entry that consumed the id at or before the position
+  // decides nothing alone: `before-position` waits for the walk read whole, as every other `failed` does.
+  const decided = (): boolean => seen.some((s) => c.isAct(s));
   // The end of the id's validity window: a body under the id lands at a consensus time no later.
   const validEnd = consensusKey(ref.validStart) + BigInt(ref.validDuration) * 1_000_000_000n;
 
@@ -1447,6 +1457,13 @@ async function walkStatus(
       seen.push(s);
       idSeen = s;
       if (decided()) return decide({ seen, search: { whole: false }, history: true }, query, ledger);
+    }
+    // A position at or after the start of the newest block lies above the walk's head, the end of the block before it,
+    // which is all a call can show whole: the reader has not reached the position, and no walk is made from it. The
+    // answer is `pending`, `search-incomplete`, its range left whole, an act the lookup found standing (read-status rule
+    // 18); the next call takes the position again, with no search position.
+    if (consensusKey(position) >= consensusKey(n.timestamp.from)) {
+      return decide({ seen, search: { whole: false }, history: true, start: "above-head" }, query, ledger);
     }
     // The walk starts after the newest block that ends at or before the earlier of the position and the valid start,
     // since a body under the id can land from its valid start. Below the position only the id's own window is read.
@@ -1714,11 +1731,19 @@ async function walkStatus(
   // The walk is whole at the end of the last block it showed whole, its head; the id unconsumed there lapsed where its
   // validity ended strictly before it.
   const consumed = state.id !== undefined;
+  // A deciding entry under the id above the walk's head, as the lookup can find one in the newest block, is a later
+  // event the walk has not reached: as of the head it consumed nothing the walk shows, so it answers no `failed`, and
+  // the id, read consumed by the lookup, holds the answer `pending`, `search-incomplete` (read-status rule 23), its
+  // range read to the head and left to a later head (`rangeLeft` false). An act it is decides all the same.
+  const above = whole && consumed && consensusKey(state.id!) > consensusKey(state.at);
   const facts: HederaFacts = {
-    seen,
+    seen: above ? seen.map((s) => (s === idSeen && !c.isAct(s) ? { ...s, consumed: false } : s)) : seen,
     value: { consumed, lapsed: !consumed && validEnd < consensusKey(state.at), mark: "consensus", head: { consumed }, fromSearch: true },
-    search: { whole: whole && (!consumed || consensusKey(state.id!) <= consensusKey(state.at)), proven: true, at: carriedOf(state) },
+    search: { whole, proven: true, at: carriedOf(state) },
     history: true,
+    // The head a walk read whole reached, the end of the block before the newest block it read, to which every `failed`
+    // answer's absence is proven (read-status rule 25). A walk not read whole answers no `failed`.
+    ...(whole ? { through: state.at } : {}),
     ...(undecoded.length === 0 ? {} : { undecoded }),
     ...(ended === undefined || moved ? {} : { ended }),
   };
@@ -2166,8 +2191,13 @@ async function referenceExecutor(presented: unknown, option: PaymentRequirements
  * and an entry under it that decides consumed it. The lookup by the id reads the value only where it finds such an
  * entry: the mirror answers its 404, or entries none of which decides, as well from a view behind the transaction or
  * one that left it out, so such an answer reads no value, the id neither consumed nor lapsed (read-status rule 25), and
- * the answer is `pending`, `not-found`, where the mirror holds records back to the id's valid start, else `unreadable`,
- * `history-gap`; never `failed`. No search is made, the act being the transaction named. A ref whose `transaction` is
+ * the answer is, given a position, `pending`, `not-found`, where the mirror holds records back to the id's valid start,
+ * else `unreadable`, `history-gap`, and given none, `pending`, `absence-unproven`, no history asked (read-status rule
+ * 18); never `failed`. No search is made, the act being the transaction named. Given a position, the mirror's newest
+ * block is read first: a position after its end, the mirror's latest consensus timestamp, is one the mirror has not
+ * reached, `pending`, `search-incomplete`, with range left, the lookup not made. A `failed` answer states as `through`
+ * the later of that block's end, where it is read, and the named entry's consensus timestamp. A query whose position is
+ * not a consensus timestamp is `unparseable`, with nothing read. A ref whose `transaction` is
  * not a Mirror Node transaction id, whose `asset` is not `shard.realm.num` (it is read for nothing else), or whose
  * `idDigest` is not `0x` and 64 hex digits, is `unparseable`, with nothing read; a record whose rows are not well
  * formed is `unparseable`, and more than 64 entries `too-large`.
@@ -2183,15 +2213,32 @@ export async function executorStatus(
   const idDigest = normalHash(ref.idDigest);
   if (id === null || idDigest === null || !isEntity(ref.asset) || typeof ref.payee !== "string") return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
+  const position = isObject(query) ? query.after : undefined;
+  if (position !== undefined && consensusKey(position) < 0n) return unreadable("unparseable");
+  const ledger = hederaLedger(HEDERA[EXECUTOR].coverage);
+  // With a position, the mirror's newest block is read first, whose end is its latest consensus timestamp: a position
+  // after it is one the mirror has not reached, which places no act and answers no `before-position` (read-status rules
+  // 16 and 18), so the answer is `pending`, `search-incomplete`, its range left whole, and the lookup is not made.
+  let latest: string | undefined;
+  if (position !== undefined) {
+    const n = await newestOf(reader);
+    if (typeof n === "string") return unreadable(n);
+    latest = n.timestamp.to;
+    if (consensusKey(position) > consensusKey(latest)) {
+      return decide({ seen: [], search: { whole: false }, history: true, start: "above-head" }, query, ledger);
+    }
+  }
   const entries = await entriesOf(ref.network, ref.transaction, reader);
   if (entries !== "not-found" && typeof entries === "string") return unreadable(entries);
   const own = entries === "not-found" ? [] : counted(entries);
   const user = own.find((e) => e.result === SUCCESS) ?? own[0];
-  const ledger = hederaLedger(HEDERA[EXECUTOR].coverage);
   if (user === undefined) {
     // No entry under the id that decides: a view behind the transaction, or one that left it out, answers so as well,
-    // so the read reads no value and no lapse (read-status rule 25). The history the transaction would be in begins at
-    // its valid start, the id's nanoseconds an integer, as `txIdMirror` writes them.
+    // so the read reads no value and no lapse (read-status rule 25). With no position the read states no absence it
+    // does not prove, `pending`, `absence-unproven` (read-status rule 18), and asks no history; with one, the history
+    // the transaction would be in begins at its valid start, the id's nanoseconds an integer, as `txIdMirror` writes
+    // them.
+    if (position === undefined) return decide({ seen: [], search: { whole: true }, history: false, start: "none" }, query, ledger);
     const held = await holds(reader, `${id[2]}.${id[3]!.padStart(9, "0")}`);
     if (typeof held === "string") return unreadable(held);
     return decide({ seen: [], search: { whole: true }, history: held }, query, ledger);
@@ -2218,8 +2265,20 @@ export async function executorStatus(
     presented: "unshown",
     ...(given.has(ref.transaction) ? { given: true } : {}),
   };
+  // The head the read reached: the later of the newest block's end, where a position made the read take it, and the
+  // named entry's consensus timestamp, which the view that answered the lookup had reached. The read makes no search,
+  // and a `failed` answer states what the entry shows as of that head (read-status rule 25).
+  const at = user.consensus_timestamp;
+  const through = latest !== undefined && consensusKey(latest) > consensusKey(at) ? latest : at;
   return decide(
-    { seen: [seen], value: { consumed: true, lapsed: false, mark: "consensus", head: { consumed: true } }, search: { whole: true }, history: true },
+    {
+      seen: [seen],
+      value: { consumed: true, lapsed: false, mark: "consensus", head: { consumed: true } },
+      search: { whole: true },
+      history: true,
+      through,
+      ...(position === undefined ? { start: "none" as const } : {}),
+    },
     query,
     ledger,
   );

@@ -234,20 +234,27 @@ describe("V1, testnet: the payment the walk finds", () => {
   });
 
   // The walk starts after the block that ends at or before the earlier of the position and the valid start, since a body
-  // under the id can land from its valid start: no test gave a position after the valid start.
-  it("a position after the payment, the lookup answering the mirror's 404: the walk from the valid start meets the payment before the position: failed, before-position", async () => {
+  // under the id can land from its valid start: no test gave a position after the valid start. The act it meets there
+  // decides first, wherever it lies (read-status rule 16): the read answered it `failed`, `before-position`.
+  it("a position after the payment, the lookup answering the mirror's 404: the walk from the valid start meets the payment before the position: settled, the act deciding wherever it lies", async () => {
     const after = "1794955100.000000000";
     expect(key(ACT.consensus_timestamp)).toBeLessThan(key(after));
     const answers = await calls(x402, V1_REF, () => mirrorOf(with_(V1, { byId: NO_ID })), { ...ASKED, after });
-    expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "before-position", transaction: PAYMENT, position: ACT.consensus_timestamp });
+    expect(answers.at(-1)).toMatchObject({ state: "settled", transaction: PAYMENT, position: ACT.consensus_timestamp, presented: "yes" });
   });
 
   // The deciding entry under the id decides only where it lies at or before the walk's head: the lookup can answer an
-  // entry in the newest block, after the head, beside which an act under another id could still land unread.
-  it("the newest block 43,220,794, the payment's: the SUCCESS under the id, not the act, lies after the head, the end of 43,220,793: pending, never failed", async () => {
+  // entry in the newest block, after the head, beside which an act under another id could still land unread. The walk
+  // is read to its head, so only a later head gives it more to read: no range left (read-status rule 13).
+  it("the newest block 43,220,794, the payment's: the SUCCESS under the id, not the act, lies after the head, the end of 43,220,793: pending, never failed, no range left", async () => {
     const ref = { ...V1_REF, expectMemo: B.expectMemo };
     const answers = await calls(x402, ref, () => mirrorOf(with_(V1, { newest: block(43220794) })), ASKED);
-    expect(answers.at(-1)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { at: block(43220793).timestamp.to, walk: { target: 43220794, next: 43220794 } } });
+    expect(answers.at(-1)).toMatchObject({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { at: block(43220793).timestamp.to, walk: { target: 43220794, next: 43220794 } },
+      rangeLeft: false,
+    });
   });
 
   it("X2: another hash: the SUCCESS under the id is not the act, and the walk read whole finds none: failed, instrument-consumed", async () => {
@@ -261,7 +268,7 @@ describe("V1, testnet: the payment the walk finds", () => {
 describe("B, testnet: an id that never landed, and no act carrying H", () => {
   it("X3: the walk read whole to the end of 43,220,850, past the lapse at 1794955199.000000001: failed, instrument-unused", async () => {
     const answers = await calls(x402, B, () => mirrorOf(V1), ASKED);
-    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] });
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: HEAD, foreign: [] });
     // Each call but the last answered pending at the walk's place, which the next call read on from.
     for (const a of answers.slice(0, -1)) expect(a).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(answers.length).toBeGreaterThan(1);
@@ -270,7 +277,7 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
   it("X4: the newest block 43,220,848: the head, the end of 43,220,847, is after the lapse: failed, instrument-unused", async () => {
     expect(block(43220847).timestamp.to).toBe("1794955200.840527597");
     const answers = await calls(x402, B, () => mirrorOf(with_(V1, { newest: block(43220848) })), ASKED);
-    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] });
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: block(43220847).timestamp.to, foreign: [] });
   });
 
   it("X5: the newest block 43,220,847: the head is the end of 43,220,846, before the lapse, the newest never proven: instrument-live, never failed", async () => {
@@ -365,9 +372,27 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     expect(carried).toMatchObject({ at: HEAD });
     // A view behind: its newest block is 43,220,840.
     const behind = await x402(B, mirrorOf(with_(V1, { newest: block(43220840) })), { ...ASKED, search: carried });
-    expect(behind).toEqual({ state: "pending", reason: "search-incomplete", search: carried, foreign: [] });
+    expect(behind).toEqual({ state: "pending", reason: "search-incomplete", search: carried, rangeLeft: true, foreign: [] });
     // The same call where the newest block is the one carried: failed, at the head carried, which this read served.
-    expect(await x402(B, mirrorOf(V1), { ...ASKED, search: carried })).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] });
+    expect(await x402(B, mirrorOf(V1), { ...ASKED, search: carried })).toEqual({
+      state: "failed",
+      reason: "instrument-unused",
+      finality: "consensus",
+      through: HEAD,
+      foreign: [],
+    });
+  });
+
+  // A position at or after the start of the newest block lies above the walk's head, the end of the block before it: the
+  // reader has not reached it (read-status rule 18). The walk read the id's window, then went on after the block that
+  // ends at or before the position, 43,220,850, and took the walk as whole at its end, below the position, answering
+  // as of a head that had not reached the position given, its range read.
+  it("a position at the start of the newest block 43,220,851, above the walk's head, the end of 43,220,850: pending, search-incomplete, range left, no walk made", async () => {
+    const after = block(43220851).timestamp.from;
+    expect(key(after)).toBeGreaterThan(key(HEAD));
+    const m = mirrorOf(V1);
+    expect(await x402(B, m, { ...ASKED, after })).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
+    expect(m.asked).toEqual(["newest block", "id"]);
   });
 
   it("one read a call: no transaction is listed twice, and a block page asks again only the last block the page before it listed, whose count waits for the block after it", async () => {
@@ -391,7 +416,7 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
         },
       };
     }, ASKED);
-    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] });
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: HEAD, foreign: [] });
     expect(answers.length).toBeGreaterThan(10);
     expect(new Set(listed).size).toBe(listed.length);
     expect(listed.length).toBe(T.listing.filter((e) => key(e.consensus_timestamp) > key(block(43220787).timestamp.to) && key(e.consensus_timestamp) <= key(HEAD)).length);
@@ -421,7 +446,7 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
         },
       };
     }, { ...ASKED, after: position });
-    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] });
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: HEAD, foreign: [] });
     const between = (e: { consensus_timestamp: string }) => key(e.consensus_timestamp) > key(last.timestamp.to) && key(e.consensus_timestamp) <= key(before.timestamp.to);
     expect(listed.filter((t) => between({ consensus_timestamp: t }))).toEqual([]);
     const walked = T.listing.filter((e) => key(e.consensus_timestamp) > key(block(43220787).timestamp.to) && key(e.consensus_timestamp) <= key(HEAD) && !between(e));
@@ -434,7 +459,13 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
   it("the first block page refused on the call that starts the walk: pending, search-incomplete, at the walk's start; the next call, refused alike, unreadable, transport", async () => {
     const refusing = () => mirrorOf(V1, (r) => r !== "blocks");
     const first = await x402(B, refusing(), ASKED);
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { at: block(43220787).timestamp.to, walk: { target: 43220851, next: 43220788 } }, foreign: [] });
+    expect(first).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      search: { at: block(43220787).timestamp.to, walk: { target: 43220851, next: 43220788 } },
+      rangeLeft: true,
+      foreign: [],
+    });
     expect(await x402(B, refusing(), { ...ASKED, search: (first as { search: HederaCursor }).search })).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 
@@ -452,7 +483,7 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     }, { ...ASKED, search: at });
     const places = [at, ...answers.slice(0, -1).map((a) => (a as { search: HederaCursor }).search)].map((s) => JSON.stringify(s));
     expect(new Set(places).size).toBe(places.length);
-    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] });
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: HEAD, foreign: [] });
   });
 });
 
@@ -657,6 +688,7 @@ describe("V2, mainnet: the id's failed result, read on mpp/charge/lcp/hedera", (
       position: "1764529310.852407000",
       finality: "consensus",
       moved: [],
+      through: M.blocks.at(-2)!.timestamp.to,
       foreign: [],
     });
   });
@@ -681,7 +713,7 @@ describe("V3, previewnet: the walk across the cutover from record files to block
   it("V3: walked whole to the end of 8,025, with no entry under the id and no act carrying H: failed, instrument-unused", async () => {
     const m = mirrorOf(h);
     const answers = await calls(x402, ref, () => m, { act: "payment", finality: "consensus", after: ref.validStart });
-    expect(answers).toEqual([{ state: "failed", reason: "instrument-unused", finality: "consensus", foreign: [] }]);
+    expect(answers).toEqual([{ state: "failed", reason: "instrument-unused", finality: "consensus", through: b(8025).timestamp.to, foreign: [] }]);
     expect(m.asked).toEqual(["newest block", "id", "block ending by", "blocks", "transactions"]);
   });
 });
