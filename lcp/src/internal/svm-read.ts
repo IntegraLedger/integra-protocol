@@ -1536,7 +1536,7 @@ function walkOf(c: SvmCursor): Pick<SvmCursor, "anchor" | "top" | "base" | "walk
  * its end as the node lists it.
  *
  * Where a position is given, the listing is read whole, and what it found answers `pending`, `absence-unproven`,
- * `not-found` or `search-incomplete` with no item it could not decode standing, the read walks the chain's blocks
+ * `not-found` or `search-incomplete`, whatever items the search could not decode stand, the read walks the chain's blocks
  * (`walkBlocks`) from the first block above the position to a block at `finalized` at or past the latest head named
  * when the walk's pass began, a durable nonce's pass at or past the nonce account's context slots (`getSlot` asked with
  * `minContextSlot`). The walk, read whole, proves absence (read-status rule 25), since a block is served whole or
@@ -1611,12 +1611,13 @@ async function observe(
     ...(found.ended === undefined ? {} : { ended: found.ended }),
   };
   if (position === undefined || !found.whole) return listing;
-  // The listing finds; the walk proves. It runs only where what the listing found leaves absence to state.
+  // The listing finds; the walk proves. It runs only where what the listing found leaves absence to state, whatever
+  // items the search could not decode stand: such an item holds every answer of absence, never the walk, which can still
+  // find the act, and an act found anywhere in the range answers as found (read-status rule 19).
   const provisional = decide(listing, query as StatusQuery<SvmRef, bigint, Reached, SvmCursor>, ledgerAt("full"));
   const open =
     provisional.state === "pending" &&
-    (provisional.reason === "absence-unproven" || provisional.reason === "not-found" || provisional.reason === "search-incomplete") &&
-    provisional.undecoded === undefined;
+    (provisional.reason === "absence-unproven" || provisional.reason === "not-found" || provisional.reason === "search-incomplete");
   if (!open) return listing;
 
   const walked = await walkBlocks(
