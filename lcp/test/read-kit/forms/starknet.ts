@@ -452,6 +452,7 @@ const inapplicable: Inapplicable[] = once([
   ...opening("an item the search could not decode holds a failed answer", ONE_SEARCH),
   ...opening("instrument-live is answered before an item the search could not decode", ONE_SEARCH),
   ...opening("a second act of the payer that meets every test", ONE_SEARCH),
+  ...opening("an act of the payer carrying H to the payee under another single-use value", ONE_SEARCH),
   ...opening("an act carrying H that names no account and consumed nothing", ONE_NONCE, ["payment"]),
   ...opening("at coverage full, instrument-consumed waits for the search for H", ONE_NONCE, ["payment"]),
 ]);

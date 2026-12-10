@@ -348,6 +348,12 @@ const inapplicable: Inapplicable[] = once([
     "each transfer of what moved is named by its transaction and its place",
     STATED("by the case's words, since the one CEP-3009 call the act makes moves one transfer (rule 19)"),
   ),
+  ...opening(
+    "an act of the payer carrying H to the payee under another single-use value",
+    STATED(
+      "by the case's words, since the read reads one package's nonce item and meets an authorization of the payer's under the nonce on another package only in the block that set that item, so that with the item unset the act on another package is one no read of the item shows, and the read answers the case `pending`, `absence-unproven` (rules 13 and 16)",
+    ),
+  ),
   ...opening("instrument-live is answered before an item the search could not decode", UNSET_MEETS_NONE),
   ...opening("an item the search could not decode holds a failed answer", UNSET_MEETS_NONE),
 ]);

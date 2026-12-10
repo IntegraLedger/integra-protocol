@@ -916,6 +916,59 @@
    }
   },
   {
+   "case": "an act of the payer carrying H to the payee under another single-use value than the one presented is the act: settled, presented no",
+   "rules": "7, 13",
+   "coverage": "full",
+   "facts": {
+    "seen": [
+     {
+      "transaction": "t1",
+      "position": 10,
+      "mark": "final",
+      "result": "succeeded",
+      "consumed": false,
+      "carries": true,
+      "party": "payer",
+      "kind": "same",
+      "account": "payee",
+      "presented": "no"
+     }
+    ],
+    "search": {
+     "whole": true,
+     "proven": true
+    },
+    "history": true,
+    "value": {
+     "consumed": false,
+     "lapsed": true,
+     "mark": "final",
+     "head": {
+      "consumed": false
+     }
+    }
+   },
+   "query": {
+    "finality": "final"
+   },
+   "expect": {
+    "payment": {
+     "state": "settled",
+     "transaction": "t1",
+     "finality": "final",
+     "presented": "no",
+     "foreign": []
+    },
+    "agreement": {
+     "state": "settled",
+     "transaction": "t1",
+     "finality": "final",
+     "presented": "no",
+     "foreign": []
+    }
+   }
+  },
+  {
    "case": "the settled act's answer names every foreign item beside it",
    "rules": "13, 14",
    "coverage": "full",
