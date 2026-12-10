@@ -109,7 +109,52 @@ export async function postJson(
   }
 }
 
-async function readBounded(res: Response, signal: AbortSignal, maxBytes: number): Promise<Uint8Array> {
+/**
+ * POSTs a JSON body and reads a JSON answer bounded by nothing but the node's activity: no total deadline and no bound
+ * on the answer's size, the call failing as `timeout` only where the node sends nothing for `idleMs` (5 s unless given),
+ * before its answer begins or between two of its parts. For a read whose answer the chain sizes, as a block's receipts
+ * are, which no fixed bound may fail at a busier block: the settler trusts its configured node for the answer's size.
+ */
+export async function postJsonWhileActive(url: string, body: unknown, idleMs = NODE_TIMEOUT_MS): Promise<unknown> {
+  const quiet = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const awake = (): void => {
+    if (timer !== undefined) clearTimeout(timer);
+    timer = setTimeout(() => quiet.abort(), idleMs);
+  };
+  awake();
+  try {
+    let res: Response;
+    try {
+      res = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify(body),
+        signal: quiet.signal,
+      });
+    } catch (e) {
+      if (quiet.signal.aborted) throw new NodeError("timeout", true, site(url), { cause: e });
+      const code = e instanceof Error && isObject(e.cause) ? e.cause["code"] : undefined;
+      const unsent = typeof code === "string" && UNSENT.has(code);
+      throw new NodeError("transport", !unsent, e instanceof Error ? e.message : String(e), { cause: e });
+    }
+    awake();
+    const bytes = await readBounded(res, quiet.signal, Number.POSITIVE_INFINITY, awake);
+    if (res.status < 200 || res.status > 299) {
+      const retryAfter = res.headers.get("retry-after");
+      throw new NodeError("http-status", true, `status ${res.status}`, { answered: { status: res.status, body: bytes, ...(retryAfter === null ? {} : { retryAfter }) } });
+    }
+    try {
+      return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes));
+    } catch (e) {
+      throw new NodeError("malformed", true, "the answer is not JSON", { cause: e });
+    }
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+async function readBounded(res: Response, signal: AbortSignal, maxBytes: number, onPart?: () => void): Promise<Uint8Array> {
   const declared = Number(res.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > maxBytes) {
     await res.body?.cancel();
@@ -123,6 +168,7 @@ async function readBounded(res: Response, signal: AbortSignal, maxBytes: number)
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
+      onPart?.();
       total += value.byteLength;
       if (total > maxBytes) {
         await reader.cancel();

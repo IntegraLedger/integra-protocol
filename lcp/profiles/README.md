@@ -68,10 +68,12 @@ lists for every pairing.
 | [`x402/upto/solana`](x402-upto-solana.md) | `x402/upto/solana` |
 | [`x402/upto/xrpl`](x402-upto-xrpl.md) | `x402/upto/xrpl` |
 
-Five documents define no pairing:
+Six documents define no pairing:
 
 - [`read-status`](read-status.md): what the read of a landed payment or agreement answers, and the rules that choose the
   answer, for every pairing that has a read.
+- [`eip155-block-walk`](eip155-block-walk.md): the block walk, the search for an EVM payment's acts that proves absence
+  by reading every header of its range and the receipts of every block whose bloom may hold one.
 - [`legal-context-return`](legal-context-return.md): what a sale paid after its agreement carries, and how the buyer's
   agent returns for the charge.
 - [`x402/request-commitment`](x402-request-commitment.md): the request an x402 challenge answers, committed in the ATR.

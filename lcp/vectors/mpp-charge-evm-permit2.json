@@ -50,13 +50,19 @@
   ],
   "expectPrimaryIdentity": "0xf7f1f06096f7cdde64f22bf2c057326a7db4e396226f9412084cfcbc7b553c19",
   "splitOnlyReceipt": {
-   "note": "MV6b's batch permitWitnessTransferFrom (viem's encoding of Permit2's SignatureTransfer.sol call) landed at block 100, finalized 100, the payer's bit set from that block, its receipt holding the split's Transfer from USDC and no primary Transfer to the recipient: a batch's transfers all execute in its one call, so a receipt without the primary's shows no act, and the value read consumed with no act found holds the read at search-incomplete, the search read to the latest head answering the block after the final head, from which the next call reads on",
+   "note": "MV6b's batch permitWitnessTransferFrom (viem's encoding of Permit2's SignatureTransfer.sol call) landed at block 100, finalized 100, the payer's bit set from that block, its receipt holding the split's Transfer from USDC and no primary Transfer to the recipient: a batch's transfers all execute in its one call, so a receipt without the primary's does not show what the call moved, and the call, which carries H, is never dropped: the transaction is an item the search could not decode, named in the answer and carried in the position, and with the value read consumed and no act found the read is held at search-incomplete, the search read to the latest head answering the block after the final head, from which the next call reads on",
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
     "search": {
-     "block": "101"
+     "block": "101",
+     "undecoded": [
+      "0x2323232323232323232323232323232323232323232323232323232323232323"
+     ]
     },
+    "undecoded": [
+     "0x2323232323232323232323232323232323232323232323232323232323232323"
+    ],
     "foreign": []
    }
   }

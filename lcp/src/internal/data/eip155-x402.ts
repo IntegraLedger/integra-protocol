@@ -19,6 +19,17 @@ const belowPosition = (logs: string): string =>
   "below the latest head, and name the transaction: `failed`, `before-position`, naming it, or, until it is found, " +
   "`pending`, `search-incomplete`.";
 
+/**
+ * The block walk of the profile `eip155-block-walk`, which the searches that reach every act carrying H make where their
+ * listing, read whole, would answer `absence-unproven`.
+ */
+const BLOCK_WALK =
+  " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, where the " +
+  "search read whole from a position the caller gives would answer `absence-unproven`, the read walks the blocks from " +
+  "the block after the position to the latest head: every header, linked, and the receipts of each block whose bloom " +
+  "may hold a log of the search, held whole to its receipts root; read whole, the walk proves absence. With no position " +
+  "given, no walk.";
+
 const ESCROW_LAPSE =
   "`preApprovalExpiry`: the value unconsumed at a final block past it; answered `pending`, `absence-unproven`, never `failed`, " +
   "the search proving no absence";
@@ -54,7 +65,8 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "ERC-1271 check), holds the search where the read cannot verify it or show it is not the payer's, and a " +
         "cancellation is the asset's " +
         "`[AuthorizationCanceled, null, H]`." +
-        belowPosition("the asset's `[AuthorizationUsed, payer, H]` and `[AuthorizationCanceled, payer, H]` logs"),
+        belowPosition("the asset's `[AuthorizationUsed, payer, H]` and `[AuthorizationCanceled, payer, H]` logs") +
+        BLOCK_WALK,
       history: "the log search from the position recorded at issue to the latest head",
       contracts: ["the asset (the EIP-3009 token)"],
       lapse:

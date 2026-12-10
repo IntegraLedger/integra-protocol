@@ -253,10 +253,10 @@
     {
       "unit": "Reading an EVM payment back",
       "exports": {
-        "./evm": ["EvmReader", "EvmLog", "EvmReceipt", "EvmCursor", "EvmWalk", "EvmTransaction", "ReaderError", "EvmRef", "Eip3009Ref", "EvmTxRef", "PullAuthorization", "authorizationUsed", "eip3009Recover", "eip3009Status", "evmStatus", "EvmStatus", "EvmBreadthStatus", "EvmLogEntry", "Permit2Ref", "AuthCaptureRef", "BatchEvmRef", "Erc7710Ref", "AUTHORIZATION_CANCELED_TOPIC", "UNORDERED_NONCE_INVALIDATION_TOPIC", "SEARCH_PAGE_BLOCKS", "MAX_SEARCH_PAGES", "EvmMark", "EvmQuery", "EvmReadRefBase", "HederaNetwork", "Signed", "X402EvmRefBase"]
+        "./evm": ["EvmReader", "EvmLog", "EvmReceipt", "EvmCursor", "EvmWalk", "EvmTransaction", "ReaderError", "EvmRef", "Eip3009Ref", "EvmTxRef", "PullAuthorization", "authorizationUsed", "eip3009Recover", "eip3009Status", "evmStatus", "EvmStatus", "EvmBreadthStatus", "EvmLogEntry", "Permit2Ref", "AuthCaptureRef", "BatchEvmRef", "Erc7710Ref", "AUTHORIZATION_CANCELED_TOPIC", "UNORDERED_NONCE_INVALIDATION_TOPIC", "SEARCH_PAGE_BLOCKS", "MAX_SEARCH_PAGES", "EvmMark", "EvmQuery", "EvmReadRefBase", "HederaNetwork", "Signed", "X402EvmRefBase", "EvmHeader", "EvmBlockReceipt", "EvmProof", "MAX_WALK_CALLS", "BLOCK_WALK_NETWORKS"]
       },
       "use": "Anyone reading an EVM payment back finds it, learns whether it landed, can still land or can no longer land, and reads H back from the settlement transaction alone.",
-      "fixedBy": "EIP-3009; Permit2; Ethereum JSON-RPC; the x402 eip155 profiles."
+      "fixedBy": "EIP-3009; Permit2; Ethereum JSON-RPC; the x402 eip155 profiles; eip155-block-walk.md."
     },
     {
       "unit": "Tempo",

@@ -1,12 +1,24 @@
 /** The data of the MPP pairings on EVM chains and Tempo, and of `usdc` on EVM chains and Circle Gateway. */
 import { freeze } from "./freeze.js";
 
+/**
+ * The block walk of the profile `eip155-block-walk`, which the searches that reach every act carrying H make where their
+ * listing, read whole, would answer `absence-unproven`.
+ */
+const BLOCK_WALK_TEXT =
+  " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, where the " +
+  "search read whole from a position the caller gives would answer `absence-unproven`, the read walks the blocks from " +
+  "the block after the position to the latest head: every header, linked, and the receipts of each block whose bloom " +
+  "may hold a log of the search, held whole to its receipts root; read whole, the walk proves absence. With no position " +
+  "given, no walk.";
+
 const AUTHORIZATION_SEARCH =
   "`[AuthorizationUsed, payer, nonce]` on every contract, a hit on another contract counted only where the payer's " +
   "signature verifies in that contract's own domain, one the read cannot decode or verify holding the search at it; a " +
   "cancellation by `[AuthorizationCanceled, null, nonce]` on the asset. From the position the caller gives to the latest " +
   "head, in pages of at most 10,000 blocks halved where the endpoint refuses one or times out on it, the position reached " +
-  "returned.";
+  "returned." +
+  BLOCK_WALK_TEXT;
 
 const NAMED_TRANSACTION =
   "No search: the transaction the seller names, read after the position recorded when the agreement settled, and never " +
@@ -100,10 +112,13 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       search:
         "Every contract's `Transfer` from the payer, each hit counted only where its transaction carries the nonce or the " +
         "witness word of a challenge of the sale's issue on this pairing and chain, the chosen one's and each one the " +
-        "caller gives `reference` as `issue`, in the Permit2 witness transfer whose owner is the payer, naming the hit's token, " +
-        "recipient and amount, the bit of the call's own nonce set at its block and unset before; a cancellation by Permit2's `UnorderedNonceInvalidation` with the payer as owner; an " +
+        "caller gives `reference` as `issue`, in the Permit2 witness transfer whose owner is the payer, naming the hit's token " +
+        "and recipient, what moved as the token logged it, of whatever amount, the bit of the call's own nonce set at its block " +
+        "and unset before; such a call whose moves or bit the read cannot show, an item the search could not decode; a " +
+        "cancellation by Permit2's `UnorderedNonceInvalidation` with the payer as owner; an " +
         "EIP-3009 use of the same nonce the token logged, the `authorization` charge of the same challenge, an act of " +
-        "another kind. From the position the caller gives to the latest head, in pages of at most 10,000 blocks.",
+        "another kind. From the position the caller gives to the latest head, in pages of at most 10,000 blocks." +
+        BLOCK_WALK_TEXT,
       history: "an archive JSON-RPC endpoint for Permit2 state the node no longer holds",
       contracts: ["Permit2"],
       lapse: "`deadline` (the challenge's `expires`): the Permit2 bit unset at a `finalized` block past it, and at the latest block",

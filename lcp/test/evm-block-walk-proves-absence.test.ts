@@ -1,0 +1,645 @@
+// The five pairings whose search the block walk proves (the profile eip155-block-walk): x402/exact/eip155/eip3009,
+// ap2/checkout-mandate/x402, mpp/charge/evm/authorization, mpp/charge/usdc/evm and mpp/charge/evm/permit2. Through a
+// reader with `headers`, `blockReceipts` and `raw`, on a network the profile lists, each read walks its range where it would
+// otherwise answer `absence-unproven`: the walk finds the act a log listing leaves out, and, finding none, proves the
+// absence that lets the read answer `failed`. Without the two members, on another network, or from below the network's
+// first block, the read answers as before. The walk moves on in every call and carries its position; a reorganisation
+// above the final mark restarts it from there, never `unreadable`; a read that fails where the walk began is.
+// Constructed ledger (eip155-tempo-mpp-ledger.ts) with its blocks (evm-blocks.ts); signatures and calls come from viem
+// 2.57.4 over EIP-3009 as FiatTokenV2_2 publishes it and Permit2 as Uniswap/permit2 publishes it.
+import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, parseAbi, parseSignature } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { describe, expect, it } from "vitest";
+import { ReaderError, type Hex } from "../src/evm.js";
+import { BINDINGS } from "../src/index.js";
+import type { EvmCursor, EvmQuery, EvmReader } from "../src/internal/evm.js";
+import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import { signedTx, walkingReader, type Blocks } from "./evm-blocks.js";
+
+const ABI = parseAbi([
+  "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
+  "function permitWitnessTransferFrom(((address token, uint256 amount) permitted, uint256 nonce, uint256 deadline) permit, (address to, uint256 requestedAmount) transferDetails, address owner, bytes32 witness, string witnessTypeString, bytes signature)",
+  "event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)",
+  "event AuthorizationCanceled(address indexed authorizer, bytes32 indexed nonce)",
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
+]);
+type Status = (ref: unknown, reader: EvmReader, query: EvmQuery<unknown>) => Promise<{ state: string; reason?: string; search?: EvmCursor }>;
+const statusOf = (id: string): Status => {
+  const e = BINDINGS.find((b) => b.id === id) as { status?: Status } | undefined;
+  if (e?.status === undefined) throw new Error(`${id} has no status`);
+  return e.status;
+};
+
+const ASSET = "0x036cbd53842c5426634e7929541ec2318f3dcf7e" as Hex;
+const OTHER = `0x${"0b".repeat(20)}` as Hex;
+const PAYEE = "0x209693bc6afc0c5328ba36faf03c514ef312287c" as Hex;
+const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3" as Hex;
+// Hardhat's first development key: a published test key that holds nothing.
+const account = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+const PAYER = account.address.toLowerCase() as Hex;
+/** H, the single-use value of every EIP-3009 read here: H itself, the AP2 mandate's nonce, or the MPP challenge's digest. */
+const V = `0x${"e1".repeat(32)}` as Hex;
+const WITNESS = `0x${"77".repeat(32)}` as Hex;
+const NONCE = `0x${"ab".repeat(31)}05` as Hex;
+const RETRY_NONCE = `0x${"ab".repeat(31)}06` as Hex;
+/** Blocks are 1,000 + 12 s apart (the ledger's time), so every final head here is past the bound, 1,400. */
+const BOUND = "1400";
+const word = (s: string): Hex => encodeAbiParameters([{ type: "string" }], [s]);
+const query = (after: bigint, search?: EvmCursor): EvmQuery<unknown> => ({ act: "payment", finality: "finalized", after, ...(search === undefined ? {} : { search }) });
+
+/** The payer's EIP-3009 use of V on the other token, to the payee, at `block`, its signature in that token's domain. */
+async function useOnOther(block: bigint, chainId: number): Promise<LedgerTx> {
+  const message = { from: account.address, to: PAYEE, value: 1000n, validAfter: 0n, validBefore: 1400n, nonce: V };
+  const sig = parseSignature(
+    await account.signTypedData({
+      domain: { name: "USD Coin", version: "2", chainId, verifyingContract: OTHER },
+      types: {
+        TransferWithAuthorization: [
+          { name: "from", type: "address" },
+          { name: "to", type: "address" },
+          { name: "value", type: "uint256" },
+          { name: "validAfter", type: "uint256" },
+          { name: "validBefore", type: "uint256" },
+          { name: "nonce", type: "bytes32" },
+        ],
+      },
+      primaryType: "TransferWithAuthorization",
+      message,
+    }),
+  );
+  return {
+    ...signedTx("the payer's use of V on the other token"),
+    block,
+    status: 1,
+    from: `0x${"fa".repeat(20)}` as Hex,
+    to: OTHER,
+    input: encodeFunctionData({ abi: ABI, functionName: "transferWithAuthorization", args: [account.address, PAYEE, 1000n, 0n, 1400n, V, Number(sig.v ?? 27n + BigInt(sig.yParity)), sig.r, sig.s] }) as Hex,
+    logs: [
+      { address: OTHER, topics: encodeEventTopics({ abi: ABI, eventName: "AuthorizationUsed", args: { authorizer: account.address, nonce: V } }) as Hex[], data: "0x" as Hex },
+      { address: OTHER, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: account.address, to: PAYEE } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [1000n]) },
+    ],
+  };
+}
+
+/** The payer's cancellation of V on the asset, at `block`. */
+const CANCELLATION = signedTx("the payer's cancellation of V");
+function cancellation(block: bigint): LedgerTx {
+  return {
+    ...CANCELLATION,
+    block,
+    status: 1,
+    from: PAYER,
+    to: ASSET,
+    input: "0x",
+    logs: [{ address: ASSET, topics: encodeEventTopics({ abi: ABI, eventName: "AuthorizationCanceled", args: { authorizer: account.address, nonce: V } }) as Hex[], data: "0x" as Hex }],
+  };
+}
+
+/** `authorizationState(payer, V)` on the asset, used from `usedFrom`; the other token's `name()` and `version()`. */
+function eip3009Calls(usedFrom?: bigint): NonNullable<LedgerSpec["call"]> {
+  return (to, data, block) => {
+    if (to.toLowerCase() === ASSET && data.startsWith("0xe94a0102")) return `0x${(usedFrom !== undefined && block >= usedFrom ? 1n : 0n).toString(16).padStart(64, "0")}` as Hex;
+    if (to.toLowerCase() === OTHER && data === "0x06fdde03") return word("USD Coin");
+    if (to.toLowerCase() === OTHER && data === "0x54fd4d50") return word("2");
+    throw new Error("execution reverted");
+  };
+}
+
+/** The payer's Permit2 witness transfer call of 1,000 to `to` under `nonce`, carrying the challenge's witness. */
+function permit2Call(nonce: Hex, to: Hex = PAYEE): Hex {
+  return encodeFunctionData({
+    abi: ABI,
+    functionName: "permitWitnessTransferFrom",
+    args: [
+      { permitted: { token: ASSET, amount: 1000n }, nonce: BigInt(nonce), deadline: BigInt(BOUND) },
+      { to, requestedAmount: 1000n },
+      PAYER,
+      WITNESS,
+      "PaymentWitness witness)PaymentWitness(bytes32 challengeHash,string externalId)TokenPermissions(address token,uint256 amount)",
+      "0x",
+    ],
+  }) as Hex;
+}
+
+/** The asset's `Transfer` of `amount` from the payer to `to`. */
+function paid(to: Hex, amount = 1000n): LedgerTx["logs"][number] {
+  return { address: ASSET, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: PAYER, to } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [amount]) };
+}
+
+/** Permit2's `UnorderedNonceInvalidation` by the payer of the word holding `nonce`'s bit, that bit alone in its mask. */
+function invalidation(nonce: Hex): LedgerTx["logs"][number] {
+  const n = BigInt(nonce);
+  const w = (x: bigint): string => x.toString(16).padStart(64, "0");
+  return {
+    address: PERMIT2,
+    topics: [encodeEventTopics({ abi: parseAbi(["event UnorderedNonceInvalidation(address indexed owner, uint256 word, uint256 mask)"]), eventName: "UnorderedNonceInvalidation" })[0] as Hex, `0x${"00".repeat(12)}${PAYER.slice(2)}` as Hex],
+    data: `0x${w(n >> 8n)}${w(1n << (n & 0xffn))}` as Hex,
+  };
+}
+
+/** The payer's Permit2 witness transfer of 1,000 to the payee under `nonce`, carrying the challenge's witness. */
+function permit2Transfer(tag: string, block: bigint, nonce: Hex): LedgerTx {
+  return { ...signedTx(tag), block, status: 1, from: `0x${"fa".repeat(20)}` as Hex, to: PERMIT2, input: permit2Call(nonce), logs: [paid(PAYEE)] };
+}
+
+/** `nonceBitmap(payer, word)`, each nonce's bit set from the block given for it. */
+function bitmap(from: readonly (readonly [Hex, bigint])[]): NonNullable<LedgerSpec["call"]> {
+  return (_to, data, block) => {
+    if (!data.startsWith("0x4fe02b44")) throw new ReaderError("transport", "no such call");
+    const bits = from.reduce((w, [n, at]) => (block >= at ? w | (1n << (BigInt(n) & 0xffn)) : w), 0n);
+    return `0x${bits.toString(16).padStart(64, "0")}` as Hex;
+  };
+}
+
+/** A ledger's reader with the walk's members, its log listing leaving out `holed`'s logs where named. */
+function walking(spec: LedgerSpec, blocks: Omit<Blocks, "txs" | "latest"> = {}, holed?: Hex) {
+  const base = ledgerReader(spec);
+  const listed = {
+    ...base,
+    ...(holed === undefined ? {} : { logs: async (f: Parameters<typeof base.logs>[0]) => (await base.logs(f)).filter((e) => e.transactionHash.toLowerCase() !== holed.toLowerCase()) }),
+  };
+  // The blocks object itself, so that a test that changes its fork changes the chain the members serve.
+  const reader = walkingReader(listed, Object.assign(blocks, { txs: spec.txs, latest: spec.heads.latest }) as Blocks);
+  return { reader, members: reader.members, base };
+}
+
+/** Each pairing: its reference, the payer's act under another single-use value, the call answers, and whether it cancels. */
+const PAIRINGS = [
+  {
+    id: "x402/exact/eip155/eip3009",
+    ref: (network: string) => ({ network, payee: PAYEE, h: V, asset: ASSET, payer: PAYER, validBefore: BOUND, presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: V } }),
+    retry: (block: bigint, chainId: number) => useOnOther(block, chainId),
+    calls: (usedFrom?: bigint) => eip3009Calls(usedFrom),
+  },
+  {
+    id: "ap2/checkout-mandate/x402",
+    ref: (network: string) => ({ network, payee: PAYEE, h: V, asset: ASSET, payer: PAYER, validBefore: BOUND, presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: V } }),
+    retry: (block: bigint, chainId: number) => useOnOther(block, chainId),
+    calls: (usedFrom?: bigint) => eip3009Calls(usedFrom),
+  },
+  ...["mpp/charge/evm/authorization", "mpp/charge/usdc/evm"].map((id) => ({
+    id,
+    ref: (network: string) => ({ network, payee: PAYEE, payer: PAYER, authorization: { at: ASSET, nonce: V, deadline: BOUND }, presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: V } }),
+    retry: (block: bigint, chainId: number) => useOnOther(block, chainId),
+    calls: (usedFrom?: bigint) => eip3009Calls(usedFrom),
+  })),
+  {
+    id: "mpp/charge/evm/permit2",
+    ref: (network: string) => ({
+      network,
+      payee: PAYEE,
+      payer: PAYER,
+      authorization: { at: PERMIT2, nonce: NONCE, deadline: BOUND },
+      presented: { permitted: `${ASSET}:1000`, nonce: NONCE, deadline: BOUND, owner: PAYER, transfers: `${PAYEE}:1000`, witness: WITNESS },
+    }),
+    retry: async (block: bigint) => permit2Transfer("the payer's retry under another nonce", block, RETRY_NONCE),
+    calls: (_usedFrom?: bigint, retryAt?: bigint) => bitmap(retryAt === undefined ? [] : [[RETRY_NONCE, retryAt]]),
+  },
+] as const;
+
+const EXACT = PAIRINGS[0];
+const PERMIT2_CHARGE = PAIRINGS.find((p) => p.id === "mpp/charge/evm/permit2")!;
+const NETWORK = "eip155:84532";
+const HEADS = { finalized: 40n, safe: 45n, latest: 50n };
+
+describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s, through a reader that walks the blocks, on a listed network", (id, p) => {
+  const status = statusOf(id);
+
+  it("settles on the payer's act under another single-use value that the log listing leaves out, which the walk finds", async () => {
+    const retry = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls(undefined, 20n) };
+    // Without the walk's members, as in 0.8.0: the listing leaves the act out, and its absence is unproven.
+    const holedOnly = { ...ledgerReader(spec), logs: walking(spec, {}, retry.hash).reader.logs };
+    expect(await status(p.ref(NETWORK), holedOnly, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { reader, members } = walking(spec, {}, retry.hash);
+    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
+    // The exercise: the walk read the headers from the block after the position, and the act's block's receipts alone.
+    expect(members.asked).toEqual(["headers 11-50", "receipts 20"]);
+  });
+
+  it("answers failed, instrument-unused, where nothing landed and the bound passed: the walk, read whole, proves the absence", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    expect(await status(p.ref(NETWORK), ledgerReader(spec), query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { reader, members } = walking(spec);
+    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
+    expect(members.asked).toEqual(["headers 11-50"]);
+  });
+
+  it("answers as 0.8.0 did, absence-unproven, on a network the profile does not list, and through a reader without the members", async () => {
+    const spec: LedgerSpec = { network: "eip155:56", heads: HEADS, txs: [], call: p.calls() };
+    const { reader, members } = walking(spec);
+    expect(await status(p.ref("eip155:56"), reader, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(members.asked).toEqual([]);
+  });
+});
+
+describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
+  const status = statusOf("x402/exact/eip155/eip3009");
+  const ref = PAIRINGS[0].ref(NETWORK);
+
+  it("answers failed, instrument-consumed, where the payer cancelled H on the asset: the walk proves no act asked about landed", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [cancellation(20n)], call: eip3009Calls(20n) };
+    expect(await status(ref, ledgerReader(spec), query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(ref, walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: CANCELLATION.hash });
+  });
+
+  it("moves on in every call through a reader that serves one header a call, carries its position, and ends failed", async () => {
+    const heads = { finalized: 190n, safe: 195n, latest: 200n };
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [], call: eip3009Calls() };
+    const { reader, members } = walking(spec, { page: 1 });
+    let search: EvmCursor | undefined;
+    const nexts: bigint[] = [];
+    for (let call = 0; call < 10; call++) {
+      const a = await status(ref, reader, query(10n, search));
+      if (a.state !== "pending") {
+        expect(a).toMatchObject({ state: "failed", reason: "instrument-unused" });
+        break;
+      }
+      expect(a).toMatchObject({ reason: "search-incomplete" });
+      nexts.push(a.search!.proof!.next);
+      search = a.search;
+    }
+    // Sixty-four header calls a call, the first block of each later call the one before it read again to check its hash.
+    expect(nexts).toEqual([75n, 138n]);
+    expect(members.asked.length).toBe(64 + 64 + (200 - 137 + 1));
+  });
+
+  it("restarts after a reorganisation above the final mark from the block after its settled one, and answers pending, never unreadable", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 40n, safe: 45n, latest: 200n }, txs: [], call: eip3009Calls() };
+    const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
+    const { reader } = walking(spec, blocks);
+    const first = await status(ref, reader, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(first.search!.proof).toMatchObject({ next: 75n, settled: { block: 40n } });
+    // Blocks 50 on are replaced: the block before the position, 74, no longer has the hash the walk read.
+    blocks.fork = { from: 50n, tag: 1 };
+    const second = await status(ref, reader, query(10n, first.search));
+    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    // The block before the position, 74, read and found replaced (one call); block 40, the settled one, read and found
+    // standing (one call); and on from 41, one block a call, to 102.
+    expect(second.search!.proof).toMatchObject({ next: 103n, settled: { block: 40n } });
+    // A read that fails after the restart, before the walk passes the position it began from: the chain changed, and no
+    // read failed at that position, so the answer is pending, never unreadable.
+    (blocks as { headersFault?: Blocks["headersFault"] }).headersFault = { from: 60n, error: () => new ReaderError("transport", "rate limited") };
+    blocks.fork = { from: 50n, tag: 2 };
+    const third = await status(ref, reader, query(10n, second.search));
+    expect(third).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(third.search!.proof).toMatchObject({ next: 60n, settled: { block: 40n } });
+  });
+
+  it("refuses a position whose settled block is not one the walk read, below its next: unparseable", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 40n, safe: 45n, latest: 200n }, txs: [], call: eip3009Calls() };
+    const { reader } = walking(spec, { page: 1 });
+    const first = await status(ref, reader, query(10n));
+    const proof = first.search!.proof!;
+    expect(proof).toMatchObject({ next: 75n, settled: { block: 40n } });
+    const edited = { ...first.search!, proof: { ...proof, settled: { ...proof.settled!, block: proof.next } } };
+    expect(await status(ref, reader, query(10n, edited))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("carries as found no transaction that consumed the value above the final head: one the walk did not meet is not read again as the position's", async () => {
+    // The transaction the reference names, a cancellation of H by the payer, which the endpoint answers by its hash at
+    // block 45, above the final head, in the second call only, and which no block the walk reads holds. The walk, carried
+    // past block 45, does not carry it as found; once the endpoint no longer answers it, the walk, read whole, proves
+    // that nothing took the value.
+    const c = cancellation(45n);
+    const heads = { finalized: 40n, safe: 45n, latest: 200n };
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [], call: eip3009Calls() };
+    const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
+    const { reader } = walking(spec, blocks);
+    let answered = false;
+    const lookup = {
+      ...reader,
+      receipt: async (h: Hex) => (h.toLowerCase() === c.hash && answered ? { transactionHash: c.hash, status: 1 as const, blockNumber: 45n, logs: c.logs } : reader.receipt(h)),
+      transaction: async (h: Hex) => (h.toLowerCase() === c.hash && answered ? { hash: c.hash, from: PAYER, to: ASSET, input: "0x" as Hex } : reader.transaction(h)),
+    };
+    const named = { ...ref, transaction: c.hash };
+    const first = await status(named, lookup, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 75n } } });
+    answered = true;
+    const second = await status(named, lookup, query(10n, first.search));
+    expect(second).toMatchObject({ state: "pending", reason: "below-mark", transaction: c.hash });
+    expect(second.search?.proof?.next).toBe(138n);
+    expect(second.search?.found).toBeUndefined();
+    answered = false;
+    let a = second;
+    for (let i = 0; i < 5 && a.state === "pending"; i++) a = await status(named, lookup, query(10n, a.search));
+    expect(a).toMatchObject({ state: "failed", reason: "instrument-unused" });
+  });
+
+  it("answers unreadable where the read at the walk's position fails, and pending where the call that begins the walk fails there", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: eip3009Calls() };
+    const failing: Omit<Blocks, "txs" | "latest"> = { headersFault: { from: 11n, error: () => new ReaderError("transport", "rate limited") } };
+    const { reader } = walking(spec, failing);
+    const begun = await status(ref, reader, query(10n));
+    expect(begun).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 11n } } });
+    expect(await status(ref, reader, query(10n, begun.search))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+
+  it("makes no walk from below the network's first block: Polygon PoS from Madhugiri, 80,084,800", async () => {
+    const heads = { finalized: 80_084_840n, safe: 80_084_845n, latest: 80_084_850n };
+    const spec: LedgerSpec = { network: "eip155:137", heads, txs: [], call: eip3009Calls() };
+    const below = walking(spec);
+    expect(await status(PAIRINGS[0].ref("eip155:137"), below.reader, query(80_084_798n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(below.members.asked).toEqual([]);
+    const from = walking(spec);
+    expect(await status(PAIRINGS[0].ref("eip155:137"), from.reader, query(80_084_799n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
+  });
+
+  it("mpp/charge/evm/permit2 makes no walk from below the network's first block either", async () => {
+    const heads = { finalized: 80_084_840n, safe: 80_084_845n, latest: 80_084_850n };
+    const spec: LedgerSpec = { network: "eip155:137", heads, txs: [], call: PERMIT2_CHARGE.calls() };
+    const status2 = statusOf(PERMIT2_CHARGE.id);
+    const below = walking(spec);
+    expect(await status2(PERMIT2_CHARGE.ref("eip155:137"), below.reader, query(80_084_798n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(below.members.asked).toEqual([]);
+    const from = walking(spec);
+    expect(await status2(PERMIT2_CHARGE.ref("eip155:137"), from.reader, query(80_084_799n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
+  });
+});
+
+/**
+ * A reader that refuses the `n`th reader call of each `status` call, as an endpoint that answers a few calls a second
+ * refuses the rest (mainnet.base.org answered "request limit reached" after about 30 calls on 2026-12-10). `next()`
+ * begins a new `status` call's count.
+ */
+function rateLimited<R extends object>(reader: R, n: number): { reader: R; next: () => void } {
+  let count = 0;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(reader)) {
+    out[k] =
+      typeof v === "function"
+        ? (...args: unknown[]) => {
+            count++;
+            if (count === n) return Promise.reject(new ReaderError("transport", "request limit reached"));
+            return (v as (...a: unknown[]) => unknown).apply(reader, args);
+          }
+        : v;
+  }
+  return { reader: out as R, next: () => (count = 0) };
+}
+
+describe("the walk under a reader that refuses the twentieth call of every status call", () => {
+  // read-status rule 19: a node that serves fewer reads a call still moves the search on. Each call moves the walk on
+  // from where the last one stopped, and the walk reaches the head.
+  it.each([EXACT, PERMIT2_CHARGE].map((p) => [p.id, p] as const))("%s: every call moves the walk on, and it reaches the head", async (id, p) => {
+    const status = statusOf(id);
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 190n, safe: 195n, latest: 200n }, txs: [], call: p.calls() };
+    const limited = rateLimited(walking(spec, { page: 1 }).reader, 20);
+    let search: EvmCursor | undefined;
+    const answers: string[] = [];
+    for (let call = 0; call < 40; call++) {
+      limited.next();
+      const a = await status(p.ref(NETWORK), limited.reader, query(10n, search));
+      answers.push(`${a.state}/${a.reason}/${a.search?.proof?.next ?? "-"}`);
+      if (a.state !== "pending") break;
+      search = a.search;
+    }
+    const last = answers[answers.length - 1]!;
+    expect(last, answers.join(" ")).toBe("failed/instrument-unused/-");
+    // Every answer before the last is pending, search-incomplete, its walk further on than the one before.
+    const nexts = answers.slice(0, -1).map((s) => {
+      expect(s).toMatch(/^pending\/search-incomplete\/\d+$/);
+      return BigInt(s.split("/")[2]!);
+    });
+    expect(nexts.length).toBeGreaterThan(5);
+    nexts.forEach((n, i) => i === 0 || expect(n).toBeGreaterThan(nexts[i - 1]!));
+  });
+});
+
+describe("the transaction the reference names, met by the walk above the final head after its lookup by hash missed", () => {
+  // An endpoint behind a load balancer: its index leaves the transaction out of the log listing, and the first read of
+  // its receipt by hash in each status call reaches a node that does not hold it yet; the walk meets it in its block.
+  // The walk holds its position at that block, so the next call meets it again and settles on it once it is final.
+  it.each([EXACT, PERMIT2_CHARGE].map((p) => [p.id, p] as const))("%s: held at its block, met again, and settled once final", async (id, p) => {
+    const status = statusOf(id);
+    const retry = await p.retry(45n, 84532);
+    const heads = { finalized: 40n, safe: 45n, latest: 50n };
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls(undefined, 45n) };
+    const blocks: Omit<Blocks, "txs" | "latest"> = {};
+    const { reader } = walking(spec, blocks, retry.hash);
+    let reads = 0;
+    const lagging = { ...reader, receipt: async (h: Hex) => (h.toLowerCase() === retry.hash && reads++ === 0 ? null : reader.receipt(h)) };
+    const ref = { ...p.ref(NETWORK), transaction: retry.hash };
+    const first = await status(ref, lagging, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "below-mark", transaction: retry.hash });
+    // The chain moves on: block 45 is final.
+    heads.finalized = 50n;
+    heads.safe = 55n;
+    heads.latest = 60n;
+    (blocks as { latest?: bigint }).latest = 60n;
+    reads = 0;
+    expect(await status(ref, lagging, query(10n, first.search))).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized" });
+    // The walk's position held at the transaction's block, 45, above the final head, 40.
+    expect(first.search?.proof?.next).toBe(45n);
+  });
+});
+
+describe("mpp/charge/evm/permit2: a receipt the endpoint names by another transaction's hash", () => {
+  // The receipts root commits to no transaction hash. An endpoint that names the payer's retry's receipt by an unrelated
+  // transaction's hash (as a receipts cache that joins a reorganised block's receipts with the replaced block's hashes
+  // would) gave a body read by that hash, which carries nothing, and the act was dropped: failed, instrument-unused. The
+  // walk now reads the receipt and the signed bytes by the hash first, finds them another transaction's, and holds there.
+  it("is held to its transaction: the walk ends at its block, never failed, and the call that begins there is unreadable, unparseable", async () => {
+    const p = PERMIT2_CHARGE;
+    const status = statusOf(p.id);
+    const retry = await p.retry(20n, 84532);
+    const unrelated: LedgerTx = { ...signedTx("someone else's transaction"), block: 25n, status: 1, from: `0x${"fe".repeat(20)}` as Hex, to: OTHER, input: "0x", logs: [] };
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry, unrelated], call: p.calls(undefined, 20n) };
+    // Named honestly, the walk finds the retry, which the listing leaves out: settled.
+    expect(await status(p.ref(NETWORK), walking(spec, {}, retry.hash).reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash });
+    const { reader } = walking(spec, {}, retry.hash);
+    const relabelled = {
+      ...reader,
+      blockReceipts: async (h: Parameters<typeof reader.blockReceipts>[0]) =>
+        (await reader.blockReceipts(h))?.map((r) => (r.transactionHash === retry.hash ? { ...r, transactionHash: unrelated.hash } : r)) ?? null,
+    };
+    const first = await status(p.ref(NETWORK), relabelled, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 20n } } });
+    expect(await status(p.ref(NETWORK), relabelled, query(10n, first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+});
+
+describe("mpp/charge/evm/permit2: the payer's witness transfer carrying H, whose token logged another amount than requested", () => {
+  // The asset and the amount never make an act disappear. A fee-on-transfer token logs 990 to the payee and 10 to its
+  // fee account for a requested 1,000: the act is found, what moved is what the token logged, and `presented` is `no`.
+  const p = PERMIT2_CHARGE;
+  const status = statusOf(p.id);
+  const feeTaken = async (): Promise<LedgerTx> => {
+    const retry = await p.retry(20n, 84532);
+    return {
+      ...retry,
+      logs: [
+        { ...retry.logs[0]!, data: encodeAbiParameters([{ type: "uint256" }], [990n]) },
+        { address: ASSET, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: PAYER, to: OTHER } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [10n]) },
+      ],
+    };
+  };
+
+  it("is found and settled on, through the walk and through the listing, its moved the 990 the token logged, presented no", async () => {
+    const fee = await feeTaken();
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [fee], call: p.calls(undefined, 20n) };
+    const settled = { state: "settled", transaction: fee.hash, finality: "finalized", presented: "no", moved: [{ asset: ASSET, amount: "990", to: PAYEE }] };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject(settled);
+    expect(await status(p.ref(NETWORK), ledgerReader(spec), query(10n))).toMatchObject(settled);
+  });
+
+  it("a witness transfer whose own nonce's bit the read shows it did not take (unset after its block, or set before it) is an item the read cannot decode, never dropped", async () => {
+    const fee = await feeTaken();
+    for (const [what, bits] of [
+      ["unset after its block", bitmap([])],
+      ["set before its block", bitmap([[RETRY_NONCE, 5n]])],
+    ] as const) {
+      const retry = { ...fee, logs: (await p.retry(20n, 84532)).logs };
+      const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: bits };
+      expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n)), what).toMatchObject({ state: "pending", reason: "search-incomplete", undecoded: [retry.hash] });
+    }
+  });
+});
+
+describe("x402/exact/eip155/eip3009: a walk position that is not this search's", () => {
+  // The position carries the block the walk began at and the digest of the network and the filters it walks: a position
+  // edited, carried from another sale's search, or given with a lower position, is refused, unreadable, unparseable,
+  // never read on to a failed past the act it skipped.
+  const p = EXACT;
+  const status = statusOf(p.id);
+  const heads = { finalized: 40n, safe: 45n, latest: 200n };
+  const saleA = { ...p.ref(NETWORK), h: `0x${"a2".repeat(32)}`, presented: { ...p.ref(NETWORK).presented, nonce: `0x${"a2".repeat(32)}` } };
+  /** Calls from `search` until an answer is not pending, at most ten. */
+  const toEnd = async (ref: unknown, reader: EvmReader, after: bigint, search: EvmCursor | undefined) => {
+    let a = await status(ref, reader, query(after, search));
+    for (let i = 0; i < 10 && a.state === "pending"; i++) a = await status(ref, reader, query(after, a.search));
+    return a;
+  };
+
+  it("one that names no digest of its search: unparseable, as a position out of form", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [], call: p.calls() };
+    const reader = walking(spec, { page: 1 }).reader;
+    const a = await status(p.ref(NETWORK), reader, query(10n));
+    const { filters: _, ...unnamed } = a.search!.proof!;
+    expect(await status(p.ref(NETWORK), reader, query(10n, { ...a.search!, proof: unnamed as never }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("one whose next was edited past the act asked about: unparseable", async () => {
+    const retry = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls() };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash });
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n, { block: 41n, proof: { next: 30n } } as never))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("another sale's position, given with this sale's reference: unparseable, where read on it skipped the act", async () => {
+    const retry = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls() };
+    const reader = walking(spec, { page: 1 }).reader;
+    const a = await status(saleA, reader, query(10n));
+    expect(a).toMatchObject({ state: "pending", search: { proof: { next: 75n } } });
+    expect(await toEnd(p.ref(NETWORK), reader, 10n, a.search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    // Read on its own position, this sale's walk finds the act at block 20.
+    expect(await toEnd(p.ref(NETWORK), reader, 10n, undefined)).toMatchObject({ state: "settled", transaction: retry.hash });
+  });
+
+  it("this sale's position given with a lower position than the one it began from: unparseable", async () => {
+    const retry = await p.retry(8n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls() };
+    const reader = walking(spec, { page: 1 }, retry.hash).reader;
+    const a = await status(p.ref(NETWORK), reader, query(10n));
+    expect(a).toMatchObject({ state: "pending", search: { proof: { next: 75n } } });
+    expect(await toEnd(p.ref(NETWORK), reader, 5n, a.search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+});
+
+describe("x402/exact/eip155/eip3009: a header at the walk's position that never links to the block before it", () => {
+  // No chain answers block 29 with the hash the position carries and block 30 with a parent that is not it: a
+  // reorganisation shows at the read of block 29 and restarts the walk. The first call ends at the break, having moved on;
+  // the call that begins there meets it again and answers unreadable, unparseable, where it answered pending for ever.
+  it("ends the walk at the break, pending, and the call that begins there answers unreadable, unparseable", async () => {
+    const p = EXACT;
+    const status = statusOf(p.id);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    const { reader } = walking(spec);
+    const broken = {
+      ...reader,
+      headers: async (from: bigint, to: bigint) =>
+        (await reader.headers(from, to)).map((h) => (h !== null && h.number === 30n ? { ...h, parentHash: `0x${"ee".repeat(32)}` as Hex } : h)),
+    };
+    const first = await status(p.ref(NETWORK), broken, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 30n } } });
+    expect(await status(p.ref(NETWORK), broken, query(10n, first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("a reorganisation that replaced the block before the position still restarts the walk, pending", async () => {
+    const p = EXACT;
+    const status = statusOf(p.id);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
+    const { reader } = walking(spec, blocks);
+    const first = await status(p.ref(NETWORK), rateLimited(reader, 25).reader, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    const next = first.search!.proof!.next;
+    blocks.fork = { from: next - 1n, tag: 1 };
+    expect(await status(p.ref(NETWORK), reader, query(10n, first.search))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+  });
+});
+
+describe("mpp/charge/evm/permit2: an invalidation of the nonce's bit, shown to take it only within its block", () => {
+  // invalidateUnorderedNonces does not revert on a bit already set, so an invalidation over a bit unset at the block
+  // before shows only that the bit was taken within its block (SeenEvm.takenIn): alone, it proves no absence; where
+  // another transaction of that block is shown to have taken the bit itself, the value admits one consumer, and that one
+  // is named. 0.8.0 named the invalidation in both cases below.
+  const p = PERMIT2_CHARGE;
+  const status = statusOf(p.id);
+
+  it("alone in its block: no absence proven, absence-unproven, through the walk read whole", async () => {
+    const tx: LedgerTx = { ...signedTx("the payer's lone invalidation"), block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] };
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [tx], call: bitmap([[NONCE, 20n]]) };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+  });
+
+  it("in the transaction that holds the payer's witness transfer under the nonce, after it: the transfer is named, failed, instrument-consumed, other-account", async () => {
+    const tx: LedgerTx = { ...signedTx("transfer elsewhere, then invalidation"), block: 20n, status: 1, from: PAYER, to: PERMIT2, input: permit2Call(NONCE, OTHER), logs: [paid(OTHER), invalidation(NONCE)] };
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [tx], call: bitmap([[NONCE, 20n]]) };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: tx.hash, carries: "other-account" });
+  });
+
+  it("after it in its block, a wrapped witness transfer that swallowed Permit2's revert and moved the tokens itself: the wrapped call is named, failed, instrument-consumed, other-account", async () => {
+    const inv: LedgerTx = { ...signedTx("the invalidation that took the bit"), block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] };
+    const wrapped: LedgerTx = {
+      ...signedTx("a wrapper's call holding the witness transfer"),
+      block: 20n,
+      status: 1,
+      from: `0x${"fa".repeat(20)}` as Hex,
+      to: OTHER,
+      input: `0x12345678${permit2Call(NONCE, OTHER).slice(2)}` as Hex,
+      logs: [paid(OTHER)],
+    };
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [inv, wrapped], call: bitmap([[NONCE, 20n]]) };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: wrapped.hash, carries: "other-account" });
+  });
+});
+
+describe("a read given no position makes no walk, on any network", () => {
+  // With no position the walk would start at block 0: on Ethereum below Byzantium, whose receipts no endpoint gives in a
+  // form their root admits, and over the network's whole history. The read keeps its listing and answers
+  // absence-unproven, as the other families' reads do.
+  it.each([EXACT, PERMIT2_CHARGE].map((p) => [p.id, p] as const))("%s: absence-unproven, no header read", async (id, p) => {
+    const status = statusOf(id);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    const { reader, members } = walking(spec);
+    expect(await status(p.ref(NETWORK), reader, { act: "payment", finality: "finalized" })).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(members.asked).toEqual([]);
+  });
+
+  it("x402/exact/eip155/eip3009 on Ethereum walks from Byzantium, 4,370,000, and no lower", async () => {
+    const status = statusOf(EXACT.id);
+    const heads = { finalized: 4_370_040n, safe: 4_370_045n, latest: 4_370_050n };
+    const spec: LedgerSpec = { network: "eip155:1", heads, txs: [], call: EXACT.calls() };
+    const below = walking(spec);
+    expect(await status(EXACT.ref("eip155:1"), below.reader, query(4_369_998n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(below.members.asked).toEqual([]);
+    const from = walking(spec);
+    expect(await status(EXACT.ref("eip155:1"), from.reader, query(4_369_999n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(from.members.asked).toEqual(["headers 4370000-4370050"]);
+  });
+});

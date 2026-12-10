@@ -25,6 +25,7 @@ import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exa
 import { checkoutMandateX402 } from "../../../src/ap2.js";
 import { spendPermissionsEip155 } from "../../../src/spend-permissions.js";
 import { abiStringOf, readerOf, topicOf, wordOf, type Chain, type ChainTx } from "../../evm-chain.js";
+import { signedTx, walkingReader } from "../../evm-blocks.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, giving, READ_STATUS } from "../harness.js";
 
@@ -60,10 +61,15 @@ const KEYS = { payer: payerAccount, payee: payeeAccount, other: otherAccount } a
 const ADDRESS = { payer: PAYER, payee: PAYEE, other: OTHER } as const;
 const ACCOUNT_OF = { payee: PAYEE, other: ELSEWHERE } as const;
 
-/** A case's transaction names as 32-byte hashes, and back. */
+/**
+ * A case's transaction names as 32-byte hashes, and back: each the hash a node names it by, keccak-256 of signed bytes
+ * standing for its own (`signedTx`), which the reader serves by that hash.
+ */
 const NAMES = ["t1", "t2", "a1", "c1", "u1", "u2"] as const;
-const HASH: Record<string, Hex> = Object.fromEntries(NAMES.map((n, i) => [n, `0x${(i + 1).toString(16).padStart(2, "0").repeat(32)}` as Hex]));
+const SIGNED = Object.fromEntries(NAMES.map((n) => [n, signedTx(`x402 eip155 case transaction ${n}`)]));
+const HASH: Record<string, Hex> = Object.fromEntries(NAMES.map((n) => [n, SIGNED[n]!.hash]));
 const NAME_OF: Record<string, string> = Object.fromEntries(Object.entries(HASH).map(([n, h]) => [h, n]));
+const RAW_OF: Record<string, Hex> = Object.fromEntries(NAMES.map((n) => [SIGNED[n]!.hash, SIGNED[n]!.raw]));
 const ASSET_NAME: Record<string, string> = { [ASSET]: "A", [TOKEN_B]: "B" };
 const ACCOUNT_NAME: Record<string, string> = { [PAYEE]: "payee", [ELSEWHERE]: "elsewhere" };
 
@@ -373,12 +379,28 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
         validBefore: (vb).toString(),
         presented: { token: ASSET, from: PAYER, to: PAYEE, value: presentedAmount.toString(), nonce: values.v.toLowerCase() },
       };
-      return back(await read.status(ref as never, readerOf(chain) as never, queryOf(c, act, l)), l);
+      // The reader serves the ledger's headers, receipts and signed bytes, so that the read walks the blocks where its
+      // listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
+      const signed = chain.txs.map((t) => ({ ...t, raw: RAW_OF[t.hash.toLowerCase()]! }));
+      const reader = walkingReader(readerOf(chain), { txs: signed, latest: chain.heads.latest });
+      return back(await read.status(ref as never, reader as never, walkingQuery(c, act, l)), l);
     },
   };
 }
 
 /** The query in the ledger's terms: its marks, and its position as a block. */
+/**
+ * The query of a case on a read that walks the blocks (the profile eip155-block-walk), which walks only from a position
+ * the caller gives: a case whose search, read whole, proves absence is read with the position it gives, or, where it
+ * gives none, block 0, below every block a case places (no case places a position below 10, block 10,000), the chain
+ * as it stood when H was made; every other case as it is given, a case that gives no position read through the
+ * listing alone, which proves no absence.
+ */
+function walkingQuery(c: ReadCase, act: Act, l: Layout) {
+  const q = queryOf(c, act, l) as { after?: bigint };
+  return (q.after === undefined && c.coverage === "full" && c.facts.search.proven === true ? { ...q, after: 0n } : q) as never;
+}
+
 function queryOf(c: ReadCase, act: Act, l: Layout) {
   const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: HASH[o.transaction] ?? o.transaction } : o));
   return {
@@ -1094,12 +1116,8 @@ const EACH_TRANSFER = opening(
   `${MARKS}: on eip3009 and both Permit2 pairings, each transfer of what moved is named by its transaction and its place, since a use moves one transfer and the scheme's proxy one`,
 );
 
-const LISTING_3009 = `${MARKS}: on x402/exact/eip155/eip3009, instrument-unused and instrument-consumed, since its search for H is a listing of logs, which an endpoint behind the range or an index that leaves an entry out answers short without saying so, so that it proves no absence (its profile's rule 13; read-status rule 25): read whole, it answers pending, absence-unproven, where it would answer either`;
-/** The cases whose search, read whole, rests on the EIP-3009 read's listing, which proves no absence. */
-const UNPROVEN_3009 = [...answering("instrument-unused", LISTING_3009), ...answering("instrument-consumed", LISTING_3009)];
-
 /** The declarations of `x402/exact/eip155/eip3009`. */
-export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, UNPROVEN_3009), [
+export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER), [
   ["search-incomplete is answered before not-found", BOTH],
 ]);
 

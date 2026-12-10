@@ -415,12 +415,16 @@ describe("mpp-charge-evm-permit2.json", () => {
       status: settled,
       calls: [[PERMIT2, data, 100n], [PERMIT2, data, 100n], [PERMIT2, data, 99n]],
     });
-    // The bit unset at the receipt's block: no act, and the value unconsumed with its deadline ahead.
+    // The bit unset at the receipt's block: Permit2 did not run the call there, and what moved the tokens is not shown.
+    // The call carries H and is never dropped: the transaction is an item the search could not decode, which the
+    // position carries, and the value unconsumed with its deadline ahead answers instrument-live.
     // The search read to the latest head answers the block after the final head, from which the next call reads on.
     const reached = { search: { block: "101" } };
-    expect((await status(spend, 0n, 0n)).status).toEqual({ state: "pending", reason: "instrument-live", ...reached, foreign: [] });
-    // The bit set before the receipt's block, or a transaction that carries no nonce: no act, the value consumed.
-    expect((await status(spend, bit, bit)).status).toEqual({ ...pendingSearch, ...reached });
+    const undecodable = { search: { block: "101", undecoded: [tx] } };
+    expect((await status(spend, 0n, 0n)).status).toEqual({ state: "pending", reason: "instrument-live", ...undecodable, foreign: [] });
+    // The bit set before the receipt's block: the same, an item the search could not decode, and the value consumed
+    // with no act found holds the search; a transaction that carries no nonce: no act, the value consumed.
+    expect((await status(spend, bit, bit)).status).toEqual({ ...pendingSearch, ...undecodable, undecoded: [tx] });
     expect((await status(plainTransfer, bit, 0n)).status).toEqual({ ...pendingSearch, ...reached });
     // The agreement act on the same read is the same act: the pairing's data offers its payment as an agreement.
     expect(evmPermit2.data.agreement).toBeDefined();

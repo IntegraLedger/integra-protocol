@@ -441,6 +441,9 @@ export function eip3009Spec<R extends EvmReadRefBase>(p: Eip3009Parts<R>): ReadS
     value: async (ref, v, reader, block) => nonceUsed("eip3009", p.token(ref), p.payer(ref), v, block, reader),
     deadline: (ref) => ({ at: p.validBefore(ref), inclusive: true }),
     search: "logs",
+    // Every contract's `AuthorizationUsed` of the payer over either value, and the asset's cancellations: every act
+    // carrying H the read counts, so that the block walk, read whole, proves absence.
+    walks: true,
     filters: (ref, values) => [
       { topics: [AUTHORIZATION_USED_TOPIC, addressTopic(p.payer(ref)), values.v] },
       ...(values.w === undefined ? [] : [{ topics: [AUTHORIZATION_USED_TOPIC, addressTopic(p.payer(ref)), values.w] }]),
