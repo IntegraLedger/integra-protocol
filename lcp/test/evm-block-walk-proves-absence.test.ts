@@ -286,3 +286,52 @@ describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
     expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
   });
 });
+
+/**
+ * A reader that refuses the `n`th reader call of each `status` call, as an endpoint that answers a few calls a second
+ * refuses the rest (mainnet.base.org answered "request limit reached" after about 30 calls on 2026-12-10). `next()`
+ * begins a new `status` call's count.
+ */
+function rateLimited<R extends object>(reader: R, n: number): { reader: R; next: () => void } {
+  let count = 0;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(reader)) {
+    out[k] =
+      typeof v === "function"
+        ? (...args: unknown[]) => {
+            count++;
+            if (count === n) return Promise.reject(new ReaderError("transport", "request limit reached"));
+            return (v as (...a: unknown[]) => unknown).apply(reader, args);
+          }
+        : v;
+  }
+  return { reader: out as R, next: () => (count = 0) };
+}
+
+describe("the walk under a reader that refuses the twentieth call of every status call", () => {
+  // read-status rule 19: a node that serves fewer reads a call still moves the search on. Each call moves the walk on
+  // from where the last one stopped, and the walk reaches the head.
+  it.each([PAIRINGS[0], PAIRINGS[4]].map((p) => [p.id, p] as const))("%s: every call moves the walk on, and it reaches the head", async (id, p) => {
+    const status = statusOf(id);
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 190n, safe: 195n, latest: 200n }, txs: [], call: p.calls() };
+    const limited = rateLimited(walking(spec, { page: 1 }).reader, 20);
+    let search: EvmCursor | undefined;
+    const answers: string[] = [];
+    for (let call = 0; call < 40; call++) {
+      limited.next();
+      const a = await status(p.ref(NETWORK), limited.reader, query(10n, search));
+      answers.push(`${a.state}/${a.reason}/${a.search?.proof?.next ?? "-"}`);
+      if (a.state !== "pending") break;
+      search = a.search;
+    }
+    const last = answers[answers.length - 1]!;
+    expect(last, answers.join(" ")).toBe("failed/instrument-unused/-");
+    // Every answer before the last is pending, search-incomplete, its walk further on than the one before.
+    const nexts = answers.slice(0, -1).map((s) => {
+      expect(s).toMatch(/^pending\/search-incomplete\/\d+$/);
+      return BigInt(s.split("/")[2]!);
+    });
+    expect(nexts.length).toBeGreaterThan(5);
+    nexts.forEach((n, i) => i === 0 || expect(n).toBeGreaterThan(nexts[i - 1]!));
+  });
+});

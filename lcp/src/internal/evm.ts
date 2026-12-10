@@ -422,8 +422,10 @@ export function isEvmCursor(c: unknown): c is EvmCursor {
  * Whether a call moved the search on (read-status rule 19): whether the position it answers is past the one it began
  * from, its `block` later, or, at the same block, its `below` lower than the one it began from, or set where that one
  * read nothing below the position given (`began.below` absent), or, at the same block and `below`, its `walk` further on
- * (`walkMovedOn`), or, at the same block, `below` and `walk`, its `proof` further on (`proofMovedOn`). `span`, `found`
- * and `undecoded` move the search nowhere. No position answered is past none.
+ * (`walkMovedOn`), or, at the same block, `below` and `walk`, its `proof` further on (`proofMovedOn`). A position that
+ * answers no `below` read nothing below the position given, and its `below` is the one it began from: a read gives
+ * `began.below` the block after the position given where it gives no `below`. `span`, `found` and `undecoded` move the
+ * search nowhere. No position answered is past none.
  */
 export function movedOn(
   answered: EvmCursor | undefined,
@@ -431,7 +433,7 @@ export function movedOn(
 ): boolean {
   if (answered === undefined) return false;
   if (answered.block !== began.block) return answered.block > began.block;
-  if (answered.below !== began.below) return answered.below !== undefined && (began.below === undefined || answered.below < began.below);
+  if (answered.below !== undefined && answered.below !== began.below) return began.below === undefined || answered.below < began.below;
   if (walkMovedOn(answered.walk, began.walk) || walkMovedOn(began.walk, answered.walk)) return walkMovedOn(answered.walk, began.walk);
   return proofMovedOn(answered.proof, began.proof);
 }
