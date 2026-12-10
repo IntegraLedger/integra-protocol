@@ -42,7 +42,7 @@ import {
   type UnreadableReason,
 } from "./read.js";
 import type { Coverage } from "./registry.js";
-import { walkBlocks, walkFloor, type EvmBlockReader, type EvmProof, type Walked } from "./evm-block-walk.js";
+import { searchDigest, walkBlocks, walkFloor, type EvmBlockReader, type EvmProof, type Walked } from "./evm-block-walk.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)") */
 export const AUTHORIZATION_CANCELED_TOPIC = keccakHex("AuthorizationCanceled(address,bytes32)");
@@ -241,6 +241,14 @@ async function factsOf<R extends EvmReadRefBase>(
   if (ref.transaction !== undefined && normalHash(ref.transaction) === null) return { unreadable: "unparseable" };
   const values = await valuesOf(spec, ref, query.act);
   if (values === undefined) return { unreadable: "unparseable" };
+  // A walk position given is this search's only where it began at this search's start and walks its network and filters
+  // (`EvmProof`): one carried from another sale's search, or given with another position, is refused before anything is
+  // read, as a position out of form is.
+  const digest = searchDigest(ref.network, spec.filters(ref, values));
+  const givenProof = query.search?.proof;
+  if (givenProof !== undefined && (givenProof.from !== (query.after !== undefined ? query.after + 1n : 0n) || givenProof.filters.toLowerCase() !== digest)) {
+    return { unreadable: "unparseable" };
+  }
 
   const heads = await headsOf(reader);
   if ("unreadable" in heads) return heads;
@@ -413,7 +421,7 @@ async function factsOf<R extends EvmReadRefBase>(
       ? { headers: (a, b) => reader.headers!(a, b), blockReceipts: (h) => reader.blockReceipts!(h), receipt: (t) => reader.receipt(t), raw: (t) => reader.raw!(t) }
       : undefined;
   const carriedProof = walker === undefined ? undefined : query.search?.proof;
-  const walkFrom = { start: from, final: heads.final.number, latest: heads.latest?.number ?? heads.final.number, entry: (e: EvmLogEntry) => spec.entry?.(ref, values, e) ?? true };
+  const walkFrom = { start: from, digest, final: heads.final.number, latest: heads.latest?.number ?? heads.final.number, entry: (e: EvmLogEntry) => spec.entry?.(ref, values, e) ?? true };
   // The position the call began from (read-status rule 19): `block` and how far below the position given the read has
   // read, nothing where no position was given (`below` the block after that position), and the block walk's position.
   const below0 = query.search?.below ?? (query.after !== undefined ? query.after + 1n : undefined);

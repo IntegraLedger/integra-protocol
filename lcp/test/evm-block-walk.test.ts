@@ -9,6 +9,7 @@ import {
   EMPTY_TRIE_ROOT,
   logsBloom,
   receiptsRoot,
+  searchDigest,
   walkBlocks,
   type EvmBlockReader,
   type EvmBlockReceipt,
@@ -75,7 +76,7 @@ USES[1]!.nonce = USES[1]!.block.receipts
 
 const filterOf = (u: (typeof USES)[number], nonce = u.nonce!): WalkFilter => ({ topics: [AUTHORIZATION_USED_TOPIC, u.payer, nonce] });
 const walkOne = (b: RecordedBlock, reader: EvmBlockReader, filters: readonly WalkFilter[]) =>
-  walkBlocks(reader, filters, { start: b.header.number, final: b.header.number, latest: b.header.number });
+  walkBlocks(reader, filters, { start: b.header.number, digest: searchDigest(b.network, filters), final: b.header.number, latest: b.header.number });
 
 describe("the receipts root and the bloom, on blocks recorded from public endpoints", () => {
   const conforming = RECORDED.filter((b) => !(b.network === "eip155:1" && b.header.number === 4_000_000n));
@@ -136,7 +137,13 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
     expect(w.entries.map((e) => [e.transactionHash, e.topics[2]])).toEqual([[u.tx, u.nonce]]);
     expect(w.receipts.get(u.tx)).toMatchObject({ transactionHash: u.tx, status: 1, blockNumber: b.header.number });
     expect(reader.asked).toEqual([`headers ${b.header.number}-${b.header.number}`, `receipts ${b.header.number}`, `receipt ${u.tx}`, `raw ${u.tx}`]);
-    expect(w.at()).toEqual({ next: b.header.number + 1n, parent: b.header.hash, settled: { block: b.header.number, hash: b.header.hash } });
+    expect(w.at()).toEqual({
+      from: b.header.number,
+      filters: searchDigest(b.network, [filterOf(u)]),
+      next: b.header.number + 1n,
+      parent: b.header.hash,
+      settled: { block: b.header.number, hash: b.header.hash },
+    });
   });
 
   it("control, the nonce's last nibble changed: the bloom rejects the block, whose receipts are not read", async () => {
@@ -209,7 +216,7 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
       gasUsed: 0n,
     };
     expect(recordedNext.parentHash).toBe(b.header.hash);
-    const at = { start: b.header.number, final: b.header.number, latest: recordedNext.number };
+    const at = { start: b.header.number, digest: searchDigest(b.network, [filterOf(u)]), final: b.header.number, latest: recordedNext.number };
     const linked = await walkBlocks(oneBlock(b.header, b.receipts, next), [filterOf(u)], at);
     expect(linked).toMatchObject({ whole: true });
     const broken = await walkBlocks(oneBlock(b.header, b.receipts, { ...next, parentHash: lastNibble(next.parentHash) }), [filterOf(u)], at);
@@ -229,7 +236,7 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
     };
     const w = await walkOne(b, reader, [filterOf(u)]);
     expect(w).toMatchObject({ whole: false, failed: "transport", entries: [] });
-    expect(w.at()).toEqual({ next: b.header.number });
+    expect(w.at()).toEqual({ from: b.header.number, filters: searchDigest(b.network, [filterOf(u)]), next: b.header.number });
   });
 });
 
@@ -267,7 +274,7 @@ describe("the transaction hash a receipt is named by, which the receipts root do
       const w = await walkOne(b, oneBlock(b.header, relabelled, undefined, byHash), [filterOf(u)]);
       expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
       expect(w.receipts.size).toBe(0);
-      expect(w.at()).toEqual({ next: b.header.number });
+      expect(w.at()).toEqual({ from: b.header.number, filters: searchDigest(b.network, [filterOf(u)]), next: b.header.number });
     });
 
     it("control, the receipt read by hash naming another block's hash: unparseable", async () => {

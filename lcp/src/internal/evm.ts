@@ -315,8 +315,8 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
  * how far the walk down from the head to the block that consumed it, and through that block's transactions, has read
  * (`EvmWalk`), so that the next call resumes it there; and `proof`, where the read has begun the block walk of the
  * profile `eip155-block-walk`, which then is the search for H from the block after the position given to the latest
- * head, the log listing no longer read, how far it has read (`EvmProof`), the transaction `found` carries then lying
- * below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
+ * head, the log listing no longer read, how far it has read and the search it walks (`EvmProof`), the transaction
+ * `found` carries then lying below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
  * where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below
  * the position given; `undecoded` where the search met no transaction it could not decode; `walk` where no walk has
  * begun, or where one found the transaction that consumed the value and read it; `proof` where no block walk has begun.
@@ -394,13 +394,18 @@ export function proofMovedOn(answered: EvmProof | undefined, began: EvmProof | u
   return answered.next > began.next;
 }
 
-/** A walk position of the form `EvmProof` states. */
+/**
+ * A walk position of the form `EvmProof` states: its `from` a block at or below `next`, its `filters` 32 bytes, a
+ * `parent` only where it has read a block (`next` past `from`), and its `settled` block one it read, from `from` to
+ * `next − 1`.
+ */
 export function isEvmProof(p: unknown): p is EvmProof {
-  if (!isObject(p) || typeof p["next"] !== "bigint" || p["next"] < 0n) return false;
-  if (p["parent"] !== undefined && (!isTxHash(p["parent"]) || p["next"] === 0n)) return false;
+  if (!isObject(p) || typeof p["next"] !== "bigint" || typeof p["from"] !== "bigint" || p["from"] < 0n || p["next"] < p["from"]) return false;
+  if (!isTxHash(p["filters"])) return false;
+  if (p["parent"] !== undefined && (!isTxHash(p["parent"]) || p["next"] === p["from"])) return false;
   const s = p["settled"];
   if (s === undefined) return true;
-  return isObject(s) && typeof s["block"] === "bigint" && s["block"] >= 0n && s["block"] < p["next"] && isTxHash(s["hash"]);
+  return isObject(s) && typeof s["block"] === "bigint" && s["block"] >= p["from"] && s["block"] < p["next"] && isTxHash(s["hash"]);
 }
 
 /**

@@ -426,3 +426,46 @@ describe("mpp/charge/evm/permit2: the payer's witness transfer carrying H, whose
     }
   });
 });
+
+describe("x402/exact/eip155/eip3009: a walk position that is not this search's", () => {
+  // The position carries the block the walk began at and the digest of the network and the filters it walks: a position
+  // edited, carried from another sale's search, or given with a lower position, is refused, unreadable, unparseable,
+  // never read on to a failed past the act it skipped.
+  const p = EXACT;
+  const status = statusOf(p.id);
+  const heads = { finalized: 40n, safe: 45n, latest: 200n };
+  const saleA = { ...p.ref(NETWORK), h: `0x${"a2".repeat(32)}`, presented: { ...p.ref(NETWORK).presented, nonce: `0x${"a2".repeat(32)}` } };
+  /** Calls from `search` until an answer is not pending, at most ten. */
+  const toEnd = async (ref: unknown, reader: EvmReader, after: bigint, search: EvmCursor | undefined) => {
+    let a = await status(ref, reader, query(after, search));
+    for (let i = 0; i < 10 && a.state === "pending"; i++) a = await status(ref, reader, query(after, a.search));
+    return a;
+  };
+
+  it("one whose next was edited past the act asked about: unparseable", async () => {
+    const retry = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls() };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash });
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n, { block: 41n, proof: { next: 30n } } as never))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("another sale's position, given with this sale's reference: unparseable, where read on it skipped the act", async () => {
+    const retry = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls() };
+    const reader = walking(spec, { page: 1 }).reader;
+    const a = await status(saleA, reader, query(10n));
+    expect(a).toMatchObject({ state: "pending", search: { proof: { next: 75n } } });
+    expect(await toEnd(p.ref(NETWORK), reader, 10n, a.search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    // Read on its own position, this sale's walk finds the act at block 20.
+    expect(await toEnd(p.ref(NETWORK), reader, 10n, undefined)).toMatchObject({ state: "settled", transaction: retry.hash });
+  });
+
+  it("this sale's position given with a lower position than the one it began from: unparseable", async () => {
+    const retry = await p.retry(8n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls() };
+    const reader = walking(spec, { page: 1 }, retry.hash).reader;
+    const a = await status(p.ref(NETWORK), reader, query(10n));
+    expect(a).toMatchObject({ state: "pending", search: { proof: { next: 75n } } });
+    expect(await toEnd(p.ref(NETWORK), reader, 5n, a.search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+});

@@ -50,12 +50,17 @@ export interface EvmBlockReceipt {
 }
 
 /**
- * The block walk's position, carried in `EvmCursor.proof`: `next`, the next block it reads; `parent`, the hash of block
- * `next − 1` as it read it, absent where it has read nothing; and `settled`, the highest block it read at or below the
- * final head of the call that read it, with its hash, absent where it has read none. Every block from the search's start
- * to `next − 1` has been read, each linked to the one before it, and every log a filter matches in it was found.
+ * The block walk's position, carried in `EvmCursor.proof`: `from`, the block it began at, the block after the position
+ * the caller gave; `filters`, the digest of the network and the search's filters (`searchDigest`); `next`, the next block
+ * it reads; `parent`, the hash of block `next − 1` as it read it, absent where it has read nothing; and `settled`, the
+ * highest block it read at or below the final head of the call that read it, with its hash, absent where it has read
+ * none. Every block from `from` to `next − 1` has been read, each linked to the one before it, and every log a filter
+ * matches in it was found. A read refuses a position whose `from` or `filters` is not its own (`unparseable`), so that a
+ * position carried from another sale's search, or given with another position, is never read as this search's.
  */
 export interface EvmProof {
+  readonly from: bigint;
+  readonly filters: Hex;
   readonly next: bigint;
   readonly parent?: Hex;
   readonly settled?: { readonly block: bigint; readonly hash: Hex };
@@ -124,6 +129,19 @@ export const EMPTY_TRIE_ROOT = "0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cad
 export interface WalkFilter {
   readonly address?: Hex;
   readonly topics: readonly (Hex | null)[];
+}
+
+/**
+ * The digest a walk's position carries of the search it walks: keccak-256 of the RLP list of the network's CAIP-2 id and,
+ * for each filter in order, the list of its emitter (empty where it names none) and its topics (each empty where any
+ * matches), bytes compared whatever their case.
+ */
+export function searchDigest(network: string, filters: readonly WalkFilter[]): Hex {
+  const empty = new Uint8Array(0);
+  const items = filters.map((f) =>
+    rlpList([rlpBytes(f.address === undefined ? empty : bytesOf(f.address)!), rlpList(f.topics.map((t) => rlpBytes(t === null ? empty : bytesOf(t)!)))]),
+  );
+  return hexOf(keccak(rlpList([rlpBytes(new TextEncoder().encode(network)), rlpList(items)])));
 }
 
 /** The three bloom bits of an item: from each of the first three byte pairs of its keccak-256, mod 2,048. */
@@ -379,6 +397,8 @@ async function labelHeld(reader: EvmBlockReader, h: EvmHeader, index: number, r:
 export interface WalkAt {
   /** The search's start: the block after the position the caller gives, or block 0 where it gives none. */
   readonly start: bigint;
+  /** The digest of the network and the filters (`searchDigest`), which the position carries. */
+  readonly digest: Hex;
   /** The walk the search position given carries; absent where the walk begins in this call, at `start`. */
   readonly proof?: EvmProof;
   /** The final head the call read: a block read at or below it is `settled`. */
@@ -552,13 +572,13 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
     }
   }
 
-  const reached = { next, ...(parent === undefined ? {} : { parent }), ...(settled === undefined ? {} : { settled }) };
+  const reached = { from: at.start, filters: at.digest, next, ...(parent === undefined ? {} : { parent }), ...(settled === undefined ? {} : { settled }) };
   const position = (hold?: bigint): EvmProof => {
     if (hold === undefined || hold >= next) return reached;
     const before = hashes.get(hold - 1n);
     let s = settled !== undefined && settled.block < hold ? settled : undefined;
     for (const [b, hash] of hashes) if (b < hold && b <= at.final && (s === undefined || b > s.block)) s = { block: b, hash };
-    return { next: hold, ...(before === undefined ? {} : { parent: before }), ...(s === undefined ? {} : { settled: s }) };
+    return { from: at.start, filters: at.digest, next: hold, ...(before === undefined ? {} : { parent: before }), ...(s === undefined ? {} : { settled: s }) };
   };
   return {
     entries,
