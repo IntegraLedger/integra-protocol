@@ -3354,5 +3354,130 @@
     }
    }
   ]
+ },
+ "metadata": {
+  "about": "Each runtime metadata the Polkadot vectors decode by, stored once as the SCALE RuntimeMetadataPrefixed bytes the runtime answered, brotli-compressed (node:zlib, quality 11): read 2026-12-10 between 07:32 and 08:00 UTC by anonymous read-only JSON-RPC from polkadot-asset-hub-rpc.polkadot.io (Polkadot Asset Hub) and westend-asset-hub-rpc.polkadot.io (Westend Asset Hub), at the state of the block readAt names, with the call given; bytes and blake2b256 are the uncompressed bytes and their BLAKE2b-256 (@noble/hashes). specName and specVersion are the metadata's own System.Version constant, which the parse reads. The V14 of statemint 2007000 is the same runtime's state_getMetadata at the same state as its V16, so that the V14 and V16 parses of one runtime are compared. Each runtime's :code hash at these states was not recorded: the recording session's network reads were refused.",
+  "files": [
+   {
+    "name": "westmint-1026003-v16",
+    "file": "polkadot-metadata/westmint-1026003-v16.scale.br",
+    "network": "polkadot:67f9723393ef76214df0118c34bbbd3d",
+    "specName": "westmint",
+    "specVersion": 1026003,
+    "metadataVersion": 16,
+    "readAt": {
+     "height": "20466402",
+     "hash": "0x99f0b7b638deb0b6deb75ce72f5cdf759dbb3708d49765f68c092cb327871099"
+    },
+    "call": "state_call Metadata_metadata_at_version(16), the Option and its length stripped",
+    "bytes": 725782,
+    "blake2b256": "0x2df868687d19861396357fa113d9346a8ed275d7316e08109f682f023492b945"
+   },
+   {
+    "name": "westmint-1026002-v16",
+    "file": "polkadot-metadata/westmint-1026002-v16.scale.br",
+    "network": "polkadot:67f9723393ef76214df0118c34bbbd3d",
+    "specName": "westmint",
+    "specVersion": 1026002,
+    "metadataVersion": 16,
+    "readAt": {
+     "height": "20354742",
+     "hash": "0x22faa763574b2536c601486f785427bc13d64bc5819f02fcfb5429c651033a37"
+    },
+    "call": "state_call Metadata_metadata_at_version(16), the Option and its length stripped",
+    "bytes": 715184,
+    "blake2b256": "0x79ae52adea0a26e9536fa1e3e88992210c275d8dcd34f9fa832bd26bd04f4e01"
+   },
+   {
+    "name": "westmint-1025006-v16",
+    "file": "polkadot-metadata/westmint-1025006-v16.scale.br",
+    "network": "polkadot:67f9723393ef76214df0118c34bbbd3d",
+    "specName": "westmint",
+    "specVersion": 1025006,
+    "metadataVersion": 16,
+    "readAt": {
+     "height": "19821440",
+     "hash": "0xf3205ac69c55e81df66f9047879ab9beb1a5e2c7ffb67cd8a1166143a1d3a341"
+    },
+    "call": "state_call Metadata_metadata_at_version(16), the Option and its length stripped",
+    "bytes": 724666,
+    "blake2b256": "0x7eae60432a447700401b11c70b2a5d5236b6b507ba03f48649aab0d1ac41fb5c"
+   },
+   {
+    "name": "statemint-2007000-v16",
+    "file": "polkadot-metadata/statemint-2007000-v16.scale.br",
+    "network": "polkadot:68d56f15f85d3136970ec16946040bc1",
+    "specName": "statemint",
+    "specVersion": 2007000,
+    "metadataVersion": 16,
+    "readAt": {
+     "height": "24214605",
+     "hash": "0x9dd6cb51529eaaec1cdbf47957eca22926d1658c3e251cca5628a2a36a5aad00"
+    },
+    "call": "state_call Metadata_metadata_at_version(16), the Option and its length stripped",
+    "bytes": 736953,
+    "blake2b256": "0xeee8deaaa5c2fcdcd48c2a656f4c91e86381186390195969e69692d2a083cf58"
+   },
+   {
+    "name": "statemint-2007000-v14",
+    "file": "polkadot-metadata/statemint-2007000-v14.scale.br",
+    "network": "polkadot:68d56f15f85d3136970ec16946040bc1",
+    "specName": "statemint",
+    "specVersion": 2007000,
+    "metadataVersion": 14,
+    "readAt": {
+     "height": "24214605",
+     "hash": "0x9dd6cb51529eaaec1cdbf47957eca22926d1658c3e251cca5628a2a36a5aad00"
+    },
+    "call": "state_getMetadata",
+    "bytes": 658535,
+    "blake2b256": "0xf7360939d38463a376ddd7e36e15b0caf6d4879c823c37b7309309928e496dfd"
+   },
+   {
+    "name": "statemint-2005003-v16",
+    "file": "polkadot-metadata/statemint-2005003-v16.scale.br",
+    "network": "polkadot:68d56f15f85d3136970ec16946040bc1",
+    "specName": "statemint",
+    "specVersion": 2005003,
+    "metadataVersion": 16,
+    "readAt": {
+     "height": "23515621",
+     "hash": "0xb707530730be6f9e014b608d89c2edc867ab68a5e281779bd283aad145a876de"
+    },
+    "call": "state_call Metadata_metadata_at_version(16), the Option and its length stripped",
+    "bytes": 695034,
+    "blake2b256": "0xa240f70adf154ac367693f63b455b096b7480a1a5fcdbce5d661260cb20aa5ad"
+   },
+   {
+    "name": "statemint-1002004-v14",
+    "file": "polkadot-metadata/statemint-1002004-v14.scale.br",
+    "network": "polkadot:68d56f15f85d3136970ec16946040bc1",
+    "specName": "statemint",
+    "specVersion": 1002004,
+    "metadataVersion": 14,
+    "readAt": {
+     "height": "6593077",
+     "hash": "0x4d405663686355b2efc09525d032d03731caa76da29e78ea423721fb1b193a60"
+    },
+    "call": "state_getMetadata",
+    "bytes": 178689,
+    "blake2b256": "0xa092313dd5c1361e9f7ae00ba9b5acb6a3510eae6be1bb897d4d7807573f1354"
+   },
+   {
+    "name": "statemint-1002005-v14",
+    "file": "polkadot-metadata/statemint-1002005-v14.scale.br",
+    "network": "polkadot:68d56f15f85d3136970ec16946040bc1",
+    "specName": "statemint",
+    "specVersion": 1002005,
+    "metadataVersion": 14,
+    "readAt": {
+     "height": "6593078",
+     "hash": "0x70a17778f0b56141d9e77f932c8691e1d79a284945b33ac149d0a2df6282396c"
+    },
+    "call": "state_getMetadata",
+    "bytes": 178850,
+    "blake2b256": "0xd245ac4b8be56e740517f4dd1c47cb978459c2a9f6b617e1109cf758326f3ac5"
+   }
+  ]
  }
 }
