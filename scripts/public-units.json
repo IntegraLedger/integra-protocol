@@ -392,7 +392,7 @@
     {
       "unit": "Stellar",
       "exports": {
-        "./stellar": ["MAX_CANDIDATES", "MAX_ORDER", "MAX_PAGES", "PASSPHRASE", "PAYLOAD_BYTES", "PayloadSigner", "SCVAL_MAX_DEPTH", "StellarCandidate", "StellarEvent", "StellarEventRow", "StellarLanded", "StellarMark", "StellarNetwork", "StellarPayment", "StellarQuery", "StellarReader", "StellarRef", "StellarSearch", "StellarStatus", "StellarUnsigned", "decodeStellarTx", "muxedFor", "parseStellarPosition", "readSignedPayload", "signedPayload", "stellarLocate", "stellarPosition", "stellarRecover", "stellarStatus", "transferEventOf", "transferEventTopics", "StellarPaymentPayload"]
+        "./stellar": ["MAX_CANDIDATES", "MAX_ORDER", "MAX_PAGES", "PASSPHRASE", "PAYLOAD_BYTES", "PayloadSigner", "SCVAL_MAX_DEPTH", "StellarCandidate", "StellarCursor", "StellarEvent", "StellarEventRow", "StellarLanded", "StellarMark", "StellarNetwork", "StellarPayment", "StellarQuery", "StellarReader", "StellarRef", "StellarSearch", "StellarStatus", "StellarUnsigned", "decodeStellarTx", "muxedFor", "parseStellarPosition", "readSignedPayload", "signedPayload", "stellarLocate", "stellarPosition", "stellarRecover", "stellarStatus", "transferEventOf", "transferEventTopics", "StellarPaymentPayload"]
       },
       "use": "Any Stellar buyer's client builds the Soroban transfer a payer signs and the 40-byte signed-payload precondition over H, and derives the muxed address of a transaction's position; any settler, seller or third party recomputes them, searches the buyer's events and reads the agreement back.",
       "fixedBy": "Stellar's Soroban authorization (CAP-46), signed-payload signers (CAP-40), the Stellar Asset Contract's events (CAP-67) and muxed accounts; x402's exact scheme on Stellar."
