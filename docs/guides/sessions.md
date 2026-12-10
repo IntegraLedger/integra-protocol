@@ -175,7 +175,7 @@ signatures in that order and writes the second as `closeSignature`, which the st
 
 A Tempo session's opening signs its voucher at the challenge's `amount`, the price of the request the opening pays, as
 mppx's client does; the stock server refuses an opening whose voucher is below it, and `build` refuses a `deposit` below
-that amount, as mppx's client and server do. In these Tempo forms lcp builds what the stock library (mppx 0.17.6) takes
+that amount, as mppx's client and server do. In these Tempo forms lcp builds what the stock library (mppx 0.22.10) takes
 where draft-tempo-session-00 differs: the draft's opening voucher is "the initial zero-amount voucher", its close payload
 carries one signature, and it defines no `source`. A v1 session is built the same way by analogy, its close a single
 voucher: no stock v1 server exists to confirm it, since mppx's server issues only `sessionProtocol` `v2`. The opening's `funding.validBefore`

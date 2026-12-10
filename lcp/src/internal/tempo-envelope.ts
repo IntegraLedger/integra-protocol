@@ -12,8 +12,9 @@ import { rlpDecode, rlpList, rlpUint, type RlpItem } from "../rlp.js";
 export const TEMPO_TX_TYPE = 0x76;
 /**
  * The type byte of the form a sender's client sends a fee payer: the `0x76` list with the sender's 20-byte address in
- * the fee payer's slot, item 11 (ox 0.14.54 `tempo/TxEnvelopeTempo.js:15`, `feePayerMagic`, and `serialize` with
- * `format: "feePayer"`, `:374-448`), which a stock signer sends where the challenge has the fee paid for the sender.
+ * the fee payer's slot, item 11 (ox 0.14.67, viem 2.58.10's, `tempo/TxEnvelopeTempo.js:15`, `feePayerMagic`, and
+ * `serialize` with `format: "feePayer"`, `:391-466`, the layout ox 0.14.54 wrote), which a stock signer sends where the
+ * challenge has the fee paid for the sender.
  */
 export const TEMPO_FEE_PAYER_TX_TYPE = 0x78;
 const MAX_WIRE_BYTES = 65_536;
@@ -68,7 +69,7 @@ export function decodeEnvelope(wire: unknown): RlpItem[] | Refusal {
 /**
  * What the sender signed: `0x76` ‖ rlp(every envelope field before the sender's signature). When a fee payer has
  * signed, or a `0x78` envelope names the sender in the fee payer's slot, `fee_token` is written as `0x80` and that slot
- * as `0x00`, as the sender signed them (ox 0.14.54 `tempo/TxEnvelopeTempo.js:479-489`, `encodeForSigning`).
+ * as `0x00`, as the sender signed them (ox 0.14.67 `tempo/TxEnvelopeTempo.js:497-507`, `encodeForSigning`).
  */
 export function senderSigned(items: readonly RlpItem[]): Uint8Array {
   const fields = items.slice(0, -1).map((i) => i.raw);

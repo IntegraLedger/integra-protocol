@@ -52,7 +52,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     carrier: {
       signed: "the EIP-3009 `nonce`, `keccak256(JSON.stringify([id, realm]))`, a 256-bit digest over a preimage holding H",
     },
-    source: "stock `mppx` 0.17.6 and pympp, deriving the nonce from the echoed challenge's `id` and `realm`",
+    source: "stock `mppx` 0.22.10 and pympp 0.31.0, deriving the nonce from the echoed challenge's `id` and `realm`",
     nonce: "single-use",
     broadcasts: "payee",
     read: {
@@ -241,7 +241,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "the challenge carries, in the Tempo transaction the payer signs; all of H",
       member: ["methodDetails", "splits"],
     },
-    source: "stock `mppx` 0.17.6 and pympp 0.20.0, copying each split's `memo` from the challenge's `methodDetails.splits` into its transfer",
+    source: "stock `mppx` 0.22.10 and pympp 0.31.0, copying each split's `memo` from the challenge's `methodDetails.splits` into its transfer",
     nonce: "single-use",
     broadcasts: "payee",
     read: {
@@ -280,7 +280,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "and broadcast; all of H",
       member: ["methodDetails", "splits"],
     },
-    source: "stock `mppx` 0.17.6 and pympp 0.20.0, copying each split's `memo` from the challenge's `methodDetails.splits` into its transfer",
+    source: "stock `mppx` 0.22.10 and pympp 0.31.0, copying each split's `memo` from the challenge's `methodDetails.splits` into its transfer",
     nonce: "single-use",
     broadcasts: "payer",
     read: {
@@ -306,7 +306,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     carrier: {
       signed: "the channel `salt`, which is H, in the `open` call to the escrow the payer signs; on the newer session protocol the descriptor carries it too",
     },
-    source: "lcp's client under the stock method; stock `mppx` draws the salt at random and never broadcasts, so its opening is refused",
+    source: "lcp's client under the stock method; stock `mppx` draws the salt at random, or uses a configurable-account signer's commitment, and never broadcasts, so its opening is refused",
     nonce: "unshown",
     broadcasts: "payee",
     read: {
@@ -345,7 +345,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
   "mpp/subscription/tempo": {
     coverage: "full",
     carrier: { signed: "the key authorization's witness, the challenge `id`'s 32 bytes, which are H" },
-    source: "stock `mppx` 0.17.6, from the challenge `id` lcp sets (the bare base64url of H)",
+    source: "stock `mppx` 0.22.10, from the challenge `id` lcp sets (the bare base64url of H)",
     nonce: "unshown",
     broadcasts: "payee",
     read: {

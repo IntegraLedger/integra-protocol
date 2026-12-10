@@ -414,10 +414,13 @@ const SHORTEST_SIGNATURE = "0x00";
 /**
  * How long after the buyer's clock (the choice's `now`) a Tempo opening's `validBefore` is set, at most, in seconds.
  * Tempo's node refuses an expiring-nonce transaction whose `validBefore` is more than 300 seconds after the including
- * block's timestamp, or less than about 3 seconds after it. `now` is read when the payment is chosen, before the
- * funding and the voucher are approved and signed (a gate may sign much later, with an external signer), so the window
- * is counted from the choice and kept well below the node's 300: 240 seconds leaves 60 for a buyer's clock ahead of
- * the node's and a block that lags the second, and the whole rest for the signing and the broadcast.
+ * block's timestamp, the window from T11 (tempoxyz/tempo `tempo/v1.19.3` `crates/hardfork/src/lib.rs:354-363`), and its
+ * transaction pool refuses one less than 3 seconds after it (`crates/transaction-pool/src/validator.rs:56`,
+ * `AA_VALID_BEFORE_MIN_SECS`).
+ * `now` is read when the payment is chosen, before the funding and the voucher are approved and signed (a gate may sign
+ * much later, with an external signer), so the window is counted from the choice and kept well below the node's 300:
+ * 240 seconds leaves 60 for a buyer's clock ahead of the node's and a block that lags the second, and the whole rest
+ * for the signing and the broadcast.
  */
 const TEMPO_VALIDITY_SECONDS = 240;
 /** A request `amount`: a decimal integer without leading zeros, at most 78 digits. */
@@ -2328,7 +2331,7 @@ function withinUnsigned(
  * A Tempo v2 close: two `eip712` requests, the final voucher and then
  * `CloseAuthorization(bytes32 channelId,uint96 cumulativeAmount)` under the voucher's domain with the voucher's
  * message, and the credential of the voucher's members with the second signature as `closeSignature`, and `source`,
- * the payer's DID. The reference server refuses a v2 close without `closeSignature`: mppx 0.17.6's and 0.21.1's
+ * the payer's DID. The reference server refuses a v2 close without `closeSignature`: mppx 0.17.6's to 0.22.10's
  * credential schema requires it (`tempo/Methods.js`), and `verifyCloseAuthorization` holds it to the payer or the
  * authorized signer over that type, so the voucher's signature in its place is refused too.
  */

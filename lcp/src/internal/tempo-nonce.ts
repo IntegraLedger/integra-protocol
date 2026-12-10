@@ -1,10 +1,13 @@
 /**
  * The read of a Tempo transaction's single-use value, its nonce, by its nonce key (TIP-1009 at tempoxyz/tempo@c8b89f9b, `tips/tip-1009.md:33-39`, `:191-196`), and the receive-policy guard's
  * `TransferBlocked` receipt (TIP-1028, `tips/tip-1028.md:238-258`, `:394-401`). Key 2^256 - 1 is the expiring nonce,
- * whose value is the hash over the transaction's sender-signed fields and its sender (`expiringNonceHash`), marked seen in
- * the nonce precompile under its `validBefore` and cleared only after it (`crates/precompiles/src/nonce/mod.rs:21-36`,
- * `:149-164`); key 0 is the protocol nonce, read by `eth_getTransactionCount`; any other key is a 2D nonce lane, read by
- * the precompile's `getNonce(account, nonceKey)` (`crates/contracts/src/precompiles/nonce.rs:12-16`).
+ * whose value is the hash over the transaction's sender-signed fields and its sender (`expiringNonceHash`), its `nonce`
+ * among them, an opaque discriminator, zero or any other `uint64`, from T12 (TIP-1106, `tempo/v1.19.3`
+ * `tips/tip-1106.md:43-55`, `:63-65`): the nonce precompile marks it seen with its `validBefore` as the transaction
+ * executes, and keeps the mark until its replay ring evicts it, which it does only once `validBefore` has passed
+ * (`tempo/v1.19.3` `crates/precompiles/src/nonce/mod.rs:21-36`, `:123-171`); key 0 is the protocol nonce, read by
+ * `eth_getTransactionCount`; any other key is a 2D nonce lane, read by the precompile's `getNonce(account, nonceKey)`
+ * (`crates/contracts/src/precompiles/nonce.rs:12-16`).
  */
 import { addressWord, bytesOf, concat, hexOf, keccakHex, sameBytes, uintOf, uintWord, type Hex } from "../evm-abi.js";
 import { isRefusal } from "../refusal.js";
@@ -116,9 +119,10 @@ export async function consumedAt(v: TempoValue, reader: TempoSearchReader, block
 }
 
 /**
- * The last block at or below `hi` whose timestamp is below `validBefore`, at or above `lo`; `lo` where none is. A read of
- * an expiring nonce at a later block shows nothing, since the chain clears the entry after `validBefore`, and none of the
- * forms includes the transaction there.
+ * The last block at or below `hi` whose timestamp is below `validBefore`, at or above `lo`; `lo` where none is. No block
+ * at or past `validBefore` includes the transaction, and no block below it can evict its mark, the replay ring evicting
+ * only an entry whose `validBefore` has passed, so a read of an expiring nonce there is sound; a read at a later block
+ * shows the mark only until the ring evicts it, and nothing after.
  */
 export async function lastBelow(reader: TempoSearchReader, validBefore: bigint, lo: bigint, hi: bigint): Promise<bigint> {
   if ((await reader.block(hi)).timestamp < validBefore) return hi;

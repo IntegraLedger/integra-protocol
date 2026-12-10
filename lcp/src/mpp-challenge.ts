@@ -458,7 +458,7 @@ const WRITTEN = ["id", "realm", "method", "intent", "request", "description", "d
  * One `Payment` challenge as a `WWW-Authenticate` field value: `Payment`, a space, then each member the challenge holds
  * as an auth-param whose value is a quoted-string, `"` and `\` written as quoted-pairs, joined by `, `, in the order
  * `id`, `realm`, `method`, `intent`, `request`, `description`, `digest`, `expires`, `header`, `opaque`: the form
- * `mppx` 0.17.6's `Challenge.serialize` writes. The challenge is read as its JSON form carries it, its own members only
+ * `mppx` 0.22.10's `Challenge.serialize` writes. The challenge is read as its JSON form carries it, its own members only
  * (as a pairing's `build` reads a chosen challenge), and each member is written as given: `request` and `opaque` stay
  * the base64url that `place` and each pairing's `advertise` write. `parseChallenges` reads the value back as the same
  * members. A challenge that is not an object, carries a `refused` member, lacks a string `id`, `realm`, `method`,
@@ -1381,13 +1381,13 @@ export function decodeCredential(fieldValue: string): MppCredential | Refusal {
 
 /**
  * A credential as a `Payment` credential field value, which `decodeCredential` reads back: `Payment`, a space, then
- * base64url without padding of the UTF-8 of its JSON, in the form `mppx` 0.17.6's `Credential.serialize` writes:
+ * base64url without padding of the UTF-8 of its JSON, in the form `mppx` 0.22.10's `Credential.serialize` writes:
  * `challenge`, its own members in their order but `meta`, which is left out, with `opaque` and then `request` last,
  * then `payload`, then `source` where the credential has one that is not empty, an empty `source` being left out. Each
  * other member is written as given: `request` stays the base64url the challenge carries, and a member whose value is
  * `undefined` is left out of the challenge. `opaque` is written as the base64url string the Payment scheme's credential
  * carries: the string the challenge carries, or for one that carries the object of its members, base64url of its RFC
- * 8785 form (`asWire`), the string `mppx` 0.17.6's `Credential.deserialize` normalizes that object to. The client
+ * 8785 form (`asWire`), the string `mppx` 0.22.10's `Credential.deserialize` normalizes that object to. The client
  * sends it in the field its challenge selects, `Authorization`, or `Payment-Authorization` where the challenge carries
  * `header`. A credential `credentialShape`'s gate refuses gets its refusal; one that is not then JSON (an `undefined`
  * inside the payload, a function, a `bigint`, a non-finite number, a lone surrogate or an instance of a class), and one
@@ -1748,7 +1748,7 @@ export type MppReceipt = {
 
 /**
  * A receipt as a `Payment-Receipt` field value: `JSON.stringify` of the receipt, in its own member order, as UTF-8, in
- * base64url without padding, the form `mppx` 0.17.6's `Receipt.serialize` writes. A member whose value is `undefined`
+ * base64url without padding, the form `mppx` 0.22.10's `Receipt.serialize` writes. A member whose value is `undefined`
  * is left out, as `JSON.stringify` leaves it out, and every other member is written as given. A receipt is issued on
  * success alone: one whose `status` is not `success`, whose `method` is not a method identifier (lowercase ASCII
  * letters), whose `timestamp` is not an RFC 3339 date-time or whose `reference` is not a string, one that carries a
@@ -1763,7 +1763,7 @@ export function encodeReceipt(receipt: MppReceipt): string | Refusal {
 
 /**
  * The receipt a `Payment-Receipt` field value carries, the inverse of `encodeReceipt`: base64url without padding in its
- * canonical form only, the form `mppx` 0.17.6's `Receipt.serialize` writes and the one `decodeCredential` reads (padded
+ * canonical form only, the form `mppx` 0.22.10's `Receipt.serialize` writes and the one `decodeCredential` reads (padded
  * base64 is refused), of at most 65,536 bytes (`MAX_HEADER_BYTES`, the bound lcp applies to a header field value),
  * measured before it decodes, of well-formed UTF-8 of one JSON object nested at most 64 levels deep, held to the
  * receipt `encodeReceipt` writes: `status` `success`, a `method` of lowercase ASCII letters, an RFC 3339 `timestamp`
@@ -1927,7 +1927,7 @@ export function isEchoedShape(c: unknown): c is MppEchoedChallenge {
 
 /**
  * An echoed challenge in the form a challenge carries on the wire: an `opaque` that is the object of its members is
- * written as base64url of its RFC 8785 form, as `mppx` 0.17.6's `Credential.deserialize` normalizes it, and any other
+ * written as base64url of its RFC 8785 form, as `mppx` 0.22.10's `Credential.deserialize` normalizes it, and any other
  * challenge comes back as it is. Every check of a credential's echoed challenge reads it in this form.
  */
 export function asWire<C extends MppEchoedChallenge>(c: C): Omit<C, "opaque"> & MppChallenge {
