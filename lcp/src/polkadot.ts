@@ -145,8 +145,11 @@ export interface PolkadotCursor extends CarriesUndecoded {
   /**
    * The timepoint of the signer's extrinsic at the signed nonce, the one item that consumed the single-use value, where
    * the search found it at or below the finalized height: the next call reads it again, the search being past it, since
-   * `failed`, but `before-position` and `instrument-unused`, is answered on it alone. No other item the search met is
-   * carried but those it could not decode (`undecoded`): each is named in the answer of the call that met it.
+   * `failed`, but `before-position` and `instrument-unused`, is answered on it alone. A read of it that fails ends that
+   * call at the position it began from, this one standing: one the endpoint rejects or answers out of its shape, and
+   * one that does not locate it, which the finalized chain holds, `history-gap` (read-status rule 19). No other item
+   * the search met is carried but those it could not decode (`undecoded`): each is named in the answer of the call that
+   * met it.
    */
   readonly instrument?: string;
   /**
@@ -1060,7 +1063,10 @@ class Stop {
  * an answer out of the endpoint's documented shape `unparseable`. A lookup before the search, of the hint or of the
  * position's `instrument`, that fails so ends the read at the position the call began from, the search not made: it is
  * unreadable by its reason unless what was read answers the act found, `settled` or `below-mark`, or `failed`,
- * `before-position`; so does a position past the block after the latest head the endpoint serves, `history-gap`. In
+ * `before-position`; so does a read of the position's `instrument` that does not locate it, an extrinsic the search
+ * found at or below the finalized height, which the endpoint shows it does not hold, `history-gap`, and so does a
+ * position past the block after the latest head the endpoint serves, `history-gap`. A hint the endpoint does not
+ * locate is passed over, and one that names the position's `instrument` is read as that. In
  * the search, a read that ends it, one the endpoint rejects, one out of its documented shape, or a block, or the record
  * of an item of a block it served, or the runtime of such a block, that the endpoint answers it does not hold,
  * `history-gap`, keeps what was read and
@@ -1261,7 +1267,8 @@ async function readPolkadot(
   };
   /**
    * The item a timepoint names: the block's raw extrinsics, then its record. False where the endpoint did not locate
-   * it: no such block or item, or a record that is not of that item. One the read cannot decode is named.
+   * it: no block with that hash, no item at that index, no record of it or a record that is not of that item, or, at or
+   * below the finalized height, no block at its height that holds it. One the read cannot decode is named.
    */
   const readAt = async (timepoint: string): Promise<boolean> => {
     const tp = TIMEPOINT.exec(timepoint);
@@ -1281,13 +1288,17 @@ async function readPolkadot(
   const undecoded: Undecoded[] = [];
   // The hint, and the instrument's timepoint an earlier call found, each read once: lookups before the search, which
   // move it nowhere. One that fails ends the read at the position the call began from, keeping what was read, and the
-  // search is not made (read-status rule 19).
+  // search is not made (read-status rule 19). A hint the endpoint does not locate is passed over: it is a hint, and
+  // the block it names may have left the chain. The instrument's extrinsic the position carries is one the search
+  // found at or below the finalized height, which the chain never gives up: an endpoint that does not locate it shows
+  // it does not hold what the read asks, `history-gap`, and the read ends so, the position given, which still names
+  // it, standing for the next call. Where the hint names that same extrinsic, it is read once, as the position's.
   const given = query.search?.instrument?.toLowerCase();
-  let givenLocated = true;
+  const hint = ref.transaction?.toLowerCase();
   let looked: UnreadableReason | undefined;
   try {
-    if (ref.transaction !== undefined) await readAt(ref.transaction);
-    if (given !== undefined && given !== ref.transaction?.toLowerCase()) givenLocated = await readAt(given);
+    if (hint !== undefined && hint !== given) await readAt(hint);
+    if (given !== undefined && !(await readAt(given))) looked = "history-gap";
   } catch (e) {
     if (!(e instanceof Stop)) throw e;
     looked = e.reason;
@@ -1365,10 +1376,9 @@ async function readPolkadot(
     }
   }
   const seen = [...found.values()].map((f) => f.seen).sort((a, b) => bigintOrder(a.position!, b.position!) || a.transaction.localeCompare(b.transaction));
-  // The instrument's extrinsic the search has passed: the one found at or below finalized, or the one an earlier call
-  // found where this call's read of it did not locate it, which the next call reads again.
-  const passed = seen.find((s) => s.consumed && s.position! <= finalized)?.transaction;
-  const instrument = passed ?? (givenLocated ? undefined : given);
+  // The instrument's extrinsic the search has passed, found at or below finalized, which the next call reads again. One
+  // an earlier call found that this call's read did not locate ended the read above, the position given standing.
+  const instrument = seen.find((s) => s.consumed && s.position! <= finalized)?.transaction;
   // The position at block `n` with its items `read` read: the items only where the block is at or below finalized.
   const cursorAt = (n: bigint, read: number): PolkadotCursor => ({
     next: n < finalized + 1n ? n : finalized + 1n,
