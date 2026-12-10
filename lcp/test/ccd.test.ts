@@ -277,7 +277,7 @@ describe("x402/exact/ccd", () => {
     it("the reference D3's payments give, read where the node holds the item as the sender signed it: settled, presented yes", async () => {
       type Row = { case: string; ref?: string; refSet?: unknown; node: Node; expect: { presented?: string } };
       const rows = rowsOf(V.D5.rows as Row[], "x402-exact-ccd.json D5.rows", {
-        exact: 3,
+        exact: 4,
         keep: ["the rows whose item is D3's own payment, presented yes", (r) => r.expect.presented === "yes" && r.refSet === undefined],
         leave: [
           "every other row, whose answer states no presented payment or presented no, or whose ref changes D3's; the D5 tests run them",
