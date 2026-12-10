@@ -737,26 +737,33 @@ function optionFilter(option: PaymentRequirements): X402PairingId | Refusal | un
   if (option.scheme === "exact") {
     const method = extra?.["assetTransferMethod"];
     if (method === undefined || method === "eip3009") return eip3009Of(option);
-    if (chainIdOf(option.network) === undefined || !isAddress(option.asset) || !isAddress(option.payTo)) return undefined;
+    if (chainIdOf(option.network) === undefined || (method !== "permit2" && method !== "erc7710")) return undefined;
     const flow = extra?.["paymentFlow"];
     if (flow !== undefined && flow !== "authorization" && flow !== "upfront") return undefined;
-    if ((method === "permit2" || method === "erc7710") && splitsRefused(extra) !== undefined) return splitsRefused(extra);
-    if (method === "permit2") return PERMIT2_EXACT;
-    if (method === "erc7710") return ERC7710;
-    return undefined;
+    if (splitsRefused(extra) !== undefined) return splitsRefused(extra);
+    // An option this pairing names whose asset or `payTo` is no EVM address, a mixed-case spelling that is not its EIP-55
+    // checksum among them, is a malformed option, as on every x402 EVM pairing.
+    if (!isAddress(option.asset) || !isAddress(option.payTo)) return refusal("x402/option-malformed");
+    return method === "permit2" ? PERMIT2_EXACT : ERC7710;
   }
   if (option.scheme === "upto") {
-    if (chainIdOf(option.network) === undefined || !isAddress(option.asset) || !isAddress(option.payTo)) return undefined;
+    if (chainIdOf(option.network) === undefined) return undefined;
+    if (!isAddress(option.asset) || !isAddress(option.payTo)) return refusal("x402/option-malformed");
     const facilitator = extra?.["facilitatorAddress"];
     if (facilitator === undefined) return refusal("x402/facilitator-missing");
     if (!isAddress(facilitator)) return refusal("x402/option-malformed");
     return PERMIT2_UPTO;
   }
   if (option.scheme === "auth-capture") {
-    if (chainIdOf(option.network) === undefined || !isAddress(option.asset) || !isAddress(option.payTo)) return undefined;
+    if (chainIdOf(option.network) === undefined) return undefined;
+    if (!isAddress(option.asset) || !isAddress(option.payTo)) return refusal("x402/option-malformed");
     if (extra === undefined || AUTH_CAPTURE_REQUIRED.some((k) => extra[k] === undefined)) {
       return refusal("x402/option-malformed");
     }
+    // An escrow named in no EVM address's spelling is a malformed option; an address that is no deployment's, another
+    // escrow.
+    const escrow = extra["authCaptureEscrow"];
+    if (escrow !== undefined && !isAddress(escrow)) return refusal("x402/option-malformed");
     if (deploymentOf(extra) === undefined) return refusal("x402/escrow-not-canonical");
     const flow = extra["paymentFlow"];
     if (flow !== undefined && flow !== "escrow" && flow !== "authorization") return refusal("x402/flow-not-carried");

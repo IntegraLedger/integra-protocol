@@ -434,7 +434,9 @@ function isDepositConfig(c: unknown): c is ChannelConfig {
 
 /**
  * The batch-settlement pairing an option names, or undefined: each of the three pairings' option filter (`FILTER`)
- * serves the options this names for it that its `build` can pay. A Solana option names `extra.receiverAuthorizer` and
+ * serves the options this names for it that its `build` can pay. An EVM option names a non-zero
+ * `extra.receiverAuthorizer`, whatever its spelling: one that is no EVM address, like a `payTo` or an asset that is
+ * none, is the pairing's malformed option (`evmPayable`). A Solana option names `extra.receiverAuthorizer` and
  * client voucher signing (`extra.voucherSigner` absent or `"client"`), and its `extra.withdrawDelay` is at least a
  * `maxTimeoutSeconds` that is a number. A `maxTimeoutSeconds` of any other type is never converted to compare: the
  * option is named, and the pairing's filter refuses it `x402/option-malformed`, so its `read` does not offer it and the
@@ -446,7 +448,9 @@ function batchIdOf(option: PaymentRequirements): BatchPairingId | undefined {
   const flow = extra["paymentFlow"];
   if (chainIdOf(option.network) !== undefined) {
     const method = extra["assetTransferMethod"];
-    if (!isAddress(option.asset) || !isAddress(option.payTo) || !nonZeroAddress(extra["receiverAuthorizer"])) return undefined;
+    // The option's addresses are its filter's to hold (`evmPayable`): one that is no EVM address, a mixed-case spelling
+    // that is not its EIP-55 checksum among them, is a malformed option of this pairing, as on every x402 EVM pairing.
+    if (extra["receiverAuthorizer"] === undefined || /^0x0{40}$/.test(String(extra["receiverAuthorizer"]))) return undefined;
     if (!isDelay(extra["withdrawDelay"])) return undefined;
     if (typeof extra["name"] !== "string" || extra["name"] === "" || typeof extra["version"] !== "string" || extra["version"] === "") {
       return undefined;
@@ -493,13 +497,14 @@ function payable(o: PaymentRequirements): boolean {
 }
 
 /**
- * What the EVM `build` can pay: `payable`, and a `payTo` and asset that are not the zero address, since the channel
- * contract's `deposit` refuses a configuration whose receiver or token is, and an `extra.refundAuthorizer` that is absent
- * or an address, which the stock client reads as one (`refundAuthorizerOf`).
+ * What the EVM `build` can pay: `payable`; a `payTo`, an asset and an `extra.receiverAuthorizer` that are EVM addresses
+ * (`isAddress`: a mixed-case spelling is its EIP-55 checksum) and not the zero address, since the channel contract's
+ * `deposit` refuses a configuration whose receiver, token or receiver authorizer is; and an `extra.refundAuthorizer` that
+ * is absent or an address, which the stock client reads as one (`refundAuthorizerOf`).
  */
 function evmPayable(o: PaymentRequirements): boolean {
   const ra = o.extra?.["refundAuthorizer"];
-  return payable(o) && nonZeroAddress(o.payTo) && nonZeroAddress(o.asset) && (ra === undefined || isAddress(ra));
+  return payable(o) && nonZeroAddress(o.payTo) && nonZeroAddress(o.asset) && nonZeroAddress(o.extra?.["receiverAuthorizer"]) && (ra === undefined || isAddress(ra));
 }
 
 /** What the Solana `build` can pay: `payable`, with the amount below 2^64, the voucher's `u64`. */

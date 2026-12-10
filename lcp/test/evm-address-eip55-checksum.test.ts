@@ -22,7 +22,7 @@ import { memoCalldata } from "../src/tempo.js";
 import { exactEip3009, LEGAL_CONTEXT_SCHEMA, uptoPermit2, type PaymentRequirements } from "../src/x402.js";
 import { evmPermit2 } from "../src/mpp.js";
 import { rowsOf } from "./rows.js";
-import { OPTIONS, offeredBy, vector } from "./x402-presentations.js";
+import { docOf, OPTIONS, offeredBy, vector, X402 } from "./x402-presentations.js";
 
 /** USDC on Base Sepolia, as Circle publishes it: EIP-55 checksummed. */
 const CHECKSUMMED = "0x036CbD53842c5426634e7929541eC2318f3dCF7e" as Hex;
@@ -32,6 +32,9 @@ const UPPER = "0x036CBD53842C5426634E7929541EC2318F3DCF7E" as Hex;
 const FLIPPED = "0x036cbD53842c5426634e7929541eC2318f3dCF7e" as Hex;
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
+/** The H and link of the document `docOf` writes. */
+const UNBOUND_H = `0x${"00".repeat(32)}`;
+const UNBOUND_LINK = "https://pairing.invalid/";
 
 /** EIP-55's spelling of an address, by its rule: a letter is upper case where its nibble of keccak-256 of the lower-case digits is 8 or more. */
 function checksummed(a: string): Hex {
@@ -95,6 +98,24 @@ describe("a requirement: every x402 option on an EVM network that an x402 pairin
     const offered = offeredBy(option);
     expect(offeredBy(as(option, k, right.toLowerCase()))).toEqual(offered);
     expect(offeredBy(as(option, k, flipped(right)))).toEqual([]);
+  });
+
+  // The code each pairing that offers the option spelled right answers for it flipped: the one that names the fault, a
+  // malformed option, on every x402 EVM pairing. Before lcp 0.9.0's fix EIP-3009 and gateway-batched answered
+  // `x402/option-malformed`, and the other six `x402/option-not-this-pairing`, as if the option were another pairing's.
+  it.each(ROWS)("%s flipped: x402/option-malformed from every pairing that offers it spelled right", (_, option, k) => {
+    const wrong = as(option, k, flipped(option[k] as string));
+    // What the pairing's option filter answers for an option, through `advertise` (`advertiseBeforeCarrier` where the
+    // pairing places its carrier only after an agreement): the code of a refusal, or `placed`.
+    const placing = (id: string, o: PaymentRequirements): string => {
+      const b = X402.find((x) => x.id === id)!;
+      const r: unknown = (b.advertiseBeforeCarrier ?? b.advertise).call(b, docOf(o), UNBOUND_H, UNBOUND_LINK, o);
+      return isRefusal(r) ? r.code : "placed";
+    };
+    const offered = offeredBy(option);
+    expect(offered.length).toBeGreaterThan(0);
+    expect(offered.map((id) => [id, placing(id, option)])).toEqual(offered.map((id) => [id, "placed"]));
+    expect(offered.map((id) => [id, placing(id, wrong)])).toEqual(offered.map((id) => [id, "x402/option-malformed"]));
   });
 });
 
@@ -279,6 +300,29 @@ describe("the code a malformed address answers", () => {
     expect(isRefusal(advertise(asset.toLowerCase()))).toBe(false);
     expect(advertise(flipped(asset))).toEqual({ refused: true, code: "x402/option-malformed" });
     expect(advertise(LOWER.replace(/7e$/, "7f"))).toEqual({ refused: true, code: "x402/batched-not-eip3009" });
+  });
+
+  // An auth-capture option's escrow and an EVM batch option's receiver authorizer, each the flip: before lcp 0.9.0's fix
+  // the escrow, compared in any case, was taken as the deployment it spells, and the receiver authorizer made the option
+  // another pairing's, `x402/option-not-this-pairing`.
+  it("an auth-capture option's extra.authCaptureEscrow and an EVM batch option's extra.receiverAuthorizer that are the flip: x402/option-malformed", () => {
+    const place = (id: string, o: PaymentRequirements): string => {
+      const b = X402.find((x) => x.id === id)!;
+      const r: unknown = (b.advertiseBeforeCarrier ?? b.advertise).call(b, docOf(o), UNBOUND_H, UNBOUND_LINK, o);
+      return isRefusal(r) ? r.code : "placed";
+    };
+    const AC = JSON.parse(readFileSync(new URL("../vectors/x402-auth-capture-eip155-eip3009.json", import.meta.url), "utf8")).fixed.option;
+    const escrow = (e: string) => ({ ...AC, extra: { ...AC.extra, authCaptureEscrow: e } }) as PaymentRequirements;
+    /** The commerce-payments escrow's v1.1 deployment, checksummed. */
+    const V1_1 = checksummed("0xf96815976523e00e65be8f34ca5e64b4f41eb19c");
+    expect(place("x402/auth-capture/eip155/eip3009", escrow(V1_1))).toBe("placed");
+    expect(place("x402/auth-capture/eip155/eip3009", escrow(flipped(V1_1)))).toBe("x402/option-malformed");
+    expect(place("x402/auth-capture/eip155/eip3009", escrow(CHECKSUMMED))).toBe("x402/escrow-not-canonical");
+    const BS = JSON.parse(readFileSync(new URL("../vectors/x402-batch-settlement.json", import.meta.url), "utf8")).fixed.evm.option;
+    const authorizer = BS.extra.receiverAuthorizer as string;
+    const batch = (ra: string) => ({ ...BS, extra: { ...BS.extra, receiverAuthorizer: ra } }) as PaymentRequirements;
+    expect(place("x402/batch-settlement/eip155", batch(checksummed(authorizer)))).toBe("placed");
+    expect(place("x402/batch-settlement/eip155", batch(flipped(checksummed(authorizer))))).toBe("x402/option-malformed");
   });
 
   it("a credential's did:pkh:eip155 source naming the flip: mpp/credential-malformed; no did:pkh:eip155 source: mpp/source-required", async () => {
