@@ -628,7 +628,9 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
 
   /**
    * Submits, then reads the payment until `deadline`. A refusal that says the node has already seen the extrinsic or
-   * its nonce is a consumed payment: `invalid_transaction_state` with the extrinsic's hash. Any other refusal, or a
+   * its nonce is read as a submission is: the node holding the same bytes, or having included them, they can still land
+   * or have landed, and a nonce another extrinsic took is shown only by lcp's read, which answers `failed` only where its
+   * search proves it, so the answer is lcp's read's, never a failure the refusal alone gives. Any other refusal, or a
    * request that cannot have reached the node, gives `unexpected_settle_error` with no transaction: nothing was
    * submitted, the nonce is not consumed, and the answer is not final. So does a submission `deadline` leaves no time
    * for: it is not sent, and its entry is `settle-deadline-passed`.
@@ -643,7 +645,7 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
       const notSubmitted = e instanceof RpcError ? !seenBefore(e) : e instanceof NodeError && !e.sent;
       if (notSubmitted) return unexpectedSettle(log, entry, e);
       log(entry, e);
-      return e instanceof RpcError ? failed("invalid_transaction_state", c.id, c.network) : pending(c.id, c.network);
+      if (!(e instanceof RpcError)) return pending(c.id, c.network);
     }
     return watch(c, r, from, deadline);
   }

@@ -344,14 +344,21 @@ function landing(submit: () => unknown = () => ({ result: V.V4.block })) {
 }
 
 describe("the Polkadot module's own answer to a submission", () => {
-  it("answers a submission the node has already seen invalid_transaction_state, naming the extrinsic", async () => {
-    const m = await polkadotOn(landing(() => ({ error: { code: 1013, message: "Transaction Already Imported" } })), 3_000);
+  it("reads a submission the node answers it has already imported as a submitted one: the same bytes land, and it settles", async () => {
+    // The module answered such a refusal invalid_transaction_state, a failure no read showed, for an extrinsic the
+    // node held and then included: the refusal says the node has the bytes, not that the payment cannot land.
+    const node = landing();
+    const m = await polkadotOn((method, params) => {
+      if (method !== "author_submitExtrinsic") return node(method, params);
+      node(method, params);
+      return { error: { code: 1013, message: "Transaction Already Imported" } };
+    }, 3_000);
     const p = payment();
     expect(await m.facilitator.settle(p.payload, p.requirements)).toEqual({
-      success: false,
-      errorReason: "invalid_transaction_state",
-      transaction: V.V3.expectHash,
+      success: true,
+      transaction: `${V.V4.block}-${V.V4.index}`,
       network: NETWORK,
+      payer: PAYER,
     });
   });
 });
@@ -440,19 +447,20 @@ describe("lcp's V3 payment through the settler's /supported, /verify and /settle
     expect(submits()).toBe(2);
   });
 
-  it("answers the lapse once the era's last block is final and holds nothing, by the validated head the record kept at the claim (V4's instrument-unused row)", async () => {
+  it("reads the lapse once the era's last block is final and holds nothing, by the validated head the record kept at the claim, and answers it settlement_pending: lcp's search proves no absence (V4's lapse row)", async () => {
     // V4's row: validation answered valid at 50, so the era (64, 42) ends at block 105; finalized 110, the nonce not
     // past the signed one, the search to the head whole and empty. Once the era has ended the node no longer answers
-    // the extrinsic valid, so only the head kept at the claim proves the era's last block.
-    const lapse = V.V4.status.find((r) => r.expect !== undefined && (r.expect as { reason?: string }).reason === "instrument-unused")!;
-    expect(lapse).toMatchObject({ after: "95", finalized: "110", valid: "50" });
+    // the extrinsic valid, so only the head kept at the claim proves the era's last block. lcp's search proves no
+    // absence (its profile's rule 8), so it answers pending, absence-unproven, and the settler never fails the payment.
+    const lapse = V.V4.status.find((r) => r.case.startsWith("validation answered valid at 50: the era (64, 42) ends at block 105"))!;
+    expect(lapse).toMatchObject({ after: "95", finalized: "110", valid: "50", expect: { state: "pending", reason: "absence-unproven" } });
     const bare = ["0x0c040000"];
     let now = rowNode({ case: "submitted", finalized: "94", head: "94", valid: lapse.valid!, nonceFinal: "0", nonceHead: "0", raws: bare });
     const base = await settlerOn((method, params) => (method === "author_submitExtrinsic" ? { result: V.V3.expectHash } : now(method, params)), 2_000);
     expect(await settle(base)).toEqual({ success: false, errorReason: "settlement_pending", transaction: V.V3.expectHash, network: NETWORK });
     now = rowNode({ ...lapse, valid: "invalid", raws: bare });
-    // The lapse names the extrinsic the settler submitted, by the hash its pending answer named.
-    expect(await settle(base)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: V.V3.expectHash, network: NETWORK });
+    // The answer names the extrinsic the settler submitted, by the hash its pending answer named.
+    expect(await settle(base)).toEqual({ success: false, errorReason: "settlement_pending", transaction: V.V3.expectHash, network: NETWORK });
     expect(submits()).toBe(1);
   });
 
