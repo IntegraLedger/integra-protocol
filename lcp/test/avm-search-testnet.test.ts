@@ -7,10 +7,12 @@
 // not being its end. The recording shows each: the payer's pages; algod's header of the position, which is the one the
 // Indexer answered; algod's blocks for 71 rounds after it, whose every transaction that names the payer is on those
 // pages under algod's own id; and an account that only inner transactions name, whose pages each hold one root, under
-// a `limit` of 3, and a token, before the page that holds none. A landed payment whose note is its H is read twice
-// through `avmStatus`: by its id, as the act asked about, and given by the caller as another act under that H, which
-// sends the read through the search, read whole and finding no other act, so it answers `failed`,
-// `instrument-consumed`, naming the payment as the transaction that consumed its id (the profile's rule 16). The reader
+// a `limit` of 3, and a token, before the page that holds none. That shows how this Indexer pages, and that it held
+// those rounds whole when it answered; it shows no witness that every answer is whole, so the search proves no absence
+// (the profile's rule 16). A landed payment whose note is its H is read twice through `avmStatus`: by its id, as the
+// act asked about, and given by the caller as another act under that H, which sends the read through the search, read
+// whole and finding no other act, so it answers `pending`, `absence-unproven`, where the ledger would give `failed`,
+// `instrument-consumed`, naming the payment as a foreign item, `given` (read-status rules 14, 21 and 24). The reader
 // answers as `AvmReader` documents from the recorded answers alone, refusing a request not recorded, and the last case
 // checks that every recorded request of the read was asked.
 import { readFileSync } from "node:fs";
@@ -201,19 +203,24 @@ it("given as another act under its H, the payment sends the read through the sea
   log.length = 0;
   const a = await avmStatus(REF, reader, { act: "payment", finality: "final", after: AFTER, others: [{ transaction: F.payment }] });
   // The search read the pages to the one that holds none, and its sub-range's top is at or past the lookup's round, so
-  // it is read whole and proves absence: no act asked about, and the id consumed by the payment the caller gave.
+  // it is read whole, to that top, and found no act asked about, the id consumed by the payment the caller gave. The
+  // pages are the Indexer's listing, which proves no absence (the profile's rule 16): `pending`, `absence-unproven`,
+  // the payment named as a foreign item, `given`, since no `instrument-consumed` answer names it.
   expect(TOP).toBeGreaterThanOrEqual(BigInt(LOOKUP["current-round"]));
   expect(a).toEqual({
-    state: "failed",
-    reason: "instrument-consumed",
-    transaction: F.payment,
-    position: BigInt(LANDED["confirmed-round"]),
-    finality: "final",
-    moved: MOVED,
-    signer: F.payer,
-    authority: "sig",
-    carries: "given",
-    foreign: [],
+    state: "pending",
+    reason: "absence-unproven",
+    search: { through: TOP },
+    foreign: [
+      {
+        transaction: F.payment,
+        position: BigInt(LANDED["confirmed-round"]),
+        moved: MOVED,
+        signer: F.payer,
+        authority: "sig",
+        reason: "given",
+      },
+    ],
   });
   expect(log).toEqual([`/v2/transactions?txid=${F.payment}`, `/v2/blocks/${F.after}?header-only=true`, ...PAGES.map((p) => p.request)]);
 });

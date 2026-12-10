@@ -10,7 +10,7 @@ import { avmStatus, type AvmIndexed, type AvmPage, type AvmReader, type AvmRef, 
 import { toLcpString, type AtrHash } from "../../../src/core.js";
 import type { Act, Moved } from "../../../src/internal/read.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, READ_STATUS } from "../harness.js";
+import { ACTS, answering, READ_STATUS } from "../harness.js";
 
 const NETWORK = "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe" as const;
 const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as AtrHash;
@@ -28,13 +28,22 @@ const BASE = 1000n;
 const LAST_VALID = BASE + 100n;
 
 // --- The cases this read cannot meet, as the profile's rule 18 states them: by a reason, every case whose answer on the
-// act carries it; and by the opening words of a case's text, every case that opens so. Each case and act is stated
+// act carries it; and by the opening words of a case's text, every case that opens so; then, by their reasons, the
+// cases it answers otherwise by rules of its own, since its search proves no absence. Each case and act is stated
 // once, under the first statement that takes it.
 const RULE = "x402-exact-algorand-note.md, rule 18, cases this read cannot meet";
 const ONE_ROUND = "since the Indexer's one round is the final mark and the latest head";
 const NO_FAILED = "since no failed transaction is included";
 const ONE_READ = "since the id is read consumed only by finding its transaction, at that one round";
 const PLACED = "since every transaction is in a round";
+/**
+ * The cases the read answers otherwise by rules of its own (read-status.md rule 28): its search proves no absence, so
+ * where such a case's search is read whole it answers `pending`, `absence-unproven`.
+ */
+const UNPROVEN =
+  "x402-exact-algorand-note.md, rules 14, 16 and 18: the search pages the payer's transactions, an index's listing an " +
+  "Indexer can answer short without saying so, and proves no absence, so a case answering `instrument-unused` or " +
+  "`instrument-consumed` on its search read whole is answered `pending`, `absence-unproven`";
 
 /** Every case whose expected answer on an act carries `reason`, on those acts. */
 const byReason = (reason: string, why: string): Inapplicable[] =>
@@ -75,11 +84,14 @@ const inapplicable: Inapplicable[] = once([
   ...byWords("transactions carrying H with a failed result", NO_FAILED),
   ...byWords("a failed result that left the value unconsumed", NO_FAILED),
   ...byWords("a failed result that consumed the value", NO_FAILED),
+  ...byWords("the payer's own transaction with a failed result", NO_FAILED),
   ...byWords("a read with no means to read the single-use value", NO_FAILED),
   ...byWords("a value read consumed whose transaction the search has not found", ONE_READ),
   ...byWords("a read that did not read the value at the latest head", ONE_READ),
   ...byWords("an act the read cannot place against the position given", PLACED),
   ...byWords("an item the search could not decode that gives no position", PLACED),
+  ...answering("instrument-unused", UNPROVEN),
+  ...answering("instrument-consumed", UNPROVEN),
 ]);
 const declared = (c: ReadCase, act: Act): Inapplicable | undefined =>
   inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));

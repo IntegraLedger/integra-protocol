@@ -51,11 +51,12 @@ const unreadable = (reason: UnreadableReason): AvmStatus => ({ state: "unreadabl
  * search for H decides. Absence is read only where the Indexer is declared archival or answers the header at the
  * position the caller gives, and `history-gap` otherwise. A page that ends the search keeps what was read: `pending`,
  * `search-incomplete`, at that page where the search moved on from the position the call began from, and otherwise
- * `unreadable` by the read's reason unless what was read decides; the lookup of the id, made before the search, moves it
- * nowhere, and the transaction it finds answers through `decide` (read-status rule 19). A search read whole proves
- * absence: the Indexer holds every transaction of the payer's in the rounds after a header it answers, and pages them
- * as the profile reads them, as a recorded run on the Algorand TestNet shows (the profile's rule 16,
- * `test/fixtures/avm-search-testnet.json`).
+ * `unreadable` by the read's reason unless what was read decides, `history-gap` for a page the Indexer answers from
+ * behind the round it asks; the lookup of the id, made before the search, moves it nowhere, and the transaction it
+ * finds answers through `decide` (read-status rule 19). A search read whole proves no absence: the account's pages are
+ * an index's listing, which an Indexer can answer short without saying so, one that prunes old transactions and keeps
+ * their block headers among them, and which no witness shows whole; so where it would answer `failed`,
+ * `instrument-unused` or `instrument-consumed`, `decide` answers `pending`, `absence-unproven` (the profile's rule 16).
  */
 export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Promise<AvmStatus> {
   if (!isRef(ref)) return unreadable("unparseable");
@@ -213,12 +214,15 @@ type Hit = { root: AvmIndexed; inner?: AvmIndexed; path?: string };
 /**
  * The search for H over the payer's transactions, from one past `from.through`, in sub-ranges topped by the Indexer's
  * own round and paged by its token, to the top of a sub-range at or past `reach`, the round of the id's lookup. It reads
- * at most `AVM_SEARCH_PAGES` pages. Whole where it reached `reach`; otherwise its position, held at a page that answered
- * a round below its top, a lag, which clears, or where the bound ended it. An item the reader cannot parse is named by
- * its id, in the order the search met it, and the search reads on past it (read-status rule 19). A page the Indexer
- * fails or answers out of the reader's form ends the search: what was read stands, and the position is held at that
- * page, which the next call reads again, nothing of it kept; where that position is not past `from` (`movedOn`), the
- * next call would make the reads this one made, and `ended` gives the read's reason (read-status rule 19).
+ * at most `AVM_SEARCH_PAGES` pages. Whole where it reached `reach`, which proves no absence: the pages are an index's
+ * listing, which an Indexer can answer short without saying so (the profile's rule 16). Otherwise its position, where
+ * the bound ended it, or held at the page that ended the search. An item the reader cannot parse is named by its id, in
+ * the order the search met it, and the search reads on past it (read-status rule 19). A page the Indexer fails, answers
+ * out of the reader's form, or answers from behind the round it asks (a sub-range's first page whose round is not past
+ * `through`, or a later page whose round is below its sub-range's top) ends the search: what was read stands, and the
+ * position is held at that page, which the next call reads again, nothing of it kept, so the position never moves back;
+ * where that position is not past `from` (`movedOn`), the next call would make the reads this one made, and `ended`
+ * gives the read's reason, `history-gap` for a page from behind the round it asks (read-status rule 19).
  */
 async function searchFor(
   ref: AvmRef,
@@ -251,8 +255,12 @@ async function searchFor(
     pages++;
     if (!isObject(page) || typeof page.currentRound !== "bigint" || !Array.isArray(page.transactions)) return ended("unparseable");
     if (page.next !== undefined && typeof page.next !== "string") return ended("unparseable");
+    // An Indexer behind the round the page asks, as one of several behind one endpoint can be: a sub-range's first page
+    // whose round is not past `through`, which holds no round the page asks, or a later page whose round is below its
+    // sub-range's top. It does not show that it holds the rounds the act would be in, and ends the search at that page,
+    // nothing of it kept, by `history-gap` (read-status rule 19); so `through` never moves back to its round.
+    if (page.currentRound < (top ?? through + 1n)) return ended("history-gap");
     const subTop = top ?? page.currentRound;
-    if (page.currentRound < subTop) return { hits, undecoded, whole: false, at: atOf(through, top, next) };
     // An item the reader cannot parse, which it gives as `{ unparseable: true, id }`, is one the search cannot decode
     // by what it holds: named by its id, and the search reads on past it, the position carrying it (read-status rule
     // 19), and an act found in the rest of the range decides. Any other item out of the reader's form, one with no id
@@ -286,6 +294,7 @@ function atOf(through: bigint, top: bigint | undefined, next: string | undefined
  * Whether a search position is past the one the call began from (read-status rule 19): read through a later round; or,
  * through the same round, a sub-range under way where none was; or, in the same sub-range, a page past the one it began
  * at, named by a `next` token the Indexer gave after it. `undecoded` carries what the search met, and moves it nowhere.
+ * The search never reads through an earlier round than the one it began from: a page from behind it ends the search.
  */
 function movedOn(at: AvmSearch, begun: AvmSearch): boolean {
   if (at.through !== begun.through) return at.through > begun.through;
@@ -349,8 +358,9 @@ function isRef(ref: unknown): ref is AvmRef {
 }
 
 /**
- * A search position of the form `AvmSearch` states: the round it is read through, a sub-range's top and `next` token
- * where given, and, where it carries them, the items the search could not decode, each a non-empty id.
+ * A search position of the form `AvmSearch` states: the round it is read through; a sub-range's top and `next` token
+ * where given, the top past that round, as the search writes it, so that a position given never moves the search back;
+ * and, where it carries them, the items the search could not decode, each a non-empty id.
  */
 function isCursor(c: unknown): c is AvmSearch {
   const u = isObject(c) ? c["undecoded"] : undefined;
@@ -358,7 +368,7 @@ function isCursor(c: unknown): c is AvmSearch {
     isObject(c) &&
     typeof c["through"] === "bigint" &&
     c["through"] >= -1n &&
-    (c["top"] === undefined || typeof c["top"] === "bigint") &&
+    (c["top"] === undefined || (typeof c["top"] === "bigint" && c["top"] > c["through"])) &&
     (c["next"] === undefined || typeof c["next"] === "string") &&
     (u === undefined || (Array.isArray(u) && u.every((t) => typeof t === "string" && t !== "")))
   );

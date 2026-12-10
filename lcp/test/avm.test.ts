@@ -439,7 +439,7 @@ describe("x402-exact-algorand.json", () => {
     expect(found[0]).toEqual({ state: "pending", reason: "search-incomplete", search: held("p1"), undecoded: [item.id], foreign: [] });
     expect(found[1]).toMatchObject({ state: "settled", transaction: act.id, position: act.round });
     // With no act, the id past its last valid round: the search, past the item, reads its range whole on the third
-    // call, and the item its position carries holds the `failed` its absence would answer.
+    // call, and the item its position carries holds the answer of absence that search would give.
     const none = await calls([[item], [filler], []], 3);
     expect(none.map((a) => [a["state"], a["reason"], a["search"], a["undecoded"]])).toEqual([
       ["pending", "search-incomplete", held("p1"), [item.id]],
