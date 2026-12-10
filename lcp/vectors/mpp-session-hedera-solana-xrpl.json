@@ -1146,6 +1146,7 @@
       }
      ],
      "signer": "0.0.5005",
+     "through": "40845556",
      "foreign": []
     }
    },
@@ -1209,6 +1210,7 @@
       }
      ],
      "signer": "0.0.6006",
+     "through": "40845556",
      "foreign": []
     }
    },
@@ -1331,6 +1333,7 @@
       }
      ],
      "signer": "0x742d35cc6634c0532925a3b844bc9e7595f8fe00",
+     "through": "40845556",
      "foreign": []
     }
    },
@@ -1374,6 +1377,7 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "position": "40845556",
      "finality": "finalized",
+     "through": "40845556",
      "foreign": []
     }
    },
@@ -1418,6 +1422,7 @@
      "transaction": "0x2222222222222222222222222222222222222222222222222222222222222222",
      "position": "40845556",
      "finality": "finalized",
+     "through": "40845556",
      "foreign": []
     }
    },
@@ -1458,6 +1463,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1499,6 +1505,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1533,6 +1540,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1576,6 +1584,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1628,6 +1637,7 @@
      "transaction": "0x109d8a611ce3a54019be191c7992faf5798b498af0904cf185282cca5f806f66",
      "position": "40845556",
      "finality": "finalized",
+     "through": "40845556",
      "foreign": []
     }
    },
@@ -1690,6 +1700,7 @@
       }
      ],
      "signer": "0.0.4307",
+     "through": "40845556",
      "foreign": []
     }
    },
@@ -1756,6 +1767,7 @@
       }
      ],
      "signer": "0.0.5005",
+     "through": "40845556",
      "foreign": []
     }
    },
@@ -1784,6 +1796,7 @@
     "expect": {
      "state": "pending",
      "reason": "not-found",
+     "rangeLeft": false,
      "foreign": []
     }
    },

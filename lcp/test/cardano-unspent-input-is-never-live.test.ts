@@ -43,7 +43,7 @@ describe("a Cardano payment whose input the indexer reads unspent before the TTL
     const reader = readerOf(world(false));
     const a = plain(await exactCardano.status(refFor(P.id, H, "default", TTL), reader, QUERY as never));
     expect(a.reason).not.toBe("instrument-live");
-    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, rangeLeft: false, foreign: [] });
     // The read read the input and asked for the payer's credential's listing, which left the body out.
     expect(reader.calls).toContain("output");
     expect(reader.calls).toContain("credentialTransactions");

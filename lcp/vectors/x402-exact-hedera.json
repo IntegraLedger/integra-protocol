@@ -332,7 +332,7 @@
     }
    },
    {
-    "case": "the same entry, asked about after its own consensus timestamp: failed before-position",
+    "case": "the same entry, asked about with a position after its own consensus timestamp: settled, an act found deciding wherever it lies, at or before the position given included (the profile read-status, rule 16)",
     "query": {
      "act": "payment",
      "finality": "consensus",
@@ -383,8 +383,7 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "0.0.1235-1700000000-000000000",
      "position": "1700000003.000000001",
      "finality": "consensus",
@@ -398,6 +397,7 @@
       }
      ],
      "signer": "0.0.5555",
+     "presented": "yes",
      "foreign": []
     }
    },
@@ -766,6 +766,7 @@
      "search": {
       "at": "1700000060.000000000"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -941,19 +942,154 @@
      "search": {
       "at": "1700000060.000000000"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
    {
-    "case": "no entry under the id, its validity open, and the mirror's records begin after the valid start, so an entry under the id could lie before them: history-gap, not instrument-live",
+    "case": "no entry under the id, its validity open, and the mirror's records begin after the valid start: with no position the read asks no history and lists from the earliest history the mirror serves, read whole to the head: absence-unproven, never history-gap or instrument-live (the profile read-status, rule 18)",
     "mirror": {
-     "latest": "1700000010.000000000",
-     "oldest": "1700000005.000000000",
-     "byId": null
+     "latest": "1700000060.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000050.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000049-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
+     "newest": [
+      {
+       "consensus_timestamp": "1700000060.000000000",
+       "memo_base64": "",
+       "name": "CRYPTOTRANSFER",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.8000-1700000055-000000000",
+       "transfers": [
+        {
+         "account": "0.0.8000",
+         "amount": -101926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.8001",
+         "amount": 5000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
+     "byId": null,
+     "pages": [
+      {
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000050.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000049-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
+       "next": null
+      },
+      {
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000060.000000000",
+         "memo_base64": "",
+         "name": "CRYPTOTRANSFER",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.8000-1700000055-000000000",
+         "transfers": [
+          {
+           "account": "0.0.8000",
+           "amount": -101926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.8001",
+           "amount": 5000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
+       "next": null
+      }
+     ],
+     "oldest": "1700000005.000000000"
     },
     "expect": {
-     "state": "unreadable",
-     "reason": "history-gap",
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000060.000000000"
+     },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1103,29 +1239,158 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
    {
-    "case": "the validity passed, and the mirror's records begin after the start of the chain, from which a read given no position searches: history-gap",
+    "case": "the validity passed, and the mirror's records begin after the start of the chain: with no position the read asks no history and lists from the earliest history the mirror serves, read whole to the head: absence-unproven, never history-gap (the profile read-status, rule 18)",
     "query": {
      "act": "payment",
      "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1700000001.000000000",
+     "created": [
+      {
+       "consensus_timestamp": "1700000150.000000000",
+       "entity_id": "0.0.9999",
+       "memo_base64": "",
+       "name": "CRYPTOCREATEACCOUNT",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.2-1700000149-000000000",
+       "transfers": [
+        {
+         "account": "0.0.2",
+         "amount": -100096926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.9999",
+         "amount": 100000000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
+     "newest": [
+      {
+       "consensus_timestamp": "1700000200.000000000",
+       "memo_base64": "",
+       "name": "CRYPTOTRANSFER",
+       "nonce": 0,
+       "result": "SUCCESS",
+       "scheduled": false,
+       "transaction_id": "0.0.8000-1700000190-000000000",
+       "transfers": [
+        {
+         "account": "0.0.8000",
+         "amount": -101926,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.8001",
+         "amount": 5000,
+         "is_approval": false
+        },
+        {
+         "account": "0.0.802",
+         "amount": 96926,
+         "is_approval": false
+        }
+       ],
+       "token_transfers": [],
+       "staking_reward_transfers": []
+      }
+     ],
      "byId": null,
      "pages": [
       {
-       "transactions": [],
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000150.000000000",
+         "entity_id": "0.0.9999",
+         "memo_base64": "",
+         "name": "CRYPTOCREATEACCOUNT",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.2-1700000149-000000000",
+         "transfers": [
+          {
+           "account": "0.0.2",
+           "amount": -100096926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.9999",
+           "amount": 100000000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
+       "next": null
+      },
+      {
+       "transactions": [
+        {
+         "consensus_timestamp": "1700000200.000000000",
+         "memo_base64": "",
+         "name": "CRYPTOTRANSFER",
+         "nonce": 0,
+         "result": "SUCCESS",
+         "scheduled": false,
+         "transaction_id": "0.0.8000-1700000190-000000000",
+         "transfers": [
+          {
+           "account": "0.0.8000",
+           "amount": -101926,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.8001",
+           "amount": 5000,
+           "is_approval": false
+          },
+          {
+           "account": "0.0.802",
+           "amount": 96926,
+           "is_approval": false
+          }
+         ],
+         "token_transfers": [],
+         "staking_reward_transfers": []
+        }
+       ],
        "next": null
       }
-     ]
+     ],
+     "oldest": "1700000001.000000000"
     },
     "expect": {
-     "state": "unreadable",
-     "reason": "history-gap",
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "at": "1700000200.000000000"
+     },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1550,6 +1815,7 @@
      "search": {
       "at": "1700000150.000000000"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1928,6 +2194,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -2117,6 +2384,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -2306,6 +2574,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0.0.1235-1700000000-000000000",
@@ -2586,6 +2855,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0.0.1235-1700000000-000000000",
@@ -2699,6 +2969,7 @@
      "search": {
       "at": "1700000050.000000000"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2887,6 +3158,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0.0.7777-1700000040-000000000",
@@ -3081,6 +3353,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -3259,6 +3532,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0.0.5555-1700000040-000000000",
@@ -3369,6 +3643,7 @@
      "undecoded": [
       "0.0.5555-1700000049-000000000"
      ],
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -3565,6 +3840,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0.0.1235-1700000000-000000000",
@@ -3775,6 +4051,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0.0.1235-1700000000-000000000",
@@ -3980,6 +4257,7 @@
      "search": {
       "at": "1700000200.000000000"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0.0.1235-1700000000-000000000",

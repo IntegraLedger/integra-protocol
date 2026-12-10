@@ -132,7 +132,7 @@ describe("a Hedera payment whose id the mirror answers 404 while the id is still
     const m = mirror((p) => ({ ...p, transactions: p.transactions.filter((e) => e.transaction_id !== PAYMENT) }));
     const a = await read(m.reader);
     expect("reason" in a ? a.reason : undefined).not.toBe("instrument-live");
-    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { at: LATEST }, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { at: LATEST }, rangeLeft: false, foreign: [] });
     // The read asked for the buyer's pages up to the head with the head's witness, and every page left the payment out.
     expect(m.asked).toContain(`newest ${LATEST}`);
     expect(m.asked.some((x) => x.startsWith(`page ${BUYER} ${W} `) && x.endsWith(` ${LATEST}`))).toBe(true);

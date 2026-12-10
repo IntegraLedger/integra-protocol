@@ -2,7 +2,8 @@
 // pairing's own read. A case whose search, read whole, proves absence runs through the walk of algod's blocks, which
 // the read makes where the caller gives a position: the form gives the case's position, or a round below every
 // transaction where the case gives none, and writes each transaction the case names into the block of its round, each
-// block's `txn` its payset's Merkle root. A case whose search, read whole, proves no absence runs through the Indexer's
+// block's `txn` its payset's Merkle root; algod's head is the one the case gives (`through`), where it gives one, which
+// a failed answer states, and, where the case's position is above the head the reader serves, that head below it. A case whose search, read whole, proves no absence runs through the Indexer's
 // listing, which the read makes where the caller gives no position. The claimed transaction id is the one the case's
 // value consumed, where it lands; otherwise it is absent. Positions are rounds above a base; the search's positions are
 // the cursors the ledger gives, each mapped to the case's number whatever items it carries that the search could not
@@ -43,6 +44,12 @@ const BY_TXID =
   "consumed it, which the read names, or names as an entry it cannot read; and a walk read whole reads the id at the " +
   "head it reached";
 const PLACED = "since every transaction is in a round";
+const HOLDS =
+  "since the read holds the single-use value, the transaction id within its validity rounds, by the lookup and the " +
+  "search (rule 11)";
+const WALKED =
+  "since with a position given the search is the walk of algod's blocks, which proves absence (rule 16), and the " +
+  "Indexer's listing is the search only where no position is given";
 /**
  * The cases the read answers otherwise by a rule of its own (read-status.md rule 28): it counts the transaction id
  * unconsumed only by its walk, so where the walk is not read whole, or an item it could not decode stands, it answers
@@ -93,10 +100,11 @@ const inapplicable: Inapplicable[] = once([
   ...byWords("a failed result that left the value unconsumed", NO_FAILED),
   ...byWords("a failed result that consumed the value", NO_FAILED),
   ...byWords("the payer's own transaction with a failed result", NO_FAILED),
-  ...byWords("a read with no means to read the single-use value", NO_FAILED),
+  ...byWords("a read with no means to read the single-use value", HOLDS),
   ...byWords("a value read consumed whose transaction the search has not found", BY_TXID),
   ...byWords("a read that did not read the value at the latest head", BY_TXID),
   ...byWords("an act the read cannot place against the position given", PLACED),
+  ...byWords("a transaction that consumed the value at or before the position given, the search for H read whole through a listing", WALKED),
   ...byWords("an item the search could not decode that gives no position", PLACED),
   ...answering("instrument-live", COUNTED),
 ]);
@@ -134,6 +142,7 @@ function namesOf(c: ReadCase) {
     const out: Record<string, unknown> = { ...a };
     if (typeof a["transaction"] === "string") out["transaction"] = nameOf(a["transaction"]);
     if (typeof a["position"] === "bigint") out["position"] = Number(a["position"] - BASE);
+    if (typeof a["through"] === "bigint") out["through"] = Number(a["through"] - BASE);
     if (Array.isArray(a["moved"])) out["moved"] = movedBack(a["moved"] as Moved[]);
     if (a["search"] !== undefined) out["search"] = cursors.get(cursorKey(a["search"] as AvmCursor)) ?? a["search"];
     if (Array.isArray(a["undecoded"])) out["undecoded"] = (a["undecoded"] as string[]).map(nameOf);
@@ -259,9 +268,13 @@ function arrangeWalk(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } 
   const after = BASE + BigInt(c.query.after ?? 0);
   const rounds = [...f.seen.map((s) => s.position!), ...(f.undecoded ?? []).map((u) => u.at ?? 1), 1];
   const named_ = BASE + BigInt(Math.max(...rounds));
-  // The last round algod holds: past every round the case names, and past the position.
-  const last = named_ > after ? named_ : after + 1n;
-  const head = f.search.whole ? last : last + 1n;
+  // The head the case gives (`through`), where it gives one: the latest round algod holds, or, where the case's position
+  // is above the head the reader serves, the head below it.
+  const given = f.through === undefined ? undefined : BASE + BigInt(f.through);
+  // The last round algod holds: past every round the case names, past the position, and at least the head the case gives.
+  const past = named_ > after ? named_ : after + 1n;
+  const last = given !== undefined && given > past ? given : past;
+  const head = f.start === "above-head" ? given! : f.search.whole ? last : last + 1n;
   const needsSearch = f.seen.some((s) => !(lands && s === consumer)) || !f.search.whole || (f.undecoded ?? []).length > 0;
   const lapsed = f.value !== undefined ? f.value.lapsed : !lands && needsSearch;
 

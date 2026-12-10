@@ -1,15 +1,17 @@
 // x402/exact/algorand, with a position given: the Indexer's lookup finds the presented id in a round at or before the
-// position. That round is an index's reading. Before, it alone answered `failed`, `before-position`. Now the read holds
-// it to the block of that round: the block, held to its header, must commit the presented entry. Where it does, the
-// answer is `before-position`, naming the entry as the block holds it; where it does not, the lookup decides nothing and
-// the walk decides (the profile x402-exact-algorand-note.md, rules 14 and 15). The payment is OBNAVMFO…, which landed in
-// round 70043020, over the recorded blocks, algod's head 70043023.
+// position. An act decides wherever it lies (read-status rule 16), so a find that is the act asked about settles, as a
+// find after the position does, and no block is read. A find that is not the act decides nothing: `before-position` is
+// held to the proof of every other `failed`, so it is answered only once the walk of algod's blocks, which reads the
+// id's validity at or below the position, is read whole to the head and finds no act; the answer states that head as
+// `through`. The read answered `before-position` from the lookup and the block of its round alone, with no walk. The
+// payment is OBNAVMFO…, which landed in round 70043020, over the recorded blocks, algod's head 70043023 (the profile
+// x402-exact-algorand-note.md, rules 14 and 15).
 import { expect, it } from "vitest";
 import { toLcpString } from "../src/core.js";
-import { avmStatus, type AvmIndexed } from "../src/avm.js";
+import { avmStatus, type AvmIndexed, type AvmRef } from "../src/avm.js";
 import { PAYMENT, show, testnetReader } from "./avm-blocks.js";
 
-/** The Indexer's lookup of OBNAVMFO…, as the block holds it, at the round `round`. */
+/** The Indexer's lookup of OBNAVMFO…, as the block holds it, carrying the payment's H, at the round `round`. */
 const lookup = (round: bigint): AvmIndexed => ({
   id: PAYMENT.txid,
   confirmedRound: round,
@@ -30,15 +32,23 @@ const named = {
   authority: "sig",
 };
 
-it("a lookup naming round 70043018, at or before position 70043019, whose block does not hold the entry: the walk settles it, presented yes", async () => {
-  const r = testnetReader({ head: 70043023n, lookup: { currentRound: 70043023n, found: lookup(70043018n) } });
-  expect(show(await avmStatus(PAYMENT, r, { act: "payment", finality: "final", after: 70043019n }))).toEqual({ state: "settled", ...named, presented: "yes", foreign: [] });
-  // The block of the round the lookup named, then the walk from the first valid round to the act's block.
-  expect(r.asked).toEqual([70043018n, 70043016n, 70043017n, 70043018n, 70043019n, 70043020n]);
+it("a lookup finding the act in round 70043020, at or before position 70043021: settled, presented yes, no block read", async () => {
+  const r = testnetReader({ head: 70043023n, lookup: { currentRound: 70043023n, found: lookup(70043020n) } });
+  expect(show(await avmStatus(PAYMENT, r, { act: "payment", finality: "final", after: 70043021n }))).toEqual({ state: "settled", ...named, presented: "yes", foreign: [] });
+  expect(r.asked).toEqual([]);
 });
 
-it("a lookup naming round 70043020, at or before position 70043021, whose block commits the entry: failed, before-position, that block alone read", async () => {
+it("the reference's H one byte off, the lookup finding the id in round 70043020, at or before position 70043021: the walk, read whole to the head, answers failed, before-position, through the head", async () => {
+  const ref: AvmRef = { ...PAYMENT, h: "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954" as AvmRef["h"] };
   const r = testnetReader({ head: 70043023n, lookup: { currentRound: 70043023n, found: lookup(70043020n) } });
-  expect(show(await avmStatus(PAYMENT, r, { act: "payment", finality: "final", after: 70043021n }))).toEqual({ state: "failed", reason: "before-position", ...named, foreign: [] });
-  expect(r.asked).toEqual([70043020n]);
+  expect(show(await avmStatus(ref, r, { act: "payment", finality: "final", after: 70043021n }))).toEqual({
+    state: "failed",
+    reason: "before-position",
+    ...named,
+    through: "70043023",
+    foreign: [],
+  });
+  // The walk, from the first valid round through the position, then to the head; the block of the lookup's round is
+  // read once, as the walk reads it.
+  expect(r.asked).toEqual([70043016n, 70043017n, 70043018n, 70043019n, 70043020n, 70043021n, 70043022n, 70043023n]);
 });

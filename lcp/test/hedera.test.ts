@@ -251,7 +251,7 @@ describe("x402-exact-hedera.json", () => {
       },
     };
     const first = await hederaStatus(V.V5.reference, reader, row.query as never);
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { at: creation.consensus_timestamp }, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { at: creation.consensus_timestamp }, rangeLeft: true, foreign: [] });
     const search = (first as { search: HederaCursor }).search;
     expect(await hederaStatus(V.V5.reference, reader, { ...row.query, search } as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
@@ -296,7 +296,8 @@ describe("x402-exact-hedera.json", () => {
       return answers;
     };
     const named = [undecodable.transaction_id!];
-    const carrying = (at: string) => ({ state: "pending", reason: "search-incomplete", search: { at, undecoded: named }, undecoded: named, foreign: [] });
+    // The search has range left until it is read to the head, and none once it is, the entry holding it there.
+    const carrying = (at: string, rangeLeft = true) => ({ state: "pending", reason: "search-incomplete", search: { at, undecoded: named }, rangeLeft, undecoded: named, foreign: [] });
     // The act a page past the entry: the next call reads on from the entry and settles on it.
     const settling = await calls([undecodable, act, creation, head]);
     expect(settling).toHaveLength(2);
@@ -305,7 +306,7 @@ describe("x402-exact-hedera.json", () => {
     // No act: past the entry the search reads to the creation and on to the head, and while the entry stands no answer
     // states absence, though the validity passed and the search was read whole.
     const holding = await calls([undecodable, creation, head]);
-    expect(holding).toEqual([undecodable, creation, head, head].map((e) => carrying(e.consensus_timestamp)));
+    expect(holding).toEqual([undecodable, creation, head, head].map((e, i) => carrying(e.consensus_timestamp, i < 2)));
   });
 
   // recover's answer for each reader answer. A Hedera transaction that reaches consensus with a status other than
@@ -367,6 +368,7 @@ describe("x402-exact-hedera.json", () => {
       state: "pending",
       reason: "search-incomplete",
       search: resumed.search,
+      rangeLeft: false,
       undecoded: resumed.search.undecoded,
       foreign: [],
     });

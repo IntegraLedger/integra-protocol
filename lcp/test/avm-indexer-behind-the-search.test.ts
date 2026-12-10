@@ -78,7 +78,7 @@ it("the same page after the search moved on in the call: pending, search-incompl
         : { currentRound: 67634750n, transactions: [] },
   );
   const a = await avmStatus(REF, reader, query());
-  expect(show(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { through: "67634800" }, foreign: [] });
+  expect(show(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { through: "67634800" }, rangeLeft: true, foreign: [] });
   expect(reader.asked).toEqual([{ minRound: "0" }, { minRound: "0", maxRound: "67634800", next: "p1" }, { minRound: "67634801" }]);
 });
 

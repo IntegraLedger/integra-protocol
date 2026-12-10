@@ -21,7 +21,9 @@ export const ALGORAND = /* @__PURE__ */ freeze({
         "resumed at the position its answer carries.",
       history:
         "the blocks from the position given, which the caller records at issue: a round algod does not hold is " +
-        "`history-gap`; none given, the Indexer's listing, which proves no absence",
+        "`history-gap`, and a position above algod's head is a range it has not reached, `pending`, " +
+        "`search-incomplete`, with range left; none given, the read has no position at issue and walks no block: the " +
+        "Indexer's listing from round 0, which proves no absence",
       contracts: [],
       lapse:
         "the transaction id absent from every block of its validity through `lastValid`, read by the walk; read whole " +

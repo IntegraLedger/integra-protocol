@@ -533,14 +533,18 @@ function carriedOf(presented: unknown): ReturnType<typeof avmCarrier> {
 
 /**
  * The read of the payment by the transaction id and, where it decides, the search for H, as the profiles
- * `read-status` and `x402/exact/algorand/note` answer it. The Indexer's lookup of the id is made first. Where the
- * caller gives a position, the search is the walk of algod's blocks from it to the head, at most `AVM_WALK_BLOCKS` a
- * call, each held to its round, its network and its transaction commitment, which proves absence (the profile's rules
- * 15 and 16): the read answers `failed`, `instrument-unused` or `instrument-consumed`, and `pending`, `instrument-live`,
- * once the walk is read whole. Where it gives none, the search pages the payer's transactions on the Indexer, an
- * index's listing that it can answer short without saying so, which proves no absence: where the read would answer
- * `failed` or `instrument-live` it answers `pending`, `absence-unproven`, the search read whole, and `pending`,
- * `search-incomplete`, before (read-status rules 22 and 25; the profile's rule 14).
+ * `read-status` and `x402/exact/algorand/note` answer it. The Indexer's lookup of the id is made first; where it finds
+ * the act asked about, the act is settled, in whatever round, at or before the position given included (read-status
+ * rule 16). Otherwise, where the caller gives a position, the search is the walk of algod's blocks from it to the head,
+ * at most `AVM_WALK_BLOCKS` a call, each held to its round, its network and its transaction commitment, which proves
+ * absence (the profile's rules 15 and 16): the read answers `failed`, `instrument-unused`, `instrument-consumed` or
+ * `before-position`, and `pending`, `instrument-live`, once the walk is read whole, every `failed` answer stating
+ * algod's head, to which the walk is read, as `through`. A position given above algod's head is a range the node has
+ * not reached: the read walks no block, and answers `pending`, `search-incomplete`, with range left. Where the caller
+ * gives none, the read has no position at issue and walks no block: the search pages the payer's transactions on the
+ * Indexer from round 0, an index's listing that it can answer short without saying so, which proves no absence: where
+ * the read would answer `failed` or `instrument-live` it answers `pending`, `absence-unproven`, the search read whole,
+ * and `pending`, `search-incomplete`, before (read-status rules 18, 22 and 25; the profile's rule 14).
  */
 export async function avmStatus(ref: AvmRef, reader: AvmReader, query: StatusQuery<AvmRef, bigint, "final", AvmCursor>): Promise<AvmStatus> {
   return avmRead(ref, reader, query);
