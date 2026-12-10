@@ -203,8 +203,11 @@ export interface StacksRef {
  * which the origin's last executed nonce reaches it; once they are one block, `page` is the next of that block's pages
  * of 50 transactions to read, every page before it read (absent for the first), and `found` the origin's transaction
  * at the nonce where a page read holds one, which the next call reads first, a read of it that fails ending that call
- * at this position (the profile `read-status`, rule 19). `undecoded` holds the transactions the search could not
- * decode, by their ids, which `decide` writes (rule 19), so that each later call names them again.
+ * at this position (the profile `read-status`, rule 19); where that read shows it no longer deciding at the nonce, as a
+ * reorganisation that moves it off the canonical chain makes it, the block is no longer one the nonce is known to pass
+ * at, and that call finds the nonce's transaction again from the nonce's lookup (`stacksStatus`). `undecoded` holds the
+ * transactions the search could not decode, by their ids, which `decide` writes (rule 19), so that each later call
+ * names them again.
  */
 export interface StacksCursor extends CarriesUndecoded {
   readonly nonce: bigint;
@@ -399,12 +402,20 @@ type Reach = Pick<StacksCursor, "page" | "found"> & { readonly low: bigint; read
  * The origin's transaction at `nonce` on the canonical chain, included: by the lookup by origin and nonce, or for nonce
  * 0, which the route does not filter, by a scan of the origin's transactions in ascending order; then, where neither
  * finds it, by the fallback, a bisection on the origin's nonce by block height from `low` to the tip and a read of the
- * block where the nonce passes it. With `reach`, the fallback's progress an earlier call made, the read resumes it. A
- * lookup or scan answer naming another origin's transaction, or another nonce's for a nonce other than 0, is not the
- * route's documented answer and proves nothing. Every result is read: two that decide at the one nonce are an answer no
- * chain gives, named as undecodable, never one of them taken. A read that fails ends it, held where the next call reads
- * it again: a transaction whose answer is out of the reader's form among them, which is no item the search could not
- * decode, so that a transaction an endpoint answered so once is read again (the profile `read-status`, rule 19).
+ * block where the nonce passes it. With `reach`, the fallback's progress an earlier call made, the read resumes it,
+ * reading first the transaction an earlier call's page of that block held (`found`), before the block's pages: a read
+ * of it that fails, or that the API answers it does not know or holds unmined (`history-gap`), an earlier page having
+ * listed it in that block and its read having shown it included, ends it at the position `reach` gives, still carrying
+ * it (the profile `read-status`, rule 19). One the API now answers that no longer decides at the nonce, as a
+ * reorganisation that moves it off the canonical chain makes it, shows that the block is no longer one the nonce is
+ * known to pass at, and the nonce's transaction can land again, in another block or not yet: the read then finds it
+ * as with no `reach`, by the lookup, then the fallback's bisection from `low` to the tip, never reading that
+ * transaction again in the call. A lookup or scan answer naming another origin's transaction, or another nonce's for a
+ * nonce other than 0, is not the route's documented answer and proves nothing. Every result is read: two that decide
+ * at the one nonce are an answer no chain gives, named as undecodable, never one of them taken. A read that fails ends
+ * it, held where the next call reads it again: a transaction whose answer is out of the reader's form among them,
+ * which is no item the search could not decode, so that a transaction an endpoint answered so once is read again (the
+ * profile `read-status`, rule 19).
  */
 async function transactionAt(
   reader: StacksReader,
@@ -414,7 +425,27 @@ async function transactionAt(
   tip: bigint,
   reach?: Reach,
 ): Promise<Found | Undecodable | Held> {
-  if (reach !== undefined) return fallback(reader, origin, nonce, low, tip, reach);
+  /** The transaction at the nonce this call read before the lookup, by its id: the position's `found`. */
+  const read = new Map<string, StacksLanded>();
+  if (reach !== undefined) {
+    const carried = reach.found;
+    if (carried === undefined) return fallback(reader, origin, nonce, low, tip, reach);
+    // The transaction an earlier call's page held, which the position given carries, read first for what it is now: a
+    // read of it that fails ends the search at the position the call began from, which still carries it, however far
+    // the block's pages would move it on (the profile `read-status`, rule 19). An earlier page listed it in this block
+    // and its read showed it included, so the API answering that it does not know it, or holds it unmined, shows it
+    // does not hold what the read asks, `history-gap`.
+    const given: StacksCursor = { nonce, ...reach };
+    const t = await landedTx(reader, carried);
+    if (isUnread(t)) return { held: given, unreadable: t.unreadable, undecodable: [] };
+    if (t === null) return { held: given, unreadable: "history-gap", undecodable: [] };
+    read.set(carried, t);
+    if (decidesAt(t, origin, nonce)) return fallback(reader, origin, nonce, low, tip, reach, read);
+    // It no longer decides at the nonce, as one a reorganisation moved off the canonical chain: the block the range
+    // narrowed to is no longer one the nonce is known to pass at, and the nonce's transaction can land again, in
+    // another block or not yet. The lookup starts again, as with no position inside the nonce, and that transaction,
+    // read, is not read again.
+  }
   const hold = (unreadable: UnreadableReason): Held => ({ held: { nonce }, unreadable, undecodable: [] });
   let ids: Hex[];
   if (nonce === 0n) {
@@ -438,12 +469,13 @@ async function transactionAt(
   }
   const deciding = new Map<string, StacksLanded>();
   for (const id of ids) {
+    if (read.has(normalHash(id)!)) continue;
     const t = await landedTx(reader, id);
     if (isUnread(t)) return hold(t.unreadable);
     if (t !== null && decidesAt(t, origin, nonce)) deciding.set(normalHash(t.txid)!, t);
   }
   const one = decided(deciding);
-  if (one === undefined) return fallback(reader, origin, nonce, low, tip);
+  if (one === undefined) return fallback(reader, origin, nonce, low, tip, undefined, read);
   return isUndecodable(one) ? one : { landed: one, at: { nonce } };
 }
 
@@ -464,11 +496,12 @@ const isUndecodable = (v: unknown): v is Undecodable => isObject(v) && Array.isA
  * The lookup's fallback: the first block at which the origin's last nonce reaches `nonce`, and its transaction there,
  * every page of that block read. The bisection starts at `low`, or at height 1 where the nonce at `low` already reaches
  * `nonce`, the transaction being at or before it; with `reach`, it resumes from the range, or the block's page, an
- * earlier call reached, reading first the transaction an earlier call's page held (`found`), whose read, where it fails
- * or the API does not hold that transaction (`history-gap`), ends it at the position `reach` gives, still carrying it
- * (the profile `read-status`, rule 19). A read that fails ends it, held at the range or the page reached, from which the
- * next call reads on, the transaction a page read held carried as `found`; a block read whole with no transaction at
- * the nonce is held at its last page, which the next call reads again.
+ * earlier call reached. `read` holds the transactions at the nonce this call already read, by their ids, each read once
+ * a call: the one an earlier call's page held (`found`), read first, deciding at the nonce where the fallback resumes
+ * from `reach`, and deciding nothing where the lookup started again (`transactionAt`); one that decides there counts as
+ * one a page read holds. A read that fails ends it, held at the range or the page reached, from which the next call
+ * reads on, the transaction a page read held carried as `found`; a block read whole with no transaction at the nonce
+ * is held at its last page, which the next call reads again.
  */
 async function fallback(
   reader: StacksReader,
@@ -477,6 +510,7 @@ async function fallback(
   low: bigint,
   tip: bigint,
   reach?: Reach,
+  read: ReadonlyMap<string, StacksLanded> = new Map(),
 ): Promise<Found | Undecodable | Held> {
   let lo: bigint;
   let hi: bigint;
@@ -507,11 +541,14 @@ async function fallback(
     else lo = mid + 1n;
   }
   const block = hi;
-  const carried = reach?.found;
   const deciding = new Map<string, StacksLanded>();
   const met = new Set<string>();
-  /** The transactions at the nonce that decide there: those the pages read hold, and one an earlier call's held. */
-  const candidates = (): Hex[] => [...(deciding.keys() as Iterable<Hex>), ...(carried !== undefined && !met.has(carried) ? [carried] : [])];
+  for (const [id, t] of read) {
+    met.add(id);
+    if (decidesAt(t, origin, nonce)) deciding.set(id, t);
+  }
+  /** The transactions at the nonce that decide there: those the pages read hold, and the one read before them. */
+  const candidates = (): Hex[] => [...(deciding.keys() as Iterable<Hex>)];
   /** The position at a page of the block, with the one transaction at the nonce the pages read hold, where one does. */
   const at = (page: number): StacksCursor => {
     const found = candidates();
@@ -525,19 +562,6 @@ async function fallback(
     ...(missing ? { missing: true as const } : {}),
   });
   let page = reach?.page ?? 0;
-  // The transaction an earlier call's pages held, which the position given carries, read first for what it is now: a
-  // read of it that fails ends the search at the position the call began from, which still carries it, however far the
-  // block's pages would move it on (the profile `read-status`, rule 19). An earlier page listed it in this block and
-  // its read showed it included, so the API answering that it does not know it, or holds it unmined, shows it does not
-  // hold what the read asks, `history-gap`. One the API answers that no longer decides at the nonce, as one off the
-  // canonical chain does, was read, and is carried no further.
-  if (carried !== undefined) {
-    const t = await landedTx(reader, carried);
-    if (isUnread(t)) return held(page, t.unreadable);
-    if (t === null) return held(page, "history-gap");
-    met.add(carried);
-    if (decidesAt(t, origin, nonce)) deciding.set(carried, t);
-  }
   // Every page the block's `total` names, which no block holds more than `MAX_BLOCK_TXS` of, so the loop ends.
   for (; ; page++) {
     const p = await call(() => reader.inBlock(block, page * PAGE));
@@ -705,8 +729,17 @@ async function classify(
  * which the position carries as `found`, is read first, before the block's pages: a read of it that the reader rejects
  * or answers out of its form, or that the API answers it does not know or holds unmined (`history-gap`), ends the
  * search at the position the call began from, which still carries it, however far the pages would move it on, and is
- * answered so. Every other read, made before the search, ends the search
- * where it began where it fails, and so answers likewise: a rejection `transport`, `too-large` or `unparseable` by its
+ * answered so. One the API answers that no longer decides at the nonce, as one a reorganisation moved off the
+ * canonical chain, shows that the block is no longer one the nonce is known to pass at, and the nonce's transaction
+ * can land again, in another block or not yet: the read finds it again as it would with no position inside that
+ * nonce, by the lookup by origin and nonce, then the fallback's bisection from the height of the query's `after`, or
+ * 1, to the tip, never reading that transaction again in the call. It goes back no further: each read of that lookup
+ * is kept in the position as before, so a node that serves few reads a call still moves the search on; a position
+ * carries as `found` only a transaction a read in the same call showed deciding at the nonce, so the lookup starts
+ * again once for each transaction that decided at one call and not at a later one, never in a cycle on a chain that
+ * stands; and the nonces the search passed are read again by its next pass, a search read to its end giving no
+ * position. Every other read, made before the search, ends the search where it began where it fails, and so answers
+ * likewise: a rejection `transport`, `too-large` or `unparseable` by its
  * kind, an answer of no documented shape `unparseable`, a height a route does not know `history-gap`, unless what was
  * read before it decides the answer so. A reader for another network than the reference's is `chain-mismatch`. A
  * reference whose payee or origin is not a principal as a Stacks node writes it, and a reference or query not of its
