@@ -41,7 +41,7 @@ import { decide, type Act, type Facts, type Moved, type Seen, type StatusAnswer,
 import type { Entry } from "./internal/registry.js";
 import { deepFreeze } from "./mpp-challenge.js";
 import type { LcpPattern } from "./x402.js";
-import { authorizationSignatures, decodeEnvelope, tempoSender } from "./internal/tempo-envelope.js";
+import { authorizationSignatures, decodeEnvelope, EXPIRING_NONCE_KEY, expiringWithoutBound, tempoSender } from "./internal/tempo-envelope.js";
 import { SEARCH_PAGE_BLOCKS, search } from "./internal/evm-x402.js";
 import {
   consumerOf,
@@ -72,7 +72,8 @@ const NONCE = 7;
 /**
  * The read keys of a split-memo payment: the network, the payer (the transaction's sender), the option's payee (the
  * request's `recipient`), the token the split names (`currency`), H, the signed `validBefore` in decimal Unix seconds
- * (absent where the transaction signs none), the transaction's own nonce, its key and value in decimal, and the payment
+ * (absent where the transaction signs none, which only a transaction on the protocol nonce or a 2D lane can be), the
+ * transaction's own nonce, its key and value in decimal, and the payment
  * presented: `signed`, the hash over the fields the sender signed, in the `0x76` form whatever envelope carried them,
  * as `expiringNonceHash` computes it; on push also `named`, the transaction the credential names.
  */
@@ -120,7 +121,8 @@ interface SignedSplit {
 
 /**
  * The signed transaction `wire` read for H: at most 65,536 bytes of a `0x76` or `0x78` envelope (`tempo/tx-too-large`,
- * `tempo/tx-malformed`), signed for `chainId` (else `tempo/tx-malformed`), whose sender is read from its signature over
+ * `tempo/tx-malformed`), signed for `chainId`, and signing a `validBefore` where it signs the expiring nonce key, since
+ * Tempo includes no expiring-nonce transaction without one (`expiringWithoutBound`) (else `tempo/tx-malformed`), whose sender is read from its signature over
  * the `0x76` form (`tempoSender`), a `0x78` envelope naming that sender in item 11; whose `aa_authorization_list` holds
  * no entry that is not a list of four items ending in a signature, and none signed with a keychain signature of type
  * `0x03` or a configurable account signature (`0x05`), each of which Tempo's node refuses there
@@ -131,6 +133,8 @@ function signedSplit(wire: Uint8Array, chainId: number, currency: Hex, h: Hex): 
   const tx = decodeTempoTx(wire);
   if (isRefusal(tx)) return tx;
   if (tx.chainId !== BigInt(chainId)) return refusal("tempo/tx-malformed");
+  const items = decodeEnvelope(wire) as Exclude<ReturnType<typeof decodeEnvelope>, Refusal>;
+  if (expiringWithoutBound(items)) return refusal("tempo/tx-malformed");
   const sender = tempoSender(wire);
   if (isRefusal(sender)) return sender;
   const authorizations = authorizationSignatures(wire);
@@ -140,7 +144,6 @@ function signedSplit(wire: Uint8Array, chainId: number, currency: Hex, h: Hex): 
   );
   if (calls.length === 0) return refusal("tempo/memo-not-bound");
   if (calls.length > 1) return refusal("tempo/ambiguous");
-  const items = decodeEnvelope(wire) as Exclude<ReturnType<typeof decodeEnvelope>, Refusal>;
   const signed = expiringNonceHash(wire, sender);
   if (isRefusal(signed)) return signed;
   return {
@@ -356,6 +359,8 @@ function isRef(r: unknown): r is TempoSplitRef & TempoSplitLanded {
     isObject(nonce) &&
     typeof nonce["key"] === "string" &&
     /^[0-9]{1,78}$/.test(nonce["key"]) &&
+    // An expiring nonce is bounded by its `validBefore`, which `bound` requires (`signedSplit`).
+    (r["validBefore"] !== undefined || BigInt(nonce["key"]) !== EXPIRING_NONCE_KEY) &&
     typeof nonce["value"] === "string" &&
     /^[0-9]{1,78}$/.test(nonce["value"]) &&
     (r["named"] === undefined || normalHash(r["named"]) !== null) &&

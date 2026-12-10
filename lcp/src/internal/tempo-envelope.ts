@@ -19,8 +19,9 @@ export const TEMPO_TX_TYPE = 0x76;
 export const TEMPO_FEE_PAYER_TX_TYPE = 0x78;
 const MAX_WIRE_BYTES = 65_536;
 const MAX_WIRE_DEPTH = 8;
-/** Envelope positions: calls, valid_before, fee_token and fee_payer_signature. */
+/** Envelope positions: calls, nonce_key, valid_before, fee_token and fee_payer_signature. */
 export const CALLS = 4;
+const NONCE_KEY = 6;
 export const VALID_BEFORE = 8;
 const FEE_TOKEN = 10;
 const FEE_PAYER_SIGNATURE = 11;
@@ -64,6 +65,19 @@ export function decodeEnvelope(wire: unknown): RlpItem[] | Refusal {
     if (slot.kind !== "bytes" || slot.bytes.length !== 20) return refusal("tempo/tx-malformed");
   }
   return items;
+}
+
+/** The nonce key of the expiring nonce, 2^256 - 1 (TIP-1009). */
+export const EXPIRING_NONCE_KEY = (1n << 256n) - 1n;
+
+/**
+ * Whether the envelope signs the expiring nonce key with no `valid_before`. Tempo includes no such transaction: from T1,
+ * under that key, its handler takes `valid_before` or refuses the transaction, `ExpiringNonceMissingValidBefore`
+ * (tempoxyz/tempo `tempo/v1.19.3` `crates/evm/src/handler.rs:1173`, `:1184-1187`), so it can never land.
+ */
+export function expiringWithoutBound(items: readonly RlpItem[]): boolean {
+  const validBefore = items[VALID_BEFORE]!;
+  return rlpUint(items[NONCE_KEY]) === EXPIRING_NONCE_KEY && validBefore.kind === "bytes" && validBefore.bytes.length === 0;
 }
 
 /**

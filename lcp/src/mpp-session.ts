@@ -105,7 +105,15 @@ import { readKeyAuthorization, type KeyAuthorizationRead } from "./internal/key-
 import { keyAccount } from "./internal/tempo.js";
 import { consumerOf, laneFilter, NONCE_PRECOMPILE, readValue, sameValue, takesLane, takesProtocolNonce, tempoValueOf, type TempoSearchReader, type TempoValue } from "./internal/tempo-nonce.js";
 import { KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, burnConsumer, burnFilter, readSlot, slotConsumer, type KeySlot, type SlotRead } from "./internal/tempo-key-slot.js";
-import { authorizationSignatures, carriedKeyAuthorization, keyAuthorizationSigner, tempoSender } from "./internal/tempo-envelope.js";
+import {
+  authorizationSignatures,
+  carriedKeyAuthorization,
+  decodeEnvelope,
+  EXPIRING_NONCE_KEY,
+  expiringWithoutBound,
+  keyAuthorizationSigner,
+  tempoSender,
+} from "./internal/tempo-envelope.js";
 import { movedFrom } from "./mpp-tempo.js";
 import { readReceiptAtMark } from "./receipt.js";
 import {
@@ -116,7 +124,7 @@ import {
   type Signed,
 } from "./internal/mpp-evm-read.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
-import { rlpBytes, rlpList } from "./rlp.js";
+import { rlpBytes, rlpList, type RlpItem } from "./rlp.js";
 import {
   ACCESS_KEY_SPEND_TOPIC,
   ACCOUNT_KEYCHAIN,
@@ -280,8 +288,9 @@ export interface SessionRef extends EvmRef {
   signed?: Hex;
   /**
    * On a Tempo session, the opening transaction's single-use value: its nonce key and nonce, in decimal, and its signed
-   * `validBefore` in decimal Unix seconds, absent where it signs none. `status` reads the value by its key at the final
-   * mark and at the latest head, through a reader that reads a block's state (`TempoSearchReader`).
+   * `validBefore` in decimal Unix seconds, absent where it signs none, which only a transaction on the protocol nonce or
+   * a 2D lane can be: a reference naming the expiring nonce key without it is `unparseable`. `status` reads the value by
+   * its key at the final mark and at the latest head, through a reader that reads a block's state (`TempoSearchReader`).
    */
   nonce?: { key: string; value: string };
   validBefore?: string;
@@ -960,6 +969,8 @@ async function tempoOpeningFacts(
     return { unreadable: "unparseable" };
   }
   if (ref.validBefore !== undefined && !decimal(ref.validBefore, 20)) return { unreadable: "unparseable" };
+  // An expiring nonce is bounded by its `validBefore`, which `bound` requires (`tempoOpened`).
+  if (nonce !== undefined && ref.validBefore === undefined && BigInt(ref.nonce!.key) === EXPIRING_NONCE_KEY) return { unreadable: "unparseable" };
   if (typeof reader.logs !== "function" || typeof reader.block !== "function" || typeof reader.raw !== "function") return { unreadable: "transport" };
   const o = ref.opened!;
   const v2 = o.version === "v2";
@@ -2432,7 +2443,8 @@ async function tempoBoundWithin(input: unknown): Promise<AtrHash | Refusal> {
  *
  * The transaction is signed for the challenge's chain, `methodDetails.chainId` (4217 where a v1 challenge names none):
  * the draft binds the channel to the escrow and the chain, and the server broadcasts this transaction there. A
- * transaction whose chain id is another is `tempo/tx-malformed`. It holds one `open` call to the escrow, whose input has
+ * transaction whose chain id is another is `tempo/tx-malformed`, and so is one that signs the expiring nonce key with no
+ * `validBefore`, which Tempo never includes (`expiringWithoutBound`). It holds one `open` call to the escrow, whose input has
  * the version's length and whose salt word is H. The call's payee, token and authorizedSigner words, and on v2 its
  * operator word, are addresses (words 0, 1 and 4 of `open(payee, token, deposit, salt, authorizedSigner)`; on v2, words
  * 0, 1, 2 and 5 of `open(payee, operator, token, deposit, salt, authorizedSigner)`), the signature gives the sender
@@ -2474,6 +2486,7 @@ function tempoOpened(
   const tx = decodeTempoTx(raw);
   if (isRefusal(tx)) return tx;
   if (tx.chainId !== BigInt(p.chainId)) return refusal("tempo/tx-malformed");
+  if (expiringWithoutBound(decodeEnvelope(raw) as RlpItem[])) return refusal("tempo/tx-malformed");
   const selector = p.version === "v2" ? OPEN_V2_SELECTOR : OPEN_V1_SELECTOR;
   const opens = tx.calls.filter(
     (c) => c.to !== null && sameBytes(c.to, p.escrow) && c.input.length >= 4 && hexOf(c.input.subarray(0, 4)) === selector,

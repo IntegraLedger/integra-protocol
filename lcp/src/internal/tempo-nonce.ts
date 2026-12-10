@@ -17,12 +17,11 @@ import { decodeTempoTx, expiringNonceHash } from "../tempo.js";
 import { namesAsked, ReaderError, rejected, type EvmWalk } from "./evm.js";
 import type { EvmSearchReader } from "./evm-search.js";
 import type { UnreadableReason } from "./read.js";
-import { decodeEnvelope, tempoSender } from "./tempo-envelope.js";
+import { decodeEnvelope, EXPIRING_NONCE_KEY, tempoSender } from "./tempo-envelope.js";
 
 /** The nonce precompile, which keeps 2D nonce lanes and the expiring nonces seen. */
 export const NONCE_PRECOMPILE = "0x4e4f4e4345000000000000000000000000000000" as const;
-/** The nonce key of the expiring nonce. */
-export const EXPIRING_NONCE_KEY = (1n << 256n) - 1n;
+export { EXPIRING_NONCE_KEY };
 /** `getNonce(address,uint256)`. */
 export const GET_NONCE_SELECTOR = "0x89535803" as const;
 /**
