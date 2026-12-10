@@ -131,9 +131,9 @@ export interface CardanoPage {
  * id>#<index>`), or `notFound` where the endpoint documents the transaction that created it as absent. `inputAddresses`
  * answers the addresses that hold a transaction's inputs, in its body's order. `credentialTransactions` answers one
  * page of the transactions of a payment credential (`key:` or `script:` and its 28 bytes in hex) with block heights
- * from `from` through `to`. No run has yet shown that any endpoint's listing holds every transaction that spends an
- * output of the credential, or that a page with `more` false is the last (the profile `x402-exact-cardano`), so no
- * search through it is read whole.
+ * from `from` through `to`. An endpoint can answer the listing short without saying so, and no run has shown that any
+ * endpoint's listing holds every transaction that spends an output of the credential (the profile
+ * `x402-exact-cardano`, rule 20), so a search through it, read to the tip, proves no absence.
  */
 export interface CardanoReader {
   readonly network: CardanoNetwork;
@@ -358,9 +358,9 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * What moved is each output to another credential than the payer's, as observed, compared with nothing, and none for a
  * transaction included with `valid_contract` false, which created no output; each is named by the transaction's id and
  * its output's index. A `settled` answer states `presented`, `yes` where the act's id is the reference's and `no` where it
- * is another. The search is never read whole: no run has yet shown that a listing holds every transaction of the
- * credential (the profile `x402-exact-cardano`), so every `failed` but `before-position` answers `pending`,
- * `search-incomplete`. The search's position, a `CardanoCursor`, is the listing's next read: a block's height and the
+ * is another. The search rests on a listing an endpoint can answer short without saying so, so it proves no absence
+ * (the profile `x402-exact-cardano`, rule 20): read to the tip it is whole, and every `failed` but `before-position`
+ * answers `pending`, `absence-unproven`. The search's position, a `CardanoCursor`, is the listing's next read: a block's height and the
  * count of that block's listed transactions already read, so that it can stand inside a block. Every page is read to
  * the last; the search is held at the block after the lowest height the endpoint named before a page where that is
  * below the tip, and at the first listed transaction it did not read where `CARDANO_SEARCH_BOUND` stopped it. A read
@@ -575,11 +575,15 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     ended = rejected(e);
   }
 
-  // The search for H over the payer's payment credential, from the position given to the tip read first. It is never
-  // read whole until a run shows the listing whole: it is held where it stopped before the tip, and read to the tip it
-  // gives the first block above the final mark, from which the next call reads on.
+  // The search for H over the payer's payment credential, from the position given to the tip read first. It is held
+  // where it stopped before the tip; read to the tip it is whole, and gives the first block above the final mark, from
+  // which the next call reads on. It rests on a listing an endpoint can answer short without saying so, so it never
+  // proves absence (`Facts.search.proven` absent; the profile `x402-exact-cardano`).
   const start: CardanoCursor = query.search ?? { from: query.after === undefined ? 0n : query.after + 1n };
   let at: CardanoCursor | undefined;
+  // Whether the search read its range to the tip read first: every page to the last, the endpoint naming no height
+  // below the tip, or a range that begins just past the tip, which holds nothing to read.
+  let readToTip = false;
   // A lookup that ended the search before it began leaves it at the position the call began from.
   if (payerCred !== null && ended !== undefined) at = start;
   else if (payerCred !== null) {
@@ -604,6 +608,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     // the search is held there, so that the next call reads it again; that block can still change, so the position
     // counts none of its transactions as read.
     let held: CardanoCursor | undefined;
+    if (start.from === tipHeight + 1n) readToTip = true;
     while (start.from <= tipHeight && at === undefined) {
       let page: unknown;
       try {
@@ -673,6 +678,7 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
         continue;
       }
       if (lowest < tipHeight) at = lowest + 1n > start.from ? { from: lowest + 1n } : start;
+      else readToTip = true;
       break;
     }
     // Read to the tip, the search gives the first block above the final mark (the tip less the security parameter,
@@ -712,9 +718,13 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
   const facts: Facts<bigint, bigint, CardanoCursor> = {
     seen: [...seen.values()],
     ...(value === undefined ? {} : { value }),
-    // Whole only where the input's output is documented absent, the value unread, so that no read answers `failed`;
-    // where the value is read and no search runs (a payer whose address holds no payment credential), never whole.
-    search: { whole: lookupWhole && payerCred === null && !valueRead, ...(at === undefined ? {} : { at }) },
+    // Whole where the search read to the tip, never proving absence; with no search, whole only where the input's output
+    // is documented absent, the value unread, and where the value is read and no search runs (a payer whose address
+    // holds no payment credential), never whole.
+    search: {
+      whole: payerCred !== null ? readToTip : lookupWhole && !valueRead,
+      ...(at === undefined ? {} : { at }),
+    },
     ...(undecoded.length === 0 ? {} : { undecoded }),
     ...(ended === undefined ? {} : { ended }),
     history,

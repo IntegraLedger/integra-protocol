@@ -234,20 +234,21 @@ describe("status over a constructed ledger", () => {
       });
     }
   });
-  it("a body the payer rebuilt from the same input settles, presented no; one paying another account settles an agreement, and holds a payment search-incomplete until the search is shown whole", async () => {
+  it("a body the payer rebuilt from the same input settles, presented no; one paying another account settles an agreement, and holds a payment absence-unproven, the search proving no absence", async () => {
     const R = pay({ outputs: [{ to: "payee", coin: 1n }] });
     const X = pay({ outputs: [{ to: "other", coin: 1n }] });
     const spent = (b: { id: `0x${string}`; bytes: Uint8Array }) =>
       world({ txs: new Map([[b.id, at(b, 1050n)]]), output: { address: bech(addressOf("payer")), spentBy: b.id } });
     expect(await read(spent(R))).toMatchObject({ state: "settled", transaction: R.id, presented: "no" });
-    expect(await read(spent(X))).toMatchObject({ state: "pending", reason: "search-incomplete", foreign: [{ transaction: X.id, reason: "other-account" }] });
+    expect(await read(spent(X))).toMatchObject({ state: "pending", reason: "absence-unproven", foreign: [{ transaction: X.id, reason: "other-account" }] });
     expect(await read(spent(X), undefined, q("agreement"))).toMatchObject({ state: "settled", transaction: X.id, presented: "no" });
   });
-  it("an absent body past its TTL with the input unspent: search-incomplete, never instrument-unused, until a run shows a listing whole", async () => {
+  it("an absent body past its TTL with the input unspent: absence-unproven where the search reads to the tip, never instrument-unused", async () => {
     const past = refFor(P.id, H, "default", 1090n * 20n);
-    // Read to the tip, the search gives the first block above the final mark (the tip 1100 less the security parameter
-    // 10, plus one); stopped below it, it is held at the block after the one it read to.
-    expect(await read(world(), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] });
+    // Read to the tip, the search is whole, proves no absence (the profile's rule 20) and gives the first block above the
+    // final mark (the tip 1100 less the security parameter 10, plus one); stopped below it, it is held at the block after
+    // the one it read to, with range left.
+    expect(await read(world(), past)).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, foreign: [] });
     expect(await read(world({ through: 1095n }), past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1096" }, foreign: [] });
     // Past the tip's slot and not the final block's: below the final mark.
     expect(await read(world(), refFor(P.id, H, "default", 1095n * 20n))).toMatchObject({ state: "pending", reason: "below-mark" });
@@ -258,11 +259,11 @@ describe("status over a constructed ledger", () => {
     const behind = world({ output: { address: bech(addressOf("payer")), slot: 1099n * 20n } });
     expect(await read(behind, refFor(P.id, H, "default"))).toMatchObject({ state: "pending", reason: "search-incomplete" });
   });
-  it("the presented body included with valid_contract false and its input unspent: instrument-live before the TTL, search-incomplete after", async () => {
+  it("the presented body included with valid_contract false and its input unspent: instrument-live before the TTL, absence-unproven after", async () => {
     const F = pay({ valid: false, collateral: [inputN(9)] });
     const w = world({ txs: new Map([[F.id, at(F, 1050n, false)]]) });
     expect(await read(w, refFor(F.id, H, "default", TTL))).toMatchObject({ state: "pending", reason: "instrument-live" });
-    expect(await read(w, refFor(F.id, H, "default", 1000n * 20n))).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] });
+    expect(await read(w, refFor(F.id, H, "default", 1000n * 20n))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, foreign: [] });
   });
   it("the presented body included with valid_contract false, its input taken as collateral, below the final mark: below-mark, naming it, having moved nothing", async () => {
     const F = pay({ valid: false, collateral: [REF_INPUT] });
@@ -291,7 +292,8 @@ describe("status over a constructed ledger", () => {
     const alone = world({ txs: new Map([[bad, w.txs.get(bad)!]]), listed: [w.listed[0]!] });
     expect(await read(alone, past)).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1091", undecoded: [bad] }, undecoded: [bad], foreign: [] });
     expect(await read(w, past, q("payment", { search: { from: 1061n } }))).toMatchObject({ state: "settled", transaction: A.id });
-    expect(await read(w, past, q("payment", { search: { from: 1071n } }))).toEqual({ state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] });
+    // Past the item, read to the tip: whole, proving no absence.
+    expect(await read(w, past, q("payment", { search: { from: 1071n } }))).toEqual({ state: "pending", reason: "absence-unproven", search: { from: "1091" }, foreign: [] });
   });
   // A listed transaction whose answer was over lcp's bound, or was another transaction's body, was named as an item the
   // search could not decode, and the search read on past it: carried, it was never read again, so an act an endpoint
@@ -322,7 +324,8 @@ describe("status over a constructed ledger", () => {
       state: "settled",
       moved: [{ asset: "lovelace", amount: "3000000", to: V.V7.expectSeller, contract: bech(addressOf("escrow")), beneficiary: V.V7.expectSeller, transaction: L.id, place: 0 }],
     });
-    const held = { state: "pending", reason: "search-incomplete" } as const;
+    // The spender is not the act, and the search, read to the tip, proves no absence (the profile's rules 20 and 21).
+    const held = { state: "pending", reason: "absence-unproven" } as const;
     expect(await read(w, refFor(L.id, H, "masumi", TTL))).toMatchObject({ ...held, foreign: [{ transaction: L.id, reason: "other-account" }] });
     // On the address method the same transaction is a deposit, another pairing's act.
     expect(await read(w, refFor(L.id, H, "default", TTL))).toMatchObject({ ...held, foreign: [{ transaction: L.id, reason: "other-kind" }] });
@@ -341,7 +344,7 @@ describe("status over a constructed ledger", () => {
     for (const b of [A, B]) {
       expect(await read(spentBy(b), ref(b.id))).toMatchObject({
         state: "pending",
-        reason: "search-incomplete",
+        reason: "absence-unproven",
         foreign: [{ transaction: b.id, reason: "other-account" }],
       });
     }
@@ -362,7 +365,7 @@ describe("status over a constructed ledger", () => {
     }
     // A deposit into another script pays another account.
     const O2 = pay({ outputs: [{ to: MINE, coin: 1500000n, datum: [42] }] });
-    expect(await read(spentBy(O2), ref(O2.id))).toMatchObject({ state: "pending", reason: "search-incomplete", foreign: [{ transaction: O2.id, reason: "other-account" }] });
+    expect(await read(spentBy(O2), ref(O2.id))).toMatchObject({ state: "pending", reason: "absence-unproven", foreign: [{ transaction: O2.id, reason: "other-account" }] });
   });
   it("a payer whose address holds no payment credential (a Byron address) gives no search, so the read never answers failed", async () => {
     // A Byron address in base58, which holds no payment credential (the reader's contract).
@@ -626,12 +629,13 @@ describe("status over a constructed ledger", () => {
         query = a.state === "pending" && a.search !== undefined ? q("payment", { search: a.search }) : q();
       }
       // The tip 1100 and the security parameter 10: the final mark's highest block is 1090, and the next call reads
-      // again every block above it.
+      // again every block above it. Read to the tip, the search is whole and proves no absence: the value lapsed, the
+      // answer is absence-unproven (the profile's rule 20).
       expect(froms).toEqual([1001n, 1061n, 1091n]);
       expect(answers).toEqual([
         { state: "pending", reason: "search-incomplete", search: { from: "1061", skip: 1 }, foreign: [] },
-        { state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] },
-        { state: "pending", reason: "search-incomplete", search: { from: "1091" }, foreign: [] },
+        { state: "pending", reason: "absence-unproven", search: { from: "1091" }, foreign: [] },
+        { state: "pending", reason: "absence-unproven", search: { from: "1091" }, foreign: [] },
       ]);
     });
     it("an act the search finds above the final mark holds the search at its block, so that the next call reads it again", async () => {
@@ -1056,7 +1060,7 @@ describe("x402-exact-cardano.json agreedRefusals: every row that gives no transa
 describe("the read kit's cases that rest on the credential search, through Cardano's read", () => {
   // The forms skip them while no run shows a listing whole; through the read each answers what the read gives.
   for (const [method, subject] of [["default", "x402/exact/cardano"], ["masumi", "x402/exact/cardano/lock"]] as const) {
-    it(`${subject}: every case skipped while the search is unshown answers pending, search-incomplete`, async () => {
+    it(`${subject}: every case skipped since the search proves no absence answers pending, absence-unproven`, async () => {
       const resting = rowsOf(
         READ_STATUS.cases.flatMap((c) =>
           (["payment", "agreement"] as const).flatMap((act) => {
@@ -1072,7 +1076,7 @@ describe("the read kit's cases that rest on the credential search, through Carda
       for (const { c, act } of resting) {
         for (const m of method === "masumi" && runsOnScript(c) ? (["masumi", "script"] as const) : [method]) {
           const a = await arrangeOn(m, c, act).run();
-          expect([c.case, act, m, a.state, "reason" in a ? a.reason : undefined]).toEqual([c.case, act, m, "pending", "search-incomplete"]);
+          expect([c.case, act, m, a.state, "reason" in a ? a.reason : undefined]).toEqual([c.case, act, m, "pending", "absence-unproven"]);
         }
       }
     });

@@ -28,10 +28,9 @@
 // each answer held to the case's.
 //
 // The cases the reads cannot meet, which the form skips, each with its reason as the profile's read-kit statement gives
-// it: the two zero-transfer cases, and, while no run has shown a listing whole, every case whose answer on the act is
-// `instrument-unused`, `instrument-consumed` or `transaction-failed`, each
-// of which rests on that search. Through the read each of those answers `pending`, `search-incomplete`
-// (test/cardano.test.ts holds it).
+// it: the two zero-transfer cases, and, since the search through a credential listing proves no absence, every case
+// whose answer on the act is `instrument-unused`, `instrument-consumed` or `transaction-failed`. Through the read each
+// of those answers `pending`, `absence-unproven` (test/cardano.test.ts holds it).
 import type { AtrHash } from "../../../src/core.js";
 import { exactCardano, exactCardanoLock, type CardanoCursor, type CardanoRef } from "../../../src/cardano.js";
 import type { Act, Seen } from "../../../src/internal/read.js";
@@ -229,17 +228,27 @@ export const ZERO =
   "every output carries at least the ledger's smallest, (160 + the output's serialized bytes) x coinsPerUtxoByte " +
   "(x402's Cardano scheme, Minimum UTXO Value)";
 export const UNSHOWN =
-  "while no run has shown that a credential listing holds every transaction of the credential (Koios's " +
-  "`credential_txs`, Blockfrost's address listing), the cases answering `instrument-unused`, `instrument-consumed` or " +
-  "`transaction-failed`, each of which rests on that search";
+  "since the search through a credential listing (Koios's `credential_txs`, Blockfrost's address listing) proves no " +
+  "absence (rule 20), the cases answering `instrument-unused`, `instrument-consumed` or `transaction-failed`, each of " +
+  "which the read answers `pending`, `absence-unproven`";
 
-/** The skipped cases: the zero-transfer cases by their opening words, then those resting on the search by their answers, each once. */
+export const PLACED =
+  "On both pairings, *an act the read cannot place against the position given* (its three cases): every transaction " +
+  "the read meets, by its id or in the credential's listing, is in a block at its height (rules 14 and 19)";
+
+/**
+ * The skipped cases: the zero-transfer and the unplaced-act cases by their opening words, then those resting on the
+ * search by their answers, each once.
+ */
 export const DECLARED: readonly Inapplicable[] = (() => {
   const zero = READ_STATUS.cases
     .filter((c) => c.case.startsWith("a payment act carrying H that transferred zero") || c.case.startsWith("an act carrying H that transferred zero"))
     .map((c): Inapplicable => ({ case: c.case, stated: ZERO }));
+  const unplaced = READ_STATUS.cases
+    .filter((c) => c.case.startsWith("an act the read cannot place against the position given"))
+    .map((c): Inapplicable => ({ case: c.case, stated: PLACED }));
   const gate = ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNSHOWN));
-  const out: Inapplicable[] = [...zero];
+  const out: Inapplicable[] = [...zero, ...unplaced];
   for (const g of gate) {
     const taken = out.filter((d) => d.case === g.case).flatMap((d) => d.acts ?? ACTS);
     const acts = (g.acts ?? ACTS).filter((a) => !taken.includes(a));

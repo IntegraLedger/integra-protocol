@@ -12,9 +12,9 @@ const read = {
   search:
     "Keyed by the transaction id (the Blake2b-256 of the signed body) and the input `payload.nonce` names. Before every " +
     "`failed` but `before-position`, the search for H over the transactions of the payment credential that holds that " +
-    "input, from the block after the position given to the tip read first, each read whole; whole only through a " +
-    "listing a run has shown to hold every transaction of the credential, which no run has shown yet, so that until " +
-    "then no read answers those `failed`; the payee is never a key.",
+    "input, from the block after the position given to the tip read first, each read whole. The listing can answer " +
+    "short without saying so, so the search proves no absence: read to the tip, it answers `pending`, " +
+    "`absence-unproven` where it would answer those `failed`; the payee is never a key.",
   history:
     "the endpoint answers a read of the block at the position given (or, where none is given, of the genesis block); " +
     "where it answers none, `history-gap`",
