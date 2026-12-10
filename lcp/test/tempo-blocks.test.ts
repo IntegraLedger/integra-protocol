@@ -7,12 +7,32 @@
 // a sponsored `0x76` signed with a keychain signature (`0x04`), Moderato 48,270,990 a keychain-signed `0x76` beside two
 // EIP-1559 transactions, and Moderato 48,247,303 a channel opening at the TIP-20 channel reserve; every one holds
 // precompile logs: TIP-20 transfers and memos, the account keychain's access-key spends, the channel reserve's
-// `ChannelOpened` and the stablecoin exchange's logs. Each control is a one-field edit of a recorded block.
+// `ChannelOpened` and the stablecoin exchange's logs. Recorded the same way on 2026-12-10 between 12:54:15 and 12:54:16
+// UTC, beside them, a block for each other log kind the walk reads, each found by its log on the same endpoints: mainnet
+// 53,103,510 the account keychain's `KeyAuthorizationWitness` of an inline key authorization; mainnet 53,062,916 the
+// nonce precompile's `NonceIncremented` of a 2D lane's use; mainnet 52,978,042 a v1 escrow's `ChannelOpened`; Moderato
+// 48,282,369 the receive-policy guard's `TransferBlocked` beside an EIP-1559 transfer with memo; Moderato 48,075,559 the
+// keychain's `KeyAuthorizationWitnessBurned`; and Moderato 36,884,766 a reverted `0x76` activation whose failed receipt
+// keeps the keychain's logs and the fee's transfer, beside legacy and EIP-1559 receipts (the receipt
+// test/fixtures/tempo-access-key.json recorded on 2026-09-26). Each control is a one-field edit of a recorded block.
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import type { EvmReceipt, Hex } from "../src/evm.js";
-import { CHANNEL_OPENED_V2_TOPIC, TIP20_CHANNEL_RESERVE, TRANSFER_WITH_MEMO_TOPIC, ACCOUNT_KEYCHAIN, ACCESS_KEY_SPEND_TOPIC } from "../src/tempo.js";
+import {
+  ACCESS_KEY_SPEND_TOPIC,
+  ACCOUNT_KEYCHAIN,
+  CHANNEL_OPENED_V1_TOPIC,
+  CHANNEL_OPENED_V2_TOPIC,
+  KEY_AUTHORIZATION_WITNESS_TOPIC,
+  RECEIVE_POLICY_GUARD,
+  TIP20_CHANNEL_RESERVE,
+  TRANSFER_WITH_MEMO_TOPIC,
+} from "../src/tempo.js";
+import { evmChannelId } from "../src/mpp.js";
+import { KEY_AUTHORIZED_TOPIC } from "../src/internal/tempo.js";
+import { KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC } from "../src/internal/tempo-key-slot.js";
+import { heldTransferOf, NONCE_INCREMENTED_TOPIC, NONCE_PRECOMPILE, tempoValueOf, TRANSFER_BLOCKED_TOPIC } from "../src/internal/tempo-nonce.js";
 import {
   BLOCK_WALK_NETWORKS,
   logsBloom,
@@ -133,6 +153,60 @@ const ACTS = [
       return { address: TIP20_CHANNEL_RESERVE, topics: [CHANNEL_OPENED_V2_TOPIC, null, l.topics[2]!] };
     },
   },
+  {
+    what: "an inline key authorization's KeyAuthorizationWitness (subscription search)",
+    b: block("eip155:4217", 53_103_510n),
+    tx: "0x60e9a44f51eae25490bee2facab2f87671a0785a38b67237f20878aec8c174cc" as Hex,
+    filter: (r: EvmBlockReceipt): WalkFilter => {
+      const l = r.logs.find((x) => x.topics[0] === KEY_AUTHORIZATION_WITNESS_TOPIC)!;
+      return { address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_TOPIC, null, l.topics[2]!] };
+    },
+  },
+  {
+    what: "a 2D nonce lane's use, the nonce precompile's NonceIncremented (the lane's filter)",
+    b: block("eip155:4217", 53_062_916n),
+    tx: "0xa2de852f9019a29288359748674efe182f1aa36742ca726fd2e4f63b0b992b09" as Hex,
+    filter: (r: EvmBlockReceipt): WalkFilter => {
+      const l = r.logs.find((x) => x.topics[0] === NONCE_INCREMENTED_TOPIC)!;
+      return { address: NONCE_PRECOMPILE, topics: [NONCE_INCREMENTED_TOPIC, l.topics[1]!, l.topics[2]!] };
+    },
+  },
+  {
+    what: "a v1 escrow's ChannelOpened under the payer (session search)",
+    b: block("eip155:4217", 52_978_042n),
+    tx: "0xa53566aea56d7884e24c058be78f78c303f7406fb122a20654868b6bb89f8611" as Hex,
+    filter: (r: EvmBlockReceipt): WalkFilter => {
+      const l = r.logs.find((x) => x.topics[0] === CHANNEL_OPENED_V1_TOPIC)!;
+      return { address: l.address, topics: [CHANNEL_OPENED_V1_TOPIC, null, l.topics[2]!] };
+    },
+  },
+  {
+    what: "a transfer a receive policy held, the guard's TransferBlocked of the token (split-memo search)",
+    b: block("eip155:42431", 48_282_369n),
+    tx: "0x7863fe338504426f287bbc8436b5b08146baa3db450dc12d8e6c3c6956d2cdef" as Hex,
+    filter: (r: EvmBlockReceipt): WalkFilter => {
+      const l = r.logs.find((x) => x.topics[0] === TRANSFER_BLOCKED_TOPIC)!;
+      return { address: RECEIVE_POLICY_GUARD, topics: [TRANSFER_BLOCKED_TOPIC, l.topics[1]!] };
+    },
+  },
+  {
+    what: "a witness burned, the keychain's KeyAuthorizationWitnessBurned (subscription search)",
+    b: block("eip155:42431", 48_075_559n),
+    tx: "0xdf35ab8c8882d182eceacd2908206004fb160aede6e8df4ba91e536fe097d598" as Hex,
+    filter: (r: EvmBlockReceipt): WalkFilter => {
+      const l = r.logs.find((x) => x.topics[0] === KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC)!;
+      return { address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, l.topics[1]!, l.topics[2]!] };
+    },
+  },
+  {
+    what: "a reverted 0x76 activation, its failed receipt keeping the KeyAuthorizationWitness (subscription search)",
+    b: block("eip155:42431", 36_884_766n),
+    tx: "0x97640880531a6ede268bc26353618c12ea64b97a9d71f13f377924596f9ad377" as Hex,
+    filter: (r: EvmBlockReceipt): WalkFilter => {
+      const l = r.logs.find((x) => x.topics[0] === KEY_AUTHORIZATION_WITNESS_TOPIC)!;
+      return { address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_TOPIC, null, l.topics[2]!] };
+    },
+  },
 ] as const;
 
 describe("the recorded Tempo blocks", () => {
@@ -142,13 +216,20 @@ describe("the recorded Tempo blocks", () => {
       "eip155:4217 53130190",
       "eip155:42431 48270990",
       "eip155:42431 48247303",
+      "eip155:4217 53103510",
+      "eip155:4217 53062916",
+      "eip155:4217 52978042",
+      "eip155:42431 48282369",
+      "eip155:42431 48075559",
+      "eip155:42431 36884766",
     ]);
     for (const b of BLOCKS) {
       expect(receiptsRoot(b.receipts)).toBe(b.header.receiptsRoot);
       expect(`0x${Buffer.from(logsBloom(b.receipts.flatMap((r) => r.logs))).toString("hex")}`).toBe(b.header.logsBloom);
       expect(b.receipts.some((r) => r.type === 0x76)).toBe(true);
-      // Precompile logs: the TIP-20 tokens (prefix 0x20c0), the account keychain, the channel reserve, the exchange.
-      expect(b.receipts.flatMap((r) => r.logs).some((l) => /^0x(20c0|aaaaaaaa|4d505|dec0)/.test(l.address.toLowerCase()))).toBe(true);
+      // Precompile logs: the TIP-20 tokens (prefix 0x20c0), the account keychain, the channel reserve, the exchange, the
+      // nonce precompile, the receive-policy guard.
+      expect(b.receipts.flatMap((r) => r.logs).some((l) => /^0x(20c0|aaaaaaaa|4d505|dec0|4e4f4e43|b10c)/.test(l.address.toLowerCase()))).toBe(true);
       expect(b.next.parentHash).toBe(b.header.hash);
       expect(b.receipts.at(-1)!.cumulativeGasUsed).toBe(b.header.gasUsed);
     }
@@ -182,7 +263,7 @@ describe.each(ACTS.map((a) => [`${a.b.network} block ${a.b.header.number}: ${a.w
     const w = await walkOne(b, reader, [filter]);
     expect(w.whole).toBe(true);
     expect([...new Set(w.entries.map((e) => e.transactionHash))]).toEqual([a.tx]);
-    expect(w.receipts.get(a.tx.toLowerCase())).toMatchObject({ transactionHash: a.tx, status: 1, blockNumber: b.header.number });
+    expect(w.receipts.get(a.tx.toLowerCase())).toMatchObject({ transactionHash: a.tx, status: r.status, blockNumber: b.header.number });
     expect(reader.asked).toEqual([`headers ${b.header.number}-${b.header.number}`, `receipts ${b.header.number}`, `receipt ${a.tx}`, `raw ${a.tx}`]);
   });
 
@@ -239,5 +320,86 @@ describe("the session's filter on the recorded opening", () => {
     const l = b.receipts.flatMap((r) => r.logs).find((x) => x.topics[0] === CHANNEL_OPENED_V2_TOPIC)!;
     // The reserve logs as the payer the account that called `open`, here the transaction's sender.
     expect(l.topics[2]).toBe(word(SENDER.get("0xdccf4ad0a1324c231b741b199bc750536d64611edd02e078e732e58c9c59f6ab")!));
+  });
+});
+
+describe("the recorded log kinds, as lcp's Tempo reads decode them", () => {
+  const receiptOfTx = (b: Block, tx: string): EvmBlockReceipt => b.receipts.find((r) => r.transactionHash === tx)!;
+  const wire = (tx: string): Uint8Array => Buffer.from(BY_HASH.get(tx)!.raw.slice(2), "hex");
+
+  it("a reverted 0x76 activation keeps in its failed receipt the keychain's logs written before its calls, and the root commits to them", () => {
+    const b = block("eip155:42431", 36_884_766n);
+    const tx = "0x97640880531a6ede268bc26353618c12ea64b97a9d71f13f377924596f9ad377";
+    const r = receiptOfTx(b, tx);
+    expect([r.type, r.status]).toEqual([0x76, 0]);
+    const account = word(SENDER.get(tx)!);
+    expect(r.logs.map((l) => [l.address.toLowerCase(), l.topics[0], l.topics[1]])).toEqual([
+      [ACCOUNT_KEYCHAIN, KEY_AUTHORIZATION_WITNESS_TOPIC, account],
+      [ACCOUNT_KEYCHAIN, KEY_AUTHORIZED_TOPIC, account],
+      [ACCOUNT_KEYCHAIN, ACCESS_KEY_SPEND_TOPIC, account],
+      ["0x20c0000000000000000000000000000000000000", "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef", account],
+    ]);
+    // The block's receipts root holds them: a failed receipt encoded without them does not reproduce it.
+    expect(receiptsRoot(b.receipts.map((x) => (x === r ? { ...x, logs: [] } : x)))).not.toBe(b.header.receiptsRoot);
+    // The same receipt lcp recorded on 2026-09-26 (test/fixtures/tempo-access-key.json, revertedActivation).
+    const F = JSON.parse(readFileSync(new URL("./fixtures/tempo-access-key.json", import.meta.url), "utf8"));
+    expect(F.revertedActivation.receipt.transactionHash).toBe(tx);
+    expect(F.revertedActivation.receipt.logs).toEqual(r.logs.map((l) => ({ address: l.address, topics: l.topics, data: l.data })));
+  });
+
+  it("a v1 escrow logs as the payer the transaction's sender, and its channel id is the one evmChannelId computes", () => {
+    const b = block("eip155:4217", 52_978_042n);
+    const tx = "0xa53566aea56d7884e24c058be78f78c303f7406fb122a20654868b6bb89f8611";
+    const l = receiptOfTx(b, tx).logs.find((x) => x.topics[0] === CHANNEL_OPENED_V1_TOPIC)!;
+    expect(l.address.toLowerCase()).toBe("0x33b901018174ddabe4841042ab76ba85d4e24f25");
+    expect(l.topics[2]).toBe(word(SENDER.get(tx)!));
+    // ChannelOpened(bytes32 indexed channelId, address indexed payer, address indexed payee, address token, address
+    // authorizedSigner, bytes32 salt, uint256 deposit).
+    const data = l.data.slice(2);
+    const at = (i: number): string => data.slice(64 * i, 64 * (i + 1));
+    const address = (w: string): Hex => `0x${w.slice(24)}` as Hex;
+    const id = evmChannelId({
+      payer: address(l.topics[2]!.slice(2)),
+      payee: address(l.topics[3]!.slice(2)),
+      token: address(at(0)),
+      salt: `0x${at(2)}` as Hex,
+      authorizedSigner: address(at(1)),
+      escrow: l.address.toLowerCase() as Hex,
+      chainId: 4217,
+    });
+    expect(id).toBe(l.topics[1]);
+  });
+
+  it("a 2D lane's use logs the sender, the transaction's nonce key, and the lane's nonce after it, its nonce plus one", () => {
+    const b = block("eip155:4217", 53_062_916n);
+    const tx = "0xa2de852f9019a29288359748674efe182f1aa36742ca726fd2e4f63b0b992b09";
+    const l = receiptOfTx(b, tx).logs.find((x) => x.topics[0] === NONCE_INCREMENTED_TOPIC)!;
+    expect(l.address.toLowerCase()).toBe(NONCE_PRECOMPILE);
+    const v = tempoValueOf(wire(tx))!;
+    expect(v.sender).toBe(SENDER.get(tx)!.toLowerCase());
+    expect(l.topics[1]).toBe(word(v.sender));
+    expect(BigInt(l.topics[2]!)).toBe(v.key);
+    expect(v.key).not.toBe(0n);
+    expect(BigInt(l.data)).toBe(v.nonce + 1n);
+  });
+
+  it("a held transfer's TransferBlocked carries a version-1 claim receipt naming the token its topic names and the sender", () => {
+    const b = block("eip155:42431", 48_282_369n);
+    const tx = "0x7863fe338504426f287bbc8436b5b08146baa3db450dc12d8e6c3c6956d2cdef";
+    const l = receiptOfTx(b, tx).logs.find((x) => x.topics[0] === TRANSFER_BLOCKED_TOPIC)!;
+    expect(l.address.toLowerCase()).toBe(RECEIVE_POLICY_GUARD.toLowerCase());
+    const held = heldTransferOf(l.data)!;
+    expect(held).toBeDefined();
+    expect(word(held.token)).toBe(l.topics[1]);
+    expect(held.originator.toLowerCase()).toBe(SENDER.get(tx)!.toLowerCase());
+  });
+
+  it("a burn logs the sender's account and the witness it burned", () => {
+    const b = block("eip155:42431", 48_075_559n);
+    const tx = "0xdf35ab8c8882d182eceacd2908206004fb160aede6e8df4ba91e536fe097d598";
+    const l = receiptOfTx(b, tx).logs.find((x) => x.topics[0] === KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC)!;
+    expect(l.address.toLowerCase()).toBe(ACCOUNT_KEYCHAIN);
+    expect(l.topics[1]).toBe(word(SENDER.get(tx)!));
+    expect(l.topics).toHaveLength(3);
   });
 });
