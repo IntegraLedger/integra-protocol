@@ -447,15 +447,21 @@ describe("lcp's read of the payment, through the module's reader over the node",
 });
 
 
-/** V4's row of a node declared archival on which V2 is nowhere, before its lapse: lcp's read answers `instrument-live`. */
-const NOWHERE = V.V4.status.find((r) => r.case === "the same on a node declared archival: before the lapse, instrument-live")!;
+/**
+ * V4's row of a node declared archival on which V2 is nowhere, before its lapse: lcp's read counts the id unconsumed only
+ * by its lookups and its search, which prove no absence, and with no position given answers `search-incomplete`, never
+ * `instrument-live`.
+ */
+const NOWHERE = V.V4.status.find(
+  (r) => r.case === "the same on a node declared archival, before the lapse: with no position given the search has no range, search-incomplete, never instrument-live",
+)!;
 
 /**
  * A node at which V2 passes `/verify`'s reads, whose broadcast answers `broadcast`, and whose read gives V4's row
  * `NOWHERE` until a broadcast it accepts, and `row` from then on.
  */
 function settling(row: StatusRow, broadcast: () => unknown = () => ({ result: true })) {
-  expect(NOWHERE.expect).toEqual({ state: "pending", reason: "instrument-live", foreign: [] });
+  expect(NOWHERE.expect).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
   const before = rowNode(NOWHERE as never);
   const after = rowNode({ ...row, solidHead: row.solidHead ?? { number: V.V4.status[0]!.solid.blockNumber, timestamp: String(Number(V.fixed.now)) } } as never);
   const chain = verifying();
