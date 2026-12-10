@@ -1178,6 +1178,7 @@
      "finality": "validated",
      "moved": [],
      "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -1274,6 +1275,7 @@
      "state": "failed",
      "reason": "instrument-unused",
      "finality": "validated",
+     "through": 1010,
      "foreign": []
     }
    },
@@ -1301,6 +1303,7 @@
      ],
      "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "carries": "other-account",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -1329,6 +1332,7 @@
      "signer": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
      "authority": "Delegate for r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "carries": "payee-signed",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -1343,6 +1347,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1357,6 +1362,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     }
    },

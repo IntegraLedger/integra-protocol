@@ -969,6 +969,7 @@
       }
      ],
      "signer": "rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -1006,6 +1007,7 @@
       }
      ],
      "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -1030,6 +1032,7 @@
      "state": "failed",
      "reason": "before-position",
      "finality": "validated",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -1049,6 +1052,7 @@
      "state": "failed",
      "reason": "before-position",
      "finality": "validated",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -1079,6 +1083,7 @@
     "expect": {
      "state": "pending",
      "reason": "not-found",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1097,6 +1102,7 @@
     "expect": {
      "state": "pending",
      "reason": "not-found",
+     "rangeLeft": false,
      "foreign": []
     }
    }

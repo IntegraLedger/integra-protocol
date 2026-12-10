@@ -268,7 +268,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     const query = { act: "payment", finality: "validated" } as const;
     const answer = await exactXrpl.status({ ...ref, fromLedger: 900 }, flaky, query);
     // Held at the page out of form, the act's own place, the filler before it counted.
-    expect(answer).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 0, counted: { sequence: 1, tickets: 0 } }, foreign: [] });
+    expect(answer).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 0, counted: { sequence: 1, tickets: 0 } }, rangeLeft: true, foreign: [] });
     const search = (answer as { search: XrplCursor }).search;
     expect(await exactXrpl.status({ ...ref, fromLedger: 900 }, serverOf(row, txs, 1, false), { ...query, search })).toMatchObject({
       state: "settled",
@@ -293,7 +293,7 @@ describe("x402/exact/xrpl read: a search resumed across calls", () => {
     };
     const answers = await resumed(row, () => faulty);
     expect(answers).toStrictEqual([
-      { state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 1, counted: { sequence: 2, tickets: 0 } }, foreign: [] },
+      { state: "pending", reason: "search-incomplete", search: { ledger: 970, seq: 1, counted: { sequence: 2, tickets: 0 } }, rangeLeft: true, foreign: [] },
       { state: "unreadable", reason: "too-large", foreign: [] },
     ]);
   });
@@ -361,11 +361,11 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
   };
 
   it("shows it absent in ranges rippled serves, in one call or across calls through a server that serves two a read", async () => {
-    const notFound = { state: "pending", reason: "not-found", foreign: [] };
+    const notFound = { state: "pending", reason: "not-found", rangeLeft: false, foreign: [] };
     expect(await read(Infinity)).toStrictEqual([notFound]);
     expect(await read(2)).toStrictEqual([
-      { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 2 * 1001, lookup: true }, foreign: [] },
-      { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 4 * 1001, lookup: true }, foreign: [] },
+      { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 2 * 1001, lookup: true }, rangeLeft: true, foreign: [] },
+      { state: "pending", reason: "search-incomplete", search: { ledger: FROM + 4 * 1001, lookup: true }, rangeLeft: true, foreign: [] },
       notFound,
     ]);
   });
@@ -390,7 +390,7 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
       } while (search !== undefined && answers.length < 3);
       return answers;
     };
-    const held = { state: "pending", reason: "search-incomplete", search: { ledger: gap.min, lookup: true }, foreign: [] };
+    const held = { state: "pending", reason: "search-incomplete", search: { ledger: gap.min, lookup: true }, rangeLeft: true, foreign: [] };
     expect(await reads(`1-${gap.min - 1},${gap.max + 1}-${VALIDATED}`)).toStrictEqual([held, { state: "unreadable", reason: "history-gap", foreign: [] }]);
     expect(await reads(`1-${VALIDATED}`)).toStrictEqual([held, held, held]);
   });

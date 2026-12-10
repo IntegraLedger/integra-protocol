@@ -145,7 +145,7 @@ it.each(F.reads)("a search read whole proves absence by the buyer's account: its
   const status = await xrplStatus(ref, before(r.fromLedger), { act: "payment", finality: "validated" });
   expect(status).toMatchObject({ state: "failed", reason: "instrument-consumed", finality: "validated", ...TOOK[r.name], foreign: [] });
   // The recorded answers alone: the account before the search unread, the listing proves no absence.
-  expect(await xrplStatus(ref, reader, { act: "payment", finality: "validated" })).toStrictEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+  expect(await xrplStatus(ref, reader, { act: "payment", finality: "validated" })).toStrictEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
 });
 
 // Over the same recorded answers, an `account_tx` as rippled answers it past the validated ledger. rippled's

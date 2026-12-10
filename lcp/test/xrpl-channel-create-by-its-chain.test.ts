@@ -94,14 +94,14 @@ describe("x402/upto/xrpl: a channel the ledger shows, its create at or before th
   it("a claim after the position whose metadata names the create at 940: before-position, the create not read", async () => {
     const { reader, looked } = serverOf(940, [995]);
     const answer = await read(reader);
-    expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", foreign: [] });
+    expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", through: 1000, foreign: [] });
     expect(looked).toStrictEqual([txHash(claim(1))]);
   });
 
   it("the entry's last modifier at the position: before-position, nothing looked up", async () => {
     const { reader, looked, listed } = serverOf(940, [POSITION]);
     const answer = await read(reader);
-    expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", foreign: [] });
+    expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", through: 1000, foreign: [] });
     expect([looked, listed]).toStrictEqual([[], []]);
   });
 

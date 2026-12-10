@@ -11,6 +11,7 @@ import {
   decodedAs,
   isXrplNetwork,
   isXrplQuery,
+  networkId,
   rejectedAs,
   xrplLedger,
   type XrplCursor,
@@ -140,15 +141,21 @@ export function cancelAfterOf(blobHex: string): number | undefined {
 
 /**
  * A reported close's read, as the profile `read-status` answers it: the transaction the ref names, read by `tx`, is the
- * close where its metadata deletes the channel, `settled` at its ledger index at the mark it was read at
- * (`current` in a ledger not yet validated, which is no mark), `pending`, `below-mark` under `validated`; a transaction that
- * deleted no such channel, and one not found, are `pending`, `search-incomplete`; a ledger index at or before the
- * query's `after` is `failed`, `before-position`. A ref whose channel or transaction is not 64 hex digits, or whose
- * network is not an XRPL network, a query of another form, and a reader that is not an object or names no XRPL
- * network, are `unparseable`, and a reader for another network `chain-mismatch`, each with nothing read; the
- * transaction is looked up in upper case. A rejected read is unreadable by `rejectedAs`; an answer of another shape,
- * and a transaction answered that is not the one asked, by the hash the server names it by or the one its blob gives,
- * or whose blob does not decode (`decodedAs`), is `unparseable`. One call.
+ * close where its metadata deletes the channel, `settled` at its ledger index at the mark it was read at (`current` in
+ * a ledger not yet validated, which is no mark), `pending`, `below-mark` under `validated`; a transaction that deleted
+ * no such channel, and one not found, are `pending`, `search-incomplete`. The read makes no search, so a `pending`
+ * answer states no range left (`rangeLeft` false), but for a position above the head. Where the query gives `after` and
+ * the transaction is the close, the read then reads `server_info`: a ledger index at or before `after` is `failed`,
+ * `before-position`, stating as `through` the latest validated ledger `server_info` states; an `after` above that
+ * ledger is a range the server has not reached, which places no close: `pending`, `search-incomplete`, with range left
+ * (read-status rules 16, 18 and 19). A `server_info` the reader rejects is unreadable by `rejectedAs`, one whose
+ * `validated` or `networkId` is not a ledger index `unparseable`, and one for another network `chain-mismatch`. A ref
+ * whose channel or transaction is not 64 hex digits, or whose network is not an XRPL network, a query of another form,
+ * and a reader that is not an object or names no XRPL network, are `unparseable`, and a reader for another network
+ * `chain-mismatch`, each with nothing read; the transaction is looked up in upper case. A rejected read is unreadable
+ * by `rejectedAs`; an answer of another shape, and a transaction answered that is not the one asked, by the hash the
+ * server names it by or the one its blob gives, or whose blob does not decode (`decodedAs`), is `unparseable`. One
+ * call, or two where `server_info` is read.
  */
 export async function xrplCloseStatus(
   ref: XrplCloseRef,
@@ -174,6 +181,13 @@ export async function xrplCloseStatus(
   }
   if (!isObject(r)) return unreadable("unparseable");
   const facts: Facts<number, XrplReached, XrplCursor> = { seen: [], search: { whole: false }, history: false };
+  // The read makes no search: its lookup by the hash the ref names leaves no range unread, and only a later ledger
+  // answers it otherwise, so a `pending` answer states no range left, but where the position is above the head the
+  // server serves (read-status rule 13).
+  const read = (f: Facts<number, XrplReached, XrplCursor>): XrplStatus => {
+    const answer = decide(f, query, CLOSE_LEDGER);
+    return answer.state === "pending" && f.start === undefined ? { ...answer, rangeLeft: false } : answer;
+  };
   if (!("notFound" in r)) {
     const l = r as XrplLanded;
     if (typeof l.validated !== "boolean" || (l.ledgerIndex !== undefined && !Number.isSafeInteger(l.ledgerIndex))) {
@@ -196,8 +210,23 @@ export async function xrplCloseStatus(
         account: "payee" as const,
         presented: "yes" as const,
       };
-      return decide({ ...facts, seen: [seen] }, query, CLOSE_LEDGER);
+      if (query.after === undefined) return read({ ...facts, seen: [seen] });
+      // The position the query gives places the close only as the server holds it: its latest validated ledger is the head
+      // the read reached, which a `failed` answer states as `through`, and a position above it is a range the server has
+      // not reached, which places no close (read-status rules 16, 18 and 19).
+      let s: unknown;
+      try {
+        s = await reader.server();
+      } catch (e) {
+        return unreadable(rejectedAs(e));
+      }
+      if (!isObject(s) || !Number.isSafeInteger(s["validated"]) || (s["validated"] as number) < 0) return unreadable("unparseable");
+      const n: unknown = s["networkId"];
+      if (n !== undefined && !(Number.isSafeInteger(n) && (n as number) >= 0)) return unreadable("unparseable");
+      if (n !== undefined && n !== networkId(ref.network)) return unreadable("chain-mismatch");
+      const head = s["validated"] as number;
+      return read({ ...facts, seen: [seen], through: head, ...(query.after > head ? { start: "above-head" as const } : {}) });
     }
   }
-  return decide(facts, query, CLOSE_LEDGER);
+  return read(facts);
 }
