@@ -5,9 +5,10 @@
 // no signature), the era (period 4, phase 0), the compact nonce, a zero tip, no fee asset and the metadata-hash mode 0,
 // then the call: the profile call, or `system.remark_with_event` of the remark alone for an act that names no account.
 // A case whose facts give no position runs with a reference that states none, and one whose position is above the final
-// head the reader serves runs through an endpoint whose finalized height is the block before it (read-status rule 28);
-// every other case is read from the position at issue its reference states, the case's, or block 1, with the ledger's
-// hash of that block.
+// head the reader serves runs through an endpoint whose finalized height is the block before it and whose latest head is
+// the block after it (read-status rule 28), so that a read that held the position to the latest head would search from
+// it; every other case is read from the position at issue its reference states, the case's, or block 1, with the
+// ledger's hash of that block.
 import { blake2b } from "@noble/hashes/blake2.js";
 import { toLcpString, type AtrHash } from "../../../src/core.js";
 import type { Act, Moved } from "../../../src/internal/read.js";
@@ -173,11 +174,12 @@ function make(c: ReadCase, act: Act): Made | { inapplicable: string } {
   let finalized = nonFinals.length > 0 ? nonFinals.reduce((a, b) => (a < b ? a : b)) - 1n : 20n;
   if (f.value?.lapsed && f.value.mark !== "final") finalized = 6n;
   for (const p of finals) if (p > finalized) finalized = p;
-  // A position above the final head the reader serves: the finalized height, and the head with it, the block before the
-  // position at issue.
+  // A position above the final head the reader serves: the finalized height the block before the position at issue, and
+  // the latest head the block after it, above the position, so that the case holds the position to the final head and a
+  // read that held it to the latest head would search from it (read-status rules 18 and 19).
   if (f.start === "above-head") finalized = after - 1n;
   const top = [finalized, ...finals, ...nonFinals].reduce((a, b) => (a > b ? a : b));
-  const head = f.start === "above-head" ? finalized : f.search.whole ? (f.value?.lapsed && f.value.mark !== "final" ? 8n : top + 1n) : 200n;
+  const head = f.start === "above-head" ? after + 1n : f.search.whole ? (f.value?.lapsed && f.value.mark !== "final" ? 8n : top + 1n) : 200n;
 
   const blocks = new Map<bigint, Item[]>();
   const names = new Map<string, string>();

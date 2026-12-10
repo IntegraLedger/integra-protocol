@@ -132,7 +132,7 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   const seen: Seen[] = looked === undefined || (needSearch && span !== undefined) ? [] : [looked];
 
   // Where no search runs, a search position the caller gave is carried back unchanged, for the next call to take.
-  let search: { whole: boolean; at?: AvmCursor; proven?: true } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
+  let search: { whole: boolean; at?: AvmCursor; proven?: true; rangeLeft?: true } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
   let undecoded: Undecoded[] = [];
   let ended: UnreadableReason | undefined;
   let consumed = found !== null;
@@ -153,7 +153,7 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
     } else {
       for (const s of walk.seen) seen.push(s);
       undecoded = walk.undecoded;
-      search = { whole: walk.whole, at: walk.at, proven: true };
+      search = { whole: walk.whole, at: walk.at, proven: true, ...(walk.again === true ? { rangeLeft: true } : {}) };
       ended = walk.ended;
       consumed ||= walk.consumed;
       // Block `lastValid` read without the id: it can land in no later round (go-algorand `block.go` `Alive`).
@@ -321,6 +321,12 @@ interface Walked {
    * began at.
    */
   readonly above?: true;
+  /**
+   * True where the walk is read whole and its position carries `wholeAt` with a `consumer` whose block this call did not
+   * read: the next call reads that block first, a read the position carries apart from the walk's range, which names
+   * the consumer, so the search has range left (read-status rules 13 and 19).
+   */
+  readonly again?: true;
 }
 
 /**
@@ -410,6 +416,8 @@ async function walkFor(
 
   let through = begun;
   let consumer = carried;
+  // Whether this call read the id's block: the carried `consumer` block, read first, or one the walk met it in.
+  let metHere = carried !== undefined && cursor?.wholeAt !== undefined;
   let stop: UnreadableReason | undefined;
   for (let reads = 0; reads < AVM_WALK_BLOCKS; reads++) {
     const r = span.next(through);
@@ -422,7 +430,10 @@ async function walkFor(
     let settles = false;
     for (const entry of read.entries) {
       const presented = entry.txid === ref.txid;
-      if (presented) consumer = r;
+      if (presented) {
+        consumer = r;
+        metHere = true;
+      }
       const t = indexedOf(entry, r);
       if (t === null) {
         undecoded.push({ transaction: entry.txid });
@@ -445,7 +456,8 @@ async function walkFor(
   const moved = through > begun;
   const whole = stop === undefined && span.next(through) > head;
   // The id met as the act asked about settles, and its round need not be carried. A walk read whole with a consumer
-  // carried records the head it was whole at, so that the next call reads the consumer's block first.
+  // carried records the head it was whole at, so that the next call reads the consumer's block first; where this call
+  // did not read that block, that read is still to make, and the search has range left (read-status rule 13).
   const keep = consumer !== undefined && !seen.some((s) => s.transaction === ref.txid && isAct(s)) ? consumer : undefined;
   return {
     seen,
@@ -456,6 +468,7 @@ async function walkFor(
     consumed: consumer !== undefined,
     through,
     head,
+    ...(whole && keep !== undefined && !metHere ? { again: true as const } : {}),
   };
 }
 

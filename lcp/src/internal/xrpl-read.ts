@@ -634,11 +634,13 @@ const TX_MAX_RANGE = 1000;
 
 /**
  * What the lookup of a payment presented by its hash alone gives: the transaction, or the ranges it showed it absent
- * from, and, where a read ended it, that read's reason (`ended`).
+ * from, and, where a read ended it, that read's reason (`ended`); `waits`, where it is held at a range `complete_ledgers`
+ * holds that the server answered not found without `searchedAll`, which the next call asks again and only a later
+ * validated ledger answers otherwise, so that the lookup has no range left (read-status rule 13).
  */
 type Looked =
   | { readonly found: ByHash; readonly at: number; readonly after: boolean }
-  | { readonly notFound: true; readonly whole: boolean; readonly at?: number; readonly ended?: UnreadableReason };
+  | { readonly notFound: true; readonly whole: boolean; readonly at?: number; readonly ended?: UnreadableReason; readonly waits?: true };
 
 /**
  * The lookup of a payment presented by its hash alone: `tx` by the hash, asked from `from` to `to` in ranges of at most
@@ -654,8 +656,9 @@ type Looked =
  * range's first ledger, from which the next call asks it again (read-status rule 19): a range left at the bound; a
  * range the server answers not found without `searchedAll`, `history-gap` where `complete_ledgers` (`ranges`) does not
  * hold it, and with no reason where it does, as a reader answers for a transaction the server knows that no validated
- * ledger holds yet; and a range the server fails, by its rejection, or answers out of its form, `unparseable`. Where `to`
- * is below `from`, no ledger is left to search, and the transaction is asked by its hash alone.
+ * ledger holds yet, which the next call asks again and only a later validated ledger answers otherwise (`waits`); and a
+ * range the server fails, by its rejection, or answers out of its form, `unparseable`. Where `to` is below `from`, no
+ * ledger is left to search, and the transaction is asked by its hash alone.
  */
 async function lookupByHash(
   reader: XrplReader,
@@ -688,7 +691,7 @@ async function lookupByHash(
       return { found: l, at: a, after: asked > 0 };
     }
     if (l.searchedAll !== true) {
-      return { notFound: true, whole: false, at: a, ...(holds(ranges, range.min, range.max) ? {} : { ended: "history-gap" as const }) };
+      return { notFound: true, whole: false, at: a, ...(holds(ranges, range.min, range.max) ? { waits: true as const } : { ended: "history-gap" as const }) };
     }
   }
   return { notFound: true, whole: true };
@@ -862,7 +865,9 @@ export function xrplPaymentStatus(form: XrplForm) {
         // (read-status rule 19: a read of what the position given carries).
         const l = looked as Extract<Looked, { notFound: true }>;
         const at: XrplCursor | undefined = l.at === undefined ? undefined : resumed === undefined ? { ledger: l.at, lookup: true } : { ...resumed, looked: l.at };
-        search = at === undefined ? { whole: l.whole } : { whole: l.whole, at };
+        // A lookup held at a range the server holds and answers without `searchedAll` waits there for a later validated
+        // ledger: the next call makes the reads this one made, so it has no range left (read-status rule 13).
+        search = { whole: l.whole, ...(at === undefined ? {} : { at }), ...(l.waits === true ? { rangeLeft: false } : {}) };
         ended = l.ended;
       } else {
         const payer = signed.account;

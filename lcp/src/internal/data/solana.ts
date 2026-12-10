@@ -12,8 +12,9 @@ const SEARCH =
   "range's first below the signature listed before the last one, which it must list again, since a node that does not " +
   "hold the signature a page is asked below fails the page or lists nothing. A listing ends only where it lists a " +
   "signature at or below the issue slot, which shows that the node holds every slot after it; one that stops short, " +
-  "at a node's first available block or the account's first transaction, is not read whole, so an account whose first " +
-  "transaction is after the issue slot is never proven absent. Every transaction the buyer signs is listed there, its " +
+  "at a node's first available block or the account's first transaction, is not read whole, and answers with no range " +
+  "left, since a call the same node answers ends where it did, so an account whose first transaction is after the issue " +
+  "slot is never proven absent. Every transaction the buyer signs is listed there, its " +
   "top-level Memo instructions rendered; but the listing is an index, which a node can answer with less than the " +
   "ledger holds and say nothing of it, so the listing read whole proves no absence. Where the offer states the issue slot and " +
   "what the listing found leaves absence to state, the read walks the chain's blocks, `getBlock` at `finalized`, from " +

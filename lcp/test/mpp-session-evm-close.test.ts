@@ -65,8 +65,9 @@ describe("the EVM session's close read", () => {
       { act: "payment", finality: "finalized", ...(after === undefined ? {} : { after }) },
     );
   const escrow = f.escrow as Hex;
-  // No search for H is made: its range is unread, so the answer has range left (read-status rule 13).
-  const pending = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
+  // No search for H is made, and no call makes one: no call moves the read on, so the answer states no range left
+  // (read-status rules 13 and 19).
+  const pending = { state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] };
 
   it("the three selectors are the draft's function signatures", () => {
     expect([...EVM_CLOSE_SELECTORS]).toEqual(SIGNATURES.map((s) => toFunctionSelector(s)));

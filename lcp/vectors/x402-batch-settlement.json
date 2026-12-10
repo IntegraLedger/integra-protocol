@@ -542,7 +542,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
-    "rangeLeft": true,
+    "rangeLeft": false,
     "foreign": [
      {
       "transaction": "0xabababababababababababababababababababababababababababababababab",
@@ -592,7 +592,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
-    "rangeLeft": true,
+    "rangeLeft": false,
     "foreign": [
      {
       "transaction": "0xabababababababababababababababababababababababababababababababab",
@@ -643,7 +643,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
-    "rangeLeft": true,
+    "rangeLeft": false,
     "foreign": []
    }
   }

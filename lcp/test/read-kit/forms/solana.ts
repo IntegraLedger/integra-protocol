@@ -497,8 +497,9 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
   const baseSlot = value?.lapsed === true && value.mark === "final" ? 855n : 1000n;
   const unproven = UNPROVEN_LISTING.has(c.case) && !nonce;
   // A case whose facts give no position is read with none (read-status rule 18), and so, at coverage `full`, is one whose
-  // search, read whole, proves no absence where the value is no durable nonce: the listing alone, read to its end.
-  const after = c.position !== undefined ? SLOT(c.position) : f.start === "none" || (coverage === "full" && unproven) ? undefined : SLOT(0);
+  // search, read whole, proves no absence where the value is no durable nonce, whatever position it states: the listing
+  // alone, read to its end. Any other case is read from the position it states, else from the position 0.
+  const after = f.start === "none" || (coverage === "full" && unproven) ? undefined : SLOT(c.position ?? 0);
   // The position at issue the option states, which `reference` gives: that slot and its block's blockhash on the chain
   // below, in the reference, never in the query.
   if (after !== undefined) ref = { ...ref, position: { number: after, hash: after === baseSlot ? BLOCKHASH : blockhashAt(after) } };

@@ -313,10 +313,12 @@ describe("decide on a search a read ended at the position the call began from", 
       reason: "before-position",
       through: 9,
     });
-    // At coverage full, before-position comes only from a search read whole, which one a read ended is not.
+    // At coverage full, before-position comes only from a search read whole, which one a read ended is not: a read that
+    // states its search whole and proven beside the read that ended it still answers by that read's reason.
     const other = { ...tx, party: "other" as const, account: "other" as const };
     const value = { consumed: true, lapsed: false, mark: 1, head: { consumed: true } };
-    expect(decide({ ...ended, seen: [other], value, through: 9 }, { act: "payment", finality: 1, after: 5 }, ledger)).toEqual({
+    const provenEnded = { ...ended, search: { whole: true, proven: true } };
+    expect(decide({ ...provenEnded, seen: [other], value, through: 9 }, { act: "payment", finality: 1, after: 5 }, ledger)).toEqual({
       state: "unreadable",
       reason: "transport",
       foreign: [],
@@ -587,5 +589,76 @@ describe("decide on the bound at coverage none read below the final mark", () =>
     const query = { act: "payment" as const, finality: 1, after: 5 };
     expect(decide(facts, query, none)).toMatchObject({ state: "pending", reason: "below-mark", transaction: "t", rangeLeft: false });
     expect(decide({ ...facts, seen: [{ ...named, mark: 1 }] }, query, none)).toMatchObject({ state: "failed", reason: "before-position", transaction: "t", through: 9 });
+  });
+});
+
+describe("decide on an act at coverage none that the read cannot place against the bound", () => {
+  it("answers no failed while it stands: search-incomplete, beside a lapse or a consumer after the bound (rule 16)", async () => {
+    // The transaction the reference names, read with no position, beside a value read lapsed, or beside another
+    // account's transaction after the bound that consumed it: the act may lie after the bound, and is the act.
+    const { decide } = await import("../src/internal/read.js");
+    const none = { coverage: "none" as const, final: 1, markOrder: (a: number, b: number) => a - b, positionOrder: (a: number, b: number) => a - b };
+    const unplaced = { transaction: "a", mark: 1, result: "succeeded" as const, consumed: false, carries: false, party: "payer" as const, kind: "same" as const, account: "payee" as const, presented: "yes" as const };
+    const consumer = { ...unplaced, transaction: "c", position: 7, consumed: true, party: "other" as const, account: "other" as const };
+    const read = { search: { whole: true }, history: true, through: 9 };
+    const query = { act: "payment" as const, finality: 1, after: 5 };
+    const waiting = { state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] };
+    expect(decide({ ...read, seen: [unplaced], value: { consumed: false, lapsed: true, mark: 1, head: { consumed: false } } }, query, none)).toEqual(waiting);
+    expect(decide({ ...read, seen: [unplaced, consumer], value: { consumed: true, lapsed: false, mark: 1, head: { consumed: true } } }, query, none)).toEqual(waiting);
+  });
+});
+
+describe("decide on a bound that is a transaction", () => {
+  // The bound a pairing's profile states as a transaction the read read, as the agreement's own transaction on the same
+  // network: its block 1000 and its index 2 there. A transaction in that block is after it only past its index.
+  const none = { coverage: "none" as const, final: 1, markOrder: (a: number, b: number) => a - b, positionOrder: (a: number, b: number) => a - b };
+  const full = { ...none, coverage: "full" as const };
+  const named = { transaction: "t", position: 1000, mark: 1, result: "succeeded" as const, consumed: true, carries: false, party: "payer" as const, kind: "same" as const, account: "payee" as const, presented: "yes" as const };
+  const other = { ...named, transaction: "c", carries: false, party: "other" as const, account: "other" as const };
+  const consumed = { consumed: true, lapsed: false, mark: 1, head: { consumed: true } };
+  const read = { search: { whole: true, proven: true }, history: true, through: 1005, value: consumed, bound: { position: 1000, index: 2 } };
+  const query = { act: "payment" as const, finality: 1, after: 1000 };
+
+  it("settles at coverage none on the act in the bound's block after it, and answers before-position for one before it", async () => {
+    const { decide } = await import("../src/internal/read.js");
+    expect(decide({ ...read, seen: [{ ...named, index: 3 }] }, query, none)).toMatchObject({ state: "settled", transaction: "t", position: 1000 });
+    expect(decide({ ...read, seen: [{ ...named, index: 1 }] }, query, none)).toMatchObject({ state: "failed", reason: "before-position", transaction: "t", through: 1005 });
+    expect(decide({ ...read, seen: [{ ...named, position: 999 }] }, query, none)).toMatchObject({ state: "failed", reason: "before-position", transaction: "t" });
+    expect(decide({ ...read, seen: [{ ...named, position: 1001 }] }, query, none)).toMatchObject({ state: "settled", transaction: "t", position: 1001 });
+    // With no position at issue beside it, the transaction is the bound all the same.
+    const { after: _a, ...unpositioned } = query;
+    expect(decide({ ...read, seen: [{ ...named, index: 1 }] }, unpositioned, none)).toMatchObject({ state: "failed", reason: "before-position" });
+    expect(decide({ ...read, seen: [{ ...named, index: 3 }] }, unpositioned, none)).toMatchObject({ state: "settled", transaction: "t" });
+  });
+
+  it("answers search-incomplete, never before-position, for a transaction in the bound's block the read cannot order", async () => {
+    const { decide } = await import("../src/internal/read.js");
+    const waiting = { state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] };
+    // The act the reference names, with no index read: not settled on, and no failed.
+    expect(decide({ ...read, seen: [named] }, query, none)).toEqual(waiting);
+    // Another account's transaction that consumed the value, with no index read: neither before-position nor
+    // instrument-consumed, at either coverage.
+    expect(decide({ ...read, seen: [other] }, query, none)).toEqual(waiting);
+    expect(decide({ ...read, seen: [other] }, query, full)).toEqual(waiting);
+    // Ordered there, it answers as it lies: after the bound, instrument-consumed; before it at coverage full,
+    // before-position.
+    expect(decide({ ...read, seen: [{ ...other, index: 5 }] }, query, none)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: "c" });
+    expect(decide({ ...read, seen: [{ ...other, index: 0 }] }, query, full)).toMatchObject({ state: "failed", reason: "before-position", transaction: "c" });
+  });
+
+  it("places a transaction by its block and index, and one with neither nowhere", async () => {
+    const { placeAgainst } = await import("../src/internal/read.js");
+    const order = (a: number, b: number): number => a - b;
+    const bound = { position: 1000, index: 2n };
+    expect(placeAgainst({ position: 999 }, bound, order)).toBe("at-or-before");
+    expect(placeAgainst({ position: 1000, index: 1 }, bound, order)).toBe("at-or-before");
+    expect(placeAgainst({ position: 1000, index: 2 }, bound, order)).toBe("at-or-before");
+    expect(placeAgainst({ position: 1000, index: 3n }, bound, order)).toBe("after");
+    expect(placeAgainst({ position: 1001 }, bound, order)).toBe("after");
+    expect(placeAgainst({ position: 1000 }, bound, order)).toBe("unplaced");
+    expect(placeAgainst({ index: 1 }, bound, order)).toBe("unplaced");
+    // A bound that is a position places every transaction at it at or before it.
+    expect(placeAgainst({ position: 1000 }, { position: 1000 }, order)).toBe("at-or-before");
+    expect(placeAgainst({ position: 1000, index: 9 }, { position: 1000 }, order)).toBe("at-or-before");
   });
 });

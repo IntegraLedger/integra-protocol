@@ -1018,7 +1018,7 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
       expect([change, await stacksStatus({ ...ref, ...change } as typeof ref, reader, Q)]).toEqual([change, UNPARSEABLE]);
       expect(reader.calls).toEqual([]);
     }
-    for (const q of [{ ...Q, finality: "final" }, { ...Q, after: 5 }, { ...Q, search: { nonce: -1n } }, { act: "charge", finality: "bitcoin" }]) {
+    for (const q of [{ ...Q, finality: "final" }, { ...Q, search: { nonce: -1n } }, { act: "charge", finality: "bitcoin" }]) {
       const reader = rowReader(row);
       expect(await stacksStatus(ref, reader, q as never)).toEqual(UNPARSEABLE);
       expect(reader.calls).toEqual([]);

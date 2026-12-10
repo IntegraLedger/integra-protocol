@@ -45,8 +45,11 @@ const recorded: SessionRef = {
 };
 /** The query of a payment read at the final mark. */
 const FINAL = { act: "payment", finality: "finalized" } as const;
-/** A read of the named transaction alone, which makes no search for H: its range left whole (read-status rules 13 and 19). */
-const pending = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
+/**
+ * A read of the named transaction alone, which makes no search for H, and which no call moves on: no range left
+ * (read-status rules 13 and 19).
+ */
+const pending = { state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] };
 
 describe("the keychain's constants", () => {
   it("AccessKeySpend and KeyAuthorized are the keccak256 of their signatures, and the live logs carry them", () => {
@@ -153,10 +156,11 @@ describe("sessionStatus on the key's read keys", () => {
       presented: "unshown",
       foreign: [],
     });
+    // The read makes no search, so only a later final head moves it: no range left (read-status rules 13 and 19).
     expect(await sessionStatus({ ...key, transaction: r.transactionHash }, below, FINAL)).toEqual({
       state: "pending",
       reason: "below-mark",
-      rangeLeft: true,
+      rangeLeft: false,
       transaction: r.transactionHash,
       position: BigInt(r.blockNumber),
       finality: "latest",

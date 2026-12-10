@@ -765,6 +765,12 @@ interface Searched {
    * began from (`movesOn`), which `decide` answers `unreadable` by unless what was read decides (read-status rule 19).
    */
   ended?: UnreadableReason;
+  /**
+   * False where the pass held at a listing that stops short of its end: the node lists nothing below where it stopped,
+   * so the next call to it makes the reads this one made and ends there, and the search has no range left that the next
+   * call reads on (read-status rules 13 and 19).
+   */
+  rangeLeft?: false;
 }
 
 /** One entry of a page in the form `SvmSignature` documents. */
@@ -814,7 +820,9 @@ function isEntry(v: unknown): v is SvmSignature {
  * fails ends the search at that handle however far the ranges moved on: `ended` is its reason, `history-gap` where
  * neither lookup finds the transaction and `unparseable` where its answer does not decode, the transaction staying in
  * `met` (read-status rule 19). A bound, and a listing that stops short of its end, give none: the pass holds there,
- * `pending`.
+ * `pending`. A pass held at a listing that stops short of its end, and at nothing before it, has no range left
+ * (`rangeLeft` false): the node lists nothing below where it stopped, so the next call to it makes the reads this one
+ * made and ends there; only a node whose history reaches further lists more (read-status rules 13 and 19).
  */
 async function search(
   kind: SvmActKind,
@@ -840,6 +848,8 @@ async function search(
   let held = false;
   let below: string | undefined;
   let heldWhy: UnreadableReason | undefined;
+  // Whether the pass held at a listing that stops short of its end, which the next call to the node ends at again.
+  let shortEnd = false;
   const holdBelow = (signature: string | undefined, why?: UnreadableReason) => {
     whole = false;
     held = true;
@@ -983,6 +993,7 @@ async function search(
       // again and, from a node whose history reaches further, what lies below it.
       if (reached === undefined) {
         holdBelow(above);
+        shortEnd = true;
         break ranges;
       }
       break;
@@ -1038,7 +1049,16 @@ async function search(
         ? { range: stoppedIn, onward: below, why: heldWhy }
         : undefined;
   const ended = metWhy ?? (stop !== undefined && !movesOn(handle, stop) ? stop.why : undefined);
-  return { seen, whole, cursor, undecoded: undecodable, ...(ended === undefined ? {} : { ended }) };
+  // A pass held at a listing that stops short of its end, and at no item before it, has no range left that the next
+  // call to the node reads on: that call lists what this one listed and ends where it did (read-status rule 13).
+  return {
+    seen,
+    whole,
+    cursor,
+    undecoded: undecodable,
+    ...(ended === undefined ? {} : { ended }),
+    ...(shortEnd && at === undefined ? { rangeLeft: false as const } : {}),
+  };
 }
 
 /**
@@ -1669,7 +1689,7 @@ async function observe(
   const listing: Facts<bigint, Reached, SvmCursor> = {
     seen: ordered(listed, ref),
     ...(listingValue === undefined ? {} : { value: listingValue }),
-    search: { whole: found.whole, ...(listingAt === undefined ? {} : { at: listingAt }) },
+    search: { whole: found.whole, ...(listingAt === undefined ? {} : { at: listingAt }), ...(found.rangeLeft === false ? { rangeLeft: false } : {}) },
     history: position !== undefined && found.whole,
     ...(found.undecoded.length === 0 ? {} : { undecoded: found.undecoded }),
     ...(found.ended === undefined ? {} : { ended: found.ended }),

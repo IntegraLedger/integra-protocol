@@ -5385,6 +5385,41 @@
     }
    },
    {
+    "case": "the same where the option states no position, on a node that holds no events from block 0, where the listing begins: the listing is not read, and with no position that is no fault, so the nonce read consumed and its transaction not found answer search-incomplete, with no range left, never history-gap (read-status rule 18)",
+    "node": {
+     "network": "starknet:SN_SEPOLIA",
+     "final": {
+      "number": "1000",
+      "timestamp": "1790000100"
+     },
+     "latest": {
+      "number": "1010",
+      "timestamp": "1790000130"
+     },
+     "used": [
+      {
+       "account": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
+       "nonce": "0x27816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+       "at": "900"
+      }
+     ],
+     "pageSize": 100,
+     "events": [],
+     "transactions": {},
+     "eventsFrom": "850"
+    },
+    "query": {
+     "act": "payment",
+     "finality": "ACCEPTED_ON_L1"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
     "case": "the payment's reference, its nonce H's low 250 bits, asked about as the act agreement: the nonce is not the agreement value's low bits, so the reference is not one for that act, unparseable, with nothing read (profile rules 4 and 11)",
     "node": {
      "network": "starknet:SN_SEPOLIA",

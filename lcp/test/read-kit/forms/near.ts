@@ -40,6 +40,11 @@ export interface LedgerJson {
   /** Where the read of every key of an account stops, below the range's end. */
   readonly through?: string;
   readonly history?: "missing";
+  /**
+   * The lowest height whose block the node holds, as `status`'s `sync_info.earliest_block_height` states it, or null
+   * where the node names none; 0 where not given. A range from below it the node answers as history it does not hold.
+   */
+  readonly earliest?: string | null;
   /** `finalHeight` rejects with a transport failure or a `ReaderError` `too-large`, or answers out of form. */
   readonly reject?: "transport" | "too-large" | "unparseable";
   /** `accountKeyChanges` rejects with a transport failure, as a rate limit fails it, or answers out of the reader's form. */
@@ -83,6 +88,7 @@ export interface TxJson {
 export function ledgerReader(l: LedgerJson, payer: string, key: string): NearReader {
   const range = (pick: (c: LedgerJson["changes"][number]) => boolean, from: bigint, to: bigint, stop: bigint): NearKeyChanges => {
     if (l.history === "missing") return { history: "missing" };
+    if (l.earliest !== undefined && l.earliest !== null && from < BigInt(l.earliest)) return { history: "missing" };
     const through = stop < to ? (stop < from - 1n ? from - 1n : stop) : to;
     const changes = l.changes
       .filter((c) => pick(c) && BigInt(c.height) >= from && BigInt(c.height) <= through)
@@ -102,6 +108,7 @@ export function ledgerReader(l: LedgerJson, payer: string, key: string): NearRea
       if (l.reject === "too-large") throw new ReaderError("too-large");
       return l.reject === "unparseable" ? ("200000050" as unknown as bigint) : BigInt(l.final);
     },
+    earliestHeight: async () => (l.earliest === undefined ? 0n : l.earliest === null ? null : BigInt(l.earliest)),
     accessKeyNonce: async (account, publicKey, finality) => {
       const k =
         account === payer && publicKey === key

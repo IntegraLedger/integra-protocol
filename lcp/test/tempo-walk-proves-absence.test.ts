@@ -733,10 +733,20 @@ describe("the walk's hold and progress on the session and the activation", () =>
   });
 });
 
-// ── A position given past the instrument's lapse (read-status rule 16's reading), and a receipt read by hash that names a
-// block the walk read in an earlier call.
+// ── A position given past the instrument's lapse (the pairing's own rule, under read-status rule 28), and a receipt
+// read by hash that names a block the walk read in an earlier call.
 
 describe("a position given past the instrument's lapse: failed, before-position, naming no transaction", () => {
+  // read-status rule 16 answers before-position only naming the transaction that consumed the instrument, so the lapse
+  // reading, which names none, is each Tempo pairing's own rule, stated under rule 28, and is never cited as rule 16's.
+  it("the Tempo profiles and reads state the lapse reading as a rule of their own, never as read-status rule 16's", () => {
+    const text = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+    const files = ["../profiles/mpp-charge-tempo-split-memo.md", "../profiles/mpp-session-evm-tempo.md", "../src/internal/tempo-walk.ts", "../src/mpp-tempo.ts", "../src/mpp-session.ts"];
+    expect(files.filter((f) => /rule 16's reading/.test(text(f)))).toEqual([]);
+    const rule13 = text("../profiles/mpp-charge-tempo-split-memo.md").split("\n").find((l) => l.startsWith("13. "))!;
+    expect(rule13).toContain("this pairing answers it by a rule of its own (`read-status` rule 28)");
+  });
+
   it("split-memo pull: the payment never landed, its validBefore at or before the position's timestamp: before-position, never instrument-unused", async () => {
     const pay = await pulled();
     // Block 40's timestamp is past validBefore: no block from the position on can include the payment.

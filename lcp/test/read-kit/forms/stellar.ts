@@ -155,7 +155,9 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const f = c.facts;
   const payeeOnly = f.seen.length > 0 && f.seen.every((s) => s.party === "payee");
   const payee = payeeOnly ? BUYER.publicKey() : PAYEE.publicKey();
-  const ref = { ...REF, payee, position: { number: c.position === undefined ? BASE : ledgerOf(c.position), hash: ISSUE_HASH } };
+  // The issue ledger: the case's position, or, where it gives none, the RPC's first ledger.
+  const issued = c.position === undefined ? BASE : ledgerOf(c.position);
+  const ref = { ...REF, payee, position: { number: issued, hash: ISSUE_HASH } };
   // Each transaction the case sees is named by the hash of its envelope, as a node names it; a name no answer gives the
   // bytes of (an item the search cannot decode, or a transaction the query names that the ledger does not hold) by the
   // SHA-256 of the name.
@@ -199,7 +201,8 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const latest = f.start === "above-head" && f.through !== undefined ? ledgerOf(f.through) : lapsed ? REF.expiration + 1 : REF.expiration - 1;
   // A search held at a position: the events index answers through the ledger below it.
   const indexed = f.search.whole || f.search.at === undefined ? latest : ledgerOf(f.search.at) - 1;
-  const oldest = !f.history && f.value === undefined ? BASE + 1 : BASE;
+  // An RPC whose history does not reach the issue ledger, the search's start, where the case shows none.
+  const oldest = !f.history && f.value === undefined ? issued + 1 : BASE;
   const fail = (): never => {
     if (f.unreadable === "too-large") throw new ReaderError("too-large");
     throw new Error("transport");

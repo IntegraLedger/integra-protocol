@@ -22,7 +22,10 @@
 // search reads on, named once. The answer's block heights, nonces, transactions, marks and transfers map back to the
 // case's names. The case's position is the position at issue its reference states (`position`, as `reference` takes it
 // from the challenge: block 1000 + p and that block's `index_block_hash` on the constructed ledger); a case that gives
-// none is made with a reference that states none.
+// none is made with a reference that states none, and so is one whose answer is a `failed` its search, read whole,
+// proves, where its position places none of its transactions, since a search from a position proves no absence on this
+// read (the profile's rule 14). A search from a position starts at the nonce after the one the origin had executed at
+// its height, which the nonces of a search not read whole count from.
 import { createHash } from "node:crypto";
 import { principalCV, serializeCV } from "@stacks/transactions";
 import { readFileSync } from "node:fs";
@@ -116,6 +119,18 @@ function caseTx(s: CaseSeen, nonce: bigint, height: bigint): StacksLanded {
 /** The case's ledger, reference and query, and the maps that put an answer back in the case's terms. */
 function arrange(c: ReadCase, act: Act) {
   const f = c.facts;
+  // The position at issue the reference states: the case's, but where the case's answer on the act is a `failed` that its
+  // search, read whole, proves and its position places none of its transactions: a search from a position proves no
+  // absence on this read (the profile's rule 14), so such a case is made with a reference that states none, from nonce
+  // 0, the position deciding nothing else in it.
+  const want = c.expect[act];
+  const provenFailure = want.state === "failed" && want.reason !== "before-position" && f.search.whole && f.search.proven === true;
+  const placesNone =
+    c.position !== undefined &&
+    f.start === undefined &&
+    f.seen.every((s) => s.position !== undefined && s.position > c.position!) &&
+    (f.undecoded ?? []).every((u) => u.at === undefined || u.at > c.position!);
+  const issued = c.position === undefined || (provenFailure && placesNone) ? undefined : BASE + BigInt(c.position);
   const unconsumed = f.value !== undefined && !f.value.consumed && f.value.head?.consumed !== true;
   const n0 = unconsumed && !f.search.whole ? 50n : 2n;
   const finalMark = (m: CaseMark) => m === "final";
@@ -143,7 +158,16 @@ function arrange(c: ReadCase, act: Act) {
   }
   // The origin's nonces: fillers below n0, n0 where no case transaction holds it, and after it as the case asks.
   const consumed = f.value === undefined ? true : f.value.consumed || f.value.head?.consumed === true;
-  const searchStart = 0n;
+  // The search's first nonce (`stacksStatus`): 0 where the reference states no position, and otherwise the one after the
+  // last the origin had executed at the position's height, as the nonce route answers it on this ledger, the fillers
+  // below n0 standing at block 1001 and the case's transactions at theirs.
+  let searchStart = 0n;
+  if (issued !== undefined) {
+    const own = txs.filter((t) => t.sender.address === ORIGIN && t.status !== "problematic_skipped");
+    const at = own.filter((t) => t.blockHeight <= issued).map((t) => t.sender.nonce);
+    if (BASE + 1n <= issued) for (let n = 0n; n < n0; n++) if (!own.some((t) => t.sender.nonce === n)) at.push(n);
+    searchStart = at.length === 0 ? 0n : at.reduce((a, b) => (a > b ? a : b)) + 1n;
+  }
   let top = consumed ? (atN0 ? n0 : n0 + 1n) : n0 - 1n;
   for (const t of txs) if (t.sender.address === ORIGIN && t.status !== "problematic_skipped" && t.sender.nonce > top) top = t.sender.nonce;
   if (!f.search.whole && consumed) top = searchStart + SPAN;
@@ -192,7 +216,7 @@ function arrange(c: ReadCase, act: Act) {
     signed: SIGNED.digest,
     h: H,
     ...(hint === undefined ? {} : { transaction: hint }),
-    ...(c.position === undefined ? {} : { position: { number: BASE + BigInt(c.position), hash: indexBlockHash(BASE + BigInt(c.position)) } }),
+    ...(issued === undefined ? {} : { position: { number: issued, hash: indexBlockHash(issued) } }),
   };
   const nonFinalCaseMark = (f.seen.find((s) => !finalMark(s.mark))?.mark ?? (f.value && !finalMark(f.value.mark) ? f.value.mark : "safe")) as CaseMark;
   const toMark = (m: CaseMark): StacksMark => (m === "final" ? "bitcoin" : "block");

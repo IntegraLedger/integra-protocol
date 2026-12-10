@@ -3,7 +3,8 @@
 // positions are consensus timestamps that many seconds after 1700000000, its one final mark the mirror's `consensus`,
 // and its transactions Hedera transaction ids; the answer is put back in the case's terms. The stock session's cases
 // are made on the network's JSON-RPC relay and its mirror's account and contract-result reads, from HS7's rows of
-// mpp-session-hedera-solana-xrpl.json, its positions block numbers. The cases that cannot arise on these pairings are
+// mpp-session-hedera-solana-xrpl.json, its positions block numbers and the relay's newest block the head the case
+// gives. The cases that cannot arise on these pairings are
 // listed with the reason each profile states (x402-exact-hedera.md, rule 17; the lcp method's Hedera rail's in
 // mpp-method-lcp.md, rule 24; the session's in mpp-session-hedera-solana-xrpl.md, clause 1). A charge's case whose facts
 // give a search read whole that proves absence runs with a position, through the walk of the mirror's blocks the case
@@ -12,8 +13,10 @@
 // The position is the reference's, as the option states it: a mirror block, whose end the read takes as its start, the
 // block 99 ending at the case's position, or with none the block the walk starts after, at or below the chain as it
 // stood when H was made; a case whose position is above the head names block 103, past the newest. A payer's
-// act carrying H that credits no payee is made in a token, its fee in HBAR, so that the entry shows both tables a
-// mirror may drop (rule 14). Every other case runs with no position, through the listing search. The lcp method's
+// act carrying H that credits no payee is made, on a walk read whole or not, in a token, its fee in HBAR, so that the
+// entry shows both tables a mirror may drop (rule 14). Every other case, a search read whole that proves no absence
+// among them, runs with a reference that states no position, whatever position the case gives, through the listing
+// search, which the read makes only where the reference states none. The lcp method's
 // Hedera rail reads its reference from mpp-method-lcp-hedera.json's first accepted credential through its own
 // `reference`.
 import { readFileSync } from "node:fs";
@@ -200,18 +203,17 @@ function x402Mirror(
   const f = c.facts;
   // A search read whole that proves absence is the walk, which a position starts, and so is a case's search that gives a
   // position and is not read whole, or a position above the head (x402-exact-hedera.md, rule 13). A search read whole
-  // that proves no absence is the listing, which the read makes with no position.
+  // that proves no absence is the listing, which the read makes only where the reference states no position: such a
+  // case runs with a reference that states none, whatever position it gives.
+  const given = f.search.whole && f.search.proven !== true ? undefined : c.position;
   const walks = c.coverage === "full" && f.search.whole && f.search.proven === true;
-  const walkPart = c.coverage === "full" && !f.search.whole && c.position !== undefined && f.start === undefined;
-  const after = c.position ?? (walks ? 0 : undefined);
-  if (c.position !== undefined && f.search.whole && f.search.proven !== true) {
-    throw new Cannot("with a position the search is the walk of the mirror's blocks, which proves absence; the listing, which proves none, is made with no position");
-  }
+  const walkPart = c.coverage === "full" && !f.search.whole && given !== undefined && f.start === undefined;
+  const after = given ?? (walks ? 0 : undefined);
   // The block the reference's position names: the case's position, block 99, ending there, which the mirror lists; with
   // none, for a walk, the block the walk starts after, 100, which it lists where it shows its history; above the head,
   // block 103, past the newest, which it does not yet list.
-  const position = f.start === "above-head" ? 103 : c.position !== undefined ? 99 : after !== undefined ? 100 : undefined;
-  const issued: MirrorBlock | undefined = c.position === undefined ? undefined : { number: 99, count: 1, timestamp: { from: ts(c.position), to: ts(c.position) } };
+  const position = f.start === "above-head" ? 103 : given !== undefined ? 99 : after !== undefined ? 100 : undefined;
+  const issued: MirrorBlock | undefined = given === undefined ? undefined : { number: 99, count: 1, timestamp: { from: ts(given), to: ts(given) } };
   if (f.start === "above-head") return { reader: aboveHead(c, m), query: q(), credits: "payee", position };
   if (f.unreadable !== undefined) {
     if (f.unreadable === "unparseable") return { reader: readerOf({ byId: [entryOf(own(), ID, "bGNw=")] }), query: q(), credits: "payee", position };
@@ -244,7 +246,10 @@ function x402Mirror(
   const witness = witnessOf(lapsed ? ts(999) : ts(99));
   const head = headOf(latest);
   const page: MirrorEntry[] = [];
-  for (const s of f.seen.filter((x) => x !== under)) page.push(entryOf(s, m.idOf(s.transaction), undefined, m, walks));
+  // On a walk, read whole or not, a payer's act carrying H that credits no payee is made so that it lists both tables
+  // rule 14 reads, since the walk holds one that may hide the act.
+  const shown = walks || walkPart;
+  for (const s of f.seen.filter((x) => x !== under)) page.push(entryOf(s, m.idOf(s.transaction), undefined, m, shown));
   // An entry the read cannot decode, one nanosecond after the case's place for it: it holds no position, so one the case
   // places nowhere is placed first of all, just after the search's start.
   const start = c.query.search ?? after ?? 0;
@@ -262,7 +267,7 @@ function x402Mirror(
     page[i] = { ...e, consensus_timestamp: t };
   }
   page.sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
-  const byId = under === undefined ? null : [entryOf(under, ID, undefined, m, walks)];
+  const byId = under === undefined ? null : [entryOf(under, ID, undefined, m, shown)];
   if (walks) {
     // The walk: the block it starts after, ending before the valid start; one block of every transaction in its range,
     // the id's entry among them, ending at the head's transaction; and the newest block after it.
@@ -569,8 +574,12 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
   const after = position === undefined ? undefined : BLOCK + BigInt(position);
   // The reference states it as the challenge does: the relay's block number, and a hash as the relay writes one.
   if (after !== undefined) ref = { ...ref, position: { number: after, hash: `0x${"5e".repeat(32)}` } };
+  // The relay's newest block: the head the case gives, below the position where the position is above the final head
+  // the reader serves (read-status rule 28), and otherwise the highest of the position and every block the case names.
+  const head = BLOCK + BigInt(f.through ?? Math.max(position ?? 0, ...f.seen.map((x) => x.position ?? 0)));
   const reader: HederaStockReader = {
     network: f.unreadable === "chain-mismatch" ? "hedera:mainnet" : ref.network,
+    blockNumber: async () => head,
     receipt: async (tx) => {
       if (receipt === "throw") throw new Error("transport");
       if (receipt === "unparseable") return { transactionHash: tx, status: 2, blockNumber: BLOCK, logs: [] } as never;
@@ -579,7 +588,7 @@ function sessionRead(c: ReadCase, act: Act): { ref: HederaStockRef; reader: Hede
     transaction: async (tx) => (signed === null ? null : { hash: tx, ...signed }) as never,
     account: async (address) => accounts[address.toLowerCase()] ?? null,
     contractResult: async () => result,
-    // No position given: the mirror holds the blocks only where the endpoint is declared archival.
+    // A reference that states no position: the mirror holds the blocks only where the endpoint is declared archival.
     oldestBlock: async () => (f.history ? "archival" : (after ?? BLOCK) + 2n),
   };
   return { ref, reader, query: { act, finality: "finalized" }, m };
@@ -590,6 +599,7 @@ function sessionBack(answer: HederaStockStatus, m: Mapping): CaseAnswer {
   const out: Record<string, unknown> = { ...answer };
   if ("transaction" in answer && answer.transaction !== undefined) out["transaction"] = m.nameOf(answer.transaction);
   if ("position" in answer && answer.position !== undefined) out["position"] = Number(answer.position - BLOCK);
+  if (answer.state === "failed") out["through"] = Number(answer.through - BLOCK);
   if ("finality" in answer && answer.finality !== undefined) out["finality"] = "final";
   if ("moved" in answer && answer.moved !== undefined) {
     out["moved"] = answer.moved.map((x) => ({
@@ -626,8 +636,6 @@ const SESSION =
   "the session's read takes the opening by the hash its credential names, reads no nonce state, makes no search and states no lapse (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const SESSION_SEARCH =
   "the session's read makes no search, decoding nothing but the receipt and the contract result of the hash its credential names (mpp-session-hedera-solana-xrpl.md, clause 1)";
-const SESSION_HEAD =
-  "the session's read reads no head of the relay: its position is the agreement's bound, the relay's block number read when the agreement settled, and a receipt at or before it answers failed, before-position, decided first (mpp-session-hedera-solana-xrpl.md, clause 1)";
 const EXECUTOR =
   "the transfer-executor's read takes the transaction the facilitator names by its id, read as the charge reads its own, and makes no search (x402-exact-hedera.md, rules 15 and 17)";
 const COUNTED =
@@ -778,7 +786,6 @@ export const forms: readonly DeclaredForm[] = [
       ...answering("below-mark", BELOW),
       ...answering("instrument-live", SESSION),
       ...answering("instrument-unused", SESSION),
-      stated("at coverage none, a position given above the final head the reader serves", SESSION_HEAD),
       stated("at coverage none, a lookup read whole beside an item the search could not decode", SESSION_SEARCH),
     ],
   ),

@@ -48,12 +48,14 @@ function landed(hash: string): unknown {
     // the claim did to the channel. Only that node is taken out; no claim landing with tesSUCCESS lacks it.
     const other = (type: string, i: number) => ({ ModifiedNode: { LedgerEntryType: type, LedgerIndex: `${type === "AccountRoot" ? "A" : "D"}${String(i).repeat(63)}`, FinalFields: {} } });
     const AffectedNodes = [other("DirectoryNode", 1), other("DirectoryNode", 2), other("AccountRoot", 3), other("AccountRoot", 4)];
-    return { ...tx, hash, validated: true, meta: { TransactionResult: "tesSUCCESS", AffectedNodes }, status: "success" };
+    return { ...tx, hash, ledger_index: VALIDATED, validated: true, meta: { TransactionResult: "tesSUCCESS", AffectedNodes }, status: "success" };
   }
-  // rippled's `tx` answer on API version 1, which the module's requests get: the transaction's fields at the top level.
+  // rippled's `tx` answer on API version 1, which the module's requests get: the transaction's fields at the top level,
+  // with the index of the validated ledger that holds it.
   return {
     ...tx,
     hash,
+    ledger_index: VALIDATED,
     validated: true,
     meta: {
       TransactionResult: "tesSUCCESS",

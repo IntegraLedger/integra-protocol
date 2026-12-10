@@ -686,7 +686,8 @@ describe("x402/upto/solana: the read of a landed claim, by the voucher the progr
     const read = () => uptoClaimRead(node!.url, { payload: c, requirements: CHARGE }, { deadline: performance.now() + 10_000, row: "row" }, noneSent);
 
     node = await sealedBy([ed25519Check(signer, own.signature, own.message), ed25519Check(signer, other.signature, other.message)]);
-    expect(await read()).toEqual({ state: "failed", reason: "instrument-consumed", transaction: SETTLED, foreign: [] });
+    // The failure states as through the finalized slot the channel's account was read at, its answer's context slot.
+    expect(await read()).toEqual({ state: "failed", reason: "instrument-consumed", transaction: SETTLED, through: 1000n, foreign: [] });
     expect(node.calls.map((x) => (x.body as { method: string }).method)).toContain("getTransaction");
     await node.close();
 

@@ -262,7 +262,7 @@ describe("the module gives lcp's read no position", () => {
     const read = await module.record.read(payment, { deadline: performance.now() + 5_000 });
     expect(JSON.parse(JSON.stringify(read, (_, v) => (typeof v === "bigint" ? v.toString() : v)))).toEqual({
       outcome: "live",
-      answer: { state: "pending", reason: "absence-unproven", search: { through: "67634800" }, foreign: [] },
+      answer: { state: "pending", reason: "absence-unproven", search: { through: "67634800" }, rangeLeft: false, foreign: [] },
     });
     expect(node.paths).toEqual([]);
     expect(indexer.calls.map((c) => c.path.split("?")[0])).toEqual([`/v2/transactions/${V.V2.expectPaymentTxid}`, "/health", `/v2/accounts/${V.fixed.payer}/transactions`]);

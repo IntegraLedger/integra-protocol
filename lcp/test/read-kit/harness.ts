@@ -121,8 +121,11 @@ export async function runCase(declared: DeclaredForm, c: ReadCase, act: Act): Pr
   for (const key of ["transaction", "carries", "undecoded"] as const) {
     expect(key in answer, `${key} in the answer`).toBe(key in want);
   }
-  // A read that gives the position a search read whole reached gives one on every pending answer of such a search.
-  const reached = form.reached === true && arranged.searched !== false && want.state === "pending" && c.facts.search.whole;
+  // A read that gives the position a search read whole reached gives one on every pending answer of such a search. A
+  // read whose position at issue is above the final head the reader serves makes no search from it (read-status rule
+  // 19), whatever the case's facts state of the search for `decide`.
+  const reached =
+    form.reached === true && arranged.searched !== false && want.state === "pending" && c.facts.search.whole && c.facts.start !== "above-head";
   expect("search" in answer, "search in the answer").toBe("search" in want || reached);
   return stated === undefined ? "ran" : "ran-stated";
 }

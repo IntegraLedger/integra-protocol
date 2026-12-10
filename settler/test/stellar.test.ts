@@ -550,6 +550,8 @@ describe("the Stellar module through the settler's HTTP surface", () => {
         state: "pending",
         reason: "search-incomplete",
         search: { position: stellarPosition(chain.latest, MAX_ORDER), undecoded: [item] },
+        // Read to the latest ledger, held by the item it could not decode: no range left (read-status rule 13).
+        rangeLeft: false,
         undecoded: [item],
         foreign: [],
       },

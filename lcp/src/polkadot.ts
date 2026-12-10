@@ -187,12 +187,14 @@ export interface PolkadotCursor extends CarriesUndecoded {
   /**
    * The timepoint of the signer's extrinsic at the signed nonce, the one item that consumed the single-use value where
    * the reference is confirmed (`polkadotStatus`), where the search found it at or below the finalized height, confirmed
-   * or not: the next call reads it again, the search being past it, since `failed`, `transaction-failed` or
-   * `instrument-consumed`, is answered on it alone. A read of it that fails ends that
-   * call at the position it began from, this one standing: one the endpoint rejects or answers out of its shape, and
-   * one that does not locate it, which the finalized chain holds, `history-gap` (read-status rule 19). No other item
-   * the search met is carried but those it could not decode (`undecoded`): each is named in the answer of the call that
-   * met it.
+   * or not: the next call reads it again, the search being past it, since what the read answers of the value rests on
+   * it alone. The read never answers `failed` on it: once the search is read whole it answers `pending`,
+   * `absence-unproven`, where a search that proves absence would answer `failed`, `transaction-failed` or
+   * `instrument-consumed`, the search proving none, and `pending`, `search-incomplete` before. A read of it that fails
+   * ends that call at the position it began from, this one standing: one the endpoint rejects or answers out of its
+   * shape, and one that does not locate it, which the finalized chain holds, `history-gap` (read-status rule 19). No
+   * other item the search met is carried but those it could not decode (`undecoded`): each is named in the answer of the
+   * call that met it.
    */
   readonly instrument?: string;
   /**

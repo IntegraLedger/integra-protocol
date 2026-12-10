@@ -384,6 +384,51 @@ describe("svm-read.json: the Solana read's own rules", () => {
   }
 });
 
+describe("the Solana read: a listing that ends above the position at issue (read-status rules 13 and 19)", () => {
+  // A node lists the buyer's signatures only down to the end of what it holds, above the position at issue: its first
+  // available block, or the account's first transaction. The read answered `rangeLeft` true there on every call, at the
+  // same position, so a caller read it again at once, for ever: the next call to that node makes the reads this one
+  // made and ends where it did.
+  it("states no range left, and the next call, given the position this one answers, ends at that position", async () => {
+    const row = (V.rows as Row[]).find((r) => r.case.startsWith("a node with no long-term storage whose history begins above the position given"))!;
+    const first = (await run(row)).answer as { search: Record<string, string> };
+    expect(first).toEqual(row.expect);
+    expect((await run({ ...row, query: { ...row.query, search: first.search } })).answer).toEqual(first);
+  });
+
+  it("an account whose first transaction is after the position at issue, on a node that holds every slot: the same, on every call", async () => {
+    const row: Row = {
+      case: "a buyer's account first funded after the position at issue, the payment presented not landed",
+      rules: "the Solana read's search; read-status 13, 19",
+      pairing: "x402/exact/solana",
+      ref: { holds: "transaction", tx: "p0", position: { number: "1005", hash: blockhashAt(1005n) } },
+      query: { act: "payment", finality: "finalized" },
+      txs: [
+        { id: "o1", memo: "none", to: "none", at: "finalized", slot: 1050 },
+        { id: "o2", memo: "none", to: "none", at: "finalized", slot: 1060 },
+      ],
+      reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120 },
+      expect: undefined,
+    };
+    const first = (await run(row)).answer as { search: Record<string, string> };
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { head: "o2", before: "o2" }, rangeLeft: false, foreign: [] });
+    expect((await run({ ...row, query: { ...row.query, search: first.search } })).answer).toEqual(first);
+  });
+});
+
+describe("the Solana read: a failed answer states the walk's top as through (read-status rule 25)", () => {
+  // The walk proves absence up to its top, the highest block it has read whole, linked down to the first block above the
+  // position. A later call ends a pass an earlier call began, while `confirmed`, the latest head, runs ahead of
+  // `finalized`, as it does on a live node by about 32 slots. Every row read the walk with the two heads equal, so a read
+  // that stated as `through` the latest head named in the call, a head the walk never read to, answered them all alike.
+  it("states the walk's top, not the latest head the call that ends the pass names", async () => {
+    const row = (V.rows as Row[]).find((r) => r.case.startsWith("a walk the handle carries reads on from its next block"))!;
+    const ahead = { ...row, reader: { ...row.reader, confirmed: row.reader.finalized + 20 } };
+    expect((await run(ahead)).answer).toEqual(row.expect);
+    expect(row.expect).toMatchObject({ state: "failed", through: String(row.reader.finalized) });
+  });
+});
+
 describe("the Solana read: a candidate's lookup answered out of the reader's form ends the pass (read-status rule 19)", () => {
   // Such a lookup was taken as an item the search could not decode: the pass read on past it and its handle carried it,
   // so no later call read it again, and an act whose lookup a node once answered out of form was never settled on.

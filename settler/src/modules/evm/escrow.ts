@@ -231,6 +231,17 @@ function answer(a: ReadAnswer): ChainRead {
 }
 
 /**
+ * A `pending` answer of the escrow's read, which states `rangeLeft` false: the read keeps no search position across
+ * calls and reads the escrow's events to the block it fixes in one call, so it leaves no range unread below that block.
+ * What it waits for (a block's finalization, a transaction the node holds unmined, the send a held claim makes, a
+ * message whose amounts no longer stand and whose event it has not found) only a later block shows (read-status rules
+ * 13 and 19).
+ */
+function waiting(reason: "below-mark" | "instrument-live" | "search-incomplete", transaction?: string): ChainRead {
+  return outcomeOf({ state: "pending", reason, ...(transaction === undefined ? {} : { transaction }), rangeLeft: false, foreign: [] });
+}
+
+/**
  * The read of an escrow's later message, at the mark `finalized`. `at.transaction` is the transaction the record names
  * for the claim, the last one the module named before sending it; `at.from` the block the module read just before the
  * claim (`escrowPosition`), after which anything the settler sent lands. In this order:
@@ -257,6 +268,12 @@ function answer(a: ReadAnswer): ChainRead {
  *   amounts stood is the message landing, `settled` naming its transaction; else the first event after which the
  *   message can never be taken as signed, `failed` (`instrument-consumed`) naming it; either above the finalized block
  *   is `pending` (`below-mark`). Where neither is found, or without `from`, `pending` (`search-incomplete`).
+ *
+ * Every `pending` answer states `rangeLeft` false: the read reads the events to the fixed block in one call and keeps no
+ * search position, so no range is left unread below that block, and only a later block changes what it waits for. A
+ * `failed` answer states as `through` the block the read reached for it: for `before-position` and
+ * `instrument-consumed`, the fixed block, to which it read the escrow's amounts and events; for `transaction-failed`,
+ * the finalized block it read first, at or above the reverted receipt's block, the read reading no later block for it.
  *
  * A capture that also carries the void of the payment's remainder (`carriesVoid`) is `settled` only once
  * that void is done: where its capture landed at or below the finalized block, the capturable amount at the finalized
@@ -316,7 +333,7 @@ export async function escrowRead(
       const head = await latest(rpc, at.deadline);
       const [now, mined] = await Promise.all([amountsAt(head), Promise.all(keys.map((k) => nonce(rpc, k, head, at.deadline)))]);
       const held = now.capturable === 0n || unmined.some((n, i) => n > mined[i]!);
-      return answer({ state: "pending", reason: held ? "below-mark" : "instrument-live", foreign: [] });
+      return waiting(held ? "below-mark" : "instrument-live");
     };
 
     // What the finalized chain shows of the transactions signed for the message's call at one nonce of one account:
@@ -388,7 +405,7 @@ export async function escrowRead(
         if (fate === "dead") continue;
         if (typeof fate === "object") return landed(fate.executed);
         if (fate === "open" && (final ??= await neverAt(f, drains))) continue;
-        return answer({ state: "pending", reason: "below-mark", transaction: (at.transaction ?? group.at(-1)!.hash).toLowerCase(), foreign: [] });
+        return waiting("below-mark", (at.transaction ?? group.at(-1)!.hash).toLowerCase());
       }
       return failed;
     };
@@ -397,19 +414,19 @@ export async function escrowRead(
       const tx = at.transaction.toLowerCase() as Hex;
       const r = await reader.receipt(tx);
       if (r !== null) {
-        if (r.blockNumber > finalized) return answer({ state: "pending", reason: "below-mark", transaction: tx, foreign: [] });
+        if (r.blockNumber > finalized) return waiting("below-mark", tx);
         // Final only on the finalized chain: the receipt's block, by its hash, shown below the finalized block's own hash.
         const onChain = await finalizedReceipt(rpc, tx, at.deadline);
-        if (onChain === undefined || onChain.status !== r.status) return answer({ state: "pending", reason: "below-mark", transaction: tx, foreign: [] });
+        if (onChain === undefined || onChain.status !== r.status) return waiting("below-mark", tx);
         if (r.status === 0 && m.voids === true && (await reader.transaction(tx))?.input.toLowerCase().startsWith(VOID_CALL)) voidReverted = true;
-        else if (r.status === 0) return answer({ state: "failed", reason: "transaction-failed", transaction: tx, finality: "finalized", foreign: [] });
+        else if (r.status === 0) return answer({ state: "failed", reason: "transaction-failed", transaction: tx, finality: "finalized", through: finalized, foreign: [] });
         else if (r.logs.some(ofMessage)) return landed(tx);
       } else {
         // No receipt shown. Held only where the node shows the transaction with no block: one it shows in a block, with
         // no receipt (a node that dropped old receipts, or answers the receipt from another node), is not held, and
         // the finalized chain's facts decide it.
         const shown = await shownAs(rpc, tx, at.deadline);
-        if (shown === "held") return answer({ state: "pending", reason: "below-mark", transaction: tx, foreign: [] });
+        if (shown === "held") return waiting("below-mark", tx);
         // Where the node shows it in a block, or another signed at its nonce (one it replaced, or that replaced it),
         // whichever of them the finalized chain shows executed with the message's event.
         const group = groups().find((g) => g.some((t) => t.hash.toLowerCase() === tx));
@@ -428,8 +445,8 @@ export async function escrowRead(
     const head = await latest(rpc, at.deadline);
     const [now, mined] = await Promise.all([amountsAt(head), Promise.all(keys.map((k) => nonce(rpc, k, head, at.deadline)))]);
     const held = unmined.some((n, i) => n > mined[i]!);
-    if (stands(m, now)) return answer({ state: "pending", reason: held ? "below-mark" : "instrument-live", foreign: [] });
-    if (at.from === undefined) return answer({ state: "pending", reason: "search-incomplete", foreign: [] });
+    if (stands(m, now)) return waiting(held ? "below-mark" : "instrument-live");
+    if (at.from === undefined) return waiting("search-incomplete");
     const from = BigInt(String(at.from));
     const logs: EvmLogEntry[] = [];
     for (let lo = from + 1n; lo <= head; lo += LOG_SPAN) {
@@ -442,8 +459,8 @@ export async function escrowRead(
     if (past(m, s)) {
       // Final only once `from` is finalized: above it, a reorganisation can still change what the amounts there were.
       return from > finalized
-        ? answer({ state: "pending", reason: "below-mark", foreign: [] })
-        : unlessOwn(answer({ state: "failed", reason: "before-position", finality: "finalized", foreign: [] }), logs);
+        ? waiting("below-mark")
+        : unlessOwn(answer({ state: "failed", reason: "before-position", finality: "finalized", through: head, foreign: [] }), logs);
     }
     let consumed: EvmLogEntry | undefined;
     for (const log of logs) {
@@ -451,15 +468,15 @@ export async function escrowRead(
       s = after(s, log);
       if (stands(m, prior) && ofMessage(log)) {
         return log.blockNumber > finalized || !(await executedIn(rpc, log, at.deadline))
-          ? answer({ state: "pending", reason: "below-mark", transaction: log.transactionHash, foreign: [] })
+          ? waiting("below-mark", log.transactionHash)
           : landed(log.transactionHash);
       }
       if (consumed === undefined && past(m, s)) consumed = log;
     }
-    if (consumed === undefined) return answer({ state: "pending", reason: "search-incomplete", foreign: [] });
+    if (consumed === undefined) return waiting("search-incomplete");
     return consumed.blockNumber > finalized || !(await executedIn(rpc, consumed, at.deadline))
-      ? answer({ state: "pending", reason: "below-mark", transaction: consumed.transactionHash, foreign: [] })
-      : unlessOwn(answer({ state: "failed", reason: "instrument-consumed", transaction: consumed.transactionHash, finality: "finalized", foreign: [] }), logs);
+      ? waiting("below-mark", consumed.transactionHash)
+      : unlessOwn(answer({ state: "failed", reason: "instrument-consumed", transaction: consumed.transactionHash, finality: "finalized", through: head, foreign: [] }), logs);
   } catch (e) {
     if (e instanceof ReaderError && e.kind === "history") return unreadable("history-gap");
     if (e instanceof ReaderError && e.kind === "malformed") return unreadable("unparseable");

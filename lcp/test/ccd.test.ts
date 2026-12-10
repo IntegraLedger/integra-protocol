@@ -98,7 +98,7 @@ type NodeItem = {
   payload?: string; outcome?: FixtureOutcome; undecoded?: true; hidden?: true;
 };
 type Node = {
-  final: string; slot: string; first: string; created?: string; missing?: string[]; items: NodeItem[]; others?: string;
+  final: string; slot: string; first: string; created?: string; missing?: string[]; heldFrom?: string; items: NodeItem[]; others?: string;
   hint?: Exclude<FixtureItem, null | "reader-error" | { state: "received" }> & { hash: string };
   /** The call of a block's items, counted from 1, from which the node rejects each, as a rate limit does. */
   failFrom?: string;
@@ -114,7 +114,8 @@ type Node = {
 function nodeReader(n: Node, network: string = V.D5.reader.network, sender: string = V.D5.ref.sender, asked: string[] = []): CcdReader {
   const final = BigInt(n.final);
   const missing = new Set(n.missing ?? []);
-  const held = (h: bigint) => h >= 0n && h <= final && !missing.has(h.toString());
+  const lowest = n.heldFrom === undefined ? 0n : BigInt(n.heldFrom);
+  const held = (h: bigint) => h >= lowest && h <= final && !missing.has(h.toString());
   let itemsAsked = 0;
   let numbersAsked = 0;
   return {
@@ -289,7 +290,7 @@ describe("x402/exact/ccd", () => {
     it("the reference D3's payments give, under an option stating the row's position at issue, read where the node holds the item as the sender signed it: settled, presented yes", async () => {
       type Row = { case: string; ref?: string; refSet?: Record<string, unknown>; position?: Stated; node: Node; expect: { presented?: string } };
       const rows = rowsOf(V.D5.rows as Row[], "x402-exact-ccd.json D5.rows", {
-        exact: 4,
+        exact: 5,
         keep: ["the rows whose item is D3's own payment, presented yes", (r) => r.expect.presented === "yes" && r.refSet === undefined],
         leave: [
           "every other row, whose answer states no presented payment or presented no, or whose ref changes D3's; the D5 tests run them",

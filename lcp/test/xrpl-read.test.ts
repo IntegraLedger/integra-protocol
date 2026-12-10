@@ -376,7 +376,9 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
   // A server that does not hold the lookup's second range answers it not found without `searched_all` on every call:
   // the call that began at that range answered `pending` there, on every call (read-status rule 19). Where
   // `complete_ledgers` holds the range, as for a transaction the server knows that no validated ledger holds yet, the
-  // answer stays `pending`.
+  // answer stays `pending`, at that range on every call, with no range left: the next call makes the reads this one
+  // made, and only a later validated ledger answers it otherwise (read-status rule 13). It stated range left there, so a
+  // caller read it again at once, for ever.
   it("answers history-gap at the call that begins at a range the server does not hold, the call before it moving on", async () => {
     const gap = { min: FROM + 1001, max: FROM + 2001 };
     const reads = async (completeLedgers: string): Promise<XrplStatus[]> => {
@@ -395,7 +397,8 @@ describe("mpp/charge/xrpl read: a payment presented by its hash alone, issued mo
     };
     const held = { state: "pending", reason: "search-incomplete", search: { ledger: gap.min, lookup: true }, rangeLeft: true, foreign: [] };
     expect(await reads(`1-${gap.min - 1},${gap.max + 1}-${VALIDATED}`)).toStrictEqual([held, { state: "unreadable", reason: "history-gap", foreign: [] }]);
-    expect(await reads(`1-${VALIDATED}`)).toStrictEqual([held, held, held]);
+    const waits = { ...held, rangeLeft: false };
+    expect(await reads(`1-${VALIDATED}`)).toStrictEqual([waits, waits, waits]);
   });
 });
 

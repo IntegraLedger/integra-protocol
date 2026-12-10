@@ -495,7 +495,7 @@ describe("mpp/session/xrpl", () => {
       query: Record<string, unknown>;
       expect: unknown;
     };
-    for (const row of rowsOf<CloseRow>(V.XS4.closeRows, "XS4 closeRows", { exact: 6 })) {
+    for (const row of rowsOf<CloseRow>(V.XS4.closeRows, "XS4 closeRows", { exact: 7 })) {
       // closeRef's keys under the session's challenge, stating the row's position at issue where it gives one.
       const chosen = row.position === undefined ? C_X : challengeStating(C_X, row.position);
       const ref = { ...(sessionXrpl.closeRef(chosen, V.XS2.expectChannel) as object), transaction: V.XS4.closeTransaction };

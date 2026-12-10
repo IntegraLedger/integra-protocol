@@ -5,7 +5,8 @@
 // transaction the case names into the block of its round, each block's `txn` its payset's Merkle root; algod's head is
 // the one the case gives (`through`), where it gives one, which a failed answer states, and, where the case's position
 // is above the head the reader serves, that head below it. A case whose search, read whole, proves no absence runs
-// through the Indexer's listing, which the read makes where the reference states no position. The claimed transaction id is the one the case's
+// through the Indexer's listing, which the read makes where the reference states no position, with a reference that
+// states none, whatever position the case gives. The claimed transaction id is the one the case's
 // value consumed, where it lands; otherwise it is absent. Positions are rounds above a base; the search's positions are
 // the cursors the ledger gives, each mapped to the case's number whatever items it carries that the search could not
 // decode.
@@ -377,10 +378,9 @@ export const forms: readonly DeclaredForm[] = [
       arrange: (c, act) => {
         const stated = declared(c, act);
         if (stated !== undefined) return { inapplicable: stated.stated };
-        if (LISTING.has(c.case)) {
-          if (c.position !== undefined) throw new Error(`${c.case}: a case of the listing gives a position`);
-          return arrangeListing(c, act);
-        }
+        // The listing is the search only where the reference states no position, so a case whose search is the listing
+        // runs with none, its position, where it gives one, the start of a walk the read would make instead.
+        if (LISTING.has(c.case)) return arrangeListing(c, act);
         return arrangeWalk(c, act);
       },
     },

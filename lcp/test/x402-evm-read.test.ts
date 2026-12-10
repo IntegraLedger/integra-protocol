@@ -327,6 +327,17 @@ describe("x402/exact/eip155/erc7710: the transaction a report names, read with n
     const q = { act: "payment", finality: "finalized", after: BASE, others: [{ ref: { ...ref7710, transaction: T1 } }] };
     expect(await read({ hash: T1, block: BASE + 10n, status: 1, logs: transfer(PAYEE) }, q)).toEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
   });
+
+  it("reads no transaction where the reference names none: search-incomplete with no range left, with a position given and with none", async () => {
+    // The read makes no search and has no transaction to look up, so no call moves it on (read-status rules 13 and 19):
+    // a caller that read it again at once would read nothing again.
+    const { transaction: _named, ...unnamed } = ref7710;
+    for (const q of [{ act: "payment", finality: "finalized", after: BASE }, { act: "payment", finality: "finalized" }]) {
+      const r = readerOf(ledger({ hash: T1, block: BASE + 10n, status: 1, logs: transfer(PAYEE) }));
+      expect(await exactErc7710.status!(unnamed as never, r, q as never)).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
+      expect(r.asked.filter((x) => x.startsWith("receipt") || x.startsWith("transaction") || x.startsWith("logs"))).toEqual([]);
+    }
+  });
 });
 
 describe("x402/exact/eip155/erc7710 on Arc: the asset contract's own Transfer, never the system log", () => {
@@ -961,6 +972,36 @@ describe("a value read consumed whose transaction the search after the position 
       search: { block: BASE + 41n, below: 0n },
       foreign: [],
     });
+  });
+
+  it("states no range left for a below the position given carries where the nonce reads unconsumed, or no position is given", async () => {
+    // A `below` from an earlier call, the nonce since read unconsumed at both heads, as where the use that consumed it
+    // above the final head was reorganised away: no read below is made, so no call moves one on, and the answer,
+    // instrument-live, states no range left (read-status rules 13 and 19).
+    const carried = { block: BASE + 41n, below: 751n };
+    expect(await exactEip3009.status!(ref as never, readerOf(chainWith([])), { ...below, search: carried } as never)).toEqual({
+      state: "pending",
+      reason: "instrument-live",
+      rangeLeft: false,
+      search: carried,
+      foreign: [],
+    });
+    // With no position given, no read below is made either, whatever `below` the search position carries: the nonce
+    // read consumed with its use not found waits at the head (read-status rule 18).
+    const { after: _after, ...none } = below;
+    expect(await exactEip3009.status!(ref as never, readerOf(used(0n, [])), { ...none, search: carried } as never)).toEqual({
+      state: "pending",
+      reason: "search-incomplete",
+      rangeLeft: false,
+      search: carried,
+      foreign: [],
+    });
+  });
+
+  it("states no range left through a reader that makes no log query: it makes no search, and no call moves one on", async () => {
+    const r = readerOf({ ...used(0n, []), without: ["logs"] });
+    expect(await exactEip3009.status!(ref as never, r, below as never)).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
+    expect(r.asked.filter((x) => x.startsWith("logs"))).toEqual([]);
   });
 
   it("answers unreadable by the read's reason where the page below fails at the below the call began from, whether or not the head moved", async () => {

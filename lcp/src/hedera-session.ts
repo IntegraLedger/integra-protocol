@@ -87,6 +87,11 @@ export interface HederaStockRef {
 export interface HederaStockReader {
   readonly network: HederaNetwork;
   /**
+   * `eth_blockNumber` through the relay: the number of the newest block it serves, every block it serves being final.
+   * Read after the receipt, by a read that finds one or whose reference states a position.
+   */
+  blockNumber(): Promise<bigint>;
+  /**
    * `eth_getTransactionReceipt` through the relay: the receipt of `tx`, which names `tx` as its `transactionHash`; null
    * when it holds none. An answer that names another transaction is out of the reader's form, `unparseable`.
    */
@@ -360,11 +365,14 @@ async function namesPayee(address: Hex, recipient: Hex, reader: HederaStockReade
  * `not-found` where the mirror holds the blocks after it, or is archival, and `history-gap` otherwise, and where it
  * states none, `absence-unproven`, no history asked (read-status rule 18). The position is the one the reference
  * states, which `reference` takes from the challenge the payment answers (read-status rule 4), and never an `after` a
- * caller writes into its query: the agreement's bound, decided first; the read reads no head of the relay. A
- * `failed` answer states as `through` the receipt's block. The read reads no nonce state and makes no
- * search, the named transaction's receipt, and for a revert its contract result, being all it reads of the opening's
- * sender nonce; it reads the payer against no account: the caller compares the signer with the account that signed the
- * agreement.
+ * caller writes into its query. After the receipt, a read that finds one or whose reference states a position reads
+ * the relay's newest block (`eth_blockNumber`); the head the read reached is that block, or the receipt's where the
+ * receipt's is higher. A position above that head is a range the relay has not reached, which places no opening:
+ * `pending`, `search-incomplete`, with range left, the read reading nothing more (read-status rules 16, 18 and 19).
+ * Otherwise the position is the agreement's bound, decided first. A `failed` answer states as `through` the head the
+ * read reached. The read reads no nonce state and makes no search, the named transaction's receipt, and for a revert
+ * its contract result, being all it reads of the opening's sender nonce; it reads the payer against no account: the
+ * caller compares the signer with the account that signed the agreement.
  */
 export async function hederaStockStatus(
   ref: HederaStockRef,
@@ -385,10 +393,29 @@ export async function hederaStockStatus(
   } catch {
     return unreadable("transport");
   }
+  // The relay's newest block, read after the receipt, so that the head the read reached is at or above every block the
+  // receipt names; where the relay answers from a node behind the one that served the receipt, the receipt's block.
+  const headOf = async (at: bigint | undefined): Promise<bigint | UnreadableReason> => {
+    let n: bigint;
+    try {
+      n = await reader.blockNumber();
+    } catch {
+      return "transport";
+    }
+    if (typeof n !== "bigint" || n < 0n) return "unparseable";
+    return at !== undefined && at > n ? at : n;
+  };
+  // A position the reference states above the head the read reached is a range the relay has not reached, not history
+  // it lacks: it places no opening, and the answer is `pending`, `search-incomplete`, with range left (read-status rules
+  // 16, 18 and 19).
+  const above: Facts<bigint, "finalized", bigint> = { seen: [], search: { whole: false }, history: false, start: "above-head" };
   if (receipt === null) {
     // Where the reference states no position the read states no absence it does not prove: `pending`,
     // `absence-unproven`, never `not-found` or `history-gap` (read-status rule 18), and it asks no history.
     if (after === undefined) return decide({ seen: [], search: { whole: true }, history: false, start: "none" }, asked, LEDGER);
+    const head = await headOf(undefined);
+    if (typeof head === "string") return unreadable(head);
+    if (after > head) return decide(above, asked, LEDGER);
     let oldest: bigint | "archival";
     try {
       oldest = await reader.oldestBlock();
@@ -397,10 +424,13 @@ export async function hederaStockStatus(
     }
     if (oldest !== "archival" && typeof oldest !== "bigint") return unreadable("unparseable");
     const history = oldest === "archival" || oldest <= after + 1n;
-    return decide({ seen: [], search: { whole: true }, history }, asked, LEDGER);
+    return decide({ seen: [], search: { whole: true }, history, through: head }, asked, LEDGER);
   }
   if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, tx) || !receipt.logs.every(isLog)) return unreadable("unparseable");
   if (receipt.logs.length > MAX_LOGS) return unreadable("too-large");
+  const head = await headOf(receipt.blockNumber);
+  if (typeof head === "string") return unreadable(head);
+  if (after !== undefined && after > head) return decide(above, asked, LEDGER);
   // What was presented is the transaction the credential names, and every row read here is that transaction.
   const row = { transaction: tx, position: receipt.blockNumber, mark: "finalized" as const, consumed: true, carries: false, presented: "yes" as const };
   let seen: Seen<bigint, "finalized">;
@@ -471,10 +501,10 @@ export async function hederaStockStatus(
   // opening's account nonce, the act's one value read. A failed result not shown executed there leaves the value unread,
   // since the same signed bytes can still land under the same hash: `decide` answers it `pending`, `search-incomplete`
   // (read-status rule 23). The lookup is read whole either way: the read makes no search, and only a later block gives
-  // it more to read (`rangeLeft` false). The head the read reached is the receipt's block, which the relay served: the
-  // read reads no head, and a `failed` answer states what the receipt shows as of that block (read-status rule 25).
-  // Where the reference states no position, the read has none at issue (read-status rule 18).
-  const read = { search: { whole: true }, history: true, through: receipt.blockNumber, ...(after === undefined ? { start: "none" as const } : {}) };
+  // it more to read (`rangeLeft` false). A `failed` answer states as `through` the head the read reached, the relay's
+  // newest block or the receipt's where that is higher (read-status rule 25). Where the reference states no position,
+  // the read has none at issue (read-status rule 18).
+  const read = { search: { whole: true }, history: true, through: head, ...(after === undefined ? { start: "none" as const } : {}) };
   const facts: Facts<bigint, "finalized", bigint> = executed
     ? { seen: [seen], value: { consumed: true, lapsed: false, mark: "finalized", head: { consumed: true } }, ...read }
     : { seen: [seen], ...read };

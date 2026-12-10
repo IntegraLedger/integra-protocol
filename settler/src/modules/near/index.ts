@@ -347,6 +347,22 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
       return null;
     },
     finalHeight,
+    /**
+     * `status`'s `sync_info.earliest_block_height`, the lowest height whose block the node holds (nearcore
+     * `core/primitives/src/views.rs`, `StatusSyncInfo`, an `Option<BlockHeight>`): null where the node names none.
+     */
+    async earliestHeight(): Promise<bigint | null> {
+      const a = await rpc("status", []);
+      if (a.error !== undefined) throw new NodeError("http-status", true, `status: ${causeOf(a.error) ?? "error"}`);
+      const sync = isObject(a.result) ? a.result["sync_info"] : undefined;
+      if (!isObject(sync)) throw new NodeError("malformed", true, "a status");
+      const earliest = sync["earliest_block_height"];
+      if (earliest === null || earliest === undefined) return null;
+      if (typeof earliest !== "number" || !Number.isSafeInteger(earliest) || earliest < 0) {
+        throw new NodeError("malformed", true, "a status's earliest_block_height");
+      }
+      return BigInt(earliest);
+    },
     async accessKeyNonce(account, publicKey, finality: NearMark) {
       const a = await rpc("query", { request_type: "view_access_key", finality: finality === "final" ? "final" : "optimistic", account_id: account, public_key: publicKey });
       if (a.error !== undefined) {

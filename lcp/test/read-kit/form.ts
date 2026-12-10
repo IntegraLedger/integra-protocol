@@ -61,7 +61,8 @@ export interface ReadKitForm {
   /**
    * True where the pairing's read gives, on a `pending` answer of a search read whole, the position it reached, from
    * which the next call reads on (read-status rule 19): such an answer then carries a search position wherever the
-   * case's search is read whole and the read makes its search (`Arranged.searched`).
+   * case's search is read whole and the read makes its search (`Arranged.searched`), which a read whose position at
+   * issue is above the final head the reader serves does not make.
    */
   readonly reached?: true;
   /**

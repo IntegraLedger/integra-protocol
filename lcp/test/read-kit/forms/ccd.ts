@@ -142,11 +142,6 @@ const inapplicable: Inapplicable[] = once([
   ...byWords("a read with no means to read the single-use value", HOLDS),
   ...byWords("a read that did not read the value at the latest head", HOLDS),
   ...byWords(
-    "a value read consumed whose transaction the search has not found",
-    "since the read locates the item at the signed number wherever the last finalized height reads it consumed, by the " +
-      "bisection of rule 11, and a block located there that does not list it is `unreadable`, `history-gap` (rules 11 and 12)",
-  ),
-  ...byWords(
     "the validity passed with the value unconsumed, read below the final mark",
     "since the `expiry` is compared with a finalized block's own timestamp alone",
   ),
@@ -203,7 +198,6 @@ interface NodeItem {
   payload: Uint8Array;
   outcome: { success: boolean; transfers: CcdTransfer[] };
   undecoded?: true;
-  hidden?: true;
 }
 
 /** The case's ledger: the node, the reader over it, the reference and query, and the maps back to the case's names. */
@@ -278,8 +272,11 @@ function arrange(c: ReadCase, act: Act): Arranged {
   const lapsed = f.value?.lapsed ?? false;
 
   // Numbers: the sender's other items after the signed one where it is consumed, before it where not. A search the case
-  // states not read whole has range left: an item of the sender's at the number after those, above the last finalized
-  // height, where the search stops (the profile, rule 13), its position the case's.
+  // states not read whole stops at an item of the sender's at the number after those, its position the case's: where
+  // every item before it is finalized, at a finalized height whose block's items the node rejects, as a rate limit
+  // does, where the search stops with range left once its bisection has located the number; where one is above the last
+  // finalized height, above it too, where the search stops with no range left, since only a later finalized height lets
+  // the bisection locate it (the profile, rule 13).
   const undecoded = f.undecoded ?? [];
   const after = consumedFinal || consumedHead;
   const short = !f.search.whole;
@@ -292,9 +289,9 @@ function arrange(c: ReadCase, act: Act): Arranged {
     if (atN !== undefined) {
       items.push(itemOf(atN, nonce, atHeight(atN.position ?? 10, atN.mark !== "final")));
     } else {
-      // A value read consumed with no act named: a plain transfer of the sender's consumed it, or, where the case reads
-      // it consumed and states that the search has not found its transaction, an item located at no block's items.
-      const hidden = f.seen.length === 0 && undecoded.length === 0 && f.value?.consumed === true;
+      // A value read consumed with no act named: a plain transfer of the sender's consumed it, which, where the case
+      // reads it consumed and states that the search has not found its transaction, lies below the history the node
+      // serves (`heldFrom`), the case's reference stating no position.
       items.push({
         hash: id("the plain transfer at the signed number"),
         height: consumedFinal ? BASE + fillerAt : final + 5n,
@@ -302,7 +299,6 @@ function arrange(c: ReadCase, act: Act): Arranged {
         sender: PAYER,
         payload: p3(ELSEWHERE[1]!, 5n),
         outcome: { success: true, transfers: [{ kind: "ccd", receiver: ELSEWHERE[1]!, amount: 5n, memo: null }] },
-        ...(hidden ? { hidden: true as const } : {}),
       });
     }
   }
@@ -314,10 +310,11 @@ function arrange(c: ReadCase, act: Act): Arranged {
     items.push({ hash: id(u.transaction), height: BASE + 50n + BigInt(i), nonce: next, sender: PAYER, payload: new Uint8Array(), outcome: { success: true, transfers: [] }, undecoded: true });
     next++;
   });
+  const shortAt = short && items.every((i) => i.height < final - 1n) ? final - 1n : final + 90n;
   if (short) {
     items.push({
-      hash: id("the sender's item above the last finalized height"),
-      height: final + 90n,
+      hash: id("the sender's item in a block whose items the node rejects"),
+      height: shortAt,
       nonce: next,
       sender: PAYER,
       payload: p3(ELSEWHERE[1]!, 5n),
@@ -362,6 +359,11 @@ function arrange(c: ReadCase, act: Act): Arranged {
   const given = !searches && f.search.at !== undefined ? { next: nHead } : undefined;
 
   const missing = f.history === false ? final : undefined;
+  // The lowest height whose block the node holds: above the item at the signed number where the case reads the value
+  // consumed and states that the search has not found its transaction, its reference stating no position (the profile,
+  // rule 10), as a node that does not keep the chain's early history serves; and otherwise the chain's first block.
+  const unfound = f.seen.length === 0 && undecoded.length === 0 && f.value?.consumed === true && c.position === undefined;
+  const heldFrom = unfound ? BASE + 50n : 0n;
   const reader: CcdReader = {
     network: f.unreadable === "chain-mismatch" ? MAINNET : NETWORK,
     lastFinal: async () => {
@@ -371,22 +373,24 @@ function arrange(c: ReadCase, act: Act): Arranged {
       }
       return final;
     },
-    block: async (height) => (height >= 0n && height <= final && height !== missing ? { slotTime: height === final ? (lapsed ? LATE : NOW) : 0n } : null),
+    block: async (height) => (height >= heldFrom && height <= final && height !== missing ? { slotTime: height === final ? (lapsed ? LATE : NOW) : 0n } : null),
     nextNonce: async (account, at) => {
       // The node holds the sender's numbers alone: a read that asks another account's is answered with an error.
       if (account !== accountText(PAYER)) throw new Error(`the read asked the numbers of ${account}, not the sender's`);
-      if (at !== "best" && (at < 0n || at > final || at === missing)) return null;
+      if (at !== "best" && (at < heldFrom || at > final || at === missing)) return null;
       const used = items.filter((i) => at === "best" || i.height <= at).map((i) => i.nonce);
       return used.reduce((m, n) => (n >= m ? n + 1n : m), 1n);
     },
-    items: async (height): Promise<CcdBlockItem[]> =>
-      items
-        .filter((i) => i.height === height && i.hidden !== true)
+    items: async (height): Promise<CcdBlockItem[]> => {
+      if (short && shortAt < final && height === shortAt) throw Object.assign(new Error("rate limited"), { name: "ReaderError", kind: "transport" });
+      return items
+        .filter((i) => i.height === height)
         .map((i) =>
           i.undecoded
             ? { hash: i.hash, undecoded: true as const }
             : { hash: i.hash, sender: i.sender, nonce: i.nonce, expiry: EXPIRY, energy: energyOf(i.payload), sponsor: SPONSOR, payload: i.payload },
-        ),
+        );
+    },
     item: async (hash) => {
       if (hint !== undefined && hint.hash === hash) return hint;
       const i = items.find((x) => x.hash === hash && x.undecoded !== true);

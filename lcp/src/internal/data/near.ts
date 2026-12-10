@@ -23,13 +23,15 @@ export const NEAR = /* @__PURE__ */ freeze({
         "read that lists it. Every act of the payer's carrying H is read: a delegate action, or a transaction of its own, " +
         "whose `ft_transfer` or `ft_transfer_call` memo is H, whatever other actions it holds. A hash a settler names is " +
         "a hint, read with its relayer's account. Where the option states no position the search lists every change " +
-        "from the chain's first block, block 0, on an archival node, its cost a read of every block since then; an issue " +
-        "position above the node's final height reads nothing and answers `pending`, `search-incomplete`. " +
+        "from the earliest block the node holds, as its `status` states it (`sync_info.earliest_block_height`), its cost " +
+        "a read of every block since then; a node that names none lists nothing. An issue position above the node's " +
+        "final height makes no read of the search: the hint is still read, an act it finds standing, and otherwise the " +
+        "answer is `pending`, `search-incomplete`, with range left. " +
         "Not yet shown whole on a live relayed delegate; until a run shows it whole, a search read whole proves no " +
         "absence, and no read answers `failed`, `before-position` included, answering `pending`, `absence-unproven`.",
       history:
-        "from the position the option states, as issued (a final block height), or from block 0 where it states none; " +
-        "below the node's floor, the declared archival fallback",
+        "from the position the option states, as issued (a final block height), or where it states none from the " +
+        "earliest block the node holds; below the node's floor, the declared archival fallback",
       contracts: [],
       lapse:
         "the access key's nonce still below the signed nonce at a final block past `max_block_height`, and the changes of " +

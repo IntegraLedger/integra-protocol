@@ -151,9 +151,13 @@ describe("mpp/session/hedera/stock: the read follows the reference's position", 
     channel: `0x${"33".repeat(32)}`,
     payee: `0x${"44".repeat(20)}`,
   };
-  /** A relay that holds no receipt, and a mirror whose oldest block is 500. */
+  /** A relay that holds no receipt, whose newest block is 2000, and a mirror whose oldest block is 500. */
   const relay = (asked: string[]): HederaStockReader => ({
     network: "hedera:testnet",
+    blockNumber: async () => {
+      asked.push("block number");
+      return 2000n;
+    },
     receipt: async () => {
       asked.push("receipt");
       return null;
@@ -177,6 +181,15 @@ describe("mpp/session/hedera/stock: the read follows the reference's position", 
     const given = await read(ref, { ...SESSION, after: 1000n });
     expect(given.answer).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     expect(given).toEqual(await read(ref, SESSION));
+    expect(given.asked).toEqual(["receipt", "block number", "oldest block"]);
+  });
+
+  it("the relay's block 5000, above its newest block, 2000, a query after 10: no receipt, pending, search-incomplete, range left", async () => {
+    const ref = { ...REF_STOCK, position: { number: 5000n, hash: `0x${"55".repeat(32)}` } } as HederaStockRef;
+    const given = await read(ref, { ...SESSION, after: 10n });
+    expect(given.answer).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
+    expect(given).toEqual(await read(ref, SESSION));
+    expect(given.asked).toEqual(["receipt", "block number"]);
   });
 
   it("no position, a query after: no receipt, absence-unproven, no history asked", async () => {

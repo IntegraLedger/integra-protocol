@@ -232,17 +232,15 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     const block = blockOf(s.position, s.mark);
     m.blocks.set(block, s.position);
     m.marks.set(s.transaction, s.mark);
-    // A consumer is the payer's: on Tempo only the payer's own signed transaction takes the payer's nonce, and rule 16
-    // decides before-position by where the transaction that consumed the value lies, whoever signed it (read-status rule
-    // 28). On the act `agreement` a consumer the case gives another account is made as the payer's carrying no H: the
-    // payer's carrying H would be the act asked about, which another account's is not, and the answer names the consumer
-    // by its transaction, never as a foreign item, either way. The two cases whose answer names another account's
-    // consumer a foreign item are stated as ones that cannot arise (`BOTH`).
-    const party = s.consumed ? "payer" : s.party;
+    // A consumer another account signed is no case this ledger makes: on Tempo only the payer's own signed transaction
+    // takes the payer's nonce, and the four cases that give one are stated as ones that cannot arise (`BOTH`), never
+    // made as the payer's (read-status rule 28).
+    if (s.consumed && s.party !== "payer") throw new Error(`${c.case}: a consumer another account signed is declared, never made`);
+    const party = s.party;
     const moved = s.moved ?? [{ asset: "A", amount: "5", to: s.account === "payee" ? "payee" : "elsewhere" }];
     // An act that names no account is made as one that pays another (read-status rule 9 treats the two alike).
     const toOf = (to: string): Hex => (to === "payee" ? ADDRESS.payee : ELSEWHERE);
-    const memo = s.carries && !(act === "agreement" && s.consumed && s.party !== "payer") ? H : H2;
+    const memo = s.carries ? H : H2;
     const calls: [Hex, Hex][] = moved.map((mv, k) => [TOKENS[mv.asset]!, memoCall(toOf(mv.to), BigInt(mv.amount), k === 0 ? memo : H2)]);
     // A transaction that does not take the value is signed on a lane of its own: a lane's nonces are taken in order.
     const lane = s.consumed ? LANE : LANE + 1n + BigInt(i);
@@ -353,12 +351,15 @@ const STATED = (why: string, profile = "mpp-charge-tempo-split-memo.md, rule 14"
 const PLACED = "by the case's words, on every pairing at coverage `full`, since every log and transaction the read meets is in a block, which places it";
 
 /**
- * The two cases whose answer names a transaction another account signed that consumed the value a foreign item: on Tempo
- * no account's transaction but the payer's own consumes the payer's single-use value, so another account's consumer, and
- * its being named `other-signer`, cannot arise. Each case is named by the opening words of its text alone, the words
- * they share opening the case of `before-position` too.
+ * The four cases whose transaction that consumed the value at or before the position given is one another account
+ * signed, which the answer names, as the transaction of `before-position` or as a foreign item `other-signer`: on Tempo
+ * no account's transaction but the payer's own consumes the payer's single-use value, so another account's consumer
+ * cannot arise, and none is made as the payer's (read-status rule 28). Each case is named by the opening words of its
+ * text alone.
  */
 const OTHERS_CONSUMER = [
+  "a transaction at the position given counts as before it",
+  "a transaction that consumed the value at or before the position given answers before-position",
   "a transaction that consumed the value at or before the position given, the search for H not read whole",
   "a transaction that consumed the value at or before the position given, the search for H read whole through a listing",
 ];
@@ -400,8 +401,8 @@ const BOTH: Inapplicable[] = [
       words,
       STATED(
         "by the case's words, on the split-memo charge, on pull and on push, since the transaction that consumed the value " +
-          "is another account's, named a foreign item, and on Tempo only the payer's own signed transaction takes the " +
-          "payer's nonce (rule 8)",
+          "is another account's, which the answer names, as the transaction of before-position or a foreign item, and on " +
+          "Tempo only the payer's own signed transaction takes the payer's nonce (rule 8)",
       ),
     ),
   ),
@@ -486,7 +487,11 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     const block = blockOf(s.position, s.mark);
     m.blocks.set(block, s.position);
     m.marks.set(s.transaction, s.mark);
-    const party = s.consumed ? "payer" : s.party;
+    // A consumer another account signed is no case this ledger makes: only the payer's own signed transaction takes the
+    // opening's nonce, and the four cases that give one are declared (`SESSION_TEMPO`), never made as the payer's
+    // (read-status rule 28).
+    if (s.consumed && s.party !== "payer") throw new Error(`${c.case}: a consumer another account signed is declared, never made`);
+    const party = s.party;
     const moved = s.moved?.[0];
     const token = TOKENS[moved?.asset ?? "A"]!;
     const payee = s.account === "payee" ? ADDRESS.payee : ELSEWHERE;
@@ -611,8 +616,8 @@ const SESSION_TEMPO: Inapplicable[] = [
       words,
       STATED(
         "by the case's words, on `session/tempo`, since the transaction that consumed the value is another account's, " +
-          "named a foreign item, and the opening's value is its transaction's nonce, which only the payer's own signed " +
-          "transaction takes",
+          "which the answer names, as the transaction of before-position or a foreign item, and the opening's value is " +
+          "its transaction's nonce, which only the payer's own signed transaction takes",
         "mpp-session-evm-tempo.md, rule 8",
       ),
     ),
@@ -694,8 +699,11 @@ async function activationLedger(c: ReadCase, act: Act) {
     const block = blockOf(s.position, s.mark);
     m.blocks.set(block, s.position);
     m.marks.set(s.transaction, s.mark);
-    // A consumer is the payer's: only the account's own transaction registers a key in its keychain.
-    const party = s.consumed ? "payer" : s.party;
+    // A consumer another account signed is no case this ledger makes: only the account's own transaction registers a
+    // key in its keychain or burns its witness, and the four cases that give one are declared (`SUBSCRIPTION`), never
+    // made as the payer's (read-status rule 28).
+    if (s.consumed && s.party !== "payer") throw new Error(`${c.case}: a consumer another account signed is declared, never made`);
+    const party = s.party;
     const recipients = s.account === "payee" ? [ADDRESS.payee] : s.account === "other" ? [ELSEWHERE] : [ADDRESS.payee, ELSEWHERE];
     // An act of the pairing's kind carries a key authorization: for the issued key where it consumed the slot, and for
     // another key where it did not, the payer's activation under another single-use value (read-status rules 7 and 15).
@@ -830,8 +838,8 @@ const SUBSCRIPTION: Inapplicable[] = [
       words,
       STATED(
         "by the case's words, on `subscription/tempo`, since the transaction that consumed the value is another " +
-          "account's, named a foreign item, and only the payer's account's own transaction registers a key in its " +
-          "keychain or burns its witness",
+          "account's, which the answer names, as the transaction of before-position or a foreign item, and only the " +
+          "payer's account's own transaction registers a key in its keychain or burns its witness",
         "mpp-session-evm-tempo.md, rule 8",
       ),
     ),

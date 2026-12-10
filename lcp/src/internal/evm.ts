@@ -213,7 +213,9 @@ export interface EvmReader {
    * `eth_getLogs` over `fromBlock` to `toBlock`: `address` absent, every contract's; a topic `null`, any value there.
    * Rejects with a `ReaderError` of kind `too-large` for a range the endpoint refuses, and of kind `history` where the
    * endpoint does not hold the history of the range. Absent where the reader makes no log query: a read that needs a
-   * search then holds its search open and answers no `failed` that rests on one.
+   * search then holds its search open and answers no `failed` that rests on one. The x402 reads on eip155 then make no
+   * search other than the block walk a search position given carries, so no call through the reader moves one on, and
+   * their `pending` answers state no range left (`rangeLeft` false), but at a position given above the final head.
    */
   logs?(filter: {
     address?: Hex;
@@ -224,7 +226,8 @@ export interface EvmReader {
   /**
    * `eth_getBlockByNumber(at, false)`: its number and timestamp. Rejects with a `ReaderError` of kind `history` where the
    * endpoint does not hold that block. Absent where the reader reads no block; a read that needs a block's time then
-   * reads no lapse.
+   * reads no lapse, and the x402 reads on eip155, which read no latest head through it, make no search, as through a
+   * reader with no log query.
    */
   block?(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint }>;
   /**
@@ -539,11 +542,13 @@ export function evmLedger(coverage: Coverage): Ledger<bigint, EvmMark> {
  * below it. Not found: nothing seen, the lookup read whole at coverage `none`. Any other reason: the transaction is not
  * an act that carries H, and nothing is seen. No read here reads the single-use value or a search, and none shows the
  * history. At coverage `full` the search for H is not made: its range is unread (`search.whole` false), so no answer is
- * `failed`. No read here reads the latest head, so the facts give no `through`: at coverage `none`, where `decide` would
- * answer `failed`, `before-position`, for the transaction it names at or before the position given, it answers `pending`,
- * `absence-unproven` (read-status rule 25). With no position given the read has none (`start` `none`), and a lookup that
- * does not find the transaction states no absence (read-status rule 18). The read reads the logs the reference names
- * and no member of the message the payer signed, so `presented` is `unshown`.
+ * `failed`. No call makes a search, so no call moves the read on: on either coverage the facts give no range left
+ * (`search.rangeLeft` false; read-status rules 13 and 19). No read here reads the latest head, so the facts give no
+ * `through`: at coverage `none`, where `decide` would answer `failed`, `before-position`, for the transaction it names
+ * at or before the position given, it answers `pending`, `absence-unproven` (read-status rule 25). With no position
+ * given the read has none (`start` `none`), and a lookup that does not find the transaction states no absence
+ * (read-status rule 18). The read reads the logs the reference names and no member of the message the payer signed, so
+ * `presented` is `unshown`.
  */
 export function evmFacts(
   read: EvmRead<string>,
@@ -552,17 +557,19 @@ export function evmFacts(
   after: bigint | undefined,
 ): Facts<bigint, EvmMark, EvmCursor> {
   const start = after === undefined ? { start: "none" as const } : {};
-  if (read.state === "unreadable") return { unreadable: read.reason, seen: [], search: { whole: false }, history: false };
+  // The read makes no search, and no call makes one: no range left (read-status rules 13 and 19).
+  const search = (whole: boolean) => ({ whole, rangeLeft: false });
+  if (read.state === "unreadable") return { unreadable: read.reason, seen: [], search: search(false), history: false };
   const row = { transaction: ref.transaction, carries: true, party: "payer", kind: "same", account: "payee", presented: "unshown" } as const;
   if (read.state === "settled") {
     const seen = { ...row, position: read.blockNumber, mark: read.finality, result: "succeeded", consumed: true } as const;
-    return { seen: [seen], search: { whole: false }, history: false, ...start };
+    return { seen: [seen], search: search(false), history: false, ...start };
   }
   if (read.why === "reverted") {
     const mark: EvmMark = read.state === "failed" ? "finalized" : "latest";
-    return { seen: [{ ...row, mark, result: "failed", consumed: false }], search: { whole: false }, history: false, ...start };
+    return { seen: [{ ...row, mark, result: "failed", consumed: false }], search: search(false), history: false, ...start };
   }
-  return { seen: [], search: { whole: read.why === "not-found" && coverage === "none" }, history: false, ...start };
+  return { seen: [], search: search(read.why === "not-found" && coverage === "none"), history: false, ...start };
 }
 
 /**
@@ -948,16 +955,17 @@ export interface EvmRef {
  * the transfer counts only from a log that carries the binding. Where the binding log is the DelegationManager's
  * `RedeemedDelegation`, only a leaf's log carries it: one whose delegate (data word 1) is the redeemer (topic 2) or the
  * wildcard delegate, as `redeemedLeafRecover` reads it. The transfer's `from` is then that leaf's root delegator
- * (topic 1); two leaves of one root delegator redeemed in one transaction are read alike, so one transfer from it
- * counts for either. Settled carries the highest finality mark reached and the receipt's block as the position: the act
- * at that mark, `settled` at or above the finality asked for and `below-mark` under it. A receipt the reader does not
- * hold, a reverted one, a missing log, and a transfer a Tempo receive policy sent to `RECEIVE_POLICY_GUARD` are no act,
- * and with no search for H yet answer `pending` `search-incomplete`, the search's range left unread (`rangeLeft`): no
- * answer is `failed`, with a position given or with none. A reader that rejects is unreadable by its error
- * (`rejected`), a reader for another network `chain-mismatch`, and a ref whose `transaction` is not a 32-byte hash, or
- * whose `bindingLog` or `transferLog` is present and not of the form a reference writes, a malformed reader answer, a
- * receipt that names another transaction than the ref's among them, or a query that is not one `status` takes,
- * `unparseable`, with nothing read for a ref or a query. At most three calls.
+ * (topic 1); two leaves of one root delegator redeemed in one transaction are read alike, so one transfer from it counts
+ * for either. Settled carries the highest finality mark reached and the receipt's block as the position: the act at that
+ * mark, `settled` at or above the finality asked for and `below-mark` under it. A receipt the reader does not hold, a
+ * reverted one, a missing log, and a transfer a Tempo receive policy sent to `RECEIVE_POLICY_GUARD` are no act, and
+ * with no search for H yet answer `pending` `search-incomplete`, with no range left (`rangeLeft` false), since no call
+ * makes that search: no answer is `failed`, with a position given or with none, and every `pending` answer states no
+ * range left, `below-mark` included. A reader that rejects is unreadable by its error (`rejected`), a reader for
+ * another network `chain-mismatch`, and a ref whose `transaction` is not a 32-byte hash, or whose `bindingLog` or
+ * `transferLog` is present and not of the form a reference writes, a malformed reader answer, a receipt that names
+ * another transaction than the ref's among them, or a query that is not one `status` takes, `unparseable`, with nothing
+ * read for a ref or a query. At most three calls.
  */
 export async function evmStatus(
   ref: EvmRef & { transaction: Hex },

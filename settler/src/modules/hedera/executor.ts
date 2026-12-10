@@ -345,8 +345,8 @@ export function transferExecutorModule(c: HederaConfig, offering: ExecutorOfferi
         return { pairing: exactHederaExecutor.id, instrument: { by: "digest", network, digest: `0x${digest}` }, nonce: exactHederaExecutor.data.nonce, keep: { until: "settler" } };
       },
       async read(p, at) {
-        // The act is the transaction the module named; with none named there is nothing to read.
-        if (at.transaction === undefined) return outcomeOf({ state: "pending", reason: "not-found", foreign: [] });
+        // The act is the transaction the module named; with none named there is nothing to read, and no range left.
+        if (at.transaction === undefined) return outcomeOf({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
         const ref = await exactHederaExecutor.reference(p.payload, p.requirements as LcpOption);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const transaction = mirrorId(at.transaction) ?? at.transaction;
@@ -388,7 +388,16 @@ export function transferExecutorModule(c: HederaConfig, offering: ExecutorOfferi
           feePayer,
           feePayerEvm,
         });
-        if ("reason" in judged) return outcomeOf({ state: "failed", reason: "transaction-failed", transaction: answer.transaction, foreign: [] });
+        // The failure states as `through` the head lcp's read reached: the record's consensus timestamp, its settled
+        // answer's position, the read given no position and so reading no newest block. A read that names no head
+        // proves nothing to one and answers no `failed` (read-status rule 25): `pending`, `absence-unproven`.
+        if ("reason" in judged) {
+          return outcomeOf(
+            answer.position === undefined
+              ? { state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] }
+              : { state: "failed", reason: "transaction-failed", transaction: answer.transaction, through: answer.position, foreign: [] },
+          );
+        }
         return outcomeOf(answer);
       },
     },
