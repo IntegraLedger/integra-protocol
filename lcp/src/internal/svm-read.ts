@@ -978,13 +978,7 @@ async function search(
   // consumer of the value or one the payer signed, other than those the caller gave, which the next pass looks up by
   // signature: a transaction that decides nothing, the agreement the caller gave among them, never sends the next pass
   // back to the head.
-  const givenTx = new Set(
-    (query.others ?? []).flatMap((o) => (isObject(o) && "transaction" in o && typeof o.transaction === "string" ? [o.transaction] : [])),
-  );
-  const met = [
-    ...kept,
-    ...seen.filter((s) => (s.consumed || s.party === "payer") && s.given !== true && !givenTx.has(s.transaction)).map((s) => s.transaction),
-  ];
+  const met = [...kept, ...metOf(seen, ref, query)];
   const withMet = (c: SvmCursor): SvmCursor => (met.length === 0 ? c : { ...c, met });
   const head = newest ?? handle.head;
   // Where the pass stopped, in the range it was reading, below `onward`, the signature listed just before the item or
@@ -1430,8 +1424,9 @@ function madeFor(c: SvmCursor, ref: SvmRef, after: bigint | undefined): boolean 
 }
 
 /**
- * Whether a handle given is an `SvmCursor`: each member in its form, `undecoded` a list of non-empty strings, the
- * signatures a listing named or the names the walk gave, however many the search met.
+ * Whether a handle given is an `SvmCursor`: each member in its form, `met` a list of signatures and `undecoded` a list of
+ * non-empty strings, the signatures a listing named or the names the walk gave, each however many the search met, so
+ * that the read takes every handle it writes.
  */
 function isCursor(c: unknown): c is SvmCursor {
   const base = isObject(c) ? c["base"] : undefined;
@@ -1441,8 +1436,7 @@ function isCursor(c: unknown): c is SvmCursor {
     (c["before"] === undefined || isSignature(c["before"])) &&
     (c["to"] === undefined || isSignature(c["to"])) &&
     (c["head"] === undefined || isSignature(c["head"])) &&
-    (c["met"] === undefined ||
-      (Array.isArray(c["met"]) && c["met"].length <= SVM_MAX_CANDIDATES && c["met"].every((m: unknown) => isSignature(m)))) &&
+    (c["met"] === undefined || (Array.isArray(c["met"]) && c["met"].every((m: unknown) => isSignature(m)))) &&
     (c["after"] === undefined || (typeof c["after"] === "string" && SLOT.test(c["after"]))) &&
     (c["for"] === undefined || (typeof c["for"] === "string" && DIGEST.test(c["for"]))) &&
     (c["check"] === undefined || (typeof c["check"] === "string" && DIGEST.test(c["check"]))) &&
@@ -1506,16 +1500,19 @@ function ordered(seen: readonly Classified[], ref: SvmRef): Classified[] {
 }
 
 /**
- * The transactions met that the answer rests on, a consumer of the value, one the payer signed or one that carries H,
- * other than those the caller gave and the one the reference names, which the next call looks up by signature, since
- * neither the walk nor the listing read whole reads again what it read.
+ * The transactions met that the answer rests on, a consumer of the value or one the payer signed, other than those the
+ * caller gave and the one the reference names, which the next call looks up by signature, since neither the walk nor
+ * the listing read whole reads again what it read; however many, each the payer's own act or one that used the value it
+ * signed. A transaction another signed that carries H and consumed nothing decides nothing, and is named, as a foreign
+ * item, only by the call that meets it: carried, a stranger's would lengthen every later call by a lookup that a rate
+ * limit can fail, which would end the search at the position given (read-status rules 13, 15 and 19).
  */
 function metOf(seen: readonly Classified[], ref: SvmRef, query: SvmQuery): string[] {
   const givenTx = new Set(
     (query.others ?? []).flatMap((o) => (isObject(o) && "transaction" in o && typeof o.transaction === "string" ? [o.transaction] : [])),
   );
   return seen
-    .filter((s) => (s.consumed || s.party === "payer" || s.carries) && s.given !== true && !givenTx.has(s.transaction) && s.transaction !== ref.transaction)
+    .filter((s) => (s.consumed || s.party === "payer") && s.given !== true && !givenTx.has(s.transaction) && s.transaction !== ref.transaction)
     .map((s) => s.transaction);
 }
 
