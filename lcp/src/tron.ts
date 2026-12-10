@@ -652,21 +652,29 @@ const markOf = (level: TronLevel): TronMark => (level === "solid" ? "solidified"
  * `payment` it is the payment only where one of those names `payTo`. Its owner is the answer's signer, and its
  * `Permission_id` the answer's authority. Absent from both lookups, each lookup's node at or past the solidified head's
  * time, and the node holding the block at the position the caller gave (or declared archival where it gave none), the
- * id is unconsumed: before the lapse, two slots past `expiration`, `instrument-live`. A lookup that finds nothing and
- * names its node's latest block below the solidified head's time is a node shown behind, and `{}` for the block at the
- * position given is a block the node does not hold, whatever its latest block: either ends the read where the call
- * begins, `history-gap`, keeping what the lookups found. A lookup that names no time shows nothing of where its node
- * stands and reads no value at its level: at the solidified level the id is unread, so the read answers no `failed` and
- * makes no search, `pending`, `search-incomplete`; at the head alone, the id is unread there, never `instrument-live`,
- * and past the lapse the read at the final mark answers through the search. Only a `failed` answer needs the search for H, which the read
- * makes only then: it reads every block after the position given, or after the search position an earlier answer
- * returned, up to the solidified head read first through `/walletsolidity`, then on to the full node's head under
- * `/wallet`, at most `TRON_BOUNDS.rangeBlocks` a call and `TRON_BOUNDS.searchBlocks` a read, each block linked to the one
- * before it by its `parentHash`; a range of more than one block the node answers over the reader's byte bound, or not
- * in time, is asked again at half its width, the narrower width kept for the read's later ranges and carried by the
- * search position as `span`, from which the next call's first range asks twice it. A block a range leaves out is read
- * alone by `getblockbynum`, unless the head the node names for that range is below it: a node that names none is no
- * node shown behind. Each transaction whose `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
+ * id is counted unconsumed, by those lookups and the search for H alone: a lookup by id is no read of the id's state, a
+ * node that does not hold the transaction answering it as one that never landed, and the search proves no absence, so
+ * the read never answers `instrument-live`: before the lapse, two slots past `expiration`, it answers `pending`,
+ * `absence-unproven` where the search was read whole, and `search-incomplete` where it was not. A lookup that finds
+ * nothing and names its node's latest block below the solidified head's time is a node shown behind, and `{}` for the
+ * block at the position given is a block the node does not hold, whatever its latest block: either ends the read where
+ * the call begins, `history-gap`, keeping what the lookups found. A lookup that names no time shows nothing of where its
+ * node stands and reads no value at its level: at the solidified level the id is unread, so the read answers no
+ * `failed`, the search runs, and read whole with nothing found the answer is `pending`, `not-found`; at the head alone,
+ * the id is unread there. The search for H runs wherever an act of the payer under another id could change the answer
+ * (the profile `read-status`, rules 7 and 15): wherever neither lookup finds the id, before the lapse as after it, and
+ * wherever the transaction found under it is neither at or before the position given nor the act asked about at the
+ * finality asked for, the presented payment, which the one order settles on before any act under another id. It reads
+ * every block after the position given, or after the search position an earlier answer returned, up to the solidified
+ * head read first through `/walletsolidity`, then on to the full node's head under `/wallet`, at most
+ * `TRON_BOUNDS.rangeBlocks` a call and `TRON_BOUNDS.searchBlocks` a read, each block linked to the one before it by its
+ * `parentHash`, so that each call reads only the blocks after the position the last one reached; a range of more than
+ * one block the node answers over the reader's byte bound, or not in time, is asked again at half its width, the
+ * narrower width kept for the read's later ranges and carried by the search position as `span`, from which the next
+ * call's first range asks twice it. A block a range leaves out is read alone by `getblockbynum`, unless the head the
+ * node names for that range is below it: a node that names none is no node shown behind. A search that rests on a
+ * solidified head the read could not read ends where the call began, by that read's reason. Each transaction whose
+ * `data`, field 10 of its `raw_data`, is H's LCP string, its hex digits
  * in either case as `bound` reads it, is read by its id: one of the form whose owner is the payer and that meets the act's tests is the act asked about; any other is
  * named as a foreign item where a reason holds, its success read as java-tron defines it (`TronInfo`): one that runs
  * contract code where its receipt's result is `SUCCESS`, and one that runs none, a TRX or TRC-10 transfer among them,
@@ -749,8 +757,9 @@ function cursorOf(c: unknown): TronCursor | null {
 }
 
 /**
- * What the read observed: the profile `read-status`'s facts, from the lookups by id and, before a `failed`, the search,
- * with `ended`, the reason of a read that ended the search at the position the call began from, where one did.
+ * What the read observed: the profile `read-status`'s facts, from the lookups by id and, wherever the transaction found
+ * under the id does not decide the answer, the search, with `ended`, the reason of a read that ended the search at the
+ * position the call began from, where one did.
  */
 async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Promise<Facts<bigint, TronMark, TronCursor>> {
   if (!isObject(ref) || !isObject(reader) || typeof reader.network !== "string") throw new Stop("unparseable");
@@ -795,46 +804,69 @@ async function readTron(ref: TronRef, reader: TronReader, query: TronQuery): Pro
   let value: Facts<bigint, TronMark, TronCursor>["value"];
   let history = false;
   let searchFrom: TronCursor | undefined;
-  let needsSearch = false;
+  // The search runs wherever an act of the payer carrying H could have landed under another id and changed the answer
+  // (the profile `read-status`, rules 7 and 15): wherever the id is not found, its validity passed or not, and wherever
+  // the transaction found under it decides nothing on its own.
+  let needsSearch = true;
   let ended: UnreadableReason | undefined;
   if (found !== undefined) {
     const s = seenOf(p.txid, formOf(p.raw), found.info, markOf(found.level), ref, payTo, others, true);
     seen.push(s);
     value = { consumed: found.level === "solid", lapsed: false, mark: "solidified", head: { consumed: true } };
     const before = query.after !== undefined && s.position! <= query.after;
-    const settles = s.result === "succeeded" && s.party === "payer" && (query.act === "agreement" || s.account === "payee");
-    needsSearch = found.level === "solid" && !before && !settles;
+    const settles = s.result === "succeeded" && s.party === "payer" && s.given !== true && (query.act === "agreement" || s.account === "payee");
+    // The transaction found under the id decides the answer whatever the search would find: at or before the position
+    // given, `failed`, `before-position`, which is decided first (rule 16); or the act asked about at the finality asked
+    // for, whose id is the presented one's, `presented` `yes`, which rule 15's one order settles on before any act under
+    // another id, each `presented` `no`. Found at the head and asked at `solidified`, it is below the mark, and an act
+    // under another id solidified would settle the read: the search runs.
+    needsSearch = !before && !(settles && (found.level === "solid" || query.finality === "head"));
     history = true;
   } else if (Object.values(readTo).some((t) => t !== null && t < solid.timestamp)) {
     // A lookup whose node names its latest block at its level below the solidified head read first: the node's own
     // answer places it behind the head the lookup was asked to cover, so it does not hold what the read asked. That
     // ends the read where the call begins, `history-gap` (the profile `read-status`, rule 19); nothing was found.
     throw new Stop("history-gap");
-  } else if (readTo.solid === null) {
-    // The lookup at the solidified level names no time: it shows nothing of where its node stands, so it is no node
-    // shown behind, and reads no value (the profile `read-status`, rules 19 and 25). With the value unread at the final
-    // mark, no `failed` is answered (rule 23), and the search, made only before one, is not made.
-    value = undefined;
   } else {
-    const lapsed = solid.timestamp >= expiration + EXPIRY_SLOTS_MS;
+    // Neither lookup found the id. The search for H runs, before the lapse as after it, and needs the history: the block
+    // at the position given, whose `{}` shows the node does not hold it, whatever its latest block, or a node declared
+    // archival where no position is given.
     if (query.after === undefined) {
       if (reader.archival !== true) throw new Stop("history-gap");
     } else {
-      // `{}` for the block at the position given: the node does not hold it, whatever its latest block.
       const at = await blockAt(reader, query.after, "solid");
       if (at === "gap") throw new Stop("history-gap");
       searchFrom = { number: query.after, blockId: at.blockId };
     }
     history = true;
-    // Unconsumed at the final mark, read by a lookup naming a time at or past the solidified head; at the head too only
-    // where that lookup names one: a lookup naming no time reads no value at its level, and never `instrument-live`.
-    value = { consumed: false, lapsed, mark: "solidified", ...(readTo.head === null ? {} : { head: { consumed: false } }) };
-    needsSearch = lapsed;
+    if (readTo.solid !== null) {
+      // Unconsumed at the final mark, read by a lookup naming a time at or past the solidified head; at the head too only
+      // where that lookup names one: a lookup naming no time reads no value at its level, and never `instrument-live`.
+      // The lookup by id is no read of the id's state: a node that does not hold the transaction answers it as one that
+      // never landed, so the id is counted unconsumed only by that lookup and the search for H, which proves no absence
+      // (`fromSearch`), and `decide` never answers `instrument-live` on it: `absence-unproven` where the search was read
+      // whole, `search-incomplete` where it was not (the profile `read-status`, rules 22 and 25).
+      const lapsed = solid.timestamp >= expiration + EXPIRY_SLOTS_MS;
+      value = {
+        consumed: false,
+        lapsed,
+        mark: "solidified",
+        ...(readTo.head === null ? {} : { head: { consumed: false } }),
+        fromSearch: true,
+      };
+    }
+    // Otherwise the lookup at the solidified level names no time: it shows nothing of where its node stands, so it is no
+    // node shown behind, and reads no value (the profile `read-status`, rules 19 and 25). With the value unread at the
+    // final mark, no `failed` is answered (rule 23); the search still runs, and an act it finds settles the read.
   }
 
   let search: Facts<bigint, TronMark, TronCursor>["search"] = { whole: false };
   let undecoded: Undecoded[] = [];
-  if (needsSearch) {
+  // The search rests on the solidified head read first: where that read failed, the search ends where the call began, by
+  // its reason, and `decide` answers `unreadable` unless the transaction found decides (the profile `read-status`, rule
+  // 19). Only a transaction found at the head alone reaches this with that read failed.
+  if (needsSearch && solidRead instanceof Stop) ended = solidRead.reason;
+  else if (needsSearch) {
     if (resume !== undefined) searchFrom = resume;
     else if (searchFrom === undefined && query.after !== undefined) {
       // `{}` for the block at the position given ends the search where it begins, the read keeping what the lookups

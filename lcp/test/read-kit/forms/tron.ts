@@ -4,7 +4,9 @@
 // solidified level and a lower mark the head; the transaction whose id is the single-use value is the presented one,
 // the reference's, and every other act is a transaction carrying H in a block the search reads; an item the search
 // cannot decode is a transaction that is no protobuf message, in the block at its position, or, where the case gives
-// none, in the block after the position given. Blocks are named by their number, the 8 bytes java-tron's `blockID`
+// none, in the block after the position given. A case that gives no value is one whose lookup at the solidified level
+// finds nothing and names no time, which reads no value (the profile, rule 8, Absence and the history). Blocks are named
+// by their number, the 8 bytes java-tron's `blockID`
 // begins with, and the bytes `ab` after it, each block's `parentHash` the one before it. The search reads to the head,
 // and its position, the solidified head, is the case's search position (42 where the case's search was read whole);
 // any other block is its number. A search the case does not read whole, finding nothing above the final head, is one
@@ -103,7 +105,7 @@ type Seen = ReadCase["facts"]["seen"][number];
 /**
  * Whether the case's value is read unconsumed at the final mark, before its lapse, and not at the latest head: in the
  * ledger's own spelling, the lookup at the head finds nothing and names no time, which reads no value at its level (the
- * profile, rule 8, Absence and the history), and the read, making its search only before a `failed`, makes none.
+ * profile, rule 8, Absence and the history).
  */
 function headUnread(f: ReadCase["facts"]): boolean {
   return f.value !== undefined && f.value.head === undefined && !f.value.consumed && !f.value.lapsed;
@@ -189,9 +191,9 @@ function make(c: ReadCase): Made {
   let solid = lows.length > 0 ? lows.reduce((a, b) => (a < b ? a : b)) - 1n : 20n;
   for (const n of [...finals, ...[...blocks.keys()].filter((n) => !lows.includes(n))]) if (n > solid) solid = n;
   const head = [solid + 1n, ...lows].reduce((a, b) => (a > b ? a : b));
-  // The value's validity passed where the case says so, and where an act other than the presented one must be met by
-  // the search, which the read makes only before a failed.
-  const lapsed = f.value?.lapsed ?? (x === undefined && f.seen.length + (f.undecoded?.length ?? 0) > 0);
+  // The value's validity passed where the case says so. The read searches wherever the id is not found, its validity
+  // passed or not, so an act other than the presented one is met by the search either way.
+  const lapsed = f.value?.lapsed ?? false;
   const time = lapsed ? EXPIRATION + 6_000n : EXPIRATION - 1n;
   const fault = f.unreadable;
   const level = (l: TronLevel): bigint => (l === "solid" ? solid : head);
@@ -201,7 +203,10 @@ function make(c: ReadCase): Made {
     info: async (id, l) => {
       if (fault === "transport") throw new Error("transport");
       const i = infos.get(id);
-      return i !== undefined && (l === "head" || i.final) ? i.info : { notFound: true, timestamp: l === "head" && headUnread(f) ? null : time };
+      if (i !== undefined && (l === "head" || i.final)) return i.info;
+      // A case that gives no value: the lookup at the solidified level names no time, and reads none.
+      const unread = l === "head" ? headUnread(f) : f.value === undefined;
+      return { notFound: true, timestamp: unread ? null : time };
     },
     transaction: async () => null,
     now: async (l) => {
@@ -291,27 +296,28 @@ const BY_ID =
   "consumed at the latest head* and *a value whose validity passed, unconsumed at the final mark and consumed at the " +
   "latest head*, since the value is the transaction id, read consumed only by the lookup that returns its transaction";
 const HELD =
-  "*a read with no means to read the single-use value* (its two cases) and *search-incomplete is answered before " +
-  "not-found*, since the read holds no value only where its lookup at the solidified level names no time, and then " +
-  "makes no search and meets no transaction but by the lookups, a transaction that consumed the id being read by the " +
-  "lookup that returns it, which reads the id consumed";
-const LATE =
-  "*the settled act's answer names every foreign item*, *instrument-live is answered before search-incomplete* and " +
-  "*instrument-live is answered before an item the search could not decode*, since the search is made only before a " +
-  "`failed`";
+  "*a read with no means to read the single-use value never answers failed*, since the read holds no value only where " +
+  "neither lookup finds the id, a transaction that consumed the id being read by the lookup that returns it, which " +
+  "reads the id consumed";
+const DECIDED =
+  "*the settled act's answer names every foreign item*, since the search runs only where the transaction found under " +
+  "the id does not decide the answer, and that case's act is the transaction found by the id, the payment presented, " +
+  "settled at the final mark, which decides it";
+const COUNTED =
+  "by its reason, `instrument-live`, every case whose answer on the act carries it, which the read answers otherwise: " +
+  "it counts the id unconsumed only by its lookups and the search for H, a lookup by id being no read of the id's " +
+  "state and the search proving no absence, so where such a case's search is read whole it answers `pending`, " +
+  "`absence-unproven`, and where it is not, or an item it could not decode stands, `pending`, `search-incomplete` " +
+  "(rule 8, Absence and the history; read-status.md rule 22)";
 const PLACED = "*an act the read cannot place against the position given* (its three cases), since the search reads blocks by number";
 
 /** The cases this read cannot meet, each by its reason or the opening words of its text, as the profile's rule 8 states them. */
 const DECLARED: readonly Inapplicable[] = [
-  ...answeringFull(["not-found"], ENTRY + "`not-found`, since the read always holds the value" + PROFILE),
   ...opening("a value read consumed whose transaction the search has not found", ENTRY + BY_ID + PROFILE),
   ...opening("a value unconsumed at the final mark and consumed at the latest head", ENTRY + BY_ID + PROFILE),
   ...opening("a value whose validity passed, unconsumed at the final mark and consumed at the latest head", ENTRY + BY_ID + PROFILE),
-  ...opening("a read with no means to read the single-use value", ENTRY + HELD + PROFILE),
-  ...opening("search-incomplete is answered before not-found", ENTRY + HELD + PROFILE),
-  ...opening("the settled act's answer names every foreign item", ENTRY + LATE + PROFILE),
-  ...opening("instrument-live is answered before search-incomplete", ENTRY + LATE + PROFILE),
-  ...opening("instrument-live is answered before an item the search could not decode", ENTRY + LATE + PROFILE),
+  ...opening("a read with no means to read the single-use value never answers failed", ENTRY + HELD + PROFILE),
+  ...opening("the settled act's answer names every foreign item", ENTRY + DECIDED + PROFILE),
   ...opening("an act the read cannot place against the position given", ENTRY + PLACED + PROFILE),
   ...opening(
     "the validity passed with the value unconsumed, read below the final mark",
@@ -327,19 +333,19 @@ const DECLARED: readonly Inapplicable[] = [
       "search shows the chain of headers, not that a block's answer lists every transaction of its block, a fact no run " +
       "has shown, so it proves no absence (rule 8, What the search proves; read-status.md rules 25 and 28)" + PROFILE,
   ),
+  ...answeringFull(["instrument-live"], ENTRY + COUNTED + PROFILE),
 ];
 
 export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/tron/lcp-trc20-memo",
-      // A search read to its end answers at the solidified head; the read searches only before a `failed` (the profile,
-      // rule 8), so where the case's answer is `instrument-live`, or an act found below the mark, it makes none.
+      // A search read to its end answers at the solidified head. The read searches wherever an act under another id
+      // could change the answer (the profile, rule 8): every case it answers `pending` is one it searched.
       reached: true,
       arrange: (c: ReadCase, act: Act) => {
         const declared = DECLARED.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (declared !== undefined) return { inapplicable: declared.stated };
-        const want = c.expect[act];
         const m = make(c);
         return {
           run: async () => {
@@ -353,9 +359,6 @@ export const forms: readonly DeclaredForm[] = [
             });
             return back(answer, m, c);
           },
-          ...((want.state === "pending" && (want.reason === "instrument-live" || want.reason === "below-mark")) || headUnread(c.facts)
-            ? { searched: false as const }
-            : {}),
         };
       },
     },

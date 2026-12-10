@@ -372,11 +372,20 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
     expect(await exactTronMemo.reference(p, { ...O, amount: "1" })).toEqual({ refused: true, code: "x402/accepted-not-option" });
   });
 
+  // The lapse changes the answer only where the value is unread at the latest head: the head lookup naming no time, the
+  // value unconsumed at the final mark before the lapse is search-incomplete (read-status rule 22), and past it, the
+  // search read whole, absence-unproven (V4's row of the head lookup naming no time). The reference's member, "0",
+  // would read it lapsed.
   it("the lapse is the signed expiration in the presented raw data, not the reference's expiration member", async () => {
-    const live = V.V4.status[4];
-    expect(live.expect.reason).toBe("instrument-live");
-    const after = { after: BigInt(live.after) };
-    expect(plain(await exactTronMemo.status({ ...REF, expiration: "0" }, readerFor(live), { ...Q, ...after }))).toEqual(live.expect);
+    const past = V.V4.status[10];
+    expect(past.expect.reason).toBe("absence-unproven");
+    expect(plain(await exactTronMemo.status(REF, readerFor(past), { ...Q, after: BigInt(past.after) }))).toEqual(past.expect);
+    const before = { ...V.V4.status[4], head: { notFound: true, timestamp: null } };
+    const at = { number: before.solidHead.number, blockId: blockId(BigInt(before.solidHead.number)) };
+    for (const ref of [REF, { ...REF, expiration: "0" }]) {
+      const got = plain(await exactTronMemo.status(ref, readerFor(before), { ...Q, after: BigInt(before.after) }));
+      expect([ref.expiration, got]).toEqual([ref.expiration, { ...SEARCH, search: at }]);
+    }
   });
 
   it("zero: a signed transfer(to, 0) whose receipt holds no Transfer log is a transfer of zero to that call's to", async () => {
@@ -604,7 +613,8 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
   it("a lookup answer of no documented shape is unreadable unparseable, and a not-found naming no time pending", async () => {
     const solidHead = { number: "86542801", timestamp: "1790300730000" };
     expect(await exactTronMemo.status(REF, readerFor({ solid: null, head: null, solidHead }), Q)).toEqual(UNPARSEABLE);
-    const unnamed = { ...readerFor({ solidHead }), info: async () => ({ notFound: true }) as never };
+    // On a node declared archival, with no position given: the history shown, and the search with no range.
+    const unnamed = { ...readerFor({ solidHead, archival: true }), info: async () => ({ notFound: true }) as never };
     expect(await exactTronMemo.status(REF, unnamed, Q)).toEqual(SEARCH);
   });
 
@@ -620,9 +630,11 @@ describe("x402-exact-tron-lcp-trc20-memo.json", () => {
       info: async () => ({ notFound: true, timestamp }),
       transaction: async () => null,
     });
-    expect(await exactTronMemo.status(REF, lookup(null), Q)).toEqual(SEARCH);
-    // Each lookup at the solid head, past the lapse, with no position given on a node not declared archival: the read
-    // shows no history, so absence is history-gap (read-status rule 18).
+    // On a node declared archival, with no position given, the search has no range: pending, never expired.
+    expect(await exactTronMemo.status(REF, { ...lookup(null), archival: true }, Q)).toEqual(SEARCH);
+    // Each lookup naming no time, or each at the solid head past the lapse, with no position given on a node not
+    // declared archival: the read shows no history, so absence is history-gap (read-status rule 18).
+    expect(await exactTronMemo.status(REF, lookup(null), Q)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     expect(await exactTronMemo.status(REF, lookup(head), Q)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 

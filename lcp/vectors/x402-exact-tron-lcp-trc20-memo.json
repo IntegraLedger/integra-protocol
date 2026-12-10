@@ -259,7 +259,7 @@
     }
    },
    {
-    "case": "nowhere, solid head at 1790300729999, both lookups naming it, the block at the position given read: instrument-live",
+    "case": "nowhere, solid head at 1790300729999, both lookups naming it, the block at the position given read, before the lapse: the id is counted unconsumed only by the lookups and the search for H, read to the head with nothing found, which prove no absence: absence-unproven at the search's position, never instrument-live",
     "solid": {
      "notFound": true,
      "timestamp": "1790300729999"
@@ -274,7 +274,11 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "instrument-live",
+     "reason": "absence-unproven",
+     "search": {
+      "number": "86542800",
+      "blockId": "0x00000000052889d0abababababababababababababababababababababababab"
+     },
      "foreign": []
     },
     "after": "86542799"
@@ -358,7 +362,7 @@
     "after": "86542800"
    },
    {
-    "case": "nowhere, solid head at 1790300730000, the solid lookup naming no time: it shows nothing of where its node stands and reads no value at the final mark, so no failed is answered and the search is not made, search-incomplete",
+    "case": "nowhere, solid head at 1790300730000, the solid lookup naming no time: it shows nothing of where its node stands and reads no value at the final mark, so no failed is answered; the search for H runs from the block at the position given, read to the head with nothing found: not-found, at the search's position",
     "solid": {
      "notFound": true,
      "timestamp": null
@@ -373,7 +377,11 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "not-found",
+     "search": {
+      "number": "86542801",
+      "blockId": "0x00000000052889d1abababababababababababababababababababababababab"
+     },
      "foreign": []
     },
     "after": "86542800"
@@ -424,7 +432,7 @@
     }
    },
    {
-    "case": "the same on a node declared archival: before the lapse, instrument-live",
+    "case": "the same on a node declared archival, before the lapse: with no position given the search has no range, search-incomplete, never instrument-live",
     "archival": true,
     "solid": {
      "notFound": true,
@@ -440,7 +448,7 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "instrument-live",
+     "reason": "search-incomplete",
      "foreign": []
     }
    },
