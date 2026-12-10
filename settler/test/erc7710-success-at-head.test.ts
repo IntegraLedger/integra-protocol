@@ -76,8 +76,11 @@ afterEach(async () => {
   settler = node = undefined;
 }, 60_000);
 
-/** The settler with `erc7710`, its key's receipt wait polling the stub every 20 ms. */
-async function start(payment: PaymentPayload, earlier?: Hex): Promise<Settler> {
+/**
+ * The settler with `erc7710`, its key's receipt wait polling the stub every 20 ms; `log`, where given, receives each
+ * entry of its operator log.
+ */
+async function start(payment: PaymentPayload, earlier?: Hex, log?: (entry: { event: string; [field: string]: unknown }) => void): Promise<Settler> {
   const manager = (payment.payload as { delegationManager: string }).delegationManager;
   chain = chainOf(NOW, [payment.accepted.asset, manager]);
   chain.logsOf = redemptionLogs;
@@ -105,10 +108,13 @@ async function start(payment: PaymentPayload, earlier?: Hex): Promise<Settler> {
     let signs = 0;
     Object.assign(signer, { signTransaction: (r: never) => (signs++ === 0 ? before.signTransaction(r) : own(r)) });
   }
-  settler = await settlerOf({
-    evm: [{ network: NETWORK, rpc: node.url, signer, schemes: ["exact"] }],
-    erc7710: [{ network: NETWORK, rpc: node.url, signer }],
-  });
+  settler = await settlerOf(
+    {
+      evm: [{ network: NETWORK, rpc: node.url, signer, schemes: ["exact"] }],
+      erc7710: [{ network: NETWORK, rpc: node.url, signer }],
+    },
+    log === undefined ? {} : { operatorLog: log },
+  );
   return settler;
 }
 
@@ -199,6 +205,47 @@ describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose
     }
     expect(answers.at(-1), JSON.stringify(answers)).toMatchObject({ success: true, extra: { supersedes: gone } });
     expect(chain.sent).toHaveLength(sentBefore + 1);
+  }, 60_000);
+});
+
+// A success given on one receipt at the head, whose redemption a reorganisation then mines again, reverted: the success
+// stood on a redemption the finalized chain does not hold as a payment, every repeat answering settlement_pending and
+// nothing withdrawing it. Once the finalized chain shows the redemption reverted, the module retires it (it took its
+// nonce and moved nothing), the core withdraws the success given on it, and the next repeat redeems the sale by a
+// transaction of its own, whose success names the one it supersedes, as for a redemption the chain dropped.
+describe("x402/exact/eip155/erc7710: a success on one receipt at the head, whose redemption a reorganisation then reverts", () => {
+  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+
+  it("withdraws the success once the finalized chain shows the redemption reverted, and redeems the sale once by its own transaction, whose success names the one it supersedes", async () => {
+    const entries: { event: string; [field: string]: unknown }[] = [];
+    const s = await start(payment, undefined, (e) => void entries.push(e));
+    // The redemption's block is above the finalized one: the success is given on its receipt at the head.
+    chain.finalized = 900n;
+    const first = await s.settle(payment);
+    expect(first).toMatchObject({ success: true });
+    const told = first.transaction.toLowerCase();
+    expect((await s.rows()).map((r) => [r.final, r.transaction])).toEqual([[false, told]]);
+    // The reorganisation: the chain holds the same redemption again, reverted, no log of it standing; then its block is
+    // finalized.
+    let reverted = 0;
+    chain.hook = async (method, params) => {
+      const it = method === "eth_getTransactionReceipt" && String(params[0]).toLowerCase() === told;
+      if (it) reverted++;
+      chain.receiptMore = it ? ({ status: "0x0", logs: [] } as unknown as Record<string, Hex>) : undefined;
+    };
+    chain.finalized = undefined;
+    const answers: Record<string, unknown>[] = [];
+    for (let i = 0; i < 4 && answers.at(-1)?.["success"] !== true; i++) {
+      vi.setSystemTime(Date.now() + 60_000);
+      answers.push((await s.settle(payment)) as unknown as Record<string, unknown>);
+    }
+    chain.hook = undefined;
+    chain.receiptMore = undefined;
+    expect(reverted, "the redemption's reverted receipt was never read").toBeGreaterThan(0);
+    expect(entries.filter((e) => e.event === "success-withdrawn").map((e) => [e["transaction"], e["shown"]])).toEqual([[told, "gone"]]);
+    expect(answers.at(-1), JSON.stringify(answers)).toMatchObject({ success: true, extra: { supersedes: told } });
+    expect(chain.sent).toHaveLength(2);
+    expect(answers.at(-1)).toMatchObject({ transaction: chain.sent[1]!.hash });
   }, 60_000);
 });
 

@@ -332,8 +332,10 @@ export interface RecordNeeds<P = X402Payment> {
   /**
    * For a module that names its transaction before it sends it (`Core.naming`) and keeps what it signed: called for each
    * transaction the row holds, before a repeat that holds the claim reads the chain. It sends the signed bytes again
-   * where the chain could still take them, and answers `gone` where the chain shows they can never land (the core then
-   * takes the transaction out of the row), else `kept`, as for a transaction it keeps nothing of. Its node calls end by
+   * where the chain could still take them, and answers `gone` where the chain shows they can never land, or that the
+   * finalized chain holds them with a failed result that moved nothing, so that they can never pay the payment (the core
+   * then takes the transaction out of the row, and withdraws a success given on it at the head), else `kept`, as for a
+   * transaction it keeps nothing of. Its node calls end by
    * `deadline`, a `performance.now()` time; a failure rejects, and the row is left as it is.
    */
   resend?(payment: P, transaction: string, at: { readonly deadline: number }): Promise<"gone" | "kept">;

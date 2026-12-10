@@ -638,17 +638,18 @@ Each member, one entry per network unless it says otherwise:
   the sale: it moved nothing and consumed nothing, and the delegation is left usable. Neither level holds a
   single-use value, so nothing the module reads shows the sale unpaid or the delegation unconsumed (a simulation shows
   only that a redemption would execute, as it would through a delegation that already paid the sale by another
-  transaction). The settle that waited for its receipt, and every repeat, answer `settlement_pending` naming it: on the
-  level that signs no H, lcp's lookup of the named transaction reads it `pending`, `search-incomplete` (the profile,
-  rule 8; `read-status` rules 12, 20 and 23), and the module answers that read, composing nothing beside it; on the
-  salt level it holds no act, and lcp's search for H, never read whole, can still meet another redemption carrying H.
-  The row stays live naming it, and nothing more is sent for that sale: a repeat keeps a mined redemption named, and a
-  sale is redeemed again only where its row names no transaction. The cost, stated: such a sale stays
-  `settlement_pending` for as long as its row is kept, and the settler never redeems it again. On the salt level the
-  seller can settle such a sale outside the settler by reading the chain for
-  a redemption that carries H, the reverted one the answer names or any other: the reference DelegationManager's
-  `RedeemedDelegation` logs with the payer as root delegator, a transaction that did not revert, whose delegation
-  carries H as its salt (the profile, rule 10). One transaction is one sale's payment, before its receipt and after
+  transaction). The settle that waited for its receipt, and every repeat while its block is above the finalized one,
+  answer `settlement_pending` naming it: on the level that signs no H, lcp's lookup of the named transaction reads it
+  `pending`, `search-incomplete` (the profile, rule 8; `read-status` rules 12, 20 and 23), and the module answers that
+  read, composing nothing beside it; on the salt level it holds no act, and lcp's search for H answers as it reads.
+  Once the finalized chain shows the redemption mined and reverted (its receipt's block, by its hash, shown on the
+  finalized chain), it took its nonce and moved nothing, so it can never pay the sale: the repeat that reads it so
+  takes it out of the row, sending nothing, and is answered `unexpected_settle_error`; a success given on its receipt at
+  the head, before a reorganisation made it revert, is withdrawn then (`success-withdrawn` in the operator log). The
+  next repeat finds the row naming nothing and redeems the sale by a transaction of its own, after the simulation
+  passes again, whose success names in `extra.supersedes` the one given before, as for a redemption the chain dropped.
+  The cost, stated: each redemption the chain reverts after its simulation passed costs the gas key its fee, and the
+  sale is redeemed again only on a repeat. One transaction is one sale's payment, before its receipt and after
   it: the module keeps, by the hash of each redemption it signs, the sale it was signed for, and where a signing gives
   a sale the bytes of another sale's redemption (the level that signs no H gives two sales of one price the same call;
   a signer answered by a node behind signs it at a nonce already taken, which is then the same transaction) nothing is

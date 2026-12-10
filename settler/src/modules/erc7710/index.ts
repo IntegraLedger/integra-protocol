@@ -1119,8 +1119,12 @@ function facilitatorOf(
   /**
    * A redemption named before it was sent, on a repeat. Its kept bytes are sent again where their nonce is still the
    * key's next and the finalized chain has not passed it; where the node holds them unmined below the base fee they are
-   * replaced at the same nonce (`replace`); `gone` only where one finalized block shows a different transaction took
-   * their nonce (`fateOf`). Where the chain as read shows none of these, nothing is sent and the hash stays named.
+   * replaced at the same nonce (`replace`); `gone` where one finalized block shows a different transaction took their
+   * nonce (`fateOf`), or where the finalized chain shows the redemption itself mined and reverted (`finalizedReceipt`),
+   * read by its hash whether or not its bytes are still kept: it took its nonce and moved nothing, so it can never pay
+   * the sale. The core then takes the hash out of the row, a success given on it at the head no longer stands, and the
+   * next repeat redeems the sale by a transaction of its own, whose success names the one it supersedes, as for a
+   * redemption the chain dropped. Where the chain as read shows none of these, nothing is sent and the hash stays named.
    * Where several were signed at the nonce and the chain shows this one mined, the row names it, so that the record's
    * read is of the one that landed and not of a replacement that can no longer land. A replacement another sale's
    * settle sent for this sale is named in the row first of all. Where this one is held unmined behind a lower nonce
@@ -1131,6 +1135,10 @@ function facilitatorOf(
    */
   async function resend(p: Parameters<NonNullable<RecordNeeds["resend"]>>[0], transaction: string, at: { readonly deadline: number }): Promise<"gone" | "kept"> {
     const network = p.requirements.network;
+    // Mined and reverted on the finalized chain: it took its nonce, so no redemption signed at it can land, and it moved
+    // nothing, so the sale is unpaid by it. Retired, so that no success stands on it and the sale is redeemed again. Read
+    // by its hash, since its kept bytes go once the finalized chain shows its receipt (`prune`).
+    if (isHex(transaction) && (await finalizedReceipt(c.rpc, transaction, at.deadline))?.status === 0) return "gone";
     const signed = await core.state.get(keptAt(transaction));
     if (typeof signed !== "string" || !isHex(signed)) return "kept";
     let all = await signedAt(transaction);
@@ -1293,10 +1301,11 @@ export function erc7710Handoff(c: Erc7710Config, core: Pick<Core, "naming" | "st
     // unpaid or the delegation unconsumed (a simulation of the redemption at a block shows only that one would execute,
     // as it would through a delegation that already paid this sale by another transaction). lcp reads it `pending`,
     // `search-incomplete` (its profile, rule 8; read-status rules 12, 20 and 23), which is the answer, never `failed`. The
-    // core then holds the sale pending, `settlement_pending` naming that redemption on every repeat, and sends nothing
-    // more for it: `resend` keeps a mined redemption named, and a claim keyed by its digest whose module names what it
-    // sends is submitted again only where the row names nothing. On the salt level a reverted redemption holds no act,
-    // and lcp's search for H, never read whole, answers as it reads.
+    // core then holds the sale pending, `settlement_pending` naming that redemption, while its block is above the
+    // finalized one; once the finalized chain shows it reverted, `resend` retires it (`fateOf`), so that no success given
+    // on it at the head stands, and the next repeat, finding the row naming nothing, redeems the sale by a transaction
+    // of its own, whose success names the one it supersedes. On the salt level a reverted redemption holds no act, and
+    // lcp's search for H answers as it reads.
     async read(p, at) {
       const a = await admit("erc7710", p, ERC7710_PAIRINGS);
       if ("refused" in a) return { outcome: "live", answer: { state: "unreadable", reason: "unparseable", foreign: [] } };

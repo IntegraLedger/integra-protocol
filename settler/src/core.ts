@@ -1097,7 +1097,9 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
      * (`RecordNeeds.resend`): each transaction the row holds is given to the module, which sends what it signed again
      * where the chain could still take it, or a replacement of it at the same nonce, which it names first
      * (`Core.naming`) by the write that holds only while the row's fencing number is still this attempt's; one the chain
-     * shows can never land is taken out of the row. The row as it then stands, naming the transaction the record's row
+     * shows can never land is taken out of the row, and where a success was given on it at the head, that success is
+     * withdrawn (`success-withdrawn` in the operator log), so that no success stands on it; the next success for the claim
+     * states it in `extra.supersedes`. The row as it then stands, naming the transaction the record's row
      * names (its last naming write, or, where the one it named was taken out, the last left), so that the read and the
      * pending answer that follow are of that one. A failure leaves the transaction in the row, and goes to the log.
      */
@@ -1159,6 +1161,9 @@ export async function serveSettler<List extends readonly Listed<ModuleName, neve
           continue;
         }
         log({ ...about(a, { transaction: t }), event: "named-transaction-retired" });
+        // A success given on it at the head no longer stands: the module shows it can never pay the payment.
+        const given = givenOf(row);
+        if (given !== undefined && sameTransaction(given, t)) log({ ...about(a, { transaction: t }), event: "success-withdrawn", shown: "gone" });
         takenOut(t);
       }
       for (const t of toCount) void countFee(a, t);

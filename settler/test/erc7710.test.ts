@@ -1330,13 +1330,17 @@ describe("x402/exact/eip155/erc7710: a repeat sends its kept bytes again only un
 
 describe("x402/exact/eip155/erc7710: a named redemption that mined and reverted", () => {
   const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const retired = { success: false, errorReason: "unexpected_settle_error", transaction: "", network: NETWORK };
 
   // A revert moved nothing and consumed nothing, the delegation left usable, and the level holds no single-use value:
   // lcp's lookup of the named redemption answers it `pending`, `search-incomplete` (the profile, rule 8; read-status rules
-  // 12, 20 and 23), at whatever depth below the finalized block, so the sale is never answered failed by it.
-  it("answers settlement_pending naming it on every repeat, its receipt reverted above the finalized block, at it and 3,000 blocks below it, the row left live and nothing sent again", async () => {
+  // 12, 20 and 23), so the sale is never answered failed by it. Once the finalized chain shows it reverted, it took its
+  // nonce and can never pay the sale: the module retires it (its resend answers `gone`), sending nothing on that repeat,
+  // and the next repeat, finding the row naming nothing, redeems the sale by a transaction of its own.
+  it("answers settlement_pending naming it while its block is above the finalized one, retires it once the finalized chain shows it reverted, and redeems the sale by its own transaction on the next repeat", async () => {
     const { settler } = await erc7710On(payment);
     // The simulation shows the transfer; the redemption the node mines reverts.
+    const executes = chain.logsOf;
     chain.simulate = (to, input) => ({ ok: true, logs: redemptionLogs(to, input) ?? [] });
     chain.logsOf = () => undefined;
     chain.withhold = true;
@@ -1349,44 +1353,55 @@ describe("x402/exact/eip155/erc7710: a named redemption that mined and reverted"
     chain.finalized = 1000n;
     vi.setSystemTime(Date.now() + 60_000);
     expect(await settler.settle(payment)).toEqual(pending);
-    // At the finalized block.
+    // At the finalized block: retired, nothing sent on that repeat.
     chain.finalized = undefined;
     vi.setSystemTime(Date.now() + 60_000);
-    expect(await settler.settle(payment)).toEqual(pending);
-    // 3,000 blocks below it.
-    chain.deeper = 3_000n;
-    for (let i = 0; i < 2; i++) {
-      vi.setSystemTime(Date.now() + 60_000);
-      expect(await settler.settle(payment)).toEqual(pending);
-    }
+    expect(await settler.settle(payment)).toEqual(retired);
+    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[false, null]]);
     expect(chain.sent).toHaveLength(1);
-    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[false, tx]]);
+    // The next repeat redeems the sale by its own transaction, which executes.
+    chain.logsOf = executes;
+    vi.setSystemTime(Date.now() + 60_000);
+    const again = await settler.settle(payment);
+    expect(chain.sent).toHaveLength(2);
+    expect(again).toMatchObject({ success: true, transaction: chain.sent[1]!.hash, network: NETWORK });
   });
 
-  it("leaves a reverted named redemption of the salt level settlement_pending, whose search for H can still meet another redemption carrying H", async () => {
+  it("retires a reverted named redemption of the salt level once the finalized chain shows it, and redeems the sale by its own transaction on the next repeat", async () => {
     const salted = pointer<PaymentPayload>(SALT, "/buyer/rows/1/input/presented");
     const { settler } = await erc7710On(salted);
+    const executes = chain.logsOf;
     chain.simulate = (to, input) => ({ ok: true, logs: redemptionLogs(to, input) ?? [] });
     chain.logsOf = () => undefined;
     const first = await settler.settle(salted);
     const tx = chain.sent[0]!.hash;
     expect(first).toEqual({ success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK });
     vi.setSystemTime(Date.now() + 60_000);
-    expect(await settler.settle(salted)).toEqual({ success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK });
+    expect(await settler.settle(salted)).toEqual(retired);
     expect(chain.sent).toHaveLength(1);
+    chain.logsOf = executes;
+    vi.setSystemTime(Date.now() + 60_000);
+    const again = await settler.settle(salted);
+    expect(chain.sent).toHaveLength(2);
+    expect(again).toMatchObject({ success: true, transaction: chain.sent[1]!.hash, network: NETWORK });
   });
 
-  it("answers its own settle settlement_pending naming it where the receipt it waits for is reverted at the finalized block, and a repeat the same, the row left live and nothing sent again", async () => {
+  it("answers its own settle settlement_pending naming it where the receipt it waits for is reverted at the finalized block, retires it on the repeat, and redeems the sale on the next", async () => {
     const { settler } = await erc7710On(payment);
+    const executes = chain.logsOf;
     chain.simulate = (to, input) => ({ ok: true, logs: redemptionLogs(to, input) ?? [] });
     chain.logsOf = () => undefined;
     const first = await settler.settle(payment);
     const tx = chain.sent[0]!.hash;
     expect(first).toEqual({ success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK });
     vi.setSystemTime(Date.now() + 60_000);
-    expect(await settler.settle(payment)).toEqual({ success: false, errorReason: "settlement_pending", transaction: tx, network: NETWORK });
-    expect(chain.sent).toHaveLength(1);
-    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[false, tx]]);
+    expect(await settler.settle(payment)).toEqual(retired);
+    expect((await settler.rows()).map((r) => [r.final, r.transaction])).toEqual([[false, null]]);
+    chain.logsOf = executes;
+    vi.setSystemTime(Date.now() + 60_000);
+    const again = await settler.settle(payment);
+    expect(chain.sent).toHaveLength(2);
+    expect(again).toMatchObject({ success: true, transaction: chain.sent[1]!.hash, network: NETWORK });
   });
 });
 
