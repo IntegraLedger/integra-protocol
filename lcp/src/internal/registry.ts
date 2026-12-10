@@ -225,7 +225,8 @@ export interface Family {
   readonly option: unknown;
   /**
    * The members of `status`'s reference that `reference` does not give, which the caller adds: the landed transaction,
-   * and where the read takes them, H and the position its search starts from; `unknown` where there are none.
+   * and where the read takes it, H; `unknown` where there are none. The position the read starts from is never among
+   * them: `reference` takes it from the option the payment answers (read-status rule 4).
    */
   readonly landed: unknown;
   /** The network `recover` takes. */
