@@ -74,6 +74,34 @@ describe("V5 · counts: A3, each block's entries and inner transactions, which i
   }
 });
 
+describe("V5 · entries: real entries, read for the members the act test reads", () => {
+  /** An entry as the walk reads it, written as V4 writes a transaction. */
+  const written = (t: AvmIndexed): unknown => ({
+    id: t.id,
+    round: t.confirmedRound.toString(),
+    type: t.type,
+    sender: t.sender,
+    authAddr: t.authAddr,
+    signature: t.signature,
+    note: Buffer.from(t.note).toString("base64"),
+    transfer:
+      t.transfer === null
+        ? null
+        : { ...t.transfer, assetId: t.transfer.assetId.toString(), amount: t.transfer.amount.toString(), closeAmount: t.transfer.closeAmount.toString() },
+    inner: t.inner.map(written),
+  });
+  for (const row of rowsOf(V.entries as { case: string; network: AlgorandNetwork; round: string; txid: string; expect: unknown }[], "x402-exact-algorand.json V5.entries", { exact: 15 })) {
+    it(row.case, () => {
+      const round = BigInt(row.round);
+      const read = blockOf(storedAnswer(row.network, round)!, round, net(row.network));
+      if (typeof read === "string") throw new Error(read);
+      const entry = read.entries.find((e) => e.txid === row.txid);
+      expect(entry, row.txid).toBeDefined();
+      expect(written(indexedOf(entry!, round)!)).toEqual(row.expect);
+    });
+  }
+});
+
 /** A row's reader: algod's head at every call, the store's blocks with the row's replaced, the lookup finding nothing. */
 type ReaderFx = { head: string; blocks?: Record<string, null | "reject">; servesPerCall?: number };
 type Row = { case: string; reference?: Partial<AvmRef>; query: { after?: string; search?: Record<string, string> }; reader: ReaderFx; calls: unknown[]; asked?: string[] };

@@ -3887,7 +3887,7 @@
  },
  "V5": {
   "case": "status on algod's recorded blocks, where the caller gives a position: the walk",
-  "about": "The walk of algod's blocks, the read's search where the caller gives a position (the profile x402-exact-algorand-note.md, rules 14 to 16), on the real blocks of algorand-blocks.json. blocks holds each recorded block's reading: every block of a run held to its header (by the run's commitment rule), and, where a run or an answer gives algod's own transaction ids, the walk's ids equal them. controls holds the memo's constructed controls, each labelled so: a one-field edit of the whole answer testnet-70043020, given as edits, each replacing `delete` bytes at byte offset `at` of that answer with the bytes `insert` (hex), the offsets those of the unedited answer; sha256 is the edited answer's; expect is how the walk refuses it for round 70043020, and asRound, where given, the round at which the walk takes it, its expect then algod's transaction ids. counts holds A3: each block of the MainNet run 67746400-67746409 with its entries and the inner transactions, at any depth, the walk reads in it, which the header's txn counter, tc, counts with them: its rise from the round before is their sum. rows give status's answer: reference is V5's reference with the row's members replaced, where it gives any (one field edited, or two, as the case says), the payment OBNAVMFO... valid from round 70043016 to 70043316, which landed in round 70043020 carrying H; query is the act payment at the one mark, final, from the position after where given, with the search position search where given; reader answers head at every call as algod's GET /v2/status last-round; the Indexer's lookup as finding nothing at that round; and block(round), for each round at or below the head, the store's block of that round on the reader's network, the reference's, as the answer { block }, its certificate left out, which the walk does not read, and null, algod's 404, for a round the store does not hold or above the head; blocks replaces the answer of a round, null for algod's 404; and servesPerCall, where given, is how many blocks the reader serves in one call, every later block read of the call rejected. calls is status's answer at each call, the first from the query's search position, each later one from the position the answer before gave; asked, where given, every round the reader was asked a block for, across the calls, in order. Positions are rounds, as decimal strings. Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md; other transaction ids are base32 of SHA-512/256 of a label.",
+  "about": "The walk of algod's blocks, the read's search where the caller gives a position (the profile x402-exact-algorand-note.md, rules 14 to 16), on the real blocks of algorand-blocks.json. blocks holds each recorded block's reading: every block of a run held to its header (by the run's commitment rule), and, where a run or an answer gives algod's own transaction ids, the walk's ids equal them. controls holds constructed controls, each labelled so: a one-field edit of the whole answer testnet-70043020, given as edits, each replacing `delete` bytes at byte offset `at` of that answer with the bytes `insert` (hex), the offsets those of the unedited answer; sha256 is the edited answer's; round is the round the walk asks the answer for, and expect what the walk reads there: the refusal, at round 70043020, or, for C3 asked as the round it names, 70043021, algod's transaction ids, the answer taken. counts holds A3: each block of the MainNet run 67746400-67746409 with its entries and the inner transactions, at any depth, the walk reads in it, which the header's txn counter, tc, counts with them: its rise from the round before is their sum. entries holds real entries of the recorded blocks with the members the walk reads of each, as V4 writes a transaction (note in base64; a member absent at its zero value; an inner transaction under its root's id, with no signer and the authority none): multisignature and Falcon (pqsig) payers' asset transfers, a clawback naming asnd that the key its account is rekeyed to signed, and application calls whose inner transactions run two deep, one naming asnd; each expect was read apart from lcp, with algosdk 3.8.0's msgpackRawDecodeAsMap. rows give status's answer: reference is V5's reference with the row's members replaced, where it gives any (one field edited, or two, as the case says), the payment OBNAVMFO... valid from round 70043016 to 70043316, which landed in round 70043020 carrying H; query is the act payment at the one mark, final, from the position after where given, with the search position search where given; reader answers head at every call as algod's GET /v2/status last-round; the Indexer's lookup as finding nothing at that round; and block(round), for each round at or below the head, the store's block of that round on the reader's network, the reference's, as the answer { block }, its certificate left out, which the walk does not read, and null, algod's 404, for a round the store does not hold or above the head; blocks replaces the answer of a round, null for algod's 404; and servesPerCall, where given, is how many blocks the reader serves in one call, every later block read of the call rejected. calls is status's answer at each call, the first from the query's search position, each later one from the position the answer before gave; asked, where given, every round the reader was asked a block for, across the calls, in order. Positions are rounds, as decimal strings. Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md; other transaction ids are base32 of SHA-512/256 of a label.",
   "reference": {
    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
    "txid": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
@@ -4157,6 +4157,498 @@
      "3807941501",
      "3807941519"
     ]
+   }
+  ],
+  "entries": [
+   {
+    "case": "MainNet round 67746400, entry 11: a multisignature payer's asset transfer",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67746400",
+    "txid": "A5PZEG5BI75FPQSJUFTDMNNJQ4N4V2FYKINFC3VPTBMZFJHHLSHQ",
+    "expect": {
+     "id": "A5PZEG5BI75FPQSJUFTDMNNJQ4N4V2FYKINFC3VPTBMZFJHHLSHQ",
+     "round": "67746400",
+     "type": "axfer",
+     "sender": "N2TR7CJQCZYVYI57VJMCKGHSY7W7O4PVSHBWS6EE33QJUQESGJEFAQYBNI",
+     "authAddr": null,
+     "signature": "multisig",
+     "note": "T3B0SW47MzE1NjY3MDQ=",
+     "transfer": {
+      "assetId": "31566704",
+      "receiver": "N2TR7CJQCZYVYI57VJMCKGHSY7W7O4PVSHBWS6EE33QJUQESGJEFAQYBNI",
+      "amount": "0",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "MainNet round 67746400, entry 12: a multisignature payer's asset transfer",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67746400",
+    "txid": "XXDPWSUZCXW3HMVAADMPXZKHUZDURCUOQ5ZWQXHEGQJBASCFTFUQ",
+    "expect": {
+     "id": "XXDPWSUZCXW3HMVAADMPXZKHUZDURCUOQ5ZWQXHEGQJBASCFTFUQ",
+     "round": "67746400",
+     "type": "axfer",
+     "sender": "N2TR7CJQCZYVYI57VJMCKGHSY7W7O4PVSHBWS6EE33QJUQESGJEFAQYBNI",
+     "authAddr": null,
+     "signature": "multisig",
+     "note": "T3B0SW47MzAwNjIxMTg4Ng==",
+     "transfer": {
+      "assetId": "3006211886",
+      "receiver": "N2TR7CJQCZYVYI57VJMCKGHSY7W7O4PVSHBWS6EE33QJUQESGJEFAQYBNI",
+      "amount": "0",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "MainNet round 67746400, entry 13: a multisignature payer's asset transfer",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67746400",
+    "txid": "RA62676TFEQ3OIKDHVKEN4SFZ5KPGY4PRY6JZUHUBGOJRNCAFFCQ",
+    "expect": {
+     "id": "RA62676TFEQ3OIKDHVKEN4SFZ5KPGY4PRY6JZUHUBGOJRNCAFFCQ",
+     "round": "67746400",
+     "type": "axfer",
+     "sender": "N2TR7CJQCZYVYI57VJMCKGHSY7W7O4PVSHBWS6EE33QJUQESGJEFAQYBNI",
+     "authAddr": null,
+     "signature": "multisig",
+     "note": "T3B0SW47MzgwNzc3MTEzMw==",
+     "transfer": {
+      "assetId": "3807771133",
+      "receiver": "N2TR7CJQCZYVYI57VJMCKGHSY7W7O4PVSHBWS6EE33QJUQESGJEFAQYBNI",
+      "amount": "0",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "MainNet round 67746404, entry 3: a multisignature payer's asset transfer",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67746404",
+    "txid": "DGS6S4HEU4ABE66KVPFRYWWYGFHPS2656C7EEY2FLBIMSZ73SDPQ",
+    "expect": {
+     "id": "DGS6S4HEU4ABE66KVPFRYWWYGFHPS2656C7EEY2FLBIMSZ73SDPQ",
+     "round": "67746404",
+     "type": "axfer",
+     "sender": "P5VB5V7PE7455UHXZBQ67LR37URRJYPGWNM5GU773FCLJY4EM55YO47QTY",
+     "authAddr": null,
+     "signature": "multisig",
+     "note": "",
+     "transfer": {
+      "assetId": "849191641",
+      "receiver": "TR6G2PSAEIWBA7MDQGLKJX3HJBEY3KIH3AD7FXQLKX6FPHFP56ZAVOMUXQ",
+      "amount": "3321000",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "MainNet round 67746402, entry 6: a Falcon signature's asset transfer, its account rekeyed (sgnr)",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67746402",
+    "txid": "6XWYCGGG5ICO7VEC44ZMEY5W564CRKBGURD5HWXANHZRDZR3LAOQ",
+    "expect": {
+     "id": "6XWYCGGG5ICO7VEC44ZMEY5W564CRKBGURD5HWXANHZRDZR3LAOQ",
+     "round": "67746402",
+     "type": "axfer",
+     "sender": "3R7QI73DOK37YRUCKHPWTIL6DOMN3PLSQC2EIZ3YW35A5K5NWCXRW7MH24",
+     "authAddr": "Y7T3R4UMSJLX7SIYSXVSOIJXN6MXEMVE6OPEIFP3DRHSRER6HJHB5JBWT4",
+     "signature": "pqsig",
+     "note": "bmRseXByYjpqeyJ2IjoxLCJuIjoibnVyLWRlMSIsImciOiI0OTsxMSIsInMiOjUyMTYsInIiOjY3NzQ2NDAwLCJ0IjoxNzk2ODkwODcwOTczfQ==",
+     "transfer": {
+      "assetId": "3737581431",
+      "receiver": "YFH6HA5UIHNI6MZXYVATDIGAWXIU64FJ2YYTTMQEQRVDN7U3MBD7WDQK24",
+      "amount": "5304687399183",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "MainNet round 67746406, entry 2: a Falcon signature's asset transfer, its account rekeyed (sgnr)",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67746406",
+    "txid": "UKZVWO7FYFVEWI2JOB3FQLEPFKYFJ4A5CHDEEQNJQVVW4Q3N46RA",
+    "expect": {
+     "id": "UKZVWO7FYFVEWI2JOB3FQLEPFKYFJ4A5CHDEEQNJQVVW4Q3N46RA",
+     "round": "67746406",
+     "type": "axfer",
+     "sender": "6CXTIOJHS23TXNLDNBLUJRZRQYKPWAHHTENZVKMIBF3UU3DUA6BRBNDMD4",
+     "authAddr": "PJBJOEIJNNUPLTMNPZDCLPLPNBZZ46LCM4257WQ7WWXQF2VK4S6BJUTTUY",
+     "signature": "pqsig",
+     "note": "bmRseXByYjpqeyJ2IjoxLCJuIjoibG9uLWdiMSIsImciOiI1MjswIiwicyI6NTIwMywiciI6Njc3NDY0MDQsInQiOjE3OTY4OTA4ODIyMzB9",
+     "transfer": {
+      "assetId": "3737581431",
+      "receiver": "P2VS5SKTBQSH6DIQF6ZKBBIN4OGHJKP5DFZTH5FVMUFVAAAHV72X4IA2KY",
+      "amount": "1279294837660",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "TestNet round 70043127, entry 0: a Falcon signature's asset transfer",
+    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+    "round": "70043127",
+    "txid": "L3D24N23SRMD5DHJC2A257AEDMUNUHUNXW2ETFM6TYVYNYRTCPMQ",
+    "expect": {
+     "id": "L3D24N23SRMD5DHJC2A257AEDMUNUHUNXW2ETFM6TYVYNYRTCPMQ",
+     "round": "70043127",
+     "type": "axfer",
+     "sender": "D4KJ3OBR7QKV5TM4MCXVWKLAZISCGIGOCU5FPV6BT7TDC6TO32G4JUQQ6E",
+     "authAddr": null,
+     "signature": "pqsig",
+     "note": "bm9kZWx5LXRzL3YxOmp7ImFsZyI6InNoYTI1NiIsIm4iOjEsIm5vZGUiOiJhIiwicm9vdCI6IjFQdWRFYmhiSzVsX0RtOVJkNV8zekgwaGJaZHgtcVpoZkl2NzJ5YVlBbmsiLCJ0IjoiYiIsInRpY2siOjExOTc4NzAwMH0=",
+     "transfer": {
+      "assetId": "775872918",
+      "receiver": "7F7IJXX2AHX27JRRSBRC4STAF65MC2D2C4QOY6Q6ISX5XWFAOXCQHNQMO4",
+      "amount": "1",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "TestNet round 70043130, entry 9: a Falcon signature's asset transfer",
+    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+    "round": "70043130",
+    "txid": "CTJHVO3VCEBSXPOPJ7MX42IQQCNPJ6BNWF6U6XLZ4NQA6GKSC3FQ",
+    "expect": {
+     "id": "CTJHVO3VCEBSXPOPJ7MX42IQQCNPJ6BNWF6U6XLZ4NQA6GKSC3FQ",
+     "round": "70043130",
+     "type": "axfer",
+     "sender": "7JTYEXDBGMC4FIH5PPAM6XA7D7LSWFA7OQLYRCZK4FWDFYGXNVELJK265M",
+     "authAddr": null,
+     "signature": "pqsig",
+     "note": "bm9kZWx5LXRzL3YxOmp7ImFsZyI6InNoYTI1NiIsIm4iOjIsIm5vZGUiOiJiIiwicm9vdCI6IlY0S0c2R2NaV3laOUtLYjIwcDZTdUVGOTYtbEE2VF8zZHVaUXlvRnNFaTQiLCJ0IjoiYiIsInRpY2siOjExOTc4NzAwMH0=",
+     "transfer": {
+      "assetId": "775872918",
+      "receiver": "7F7IJXX2AHX27JRRSBRC4STAF65MC2D2C4QOY6Q6ISX5XWFAOXCQHNQMO4",
+      "amount": "2",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "TestNet round 70043133, entry 0: a Falcon signature's asset transfer",
+    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+    "round": "70043133",
+    "txid": "KATJMBLZVGNZY2UKUT726Z5JOQZWQ64THUHX7FBUAHVKVFKNP66A",
+    "expect": {
+     "id": "KATJMBLZVGNZY2UKUT726Z5JOQZWQ64THUHX7FBUAHVKVFKNP66A",
+     "round": "70043133",
+     "type": "axfer",
+     "sender": "D4KJ3OBR7QKV5TM4MCXVWKLAZISCGIGOCU5FPV6BT7TDC6TO32G4JUQQ6E",
+     "authAddr": null,
+     "signature": "pqsig",
+     "note": "bm9kZWx5LXRzL3YxOmp7ImFsZyI6InNoYTI1NiIsIm4iOjEsIm5vZGUiOiJhIiwicm9vdCI6IkZCU0ZGbVdBUlkyRk9hX1M4UVNuXzZMY3Nodl83SzYyaWRsc21rU1pVYk0iLCJ0IjoiYiIsInRpY2siOjExOTc4NzAwMX0=",
+     "transfer": {
+      "assetId": "775872918",
+      "receiver": "7F7IJXX2AHX27JRRSBRC4STAF65MC2D2C4QOY6Q6ISX5XWFAOXCQHNQMO4",
+      "amount": "1",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "TestNet round 70043155, entry 0: a Falcon signature's asset transfer",
+    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+    "round": "70043155",
+    "txid": "O3S53TB52RNSKUAEQYXUBUYTQ4FFJ3YEA7KDSU4QQV3TLBWFQUJA",
+    "expect": {
+     "id": "O3S53TB52RNSKUAEQYXUBUYTQ4FFJ3YEA7KDSU4QQV3TLBWFQUJA",
+     "round": "70043155",
+     "type": "axfer",
+     "sender": "D4KJ3OBR7QKV5TM4MCXVWKLAZISCGIGOCU5FPV6BT7TDC6TO32G4JUQQ6E",
+     "authAddr": null,
+     "signature": "pqsig",
+     "note": "bm9kZWx5LXRzL3YxOmp7ImFsZyI6InNoYTI1NiIsIm4iOjEsIm5vZGUiOiJhIiwicm9vdCI6IlJqd2d1NUtqNXZEbkxfZzA4NHNEOEFhLThwckIxdTR3UURGMWZpekdfODgiLCJ0IjoiYiIsInRpY2siOjExOTc4NzAwNX0=",
+     "transfer": {
+      "assetId": "775872918",
+      "receiver": "7F7IJXX2AHX27JRRSBRC4STAF65MC2D2C4QOY6Q6ISX5XWFAOXCQHNQMO4",
+      "amount": "1",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "TestNet round 70043158, entry 0: a Falcon signature's asset transfer",
+    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
+    "round": "70043158",
+    "txid": "LYWYFH6B5TIU4SBFR5DR47C2P5YWQIMEKAUEHLOGATBKBVX74SSA",
+    "expect": {
+     "id": "LYWYFH6B5TIU4SBFR5DR47C2P5YWQIMEKAUEHLOGATBKBVX74SSA",
+     "round": "70043158",
+     "type": "axfer",
+     "sender": "7JTYEXDBGMC4FIH5PPAM6XA7D7LSWFA7OQLYRCZK4FWDFYGXNVELJK265M",
+     "authAddr": null,
+     "signature": "pqsig",
+     "note": "bm9kZWx5LXRzL3YxOmp7ImFsZyI6InNoYTI1NiIsIm4iOjEsIm5vZGUiOiJiIiwicm9vdCI6IlJqd2d1NUtqNXZEbkxfZzA4NHNEOEFhLThwckIxdTR3UURGMWZpekdfODgiLCJ0IjoiYiIsInRpY2siOjExOTc4NzAwNX0=",
+     "transfer": {
+      "assetId": "775872918",
+      "receiver": "7F7IJXX2AHX27JRRSBRC4STAF65MC2D2C4QOY6Q6ISX5XWFAOXCQHNQMO4",
+      "amount": "1",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": null
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "MainNet round 67746400, entry 14: a clawback, naming asnd, signed by the key its account is rekeyed to (sgnr)",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67746400",
+    "txid": "K7X2OOUF46YSOPZKO2FCUTYI6U3QGFFMFNUPH2YMBQJKHP4T365A",
+    "expect": {
+     "id": "K7X2OOUF46YSOPZKO2FCUTYI6U3QGFFMFNUPH2YMBQJKHP4T365A",
+     "round": "67746400",
+     "type": "axfer",
+     "sender": "E4A6FVIHXSZ3F7QXRCOTYDDILVQYEBFH56HYDIIYX4SVXS2QX5GUTBVZHY",
+     "authAddr": "FJ5ZFYSXL5SDNWSWBFWUROO4VQRPA42ICJRMRZYGPWXWLBE7TT3HRXWJF4",
+     "signature": "sig",
+     "note": "",
+     "transfer": {
+      "assetId": "3807771133",
+      "receiver": "N2TR7CJQCZYVYI57VJMCKGHSY7W7O4PVSHBWS6EE33QJUQESGJEFAQYBNI",
+      "amount": "1",
+      "closeTo": null,
+      "closeAmount": "0",
+      "assetSender": "E4A6FVIHXSZ3F7QXRCOTYDDILVQYEBFH56HYDIIYX4SVXS2QX5GUTBVZHY"
+     },
+     "inner": []
+    }
+   },
+   {
+    "case": "MainNet round 67746402, entry 23: an application call whose inner transactions run two deep, three asset transfers among them",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67746402",
+    "txid": "XR6MMVTV4QQR5FT4MGOBOM7MYQP7WACP7WAYUDHY67LHBMWA67HA",
+    "expect": {
+     "id": "XR6MMVTV4QQR5FT4MGOBOM7MYQP7WACP7WAYUDHY67LHBMWA67HA",
+     "round": "67746402",
+     "type": "appl",
+     "sender": "NZXX6SALQ6FVBMFMNY76E4IHO4S47QOHMO5U3BDYJ3UVVUN4J6IBE65MN4",
+     "authAddr": null,
+     "signature": "sig",
+     "note": "",
+     "transfer": null,
+     "inner": [
+      {
+       "id": "XR6MMVTV4QQR5FT4MGOBOM7MYQP7WACP7WAYUDHY67LHBMWA67HA",
+       "round": "67746402",
+       "type": "appl",
+       "sender": "OHJYEQBBXEMPER5CBRZODPGWAXYVBQULGFUNKYYSV2GBQR5LVUYFHG4FF4",
+       "authAddr": null,
+       "signature": "none",
+       "note": "",
+       "transfer": null,
+       "inner": [
+        {
+         "id": "XR6MMVTV4QQR5FT4MGOBOM7MYQP7WACP7WAYUDHY67LHBMWA67HA",
+         "round": "67746402",
+         "type": "axfer",
+         "sender": "WO5RSLS44B7OMM6TM5LWXIXMEXNQ7BEQ6REQR42YJ6H7TJAHITWOIE47SI",
+         "authAddr": null,
+         "signature": "none",
+         "note": "",
+         "transfer": {
+          "assetId": "31566704",
+          "receiver": "NZXX6SALQ6FVBMFMNY76E4IHO4S47QOHMO5U3BDYJ3UVVUN4J6IBE65MN4",
+          "amount": "0",
+          "closeTo": "NZXX6SALQ6FVBMFMNY76E4IHO4S47QOHMO5U3BDYJ3UVVUN4J6IBE65MN4",
+          "closeAmount": "58404312",
+          "assetSender": null
+         },
+         "inner": []
+        },
+        {
+         "id": "XR6MMVTV4QQR5FT4MGOBOM7MYQP7WACP7WAYUDHY67LHBMWA67HA",
+         "round": "67746402",
+         "type": "axfer",
+         "sender": "WO5RSLS44B7OMM6TM5LWXIXMEXNQ7BEQ6REQR42YJ6H7TJAHITWOIE47SI",
+         "authAddr": null,
+         "signature": "none",
+         "note": "",
+         "transfer": {
+          "assetId": "3805100284",
+          "receiver": "NZXX6SALQ6FVBMFMNY76E4IHO4S47QOHMO5U3BDYJ3UVVUN4J6IBE65MN4",
+          "amount": "0",
+          "closeTo": "NZXX6SALQ6FVBMFMNY76E4IHO4S47QOHMO5U3BDYJ3UVVUN4J6IBE65MN4",
+          "closeAmount": "0",
+          "assetSender": null
+         },
+         "inner": []
+        },
+        {
+         "id": "XR6MMVTV4QQR5FT4MGOBOM7MYQP7WACP7WAYUDHY67LHBMWA67HA",
+         "round": "67746402",
+         "type": "axfer",
+         "sender": "WO5RSLS44B7OMM6TM5LWXIXMEXNQ7BEQ6REQR42YJ6H7TJAHITWOIE47SI",
+         "authAddr": null,
+         "signature": "none",
+         "note": "",
+         "transfer": {
+          "assetId": "3805100285",
+          "receiver": "NZXX6SALQ6FVBMFMNY76E4IHO4S47QOHMO5U3BDYJ3UVVUN4J6IBE65MN4",
+          "amount": "0",
+          "closeTo": "NZXX6SALQ6FVBMFMNY76E4IHO4S47QOHMO5U3BDYJ3UVVUN4J6IBE65MN4",
+          "closeAmount": "0",
+          "assetSender": null
+         },
+         "inner": []
+        },
+        {
+         "id": "XR6MMVTV4QQR5FT4MGOBOM7MYQP7WACP7WAYUDHY67LHBMWA67HA",
+         "round": "67746402",
+         "type": "pay",
+         "sender": "WO5RSLS44B7OMM6TM5LWXIXMEXNQ7BEQ6REQR42YJ6H7TJAHITWOIE47SI",
+         "authAddr": null,
+         "signature": "none",
+         "note": "",
+         "transfer": null,
+         "inner": []
+        }
+       ]
+      },
+      {
+       "id": "XR6MMVTV4QQR5FT4MGOBOM7MYQP7WACP7WAYUDHY67LHBMWA67HA",
+       "round": "67746402",
+       "type": "pay",
+       "sender": "OHJYEQBBXEMPER5CBRZODPGWAXYVBQULGFUNKYYSV2GBQR5LVUYFHG4FF4",
+       "authAddr": null,
+       "signature": "none",
+       "note": "",
+       "transfer": null,
+       "inner": []
+      }
+     ]
+    }
+   },
+   {
+    "case": "MainNet round 67745400, entry 15: an application call whose inner asset transfer names asnd",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67745400",
+    "txid": "LPXJSXQZEECNOFP5LGS7NIYEOSE5X4CZKVFOCCPW4VMGYNC2BLMA",
+    "expect": {
+     "id": "LPXJSXQZEECNOFP5LGS7NIYEOSE5X4CZKVFOCCPW4VMGYNC2BLMA",
+     "round": "67745400",
+     "type": "appl",
+     "sender": "D7M4HNH4HRCRK44Y76DTQZTS3LIRV55ID4NORI5R7N44DGGBQAEN2JMO5E",
+     "authAddr": null,
+     "signature": "sig",
+     "note": "",
+     "transfer": null,
+     "inner": [
+      {
+       "id": "LPXJSXQZEECNOFP5LGS7NIYEOSE5X4CZKVFOCCPW4VMGYNC2BLMA",
+       "round": "67745400",
+       "type": "appl",
+       "sender": "J5WJWSS6JALAIC7V53L5XJN6ILNONFEBISR76Z5XGPK5ZKNIN25JMXTC6Y",
+       "authAddr": null,
+       "signature": "none",
+       "note": "",
+       "transfer": null,
+       "inner": [
+        {
+         "id": "LPXJSXQZEECNOFP5LGS7NIYEOSE5X4CZKVFOCCPW4VMGYNC2BLMA",
+         "round": "67745400",
+         "type": "axfer",
+         "sender": "NJWCTPZ2RJ4JVOAWUKK2ZNE5QTFT6C4B2X3PNUXPMTAVDRS76QRCWDQFMI",
+         "authAddr": null,
+         "signature": "none",
+         "note": "",
+         "transfer": {
+          "assetId": "2543151056",
+          "receiver": "JOFNGDBPJ4HHB6PSF2KF7EVEMRDRRPSIYYQVM7KJMN2IBUS2P3EGSAVBO4",
+          "amount": "93684",
+          "closeTo": null,
+          "closeAmount": "0",
+          "assetSender": "NJWCTPZ2RJ4JVOAWUKK2ZNE5QTFT6C4B2X3PNUXPMTAVDRS76QRCWDQFMI"
+         },
+         "inner": []
+        }
+       ]
+      }
+     ]
+    }
+   },
+   {
+    "case": "MainNet round 67745400, entry 22: an application call whose inner asset transfer names asnd",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "round": "67745400",
+    "txid": "OUYHMBBPRDOFA3MXNZNLKKL3W43U6PR642H5EI25ZQJUTAXJM6ZQ",
+    "expect": {
+     "id": "OUYHMBBPRDOFA3MXNZNLKKL3W43U6PR642H5EI25ZQJUTAXJM6ZQ",
+     "round": "67745400",
+     "type": "appl",
+     "sender": "D7M4HNH4HRCRK44Y76DTQZTS3LIRV55ID4NORI5R7N44DGGBQAEN2JMO5E",
+     "authAddr": null,
+     "signature": "sig",
+     "note": "",
+     "transfer": null,
+     "inner": [
+      {
+       "id": "OUYHMBBPRDOFA3MXNZNLKKL3W43U6PR642H5EI25ZQJUTAXJM6ZQ",
+       "round": "67745400",
+       "type": "appl",
+       "sender": "QIZY6B3AML2PVV7NIX4HJS265JC5AASN5FQTFYHGCEIWH6KY5CT44ASBUQ",
+       "authAddr": null,
+       "signature": "none",
+       "note": "",
+       "transfer": null,
+       "inner": [
+        {
+         "id": "OUYHMBBPRDOFA3MXNZNLKKL3W43U6PR642H5EI25ZQJUTAXJM6ZQ",
+         "round": "67745400",
+         "type": "axfer",
+         "sender": "NJWCTPZ2RJ4JVOAWUKK2ZNE5QTFT6C4B2X3PNUXPMTAVDRS76QRCWDQFMI",
+         "authAddr": null,
+         "signature": "none",
+         "note": "",
+         "transfer": {
+          "assetId": "2543151056",
+          "receiver": "YGALDSOMTJNHD5YJKQNC7IX2RX3I7HRUOKAFIHIHWNDDBEQK44QFXBZM7A",
+          "amount": "16305",
+          "closeTo": null,
+          "closeAmount": "0",
+          "assetSender": "NJWCTPZ2RJ4JVOAWUKK2ZNE5QTFT6C4B2X3PNUXPMTAVDRS76QRCWDQFMI"
+         },
+         "inner": []
+        }
+       ]
+      }
+     ]
+    }
    }
   ],
   "rows": [
