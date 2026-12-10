@@ -19,7 +19,7 @@ import { CHANNEL_OPENED_V1_TOPIC, KEY_AUTHORIZATION_WITNESS_TOPIC, OPEN_V1_SELEC
 import { txHashOf, txNameOf, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "../../eip155-tempo-mpp-tempo-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { answering, giving, READ_STATUS } from "../harness.js";
+import { answering, READ_STATUS } from "../harness.js";
 
 // The published Anvil development keys #0, #1 and #2: the payer, the option's payee and another account.
 const KEYS = {
@@ -424,6 +424,11 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     txs.push({ hash: txHashOf(u.transaction), block, status: 1, from: ADDRESS.other, to: ESCROW, input: "0x", logs: [log], raw: `0x76${"c1".repeat(8)}` });
   }
   if (!f.search.whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
+  // A case that gives no value and meets a failed result of the payer's is made with a reference that holds no nonce, so
+  // that the read has no means to read the value, and that names the failed transaction: a reverted opening emits no
+  // event, so a read without its value meets one only as the transaction its reference names.
+  const failedUnread = f.value === undefined ? f.seen.find((s) => s.result === "failed" && s.party === "payer") : undefined;
+  if (failedUnread !== undefined) named ??= txHashOf(failedUnread.transaction);
   let network: string = NETWORK;
   if (f.unreadable === "too-large" || f.unreadable === "unparseable") named = txHashOf("t-named");
   if (f.unreadable === "chain-mismatch") network = "eip155:1";
@@ -460,7 +465,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     opened: { address: ESCROW, version: "v1", channel: CHANNEL, h: H, chainId: CHAIN },
     payer: ADDRESS.payer,
     signed: value.signed,
-    nonce: { key: LANE.toString(), value: "0" },
+    ...(failedUnread === undefined ? { nonce: { key: LANE.toString(), value: "0" } } : {}),
     validBefore: validBefore.toString(),
     ...(named === undefined ? {} : { transaction: named }),
   };
@@ -480,8 +485,9 @@ const SESSION_HOLDS = STATED(
   "mpp-session-evm-tempo.md, rule 8",
 );
 const SESSION_NO_SEARCH = STATED(
-  "on `session/tempo` and `session/evm`, since neither answers `failed` but `before-position`, neither making a search for H for an opening",
-  "mpp-session-evm-tempo.md, rule 8",
+  "on `session/tempo` and `session/evm`, since an opening's search, narrowed by the channel id to one token and payee, " +
+    "proves no absence, and the read answers the case `pending`, `absence-unproven` (read-status rule 25)",
+  "mpp-session-evm-tempo.md, rules 6 and 8",
 );
 const SESSION_ONE_DEPOSIT = STATED(
   "by the case's words, on `session/tempo` and `session/evm`, since an opening moves one deposit, from the payer to the escrow, and names its channel's `payee`",
@@ -510,14 +516,6 @@ const SESSION_TEMPO: Inapplicable[] = [
   ),
   ...opening("each transfer of what moved is named by its transaction and its place", SESSION_ONE_DEPOSIT),
   ...opening("an act carrying H that names no account", SESSION_ONE_DEPOSIT),
-  ...giving(
-    "a search read whole that proves no absence",
-    STATED(
-      "on `session/tempo` and `session/evm`, the cases whose search is read whole and proves no absence, since an opening's " +
-        "search, narrowed by the channel id to one token and payee, is never read whole (read-status rule 25)",
-      "mpp-session-evm-tempo.md, rules 6 and 8",
-    ),
-  ),
 ].filter((d, i, all) => all.findIndex((x) => x.case === d.case && JSON.stringify(x.acts) === JSON.stringify(d.acts)) === i);
 
 const sessionTempoForm: DeclaredForm = {

@@ -43,7 +43,7 @@ import {
 import type { Act, StatusAnswer } from "../../../src/internal/read.js";
 import { CASE_MARK_OF, ledgerReader, txHashOf, txNameOf, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, READ_STATUS, answering, giving } from "../harness.js";
+import { ACTS, READ_STATUS, answering } from "../harness.js";
 
 const NETWORK = "eip155:84532" as const;
 const CHAIN = 84532n;
@@ -920,19 +920,27 @@ const SESSION_HOLDS = `${DECLARED}: on session/evm, since the read holds what th
 const SESSION_DECLARED: readonly Inapplicable[] = [
   ...answering("not-found", SESSION_HOLDS),
   ...opening("a read with no means to read the single-use value", SESSION_HOLDS),
-  ...opening("search-incomplete is answered before not-found", `${DECLARED}: on session/evm, which makes no search for H`),
+  ...opening("search-incomplete is answered before not-found", SESSION_HOLDS),
   ...opening(
     "a read that did not read the value at the latest head",
     `${DECLARED}: on session/evm, since it reads its value at a finalized block and at the latest block`,
   ),
+  // The failed cases at coverage full: the session's search, narrowed by its index, the channel id, to one token and
+  // payee, proves no absence, so its read answers each pending, absence-unproven; the cases whose search, read whole,
+  // proves no absence run through it (mpp-session-evm-tempo.md rule 6; read-status rules 25 and 28).
   ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) =>
-    answering(r, `${DECLARED}: on session/evm, since it answers no failed but before-position, its search being no search for H`),
+    answering(
+      r,
+      `${DECLARED}: on session/evm, since its search, narrowed by the channel id to one token and payee, proves no absence, and its read answers the case pending, absence-unproven (mpp-session-evm-tempo.md rule 6; read-status rule 25)`,
+    ),
   ),
-  // The cases whose search, read whole, proves no absence: the session's search is never read whole, being narrowed by
-  // its index, the channel id, to one token and payee (mpp-session-evm-tempo.md rule 6; read-status rule 25).
-  ...giving(
-    "a search read whole that proves no absence",
-    `${DECLARED}: on session/evm, since its search, narrowed by the channel id to one token and payee, is never read whole (mpp-session-evm-tempo.md rule 6; read-status rule 25)`,
+  ...opening(
+    "a failed result that consumed the value",
+    `${DECLARED}: on session/evm, the cases opening "a failed result that consumed the value", since a reverted opening consumes no authorization nonce or Permit2 bit`,
+  ),
+  ...opening(
+    "the payer's own transaction with a failed result that consumed the value",
+    `${DECLARED}: on session/evm, the cases opening "the payer's own transaction with a failed result that consumed the value", since a reverted opening consumes no authorization nonce or Permit2 bit`,
   ),
   ...opening("an act the read cannot place against the position given", `${DECLARED}: ${PLACED}`),
   ...opening("an item the search could not decode that gives no position", `${DECLARED}: ${PLACED}`),

@@ -884,9 +884,12 @@ async function tempoTxOf(
  * landed. Where it so ended the search at the position the call began from, the answer is `unreadable` by that read's
  * reason unless what was read settles the act, finds it below the mark or answers `before-position`; a first page that
  * fails is `unreadable` by its reason. The
- * position is where the search stopped, or, its pages read to the latest head, the block after the final head. The channel id is a digest over the payee and
- * the token as well as H, so the search is no search for H, and none is made for an opening: it is never read
- * whole, and the answer is never `failed` but `before-position`. The one the reference names and the carried one are
+ * position is where the search stopped, or, its pages read to the latest head, the block after the final head. The
+ * channel id is a digest over the payee and the token as well as H, so an index narrows the search to one token and
+ * payee, and an opening of the payer's under H through another token or payee is one it does not meet: the search
+ * proves no absence (read-status rule 25). Read to the latest head, with every transaction it met read and the walk to
+ * the consumer at no fault, it is read whole, never `proven`, so where the read would answer `failed` for any reason
+ * but `before-position` it answers `pending`, `absence-unproven`. The one the reference names and the carried one are
  * read by their hash before the pages, moving the search nowhere: a read of one that fails is one no call passes by
  * moving the search on, and the answer is `unreadable` by its reason unless what was read decides it, as it is where the
  * endpoint's latest head is below the block the position given has reached (`history-gap`). The walk to the consumer
@@ -1211,9 +1214,10 @@ async function tempoOpeningFacts(
     facts: {
       seen,
       ...(read === undefined ? {} : { value: read.value }),
-      // No search for H: the opening's search is never read whole. Its position is where it stopped, or, read to the
-      // head, the block after the final head, from which the next call reads on.
-      search: { whole: false, at: position },
+      // The channel id narrows the search to one token and payee, so it proves no absence (read-status rule 25): read to
+      // the head, with nothing it met unread and no walk left at a fault, it is whole, never `proven`. Its position is
+      // where it stopped, or, read to the head, the block after the final head, from which the next call reads on.
+      search: { whole: s.whole && held === undefined && walkFault === undefined, at: position },
       ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
       ...(ended === undefined ? {} : { ended }),
       history,

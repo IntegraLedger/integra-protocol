@@ -417,8 +417,9 @@ and the chain), the payer, the funding, and the payment as presented. `status` r
 by a named transaction: it reads the funding's single-use value at the final and the latest block, and searches the
 funding's own logs, the currency's `AuthorizationUsed` of the payer and the nonce, or the payer's `Transfer` to the
 escrow. An `authorization`'s nonce is a digest over the recipient and the token as well as H, and a `permit2` signs any
-unused nonce, so neither search is a search for H: it is never read whole, and the answer is never `failed` but
-`before-position`. A reference whose `opens` is not of that form is `unreadable`, `unparseable`, and nothing is read.
+unused nonce, so an index narrows each search to one token and payee, and neither proves absence: read to the latest
+head it is read whole, and where the read would answer `failed` for any reason but `before-position` it answers pending
+`absence-unproven`. A reference whose `opens` is not of that form is `unreadable`, `unparseable`, and nothing is read.
 
 ## Next
 

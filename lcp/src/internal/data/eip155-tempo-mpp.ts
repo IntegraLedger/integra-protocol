@@ -12,7 +12,9 @@ const NAMED_TRANSACTION =
   "No search: the transaction the seller names, read after the position recorded when the agreement settled, and never " +
   "the agreement's own transaction.";
 
-const NO_SEARCH_FOR_H = "every answer that would be `failed` is `pending`, `search-incomplete`, since no search for H is defined";
+const NARROWED =
+  "it proves no absence: read to the latest head, it is read whole, and every answer that would be `failed` but " +
+  "`before-position` is `pending`, `absence-unproven`";
 
 const TEMPO_SPLIT_SEARCH =
   "`[TransferWithMemo, payer, any, H]` on `currency`, and the receive-policy guard's `TransferBlocked` with `currency` " +
@@ -202,9 +204,9 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "`from`, from the position given to the latest head. A call counts only where the receipt shows the escrow ran it: " +
         "an `openWithAuthorization` by its token's `AuthorizationUsed` of its `from` and the nonce the escrow recomputes, an " +
         "`openWithPermit2` or `open` only as the transaction's own call to the escrow; a call carrying H or the funding's " +
-        "nonce not shown so is an item the read cannot decode. Neither is a search for H, the nonce being a digest over the payee and the token as well and a " +
-        "permit's nonce any unused value, so " +
-        NO_SEARCH_FOR_H +
+        "nonce not shown so is an item the read cannot decode. The nonce is a digest over the payee and the token as well as H, " +
+        "and a permit's nonce any unused value, so an index narrows each search to one token and payee, and " +
+        NARROWED +
         ".",
       contracts: ["the session's escrow", "the token (an `authorization` opening) or Permit2 (a `permit2` opening)"],
       lapse:
@@ -311,8 +313,8 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       endpoint: ["json-rpc"],
       search:
         "The escrow's `ChannelOpened` by the channel id computed over H, under each protocol version's topic. It is narrowed " +
-        "to one payee and token, so it is no search for H, and " +
-        NO_SEARCH_FOR_H +
+        "to one payee and token, so " +
+        NARROWED +
         ".",
       contracts: ["the session's escrow", "the nonce precompile"],
       chains: { "the nonce precompile": TEMPO },

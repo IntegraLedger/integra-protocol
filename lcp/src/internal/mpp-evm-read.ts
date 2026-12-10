@@ -238,12 +238,6 @@ interface ChargeSpec<R extends ChargeRefBase> {
   readonly classify: (ref: R, view: TxView, reader: MppEvmReader, below: boolean) => Promise<Classified>;
   /** The members of the payment presented, as a reference holds them. */
   readonly presented: (ref: unknown) => Signed | undefined;
-  /**
-   * Set where the search is no search for H (its key a digest over other members as well, so that an index narrows it to
-   * one token and payee): it is then never read whole and carries no transaction in its position, so no answer but
-   * `before-position` is `failed` (read-status rule 25).
-   */
-  readonly notForH?: true;
 }
 
 const QUERY_UNPARSEABLE: MppEvmStatus = Object.freeze({ state: "unreadable", reason: "unparseable", foreign: [] });
@@ -407,10 +401,8 @@ async function chargeFacts<R extends ChargeRefBase>(
   // the range this call resumes from no longer lists it, so it is read again by its hash, before the search, as every
   // call that resumes from that position reads it first. A read of it that does not complete is one no call passes by
   // moving the search on with the head: it ends the search at the position the call began from, and the answer is
-  // `unreadable` by its reason unless what was read decides it (read-status rule 19). A read whose search is never
-  // whole carries none, since nothing it answers but `before-position` rests on the search.
-  const carries = spec.notForH === undefined;
-  const carried = carries ? query.search?.found : undefined;
+  // `unreadable` by its reason unless what was read decides it (read-status rule 19).
+  const carried = query.search?.found;
   const carriedKey = carried === undefined ? undefined : lower(carried);
   if (carried !== undefined && carriedKey !== named) {
     const r = await read(carriedKey!, carried);
@@ -556,7 +548,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   // met by this call or an earlier one, since the next call's pages do not meet it again; the span the endpoint last
   // answered; and how far below the position given the read has read. `decide` writes on it the items the search could
   // not decode, those the position given carries and those this call met (read-status rule 19).
-  const consumer = !carries ? undefined : seen.find((a) => a.consumed);
+  const consumer = seen.find((a) => a.consumed);
   const cursor = (block: bigint): EvmCursor => ({
     block,
     ...(consumer !== undefined && consumer.position! < block ? { found: consumer.transaction as Hex } : {}),
@@ -582,7 +574,7 @@ async function chargeFacts<R extends ChargeRefBase>(
     facts: {
       seen,
       value,
-      search: { whole: s.whole && unread === undefined && carries, at: position },
+      search: { whole: s.whole && unread === undefined, at: position },
       ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
       ...(stop === undefined ? {} : { ended: stop.why }),
       history: true,
@@ -1245,7 +1237,6 @@ const OPENING_SPEC: ChargeSpec<MppSessionOpeningRef> = {
     if (type !== "authorization" && type !== "permit2") return undefined;
     return isSigned(ref["presented"], PRESENTED_OPENING[type]) ? ref["presented"] : undefined;
   },
-  notForH: true,
 };
 
 /**
@@ -1258,11 +1249,15 @@ const OPENING_SPEC: ChargeSpec<MppSessionOpeningRef> = {
  * read compares no asset; each transaction met classified as `openingClassify` states, an opening counted only where
  * the receipt shows the escrow ran it; where the value reads used and no transaction the search read to the latest head
  * took it, the search's logs read downward from the position given (`searchDown`), the acts there that used it kept. The
- * nonce of an `authorization` is a digest over the recipient and the token
- * as well as H, and a `permit2`'s any unused value, so neither search is a search for H: it is never read whole, and the
- * answer is never `failed` but `before-position`. `presented` on `settled`, from what `openingClassify` reads. A read
- * below the position given is judged by its own position (`below`), and an endpoint whose latest head is below the block
- * the position given has reached ends the search where the call began, `history-gap` (read-status rule 19).
+ * nonce of an `authorization` is a digest over the recipient and the token as well as H, and a `permit2`'s any unused
+ * value, so an index narrows each search to one token and payee, and an opening of the payer's under H through another
+ * token or escrow is one it does not meet: the search proves no absence (read-status rule 25). Read to the latest head,
+ * with every transaction it met read, it is read whole, never `proven`, so where the read would answer `failed` for any
+ * reason but `before-position` it answers `pending`, `absence-unproven`; the position carries the transaction that took
+ * the value where it lies below it (`found`), read again first by the next call, as on the charges. `presented` on
+ * `settled`, from what `openingClassify` reads. A read below the position given is judged by its own position
+ * (`below`), and an endpoint whose latest head is below the block the position given has reached ends the search where
+ * the call began, `history-gap` (read-status rule 19).
  */
 export const mppSessionOpeningStatus = chargeStatus(OPENING_SPEC);
 
