@@ -317,6 +317,7 @@ describe("x402/exact/casper", () => {
       state: "pending",
       reason: "search-incomplete",
       search: held,
+      rangeLeft: true,
       foreign: [],
     });
     expect(first.calls.filter((c) => c === "blockCalls")).toHaveLength(2);

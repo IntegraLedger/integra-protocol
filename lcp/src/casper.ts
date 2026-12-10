@@ -383,11 +383,14 @@ type CasperFacts = Facts<bigint, typeof FINAL, CasperCursor>;
  * search reading on past it. A read inside the search that ends it, a rejection, an answer out of the reader's form or
  * the node's answer that it does not serve the block or the state, keeps what was read, holding the search at the
  * read, where the search's position moved before it; where it had not, the read reports the reason. The newest
- * executed block is final, so the value's read there is both the final mark's and the latest head's. The read of the
+ * executed block is final, so the value's read there is both the final mark's and the latest head's, and its height is
+ * the head the read reached (`through`). A position given above it is one the node has not reached: the read reads
+ * nothing more and reports it (`start` `above-head`), holding a search position given. With no position given, the read
+ * has no position (`start` `none`), and the bisection starts from the lowest height the node serves. The read of the
  * item covers one package's nonces, each token package keeping its own, so an authorization of the payer's under the
  * same nonce on another package is a payment carrying H that no read of this item shows: read to its end, the unset item
  * at the newest block or the block that set it read whole, the read proves no absence and never sets `proven`, so
- * where it would answer a `failed` but `before-position` the answer is `pending`, `absence-unproven`.
+ * where it would answer `failed`, `before-position` included, the answer is `pending`, `absence-unproven`.
  */
 async function readCasper(
   k: Keys,
@@ -403,10 +406,17 @@ async function readCasper(
   };
   const head = await reader.head();
   if (!isObject(head) || typeof head.height !== "bigint" || typeof head.timestamp !== "bigint") throw new Stop("unparseable");
+  // What every fact of the read states beside what it observed: the head it reached, and the position as it held it.
+  const base = { history: true, through: head.height, ...(query.after === undefined ? { start: "none" as const } : {}) };
+  // A position given above the newest executed block is one the node has not reached (read-status rules 4 and 19).
+  if (query.after !== undefined && query.after > head.height) {
+    const at = query.search === undefined ? {} : { at: query.search };
+    return { seen: [], search: { whole: false, ...at }, history: true, through: head.height, start: "above-head" };
+  }
   const lapsed = head.timestamp >= k.validBefore * 1000n;
   if (!(await usedAt(head.height))) {
     const value = { consumed: false, lapsed, mark: FINAL, head: { consumed: false } } as const;
-    return { seen: [], value, search: { whole: true, ...(query.search === undefined ? {} : { at: { unset: head.height } }) }, history: true };
+    return { seen: [], value, search: { whole: true, ...(query.search === undefined ? {} : { at: { unset: head.height } }) }, ...base };
   }
   const value = { consumed: true, lapsed, mark: FINAL, head: { consumed: true } } as const;
   const cursor = query.search;
@@ -427,7 +437,7 @@ async function readCasper(
       seen: [],
       value,
       search: { whole: false, at: { ...(lo === undefined ? {} : { unset: lo }), set: hi } },
-      history: true,
+      ...base,
     });
     try {
       const after = query.after;
@@ -487,7 +497,7 @@ async function readCasper(
   // The page `at` and the calls of it read: the search's position, which moves with each call read and each page.
   let at = start;
   let read = skip;
-  const held = (): CasperFacts => ({ seen, value, search: { whole: false, at: position(at, read) }, undecoded, history: true });
+  const held = (): CasperFacts => ({ seen, value, search: { whole: false, at: position(at, read) }, undecoded, ...base });
   // A read that ends the search keeps what was read, held at that read; at the position the call started from, nothing
   // was read that the next call would not read again, and the read reports its reason (`Facts.ended`).
   const ended = (reason: UnreadableReason): CasperFacts => (at === start && read === skip ? { ...held(), ended: reason } : held());
@@ -520,7 +530,7 @@ async function readCasper(
     at = next;
     read = 0;
   }
-  return { seen, value, search: { whole: true }, undecoded, history: true };
+  return { seen, value, search: { whole: true }, undecoded, ...base };
 }
 
 /**
@@ -618,10 +628,13 @@ function presentedOf(c: CasperCall, asset: string, p: CasperAuthorization): "yes
  * (a probe of the item, a page of the block's transactions, or a call of a page) that fails the same way, or a block
  * the node does not serve, ends the search: after the search's position moved in the call, `pending`,
  * `search-incomplete`, held at that read, from which the next call reads it again, an act read before it answering as
- * found; before, `unreadable` by its reason, unless what the call read settles the act or answers `failed`,
- * `before-position`. The act asked about is the payer's authorization under the act's own nonce on whatever package it
- * calls, the read comparing no asset. On `settled` the answer states `presented`, the executed call, its package among
- * its members, compared with the authorization as presented.
+ * found; before, `unreadable` by its reason, unless what the call read settles the act. The act asked about is the
+ * payer's authorization under the act's own nonce on whatever package it calls, the read comparing no asset, and it is
+ * answered wherever it lies, at or before the position given included. A position given above the newest block the
+ * node has executed is one it has not reached: `pending`, `search-incomplete`, with range left, the search position
+ * given carried back. The read of the item proves no absence, so the read answers no `failed`: where it would,
+ * `before-position` included, it answers `pending`, `absence-unproven`. On `settled` the answer states `presented`, the
+ * executed call, its package among its members, compared with the authorization as presented.
  */
 export async function casperStatus(
   ref: CasperRefRead,

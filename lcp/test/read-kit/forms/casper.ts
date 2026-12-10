@@ -68,6 +68,8 @@ interface Setup {
   readonly presentedDiffers?: boolean;
   /** The lowest height the node serves, as a case position. */
   readonly lowest?: number;
+  /** The newest block the node has executed, as a case position, where the case gives the head its read reached. */
+  readonly head?: number;
   readonly fault?: "transport" | "too-large" | "unparseable" | "chain-mismatch";
 }
 
@@ -113,12 +115,12 @@ const SETUPS: Record<string, Setup> = {
   "the settled act's answer names every foreign item beside it": {
     setFrom: 10, calls: [own("t1", "payee"), { tx: "t2", from: "payee", value: "own", to: "payee" }],
   },
-  "before-position is decided before any other reason, an act otherwise settled included": { setFrom: 3, calls: [own("t1", "payee")] },
-  "a transaction at the position given counts as before it": { setFrom: 5, calls: [own("t1", "payee")] },
-  // Only the payer's own authorization or cancellation sets the payer's item; the nearest consumer at the position is
-  // the payer's transfer to another account.
-  "a transaction that consumed the value at or before the position given answers before-position": { setFrom: 4, calls: [own("t1", "elsewhere")] },
+  "an act at or before the position given is settled: an act decides before any failure reason": { setFrom: 3, calls: [own("t1", "payee")] },
   "an act after the position given is settled": { setFrom: 6, calls: [own("t1", "payee")] },
+  // A node whose newest executed block is the head the case's read reached, below the position given.
+  "a position given above the final head the reader serves: search-incomplete, with range left, never failed": {
+    setFrom: null, lapsed: true, head: 4,
+  },
   "at coverage full, instrument-consumed waits for the search for H to be read whole": { setFrom: 10, calls: [own("t1", "elsewhere")], overflow: true },
   "a failed result that left the value unconsumed, its validity not passed: instrument-live": { setFrom: null },
   // The item read unset past `validBefore`, read to its end: the read of one package's nonces proves no absence.
@@ -151,6 +153,8 @@ const SETUPS: Record<string, Setup> = {
 };
 
 const height = (position: number): bigint => BASE + BigInt(position);
+/** The newest block the setup's node has executed. */
+const headOf = (s: Setup): bigint => (s.head === undefined ? HEAD : height(s.head));
 
 /** The amount of the call that sets the item in the setup, which the payment presented names unless it differs. */
 const presentedAmount = (s: Setup): string =>
@@ -161,6 +165,7 @@ function nodeOf(s: Setup, nonce: AtrHash, other: AtrHash): CasperReader {
   const block = s.setFrom === null ? undefined : height(s.setFrom);
   const callsBlock = block ?? (s.callsAt === undefined ? undefined : height(s.callsAt));
   const lowest = height(s.lowest ?? 0);
+  const head = headOf(s);
   const call = (c: Spec): CasperBlockCall => {
     const made = callWhole(c);
     if (c.undecoded !== true) return made;
@@ -206,7 +211,7 @@ function nodeOf(s: Setup, nonce: AtrHash, other: AtrHash): CasperReader {
     async head() {
       await fail();
       if (s.fault === "unparseable") return { height: "1050", timestamp: 0n } as never;
-      return { height: HEAD, timestamp: s.lapsed === true ? VALID_BEFORE * 1000n : (VALID_BEFORE - 600n) * 1000n };
+      return { height: head, timestamp: s.lapsed === true ? VALID_BEFORE * 1000n : (VALID_BEFORE - 600n) * 1000n };
     },
     async lowest() {
       await fail();
@@ -214,7 +219,7 @@ function nodeOf(s: Setup, nonce: AtrHash, other: AtrHash): CasperReader {
     },
     async nonceUsed(asset, from, n, at) {
       await fail();
-      if (at < lowest || at > HEAD) return null;
+      if (at < lowest || at > head) return null;
       const item = asset === PKG && from === PAYER && Buffer.from(n).toString("hex") === nonce.slice(2);
       return item && block !== undefined && at >= block;
     },
@@ -234,7 +239,7 @@ function nodeOf(s: Setup, nonce: AtrHash, other: AtrHash): CasperReader {
 function cursorsOf(s: Setup, c: ReadCase): [CasperCursor, unknown][] {
   const named: [CasperCursor, unknown][] = [];
   if (s.setFrom === null) {
-    if (s.lapsed === true || s.resume === true) named.push([{ unset: HEAD }, c.facts.search.at]);
+    if (s.lapsed === true || s.resume === true) named.push([{ unset: headOf(s) }, c.facts.search.at]);
     return named;
   }
   const block = height(s.setFrom);
@@ -271,6 +276,7 @@ function toCase(a: CasperStatus, c: ReadCase, s: Setup): CaseAnswer {
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = tx(a.transaction);
   if ("position" in a && a.position !== undefined) out["position"] = at(a.position);
   if ("finality" in a && a.finality !== undefined) out["finality"] = "final";
+  if ("through" in a && a.through !== undefined) out["through"] = at(a.through);
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
   if ("search" in a) out["search"] = cursorsOf(s, c).find(([k]) => json(k) === json(a.search))?.[1] ?? a.search;
   if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(tx);
@@ -284,6 +290,8 @@ function toCase(a: CasperStatus, c: ReadCase, s: Setup): CaseAnswer {
 }
 
 const STATED = (why: string): string => `declared inapplicable to the read kit by the profile x402-exact-casper.md, rule 22: ${why}`;
+const PROVES_NONE = (reason: string): string =>
+  STATED(`\`${reason}\`, since the read of the item proves no absence and answers it \`pending\`, \`absence-unproven\` (rules 13 and 16)`);
 
 /** The cases whose name opens with `words`, each on both acts, as one statement that they cannot arise; none is a fault. */
 function opening(words: string, stated: string): Inapplicable[] {
@@ -324,14 +332,9 @@ function once(list: readonly Inapplicable[]): Inapplicable[] {
 const inapplicable: Inapplicable[] = once([
   ...answering("below-mark", STATED("`below-mark`, since the family has one mark")),
   ...answering("transaction-failed", FAILED),
-  ...answering(
-    "instrument-unused",
-    STATED("`instrument-unused`, since the read of the item proves no absence and answers it `pending`, `absence-unproven` (rules 13 and 16)"),
-  ),
-  ...answering(
-    "instrument-consumed",
-    STATED("`instrument-consumed`, since the read of the item proves no absence and answers it `pending`, `absence-unproven` (rules 13 and 16)"),
-  ),
+  ...answering("instrument-unused", PROVES_NONE("instrument-unused")),
+  ...answering("instrument-consumed", PROVES_NONE("instrument-consumed")),
+  ...answering("before-position", PROVES_NONE("before-position")),
   ...answering("not-found", STATED("`not-found`, since the read always holds the nonce (rule 13)")),
   ...opening("a failed result that consumed the value", FAILED),
   ...opening("an act read at the finality asked for, below the final mark", ONE_MARK),
@@ -343,6 +346,12 @@ const inapplicable: Inapplicable[] = once([
   ...opening("the validity passed with the value unconsumed and the search for H not read whole", READ_TO_ITS_END),
   ...opening("the payer's own transaction with a failed result that consumed the value", FAILED),
   ...opening("an act the read cannot place against the position given", AT_HEIGHT),
+  ...opening(
+    "a transaction that consumed the value at or before the position given",
+    STATED(
+      "by the case's words, since only the payer's own authorization or cancellation sets the payer's item, which the token keys by `(from, nonce)`, so a transaction another account signed never consumes it (rules 10 and 18)",
+    ),
+  ),
   ...opening("an item the search could not decode that gives no position", AT_HEIGHT),
   ...opening(
     "each transfer of what moved is named by its transaction and its place",
