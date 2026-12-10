@@ -306,13 +306,8 @@ async function valuesFor(act: Act): Promise<{ v: Hex; w: Hex }> {
 async function eip3009Tx(s: Seen, l: Layout, vb: bigint, values: { v: Hex; w: Hex }, assetTaken: { used: boolean }): Promise<ChainTx> {
   const hash = HASH[s.transaction]!;
   const block = l.block(s.position!);
-  // A transaction that consumed the payer's nonce carries the payer's signature, since the token verifies it: a consumer
-  // another account signed is made as the payer's cancellation of the act's value on the asset, an act of another kind
-  // that consumes the nonce and is never the act asked about, on either act (read-status rule 16 decides
-  // `before-position` by where the consumer lies, whoever signed it).
-  if (s.party === "other" && s.consumed && s.result === "succeeded") {
-    return { hash, block, status: 1, from: PAYER, to: ASSET, input: "0x", logs: [{ address: ASSET, topics: topics("AuthorizationCanceled", { authorizer: PAYER, nonce: values.v }), data: "0x" }] };
-  }
+  // A consumer another account signed is no case this ledger makes: only the payer's signature takes the payer's nonce,
+  // and the cases that give one are declared (`ONE_SIGNER`), never made as the payer's (read-status rule 28).
   const party = s.party;
   const nonce = s.kind === "same" ? values.v : values.w;
   const to = s.account === "none" ? PAYEE : ACCOUNT_OF[s.account];
@@ -493,12 +488,9 @@ const PROXY_AT = { exact: lower(EXACT_PERMIT2_PROXY), upto: lower(UPTO_PERMIT2_P
 function permit2Tx(proxy: Proxy, s: Seen, l: Layout, deadline: bigint, values: { v: Hex; w: Hex | undefined }): { tx: ChainTx; bit?: Bit } {
   const hash = HASH[s.transaction]!;
   const block = l.block(s.position!);
-  // A transaction that took the payer's nonce carries the payer's signature, since Permit2 verifies it: a consumer
-  // another account signed is made as the payer's call over the act's value through the other scheme's proxy, an act of
-  // another kind that sets the payer's bit and is never the act asked about, on either act (read-status rule 16 decides
-  // `before-position` by where the consumer lies, whoever signed it).
-  const foreignTaker = s.party === "other" && s.consumed && s.result === "succeeded";
-  const party = foreignTaker ? "payer" : s.party;
+  // A consumer another account signed is no case this ledger makes: only the payer's signature sets the payer's bit,
+  // and the cases that give one are declared (`ONE_SIGNER`), never made as the payer's (read-status rule 28).
+  const party = s.party;
   const owner = ADDRESS[party];
   const moved = s.moved ?? [{ asset: "A", amount: AMOUNT.toString(), to: s.account === "payee" ? "payee" : "elsewhere" }];
   const token = moved[0]!.asset === "B" ? TOKEN_B : ASSET;
@@ -506,8 +498,8 @@ function permit2Tx(proxy: Proxy, s: Seen, l: Layout, deadline: bigint, values: {
   const amount = BigInt(moved[0]!.amount);
   // The other act: the other act's value through this proxy where the pairing has one, else this value through the other proxy.
   const otherProxy: Proxy = proxy === "exact" ? "upto" : "exact";
-  const callProxy: Proxy = foreignTaker ? otherProxy : s.kind === "same" || values.w !== undefined ? proxy : otherProxy;
-  const nonce = foreignTaker || party !== "payer" || s.kind === "same" || values.w === undefined ? values.v : values.w;
+  const callProxy: Proxy = s.kind === "same" || values.w !== undefined ? proxy : otherProxy;
+  const nonce = party !== "payer" || s.kind === "same" || values.w === undefined ? values.v : values.w;
   const input = settleCall(callProxy, owner, token, amount, nonce, deadline, to);
   if (s.result === "failed") return { tx: { hash, block, status: 0, logs: [], from: OTHER, to: PROXY_AT[callProxy], input } };
   const logs = [transferLog(token, owner, to, amount), ...(party === "payer" ? [] : [transferLog(TOKEN_B, PAYER, ELSEWHERE, 1n)])];
@@ -1173,14 +1165,17 @@ const HELD_HEAD = [
   ...opening("a read that did not read the value at the latest head", `${MARKS}: on every pairing that holds its single-use value, a read that did not read the value at the latest head, since it reads the value at a finalized block and at the latest block`),
 ];
 /**
- * The two cases of a consumer another account signed that the read meets as a foreign item, at or before the position
- * given with the search not read whole, or read whole through a listing that proves no absence: on every pairing that
- * holds its single-use value, only the payer's own signature takes it.
+ * The four cases of a consumer another account signed, at or before the position given: the two that answer
+ * `before-position` naming it, and the two that meet it as a foreign item, the search not read whole, or read whole
+ * through a listing that proves no absence. On every pairing that holds its single-use value, only the payer's own
+ * signature takes it, so none of them arises; none is made as the payer's (read-status rule 28).
  */
-const ONE_SIGNER = opening(
-  "a transaction that consumed the value at or before the position given, the search for H",
-  `${MARKS}: on every pairing that holds its single-use value, the two cases of a transaction another account signed that consumed the value at or before the position given, the search for H not read whole or read whole through a listing that proves no absence, which name it a foreign item under another account's signature, since only the payer's own signature takes the value (an EIP-3009 nonce by its authorization or its cancellation, a Permit2 bit by its permit or its invalidation, the escrow's payment hash by the payer's authorization through the collector, a channel's deposit by the payer's deposit authorization, a spend permission by its account's approval or revocation or its spender's revocation, the spender being the option's payee): a consumer under the signature of an account that is neither payer nor payee cannot arise, and the payer's own consumer in its place is named by another reason of read-status rule 14, or is the act`,
-);
+const ONE_SIGNER_TEXT = `${MARKS}: on every pairing that holds its single-use value, the four cases of a transaction another account signed that consumed the value at or before the position given, the two that answer before-position naming it (a transaction at the position given counts as before it, and a transaction that consumed the value at or before the position given answers before-position) and the two, the search for H not read whole or read whole through a listing that proves no absence, which name it a foreign item under another account's signature, since only the payer's own signature takes the value (an EIP-3009 nonce by its authorization or its cancellation, a Permit2 bit by its permit or its invalidation, the escrow's payment hash by the payer's authorization through the collector, a channel's deposit by the payer's deposit authorization, a spend permission by its account's approval or revocation or its spender's revocation, the spender being the option's payee): a consumer under the signature of an account that is neither payer nor payee cannot arise, and the payer's own consumer in its place is named by another reason of read-status rule 14, or is the act`;
+const ONE_SIGNER = [
+  ...opening("a transaction at the position given counts as before it", ONE_SIGNER_TEXT),
+  ...opening("a transaction that consumed the value at or before the position given answers before-position", ONE_SIGNER_TEXT),
+  ...opening("a transaction that consumed the value at or before the position given, the search for H", ONE_SIGNER_TEXT),
+];
 const EACH_TRANSFER = opening(
   "each transfer of what moved is named by its transaction and its place",
   `${MARKS}: on eip3009 and both Permit2 pairings, each transfer of what moved is named by its transaction and its place, since a use moves one transfer and the scheme's proxy one`,

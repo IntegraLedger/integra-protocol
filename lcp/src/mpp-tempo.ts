@@ -537,8 +537,8 @@ async function splitStatus(
   reader: TempoSearchReader,
   query: TempoSplitQuery,
 ): Promise<TempoSplitStatus> {
-  // The instrument's bound, its `validBefore`, as the read holds it: a position given past it answers by rule 16's
-  // reading (`pastLapse`).
+  // The instrument's bound, its `validBefore`, as the read holds it: a position given past it answers by the pairing's
+  // own lapse reading (`pastLapse`; mpp-charge-tempo-split-memo.md rule 13, under read-status rule 28).
   const lapse: { bound?: bigint | null } = {};
   const answer = decide(await splitFacts(ref, reader, query, lapse), query, LEDGER);
   return isObject(reader) ? pastLapse(answer, query, lapse.bound, "finalized", reader) : answer;

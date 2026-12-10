@@ -310,10 +310,12 @@ function eip3009Tx(s: CaseSeen, c: ReadCase, plan: Plan): LedgerTx | undefined {
   const hash = hashOf(s.transaction);
   const block = BigInt(s.position);
   if (s.result === "failed") return { hash, block, status: 0, from: SETTLER, to: CURRENCY, input: "0x", logs: [] };
-  // Another account's transaction consumes the payer's nonce only as the payer's own cancellation, which it carries.
-  const consumerByOther = s.consumed && s.party !== "payer";
-  const by = consumerByOther ? PAYER : s.party === "payee" ? PAYEE : s.party === "other" ? STRANGER : PAYER;
-  if (s.kind === "other" || consumerByOther || by !== PAYER) {
+  // A consumer another account signed is no case this ledger makes: only the payer's own authorization or cancellation
+  // uses the payer's nonce, and the cases that give one are declared (`OWN_CONSUMER_DECLARED`), never made as the
+  // payer's (read-status rule 28).
+  if (s.consumed && s.party !== "payer") throw new Error(`${c.case}: a consumer another account signed is declared, never made`);
+  const by = s.party === "payee" ? PAYEE : s.party === "other" ? STRANGER : PAYER;
+  if (s.kind === "other" || by !== PAYER) {
     const canceled: EvmLog = { address: CURRENCY, topics: [AUTHORIZATION_CANCELED_TOPIC, topic(by), NONCE], data: "0x" };
     return { hash, block, status: 1, from: by, to: CURRENCY, input: "0x", logs: [canceled] };
   }
@@ -544,9 +546,11 @@ function permit2Tx(s: CaseSeen, deadline: bigint): LedgerTx | undefined {
     const paid: EvmLog = { address: CURRENCY, topics: [TRANSFER_TOPIC, topic(PAYER), topic(to)], data: word(value) };
     return { hash, block, status: 1, from: SETTLER, to: CURRENCY, input: signedCall(CURRENCY, to, value, deadline + 1n), logs: [used, paid] };
   }
-  // An act of another kind, or one another account signed that consumed the value, as the payer's cancellation of the
-  // nonce's bit (rule 16 decides before it asks who signed the consumer).
-  if (s.kind === "other" || s.party !== "payer") {
+  // The search meets the payer's transfers and cancellations alone: an act another account signed is declared, never
+  // made as the payer's (`permit2Cannot`, `OWN_CONSUMER_DECLARED`; read-status rule 28).
+  if (s.party !== "payer") throw new Error("an act another account signed is declared on the Permit2 ledger, never made");
+  // An act of another kind of the payer's: its cancellation of the nonce's bit.
+  if (s.kind === "other") {
     const n = BigInt(NONCE);
     const invalidated: EvmLog = {
       address: PERMIT2,
@@ -735,8 +739,11 @@ function sessionTx(s: CaseSeen, deadline: bigint): LedgerTx | undefined {
   if (s.position === undefined) return undefined;
   const hash = hashOf(s.transaction);
   const block = BigInt(s.position);
-  // A transaction another account signed that consumed the payer's value: the payer's own (rule 16 decides first).
-  const by = s.consumed ? PAYER : PARTY[s.party];
+  // A consumer another account signed is no case this ledger makes: only the payer's own authorization or permit
+  // consumes the funding's value, and the cases that give one are declared (`SESSION_DECLARED`,
+  // `OWN_CONSUMER_DECLARED`), never made as the payer's (read-status rule 28).
+  if (s.consumed && s.party !== "payer") throw new Error("a consumer another account signed is declared on the session's ledger, never made");
+  const by = PARTY[s.party];
   const payee = s.account === "payee" ? PAYEE : ELSEWHERE;
   const salt = s.carries ? SESSION_H : SESSION_H2;
   const m = s.moved?.[0];
@@ -992,17 +999,21 @@ const PERMIT2_DECLARED: readonly Inapplicable[] = [
 
 /**
  * On `evm/authorization`, `usdc/evm`, `evm/permit2` and `session/evm`: the cases whose transaction that consumed the
- * value carries H under another account's signature and is named so in the answer, as a foreign item, which no
- * transaction can be on these reads: the single-use value is the payer's own, an EIP-3009 nonce its authorizer's and a
- * Permit2 bit its owner's, so only an act the payer signed consumes it. Where the answer decides by where that
- * transaction lies alone, `before-position`, the read kit makes it the payer's own cancellation (read-status rule 28).
+ * value at or before the position given is one another account signed, carrying H, which the answer names, as the
+ * transaction of `before-position` or as a foreign item, and which no transaction can be on these reads: the single-use
+ * value is the payer's own, an EIP-3009 nonce its authorizer's and a Permit2 bit its owner's, so only an act the payer
+ * signed consumes it. None is made as the payer's (read-status rule 28).
  */
 const OWN_CONSUMER_TEXT =
-  `${DECLARED}: on evm/authorization, usdc/evm, evm/permit2 and session/evm, the cases opening "a transaction that consumed ` +
-  `the value at or before the position given, the search for H", since each gives that transaction as one carrying H ` +
-  `that another account signed, which its answer names so, and only an act the payer signed consumes the payer's ` +
-  `single-use value, an EIP-3009 nonce being its authorizer's and a Permit2 bit its owner's`;
+  `${DECLARED}: on evm/authorization, usdc/evm, evm/permit2 and session/evm, the cases "a transaction at the position ` +
+  `given counts as before it" and "a transaction that consumed the value at or before the position given answers ` +
+  `before-position" and those opening "a transaction that consumed the value at or before the position given, the ` +
+  `search for H", since each gives that transaction as one carrying H that another account signed, which its answer ` +
+  `names, and only an act the payer signed consumes the payer's single-use value, an EIP-3009 nonce being its ` +
+  `authorizer's and a Permit2 bit its owner's`;
 const OWN_CONSUMER_DECLARED: readonly Inapplicable[] = [
+  ...opening("a transaction at the position given counts as before it", OWN_CONSUMER_TEXT),
+  ...opening("a transaction that consumed the value at or before the position given answers before-position", OWN_CONSUMER_TEXT),
   ...opening("a transaction that consumed the value at or before the position given, the search for H", OWN_CONSUMER_TEXT),
 ];
 

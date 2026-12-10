@@ -110,8 +110,11 @@ const echoedRef =
     reference(c, c.challenge as MppChallenge);
 /** The query of a payment read at the final mark. */
 const FINAL = { act: "payment", finality: "finalized" } as const;
-/** A read of the named transaction alone, which makes no search for H: its range left whole (read-status rules 13 and 19). */
-const PENDING = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
+/**
+ * A read of the named transaction alone, which makes no search for H, and which no call moves on: no range left
+ * (read-status rules 13 and 19).
+ */
+const PENDING = { state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] };
 /** A 65-byte secp256k1 signature, r ‖ s ‖ v with v 27 or 28. */
 async function sig65(hash: ViemHex): Promise<ViemHex> {
   const s = await sign({ hash, privateKey: E.fixed.payerKey });

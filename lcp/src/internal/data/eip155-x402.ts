@@ -359,7 +359,8 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
       search:
         "No search: the transaction the seller names, read for a `Transfer` from the payment's `delegator` to the option's " +
         "`payTo`, whatever its amount, after the position recorded when the agreement settled, and never the agreement's " +
-        "own transaction. A position above the final head the reader serves places no transaction: `pending`, " +
+        "own transaction. With no transaction named, nothing is read: `pending`, `search-incomplete`, with no range " +
+        "left. A position above the final head the reader serves places no transaction: `pending`, " +
         "`search-incomplete`. With no position, a transaction the endpoint does not hold is `pending`, " +
         "`absence-unproven`, a lookup by hash proving no absence.",
       contracts: [],

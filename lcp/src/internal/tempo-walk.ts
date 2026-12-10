@@ -80,19 +80,21 @@ export function walkHold(unread: bigint | undefined, met: readonly bigint[], fin
 }
 
 /**
- * `read-status` rule 16's reading of a position given past the instrument's lapse (mpp-charge-tempo-split-memo.md rule
- * 13): where the query gives a position (`after`) whose block's timestamp is at or past the instrument's bound `bound`
- * (a `validBefore`, or a key authorization's `expiry`), no block at or after the position can include the instrument,
- * Tempo's node refusing it there (tempoxyz/tempo `tempo/v1.19.3` `crates/evm/src/handler.rs:466-471`;
- * `crates/precompiles/src/account_keychain/mod.rs:316-321`) and no block after it being earlier in seconds, so the
- * position given is above every act under the instrument. A read that would answer `failed` for any reason but
- * `before-position` answers `failed`, `before-position`, at the final mark `final`, naming no transaction, through the
- * head that answer states, with the foreign items it met: it states that the instrument could land only before the
- * position given, and claims nothing of what happened there, so it never answers `instrument-unused` there, whose mark
- * a replay ring can have evicted. It reads only an answer `decide` already gave as `failed`, which it gives only where
- * no act asked about was found and the search proved absence, so it never overrides an act found. Any other answer
- * stands. The position's header is read only then, once; a read of it that fails is `unreadable` by its
- * reason, and one out of form `unparseable`.
+ * The Tempo pairings' own reading of a position given past the instrument's lapse, a rule each profile states as its
+ * own under `read-status` rule 28 (mpp-charge-tempo-split-memo.md rule 13; mpp-session-evm-tempo.md rules 6 and 7), its
+ * `before-position` resting on the lapse and naming no transaction, where `read-status` rule 16's names the transaction
+ * that consumed the instrument: where the query gives a position (`after`) whose block's timestamp is at or past the
+ * instrument's bound `bound` (a `validBefore`, or a key authorization's `expiry`), no block at or after the position
+ * can include the instrument, Tempo's node refusing it there (tempoxyz/tempo `tempo/v1.19.3`
+ * `crates/evm/src/handler.rs:466-471`; `crates/precompiles/src/account_keychain/mod.rs:316-321`) and no block after it
+ * being earlier in seconds, so the position given is above every act under the instrument. A read that would answer
+ * `failed` for any reason but `before-position` answers `failed`, `before-position`, at the final mark `final`, naming
+ * no transaction, through the head that answer states, with the foreign items it met: it states that the instrument
+ * could land only before the position given, and claims nothing of what happened there, so it never answers
+ * `instrument-unused` there, whose mark a replay ring can have evicted. It reads only an answer `decide` already gave
+ * as `failed`, which it gives only where no act asked about was found and the search proved absence, so it never
+ * overrides an act found. Any other answer stands. The position's header is read only then, once; a read of it that
+ * fails is `unreadable` by its reason, and one out of form `unparseable`.
  */
 export async function pastLapse<P, M, C>(
   answer: StatusAnswer<P, M, C>,
