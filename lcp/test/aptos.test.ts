@@ -114,7 +114,13 @@ function throughJson<T>(v: T): T {
   return back;
 }
 
+/** A position at issue in the vector file's spelling, its number a decimal string, as a reference carries it. */
+function atIssueOf(p: { number: string; hash: string }): NonNullable<AptosRef["position"]> {
+  return { number: BigInt(p.number), hash: p.hash as `0x${string}` };
+}
+
 function refOf(v: Record<string, string>): AptosRef {
+  const position = (v as Record<string, unknown>)["position"] as { number: string; hash: string } | undefined;
   return {
     network: v["network"] as AptosRef["network"],
     sender: v["sender"] as `0x${string}`,
@@ -125,15 +131,16 @@ function refOf(v: Record<string, string>): AptosRef {
     ...(v["maxGasAmount"] !== undefined ? { maxGasAmount: v["maxGasAmount"] } : {}),
     ...(v["gasUnitPrice"] !== undefined ? { gasUnitPrice: v["gasUnitPrice"] } : {}),
     payee: v["payee"]!,
+    ...(position !== undefined ? { position: atIssueOf(position) } : {}),
   };
 }
 
-/** The query a row asks: the act payment at the one mark unless the row's query says otherwise, its position a version. */
+/** The query a row asks: the act payment at the one mark unless the row's query says otherwise. */
 const paymentAct = { act: "payment", finality: "committed" } as const;
-function queryOf(q?: { act: "payment" | "agreement"; finality: "committed"; after?: string; others?: unknown[] }) {
+function queryOf(q?: { act: "payment" | "agreement"; finality: "committed"; others?: unknown[] }) {
   if (q === undefined) return paymentAct;
   const others = q.others === undefined ? {} : { others: q.others as never };
-  return q.after === undefined ? { act: q.act, finality: q.finality, ...others } : { act: q.act, finality: q.finality, after: BigInt(q.after), ...others };
+  return { act: q.act, finality: q.finality, ...others };
 }
 const unreadable = (reason: string) => ({ state: "unreadable", reason, foreign: [] });
 
@@ -272,6 +279,19 @@ describe("V2 · reference from the wire", () => {
       }
     }
   });
+  // read-status rule 4: reference reads the position at issue from the option it is given, the seller's, after it holds
+  // the payment's accepted to that option, so a position the buyer changes, drops or adds is never read.
+  describe("the position at issue", () => {
+    type Stated = { number: string; hash: string };
+    const stating = (p?: Stated): PaymentRequirements => (p === undefined ? O : { ...O, extra: { legalContextPosition: p } });
+    for (const row of rowsOf(V.position.rows as { case: string; option?: Stated; accepted?: Stated; expect: { position?: Stated } }[], "x402-exact-aptos.json position.rows", { exact: 5 })) {
+      it(row.case, async () => {
+        const got = await exactAptos.reference(payment(signedWire(raw()), undefined, stating(row.accepted)), stating(row.option));
+        const want = row.expect.position === undefined ? row.expect : { ...V.V2.expectReference, position: atIssueOf(row.expect.position) };
+        expect(got).toEqual(want);
+      });
+    }
+  });
   it("a transaction over 64 KiB, and one cut short", () => {
     expect(decodeAptosTx(Buffer.alloc(64 * 1024 + 1).toString("base64"))).toEqual({ refused: true, code: "aptos/tx-too-large" });
     const cut = Buffer.from(raw().bcsToBytes()).subarray(0, 100).toString("base64");
@@ -385,6 +405,17 @@ describe("V4 · status", () => {
       }
     }
   });
+  // A reference's position is the position at issue reference writes: a ledger version, a bigint below 2^64, and a hash
+  // in Aptos's spelling. One not of that form cannot say where the read starts, so the read is unparseable, never read.
+  it("a ref whose position is not a ledger version with a hash in Aptos's spelling is unreadable unparseable, with nothing read", async () => {
+    const row = V.V4.status.find((r: { ref: { position?: unknown } }) => r.ref.position !== undefined);
+    const { number, hash } = atIssueOf(row.ref.position);
+    for (const position of [null, number, { number: number.toString(), hash }, { number, hash: hash.slice(2) }, { number: -1n, hash }, { number: 2n ** 64n, hash }, { number }]) {
+      const r = reader(row);
+      const got = await exactAptos.status({ ...refOf(row.ref), position } as AptosRef, r, paymentAct);
+      expect([position, got, r.calls]).toEqual([position, unreadable("unparseable"), 0]);
+    }
+  });
   it("a ref in upper-case hex reads as the vector's ref, and the reader is given the sender and transaction in lowercase", async () => {
     const upper = (s: string) => `0x${s.slice(2).toUpperCase()}` as `0x${string}`;
     for (const row of rowsOf(V.V4.status, "x402-exact-aptos.json V4.status")) {
@@ -395,6 +426,29 @@ describe("V4 · status", () => {
       expect(plain(await exactAptos.status(shouted, r, queryOf(row.query)))).toEqual(row.expect);
       expect(r.asked).toEqual(r.asked.map((a) => String(a).toLowerCase()));
     }
+  });
+});
+
+// read-status rule 4: the read starts from the position at issue the reference states, which reference takes from the
+// option the payment answers, and from nowhere else. A caller that still writes `after` into its query changes nothing.
+// The reader is V4's row of the real answer read after its own version; the positions' hashes are the vector's rule.
+describe("the read takes its start from the reference, never from the query", () => {
+  const row = V.V4.status.find((r: { case: string }) => r.case.startsWith("the real answer by hash, asked about after its own version"));
+  const settled = V.V4.status[0];
+  const { position: _stated, ...bare } = row.ref;
+  const at = (n: string) => ({ number: BigInt(n), hash: `0x${createHash("sha256").update(`aptos ${n}`).digest("hex")}` as `0x${string}` });
+  const asked = (after: bigint) => ({ act: "payment" as const, finality: "committed" as const, after });
+
+  it("a query whose after is the transaction's own version, beside a reference stating an earlier one: settled", async () => {
+    const ref = { ...refOf(bare), position: at("7351070000") };
+    expect(plain(await exactAptos.status(ref, reader(row), asked(7351075186n)))).toEqual(settled.expect);
+  });
+  it("a query whose after is above the ledger's latest version, beside a reference stating none: the read with no position", async () => {
+    expect(plain(await exactAptos.status(refOf(bare), reader(row), asked(7351090000n)))).toEqual(settled.expect);
+  });
+  it("a query whose after is an earlier version, beside a reference stating the transaction's own: before-position", async () => {
+    const ref = { ...refOf(bare), position: at("7351075186") };
+    expect(plain(await exactAptos.status(ref, reader(row), asked(7351070000n)))).toEqual(row.expect);
   });
 });
 
