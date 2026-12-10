@@ -23,7 +23,7 @@ import {
   wordAt,
   type Hex,
 } from "../evm-abi.js";
-import { isAddress, isObject, normalHash, uint256Of } from "../fields.js";
+import { isAddress, isHexAddress, isObject, normalHash, uint256Of } from "../fields.js";
 import {
   AUTHORIZATION_STATE_SELECTOR,
   AUTHORIZATION_USED_TOPIC,
@@ -157,7 +157,7 @@ export const SYSTEM_TRANSFER_EMITTER = "0xffffffffffffffffffffffffffffffffffffff
 function transfersIn(logs: readonly EvmLog[]): TransferAt[] {
   const out: TransferAt[] = [];
   logs.forEach((l, i) => {
-    if (l.topics.length !== 3 || !same(l.topics[0], TRANSFER_TOPIC) || !isAddress(l.address)) return;
+    if (l.topics.length !== 3 || !same(l.topics[0], TRANSFER_TOPIC) || !isHexAddress(l.address)) return;
     if (same(l.address, SYSTEM_TRANSFER_EMITTER)) return;
     const from = topicAddress(l.topics[1]);
     const to = topicAddress(l.topics[2]);
@@ -1238,7 +1238,7 @@ function openCallsIn(input: Uint8Array, tx: EvmTransaction, escrow: Hex): OpenCa
     const payee = addressOfWord(w[0]!);
     const token = addressOfWord(w[1]!);
     const signer = addressOfWord(w[4]!);
-    const from = plain ? (isAddress(tx.from) ? (lower(tx.from) as Hex) : undefined) : addressOfWord(w[5]!);
+    const from = plain ? (isHexAddress(tx.from) ? (lower(tx.from) as Hex) : undefined) : addressOfWord(w[5]!);
     if (payee === undefined || token === undefined || signer === undefined || from === undefined) continue;
     const common = { own, payee, token, deposit: uintOf(w[2]!), salt: wordHex(w[3]!), signer, from };
     if (plain) out.push({ funding: "hash", ...common });
@@ -1519,7 +1519,7 @@ async function namedFacts(
     !receipt.logs.every(isLog) ||
     !isObject(tx) ||
     !namesAsked(tx.hash, ref.transaction) ||
-    !isAddress(tx.from)
+    !isHexAddress(tx.from)
   ) {
     return { unreadable: "unparseable" };
   }

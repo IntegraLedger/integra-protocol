@@ -1860,11 +1860,14 @@ export function problem(code: string): { status: 402 | 500; type: string } {
 
 // ── Helpers the pairings share.
 
-/** The address of a `did:pkh:eip155:<chain>:<address>` source, lowercase, or undefined. */
+/**
+ * The address of a `did:pkh:eip155:<chain>:<address>` source, lowercase, or undefined, an address whose letters mix
+ * cases and are not its EIP-55 checksum among them (`isAddress`).
+ */
 export function didPkhAddress(source: unknown): Hex | undefined {
   if (typeof source !== "string") return undefined;
   const m = /^did:pkh:eip155:[1-9][0-9]{0,15}:(0x[0-9a-fA-F]{40})$/.exec(source);
-  return m === null ? undefined : (m[1]!.toLowerCase() as Hex);
+  return m === null || !isAddress(m[1]) ? undefined : (m[1].toLowerCase() as Hex);
 }
 
 /** `0x` and an even number of hex digits, from `min` to `max` bytes. */

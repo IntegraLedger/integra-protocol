@@ -128,7 +128,7 @@ describe("mpp-challenge.json", () => {
       methodDetails: { accessKey: { accessKeyAddress: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", keyType: "secp256k1" }, chainId: 42431 },
       periodCount: "30",
       periodUnit: "day",
-      recipient: "0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00",
+      recipient: "0x742d35Cc6634c0532925a3b844bC9e7595F8fE00",
     };
     const at = (subscriptionExpires: string) => pairingsOf(challenge("tempo", "subscription", JSON.stringify({ ...r, subscriptionExpires })));
     for (const zero of ["1970-01-01T00:00:00Z", "1970-01-01T00:00:00.999Z", "1970-01-01T01:00:00+01:00", "1969-12-31T23:59:59Z"]) {
@@ -143,7 +143,7 @@ describe("mpp-challenge.json", () => {
   // the 8,192-character bound is on each Payment challenge, and the joined value is held to MAX_HEADER_BYTES.
   it("parseChallenges reads up to 32 challenges joined into one field value, each challenge within 8,192 characters", () => {
     const one = (k: number) => {
-      const c = challenge("tempo", "charge", JSON.stringify({ amount: String(1000 + k), currency: "0x20c0000000000000000000000000000000000000", recipient: "0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00", methodDetails: { chainId: 42431 } }));
+      const c = challenge("tempo", "charge", JSON.stringify({ amount: String(1000 + k), currency: "0x20c0000000000000000000000000000000000000", recipient: "0x742d35Cc6634c0532925a3b844bC9e7595F8fE00", methodDetails: { chainId: 42431 } }));
       const line = encodeChallenge({ ...c, id: `id-${k}`, description: "d".repeat(600) });
       if (typeof line !== "string") throw new Error(JSON.stringify(line));
       return line;
@@ -181,7 +181,7 @@ describe("mpp-challenge.json", () => {
         methodDetails: { accessKey: { accessKeyAddress: "0x70997970C51812dc3A010C7d01b50e0d17dc79C8", keyType: "secp256k1" }, chainId: 42431 },
         periodCount: "30",
         periodUnit: "day",
-        recipient: "0x742d35Cc6634C0532925a3b844Bc9e7595f8fE00",
+        recipient: "0x742d35Cc6634c0532925a3b844bC9e7595F8fE00",
         subscriptionExpires: "2026-12-20T00:00:00Z",
       }),
     );
@@ -212,9 +212,9 @@ describe("mpp-challenge.json", () => {
     expect(pairingsOf(md({ credentialTypes: ["permit2", "card"] }))).toEqual({ refused: true, code: "mpp/credential-types" });
     expect(pairingsOf(md({ credentialTypes: [] }))).toEqual({ refused: true, code: "mpp/credential-types" });
     expect(pairingsOf(md({ credentialTypes: ["permit2"], splits: [] }))).toEqual({ refused: true, code: "mpp/splits-malformed" });
-    expect(pairingsOf(md({ credentialTypes: ["permit2"], splits: [{ recipient: "0x8Ba1f109551bD432803012645Ac136ddd64DBA72", amount: "1.5" }] })))
+    expect(pairingsOf(md({ credentialTypes: ["permit2"], splits: [{ recipient: "0x8ba1f109551bD432803012645Ac136ddd64DBA72", amount: "1.5" }] })))
       .toEqual({ refused: true, code: "mpp/splits-malformed" });
-    const eleven = Array.from({ length: 11 }, () => ({ recipient: "0x8Ba1f109551bD432803012645Ac136ddd64DBA72", amount: "1" }));
+    const eleven = Array.from({ length: 11 }, () => ({ recipient: "0x8ba1f109551bD432803012645Ac136ddd64DBA72", amount: "1" }));
     expect(pairingsOf(md({ credentialTypes: ["permit2"], splits: eleven }))).toEqual({ refused: true, code: "mpp/splits-malformed" });
     const withOpaque = (map: object) => ({ ...C_E, opaque: b64u(JSON.stringify(map)) });
     expect(pairingsOf(withOpaque({ legalContext: "x" }))).toEqual({ refused: true, code: "mpp/carrier-taken" });
@@ -239,9 +239,9 @@ describe("mpp-challenge.json", () => {
   // recipient", and the constraints bound the splits' count and their sum ("strictly less than `amount`"), not the sign
   // of one split.
   it("an EVM split of amount 0 is accepted, and leaves Permit2", () => {
-    const zeroSplit = challenge("evm", "charge", JSON.stringify({ amount: "10000", currency: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", recipient: "0x209693Bc6afc0C5328bA36FaF03C514EF312287C", methodDetails: { chainId: 84532, splits: [{ recipient: "0x8Ba1f109551bD432803012645Ac136ddd64DBA72", amount: "0" }] } }));
+    const zeroSplit = challenge("evm", "charge", JSON.stringify({ amount: "10000", currency: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", recipient: "0x209693Bc6afc0C5328bA36FaF03C514EF312287C", methodDetails: { chainId: 84532, splits: [{ recipient: "0x8ba1f109551bD432803012645Ac136ddd64DBA72", amount: "0" }] } }));
     expect(pairingsOf(zeroSplit)).toEqual({ refused: true, code: "mpp/credential-types" });
-    const permit2 = challenge("evm", "charge", JSON.stringify({ amount: "10000", currency: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", recipient: "0x209693Bc6afc0C5328bA36FaF03C514EF312287C", methodDetails: { chainId: 84532, credentialTypes: ["permit2", "authorization"], splits: [{ recipient: "0x8Ba1f109551bD432803012645Ac136ddd64DBA72", amount: "0" }] } }));
+    const permit2 = challenge("evm", "charge", JSON.stringify({ amount: "10000", currency: "0x036CbD53842c5426634e7929541eC2318f3dCF7e", recipient: "0x209693Bc6afc0C5328bA36FaF03C514EF312287C", methodDetails: { chainId: 84532, credentialTypes: ["permit2", "authorization"], splits: [{ recipient: "0x8ba1f109551bD432803012645Ac136ddd64DBA72", amount: "0" }] } }));
     expect(pairingsOf(permit2)).toEqual(["mpp/charge/evm/permit2"]);
   });
 

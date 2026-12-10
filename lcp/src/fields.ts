@@ -1,5 +1,8 @@
 /** Shape checks for JSON objects, EVM and hash values, shared by the entry points. */
+import { keccak_256 } from "@noble/hashes/sha3.js";
 import { canonicalJson, fromRawBytes, MAX_JSON_DEPTH, toRawBytes, type AtrHash } from "./internal/core.js";
+
+const ascii = new TextEncoder();
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
@@ -26,8 +29,41 @@ export function isUint256(v: unknown): v is bigint {
   return typeof v === "bigint" && v >= 0n && v < UINT256_LIMIT;
 }
 
+/**
+ * An EVM address as a party writes one: `0x` and 40 hex digits, all in lower case, all in upper case, or mixed in the
+ * address's EIP-55 checksummed spelling. EIP-55 reads mixed case as a checksum and gives a spelling in one case none, so
+ * a mixed-case spelling that is not the checksum is no address: ethers 6.16.0 refuses it ("bad address checksum",
+ * `src.ts/address/address.ts:123-132`), viem 2.58.10's `isAddress` refuses it, and stock clients refuse to sign for it.
+ * Every address lcp takes from a challenge, an option, a payment presented, a reference or a build input is held to it.
+ */
 export function isAddress(s: unknown): s is `0x${string}` {
+  if (typeof s !== "string" || !ADDRESS.test(s)) return false;
+  const digits = s.slice(2);
+  if (!/[a-f]/.test(digits) || !/[A-F]/.test(digits)) return true;
+  return eip55(digits.toLowerCase()) === digits;
+}
+
+/**
+ * `0x` and 40 hex digits in any case: an address as a node answers it, which lcp compares as 20 bytes. A node writes no
+ * checksum (go-ethereum's JSON form of an address is lower case), so its answer is not held to one.
+ */
+export function isHexAddress(s: unknown): s is `0x${string}` {
   return typeof s === "string" && ADDRESS.test(s);
+}
+
+/**
+ * EIP-55's spelling of 40 lower-case hex digits: each letter in upper case where its nibble of keccak-256 of the
+ * digits' ASCII is 8 or more (ethers 6.16.0 `getChecksumAddress`, `src.ts/address/address.ts:8-33`).
+ */
+export function eip55(lower: string): string {
+  const digest = keccak_256(ascii.encode(lower));
+  let out = "";
+  for (let i = 0; i < lower.length; i++) {
+    const c = lower[i]!;
+    const nibble = (digest[i >> 1]! >> (i % 2 === 0 ? 4 : 0)) & 15;
+    out += c >= "a" && nibble >= 8 ? c.toUpperCase() : c;
+  }
+  return out;
 }
 
 /** The lowercase form of a 32-byte hash written as `0x` and 64 hex digits in either case, or null. */

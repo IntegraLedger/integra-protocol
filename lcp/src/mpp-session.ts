@@ -32,7 +32,7 @@ import {
   type EvmTransaction,
   type Permit2TypedData,
 } from "./evm.js";
-import { isAddress, normalHash, uint256Of } from "./fields.js";
+import { isAddress, isHexAddress, normalHash, uint256Of } from "./fields.js";
 import {
   byType,
   challengeSnapshot,
@@ -2203,7 +2203,7 @@ async function closeRead(
  * address or null (a contract creation), and whose `input` is `0x` and an even number of hex digits, of any length.
  */
 function isTransactionRead(tx: unknown): boolean {
-  return isObject(tx) && isAddress(tx.from) && (tx.to === null || isAddress(tx.to)) && isHexBytes(tx.input, 0, Number.MAX_SAFE_INTEGER);
+  return isObject(tx) && isHexAddress(tx.from) && (tx.to === null || isHexAddress(tx.to)) && isHexBytes(tx.input, 0, Number.MAX_SAFE_INTEGER);
 }
 
 /**

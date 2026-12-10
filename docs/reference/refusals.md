@@ -13,6 +13,10 @@ The writers whose type carries no refusal, such as `toLcpString`, throw a
 `TypeError` on an argument outside their type instead ([What throws](../concepts/refusals.md#what-throws)).
 A link is an absolute URL, on this page, when the WHATWG URL Standard's basic URL parser reads it with no base, as the
 package's own copy of that parser reads it ([The link](../concepts/atr-hash.md#the-link)), on every runtime alike.
+An EVM address, on this page, is `0x` and 40 hex digits whose letters are all in lower case, all in upper case, or
+mixed in the address's EIP-55 checksummed spelling: a mixed-case spelling that is not the checksum is no address,
+wherever a challenge, an option, a payment presented, a reference or a build input gives it, as ethers and viem refuse
+it. An address a node answers is read in any case.
 This page lists all 563 codes the package can return, by namespace. CI checks that every `refusal(…)` call in the
 source passes its code as a string literal, that this page lists exactly those codes, each once, and that this total
 and the namespace counts below match its rows.

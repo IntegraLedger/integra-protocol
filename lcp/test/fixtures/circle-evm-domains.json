@@ -1,5 +1,5 @@
 {
- "about": "One row per EVM token deployment read live on 2026-09-25 (02:39:04Z-02:41:32Z): name(), version() and DOMAIN_SEPARATOR() by read-only eth_call; standard is true where the separator equals keccak256 of EIP712Domain(name, version, chainId, asset). Sonic Blaze Testnet was not read and has no row.",
+ "about": "One row per EVM token deployment read live on 2026-09-25 (02:39:04Z-02:41:32Z): name(), version() and DOMAIN_SEPARATOR() by read-only eth_call; standard is true where the separator equals keccak256 of EIP712Domain(name, version, chainId, asset). Sonic Blaze Testnet was not read and has no row. Each asset is written in its EIP-55 spelling: World Chain's USDC was first written in a mixed case whose checksum fails, which lcp refuses.",
  "rows": [
   {
    "chain": "Arbitrum",
@@ -235,7 +235,7 @@
    "chain": "World Chain",
    "caip2": "eip155:480",
    "token": "USDC",
-   "asset": "0x79A02482A880bCe3F13E09da970dC34dB4cD24D1",
+   "asset": "0x79A02482A880bCE3F13e09Da970dC34db4CD24d1",
    "name": "USDC",
    "version": "2",
    "separator": "0x936533d5f85622a8261854e20bb87f4e849dde486f429bc1fb66202b7cde09ec",

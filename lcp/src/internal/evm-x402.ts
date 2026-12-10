@@ -7,7 +7,7 @@
  */
 import { agreementValue, type AtrHash } from "./core.js";
 import { addressOfWord, addressWord, bytesOf, concat, hexOf, keccakHex, uintOf, uintWord, wordAt, type Hex } from "../evm-abi.js";
-import { isAddress, isObject, normalHash, uint256Of } from "../fields.js";
+import { isHexAddress, isObject, normalHash, uint256Of } from "../fields.js";
 import {
   AUTHORIZATION_STATE_SELECTOR,
   AUTHORIZATION_USED_TOPIC,
@@ -987,7 +987,7 @@ export const SYSTEM_TRANSFER_EMITTER = "0xffffffffffffffffffffffffffffffffffffff
 export function transfersIn(logs: readonly EvmLog[]): TransferAt[] {
   const out: TransferAt[] = [];
   logs.forEach((l, i) => {
-    if (l.topics.length !== 3 || !same(l.topics[0], TRANSFER_TOPIC) || !isAddress(l.address)) return;
+    if (l.topics.length !== 3 || !same(l.topics[0], TRANSFER_TOPIC) || !isHexAddress(l.address)) return;
     if (same(l.address, SYSTEM_TRANSFER_EMITTER)) return;
     const from = topicAddress(l.topics[1]);
     const to = topicAddress(l.topics[2]);

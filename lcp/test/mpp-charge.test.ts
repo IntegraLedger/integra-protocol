@@ -577,7 +577,7 @@ describe("mpp-charge-evm-permit2.json", () => {
 
   it("build refuses splits that leave no primary amount", async () => {
     const r = JSON.parse(P.fixed.R_E6b);
-    r.methodDetails.splits = [{ amount: "10000", recipient: "0x8Ba1f109551bD432803012645Ac136ddd64DBA72" }];
+    r.methodDetails.splits = [{ amount: "10000", recipient: "0x8ba1f109551bD432803012645Ac136ddd64DBA72" }];
     // `place` refuses this request (pairingsOf), so the challenge carrying it is R_E6b's placed challenge with the
     // request replaced: its id and opaque carry H, and the filter reads the splits.
     expect(place([challenge("evm", "charge", JSON.stringify(r))], H, link, challenge("evm", "charge", JSON.stringify(r)), 0)).toEqual({
@@ -599,14 +599,14 @@ describe("mpp-charge-evm-permit2.json", () => {
   // `transferDetails[0]` is the primary transfer and `transferDetails[i+1]` is `splits[i]`.
   it("build writes a split of amount 0 as its own transfer, after the primary", async () => {
     const r = JSON.parse(P.fixed.R_E6b);
-    r.methodDetails.splits = [{ amount: "0", recipient: "0x8Ba1f109551bD432803012645Ac136ddd64DBA72" }];
+    r.methodDetails.splits = [{ amount: "0", recipient: "0x8ba1f109551bD432803012645Ac136ddd64DBA72" }];
     const ch = placedOf(challenge("evm", "charge", JSON.stringify(r)));
     const u = eip712(await evmPermit2.build({ challenge: ch, from: A.fixed.payer, now: A.fixed.now, spender }, H));
     expect(u.request.typedData.primaryType).toBe("PermitBatchWitnessTransferFrom");
     const cred = u.complete(P.MV6b.expectSignature) as MppCredential<MppChallenge>;
     expect(cred.payload["transferDetails"]).toEqual([
       { to: RECIPIENT_E, requestedAmount: "10000" },
-      { to: "0x8Ba1f109551bD432803012645Ac136ddd64DBA72", requestedAmount: "0" },
+      { to: "0x8ba1f109551bD432803012645Ac136ddd64DBA72", requestedAmount: "0" },
     ]);
   });
 });

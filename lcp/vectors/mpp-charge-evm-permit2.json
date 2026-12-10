@@ -1,12 +1,12 @@
 {
- "about": "Vectors for mpp/charge/evm/permit2, single and batch. Expected values were computed with eth-account 0.14.0, eth-abi 6.0.0, eth-utils 6.0.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4, mppx 0.15.0 (the challenge hash) and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0; the Permit2 spender is Anvil account 1. C_E and C_T are mpp-challenge.json's fixed challenges. Under the profile read-status, MV6b's splitOnlyReceipt, failed before, is pending search-incomplete: at coverage full no failed is answered until the search for H is read whole (rule 24).",
+ "about": "Vectors for mpp/charge/evm/permit2, single and batch. Expected values were computed with eth-account 0.14.0, eth-abi 6.0.0, eth-utils 6.0.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4, mppx 0.15.0 (the challenge hash) and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0; the Permit2 spender is Anvil account 1. C_E and C_T are mpp-challenge.json's fixed challenges. Under the profile read-status, MV6b's splitOnlyReceipt, failed before, is pending search-incomplete: at coverage full no failed is answered until the search for H is read whole (rule 24). 0x8ba1f109551bD432803012645Ac136ddd64DBA72 is the EVM charge draft's example address (draft-evm-charge-00, lines 367 and 582 at tempoxyz/mpp-specs 7904052) in its EIP-55 spelling: the draft spells it 0x8Ba1f109…, a mixed case whose checksum fails, which lcp refuses.",
  "fixed": {
   "payerKey": "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
   "payer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
   "now": 1790000000,
   "spender": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
-  "R_E6b": "{\"amount\":\"10000\",\"currency\":\"0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"methodDetails\":{\"chainId\":84532,\"credentialTypes\":[\"permit2\"],\"permit2Address\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\",\"splits\":[{\"amount\":\"500\",\"recipient\":\"0x8Ba1f109551bD432803012645Ac136ddd64DBA72\"}]},\"recipient\":\"0x209693Bc6afc0C5328bA36FaF03C514EF312287C\"}",
-  "R_E6bAuthorizationOnly": "{\"amount\":\"10000\",\"currency\":\"0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"methodDetails\":{\"chainId\":84532,\"credentialTypes\":[\"authorization\"],\"permit2Address\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\",\"splits\":[{\"amount\":\"500\",\"recipient\":\"0x8Ba1f109551bD432803012645Ac136ddd64DBA72\"}]},\"recipient\":\"0x209693Bc6afc0C5328bA36FaF03C514EF312287C\"}"
+  "R_E6b": "{\"amount\":\"10000\",\"currency\":\"0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"methodDetails\":{\"chainId\":84532,\"credentialTypes\":[\"permit2\"],\"permit2Address\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\",\"splits\":[{\"amount\":\"500\",\"recipient\":\"0x8ba1f109551bD432803012645Ac136ddd64DBA72\"}]},\"recipient\":\"0x209693Bc6afc0C5328bA36FaF03C514EF312287C\"}",
+  "R_E6bAuthorizationOnly": "{\"amount\":\"10000\",\"currency\":\"0x036CbD53842c5426634e7929541eC2318f3dCF7e\",\"methodDetails\":{\"chainId\":84532,\"credentialTypes\":[\"authorization\"],\"permit2Address\":\"0x000000000022D473030F116dDEE9F6B43aC78BA3\",\"splits\":[{\"amount\":\"500\",\"recipient\":\"0x8ba1f109551bD432803012645Ac136ddd64DBA72\"}]},\"recipient\":\"0x209693Bc6afc0C5328bA36FaF03C514EF312287C\"}"
  },
  "MV6": {
   "case": "build (single) for MV3's placed C_E with spender S, EIP-712, sign, bound",
@@ -44,7 +44,7 @@
     "requestedAmount": "9500"
    },
    {
-    "to": "0x8Ba1f109551bD432803012645Ac136ddd64DBA72",
+    "to": "0x8ba1f109551bD432803012645Ac136ddd64DBA72",
     "requestedAmount": "500"
    }
   ],
