@@ -14,15 +14,16 @@ export const CASPER = /* @__PURE__ */ freeze({
     broadcasts: "payee",
     read: {
       endpoint: ["json-rpc"],
-      note: "a node or its sidecar whose `available_block_range.low` is at or below the position the caller gives",
+      note: "a node or its sidecar whose `available_block_range.low` is at or below the position the option states, as issued",
       search:
         "Keyed by `(from, n)` in the token's `used_nonces`, `n` the signed nonce, read with `state_get_dictionary_item` at " +
         "past state roots: at the newest block, then bisecting block heights to the first block where it is set, whose " +
         "transactions are read for the one that set it; each token package keeps its own, so this read, read to its end, " +
         "proves no absence.",
       history:
-        "from the position (a block height; every block is final), or with none from the lowest height the node serves; " +
-        "a position above the newest executed block is one the node has not reached, `search-incomplete`",
+        "from the position the option states, as issued (a block height; every block is final), or, where it states none, " +
+        "from the lowest height the node serves; a position above the newest executed block is one the node has not " +
+        "reached, `search-incomplete`",
       contracts: ["the asset packages whose dictionary and item key a run has shown"],
       lapse:
         "`validBefore`, which the payer signed, with the nonce unset at a final block whose timestamp is past it; answered " +

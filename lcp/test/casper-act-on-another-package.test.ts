@@ -53,8 +53,9 @@ describe("x402/exact/casper: an act of the payer's under H on another token pack
       },
     };
     const presented = { from: PAYER, to: PAYEE, value: "1", validAfter: "0", validBefore: `${VALID_BEFORE}`, nonce: H };
-    const ref = { network: NETWORK, asset: ASSET, from: PAYER, nonce: H, settleBy: Number(VALID_BEFORE), payee: PAYEE, presented, h: H } as const;
-    const answer = await exactCasper.status(ref, reader, { act: "payment", finality: "finalized", after: 1000n } as never);
+    const position = { number: 1000n, hash: "b1".repeat(32) };
+    const ref = { network: NETWORK, asset: ASSET, from: PAYER, nonce: H, settleBy: Number(VALID_BEFORE), payee: PAYEE, presented, h: H, position } as const;
+    const answer = await exactCasper.status(ref, reader, { act: "payment", finality: "finalized" });
     // The exercise happened: the read found the block that set the item and read its transactions.
     expect(asked).toContain(`block ${SET_AT} 0`);
     expect(answer).toMatchObject({ state: "settled", transaction: onOther.transaction, presented: "no" });

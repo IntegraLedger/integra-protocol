@@ -197,7 +197,7 @@
   }
  },
  "C4": {
-  "about": "status over a constructed node (no answer of a live node is recorded yet): head, the newest executed block; lowest, its available_block_range.low; setFrom, the first height at which used_nonces[(from, nonce)] of the reference's asset is set (null: unset at every height); pages, the executed transactions of block setFrom, a page each; failFrom, where given, the page of that block, counted from 1, from which every read of its transactions rejects; fail, the reader rejects. nonceUsed answers null below lowest and above head. Heights and amounts are decimal strings; a call's nonce is hex. Each transfer of what moved is named by its transaction and its place, the transaction's own call to the package by its entry point. Every pending answer states rangeLeft: true where the read holds the search inside the bisection or the block's pages, or the position given is above the head, false where it read to its end. Each expected answer is derived from the profile's rules 12 to 22 and read-status.md, none taken from the package's output.",
+  "about": "status over a constructed node (no answer of a live node is recorded yet): head, the newest executed block; lowest, its available_block_range.low; setFrom, the first height at which used_nonces[(from, nonce)] of the reference's asset is set (null: unset at every height); pages, the executed transactions of block setFrom, a page each; failFrom, where given, the page of that block, counted from 1, from which every read of its transactions rejects; fail, the reader rejects. nonceUsed answers null below lowest and above head. A row's position, where it gives one, is the position at issue its reference states, C4.ref (C5's reference, for C5) with it as its position, as reference gives it from the option's extra.legalContextPosition (read-status rule 4; the position rows): number, a block height, and hash, constructed, the SHA-256 of the ASCII text of the namespace, a space and the height, such as casper 4000 (GNU coreutils sha256sum), since no node was read; the read does not yet read the hash. A row that gives none is read with no position. Heights and amounts are decimal strings; a call's nonce is hex. Each transfer of what moved is named by its transaction and its place, the transaction's own call to the package by its entry point. Every pending answer states rangeLeft: true where the read holds the search inside the bisection or the block's pages, or the position is above the head, false where it read to its end. Each expected answer is derived from the profile's rules 12 to 22 and read-status.md, none taken from the package's output.",
   "ref": {
    "network": "casper:casper-test",
    "asset": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
@@ -247,10 +247,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -302,10 +305,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -357,10 +363,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -412,10 +421,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -467,10 +479,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -522,10 +537,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -584,10 +602,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -651,10 +672,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -717,10 +741,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -772,10 +799,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -815,10 +845,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -858,10 +891,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4300",
+     "hash": "fae2ccd40dad71c4c636956e5d34ff028b0731032c33514daf158157e20a44c5"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4300"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -913,10 +949,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4300",
+     "hash": "fae2ccd40dad71c4c636956e5d34ff028b0731032c33514daf158157e20a44c5"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4300"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -972,10 +1011,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "5100",
+     "hash": "4021b2ae599575bb809ab2d9b9ac20ec832537d22f3bfa6d3e3d1ea737bb9d4d"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "5100"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -1069,10 +1111,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -1095,10 +1140,13 @@
       []
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -1154,10 +1202,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -1241,10 +1292,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -1328,10 +1382,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -1415,10 +1472,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
      "finality": "finalized",
-     "after": "4000",
      "others": [
       {
        "transaction": "CDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCDCD"
@@ -1491,10 +1551,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -1545,10 +1608,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -1735,10 +1801,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -1927,10 +1996,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
      "finality": "finalized",
-     "after": "4000",
      "search": {
       "unset": "4241",
       "block": "4242",
@@ -2131,10 +2203,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
      "finality": "finalized",
-     "after": "4000",
      "search": {
       "unset": "4241",
       "block": "4242",
@@ -2216,10 +2291,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -2264,10 +2342,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "500",
+     "hash": "4264f4ab960f429efacb56a4027fd2a61283b66e965ff0716c68a774cba5156a"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "500"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "unreadable",
@@ -2347,10 +2428,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "agreement",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "unreadable",
@@ -2388,10 +2472,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
      "finality": "finalized",
-     "after": "4000",
      "others": [
       {
        "transaction": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"
@@ -2442,10 +2529,13 @@
      ],
      "fail": true
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "unreadable",
@@ -2506,10 +2596,13 @@
       "answer": "malformed"
      }
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "settled",
@@ -2601,10 +2694,13 @@
       "answer": "malformed"
      }
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -2671,10 +2767,13 @@
       "answer": "null"
      }
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -2753,10 +2852,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -2824,10 +2926,13 @@
       "answer": "repeat"
      }
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -2876,10 +2981,13 @@
       "4250"
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
-     "finality": "finalized",
-     "after": "4000"
+     "finality": "finalized"
     },
     "expectStatus": {
      "state": "pending",
@@ -2923,10 +3031,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
      "finality": "finalized",
-     "after": "4000",
      "search": {
       "unset": "4000",
       "set": "4500"
@@ -2985,10 +3096,13 @@
       "4250"
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
      "finality": "finalized",
-     "after": "4000",
      "search": {
       "unset": "4000",
       "set": "4500"
@@ -3050,10 +3164,13 @@
      ],
      "failFrom": 2
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
      "finality": "finalized",
-     "after": "4000",
      "search": {
       "unset": "4241",
       "block": "4242",
@@ -3130,10 +3247,13 @@
      ],
      "failFrom": 2
     },
+    "position": {
+     "number": "4300",
+     "hash": "fae2ccd40dad71c4c636956e5d34ff028b0731032c33514daf158157e20a44c5"
+    },
     "query": {
      "act": "payment",
      "finality": "finalized",
-     "after": "4300",
      "search": {
       "unset": "4241",
       "block": "4242",
@@ -3209,10 +3329,13 @@
       ]
      ]
     },
+    "position": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
     "query": {
      "act": "payment",
      "finality": "finalized",
-     "after": "4000",
      "search": {
       "unset": "4241",
       "block": "4242",
@@ -3961,10 +4084,13 @@
      ]
     ]
    },
+   "position": {
+    "number": "4000",
+    "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+   },
    "query": {
     "act": "agreement",
-    "finality": "finalized",
-    "after": "4000"
+    "finality": "finalized"
    },
    "expectStatus": {
     "state": "settled",
@@ -3985,5 +4111,79 @@
     "presented": "no"
    }
   }
+ },
+ "position": {
+  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a block height as a decimal string, and hash, the block's hash in Casper's spelling, 64 hex digits in lower case, constructed as C4's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and C2's payment whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a block height, beside the members C3.expect holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/position-malformed.",
+  "rows": [
+   {
+    "case": "the option states a position and the payment's accepted is that option: reference gives it as the reference's position",
+    "option": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
+    "accepted": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
+    "expect": {
+     "position": {
+      "number": "4000",
+      "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+     }
+    }
+   },
+   {
+    "case": "the payment's accepted states another position than the option's: x402/accepted-not-option, the position read from the option alone",
+    "option": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
+    "accepted": {
+     "number": "4300",
+     "hash": "fae2ccd40dad71c4c636956e5d34ff028b0731032c33514daf158157e20a44c5"
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the payment's accepted drops the position the option states: x402/accepted-not-option",
+    "option": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the payment's accepted states a position where the option states none: x402/accepted-not-option, a position the buyer adds never read",
+    "accepted": {
+     "number": "4000",
+     "hash": "09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the option and the payment's accepted state a position whose hash carries a 0x, which Casper's spelling does not write: x402/position-malformed",
+    "option": {
+     "number": "4000",
+     "hash": "0x09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
+    "accepted": {
+     "number": "4000",
+     "hash": "0x09baf0b56e413ec18aea78d0e44a0ed9ef75134e52b4cf8f06338e0d6c861209"
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/position-malformed"
+    }
+   }
+  ]
  }
 }

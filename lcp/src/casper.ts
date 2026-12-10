@@ -9,7 +9,7 @@ import type { Field, Hex } from "./evm.js";
 import { deepFreeze, isObject, normalHash, UINT256_LIMIT, uint256Of } from "./fields.js";
 import type { CasperAuthorization, CasperPaymentPayload } from "./internal/casper.js";
 export type { CasperAuthorization, CasperPaymentPayload } from "./internal/casper.js";
-import { acceptedBy, advertiseFor, chosen, filterOf, isAmount, isTimeoutSeconds, legalContextOf, paymentWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
+import { acceptedBy, advertiseFor, chosen, filterOf, isAmount, isTimeoutSeconds, legalContextOf, paymentWith, positionOf, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
 import { decimalBelow, U64_LIMIT } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -23,8 +23,10 @@ import { x402Payee } from "./internal/payee.js";
 import { agreementValue } from "./internal/core.js";
 import {
   decide,
+  fromReference,
   type Act,
   type CarriesUndecoded,
+  type DecideQuery,
   type Facts,
   type RecoverInput,
   type Seen,
@@ -34,10 +36,12 @@ import {
   type UnreadableReason,
 } from "./internal/read.js";
 import { bigintOrder, isQuery, ledgerOf } from "./internal/read-ledger.js";
+import { bigintAtIssue, issuePositionIn, type AtIssue } from "./internal/position.js";
 import type { Entry } from "./internal/registry.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { X402Advertise, X402Read } from "./internal/x402.js";
+export type { AtIssue } from "./internal/position.js";
 
 /** CAIP-2: `casper:` and the chainspec name. */
 export type CasperNetwork = `casper:${string}`;
@@ -130,8 +134,9 @@ export interface CasperReader {
 /**
  * The read keys `reference` returns: the network, the token package, the authorization's `from`, the signed nonce (H on
  * a payment, the agreement's value on an agreement), `settleBy`, which is `validBefore` up to
- * `Number.MAX_SAFE_INTEGER`, the payee, the `payTo` of the option the payment answers, and the authorization as
- * presented, for `presented`. Addresses and hashes are lowercase.
+ * `Number.MAX_SAFE_INTEGER`, the payee, the `payTo` of the option the payment answers, the authorization as presented,
+ * for `presented`, and the position at issue that option states, where it states one. Addresses and hashes are
+ * lowercase.
  */
 export interface CasperRef {
   network: CasperNetwork;
@@ -141,6 +146,13 @@ export interface CasperRef {
   settleBy: number;
   payee: string;
   presented: CasperAuthorization;
+  /**
+   * The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued
+   * it (read-status rule 4): `number`, a block height, and `hash`, that block's hash as the option states it, 64 hex
+   * digits; `reference` gives it where the option states one. `status` reads from this position and from no other, and
+   * with none it reads with no position (read-status rule 18); it does not yet read the hash.
+   */
+  readonly position?: AtIssue<bigint>;
 }
 
 /**
@@ -373,29 +385,30 @@ function rejected(e: unknown): UnreadableReason {
 type CasperFacts = Facts<bigint, typeof FINAL, CasperCursor>;
 
 /**
- * The read of the nonce (profile rules 13 to 18): the item at the newest executed block; unset, the facts of a value
- * unconsumed, lapsed where that block's own timestamp is at or past `validBefore`, read to its end, with the height read
- * as the search's position where the caller gave a search position; set, the search: the block that set it, found by bisecting
- * the heights between one the item was read unset at (the position given, or the lowest height the node serves) and
- * one it was read set at (the newest, or the position given where the item is already set there), and that block's
- * transactions read in order, a page at a time and at most `CASPER_MAX_PAGE_CALLS` calls of a page a call, a call there
- * that carries either of H's values and that the read cannot decode named as an item the search could not decode, the
- * search reading on past it. A read inside the search that ends it, a rejection, an answer out of the reader's form or
- * the node's answer that it does not serve the block or the state, keeps what was read, holding the search at the
- * read, where the search's position moved before it; where it had not, the read reports the reason. The newest
- * executed block is final, so the value's read there is both the final mark's and the latest head's, and its height is
- * the head the read reached (`through`). A position given above it is one the node has not reached: the read reads
- * nothing more and reports it (`start` `above-head`), holding a search position given. With no position given, the read
- * has no position (`start` `none`), and the bisection starts from the lowest height the node serves. The read of the
- * item covers one package's nonces, each token package keeping its own, so an authorization of the payer's under the
- * same nonce on another package is a payment carrying H that no read of this item shows: read to its end, the unset item
- * at the newest block or the block that set it read whole, the read proves no absence and never sets `proven`, so
- * where it would answer `failed`, `before-position` included, the answer is `pending`, `absence-unproven`.
+ * The read of the nonce (profile rules 13 to 18), from the position at issue the reference states, which `query.after`
+ * holds here: the item at the newest executed block; unset, the facts of a value unconsumed, lapsed where that block's
+ * own timestamp is at or past `validBefore`, read to its end, with the height read as the search's position where the
+ * caller gave a search position; set, the search: the block that set it, found by bisecting the heights between one the
+ * item was read unset at (the position at issue, or the lowest height the node serves) and one it was read set at (the
+ * newest, or the position at issue where the item is already set there), and that block's transactions read in order, a
+ * page at a time and at most `CASPER_MAX_PAGE_CALLS` calls of a page a call, a call there that carries either of H's
+ * values and that the read cannot decode named as an item the search could not decode, the search reading on past it. A
+ * read inside the search that ends it, a rejection, an answer out of the reader's form or the node's answer that it
+ * does not serve the block or the state, keeps what was read, holding the search at the read, where the search's
+ * position moved before it; where it had not, the read reports the reason. The newest executed block is final, so the
+ * value's read there is both the final mark's and the latest head's, and its height is the head the read reached
+ * (`through`). A position at issue above it is one the node has not reached: the read reads nothing more and reports it
+ * (`start` `above-head`), holding a search position given. Where the reference states no position, the read has no
+ * position (`start` `none`), and the bisection starts from the lowest height the node serves. The read of the item
+ * covers one package's nonces, each token package keeping its own, so an authorization of the payer's under the same
+ * nonce on another package is a payment carrying H that no read of this item shows: read to its end, the unset item at
+ * the newest block or the block that set it read whole, the read proves no absence and never sets `proven`, so where it
+ * would answer `failed`, `before-position` included, the answer is `pending`, `absence-unproven`.
  */
 async function readCasper(
   k: Keys,
   reader: CasperReader,
-  query: StatusQuery<CasperRefRead, bigint, typeof FINAL, CasperCursor>,
+  query: DecideQuery<CasperRefRead, bigint, typeof FINAL, CasperCursor>,
 ): Promise<CasperFacts> {
   const nonce = hexBytes(k.nonce.slice(2));
   const usedAt = async (height: bigint): Promise<boolean> => {
@@ -408,7 +421,7 @@ async function readCasper(
   if (!isObject(head) || typeof head.height !== "bigint" || typeof head.timestamp !== "bigint") throw new Stop("unparseable");
   // What every fact of the read states beside what it observed: the head it reached, and the position as it held it.
   const base = { history: true, through: head.height, ...(query.after === undefined ? { start: "none" as const } : {}) };
-  // A position given above the newest executed block is one the node has not reached (read-status rules 4 and 19).
+  // A position at issue above the newest executed block is one the node has not reached (read-status rules 4 and 19).
   if (query.after !== undefined && query.after > head.height) {
     const at = query.search === undefined ? {} : { at: query.search };
     return { seen: [], search: { whole: false, ...at }, history: true, through: head.height, start: "above-head" };
@@ -623,33 +636,40 @@ function presentedOf(c: CasperCall, asset: string, p: CasperAuthorization): "yes
  * reference or a search position that is not one, a reference without the authorization as presented among them, is
  * `unreadable`, `unparseable`, with nothing read, and a reader for another network `chain-mismatch`. A read that fails
  * before the search is `unreadable` by its reason: a rejection by its `ReaderError` kind, `too-large` or `unparseable`
- * (`malformed`), and any other `transport`; an answer out of the reader's form `unparseable`; and the node's answer that
- * it does not serve a block's state, or a transaction a search position names, `history-gap`. A read inside the search
- * (a probe of the item, a page of the block's transactions, or a call of a page) that fails the same way, or a block
- * the node does not serve, ends the search: after the search's position moved in the call, `pending`,
+ * (`malformed`), and any other `transport`; an answer out of the reader's form `unparseable`; and the node's answer
+ * that it does not serve a block's state, or a transaction a search position names, `history-gap`. A read inside the
+ * search (a probe of the item, a page of the block's transactions, or a call of a page) that fails the same way, or a
+ * block the node does not serve, ends the search: after the search's position moved in the call, `pending`,
  * `search-incomplete`, held at that read, from which the next call reads it again, an act read before it answering as
  * found; before, `unreadable` by its reason, unless what the call read settles the act. The act asked about is the
  * payer's authorization under the act's own nonce on whatever package it calls, the read comparing no asset, and it is
- * answered wherever it lies, at or before the position given included. A position given above the newest block the
- * node has executed is one it has not reached: `pending`, `search-incomplete`, with range left, the search position
- * given carried back. The read of the item proves no absence, so the read answers no `failed`: where it would,
- * `before-position` included, it answers `pending`, `absence-unproven`. On `settled` the answer states `presented`, the
- * executed call, its package among its members, compared with the authorization as presented.
+ * answered wherever it lies, at or before the position at issue included. The read starts from the position at issue
+ * the reference states (`ref.position`), which `reference` takes from the option the payment answers, as the seller
+ * issued it, and from no position a caller writes into its query; where the reference states none, the read has no
+ * position (read-status rules 4 and 18). A reference whose `position` is not a block height below 2^64 with a hash of
+ * 64 hex digits is `unparseable`, with nothing read. A position at issue above the newest block the node has executed
+ * is one it has not reached: `pending`, `search-incomplete`, with range left, the search position given carried back.
+ * The read of the item proves no absence, so the read answers no `failed`: where it would, `before-position` included,
+ * it answers `pending`, `absence-unproven`. On `settled` the answer states `presented`, the executed call, its package
+ * among its members, compared with the authorization as presented.
  */
 export async function casperStatus(
   ref: CasperRefRead,
   reader: CasperReader,
   query: StatusQuery<CasperRefRead, bigint, typeof FINAL, CasperCursor>,
 ): Promise<CasperStatus> {
-  if (!isQuery(query, MARKS, (p) => typeof p === "bigint") || (query.search !== undefined && !isCursor(query.search))) {
+  // The position the read starts from is the reference's (read-status rule 4).
+  const after = startOf(ref);
+  const asked = after === null ? undefined : fromReference(query, after);
+  if (asked === undefined || !isQuery(asked, MARKS, (p) => typeof p === "bigint") || (asked.search !== undefined && !isCursor(asked.search))) {
     return { state: "unreadable", reason: "unparseable", foreign: [] };
   }
-  const k = await keysOf(ref, query.act);
+  const k = await keysOf(ref, asked.act);
   if (k === undefined) return { state: "unreadable", reason: "unparseable", foreign: [] };
   if (!isObject(reader) || reader.network !== k.network) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
   // A transaction is compared in its lowercase spelling, as the read names it.
-  const others = query.others?.map((o) => ("transaction" in o && typeof o.transaction === "string" ? { transaction: o.transaction.toLowerCase() } : o));
-  const q = { ...query, ...(others === undefined ? {} : { others }) };
+  const others = asked.others?.map((o) => ("transaction" in o && typeof o.transaction === "string" ? { transaction: o.transaction.toLowerCase() } : o));
+  const q = { ...asked, ...(others === undefined ? {} : { others }) };
   let facts: CasperFacts;
   try {
     facts = await readCasper(k, reader, q);
@@ -657,6 +677,20 @@ export async function casperStatus(
     return { state: "unreadable", reason: rejected(e), foreign: [] };
   }
   return decide(facts, q, LEDGER);
+}
+
+/**
+ * The number of the position at issue a reference states, the block height the read starts from: undefined where it
+ * states none, and null where its `position` is not one: an object whose `number` is a bigint below 2^64 and whose
+ * `hash` is 64 hex digits, which are read in either case.
+ */
+function startOf(ref: unknown): bigint | undefined | null {
+  const p = isObject(ref) ? ref["position"] : undefined;
+  if (p === undefined) return undefined;
+  const number = isObject(p) ? p["number"] : undefined;
+  const hash = isObject(p) ? p["hash"] : undefined;
+  if (typeof number !== "bigint" || typeof hash !== "string") return null;
+  return issuePositionIn({ number: number.toString(), hash: hash.toLowerCase() }, "casper") === undefined ? null : number;
 }
 
 /**
@@ -817,11 +851,12 @@ async function bound(presented: unknown, given?: { readonly act: Act; readonly h
  * The read keys for finding this payment (profile rule 11): the network, the token package, `from`, the signed nonce
  * (given the act and H, checked as `bound` checks it; with nothing given, the act `payment`, whose nonce is H, so where
  * the payment echoes a legal context that decodes, its H must be the nonce, else `casper/nonce-not-bound`), `settleBy`,
- * which is `validBefore` up to
- * `Number.MAX_SAFE_INTEGER` and that value for a later one, the payee, the `payTo` of the option the payment answers,
- * and the authorization as presented. A presented `accepted` that is not that option is `x402/accepted-not-option`.
- * `validAfter` and `validBefore` are decimals below 2^64, CEP-3009's `valid_before` being a u64 whose largest value
- * never expires; `value` is a decimal uint256.
+ * which is `validBefore` up to `Number.MAX_SAFE_INTEGER` and that value for a later one, the payee, the `payTo` of the
+ * option the payment answers, the authorization as presented, and the position at issue that option states, where it
+ * states one, read by `positionOf` from the option given and never from the payment's `accepted` (read-status rule 4):
+ * its number a block height, its hash as the option states it. A presented `accepted` that is not that option is
+ * `x402/accepted-not-option`. `validAfter` and `validBefore` are decimals below 2^64, CEP-3009's `valid_before` being a
+ * u64 whose largest value never expires; `value` is a decimal uint256.
  */
 async function reference(
   presented: unknown,
@@ -833,6 +868,8 @@ async function reference(
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
   if (!sameJson(p.accepted, option)) return refusal("x402/accepted-not-option");
+  const stated = positionOf(option);
+  if (isRefusal(stated)) return stated;
   const a = p.payload.authorization;
   const value = uint256Of(a.value);
   const validAfter = decimalBelow(a.validAfter, U64_LIMIT);
@@ -845,6 +882,7 @@ async function reference(
   const signed = normalHash(a.nonce.startsWith("0x") ? a.nonce : `0x${a.nonce}`)!;
   const echoed = given === undefined ? legalContextOf(p.extensions) : undefined;
   if (echoed !== undefined && !isRefusal(echoed) && normalHash(echoed.h) !== signed) return refusal("casper/nonce-not-bound");
+  const position = bigintAtIssue(stated);
   return {
     network: p.accepted.network as CasperNetwork,
     asset: p.accepted.asset.toLowerCase(),
@@ -860,6 +898,7 @@ async function reference(
       validBefore: validBefore.toString(),
       nonce: signed,
     },
+    ...(position === undefined ? {} : { position }),
   };
 }
 
