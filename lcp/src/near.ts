@@ -206,6 +206,12 @@ export interface NearReader {
   /** `block` at finality "final": its header's height. */
   finalHeight(): Promise<bigint>;
   /**
+   * `status`'s `sync_info.earliest_block_height`: the lowest height whose block the node holds, from which it serves
+   * history; null where the node names none, as nearcore's `StatusSyncInfo` admits (`Option<BlockHeight>`). The read
+   * asks it only where the query gives no position, to start the search's listing there.
+   */
+  earliestHeight(): Promise<bigint | null>;
+  /**
    * `query` `view_access_key` at the finality asked, "final" or "optimistic" (the latest head), for the account and the
    * key, written as the RPC writes one: the key's nonce, or null where the account holds no such key, and the
    * `block_height` of the block whose state the answer reads, which the RPC gives in both answers.
@@ -552,9 +558,10 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * value, the payer's access key's nonce, read at `final` and at the latest head; and reads:
  * - the search for H: the changes of every access key of the payer's account, each read through the transaction that
  *   carried it, from the search position an earlier answer returned where the caller gives one at or past the position
- *   it gives, and otherwise from the block after the position the caller gives (the chain's first block, block 0, where
- *   it gives none, a listing on an archival node), up to the latest head the reader serves, a block's changes taken by
- *   key, then by nonce, then by transaction, whatever order the reader gives them in;
+ *   it gives, and otherwise from the block after the position the caller gives (where it gives none, the earliest block
+ *   the node holds, as its status states it, `NearReader.earliestHeight`, a listing of every block since, its cost a
+ *   read of each), up to the latest head the reader serves, a block's changes taken by key, then by nonce, then by
+ *   transaction, whatever order the reader gives them in;
  * - among them, the access-key search's find: where the nonce is read at or past the signed one, the first change of
  *   the reference's key that carried it to or past the signed one, at or below the block it was read so at, and the
  *   transaction that carried it. Where an earlier answer's position carries that change, its transaction is read again
@@ -601,8 +608,8 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * above the final height the node serves is a range it has not reached: no read of the search is made, the change a
  * search position carries among them, and the answer is `pending`, `search-incomplete`, with range left, with the
  * search position given where one was, an act the hint names standing. With no position given, an absence the read
- * would state is `pending`, `absence-unproven`, and a node that does not hold block 0 shows no history from it, the
- * listing not read. Every other `pending` answer gives a search position (`NearCursor`), save where the search read no
+ * would state is `pending`, `absence-unproven`, and a node that names no earliest block, or answers that it does not
+ * hold the one it names, shows no history from it, the listing not read. Every other `pending` answer gives a search position (`NearCursor`), save where the search read no
  * block: the place the search read to, the latest head where it read to it, never past a change that held it and never
  * above the final height, inside a block by the count of its changes read, carrying the access-key search's find
  * where it read it at or below the final height, and the transactions it could not decode; it has range left only
@@ -802,7 +809,16 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   const atFinal = await keyAt(reader, r, "final");
   const atLatest = await keyAt(reader, r, "optimistic");
   const latest = [final, atFinal.blockHeight, atLatest.blockHeight].reduce((a, b) => (b > a ? b : a));
-  const from = query.after === undefined ? 0n : query.after + 1n;
+  // With no position given the search is a listing from the earliest block the node holds, as its status states it
+  // (read-status rule 18): NEAR has no block at height 0, so a listing from there reads nothing on any node. A node that
+  // names none shows no history to list from.
+  let earliest: bigint | null | undefined;
+  if (query.after === undefined) {
+    const e: unknown = await reader.earliestHeight();
+    if (e !== null && !isHeight(e)) malformed();
+    earliest = e;
+  }
+  const from = query.after === undefined ? (earliest ?? 0n) : query.after + 1n;
   // A position given above the final height the node serves is a range the node has not reached: the read makes no
   // read of the search, the change a search position carries among them, and answers with the search position given
   // (read-status rules 18 and 19); the hint, a lookup before the search, is still read, and an act it finds stands.
@@ -1077,22 +1093,23 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   // reader's form or a range the node holds no history for, ends the search at the change that read was for, from which
   // the next call reads it again; what was read stands.
   let reached = start;
-  // With no position given the search is a listing from the chain's first block. A node that does not hold that block
-  // shows no history the act would be in, which with no position is no fault of the search: the listing is not read, and
-  // `decide` answers an absence it would state `pending`, `absence-unproven` (read-status rule 18).
-  let unserved = false;
+  // With no position given the search is a listing from the earliest block the node holds. A node that names none, or
+  // that answers the listing's first read as history it does not hold, as one that has since dropped that block does,
+  // shows no history the act would be in, which with no position is no fault of the search: the listing is not read in
+  // this call, and `decide` answers an absence it would state `pending`, `absence-unproven` (read-status rule 18).
+  let unserved = earliest === null;
   // A search position given past the latest head the node serves shows the node behind what an earlier read read: it
   // does not hold the blocks the read asks from. The search reads nothing and ends where the call began, `history-gap`,
   // so that `decide` answers `unreadable` unless what was read decides, and the next call, through a node that has
   // reached it, reads on (read-status rule 19).
   if (!aboveHead && ended === undefined && start.height > latest) ended = { reason: "history-gap", at: start };
-  if (!aboveHead && ended === undefined && start.height < latest) {
+  if (!aboveHead && !unserved && ended === undefined && start.height < latest) {
     const searchFrom = start.height + 1n;
     let ac: { changes: NearKeyChange[]; through: bigint } | undefined;
     try {
       ac = changesOf(await reader.accountKeyChanges(r.payer, searchFrom, latest), searchFrom, latest);
     } catch (e) {
-      if (e instanceof HistoryMissing && start.height < 0n) unserved = true;
+      if (e instanceof HistoryMissing && query.after === undefined) unserved = true;
       else ended = { reason: rejected(e), at: start };
     }
     if (ac !== undefined && ac.through >= searchFrom) reached = { height: ac.through, read: 0 };
@@ -1171,12 +1188,12 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
       : ended?.reason;
   const stopped = fault !== undefined && placeOrder(at, start) <= 0 ? fault : undefined;
   // Read to its head where the range was read to the latest head with no read that ended it and no change it could not
-  // name; and, with no position given, where the node holds no history from the chain's first block, so that the
-  // listing cannot begin there, which only another node changes. Whole where read to its head and the value was read:
-  // a key absent at either read, as one the payer deleted is, leaves the value unread, and it may have been taken before
-  // the key went, which the read does not show, so with a position given such a search is never whole and the read
-  // answers `pending`, `search-incomplete`, never `not-found` (the profile's rules 8 and 12), with no range left once it
-  // is read to its head, since only a later head changes it. With no position given there is no `not-found` to hold
+  // name; and, with no position given, where the node names no earliest block, or does not hold the one the listing
+  // begins at, so that the listing is not read, which only another node changes. Whole where read to its head and the
+  // value was read: a key absent at either read, as one the payer deleted is, leaves the value unread, and it may have
+  // been taken before the key went, which the read does not show, so with a position given such a search is never
+  // whole and the read answers `pending`, `search-incomplete`, never `not-found` (the profile's rules 8 and 12), with no
+  // range left once it is read to its head, since only a later head changes it. With no position given there is no `not-found` to hold
   // back: the search read to its head is whole, and an absence it would state is `absence-unproven` (read-status rule
   // 18). No run has yet shown the changes of every key of the account to show every delegate action of the account (the
   // profile's rule 9), so a search read whole proves no absence, never `proven`: `decide` answers it `pending`,
@@ -1186,7 +1203,8 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   return {
     seen: [...(consumerSeen === undefined ? [] : [consumerSeen]), ...seen.values()],
     ...(value === undefined ? {} : { value }),
-    // A place below the first block, where the search read nothing, is no position: the next call starts there anyway.
+    // A place below the block the search begins at, where it read nothing, is no position where it is below block 0:
+    // the next call starts there anyway.
     search: { whole, ...(toHead && !whole ? { rangeLeft: false as const } : {}), ...(at.height < 0n ? {} : { at: cursorOf(at) }) },
     ...(undecoded.length === 0 ? {} : { undecoded }),
     history: !unserved,

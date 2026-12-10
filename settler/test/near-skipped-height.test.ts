@@ -64,3 +64,14 @@ describe("the NEAR reader's range read at a height with no block", () => {
     expect(await below.accountKeyChanges("payer.testnet", 101n, 105n)).toEqual({ history: "missing" });
   });
 });
+
+describe("the NEAR reader's earliest block", () => {
+  // lcp starts a read with no position at the earliest block the node holds: NEAR has no block at height 0.
+  it("gives the earliest block the node's status names, and null where it names none", async () => {
+    const held = nearReader("near:testnet", await node(50, []), performance.now() + 10_000);
+    expect(await held.earliestHeight()).toBe(50n);
+    await new Promise<void>((done) => server!.close(() => done()));
+    const unnamed = nearReader("near:testnet", await node(null, []), performance.now() + 10_000);
+    expect(await unnamed.earliestHeight()).toBeNull();
+  });
+});
