@@ -85,9 +85,16 @@ export interface PolkadotExtrinsic {
 }
 
 /**
+ * The state a runtime is read in: a block, by its hash or its height, names the runtime that executed it, read in the
+ * state of the block's parent, the state a block is executed in; `{ after: block }` names the runtime that executes the
+ * blocks after it, read in the state of that block itself, which holds a runtime upgrade the block enacted.
+ */
+export type PolkadotState = Hex | bigint | { readonly after: Hex | bigint };
+
+/**
  * Bounded, read-only calls against one network's `polkadot-rest-api`, and its declared `json-rpc` side endpoint for the
- * validation of a presented extrinsic and for a runtime's version and metadata. Every failure rejects. A block is named
- * by its hash, or by its height: the block the endpoint holds at that height.
+ * validation of a presented extrinsic and for a block's hash and a runtime's version and metadata. Every failure
+ * rejects. A block is named by its hash, or by its height: the block the endpoint holds at that height.
  */
 export interface PolkadotReader {
   readonly network: PolkadotNetwork;
@@ -95,6 +102,12 @@ export interface PolkadotReader {
   extrinsic(block: Hex | bigint, index: number): Promise<PolkadotExtrinsic | null>;
   /** `GET /blocks/{block}/extrinsics-raw`; null when the block does not exist. */
   rawExtrinsics(block: Hex | bigint): Promise<readonly Hex[] | null>;
+  /**
+   * The hash of the block the endpoint holds at `height` (`chain_getBlockHash`), `0x` and 64 hex digits; null where it
+   * holds none. The read resolves each height it reads once, and reads that block's extrinsics, runtime and records by
+   * the hash, so that a reorganisation between two reads cannot pair one block's items with another's runtime.
+   */
+  blockHash(height: bigint): Promise<Hex | null>;
   /** `GET /blocks/head/header` → number: the most recently finalized height. */
   finalizedHeight(): Promise<bigint>;
   /** `GET /blocks/head/header?finalized=false` → number: the latest head the endpoint serves. */
@@ -108,21 +121,24 @@ export interface PolkadotReader {
    */
   validate(extrinsic: Hex): Promise<{ valid: boolean; head: bigint }>;
   /**
-   * The version of the runtime that executed the block `block`, which decoded its extrinsics, read in the state of the
-   * block's parent, the state a block is executed in: its `specName` and `specVersion` (`state_getRuntimeVersion` at
-   * the parent's hash; polkadot-rest-api: `GET /runtime/spec?at=` that hash), and `codeHash`, the BLAKE2b-256 of the
-   * runtime's code in that state (`state_getStorageHash` of `:code`, the key `0x3a636f6465`, at the parent's hash), `0x`
-   * and 64 hex digits. Null where the endpoint holds no such block, or not its parent's state.
+   * The version of the runtime the state `state` holds (`PolkadotState`): for a block, the runtime that executed it,
+   * which decoded its extrinsics, read in the state of the block's parent; for `{ after: block }`, the runtime that
+   * executes the blocks after it, read in the state of that block. Its `specName` and `specVersion`
+   * (`state_getRuntimeVersion` at that state's block hash; polkadot-rest-api: `GET /runtime/spec?at=` that hash), and
+   * `codeHash`, the BLAKE2b-256 of the runtime's code in that state (`state_getStorageHash` of `:code`, the key
+   * `0x3a636f6465`, at that hash), `0x` and 64 hex digits. Null where the endpoint holds no such block, or answers that it
+   * no longer holds that state.
    */
-  runtime(block: Hex | bigint): Promise<{ specName: string; specVersion: number; codeHash: Hex } | null>;
+  runtime(state: PolkadotState): Promise<{ specName: string; specVersion: number; codeHash: Hex } | null>;
   /**
    * The metadata of that runtime, read in the same state: the SCALE `RuntimeMetadataPrefixed` as hex, at version 16
    * where `Metadata_metadata_versions` lists 16 (`state_call` of `Metadata_metadata_at_version` with `0x10000000`), else
    * at 15 where it lists 15, else `state_getMetadata`'s, version 14; never the unstable version `u32::MAX`; the `Option`
-   * and the length `Metadata_metadata_at_version` answers with stripped. Null where the endpoint holds no such block, or
-   * not its parent's state.
+   * and the length `Metadata_metadata_at_version` answers with stripped. `Metadata_metadata_versions` is the runtime's
+   * from version 2 of its `Metadata` API, which its version's `apis` names; a runtime below it is read by
+   * `state_getMetadata`. Null where the endpoint holds no such block, or answers that it no longer holds that state.
    */
-  metadata(block: Hex | bigint): Promise<Hex | null>;
+  metadata(state: PolkadotState): Promise<Hex | null>;
 }
 
 /** A signed extrinsic's era: mortal, with its period and phase, or immortal. */
@@ -159,8 +175,9 @@ export interface PolkadotCursor extends CarriesUndecoded {
    */
   readonly skip?: number;
   /**
-   * The timepoint of the signer's extrinsic at the signed nonce, the one item that consumed the single-use value, where
-   * the search found it at or below the finalized height: the next call reads it again, the search being past it, since
+   * The timepoint of the signer's extrinsic at the signed nonce, the one item that consumed the single-use value where
+   * the reference is confirmed (`polkadotStatus`), where the search found it at or below the finalized height, confirmed
+   * or not: the next call reads it again, the search being past it, since
    * `failed`, but `before-position` and `instrument-unused`, is answered on it alone. A read of it that fails ends that
    * call at the position it began from, this one standing: one the endpoint rejects or answers out of its shape, and
    * one that does not locate it, which the finalized chain holds, `history-gap` (read-status rule 19). No other item
@@ -304,7 +321,7 @@ const LAYOUTS = new WeakMap<PolkadotReader, Map<string, Layout | "none">>();
 const PROFILE_CALLS: readonly CallKind[] = ["utility.batch_all", "assets.transfer_keep_alive", "system.remark_with_event"];
 
 /**
- * The runtime that executed `block`, and its layout: `reader.runtime`, then, where the reader has given no layout for
+ * The runtime the state `state` holds, and its layout: `reader.runtime`, then, where the reader has given no layout for
  * that runtime, `reader.metadata`, parsed (`parseMetadata`, `layoutOf`) and held to the runtime's own `System.Version`,
  * whose `spec_name` and `spec_version` must be those `runtime` named. `none` where the metadata is of a version lcp does
  * not decode, below 14. A read that rejects is `transport`; one answered null, `history-gap`; an answer out of its
@@ -312,11 +329,11 @@ const PROFILE_CALLS: readonly CallKind[] = ["utility.batch_all", "assets.transfe
  */
 async function runtimeLayout(
   reader: PolkadotReader,
-  block: Hex | bigint,
+  state: PolkadotState,
 ): Promise<{ runtime: { specName: string; specVersion: number; codeHash: Hex }; layout: Layout | "none" } | "transport" | "history-gap" | "unparseable"> {
   let v: unknown;
   try {
-    v = await reader.runtime(block);
+    v = await reader.runtime(state);
   } catch {
     return "transport";
   }
@@ -339,7 +356,7 @@ async function runtimeLayout(
   if (known !== undefined) return { runtime, layout: known };
   let hex: unknown;
   try {
-    hex = await reader.metadata(block);
+    hex = await reader.metadata(state);
   } catch {
     return "transport";
   }
@@ -359,11 +376,13 @@ async function runtimeLayout(
 }
 
 /**
- * The runtime that executed `block`, a block hash or a height, read through `reader` for building the profile's call
- * (`build`, `encodeProfileCall`): its version, and its metadata, parsed and held to the runtime's own `System.Version`.
- * A payer builds for the runtime the chain runs by naming the latest block; a call built across a runtime upgrade that
- * changes the profile's calls is refused by a facilitator's `/verify`, which decodes it with the network's metadata
- * (the profile's rule 5). A reader or block that is not one is `polkadot/wrong-reader`; a read that rejects, an answer
+ * The runtime that executes the blocks after `block`, a block hash or a height, read through `reader` in that block's
+ * own state (`{ after: block }`), for building the profile's call (`build`, `encodeProfileCall`): its version, and its
+ * metadata, parsed and held to the runtime's own `System.Version`. A payer builds for the runtime the chain runs by
+ * naming the latest block it knows, whose state holds the runtime that executes the next block, an upgrade that block
+ * enacted included; a call built across a later runtime upgrade that changes the profile's calls is refused by a
+ * facilitator's `/verify`, which decodes it with the network's metadata (the profile's rule 5). A reader or block that
+ * is not one is `polkadot/wrong-reader`; a read that rejects, an answer
  * out of its shape, or metadata that does not parse or names another runtime, `polkadot/unreadable`; a block the
  * endpoint does not hold, `polkadot/not-found`; metadata of a version lcp does not decode, or one that does not name
  * the profile's calls (`Utility.batch_all`, `Assets.transfer_keep_alive` and `System.remark_with_event`) with the
@@ -372,7 +391,7 @@ async function runtimeLayout(
 export async function polkadotRuntime(reader: PolkadotReader, block: Hex | bigint): Promise<PolkadotRuntime | Refusal> {
   if (!isObject(reader) || !isNetwork(reader.network)) return refusal("polkadot/wrong-reader");
   if (!(typeof block === "bigint" && block >= 0n) && !(typeof block === "string" && BARE_HASH.test(block))) return refusal("polkadot/wrong-reader");
-  const got = await runtimeLayout(reader, block);
+  const got = await runtimeLayout(reader, { after: block });
   if (got === "transport" || got === "unparseable") return refusal("polkadot/unreadable");
   if (got === "history-gap") return refusal("polkadot/not-found");
   const layout = got.layout;
@@ -894,15 +913,20 @@ function beforeOf(xt: Uint8Array): Before {
   return { kind: "signed", id: xt[at] === 0x00 && at + 33 <= xt.length ? xt.subarray(at + 1, at + 33) : null };
 }
 
+/** The birth of `era` for an extrinsic the chain validated at `head`: the block its period and phase place there. */
+function birthOf(era: { period: number; phase: number }, head: bigint): bigint {
+  const period = BigInt(era.period);
+  const phase = BigInt(era.phase);
+  return ((head > phase ? head : phase) - phase) / period * period + phase;
+}
+
 /**
  * The last block that can include an extrinsic of `era` that the chain validated at `head`, as the settler takes it:
  * its era's death, and no later than `blockHashCount` + 1 blocks after its birth, the runtime's `System.BlockHashCount`.
  */
 function lastBlock(era: { period: number; phase: number }, head: bigint, blockHashCount: bigint): bigint {
-  const period = BigInt(era.period);
-  const phase = BigInt(era.phase);
-  const birth = ((head > phase ? head : phase) - phase) / period * period + phase;
-  const death = birth + period;
+  const birth = birthOf(era, head);
+  const death = birth + BigInt(era.period);
   const capped = birth + blockHashCount + 1n;
   return death - 1n < capped ? death - 1n : capped;
 }
@@ -914,7 +938,12 @@ function sameEra(a: PolkadotEra | undefined, b: PolkadotEra): boolean {
   return a.period === b.period && a.phase === b.phase;
 }
 
-type Found = { seen: Seen<bigint, PolkadotMark>; raw: Uint8Array };
+/**
+ * An item the read classified: what it saw of it, but whether it consumed the instrument, which is decided once the
+ * reference is held (`instrument`, where the item is the signer's at the signed nonce); and its preamble, which the
+ * reference is held to where the item is the presented extrinsic landed.
+ */
+type Found = { seen: Omit<Seen<bigint, PolkadotMark>, "consumed">; instrument: boolean; pre: Preamble | undefined };
 
 /** A read that established nothing, or one that stopped where the search can resume. */
 class Stop {
@@ -927,13 +956,15 @@ class Stop {
  * height, the latest head, and the account's nonce at each; then reads the timepoint a settler named, the hint, and the
  * instrument's extrinsic an earlier call's search found (the search position's `instrument`), the one item a search
  * position carries that the read reads again; then searches every block after the position the caller gave up to the
- * latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, decoding the
- * preamble of each signed v4 and v5 general item, whatever its size, by the metadata of the runtime that executed its
- * block (the reader's `runtime` and `metadata`, the runtime its parent's state holds): every explicit type before the
- * call skipped by its type, and the signer, era and nonce read only from the extensions and the address whose identifier
- * and shape the metadata gives (`CheckMortality`, `CheckNonce`, a v4 item's `MultiAddress::Id`, a v5 item's
- * `VerifyMultiSignature`); a v4 item another account's `MultiAddress::Id` signs, holding no remark of H, is passed by
- * that address. The signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose
+ * latest head, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, each kept as it is read, each height resolved to
+ * the hash of the block the endpoint holds there once (the reader's `blockHash`) and that block read by it, decoding
+ * each signed v4 and v5 general item whole, whatever its size, by the metadata of the runtime that executed its block
+ * (the reader's `runtime` and `metadata`, the runtime its parent's state holds): every explicit type before the call
+ * skipped by its type, then the call by the runtime's call type, which must end where the item ends before any value of
+ * it is read, and the signer, era and nonce read only from the extensions and the address whose identifier and shape the
+ * metadata gives (`CheckMortality`, `CheckNonce`, a v4 item's `MultiAddress::Id`, a v5 item's `VerifyMultiSignature`);
+ * a v4 item whose first address byte is `MultiAddress::Id`'s and names another account, holding no remark of H, is
+ * passed by that address before any metadata is read, and so is a v4 item whose address is another variant. The signer's extrinsic at the signed nonce is the instrument's, and every extrinsic whose
  * bytes hold the remark of H is read for the search for H. An item whose preamble the read does not decode, which could
  * be the signer's, is named among the items the search could not decode, and the search reads on past it, its position
  * carrying it (read-status rule 19). An extrinsic meets the profile's success where it dispatched (`success`) with
@@ -944,17 +975,23 @@ class Stop {
  * metadata's, by name; a destination or a `proxy.proxy`'s `real` other than `MultiAddress::Id` leaves the call unread,
  * since the runtime's address lookup is not in its metadata. An act of the payer's whose call it does not decode,
  * holding a call it does not read, and whose events name no transfer to the payee, is named among the items the search
- * could not decode, and so is any item whose preamble does not decode by its runtime's metadata, whose signer, or, for
- * the signer's own, whose nonce, that metadata gives no single slot of the expected shape for, or that a runtime
- * executed whose metadata is of a version lcp does not decode. Before the search, the reference's signer, era and nonce
- * are held to the presented extrinsic as the runtime that executed the finalized block decodes it, where its preamble
- * and call decode by that runtime's metadata: one that differs is unreadable `unparseable`. The search, read whole, proves no
- * absence (the profile's rule 8): an act of the payer can land through an XCM alias with no extrinsic whose bytes hold
- * the remark, so where the read would answer a `failed` but `before-position` it answers `pending`,
+ * could not decode, and so is any item that does not decode whole by its runtime's metadata, whose signer, or, for the
+ * signer's own, whose nonce, that metadata gives no single slot of the expected shape for, or that a runtime executed
+ * whose metadata is of a version lcp does not decode. The reference's signer, era and nonce, read from the presented
+ * bytes with no metadata, are held to the chain's own decoding of those bytes: a landed copy of the presented
+ * extrinsic, its signed body the presented one's, as the runtime that executed its block decodes it whole; and, where an
+ * answer needs the reference, where the search met the signer's item at the signed nonce or the lapse is asked, the
+ * presented extrinsic as the runtime after the finalized block decodes it whole (the reader's `runtime` and `metadata`
+ * of `{ after }` that block). A decoding that names another signer, era or nonce is unreadable `unparseable`; while
+ * none names all three as the reference does, which a decoding that names none of them, a presented extrinsic that does
+ * not decode whole, and a read of that runtime that fails leave so, no item is the instrument's consumer by the
+ * reference's nonce, so none answers `failed`, `before-position`, and the lapse is not answered. The search, read
+ * whole, proves no absence (the profile's rule 8): an act of the payer can land through an XCM alias with no extrinsic
+ * whose bytes hold the remark, so where the read would answer a `failed` but `before-position` it answers `pending`,
  * `absence-unproven`. The era's last block is proven only by the chain's validation of the presented extrinsic
- * answering valid, at the head it names (the search position's `validated`), and is no later than the finalized
- * block's runtime's own `System.BlockHashCount` + 1 blocks after its birth, and the lapse is the finalized height past
- * it with the account nonce not past the signed one. A ref, a reader or a query that is not one is unreadable
+ * answering valid, at the head it names (the search position's `validated`), and is no later than
+ * `System.BlockHashCount` + 1 blocks after its birth, that of the runtime after the finalized block; the lapse is the
+ * finalized height past it with the account nonce not past the signed one and the reference confirmed. A ref, a reader or a query that is not one is unreadable
  * `unparseable`, with nothing read; a reader for another network `chain-mismatch`; a read that rejects `transport`, and
  * an answer out of the endpoint's documented shape `unparseable`. A lookup before the search, of the hint or of the
  * position's `instrument`, that fails so ends the read at the position the call began from, the search not made: it is
@@ -1052,44 +1089,41 @@ async function readPolkadot(
     if (!isObject(v) || typeof v.valid !== "boolean") throw new Stop("unparseable");
     if (v.valid) validated = big(v.head);
   }
-  /** The layout of the runtime that executed each block, by its hash or height, read once a call. */
+  /** The layout of the runtime each state holds, by its block, read once a call. */
   const layouts = new Map<string, Layout | "none">();
   /**
-   * The layout of the runtime that executed the block `block`, by the reader's `runtime` and `metadata`
-   * (`runtimeLayout`): `none` where its metadata is of a version lcp does not decode. A read that fails ends the read
-   * it is part of, by its reason.
+   * The layout of the runtime the state `state` holds (`PolkadotState`), by the reader's `runtime` and `metadata`
+   * (`runtimeLayout`): `none` where its metadata is of a version lcp does not decode. A read that fails ends the read it
+   * is part of, by its reason.
    */
-  const layoutAt = async (block: Hex | bigint): Promise<Layout | "none"> => {
-    const key = typeof block === "bigint" ? `#${block}` : block.toLowerCase();
+  const layoutAt = async (state: PolkadotState): Promise<Layout | "none"> => {
+    const key = typeof state === "object" ? `after ${String(state.after).toLowerCase()}` : String(state).toLowerCase();
     const known = layouts.get(key);
     if (known !== undefined) return known;
-    const got = await runtimeLayout(reader, block);
+    const got = await runtimeLayout(reader, state);
     if (typeof got === "string") throw new Stop(got);
     layouts.set(key, got.layout);
     return got.layout;
   };
-  // D10: the reference reads the signer, era and nonce from the presented bytes with no metadata. They must be those
-  // of the presented extrinsic as the runtime that executed the finalized block decodes it, where it decodes whole by
-  // that runtime's metadata: one signed under an earlier layout may not decode by this one, and is then held to
-  // nothing here.
-  const current = await layoutAt(finalized);
   const presentedXt = fromHex(ref.extrinsic);
-  if (current !== "none") {
-    const p = preambleOf(presentedXt, current);
-    const decodes = p !== null && p.format === "signed";
-    if (decodes && (p.signer === null || p.signer === undefined || !equalBytes(p.signer, signer) || p.nonce !== signedNonce || !sameEra(p.era, ref.era))) {
-      throw new Stop("unparseable");
-    }
-  }
-  // D11: the era's longest life is that runtime's own `System.BlockHashCount`; with none, the lapse is never answered.
-  const blockHashCount = current === "none" ? undefined : current.blockHashCount;
-  const bound = ref.era === "immortal" || validated === undefined || blockHashCount === undefined ? undefined : lastBlock(ref.era, validated, blockHashCount);
   const others = (query.others ?? []).flatMap((o) =>
     "ref" in o && isObject(o.ref) && typeof o.ref.signer === "string" && typeof o.ref.nonce === "string" ? [o.ref] : [],
   );
 
   const found = new Map<string, Found>();
   const presentedBody = presentedBodyOf(presentedXt);
+  /** The hash of the block at each height the read resolved, once a call. */
+  const hashes = new Map<bigint, Hex>();
+  /** The hash of the block at height `n`, read once a call: the block whose extrinsics, runtime and records the read reads. */
+  const hashAt = async (n: bigint): Promise<Hex> => {
+    const known = hashes.get(n);
+    if (known !== undefined) return known;
+    const hash = await call(() => reader.blockHash(n));
+    if (hash === null) throw new Stop("history-gap");
+    if (typeof hash !== "string" || !BARE_HASH.test(hash)) throw new Stop("unparseable");
+    hashes.set(n, hash.toLowerCase() as Hex);
+    return hashes.get(n)!;
+  };
   /**
    * Classifies the item at `index` of a block, read whole, where it is the instrument's or holds the remark: `absent`
    * where the endpoint answers it holds no record of the item, and `again` where its record is not of that item, or
@@ -1097,7 +1131,7 @@ async function readPolkadot(
    * at that index (`finalRecord`). The caller reads `again` by where the block stands: the search, by the finalized
    * height (`searchBlock`); a lookup by a timepoint, as not located (`readAt`).
    */
-  const classify = async (block: Hex | bigint, index: number, xt: Uint8Array): Promise<"ok" | "undecoded" | "again" | "absent"> => {
+  const classify = async (block: Hex, index: number, xt: Uint8Array): Promise<"ok" | "undecoded" | "again" | "absent"> => {
     const before = beforeOf(xt);
     if (before.kind === "undecoded") return "undecoded";
     const carries = holds(xt, remark);
@@ -1170,14 +1204,13 @@ async function readPolkadot(
     // its signature apart, the members the payer signed that its bytes hold.
     const body = pre === undefined ? null : bodyOf(xt, pre);
     const presented = body === null || presentedBody === null ? "unshown" : equalBytes(body, presentedBody) ? "yes" : "no";
-    const seen: Seen<bigint, PolkadotMark> = {
+    const seen: Found["seen"] = {
       transaction,
       position: x.at.height,
       mark: at.finality,
       // It succeeded where it dispatched and, holding R, with `Remarked` for it: a failure that took the remark with it
       // is a failed result.
       result: (carries ? succeeded : x.success) ? "succeeded" : "failed",
-      consumed: instrument,
       carries: carries && (succeeded || instrument),
       party,
       kind: "same",
@@ -1192,7 +1225,7 @@ async function readPolkadot(
       ...(authority === undefined ? {} : { authority }),
       presented,
     };
-    found.set(transaction, { seen, raw: xt });
+    found.set(transaction, { seen, instrument, pre });
     return "ok";
   };
   /**
@@ -1251,21 +1284,23 @@ async function readPolkadot(
   let stop: UnreadableReason | undefined;
   if (start !== undefined) {
     /**
-     * Reads block `n` for the search, each item it holds from its item `first`. A read that ends the search gives its
-     * `Stop` and the items of the block read before it: one the endpoint rejects (`call`), one out of its documented
-     * shape, and a block, or the record of an item of a block it served, that the endpoint answers it does not hold,
-     * `history-gap`, at or below finalized and above it alike: a node behind the head answers so. A record of another
-     * item (`again`) at or below the finalized height the call read before the search, where the block read by its
-     * height is the one the chain never gives up, shows the same, `history-gap`: the endpoint does not hold the record
-     * of the item it listed there. Above that height, where the head can reorganise between the read of the block and
-     * that of the record, it holds the search at the item, the search not read whole, and the search reads on: the
-     * position, never above the finalized height's next, has a later call read the block again, and once the finalized
-     * height reaches it, a record of another item there ends the search.
+     * Reads block `n` for the search, each item it holds from its item `first`: its height resolved to the hash of the
+     * block the endpoint holds there once, and that block's extrinsics, runtime and records read by that hash. A read
+     * that ends the search gives its `Stop` and the items of the block read before it: one the endpoint rejects
+     * (`call`), one out of its documented shape, and a block, or the record of an item of a block it served, that the
+     * endpoint answers it does not hold, `history-gap`, at or below finalized and above it alike: a node behind the head
+     * answers so. A record of another item (`again`) at or below the finalized height the call read before the search,
+     * where the block is the one the chain never gives up, shows the same, `history-gap`: the endpoint does not hold the
+     * record of the item it listed there. Above that height, where the head can reorganise between the read of the
+     * block and that of the record, it holds the search at the item, the search not read whole, and the search reads
+     * on: the position, never above the finalized height's next, has a later call read the block again, and once the
+     * finalized height reaches it, a record of another item there ends the search.
      */
     const searchBlock = async (n: bigint, first: number): Promise<true | { stop: Stop; read: number }> => {
       let read = first;
       try {
-        const list = await call(() => reader.rawExtrinsics(n));
+        const block = await hashAt(n);
+        const list = await call(() => reader.rawExtrinsics(block));
         if (list === null) throw new Stop("history-gap");
         if (!Array.isArray(list)) throw new Stop("unparseable");
         // A position past the block's items is none it gives: the block is read whole.
@@ -1274,14 +1309,11 @@ async function readPolkadot(
           const i = read;
           const raw: unknown = list[i];
           if (typeof raw !== "string" || !/^0x(?:[0-9a-fA-F]{2})*$/.test(raw)) throw new Stop("unparseable");
-          const got = await classify(n, i, fromHex(raw.toLowerCase()));
+          const got = await classify(block, i, fromHex(raw.toLowerCase()));
           if (got === "absent") throw new Stop("history-gap");
-          if (got === "undecoded") {
-            // The block's hash names the item: the block read by height is the one the endpoint holds at it now.
-            const record = await call(() => reader.extrinsic(n, i));
-            const named = isExtrinsic(record) ? `${record.at.hash.toLowerCase()}-${i}` : `${n}-${i}`;
-            undecoded.push({ transaction: named });
-          } else if (got === "again") {
+          // The block's hash names the item: the block the endpoint holds at that height, read by it.
+          if (got === "undecoded") undecoded.push({ transaction: `${block}-${i}` });
+          else if (got === "again") {
             if (n <= finalized) throw new Stop("history-gap");
             whole = false;
             held ??= { block: n, read: i };
@@ -1312,10 +1344,54 @@ async function readPolkadot(
       break;
     }
   }
-  const seen = [...found.values()].map((f) => f.seen).sort((a, b) => bigintOrder(a.position!, b.position!) || a.transaction.localeCompare(b.transaction));
-  // The instrument's extrinsic the search has passed, found at or below finalized, which the next call reads again. One
-  // an earlier call found that this call's read did not locate ended the read above, the position given standing.
-  const instrument = seen.find((s) => s.consumed && s.position! <= finalized)?.transaction;
+  // D10: the reference's signer, era and nonce are read from the presented bytes with no metadata, as the first
+  // explicit bytes after the signature. They are held to the chain's own decoding of those bytes: a landed copy of the
+  // presented extrinsic, its signed body the presented one's, as the runtime that executed its block decodes it whole;
+  // and the presented extrinsic as the runtime that executes the blocks after the finalized one decodes it whole, read
+  // only where an answer needs the reference: where the search met the signer's item at the signed nonce, which only a
+  // confirmed nonce makes the instrument's consumer, and where the lapse is asked. A decoding that names another signer,
+  // era or nonce shows the reference does not describe the extrinsic as the chain decodes it, `unparseable`; one that
+  // names all three as the reference does confirms it; one that names none of them, or a presented extrinsic that does
+  // not decode whole by that runtime, as one signed under an earlier layout does not, or whose runtime the endpoint does
+  // not serve, leaves the reference unconfirmed, and nothing then rests on its nonce or era.
+  const differs = (p: Preamble): boolean =>
+    (p.signer instanceof Uint8Array && !equalBytes(p.signer, signer)) || (p.nonce !== undefined && p.nonce !== signedNonce) || (p.era !== undefined && !sameEra(p.era, ref.era));
+  const confirms = (p: Preamble): boolean => p.signer instanceof Uint8Array && p.nonce !== undefined && p.era !== undefined;
+  let confirmed = false;
+  for (const f of found.values()) {
+    if (f.seen.presented !== "yes" || f.pre === undefined) continue;
+    if (differs(f.pre)) throw new Stop("unparseable");
+    confirmed ||= confirms(f.pre);
+  }
+  // The lapse is asked only where neither nonce read is past the signed one, and finalized is past the era's second
+  // block from the head the validation answered valid at, before which no era can have ended.
+  const lapseAsked =
+    ref.era !== "immortal" && validated !== undefined && nonceFinal <= signedNonce && nonceHead <= signedNonce && finalized > birthOf(ref.era, validated) + 1n;
+  let current: Layout | "none" | undefined;
+  if (lapseAsked || (!confirmed && [...found.values()].some((f) => f.instrument))) {
+    // A read of that runtime that fails confirms nothing, and gives no `BlockHashCount`: the search read stands.
+    current = await hashAt(finalized)
+      .then((h) => layoutAt({ after: h }))
+      .catch((e: unknown) => {
+        if (e instanceof Stop) return undefined;
+        throw e;
+      });
+    const p = current === undefined || current === "none" ? null : preambleOf(presentedXt, current);
+    if (!confirmed && p !== null && p.format === "signed") {
+      if (differs(p)) throw new Stop("unparseable");
+      confirmed = confirms(p);
+    }
+  }
+  // D11: the era's longest life is that runtime's own `System.BlockHashCount`; with none, the lapse is never answered.
+  const blockHashCount = current === undefined || current === "none" ? undefined : current.blockHashCount;
+  const lapsed = lapseAsked && confirmed && blockHashCount !== undefined && finalized > lastBlock(ref.era as { period: number; phase: number }, validated!, blockHashCount);
+  const seen: Seen<bigint, PolkadotMark>[] = [...found.values()]
+    .map((f) => ({ ...f.seen, consumed: f.instrument && confirmed }))
+    .sort((a, b) => bigintOrder(a.position!, b.position!) || a.transaction.localeCompare(b.transaction));
+  // The instrument's extrinsic the search has passed, found at or below finalized, which the next call reads again,
+  // confirmed or not. One an earlier call found that this call's read did not locate ended the read above, the position
+  // given standing.
+  const instrument = [...found.values()].find((f) => f.instrument && f.seen.position! <= finalized)?.seen.transaction;
   // The position at block `n` with its items `read` read: the items only where the block is at or below finalized.
   const cursorAt = (n: bigint, read: number): PolkadotCursor => ({
     next: n < finalized + 1n ? n : finalized + 1n,
@@ -1335,7 +1411,7 @@ async function readPolkadot(
   // land in a block the finalized chain takes.
   const value = {
     consumed: nonceFinal > signedNonce,
-    lapsed: bound !== undefined && finalized > bound,
+    lapsed,
     mark: "finalized" as const,
     head: { consumed: nonceHead > signedNonce },
   };

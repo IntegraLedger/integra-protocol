@@ -97,16 +97,26 @@ const strangerAt = (i: number): string => {
 const hashOf = (n: bigint): `0x${string}` => `0x${n.toString(16).padStart(64, "0")}`;
 /**
  * A reader of the file's fixtures: V4's raw extrinsics at block 100 (or the row's `raws`), the block of the row's
- * `strangers`, and one bare item at every other height from 90 to 120, a read by height at or past the row's
- * `failFrom` rejecting, one at or past its `unshapedFrom` answered with no list, none at its `gapAt`, and a read of the
- * block its `failBlock` names by its hash rejecting; V4's record at index 2 of block 100, as the row changes it, and
- * each stranger's, which dispatched with `Remarked` for R, every read of a record rejecting where the row gives
- * `failRecords`, and those after the row's `records`; the row's
- * heights, nonces and validation. Sidecar answers a block by its hash or its height.
+ * `strangers`, and one bare item at every other height from 90 to 120, a read of a block's raw extrinsics at or past
+ * the row's `failFrom` rejecting, one at or past its `unshapedFrom` answered with no list, no block at its `gapAt`, and
+ * a read of the block its `failBlock` names by its hash rejecting; V4's record at index 2 of block 100, as the row
+ * changes it, and each stranger's, which dispatched with `Remarked` for R, every read of a record rejecting where the
+ * row gives `failRecords`, and those after the row's `records`; the row's heights, nonces and validation. Sidecar
+ * answers a block by its hash or its height: the block at height 100 is the row's `canonical`, V4's block where it gives
+ * none, and a read by its hash is the read by that height.
  */
 function readerOf(row: Row): PolkadotReader {
   const base = V.V4.extrinsicAt;
   const height = BigInt(base.at.height);
+  const canonical: `0x${string}` = (row.canonical as `0x${string}` | undefined) ?? V.V4.block;
+  /** The height of a block read by its height, or by the hash of the block at that height; undefined for any other. */
+  const heightOf = (block: `0x${string}` | bigint): bigint | undefined => {
+    if (typeof block === "bigint") return block;
+    if (block === canonical) return height;
+    if (!/^0x0{48}[0-9a-f]{16}$/.test(block)) return undefined;
+    const n = BigInt(block);
+    return n !== height && hashOf(n) === block ? n : undefined;
+  };
   const named = (): PolkadotExtrinsic => ({
     ...base,
     at: { height, hash: base.at.hash },
@@ -132,8 +142,8 @@ function readerOf(row: Row): PolkadotReader {
         return { at, hash: extrinsicHash(fromHex(strangerAt(index - 1))), success: true, events: [remarked, success] };
       }
       if (index !== V.V4.index) return null;
-      if (block === V.V4.block) return row.missing ? null : named();
-      if (block === height) {
+      if (block === V.V4.block && block !== canonical) return row.missing ? null : named();
+      if (heightOf(block) === height) {
         if (row.canonicalMissing) return null;
         const at = { height, hash: row.canonical ?? V.V4.block };
         return { ...named(), at, ...(row.canonicalExtrinsicHash !== undefined ? { hash: row.canonicalExtrinsicHash } : {}) };
@@ -142,15 +152,22 @@ function readerOf(row: Row): PolkadotReader {
     },
     rawExtrinsics: async (block) => {
       fail();
-      if (row.failFrom !== undefined && typeof block === "bigint" && block >= BigInt(row.failFrom)) throw new Error("rate limited");
-      if (row.unshapedFrom !== undefined && typeof block === "bigint" && block >= BigInt(row.unshapedFrom)) return {} as never;
-      if (row.gapAt !== undefined && block === BigInt(row.gapAt)) return null;
+      const n = heightOf(block);
+      if (row.failFrom !== undefined && n !== undefined && n >= BigInt(row.failFrom)) throw new Error("rate limited");
+      if (row.unshapedFrom !== undefined && n !== undefined && n >= BigInt(row.unshapedFrom)) return {} as never;
+      if (row.gapAt !== undefined && n === BigInt(row.gapAt)) return null;
       if (row.failBlock !== undefined && block === row.failBlock) throw new Error("rate limited");
-      if (block === V.V4.block || block === height) return row.raws ?? V.V4.raw;
+      if (block === V.V4.block || n === height) return row.raws ?? V.V4.raw;
       if (atStrangers(block)) return ["0x0c040000", ...Array.from({ length: strangers!.count }, (_, i) => strangerAt(i))];
       // A bare v4 item: its length, the version byte 0x04 and a two-byte call; the search passes it.
-      if (typeof block === "bigint" && block >= 90n && block <= 120n) return ["0x0c040000"];
+      if (n !== undefined && n >= 90n && n <= 120n) return ["0x0c040000"];
       return null;
+    },
+    blockHash: async (n) => {
+      fail();
+      if (row.gapAt !== undefined && n === BigInt(row.gapAt)) return null;
+      if (n === height) return canonical;
+      return n >= 90n && n <= 120n ? hashOf(n) : null;
     },
     finalizedHeight: async () => (fail(), BigInt(row.finalized ?? "0")),
     headHeight: async () => (fail(), BigInt(row.head ?? row.finalized ?? "0")),

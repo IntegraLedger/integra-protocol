@@ -95,6 +95,7 @@ function readerOf(l: Ledger): PolkadotReader {
       if (n === undefined || n > l.head || n === l.missing) return null;
       return (l.blocks.get(n) ?? []).map((i) => hex(i.raw));
     },
+    blockHash: async (n) => (await at(), n > l.head ? null : blockHash(n)),
     finalizedHeight: async () => (await at(), (l.fault === "unparseable" ? "x" : l.finalized) as bigint),
     headHeight: async () => (await at(), l.head),
     accountNonce: async (_a, mark) => (await at(), mark === "finalized" ? l.nonce.finalized : l.nonce.head),

@@ -14,6 +14,7 @@ export async function runtimeFor(name: StoreName, network: PolkadotNetwork = "po
     network,
     extrinsic: unused,
     rawExtrinsics: unused,
+    blockHash: unused,
     finalizedHeight: unused,
     headHeight: unused,
     accountNonce: unused,
