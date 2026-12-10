@@ -1,11 +1,23 @@
 /**
  * The seller's EVM node, read over JSON-RPC: lcp's `EvmReader` for the pairings' reads, and the fee of a transaction
- * the module's key sent. Every call is bounded by the node call's own bounds and by the deadline the caller gives.
+ * the module's key sent. Every call is bounded by the node call's own bounds and by the deadline the caller gives, but
+ * the block walk's reads (`headers`, `blockReceipts`, `raw`), whose answers the chain sizes: each takes no deadline and
+ * no bound on its answer's size, and fails only where the node sends nothing for the node call's timeout, the settler
+ * trusting its configured node for the size of what it answers.
  */
-import { ReaderError, type EvmLogEntry, type EvmReader, type EvmReceipt, type EvmTransaction, type Hex } from "@integraledger/lcp/evm";
+import {
+  ReaderError,
+  type EvmBlockReceipt,
+  type EvmHeader,
+  type EvmLogEntry,
+  type EvmReader,
+  type EvmReceipt,
+  type EvmTransaction,
+  type Hex,
+} from "@integraledger/lcp/evm";
 import type { Eip155 } from "@integraledger/lcp/evm";
 import { encodeFunctionData, serializeTransaction } from "viem";
-import { NodeError, postJson, sleep } from "../../http.js";
+import { NODE_TIMEOUT_MS, NodeError, postJson, postJsonWhileActive, sleep } from "../../http.js";
 import type { Charged, FeeNeeds } from "../../module.js";
 
 const HEX_QUANTITY = /^0x[0-9a-fA-F]{1,64}$/;
@@ -117,6 +129,8 @@ function nodeRefused(e: unknown, status?: number, retryAfter?: string): Error {
   const message = data === "" ? own : `${own}: ${data}`;
   // A contract's revert is the call's own answer, never the endpoint's limit, whatever words its reason holds.
   if (code === 3 || REVERT.test(own)) return new ReaderError("transport", message);
+  // A method the endpoint does not serve: a refusal of the call, never history it lacks, whatever words it uses.
+  if (code === -32601) return new ReaderError("transport", message);
   if (AHEAD.test(message)) return new Refusal("transport", message, "ahead");
   // A bound on a range of blocks first: one stated as a "request limit" is still a range to split, not a rate.
   if (status !== 429 && code !== 429 && BLOCKS.test(message) && RANGE.test(message)) return new Refusal("too-large", message, "range", spanIn(message));
@@ -136,14 +150,13 @@ function errorIn(body: Uint8Array): unknown {
   }
 }
 
-/**
- * One JSON-RPC call to `rpc` that ends by `deadline`, a `performance.now()` time. An answer to `eth_getTransactionReceipt`
- * or `eth_getTransactionByHash` that names another transaction than the one asked rejects, `malformed`.
- */
-export async function rpcCall(rpc: string, method: string, params: readonly unknown[], deadline: number): Promise<unknown> {
-  let answer: unknown;
+/** How a JSON-RPC body reaches the node: `postJson` within a deadline, or `postJsonWhileActive`. */
+type Post = (body: unknown) => Promise<unknown>;
+
+/** The answer `post` gives `body`, a failure read as lcp's `ReaderError`, a refusal the node answered as `nodeRefused` reads it. */
+async function answerOf(post: Post, body: unknown): Promise<unknown> {
   try {
-    answer = await postJson(rpc, { jsonrpc: "2.0", id: 1, method, params }, deadline - performance.now());
+    return await post(body);
   } catch (e) {
     if (e instanceof NodeError && (e.code === "malformed" || e.code === "too-large")) {
       throw new ReaderError(e.code === "too-large" ? "too-large" : "malformed", e.message);
@@ -155,6 +168,15 @@ export async function rpcCall(rpc: string, method: string, params: readonly unkn
     }
     throw new ReaderError(e instanceof NodeError && e.code === "timeout" ? "timeout" : "transport", String(e));
   }
+}
+
+/**
+ * One JSON-RPC call to `rpc` that ends by `deadline`, a `performance.now()` time, or, where `post` is given, as it
+ * ends. An answer to `eth_getTransactionReceipt` or `eth_getTransactionByHash` that names another transaction than the
+ * one asked rejects, `malformed`.
+ */
+export async function rpcCall(rpc: string, method: string, params: readonly unknown[], deadline: number, post?: Post): Promise<unknown> {
+  const answer = await answerOf(post ?? ((body) => postJson(rpc, body, deadline - performance.now())), { jsonrpc: "2.0", id: 1, method, params });
   if (!isObject(answer)) malformed(method);
   if (answer["error"] !== undefined) throw nodeRefused(answer["error"]);
   if (!("result" in answer)) malformed(method);
@@ -168,6 +190,77 @@ export async function rpcCall(rpc: string, method: string, params: readonly unkn
     if (typeof names !== "string" || typeof asked !== "string" || names.toLowerCase() !== asked.toLowerCase()) malformed(method);
   }
   return result;
+}
+
+/**
+ * One JSON-RPC batch of `calls` to `rpc`, as `post` sends it: each call's result in order, as far as the node answered
+ * them, from the first; the first's refusal, or an answer that is no batch, rejects. A call after the first that the
+ * node refused or left out ends the results before it.
+ */
+async function rpcBatch(post: Post, calls: readonly (readonly [string, readonly unknown[]])[]): Promise<unknown[]> {
+  const answer = await answerOf(post, calls.map(([method, params], i) => ({ jsonrpc: "2.0", id: i + 1, method, params })));
+  if (!Array.isArray(answer)) {
+    if (isObject(answer) && answer["error"] !== undefined) throw nodeRefused(answer["error"]);
+    malformed("batch answer");
+  }
+  const byId = new Map<unknown, Record<string, unknown>>();
+  for (const a of answer) if (isObject(a)) byId.set(a["id"], a);
+  const out: unknown[] = [];
+  for (let i = 0; i < calls.length; i++) {
+    const a = byId.get(i + 1);
+    if (a === undefined || a["error"] !== undefined || !("result" in a)) {
+      if (i > 0) break;
+      if (a !== undefined && a["error"] !== undefined) throw nodeRefused(a["error"]);
+      malformed("batch answer");
+    }
+    out.push(a["result"]);
+  }
+  return out;
+}
+
+/** The headers one `headers` call asks for, in one JSON-RPC batch: it paces the walk, and ends none. */
+export const HEADER_PAGE = 100;
+
+function hash32(v: unknown, what: string): Hex {
+  if (typeof v !== "string" || !HASH.test(v)) malformed(what);
+  return v.toLowerCase() as Hex;
+}
+
+/** A header from `eth_getBlockByNumber(n, false)`, for block `n`; `null` where the node holds no such block. */
+function headerOf(h: unknown, n: bigint): EvmHeader | null {
+  if (h === null) return null;
+  if (!isObject(h)) malformed("block header");
+  const number = quantity(h["number"], "block number");
+  if (number !== n) throw new ReaderError("malformed", `the node answered block ${number} for block ${n}`);
+  return {
+    number,
+    hash: hash32(h["hash"], "block hash"),
+    parentHash: hash32(h["parentHash"], "parent hash"),
+    logsBloom: data(h["logsBloom"], "logs bloom"),
+    receiptsRoot: hash32(h["receiptsRoot"], "receipts root"),
+    gasUsed: quantity(h["gasUsed"], "gas used"),
+  };
+}
+
+/** A receipt from `eth_getBlockReceipts`, the members of its consensus encoding and what names it. */
+function blockReceiptOf(r: unknown): EvmBlockReceipt {
+  if (!isObject(r) || !Array.isArray(r["logs"])) malformed("block receipt");
+  const present = (v: unknown): boolean => v !== undefined && v !== null;
+  const status = present(r["status"]) ? quantity(r["status"], "receipt status") : undefined;
+  if (status !== undefined && status !== 0n && status !== 1n) malformed("receipt status");
+  const type = present(r["type"]) ? quantity(r["type"], "receipt type") : 0n;
+  if (type > 0xffn) malformed("receipt type");
+  return {
+    transactionHash: hash32(r["transactionHash"], "receipt transaction hash"),
+    blockHash: hash32(r["blockHash"], "receipt block hash"),
+    type: Number(type),
+    ...(status === undefined ? {} : { status: status === 1n ? 1 : 0 }),
+    ...(present(r["root"]) ? { root: hash32(r["root"], "receipt state root") } : {}),
+    cumulativeGasUsed: quantity(r["cumulativeGasUsed"], "cumulative gas"),
+    logs: r["logs"].map((l) => logOf(l, "receipt log")),
+    ...(present(r["depositNonce"]) ? { depositNonce: quantity(r["depositNonce"], "deposit nonce") } : {}),
+    ...(present(r["depositReceiptVersion"]) ? { depositReceiptVersion: quantity(r["depositReceiptVersion"], "deposit receipt version") } : {}),
+  };
 }
 
 /** How often a read the endpoint refused for its rate, or for a range past the answering node's head, is asked again. */
@@ -201,23 +294,33 @@ function tag(at: "latest" | "safe" | "finalized" | bigint): string {
   return typeof at === "bigint" ? hex(at) : at;
 }
 
-/** lcp's reader of `network` over the JSON-RPC endpoint `rpc`, each call ending by `deadline`. */
-export function evmReader(network: Eip155, rpc: string, deadline: number): EvmReader {
+/**
+ * lcp's reader of `network` over the JSON-RPC endpoint `rpc`, each call ending by `deadline`, but the block walk's,
+ * which end only where the node sends nothing for `idleMs` (5 s unless given).
+ */
+export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs = NODE_TIMEOUT_MS): EvmReader {
   // A read the endpoint refuses for its rate is asked again after the pause it names, or a short one that doubles; one
   // it refuses because the node that answered is behind the range, at once and then after short pauses, since another
-  // of the endpoint's nodes may hold it. Neither is asked again past the deadline: the refusal then stands.
-  const call = async (method: string, params: readonly unknown[]): Promise<unknown> => {
+  // of the endpoint's nodes may hold it. Neither is asked again past the deadline, where the read has one: the refusal
+  // then stands.
+  const again = async <T>(ask: () => Promise<T>, until: number): Promise<T> => {
     for (let tries = 0; ; tries++) {
       try {
-        return await rpcCall(rpc, method, params, deadline);
+        return await ask();
       } catch (e) {
         if (!(e instanceof Refusal) || (e.why !== "rate" && e.why !== "ahead") || tries === READ_RETRIES) throw e;
         const pause = e.why === "ahead" ? 50 * tries : (e.waitMs ?? 250 * 2 ** tries);
-        if (pause > PAUSE_MAX_MS || performance.now() + pause >= deadline) throw e;
+        if (pause > PAUSE_MAX_MS || performance.now() + pause >= until) throw e;
         if (pause > 0) await sleep(pause);
       }
     }
   };
+  const call = (method: string, params: readonly unknown[]): Promise<unknown> => again(() => rpcCall(rpc, method, params, deadline), deadline);
+  // The block walk's reads: no deadline and no bound on the answer's size, a block's receipts being as large as the
+  // chain makes them, and a node that keeps sending never cut off.
+  const active: Post = (body) => postJsonWhileActive(rpc, body, idleMs);
+  const walkCall = (method: string, params: readonly unknown[]): Promise<unknown> =>
+    again(() => rpcCall(rpc, method, params, Number.POSITIVE_INFINITY, active), Number.POSITIVE_INFINITY);
   const block = async (at: "latest" | "safe" | "finalized" | bigint) => {
     const b = await call("eth_getBlockByNumber", [tag(at), false]);
     if (b === null) throw new ReaderError("history", `no block ${tag(at)}`);
@@ -232,11 +335,14 @@ export function evmReader(network: Eip155, rpc: string, deadline: number): EvmRe
       if (!isObject(r) || !Array.isArray(r["logs"])) malformed("receipt");
       const status = quantity(r["status"], "receipt status");
       if (status !== 0n && status !== 1n) malformed("receipt status");
+      const index = r["transactionIndex"];
       return {
         transactionHash: named(r["transactionHash"], tx, "receipt"),
         status: status === 1n ? 1 : 0,
         blockNumber: quantity(r["blockNumber"], "receipt block"),
         logs: r["logs"].map((l) => logOf(l, "receipt log")),
+        ...(r["blockHash"] === undefined || r["blockHash"] === null ? {} : { blockHash: hash32(r["blockHash"], "receipt block hash") }),
+        ...(index === undefined || index === null ? {} : { transactionIndex: Number(quantity(index, "receipt transaction index")) }),
       };
     },
     async blockNumber(mark: "safe" | "finalized"): Promise<bigint> {
@@ -310,6 +416,29 @@ export function evmReader(network: Eip155, rpc: string, deadline: number): EvmRe
       return out;
     },
     block,
+    /**
+     * `eth_getBlockByNumber(n, false)` for blocks `from` to `to`, at most `HEADER_PAGE` in one JSON-RPC batch: the
+     * headers in order, as far as the node answered them, `null` for a block it does not hold.
+     */
+    async headers(from: bigint, to: bigint): Promise<readonly (EvmHeader | null)[]> {
+      const last = to - from + 1n > BigInt(HEADER_PAGE) ? from + BigInt(HEADER_PAGE) - 1n : to;
+      const calls: (readonly [string, readonly unknown[]])[] = [];
+      for (let n = from; n <= last; n++) calls.push(["eth_getBlockByNumber", [hex(n), false]]);
+      const results = await again(() => rpcBatch(active, calls), Number.POSITIVE_INFINITY);
+      return results.map((h, i) => headerOf(h, from + BigInt(i)));
+    },
+    /** `eth_getBlockReceipts(header.hash)`: the block's receipts in order, `null` where the node holds none. */
+    async blockReceipts(header: EvmHeader): Promise<readonly EvmBlockReceipt[] | null> {
+      const rs = await walkCall("eth_getBlockReceipts", [header.hash]);
+      if (rs === null) return null;
+      if (!Array.isArray(rs)) malformed("block receipts");
+      return rs.map(blockReceiptOf);
+    },
+    /** `eth_getRawTransactionByHash(tx)`: the signed bytes, `null` where the node holds none (some answer `0x`). */
+    async raw(tx: Hex): Promise<Hex | null> {
+      const r = await walkCall("eth_getRawTransactionByHash", [tx]);
+      return r === null ? null : data(r, "raw transaction");
+    },
   };
 }
 

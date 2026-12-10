@@ -1322,8 +1322,12 @@ CREATE TABLE IF NOT EXISTS module_state (
 ## Bounds and logs
 
 - Each node call the settler makes itself has a timeout of at most 5 seconds and an answer of at most 4 MiB, except
-  Polkadot's block reads, bounded by the runtime's `System.BlockLength` (at most 4 of them at once in a process), and
-  Stellar's `getEvents`, bounded by the read's deadline (or `eventsTimeoutMs`). A
+  Polkadot's block reads, bounded by the runtime's `System.BlockLength` (at most 4 of them at once in a process),
+  Stellar's `getEvents`, bounded by the read's deadline (or `eventsTimeoutMs`), and the EVM reader's reads for lcp's
+  block walk (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`), which take no deadline and no bound
+  on an answer's size and fail only where the node sends nothing for 5 seconds: a block's receipts are as large as
+  the chain makes them, and a fixed bound would fail every read at a busier block. The settler trusts its configured
+  node for the size of what it answers. A
   published class's calls are bounded by the class, and its settle takes no deadline: `settleWaitMs` bounds the
   settler's own reads and store calls, and a class's settle runs on its own bounds. x402's EVM signer waits up to
   180 s for a receipt unless `toFacilitatorEvmSigner`'s `confirmationTimeoutMs` is set: set it below `settleWaitMs`,
