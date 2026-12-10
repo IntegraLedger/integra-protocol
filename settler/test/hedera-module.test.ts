@@ -284,6 +284,9 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
     return start([listed("hedera", async () => ({ starter: harness }))] as const, [{ network: NETWORK, signer: signerStub([]), mirror: node!.url }]);
   }
 
+  /** The consensus timestamp of x402's example record, at which the example mirror's blocks begin and end. */
+  const RECORDED_AT: string = E.status.rows[0].entries[0].consensus_timestamp;
+
   /** A Mirror Node holding x402's example accounts (no alias, so each is its long-zero address) and the record `entries`. */
   function exampleMirror(entries: unknown) {
     return (path: string, _body: unknown, method: string) => {
@@ -292,7 +295,7 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
       if (path === "/api/v1/contracts/call" && method === "POST") return { result: "0x" };
       if (path.startsWith("/api/v1/transactions/")) return { transactions: entries };
       if (path.startsWith("/api/v1/contracts/results/")) return { logs: [] };
-      if (path.startsWith("/api/v1/blocks")) return { blocks: [{ timestamp: { from: E.status.mirror.latest, to: E.status.mirror.latest } }] };
+      if (path.startsWith("/api/v1/blocks")) return { blocks: [{ timestamp: { from: RECORDED_AT, to: RECORDED_AT } }] };
       return new Status(404, {});
     };
   }
@@ -342,6 +345,48 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
     expect(await settler!.verify(body(payload))).toMatchObject({ isValid: false, invalidReason: "invalid_exact_hedera_executor_not_admitted" });
     expect(await settler!.settle(body(payload))).toMatchObject({ success: false, errorReason: "invalid_exact_hedera_executor_not_admitted" });
     expect([sent.length, node.calls.some((c) => c.path === "/api/v1/contracts/call")]).toEqual([0, false]);
+  });
+
+  /** The module's record, built as the harness builds the module, its read asked about x402's example payment. */
+  function executorRead(transaction: string) {
+    const record = transferExecutorModule(
+      { network: NETWORK, signer: signerStub([]), mirror: node!.url },
+      {
+        executors: [EXECUTOR],
+        signer: executorSigner([]),
+        gas: 400_000,
+        maxFee: 1_000_000_000n,
+        meter: { sending: async () => true, included: () => {}, sent: () => {} },
+        settleWaitMs: 3_000,
+      },
+    ).record;
+    return record.read({ payload: PRESENTED, requirements: PRESENTED.accepted }, { deadline: performance.now() + 5_000, transaction });
+  }
+
+  // x402-exact-hedera.md, rule 15, and read-status rule 25: the read's record of the named transaction, which settled,
+  // was looked up again for x402's Phase 4, and a replica that had not imported it answered that second lookup 404,
+  // which was judged as a record that paid nothing: failed, transaction-failed, for a transfer that landed.
+  it("judges the one record lcp's read settled on: a second lookup a replica behind answers 404 is never made, and never failed", async () => {
+    let looked = 0;
+    const example = exampleMirror(E.status.rows[0].entries);
+    node = await routes((path, body, method) => {
+      if (path.startsWith("/api/v1/transactions/") && ++looked > 1) return new Status(404, { _status: { messages: [{ message: "Not found" }] } });
+      return example(path, body, method);
+    });
+    const answer = await executorRead(E.status.reference.transaction);
+    expect(answer).toMatchObject({ outcome: "final", answer: { state: "settled" } });
+    expect(node.calls.filter((c) => c.path.startsWith("/api/v1/transactions/"))).toHaveLength(1);
+    expect(node.calls.some((c) => c.path.startsWith("/api/v1/contracts/results/"))).toBe(true);
+  });
+
+  // The record's user entry is the one lcp's read decides on: a node's due-diligence failure under the id, listed before
+  // the transaction it leaves free (lcp's vector row of one, hiero's RecordCache), was judged as the record's result,
+  // settlement_status_not_success: failed, transaction-failed, for a transfer that landed and settled.
+  it("judges the transaction's own SUCCESS where a node's due-diligence failure under the id is listed before it", async () => {
+    const diligence = E.status.rows.find((r: { case: string }) => r.case.startsWith("only a node due-diligence failure")).entries[0];
+    node = await routes(exampleMirror([diligence, ...E.status.rows[0].entries]));
+    expect(await executorRead(E.status.reference.transaction)).toMatchObject({ outcome: "final", answer: { state: "settled" } });
+    expect(node.calls.some((c) => c.path.startsWith("/api/v1/contracts/results/"))).toBe(true);
   });
 
   it("answers a record that credits another account than the payee a failed settlement naming the transaction", async () => {

@@ -15,7 +15,7 @@
 import { createHash } from "node:crypto";
 import { AccountId, ContractExecuteTransaction, ContractId, Hbar, TransactionId } from "@hiero-ledger/sdk";
 import { isRefusal } from "@integraledger/lcp";
-import { exactHederaExecutor } from "@integraledger/lcp/hedera";
+import { exactHederaExecutor, type HederaReader, type MirrorEntry } from "@integraledger/lcp/hedera";
 import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator, SettleResponse, VerifyResponse } from "@x402/core/types";
 import { isObject } from "../../answers.js";
@@ -32,6 +32,11 @@ const TRANSFER_TOPIC = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a
 const STAKING_REWARD_ACCOUNT = "0.0.800";
 /** How often `settle` asks the Mirror Node for the record while it waits. */
 const RECORD_POLL_MS = 1_000;
+/**
+ * The results under a transaction id that do not use it up, as lcp's read reads them: a rejected duplicate, and a
+ * node's due-diligence failure after which a valid transaction under the id is still handled.
+ */
+const NOT_COUNTED: ReadonlySet<unknown> = new Set(["DUPLICATE_TRANSACTION", "INVALID_NODE_ACCOUNT", "INVALID_PAYER_SIGNATURE"]);
 
 /** The fee payer's account, and the act of its key: sign the transaction the module built, submit it, await its receipt. */
 export interface ExecutorSigner {
@@ -125,16 +130,19 @@ function int(v: unknown): bigint | undefined {
 /**
  * Phase 4, rule 3, over the record merged with its child records: the payee credited exactly `amount` in the asset; the
  * payer debited `amount`, the fee payer the fee, and no other account; nothing else moved but the fee's distribution
- * in HBAR; no NFT changed owner; and no log records an ERC-20 transfer out of the fee payer's address. A staking reward
- * the record lists (HIP-406) is taken out of the account it credits and out of the reward account's debit. The reason
- * of the first rule that fails, or the fee the record charged.
+ * in HBAR; no NFT changed owner; and no log records an ERC-20 transfer out of the fee payer's address. The record is the
+ * user entry lcp's read decides on, nonce 0, not scheduled and not a rejected duplicate or a node's due-diligence
+ * failure, its `SUCCESS` where there is one, so that such an entry listed before the transaction itself is never judged
+ * as its result. A staking reward the record lists (HIP-406) is taken out of the account it credits and out of the
+ * reward account's debit. The reason of the first rule that fails, or the fee the record charged.
  */
 export function judgeRecord(
   entries: readonly Record<string, unknown>[],
   logs: readonly Record<string, unknown>[],
   t: { asset: string; payTo: string; amount: bigint; payer: string; feePayer: string; feePayerEvm: string },
 ): { fee: bigint } | { reason: string } {
-  const parent = entries.find((e) => e["nonce"] === 0 && e["scheduled"] === false);
+  const own = entries.filter((e) => e["nonce"] === 0 && e["scheduled"] === false && !NOT_COUNTED.has(e["result"]));
+  const parent = own.find((e) => e["result"] === "SUCCESS") ?? own[0];
   if (parent === undefined) return { reason: "settlement_check_failed" };
   if (parent["result"] !== "SUCCESS") return { reason: "settlement_status_not_success" };
   const fee = int(parent["charged_tx_fee"]);
@@ -338,11 +346,19 @@ export function transferExecutorModule(c: HederaConfig, offering: ExecutorOfferi
         const ref = await exactHederaExecutor.reference(p.payload, p.requirements as LcpOption);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         const transaction = mirrorId(at.transaction) ?? at.transaction;
-        const reader = mirrorReader(mirror, at.deadline);
+        // The record is looked up once, and lcp's read and x402's Phase 4 judge that one answer: a second lookup could
+        // be answered by a replica that has not imported the record, whose 404 would be judged as a record that paid
+        // nothing, a failed resting on an absence no read proved.
+        const mirrored = mirrorReader(mirror, at.deadline);
+        let record: Promise<readonly MirrorEntry[] | null> | undefined;
+        const reader: HederaReader = {
+          ...mirrored,
+          transactions: (id) => (id === transaction ? (record ??= mirrored.transactions(id)) : mirrored.transactions(id)),
+        };
         const answer = spelledAsSent(await exactHederaExecutor.status({ ...ref, transaction }, reader, { act: "payment", finality: "consensus" }));
         if (answer.state !== "settled") return outcomeOf(answer);
-        // lcp's read judges no amount; x402's Phase 4 does. A record that fails it consumed the authorization and paid
-        // otherwise than the option: final, and failed.
+        // lcp's read judges no amount; x402's Phase 4 does. A record that fails it, the record lcp's read settled on,
+        // consumed the authorization and paid otherwise than the option: final, and failed, on what the record shows.
         const call = callOf(p.payload)!;
         const [entries, logs, feePayerEvm] = await Promise.all([
           reader.transactions(transaction),
