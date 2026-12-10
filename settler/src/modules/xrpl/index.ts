@@ -88,8 +88,8 @@ async function pure(network: XrplNetwork, payload: PaymentPayload, requirements:
   return ref;
 }
 
-/** lcp's reference of a presented payment, which names no position: the resource server recorded the one at issue. */
-type Signed = Omit<XrplRef, "fromLedger">;
+/** lcp's reference of a presented payment, with the position at issue the option states, where it states one. */
+type Signed = XrplRef;
 
 const isRef = (v: Signed | Failure): v is Signed => !("reason" in v);
 
@@ -145,8 +145,7 @@ function recordOf(c: XrplConfig): Module["record"] {
       if (!isRef(r)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
       const reader = xrplReader(c.network, c.node, at.deadline);
       const search = at.search as Parameters<typeof exactXrpl.status>[2]["search"];
-      const fromLedger = (at.from as Position | undefined)?.ledger ?? FROM_LEDGER;
-      return outcomeOf(await exactXrpl.status({ ...r, fromLedger }, reader, { act: "payment", finality: "validated", ...(search ? { search } : {}) }));
+      return outcomeOf(await exactXrpl.status(r, reader, { act: "payment", finality: "validated", ...(search ? { search } : {}) }));
     },
     // The payment's own validity, from the server's state at its current ledger (`account_info`, and the ticket's
     // `ledger_entry`): that ledger not past the signed `LastLedgerSequence`, and the account's `Sequence` not past the

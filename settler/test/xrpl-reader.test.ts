@@ -67,6 +67,9 @@ async function serverAs(version: Version, extra: (method: string, p: Record<stri
 const LANDED = F.calls.find((c) => c.request.method === "account_tx")!.answer.result["transactions"] as Record<string, unknown>[];
 const VALIDATED = (F.calls[0]!.answer.result["info"] as { validated_ledger: { seq: number } }).validated_ledger.seq;
 
+// The issue ledger's hash, which no read holds to the chain yet: any in the XRP Ledger's spelling.
+const LEDGER_HASH = "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97";
+
 describe("the settler's XRPL reader takes a landed transaction in every form rippled answers it", () => {
   it.each([1, 2] as const)("`tx` on API version %i: the transaction, its result and its ledger", async (version) => {
     const t = LANDED[0]!;
@@ -137,7 +140,7 @@ describe("lcp's read through the settler's reader, over the recorded Testnet his
     const signed = await exactXrpl.reference({ x402Version: 2, accepted, payload: { signedTxBlob: r.blob } } as never, accepted as never);
     if ("code" in signed) throw new Error(signed.code);
     const reader = await serverAs(version, pastValidated(version));
-    expect(await xrplStatus({ ...signed, fromLedger: r.fromLedger }, reader, { act: "payment", finality: "validated" })).toStrictEqual({
+    expect(await xrplStatus({ ...signed, position: { number: r.fromLedger, hash: LEDGER_HASH } }, reader, { act: "payment", finality: "validated" })).toStrictEqual({
       state: "pending",
       reason: "absence-unproven",
       rangeLeft: false,
@@ -150,7 +153,7 @@ describe("lcp's read through the settler's reader, over the recorded Testnet his
     const signed = await exactXrpl.reference({ x402Version: 2, accepted, payload: { signedTxBlob: r.blob } } as never, accepted as never);
     if ("code" in signed) throw new Error(signed.code);
     expect(signed.h).toBe(r.h);
-    const ref = { ...signed, fromLedger: r.fromLedger };
+    const ref = { ...signed, position: { number: r.fromLedger, hash: LEDGER_HASH } };
     const reader = await serverAs(version, before(version));
     expect(await xrplStatus(ref, reader, { act: "payment", finality: "validated" })).toMatchObject({
       state: "failed",

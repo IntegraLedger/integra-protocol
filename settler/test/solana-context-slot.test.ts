@@ -70,8 +70,11 @@ const REF: SvmRef = {
   h: MEMO.h,
   payee: F.payee,
 };
+// The position at issue the session's challenge states: the slot the recording's search starts after. No read holds
+// its hash to the chain yet; the recording's blockhash stands in for it.
+const AT_ISSUE = { ...REF, position: { number: BigInt(MEMO.after), hash: "AaNcQEpBWNZBVukp4USeSYtxttZR83VzoB2kE3zjFsmq" } };
 const read = (url: string, ms = 10_000) =>
-  svmChannelStatus(REF, svmReader(F.network, url, performance.now() + ms), { act: "payment", finality: "finalized", after: BigInt(MEMO.after) });
+  svmChannelStatus(AT_ISSUE, svmReader(F.network, url, performance.now() + ms), { act: "payment", finality: "finalized" });
 const listings = (s: Stub) => s.calls.filter((c) => (c.body as { method: string }).method === "getSignaturesForAddress").length;
 
 describe("a node behind the slot lcp's search asks it to have reached", () => {

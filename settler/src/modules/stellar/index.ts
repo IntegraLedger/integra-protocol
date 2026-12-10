@@ -472,11 +472,10 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
       async read(p, at) {
         const i = await inspect(p.payload, p.requirements);
         if (isNo(i)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-        const fromLedger = Math.max(0, i.ref.expiration - Math.ceil(i.maxTimeoutSeconds / LEDGER_SECONDS) - EXPIRATION_TOLERANCE);
         const search = at.search as Parameters<typeof exactStellarPrecondition.status>[2]["search"];
         const query = { act: "agreement" as const, finality: "finalized" as const, ...(search === undefined ? {} : { search }) };
         const named = at.transaction === undefined ? {} : { transaction: at.transaction.toLowerCase() };
-        return outcomeOf(await exactStellarPrecondition.status({ ...i.ref, fromLedger, ...named }, node.reader(at.deadline), query));
+        return outcomeOf(await exactStellarPrecondition.status({ ...i.ref, ...named }, node.reader(at.deadline), query));
       },
       /**
        * The validity of what the buyer signed, from the RPC's latest ledger (`getLatestLedger`), the next to close being

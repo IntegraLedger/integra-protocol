@@ -65,12 +65,15 @@ const REF: SvmRef = {
   h: MEMO.h,
   payee: F.payee,
 };
+// The position at issue the session's challenge states: the slot the recording's search starts after. No read holds
+// its hash to the chain yet; the recording's blockhash stands in for it.
+const AT_ISSUE = { ...REF, position: { number: BigInt(MEMO.after), hash: "AaNcQEpBWNZBVukp4USeSYtxttZR83VzoB2kE3zjFsmq" } };
 
 describe("the Solana reader under lcp's slot-bounded search", () => {
   it("sends lcp's minContextSlot as the JSON number devnet was asked with, and the opening reads settled", async () => {
     node = await devnet();
     const reader = svmReader(F.network, node.url, performance.now() + 10_000);
-    const status = await svmChannelStatus(REF, reader, { act: "payment", finality: "finalized", after: BigInt(MEMO.after) });
+    const status = await svmChannelStatus(AT_ISSUE, reader, { act: "payment", finality: "finalized" });
     expect(status).toMatchObject({ state: "settled", transaction: MEMO.transaction, presented: "yes" });
     const asked = node.calls.map((c) => c.body as { method: string; params: unknown[] }).filter((b) => b.method === "getSignaturesForAddress");
     const recorded = F.calls.filter((c) => c.request.method === "getSignaturesForAddress").map((c) => c.request.params);
