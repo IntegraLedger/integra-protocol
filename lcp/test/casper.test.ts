@@ -1,6 +1,7 @@
 // Runs vectors/x402-exact-casper.json through the casper entry point. Every expected value is the file's (C1–C4 and
 // the plant, each naming its source there); the digest is also recomputed with the toolkit CEP-3009 names.
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   CASPER_DOMAIN_TYPES,
@@ -64,7 +65,9 @@ type FixtureNode = {
   /** The heights at which every read of the item rejects, as a rate limit makes it. */
   failProbes?: string[];
 };
-type Query = { act: "payment" | "agreement"; finality: "finalized"; after?: string; search?: Record<string, string | number>; others?: unknown[] };
+type Query = { act: "payment" | "agreement"; finality: "finalized"; search?: Record<string, string | number>; others?: unknown[] };
+/** A position at issue in the vector file's spelling, its number a decimal string. */
+type Stated = { number: string; hash: string };
 
 function callOf(c: FixtureCall): CasperBlockCall {
   const a = c.args;
@@ -128,10 +131,9 @@ function nodeReader(n: FixtureNode, ref: { asset: string; from: string; nonce: s
     },
   };
 }
-/** A vector row's query, its positions bigints. */
+/** A vector row's query, its search position's heights bigints. */
 const queryOf = (q: Query) => ({
   ...q,
-  ...(q.after === undefined ? {} : { after: BigInt(q.after) }),
   ...(q.search === undefined
     ? {}
     : {
@@ -140,6 +142,10 @@ const queryOf = (q: Query) => ({
         ),
       }),
 });
+/** A position at issue as a reference carries it, its number a bigint. */
+const atIssueOf = (p: Stated) => ({ number: BigInt(p.number), hash: p.hash });
+/** The reference a row reads with: `ref`, with the position at issue the row states, where it states one. */
+const refAt = <R extends object>(ref: R, row: { position?: Stated }) => (row.position === undefined ? ref : { ...ref, position: atIssueOf(row.position) });
 /** recover's input for a transaction, under the vector's option. */
 const recoverInput = { network: V.C4.ref.network, tx: "ab".repeat(32), option: O };
 const plain = (v: unknown) => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
@@ -220,6 +226,19 @@ describe("x402/exact/casper", () => {
     expect(await exactCasper.reference(payment, other)).toEqual(V.C3.acceptedNotOption.expect);
   });
 
+  // read-status rule 4: reference reads the position at issue from the option it is given, the seller's, after it holds
+  // the payment's accepted to that option, so a position the buyer changes, drops or adds is never read.
+  describe("the position at issue", () => {
+    const stating = (p?: Stated): PaymentRequirements => (p === undefined ? O : { ...O, extra: { ...O.extra, legalContextPosition: p } });
+    for (const row of rowsOf(V.position.rows as { case: string; option?: Stated; accepted?: Stated; expect: { position?: Stated } }[], "x402-exact-casper.json position.rows", { exact: 5 })) {
+      it(row.case, async () => {
+        const payment = { ...completed(await unsigned()), accepted: stating(row.accepted) };
+        const want = row.expect.position === undefined ? row.expect : { ...V.C3.expect, position: atIssueOf(row.expect.position) };
+        expect(await exactCasper.reference(payment, stating(row.option))).toEqual(want);
+      });
+    }
+  });
+
   describe("C3: settleBy for a validBefore past Number.MAX_SAFE_INTEGER", () => {
     type Row = { case: string; mutate: Record<string, string>; expect: { settleBy?: number } };
     for (const row of rowsOf(V.C3.rows as Row[], "x402-exact-casper.json C3.rows", { exact: 4 })) {
@@ -257,31 +276,37 @@ describe("x402/exact/casper", () => {
     for (const row of rowsOf(V.C4.rows, "x402-exact-casper.json C4.rows")) {
       it(row.case, async () => {
         const reader = nodeReader(row.node, V.C4.ref);
-        expect(plain(await exactCasper.status(V.C4.ref, reader, queryOf(row.query) as never))).toEqual(row.expectStatus);
+        expect(plain(await exactCasper.status(refAt(V.C4.ref, row), reader, queryOf(row.query) as never))).toEqual(row.expectStatus);
       });
     }
     it("a reader for another network", async () => {
       const row = V.C4.rows[0];
       const reader = nodeReader(row.node, V.C4.ref, V.C4.wrongReader.network);
-      expect(await exactCasper.status(V.C4.ref, reader, queryOf(row.query) as never)).toEqual(V.C4.wrongReader.expectStatus);
+      expect(await exactCasper.status(refAt(V.C4.ref, row), reader, queryOf(row.query) as never)).toEqual(V.C4.wrongReader.expectStatus);
     });
     it("a reference, a query or a search position that is not one is unreadable unparseable, with nothing read", async () => {
-      const ref = V.C4.ref;
       const row = V.C4.rows[0];
+      const ref = refAt(V.C4.ref, row);
       const q = queryOf(row.query);
       const unparseable = { state: "unreadable", reason: "unparseable", foreign: [] };
+      // A position at issue not of the form reference writes, a block height below 2^64 with a hash in Casper's spelling,
+      // cannot say where the read starts.
+      const { number, hash } = atIssueOf(row.position);
       const refs = [
         { ...ref, h: undefined }, { ...ref, h: "0x12" }, { ...ref, nonce: `0x${"00".repeat(32)}` }, { ...ref, from: "0x12" },
         { ...ref, asset: `0x${ref.asset}` }, { ...ref, payee: "" }, { ...ref, presented: 7 },
         { ...ref, presented: { ...ref.presented, validBefore: "18446744073709551616" } },
         { ...ref, presented: undefined },
+        { ...ref, position: null }, { ...ref, position: number }, { ...ref, position: { number: number.toString(), hash } },
+        { ...ref, position: { number, hash: `0x${hash}` } }, { ...ref, position: { number: -1n, hash } },
+        { ...ref, position: { number: 2n ** 64n, hash } },
       ];
       for (const r of refs) {
         const { reader, calls } = counting(nodeReader(row.node, ref));
         expect(await exactCasper.status(r, reader, q as never)).toEqual(unparseable);
         expect(calls).toEqual([]);
       }
-      for (const query of [{ ...q, finality: "final" }, { ...q, search: { block: 4242n } }, { ...q, search: { unset: 5 } }, { ...q, after: "4000" }]) {
+      for (const query of [{ ...q, finality: "final" }, { ...q, search: { block: 4242n } }, { ...q, search: { unset: 5 } }]) {
         const { reader, calls } = counting(nodeReader(row.node, ref));
         expect(await exactCasper.status(ref, reader, query as never)).toEqual(unparseable);
         expect(calls).toEqual([]);
@@ -293,10 +318,29 @@ describe("x402/exact/casper", () => {
     });
   });
 
+  // read-status rule 4: the read starts from the position at issue the reference states, which reference takes from the
+  // option the payment answers, and from nowhere else. A caller that still writes `after` into its query changes nothing.
+  describe("C4: the read takes its start from the reference, never from the query", () => {
+    const rows = V.C4.rows as { case: string; node: FixtureNode; expectStatus: unknown }[];
+    const below = rows.find((r) => r.case.startsWith("the payer's transfer under H to another account set the item at 4242, before the position given"))!;
+    const none = rows.find((r) => r.case.startsWith("no position given"))!;
+    const { position: _stated, ...bare } = V.C4.ref;
+    const at = (n: bigint) => ({ number: n, hash: createHash("sha256").update(`casper ${n}`).digest("hex") });
+    const asked = { act: "payment", finality: "finalized", after: 5100n } as const;
+
+    it("a query whose after is above the newest block, beside a reference stating 4300: read from 4300", async () => {
+      const ref = { ...bare, position: at(4300n) };
+      expect(plain(await exactCasper.status(ref, nodeReader(below.node, bare), asked))).toEqual(below.expectStatus);
+    });
+    it("a query whose after is above the newest block, beside a reference stating none: the read with no position", async () => {
+      expect(plain(await exactCasper.status(bare, nodeReader(none.node, bare), asked))).toEqual(none.expectStatus);
+    });
+  });
+
   describe("C4: a reference that is not one", () => {
     for (const row of rowsOf(V.C4.refRows, "x402-exact-casper.json C4.refRows")) {
       it(row.case, async () => {
-        const ref = { ...V.C4.ref, presented: { ...V.C4.ref.presented, ...row.presented } };
+        const ref = { ...refAt(V.C4.ref, V.C4.rows[0]), presented: { ...V.C4.ref.presented, ...row.presented } };
         const { reader, calls } = counting(nodeReader(V.C4.rows[0].node, V.C4.ref));
         expect(plain(await exactCasper.status(ref, reader, queryOf(V.C4.rows[0].query) as never))).toEqual(row.expectStatus);
         expect(calls).toEqual([]);
@@ -313,7 +357,8 @@ describe("x402/exact/casper", () => {
     const node = { ...row.node, pages: [[filler], [...Array(CASPER_MAX_PAGE_CALLS).fill(filler), act]] };
     const first = counting(nodeReader(node, V.C4.ref));
     const held = { unset: 4241n, block: 4242n, next: 1, skip: CASPER_MAX_PAGE_CALLS };
-    expect(await exactCasper.status(V.C4.ref, first.reader, queryOf(row.query) as never)).toEqual({
+    const ref = refAt(V.C4.ref, row);
+    expect(await exactCasper.status(ref, first.reader, queryOf(row.query) as never)).toEqual({
       state: "pending",
       reason: "search-incomplete",
       search: held,
@@ -321,11 +366,11 @@ describe("x402/exact/casper", () => {
       foreign: [],
     });
     expect(first.calls.filter((c) => c === "blockCalls")).toHaveLength(2);
-    const resumed = await exactCasper.status(V.C4.ref, nodeReader(node, V.C4.ref), { ...queryOf(row.query), search: held } as never);
+    const resumed = await exactCasper.status(ref, nodeReader(node, V.C4.ref), { ...queryOf(row.query), search: held } as never);
     expect(plain(resumed)).toEqual(row.expectStatus);
     // A page of the bound's calls, the act its last, is read whole in one call.
     const most = { ...row.node, pages: [[...Array(CASPER_MAX_PAGE_CALLS - 1).fill(filler), act]] };
-    expect(plain(await exactCasper.status(V.C4.ref, nodeReader(most, V.C4.ref), queryOf(row.query) as never))).toEqual(row.expectStatus);
+    expect(plain(await exactCasper.status(ref, nodeReader(most, V.C4.ref), queryOf(row.query) as never))).toEqual(row.expectStatus);
   });
 
   describe("C4: recover", () => {
@@ -406,7 +451,7 @@ describe("x402/exact/casper", () => {
       expect(await exactCasper.reference(await echoed("agreement"), O)).toEqual(V.C5.referenceEchoed.agreement);
     });
     it(V.C5.status.case, async () => {
-      const ref = { ...V.C5.reference, h: H };
+      const ref = refAt({ ...V.C5.reference, h: H }, V.C5.status);
       const reader = nodeReader(V.C5.status.node, ref);
       expect(plain(await exactCasper.status(ref, reader, queryOf(V.C5.status.query) as never))).toEqual(V.C5.status.expectStatus);
     });
@@ -414,7 +459,7 @@ describe("x402/exact/casper", () => {
 
   it(`plant: ${V.plant.case}`, async () => {
     const reader = nodeReader(V.plant.node, V.C4.ref);
-    expect(plain(await exactCasper.status(V.C4.ref, reader, queryOf(V.C4.rows[0].query) as never))).toEqual(V.plant.expectStatus);
+    expect(plain(await exactCasper.status(refAt(V.C4.ref, V.C4.rows[0]), reader, queryOf(V.C4.rows[0].query) as never))).toEqual(V.plant.expectStatus);
   });
 
   describe("refusal codes left to the implementation", () => {

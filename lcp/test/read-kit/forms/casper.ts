@@ -19,6 +19,8 @@ const PAYEE = `00${"bb".repeat(32)}`;
 const OTHER = `01${"cc".repeat(32)}`;
 const ELSEWHERE = `00${"ee".repeat(32)}`;
 const H: AtrHash = `0x${"5a".repeat(32)}`;
+/** The hash the reference's position states: any in Casper's spelling, 64 hex digits, since no read holds it to the ledger yet. */
+const BLOCK_HASH = "b1".repeat(32);
 const VALID_BEFORE = 2_000_000_000n;
 const BASE = 1000n;
 const HEAD = BASE + 50n;
@@ -399,12 +401,12 @@ export const forms: readonly DeclaredForm[] = [
               payee: PAYEE,
               presented,
               h: H,
+              ...(c.position === undefined ? {} : { position: { number: height(c.position), hash: BLOCK_HASH } }),
             } as const;
             const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: TX[o.transaction] ?? o.transaction } : o));
             const query = {
               act,
               finality: "finalized" as const,
-              ...(c.position === undefined ? {} : { after: height(c.position) }),
               ...(s.resume === true ? { search: { unset: HEAD - 10n } } : {}),
               ...(others.length === 0 ? {} : { others }),
             };

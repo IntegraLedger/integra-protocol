@@ -561,7 +561,7 @@
   ]
  },
  "D5": {
-  "about": "Constructed fixtures, marked so: a node written by hand, not recorded from a running node. Its last finalized height is final and that block's slot_time slot (milliseconds); the sender's items are listed with their height, number and signed header, their payload in the protocol's binary form (raw_payload) and their outcome (GetBlockItemStatus). A header's energy is the whole energy its sender signed, as D3.signedEnergy states the rule: the item's executionEnergyAmount, 300 for a transfer and 400 for a token update as D3's are, plus 200 for the two signatures and the 94-byte header and the payload's bytes. The account's next number at a finalized height is one past the highest number of its items at or below it, first where none, and at the latest head one past every item's; below created the account does not exist; any other account's next number is others at every height, or none where others is absent; a height in missing is a block the node does not hold; from its call failFrom of a block's items, counted from 1, the node rejects each, as a rate limit does. From its call probesFrom of the sender's next number, counted from 1, the node rejects each, as a rate limit does. A query's search is the next number to locate and, where it carries one, the range of finalized heights from and to that the bisection locating it had narrowed. A height in outOfForm is a block whose items the node answers out of the reader's form, an item with no header. An undecoded item is one the reader gives by its hash alone; a hidden one is counted in the account's numbers and absent from its block's items. A hint is an item GetBlockItemStatus answers committed, with the height and number the reader read it at. Each row's ref is ref with refSet applied; the query asks the act payment at the mark finalized unless it says otherwise. The read's search is not yet shown by a run (the profile's rule 15), so a search read to its end proves no absence, and answers pending, absence-unproven, where it would answer failed, before-position included. Every pending answer states rangeLeft: true where the search stopped before the number after the sender's last at the latest head, false where it read to it.",
+  "about": "Constructed fixtures, marked so: a node written by hand, not recorded from a running node. Its last finalized height is final and that block's slot_time slot (milliseconds); the sender's items are listed with their height, number and signed header, their payload in the protocol's binary form (raw_payload) and their outcome (GetBlockItemStatus). A header's energy is the whole energy its sender signed, as D3.signedEnergy states the rule: the item's executionEnergyAmount, 300 for a transfer and 400 for a token update as D3's are, plus 200 for the two signatures and the 94-byte header and the payload's bytes. The account's next number at a finalized height is one past the highest number of its items at or below it, first where none, and at the latest head one past every item's; below created the account does not exist; any other account's next number is others at every height, or none where others is absent; a height in missing is a block the node does not hold; from its call failFrom of a block's items, counted from 1, the node rejects each, as a rate limit does. From its call probesFrom of the sender's next number, counted from 1, the node rejects each, as a rate limit does. A query's search is the next number to locate and, where it carries one, the range of finalized heights from and to that the bisection locating it had narrowed. A height in outOfForm is a block whose items the node answers out of the reader's form, an item with no header. An undecoded item is one the reader gives by its hash alone; a hidden one is counted in the account's numbers and absent from its block's items. A hint is an item GetBlockItemStatus answers committed, with the height and number the reader read it at. Each row's ref is ref with refSet applied and, where the row gives position, with it as its position, the position at issue, as reference gives it from the option's extra.legalContextPosition (read-status rule 4; the position rows): number, a finalized height, and hash, constructed, the SHA-256 of the ASCII text of the namespace, a space and the height, such as ccd 50 (GNU coreutils sha256sum), since no node was read, and which the read does not yet read; a row that gives none is read with no position; the query asks the act payment at the mark finalized unless it says otherwise. The read's search is not yet shown by a run (the profile's rule 15), so a search read to its end proves no absence, and answers pending, absence-unproven, where it would answer failed, before-position included. Every pending answer states rangeLeft: true where the search stopped before the number after the sender's last at the latest head, false where it read to it.",
   "reader": {
    "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27"
   },
@@ -587,8 +587,9 @@
   "rows": [
    {
     "case": "the item at the signed number, a CCD transfer carrying H to the payee, successful: settled, presented yes",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -640,8 +641,11 @@
    },
    {
     "case": "the same, asked about on the act agreement: settled",
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "act": "agreement"
     },
     "node": {
@@ -695,8 +699,9 @@
    {
     "case": "a token transfer carrying H in its memo, tag 24, to the payee: settled, what moved in the token",
     "ref": "refPlt",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -750,8 +755,9 @@
    },
    {
     "case": "the act at the signed number, at the position given: settled, presented yes, the act deciding wherever it lies (read-status rule 16)",
-    "query": {
-     "after": "60"
+    "position": {
+     "number": "60",
+     "hash": "0bdc38f84ab91c55f72ff159cfa45bbb7528abcc391a3ebe5dec349c0ef07d7c"
     },
     "node": {
      "final": "100",
@@ -803,8 +809,9 @@
    },
    {
     "case": "the signed number consumed before the position given by a plain transfer, the search read whole from the position and finding no act: absence-unproven, never before-position, while the search's facts are not shown (read-status rules 16 and 25; profile rules 13 and 15)",
-    "query": {
-     "after": "60"
+    "position": {
+     "number": "60",
+     "hash": "0bdc38f84ab91c55f72ff159cfa45bbb7528abcc391a3ebe5dec349c0ef07d7c"
     },
     "node": {
      "final": "100",
@@ -846,8 +853,9 @@
    },
    {
     "case": "the signed number consumed before the position given by a plain transfer, and the payer's payment signed again at the next number, after the position: the act decides first, settled on it, presented no (read-status rule 16)",
-    "query": {
-     "after": "60"
+    "position": {
+     "number": "60",
+     "hash": "0bdc38f84ab91c55f72ff159cfa45bbb7528abcc391a3ebe5dec349c0ef07d7c"
     },
     "node": {
      "final": "100",
@@ -920,8 +928,9 @@
    },
    {
     "case": "the number not passed at the last finalized height or at the latest head, the expiry not passed, the search for H read from the position given to the number after the sender's last with nothing found: instrument-live, at the search's position",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -941,8 +950,9 @@
    },
    {
     "case": "the number not passed, the last finalized block past the expiry, nothing sent since the issue: absence-unproven, never instrument-unused, the search's facts not yet shown",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -962,8 +972,9 @@
    },
    {
     "case": "a lapse whose search finds the payer's payment signed again at the next number: settled on it, presented no",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1036,8 +1047,9 @@
    },
    {
     "case": "the signed number consumed by a plain transfer, the search reading no other number: absence-unproven, never instrument-consumed while the search's facts are not shown",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1079,8 +1091,9 @@
    },
    {
     "case": "the item at the signed number is this payment, rejected: absence-unproven, never transaction-failed while the search's facts are not shown",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1115,8 +1128,9 @@
    },
    {
     "case": "on a charge, the item at the signed number carries H to another account: absence-unproven, and a foreign item other-account",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1175,8 +1189,11 @@
    },
    {
     "case": "the same on the act agreement: settled, an agreement held to no account, presented no",
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "act": "agreement"
     },
     "node": {
@@ -1229,8 +1246,9 @@
    },
    {
     "case": "the sender and the receiver under aliases of the payer's and the payee's accounts (the first 29 bytes): settled, presented no",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1286,8 +1304,9 @@
      "nonce": "1",
      "signed": "0x4833d10e9f57c873a4b0d967c7073cd124d5baeacc4b001d77ff22efff700c3b"
     },
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1340,8 +1359,9 @@
    },
    {
     "case": "the account absent at the position given, whose block the node does not hold: history-gap",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1383,8 +1403,9 @@
    },
    {
     "case": "the number passed at the latest head only, its item above the last finalized height, the search read to the number after the sender's last: search-incomplete at the search's position, never instrument-live",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1429,8 +1450,9 @@
     "refSet": {
      "transaction": "f0b1eaa6c10ba6adec5c825c3faf15f70fb1d919c6ea9f2337e1d8796d8e6ff8"
     },
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1502,8 +1524,11 @@
    },
    {
     "case": "the payer's act carrying H at the next number, given by the caller by its reference: never settled, a foreign item given",
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "others": [
       {
        "ref": {
@@ -1596,8 +1621,9 @@
    },
    {
     "case": "the search meets an item of the sender's it cannot decode: search-incomplete, naming it, the search read on past its number",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1651,8 +1677,9 @@
    },
    {
     "case": "the item at the signed number, its outcome naming an event kind the reader does not know: unparseable",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1691,8 +1718,9 @@
    },
    {
     "case": "a number whose block, located by the bisection, lists no item of the sender's at it, after the signed number was read: the node does not hold an item its own state names; the search moved on, search-incomplete at that number, inside the range narrowed to that block",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1747,8 +1775,11 @@
    },
    {
     "case": "the next call, given that position: the block read again lists no item of the sender's at that number, which ends the search at the position the call began from: unreadable, history-gap",
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "search": {
       "next": "8",
       "from": "70",
@@ -1802,8 +1833,9 @@
    },
    {
     "case": "a number whose block the node fails to give after a number before it was located, as a rate limit fails it: the numbers read stand, search-incomplete at that number, the block that number's bisection located carried",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -1890,8 +1922,9 @@
    },
    {
     "case": "a search past the read's bound of sixteen numbers: search-incomplete, with the next number to locate",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -2290,8 +2323,11 @@
    },
    {
     "case": "the next call, given that position, finds the payer's act at it: settled, presented no",
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "search": {
       "next": "24"
      }
@@ -2706,8 +2742,9 @@
     "refSet": {
      "transaction": "e00638fb841cdae264a0a194365929c7204905f73d2406c54a6d0bf3f17abf54"
     },
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -2763,8 +2800,11 @@
     "refSet": {
      "transaction": "e00638fb841cdae264a0a194365929c7204905f73d2406c54a6d0bf3f17abf54"
     },
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "act": "agreement"
     },
     "node": {
@@ -2818,8 +2858,9 @@
    },
    {
     "case": "the search meets the payer's rejected item carrying H at the next number: no foreign item, and the search reads on",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -2875,8 +2916,9 @@
    },
    {
     "case": "a rejected item at the signed number that is not this payment: absence-unproven, never instrument-consumed while the search's facts are not shown",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -2911,8 +2953,9 @@
    },
    {
     "case": "a transfer carrying H of zero to the payee at the signed number: settled, what moved zero, presented no",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -2964,8 +3007,9 @@
    },
    {
     "case": "a token transfer carrying H to the payee at the signed number, where the payment presented is in CCD: settled, what moved in the token, presented no",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3019,8 +3063,11 @@
    },
    {
     "case": "the payer's act carrying H at the signed number, given by the caller by its hash: never settled, absence-unproven and a foreign item given",
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "others": [
       {
        "transaction": "f0b1eaa6c10ba6adec5c825c3faf15f70fb1d919c6ea9f2337e1d8796d8e6ff8"
@@ -3084,8 +3131,9 @@
    },
    {
     "case": "on a charge, the item at the signed number carries H to another account, zero: absence-unproven, and a foreign item other-account",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3144,8 +3192,9 @@
    },
    {
     "case": "the search finds the payer's token transfer carrying H to the payee at the next number: settled on it, presented no",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3220,8 +3269,9 @@
    },
    {
     "case": "the search finds the payer's scheduled transfer with a memo carrying H to the payee (tag 24) at the next number, its one release listed by the reader as a CCD transfer: the act asked about, settled on it, presented no",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3294,8 +3344,9 @@
    },
    {
     "case": "the search meets the payer's item carrying H to another account at the next number: a foreign item other-account, which settles nothing",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3375,8 +3426,9 @@
    },
    {
     "case": "the search meets the payer's item at the next number above the last finalized height: search-incomplete, held at that number",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3439,8 +3491,9 @@
    },
    {
     "case": "the search meets an item of the payer's whose payload type the reader does not know: search-incomplete, naming it, the search read on past its number",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3498,8 +3551,9 @@
    },
    {
     "case": "the sender's number not passed, where every other account's next number has passed it: instrument-live at the search's position, the numbers read for the sender alone",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3520,8 +3574,9 @@
    },
    {
     "case": "a search that finds the payer's payment signed again at the next number, then a number whose block the node answers out of the reader's form: the numbers read stand, settled on it",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3618,8 +3673,9 @@
    },
    {
     "case": "a number whose block the node answers out of the reader's form after a number before it was located: as a rejection is, the numbers read stand, search-incomplete at that number, the block that number's bisection located carried",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -3708,8 +3764,9 @@
    },
    {
     "case": "the search meets the payer's token update of sixteen transfer operations, more data items than lcp's CBOR reader takes in one, the last carrying H to the payee: each operation read on its own, the act asked about, settled, what moved each transfer, presented no",
-    "query": {
-     "after": "50"
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
     },
     "node": {
      "final": "100",
@@ -4024,6 +4081,10 @@
    },
    {
     "case": "a node failing the sender's numbers from its twelfth read of them, as a rate limit fails them, partway through the bisection that locates the first number the search reads: the heights its probes read stand, search-incomplete at that number inside the range they narrowed",
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "node": {
      "final": "100",
      "slot": "1790000061000",
@@ -4073,9 +4134,6 @@
       }
      ],
      "probesFrom": "12"
-    },
-    "query": {
-     "after": "50"
     },
     "expect": {
      "state": "pending",
@@ -4141,8 +4199,11 @@
      ],
      "probesFrom": "12"
     },
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "search": {
       "next": "8",
       "from": "63",
@@ -4213,8 +4274,11 @@
      ],
      "probesFrom": "12"
     },
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "search": {
       "next": "8",
       "from": "69",
@@ -4243,6 +4307,10 @@
    },
    {
     "case": "a node failing the sender's numbers from its tenth read of them, as a rate limit fails them, at the first probe of the first number the search locates, the search having begun at the signed number, which it passes over: the position it answers is past the one it began from, so it moved the search on, search-incomplete at that number",
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "node": {
      "final": "100",
      "slot": "1790000061000",
@@ -4292,9 +4360,6 @@
       }
      ],
      "probesFrom": "10"
-    },
-    "query": {
-     "after": "50"
     },
     "expect": {
      "state": "pending",
@@ -4358,8 +4423,11 @@
      ],
      "probesFrom": "10"
     },
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "search": {
       "next": "8"
      }
@@ -4410,8 +4478,11 @@
       }
      ]
     },
+    "position": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
     "query": {
-     "after": "50",
      "search": {
       "next": "8",
       "from": "70",
@@ -5000,6 +5071,80 @@
      }
     },
     "expect": "x402/option-not-this-pairing"
+   }
+  ]
+ },
+ "position": {
+  "about": "The position at issue (read-status rule 4) as the seller's option states it, in extra.legalContextPosition: number, a finalized block height as a decimal string, and hash, the block's hash in Concordium's spelling, 64 hex digits in lower case, constructed as D5's are. Each row gives reference two values: fixed.O, stating the row's option member as its position, or none where the row gives none; and D3's CCD payment whose accepted is fixed.O stating the row's accepted member, or none. reference reads the position from the option it is given alone (positionOf), after it holds the payment's accepted to that option: it gives the option's position as the reference's position, its number a finalized block height, beside the members D4.ccd.expect holds; an accepted that states another position, drops the option's or adds one is not the option, x402/accepted-not-option; and a member out of the ledger's spelling is x402/position-malformed.",
+  "rows": [
+   {
+    "case": "the option states a position and the payment's accepted is that option: reference gives it as the reference's position",
+    "option": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
+    "accepted": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
+    "expect": {
+     "position": {
+      "number": "50",
+      "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+     }
+    }
+   },
+   {
+    "case": "the payment's accepted states another position than the option's: x402/accepted-not-option, the position read from the option alone",
+    "option": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
+    "accepted": {
+     "number": "60",
+     "hash": "0bdc38f84ab91c55f72ff159cfa45bbb7528abcc391a3ebe5dec349c0ef07d7c"
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the payment's accepted drops the position the option states: x402/accepted-not-option",
+    "option": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the payment's accepted states a position where the option states none: x402/accepted-not-option, a position the buyer adds never read",
+    "accepted": {
+     "number": "50",
+     "hash": "8954ee86c9c8064913f183302d77dd637cf668cddaa6124d2efac7d888fea449"
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the option and the payment's accepted state a position whose hash is in upper case, which Concordium's spelling does not write: x402/position-malformed",
+    "option": {
+     "number": "50",
+     "hash": "8954EE86C9C8064913F183302D77DD637CF668CDDAA6124D2EFAC7D888FEA449"
+    },
+    "accepted": {
+     "number": "50",
+     "hash": "8954EE86C9C8064913F183302D77DD637CF668CDDAA6124D2EFAC7D888FEA449"
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/position-malformed"
+    }
    }
   ]
  }

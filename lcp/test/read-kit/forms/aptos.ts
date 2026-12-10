@@ -1,8 +1,9 @@
 // The read kit's form of x402/exact/aptos: each case at coverage none arranged on a constructed Aptos REST endpoint (no
 // node was read), its committed transaction the vector's real mainnet answer (x402-exact-aptos.json, fixed.committed,
 // with its constructed deposit events and changes) under the case's version, hash and result, read through the
-// pairing's own `status`; the answer is put back in the case's terms. The case's positions are ledger versions; a case
-// that gives no position reads after version 0, and one whose read has no position (`start` `none`) reads with none.
+// pairing's own `status`; the answer is put back in the case's terms. The case's positions are ledger versions. The
+// case's position is the position at issue its reference states, with a hash in Aptos's spelling; a case that gives no
+// position states version 0, and one whose read has no position (`start` `none`) states none.
 // The ledger's latest version, and the version each account answer is read at, is the head the case's read reached
 // (`through`), else the highest position the case names, so that a case whose position is above the final head the
 // reader serves runs through a node that has not reached it. The form skips exactly the cases the profile's rule 13
@@ -17,6 +18,8 @@ const V = JSON.parse(readFileSync(new URL("../../../vectors/x402-exact-aptos.jso
 const COMMITTED: AptosCommitted = V.fixed.committed;
 const { transaction: _hint, ...REF } = V.V4.status[0].ref as AptosRef;
 const ENTRY = "the profile x402-exact-aptos.md, rule 13: declared inapplicable to the read kit";
+/** The hash the reference's position states: any in Aptos's spelling, `0x` and 64 hex digits, since no read holds it to the ledger yet. */
+const HASH = `0x${"b1".repeat(32)}` as const;
 
 export const DECLARED: readonly Inapplicable[] = [
   ...answering("below-mark", `${ENTRY} (below-mark: one mark, a committed transaction is final)`),
@@ -67,8 +70,8 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
       return { sequenceNumber: n, ledgerVersion: head, timestampUsecs: lapsed ? expiry : expiry - 1_000_000n, oldestVersion: floor };
     },
   };
-  const query = { act, finality: "committed" as const, ...(f.start === "none" ? {} : { after }) };
-  const a = await exactAptos.status(REF, reader, query);
+  const ref: AptosRef = f.start === "none" ? REF : { ...REF, position: { number: after, hash: HASH } };
+  const a = await exactAptos.status(ref, reader, { act, finality: "committed" as const });
   const out: Record<string, unknown> = { ...a, foreign: a.foreign.map((x) => ({ ...x, transaction: names.get(x.transaction) ?? x.transaction })) };
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = names.get(a.transaction) ?? a.transaction;
   if ("position" in a && a.position !== undefined) out["position"] = Number(a.position);

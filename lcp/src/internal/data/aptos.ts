@@ -17,10 +17,10 @@ export const APTOS = /* @__PURE__ */ freeze({
         "a named hash read first as a hint; where nothing is at the number, the account's own sequence number " +
         "(`GET /v1/accounts/{sender}`) with that answer's ledger version, time and history floor.",
       history:
-        "a position given above the ledger's latest version (`ledger_version`) is one the node has not reached, " +
-        "`search-incomplete`; with a position given, a number passed with nothing returned at it, or an expiry passed, is " +
-        "decided only where `x-aptos-ledger-oldest-version` of each answer is at or below it, otherwise `history-gap`, on " +
-        "which the archive fallback is read; with none, the account's state decides",
+        "the position the option states, as issued, above the ledger's latest version (`ledger_version`) is one the node " +
+        "has not reached, `search-incomplete`; where the option states one, a number passed with nothing returned at it, " +
+        "or an expiry passed, is decided only where `x-aptos-ledger-oldest-version` of each answer is at or below it, " +
+        "otherwise `history-gap`, on which the archive fallback is read; where it states none, the account's state decides",
       contracts: [],
       lapse:
         "nothing at the signed sequence number, and the account's sequence number has not passed it, at a ledger whose time " +

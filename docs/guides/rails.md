@@ -338,10 +338,10 @@ number; where there is none, it reads the sender's account, whose sequence numbe
 answer. A number the account has passed was consumed by a transaction the lookup did not return (`pending`,
 `search-incomplete`); one it has not passed
 is lapsed (`instrument-unused`) once that answer's ledger timestamp, in whole seconds, is at or past the reference's
-`expiresAt`, and live (`instrument-live`) before. With a position given, either verdict needs the history: where the
-endpoint's oldest version is above the position given in `query.after`, the answer is `unreadable`, `history-gap`, and
-where the position is above the latest version, `pending`, `search-incomplete`, with range left. With no position
-given, the account's state decides, as a read of state.
+`expiresAt`, and live (`instrument-live`) before. Where the option states a position at issue, which the reference
+carries (`ref.position`), either verdict needs the history: where the endpoint's oldest version is above that position,
+the answer is `unreadable`, `history-gap`, and where the position is above the latest version, `pending`,
+`search-incomplete`, with range left. Where the option states none, the account's state decides, as a read of state.
 
 On NEAR, `status` reads the payer's access-key nonce at the final block and at the latest head, and searches the changes
 of every access key of the payer's account, each read through the transaction that carried it: one a
