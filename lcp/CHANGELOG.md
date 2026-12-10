@@ -4,7 +4,7 @@ Every release of `@integraledger/lcp`, newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). While the version is 0.x, a minor release may remove or
 rename exports and pairing ids and change a function's arguments or answers; a patch release does not.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-10
 
 ### Changed
 
@@ -886,7 +886,8 @@ rename exports and pairing ids and change a function's arguments or answers; a p
 
 - The earliest release tagged in this repository. Versions before it have no tag and are not recorded here.
 
-[Unreleased]: https://github.com/IntegraLedger/integra-protocol/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/IntegraLedger/integra-protocol/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/IntegraLedger/integra-protocol/compare/v0.7.0...v0.8.0
 [0.7.0]: https://github.com/IntegraLedger/integra-protocol/compare/v0.6.3...v0.7.0
 [0.6.3]: https://github.com/IntegraLedger/integra-protocol/compare/v0.6.2...v0.6.3
 [0.6.2]: https://github.com/IntegraLedger/integra-protocol/compare/v0.6.1...v0.6.2
