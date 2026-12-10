@@ -85,7 +85,9 @@ type FixtureNode = {
   oddFrom?: { page: number; answer: "null" | "malformed" | "repeat" };
   nonceError?: { code: number; message: string };
 };
-type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; after?: string; search?: Record<string, string | number | string[]>; others?: unknown[] };
+type Query = { act: "payment" | "agreement"; finality: "ACCEPTED_ON_L1" | "ACCEPTED_ON_L2"; search?: Record<string, string | number | string[]>; others?: unknown[] };
+/** The position at issue a row's reference states, its number in decimal. */
+type Position = { number: string; hash: string };
 
 const receiptOf = (r: Rec): StarknetReceipt => ({ ...r, blockNumber: r.blockNumber === null ? null : BigInt(r.blockNumber) }) as StarknetReceipt;
 
@@ -146,17 +148,21 @@ function nodeReader(n: FixtureNode, network: string = n.network): StarknetReader
   };
 }
 
-/** A vector row's query, its positions bigints. */
+/** A vector row's query, its search positions bigints. */
 const queryOf = (q: Query) => ({
   ...q,
-  ...(q.after === undefined ? {} : { after: BigInt(q.after) }),
   ...(q.search === undefined
     ? {}
     : { search: Object.fromEntries(Object.entries(q.search).map(([k, v]) => [k, k === "from" || k === "to" ? BigInt(v as string) : v])) }),
 });
 const REF = V.S5.ref;
-const refOf = (row: { transaction?: string }, ref: unknown = REF) => ({ ...(ref as object), ...(row.transaction === undefined ? {} : { transaction: row.transaction }) });
-const status = async (row: { node: FixtureNode; query: Query; transaction?: string }, ref: unknown = REF, network?: string) =>
+/** The reference a row reads: `ref` with the row's named transaction and its position at issue, its number a bigint. */
+const refOf = (row: { transaction?: string; position?: Position }, ref: unknown = REF) => ({
+  ...(ref as object),
+  ...(row.transaction === undefined ? {} : { transaction: row.transaction }),
+  ...(row.position === undefined ? {} : { position: { number: BigInt(row.position.number), hash: row.position.hash } }),
+});
+const status = async (row: { node: FixtureNode; query: Query; transaction?: string; position?: Position }, ref: unknown = REF, network?: string) =>
   plain(await exactStarknet.status(refOf(row, ref) as never, nodeReader(row.node, network), queryOf(row.query) as never));
 
 /** The receipts and traces starknetLandedNonce reads (the file's `landed`). */
@@ -311,7 +317,7 @@ describe("x402-exact-starknet.json", () => {
     it("a reader for another network is chain-mismatch, with nothing read", async () => {
       const row = V.S5.rows[0];
       const { reader, calls } = counting(nodeReader(row.node, "starknet:SN_MAIN"));
-      expect(await exactStarknet.status(REF, reader, queryOf(row.query) as never)).toEqual({ state: "unreadable", reason: "chain-mismatch", foreign: [] });
+      expect(await exactStarknet.status(refOf(row) as never, reader, queryOf(row.query) as never)).toEqual({ state: "unreadable", reason: "chain-mismatch", foreign: [] });
       expect(calls).toEqual([]);
     });
 
@@ -332,8 +338,10 @@ describe("x402-exact-starknet.json", () => {
         ["transaction", "4c2f9a1b"],
         ["presented", { ...REF.presented, calls: [{ to: REF.asset }] }],
         ["settleBy", 1.5],
+        ["position", { number: 800, hash: row.position.hash }],
+        ["position", { number: 800n, hash: `0x0${row.position.hash.slice(2)}` }],
       ];
-      for (const [key, value] of rowsOf(bad, "the malformed reference members", { exact: 10 })) {
+      for (const [key, value] of rowsOf(bad, "the malformed reference members", { exact: 12 })) {
         const { reader, calls } = counting(nodeReader(row.node));
         const ref = { ...refOf(row), [key]: value };
         expect([key, await exactStarknet.status(ref as never, reader, queryOf(row.query) as never)]).toEqual([
@@ -363,10 +371,10 @@ describe("x402-exact-starknet.json", () => {
       const row = V.S5.rows[0];
       const given = (n: number) => Array.from({ length: n }, (_, i) => ({ transaction: `0x${(0x9000 + i).toString(16)}` }));
       const most = counting(nodeReader(row.node));
-      expect(await exactStarknet.status(REF, most.reader, { ...queryOf(row.query), others: given(STARKNET_MAX_CANDIDATES) } as never)).toEqual(row.expect);
+      expect(await exactStarknet.status(refOf(row) as never, most.reader, { ...queryOf(row.query), others: given(STARKNET_MAX_CANDIDATES) } as never)).toEqual(row.expect);
       expect(most.calls.filter((c) => c === "receipt")).toHaveLength(STARKNET_MAX_CANDIDATES);
       const more = counting(nodeReader(row.node));
-      expect(await exactStarknet.status(REF, more.reader, { ...queryOf(row.query), others: given(STARKNET_MAX_CANDIDATES + 1) } as never)).toEqual({
+      expect(await exactStarknet.status(refOf(row) as never, more.reader, { ...queryOf(row.query), others: given(STARKNET_MAX_CANDIDATES + 1) } as never)).toEqual({
         state: "unreadable",
         reason: "too-large",
         foreign: [],
@@ -379,15 +387,14 @@ describe("x402-exact-starknet.json", () => {
       const queries = [
         { act: "refund", finality: "ACCEPTED_ON_L1" },
         { act: "payment", finality: "PRE_CONFIRMED" },
-        { act: "payment", finality: "ACCEPTED_ON_L1", after: 800 },
         { act: "payment", finality: "ACCEPTED_ON_L1", search: { from: "800" } },
         { act: "payment", finality: "ACCEPTED_ON_L1", search: { from: 800n, continuation: "8" } },
         { act: "payment", finality: "ACCEPTED_ON_L1", search: { from: 800n, to: 1000n, continuation: "" } },
         { act: "payment", finality: "ACCEPTED_ON_L1", search: { from: 800n, to: 1000n, skip: -1 } },
       ];
-      for (const q of rowsOf(queries, "the malformed queries", { exact: 7 })) {
+      for (const q of rowsOf(queries, "the malformed queries", { exact: 6 })) {
         const { reader, calls } = counting(nodeReader(row.node));
-        expect(await exactStarknet.status(REF, reader, q as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+        expect(await exactStarknet.status(refOf(row) as never, reader, q as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
         expect(calls).toEqual([]);
       }
     });
@@ -400,7 +407,7 @@ describe("x402-exact-starknet.json", () => {
       const filler = stranger.node.events[0];
       const node = { ...row.node, pageSize: STARKNET_MAX_EVENTS + 2, events: [...Array(STARKNET_MAX_EVENTS + 2).fill(filler), ...row.node.events] };
       const held = { from: 800n, to: 1000n, skip: STARKNET_MAX_EVENTS };
-      expect(await exactStarknet.status(REF, nodeReader(node), queryOf(row.query) as never)).toEqual({
+      expect(await exactStarknet.status(refOf(row) as never, nodeReader(node), queryOf(row.query) as never)).toEqual({
         state: "pending",
         reason: "search-incomplete",
         search: held,
@@ -408,7 +415,7 @@ describe("x402-exact-starknet.json", () => {
         foreign: [],
       });
       const resumed = counting(nodeReader(node));
-      expect(plain(await exactStarknet.status(REF, resumed.reader, { ...queryOf(row.query), search: held } as never))).toEqual(row.expect);
+      expect(plain(await exactStarknet.status(refOf(row) as never, resumed.reader, { ...queryOf(row.query), search: held } as never))).toEqual(row.expect);
       expect(resumed.calls.filter((c) => c === "events")).toHaveLength(2);
     });
 
@@ -416,7 +423,7 @@ describe("x402-exact-starknet.json", () => {
     // transaction, and a consumer once found ends the search (rule 16).
     it("reads no event where the nonce is valid at both blocks, and none after a named transaction that consumed it", async () => {
       const live = counting(nodeReader(V.S5.rows[0].node));
-      await exactStarknet.status(REF, live.reader, queryOf(V.S5.rows[0].query) as never);
+      await exactStarknet.status(refOf(V.S5.rows[0]) as never, live.reader, queryOf(V.S5.rows[0].query) as never);
       expect(live.calls).toEqual(["head", "head", "nonceValid", "nonceValid"]);
       const named = V.S5.rows.find((r: { case: string }) => r.case.startsWith("the same transaction named by the settler"));
       const read = counting(nodeReader(named.node));
@@ -490,6 +497,19 @@ describe("x402-exact-starknet.json", () => {
     it(`status: ${V.S7.status.case}`, async () => {
       expect(await status(V.S7.status, { ...V.S7.reference, h: H })).toEqual(V.S7.status.expect);
     });
+  });
+
+  // The position at issue is the option's (the profile, rule 11; read-status rule 4): reference reads it from the option
+  // it is given, after holding the payment's accepted to that option, so a buyer who changes, drops or adds it is
+  // refused as for any other member.
+  describe("issuePosition: reference gives the option's position at issue", () => {
+    for (const row of rowsOf(V.issuePosition.rows, "x402-exact-starknet.json issuePosition.rows", { exact: 5 })) {
+      it(row.case, async () => {
+        const ref = await exactStarknet.reference({ ...(await pay()), accepted: row.accepted }, row.option);
+        const stated = row.expectReference.position;
+        expect(ref).toEqual(stated === undefined ? row.expectReference : { ...row.expectReference, position: { ...stated, number: BigInt(stated.number) } });
+      });
+    }
   });
 
   describe("S8: bound and reference refuse a message that is not the option's form", () => {

@@ -28,6 +28,8 @@ const SEL_EXEC = "0x34cc13b274446654ca3233ed2c1620d4c5d1d32fd20b47146a3371064bdc
 const SEL_ACCOUNT = "0x15d40a3d6ca2ac30f4031e42be28da9b056fef9bb7357ac5e85627ee876e5ad";
 const EV = "0x99cd8bde557814842a3121e8ddfd433a539b8c9f14bf31ebf108d12e6196e9";
 const BEFORE = 1_790_000_300n;
+/** The block_hash of the position at issue a case's reference states: any felt, no read checking it at this release. */
+const AT_HASH = "0x7ece0a92824dcecbc9cd130386578979e8b14bd4c5f958c8acd0ab160868182";
 const BASE = 1000n;
 const FINAL = BASE + 50n;
 const LATEST = BASE + 60n;
@@ -517,6 +519,8 @@ export const forms: readonly DeclaredForm[] = [
               h: H,
               presented: presentedOf(act0),
               ...(named === undefined ? {} : { transaction: TX[named.tx]! }),
+              // The case's position is the position at issue the reference states.
+              ...(c.position === undefined ? {} : { position: { number: block(c.position), hash: AT_HASH } }),
             };
             const others = [
               ...(c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: TX[o.transaction] ?? o.transaction } : o)),
@@ -525,7 +529,6 @@ export const forms: readonly DeclaredForm[] = [
             const query = {
               act,
               finality: c.query.finality === "final" ? ("ACCEPTED_ON_L1" as const) : ("ACCEPTED_ON_L2" as const),
-              ...(c.position === undefined ? {} : { after: block(c.position) }),
               ...(others.length === 0 ? {} : { others }),
             };
             return toCase(await exactStarknet.status(ref as never, reader, query as never), c, s, start);

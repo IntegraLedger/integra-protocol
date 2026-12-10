@@ -23,9 +23,11 @@ const TX: Record<string, string> = {
   V2: V.V2.tx.transactionBase64,
   ...Object.fromEntries(Object.entries(V.search as Record<string, { transactionBase64: string }>).map(([k, v]) => [k, v.transactionBase64])),
 };
-const POSITION = BigInt(V.V4.position);
-/** The query of V4's rows: the act payment at the one mark, after V4's position. */
-const Q = { act: "payment", finality: "final", after: POSITION } as const;
+const POSITION = BigInt(V.V4.ref.position.number);
+/** A position at issue a reference states, in the read's own form, with the digest V4's reference states. */
+const at = (checkpoint: bigint) => ({ number: checkpoint, hash: V.V4.ref.position.hash as string });
+/** The query of V4's rows: the act payment at the one mark, read from the position V4's reference states. */
+const Q = { act: "payment", finality: "final" } as const;
 const UNPARSEABLE = { state: "unreadable", reason: "unparseable", foreign: [] };
 /**
  * Recipe R settled with no balance change: its signed transfer, command 1, names the payee, and moved nothing the
@@ -130,7 +132,14 @@ function reader(
   return r;
 }
 
-function refOf(v: { network: string; digest: string; untilEpoch: string | null; h: string }): SuiRef & { h: `0x${string}` } {
+/** A reference as the vectors write it, its position's number in decimal, in the read's own form. */
+function refOf(v: {
+  network: string;
+  digest: string;
+  untilEpoch: string | null;
+  h: string;
+  position?: { number: string; hash: string };
+}): SuiRef & { h: `0x${string}` } {
   return {
     network: v.network as SuiRef["network"],
     payee: O.payTo,
@@ -138,6 +147,7 @@ function refOf(v: { network: string; digest: string; untilEpoch: string | null; 
     digest: v.digest,
     untilEpoch: v.untilEpoch,
     h: v.h as `0x${string}`,
+    ...(v.position === undefined ? {} : { position: { number: BigInt(v.position.number), hash: v.position.hash } }),
   };
 }
 
@@ -344,6 +354,19 @@ describe("the Validity expiration", () => {
   }
 });
 
+// The position at issue is the option's (the profile, rule 17; read-status rule 4): reference reads it from the option
+// it is given, after holding the payment's accepted to that option, so a buyer who changes, drops or adds it is refused
+// as for any other member.
+describe("issuePosition · reference gives the option's position at issue", () => {
+  for (const row of rowsOf(V.issuePosition.rows, "x402-exact-sui.json issuePosition.rows", { exact: 5 })) {
+    it(row.case, async () => {
+      const ref = await exactSui.reference(payment(TX.V2!, row.accepted), row.option);
+      if (typeof row.expectReference === "string") expect(ref).toEqual({ refused: true, code: row.expectReference });
+      else expect(ref).toEqual({ ...row.expectReference, position: { ...row.expectReference.position, number: BigInt(row.expectReference.position.number) } });
+    });
+  }
+});
+
 describe("V3 · refusals", () => {
   for (const row of rowsOf(V.V3, "x402-exact-sui.json V3")) {
     it(row.case, async () => {
@@ -379,9 +402,9 @@ describe("V4 · status and recover", () => {
       if (row.expectSearchFrom !== undefined) expect(r.searches[0]).toBe(BigInt(row.expectSearchFrom));
       if (row.expectSearches !== undefined) expect(r.searches).toHaveLength(row.expectSearches);
       if (row.expectCursors !== undefined) expect(r.cursors).toEqual(row.expectCursors);
-      // The search reads the reference's sender, from the position given or the search's own, to one past its head: the
-      // range's last checkpoint, or the head the search's cursor was read under.
-      for (const after of r.searches) expect(after).toBe(BigInt(position?.checkpoint ?? V.V4.position));
+      // The search reads the reference's sender, from the reference's position or the search's own, to one past its
+      // head: the range's last checkpoint, or the head the search's cursor was read under.
+      for (const after of r.searches) expect(after).toBe(BigInt(position?.checkpoint ?? V.V4.ref.position.number));
       for (const asked of r.asked) expect(asked).toEqual({ sender: V.fixed.sender, before: BigInt(position?.head ?? row.searchRange.last) + 1n });
     });
   }
@@ -399,10 +422,11 @@ describe("V4 · status and recover", () => {
     expect(r.searches).toEqual([]);
   });
   // SuiReader: the answer's firstCheckpoint is a bigint or null; anything else is a malformed answer, and status takes
-  // a non-negative bigint position as `after`. Unreadable `unparseable` is the answer to a malformed read or query. A
-  // query with no position has no start for the search: the read reads the digest alone and makes no search, so an
-  // absent transaction past its bound is never expired, and the absence it would state is unproven: `pending`,
-  // `absence-unproven`, its search read to its end, never `history-gap` (read-status rule 18; the profile, rule 14).
+  // a reference's position whose number is a non-negative bigint and whose hash is a checkpoint digest in base58.
+  // Unreadable `unparseable` is the answer to a malformed read or reference. A reference with no position has no start
+  // for the search: the read reads the digest alone and makes no search, so an absent transaction past its bound is
+  // never expired, and the absence it would state is unproven: `pending`, `absence-unproven`, its search read to its
+  // end, never `history-gap` (read-status rule 18; the profile, rule 14).
   it("status: a firstCheckpoint that is neither a bigint nor null, or a position that is not a non-negative bigint", async () => {
     const ref = refOf(V.V4.ref);
     for (const firstCheckpoint of [undefined, "5", 5]) {
@@ -418,9 +442,11 @@ describe("V4 · status and recover", () => {
       expect(await exactSui.status(ref, r, Q)).toEqual(UNPARSEABLE);
       expect(await exactSui.recover(input(ref.network, ref.digest), r)).toEqual({ refused: true, code: "sui/unreadable" });
     }
-    for (const position of [undefined, 5, "5", -1n]) {
+    const { position: _stated, ...unplaced } = ref;
+    const hash = at(0n).hash;
+    for (const position of [undefined, { number: 5, hash }, { number: "5", hash }, { number: -1n, hash }, { number: 5n, hash: `0x${"ab".repeat(32)}` }]) {
       const r = reader(V.V4.ref.network, null, "1235", "0");
-      const got = await exactSui.status(ref, r, { ...Q, after: position } as never);
+      const got = await exactSui.status({ ...unplaced, ...(position === undefined ? {} : { position }) } as never, r, Q);
       expect([position, plain(got), r.calls, r.searches]).toEqual(
         position === undefined ? [position, { state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] }, 1, []] : [position, UNPARSEABLE, 0, []],
       );
@@ -601,10 +627,11 @@ describe("plant", () => {
     const r = () => reader(V.V4.ref.network, V.V4.status[0].answer, "1234");
     const settled = V.V4.status[0].expect;
     expect(plain(await exactSui.status(refOf(V.V4.ref), r(), { ...Q, act: "agreement" }))).toEqual(settled);
-    expect(plain(await exactSui.status(refOf(V.V4.ref), r(), { act: "payment", finality: "final" }))).toEqual(settled);
-    // The settled transaction at its own checkpoint is at the position given: the act found decides wherever it lies,
-    // settled, never before-position (read-status rule 16).
-    expect(plain(await exactSui.status(refOf(V.V4.ref), r(), { ...Q, after: 7n }))).toEqual(settled);
+    const { position: _stated, ...unstated } = V.V4.ref;
+    expect(plain(await exactSui.status(refOf(unstated), r(), Q))).toEqual(settled);
+    // The settled transaction at its own checkpoint is at the position at issue: the act found decides wherever it
+    // lies, settled, never before-position (read-status rule 16).
+    expect(plain(await exactSui.status({ ...refOf(V.V4.ref), position: at(7n) }, r(), Q))).toEqual(settled);
     for (const option of [undefined, null, "option"]) {
       const got = await exactSui.recover({ network: V.V4.ref.network, tx: V.V4.ref.digest, option } as never, r());
       expect(got).toEqual({ refused: true, code: "sui/wrong-reader" });

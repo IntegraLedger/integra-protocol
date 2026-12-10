@@ -88,8 +88,177 @@
    "keyType": 0.0
   }
  },
+ "issuePosition": {
+  "about": "The position at issue (the profile, rule 10; read-status rule 4): the option states it in extra.legalContextPosition, a block height in decimal and that block's hash in base58, and reference takes it from the option it is given, the seller's, never from the payment's accepted. Each row presents V2's signed delegate action under accepted and gives reference the option; expect is V2's expectReference with the position, its number written in decimal, or the code it refuses with. Each hash here is constructed, the base58 of SHA-256 over the ASCII bytes 'near block ' and the height, and no read checks it at this release; the malformed one is that digest of block 200000000 written as 64 hex digits.",
+  "rows": [
+   {
+    "case": "the option states the position: the reference carries it, a block height and its hash",
+    "option": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "legalContextPosition": {
+       "number": "200000000",
+       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "legalContextPosition": {
+       "number": "200000000",
+       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+      }
+     }
+    },
+    "expect": {
+     "network": "near:testnet",
+     "payee": "merchant.testnet",
+     "asset": "usdc.testnet",
+     "payer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
+     "publicKey": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+     "nonce": "101",
+     "maxBlockHeight": "200000060",
+     "argsDigest": "0xc54579d642d77e47dadad8935132e1d459572716d93f58c165a0e3a7a9fd7dcb",
+     "gas": "30000000000000",
+     "deposit": "1",
+     "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+     "position": {
+      "number": "200000000",
+      "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+     }
+    }
+   },
+   {
+    "case": "the option states a position whose hash is not the base58 of 32 bytes (64 hex digits): x402/position-malformed",
+    "option": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "legalContextPosition": {
+       "number": "200000000",
+       "hash": "9ec4d8621b1ca08f035807a7767cb04f9cafd66784e16a5e385dd676cfdc7d62"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "legalContextPosition": {
+       "number": "200000000",
+       "hash": "9ec4d8621b1ca08f035807a7767cb04f9cafd66784e16a5e385dd676cfdc7d62"
+      }
+     }
+    },
+    "expect": "x402/position-malformed"
+   },
+   {
+    "case": "the payment's accepted states another position than the option: x402/accepted-not-option, the buyer's never replacing the seller's",
+    "option": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "legalContextPosition": {
+       "number": "200000000",
+       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "legalContextPosition": {
+       "number": "200000020",
+       "hash": "GxA8uossorYvKQfCxMARAQeRdkL97qMp8yyAiuRT5Bd6"
+      }
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the payment's accepted states no position where the option states one: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "legalContextPosition": {
+       "number": "200000000",
+       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+      }
+     }
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the payment's accepted states a position where the option states none: x402/accepted-not-option",
+    "option": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60
+    },
+    "accepted": {
+     "scheme": "exact",
+     "network": "near:testnet",
+     "amount": "1000000",
+     "asset": "usdc.testnet",
+     "payTo": "merchant.testnet",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "legalContextPosition": {
+       "number": "200000000",
+       "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+      }
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   }
+  ]
+ },
  "read": {
-  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, its signed transaction, the delegate action among its actions and each receipt's outcome; block; query view_access_key; changes all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16 and 2026-12-10), not a recorded answer of a real endpoint. A relayed delegate's transaction is the relayer's, relayer.testnet, holding one Delegate action; each transfer's place is the id of the receipt that ran it and the call's index among the act's actions. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions being block heights and search positions NearCursor objects: the height read through, the count of the next block's changes read where the search stopped inside it, and the change that consumed the value, its height and transaction, where the position carries it. A ledger's searchFails makes the read of every key's changes reject with a transport failure, as a rate limit fails it, or answer out of the reader's form; its txFails makes the transaction status of each transaction it names do so.",
+  "about": "Constructed ledgers, marked constructed: each is a reader's answers in the shapes of NEAR's RPC (EXPERIMENTAL_tx_status, its signed transaction, the delegate action among its actions and each receipt's outcome; block; query view_access_key; changes all_access_key_changes; https://docs.near.org/api-reference/, read 2026-11-16 and 2026-12-10), not a recorded answer of a real endpoint. A relayed delegate's transaction is the relayer's, relayer.testnet, holding one Delegate action; each transfer's place is the id of the receipt that ran it and the call's index among the act's actions. Heights, nonces, gas and deposits are decimal strings; the reference is V2's expectReference, with the row's transaction as its hint where the row names one and the row's position as the position at issue it states, a block height and a constructed hash (issuePosition), which no read checks at this release, and a query's others by reference take V2's. Function-call arguments are written with Python json and base64. Each row is read on both acts with its query; the expected answers were derived by hand from lcp/profiles/read-status.md and lcp/profiles/x402-exact-near-memo.md, positions being block heights and search positions NearCursor objects: the height read through, the count of the next block's changes read where the search stopped inside it, and the change that consumed the value, its height and transaction, where the position carries it. A ledger's searchFails makes the read of every key's changes reject with a transport failure, as a rate limit fails it, or answer out of the reader's form; its txFails makes the transaction status of each transaction it names do so.",
   "rows": [
    {
     "case": "the presented delegate, run by the relayer's transaction, FINAL: settled, presented yes",
@@ -162,9 +331,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -278,9 +450,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -416,9 +591,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "optimistic",
-     "after": "200000000"
+     "finality": "optimistic"
     },
     "expect": {
      "payment": {
@@ -531,9 +709,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "optimistic",
-     "after": "200000000"
+     "finality": "optimistic"
     },
     "expect": {
      "payment": {
@@ -609,9 +790,12 @@
      ],
      "txs": {}
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -740,9 +924,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -857,9 +1044,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -973,9 +1163,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1092,9 +1285,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1223,9 +1419,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1330,9 +1529,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1427,9 +1629,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1484,9 +1689,12 @@
      "changes": [],
      "txs": {}
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1527,9 +1735,12 @@
      "changes": [],
      "txs": {}
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1571,9 +1782,12 @@
      "txs": {},
      "history": "missing"
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1613,9 +1827,12 @@
      ],
      "txs": {}
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1663,9 +1880,12 @@
      ],
      "txs": {}
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
      "finality": "final",
-     "after": "200000000",
      "search": {
       "height": "200000029"
      }
@@ -1708,9 +1928,12 @@
      ],
      "txs": {}
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
      "finality": "final",
-     "after": "200000000",
      "search": {
       "height": "200000030"
      }
@@ -1822,9 +2045,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -1933,9 +2159,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000020",
+     "hash": "GxA8uossorYvKQfCxMARAQeRdkL97qMp8yyAiuRT5Bd6"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000020"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -2050,9 +2279,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
      "finality": "final",
-     "after": "200000000",
      "others": [
       {
        "ref": {
@@ -2211,9 +2443,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -2332,9 +2567,12 @@
       "N1": "transport"
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -2449,9 +2687,12 @@
      },
      "searchFails": "unparseable"
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -2530,9 +2771,12 @@
       "N2": "transport"
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -2619,9 +2863,12 @@
       "N2": "unparseable"
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -2676,9 +2923,12 @@
       "N2": "unparseable"
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -2764,9 +3014,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
-     "finality": "final",
-     "after": "200000000"
+     "finality": "final"
     },
     "expect": {
      "payment": {
@@ -2904,9 +3157,12 @@
       "N2": "transport"
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
      "finality": "final",
-     "after": "200000000",
      "search": {
       "height": "200000019"
      }
@@ -3049,9 +3305,12 @@
       "N1": "transport"
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
      "finality": "final",
-     "after": "200000000",
      "search": {
       "height": "200000019",
       "read": 1
@@ -3169,9 +3428,12 @@
       }
      }
     },
+    "position": {
+     "number": "200000000",
+     "hash": "BgmWRA2652tifoNhGNKC2NstWDWtmviDkkHLoQrXyEM7"
+    },
     "query": {
      "finality": "final",
-     "after": "200000000",
      "search": {
       "height": "200000050",
       "consumed": {

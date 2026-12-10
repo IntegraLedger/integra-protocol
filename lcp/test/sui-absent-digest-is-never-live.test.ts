@@ -8,15 +8,17 @@
 // The ledger is x402-exact-sui.json's: the presented digest of V4's reference, bound to epoch 1234, read at epoch 1234
 // with its lookup answering no transaction; and R2, the payer's act signed again over H under another digest, paying
 // the payee at checkpoint 8, which the sender's page lists or, from an endpoint that left it out, does not. Each case
-// asserts its answer and that the read asked for the sender's transactions from the position given.
+// asserts its answer and that the read asked for the sender's transactions from the position V4's reference states.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactSui, type SuiReader, type SuiRef } from "../src/sui.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-sui.json", import.meta.url), "utf8"));
-const POSITION = BigInt(V.V4.position);
-const REF = { ...V.V4.ref, h: V.V4.ref.h as `0x${string}` } as SuiRef & { h: `0x${string}` };
-const QUERY = { act: "payment", finality: "final", after: POSITION } as const;
+const POSITION = BigInt(V.V4.ref.position.number);
+const REF = { ...V.V4.ref, h: V.V4.ref.h as `0x${string}`, position: { number: POSITION, hash: V.V4.ref.position.hash } } as SuiRef & {
+  h: `0x${string}`;
+};
+const QUERY = { act: "payment", finality: "final" } as const;
 const R2 = V.search.R2 as { transactionBase64: string; digest: string };
 const bytesOf = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 /** R2 as the sender's page lists it: succeeded at checkpoint 8, paying the payee 10,000 MIST from the sender. */

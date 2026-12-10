@@ -12,7 +12,7 @@ import { describe, expect, it } from "vitest";
 import type { AtrHash } from "../src/core.js";
 import { isNearAccountId } from "../src/internal/near-delegate.js";
 import { exactNear, ftTransferArgs, nearCarrier, type NearReader, type NearRef } from "../src/near.js";
-import { ledgerReader, type LedgerJson, type TxJson } from "./read-kit/forms/near.js";
+import { AT_HASH, ledgerReader, type LedgerJson, type TxJson } from "./read-kit/forms/near.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { counting } from "./fixtures/counting-reader.js";
 import { rowsOf } from "./rows.js";
@@ -395,8 +395,8 @@ describe("NEAR account ids as near-account-id 3.0.0 reads them", () => {
     }
   });
 
-  // The settled row's transaction is read for the first change the search reads, the position given being the block
-  // before it, so an answer out of the reader's form there ends the search where it began: unreadable unparseable, as a
+  // The settled row's transaction is read for the first change the search reads, the position at issue the reference
+  // states being the block before it, so an answer out of the reader's form there ends the search where it began: unreadable unparseable, as a
   // rejection of that read is unreadable by its reason.
   it("the reader's answer: a delegate sender or receiver, or a receipt's executor, that is not an account id is an answer out of the reader's form", { timeout: SWEEP_MS }, async () => {
     const recoverRef = { network: REF.network, tx: "T1", option: O };
@@ -409,7 +409,7 @@ describe("NEAR account ids as near-account-id 3.0.0 reads them", () => {
     for (const [where, edit] of edits) {
       const r = await differences(where, async (s) => {
         const reader = readerFor(withT1(edit(s)));
-        const status = written(await exactNear.status(REF, reader, { ...Q, after: 200000009n }));
+        const status = written(await exactNear.status({ ...REF, position: { number: 200000009n, hash: AT_HASH } }, reader, Q));
         const recovered = await exactNear.recover(recoverRef, reader);
         if (status === UNPARSEABLE && isRefusal(recovered, "near/unreadable")) return "refused";
         return status !== UNPARSEABLE && recovered === H ? "ok" : `${status} ${JSON.stringify(recovered)}`;

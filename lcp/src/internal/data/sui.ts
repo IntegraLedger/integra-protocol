@@ -18,8 +18,9 @@ export const SUI = /* @__PURE__ */ freeze({
         "listing can answer short without saying so, so the search proves no absence: read whole, it answers `pending`, " +
         "`absence-unproven` where it would answer `failed` (the profile, rule 15), or `instrument-live` on an absent " +
         "digest, which only its lookup and the search count unconsumed (rule 12). An issue position above that last " +
-        "checkpoint answers `pending`, `search-incomplete`, with range left; with no position the digest alone is read, " +
-        "with no search, and where the read would state an absence it answers `pending`, `absence-unproven` (rule 14).",
+        "checkpoint answers `pending`, `search-incomplete`, with range left; where the option states no position the " +
+        "digest alone is read, with no search, and where the read would state an absence it answers `pending`, " +
+        "`absence-unproven` (rule 14).",
       history:
         "from the issue position: the endpoint's first checkpoint for transactions at or before it, for the digest, and the " +
         "range it states for the sender filter beginning at or before it, for the search",

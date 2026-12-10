@@ -16,20 +16,20 @@ export const NEAR = /* @__PURE__ */ freeze({
       note: "the archival fallback for history below the node's floor",
       search:
         "The payer's access key (account and public key): the change that carried its nonce to or past the signed one, " +
-        "from the position recorded at issue to the delegate's `max_block_height`, and, where the nonce is read at or " +
-        "past the signed one, to the block it was read so at. The search for H reads the changes of every access key of " +
-        "the payer's account from the issue position to the latest head at the read, each change named by the " +
-        "transaction its cause names or, for a receipt, the transaction the node reads it back to or one the read read " +
-        "that lists it. Every act of the payer's carrying H is read: a delegate action, or a transaction of its own, " +
+        "from the position the option states, as issued, to the delegate's `max_block_height`, and, where the nonce is " +
+        "read at or past the signed one, to the block it was read so at. The search for H reads the changes of every " +
+        "access key of the payer's account from the issue position to the latest head at the read, each change named by " +
+        "the transaction its cause names or, for a receipt, the transaction the node reads it back to or one the read " +
+        "read that lists it. Every act of the payer's carrying H is read: a delegate action, or a transaction of its own, " +
         "whose `ft_transfer` or `ft_transfer_call` memo is H, whatever other actions it holds. A hash a settler names is " +
-        "a hint, read with its relayer's account. With no position the search lists every change from the chain's " +
-        "first block, block 0, on an archival node, its cost a read of every block since then; an issue position above " +
-        "the node's final height reads nothing and answers `pending`, `search-incomplete`. " +
+        "a hint, read with its relayer's account. Where the option states no position the search lists every change " +
+        "from the chain's first block, block 0, on an archival node, its cost a read of every block since then; an issue " +
+        "position above the node's final height reads nothing and answers `pending`, `search-incomplete`. " +
         "Not yet shown whole on a live relayed delegate; until a run shows it whole, a search read whole proves no " +
         "absence, and no read answers `failed`, `before-position` included, answering `pending`, `absence-unproven`.",
       history:
-        "from the position recorded at issue (the final block height), or from block 0 with none; below the node's floor, " +
-        "the declared archival fallback",
+        "from the position the option states, as issued (a final block height), or from block 0 where it states none; " +
+        "below the node's floor, the declared archival fallback",
       contracts: [],
       lapse:
         "the access key's nonce still below the signed nonce at a final block past `max_block_height`, and the changes of " +

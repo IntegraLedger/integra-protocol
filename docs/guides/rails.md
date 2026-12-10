@@ -309,8 +309,9 @@ since a cursor page can scan past it. Each page also returns `getEvents`' `oldes
 whose oldest ledger is above the search's start is `unreadable`, `history-gap`.
 
 On Sui, a node keeps only recent history, so an absent transaction can be one the endpoint has pruned.
-`suiStatus(ref, reader, query)` takes in `query.after` the checkpoint from which you need history, such as the latest
-checkpoint when the payment is requested. It reads an absent transaction as lapsed (`instrument-unused`) only when the
+`suiStatus(ref, reader, query)` reads from the position at issue the reference states (`ref.position`), the checkpoint
+from which you need history, which the option states, as issued, in `extra.legalContextPosition`, such as the latest
+checkpoint when the payment is requested, and which `reference` takes from that option. It reads an absent transaction as lapsed (`instrument-unused`) only when the
 epoch is past the transaction's bound and the endpoint holds transactions from that checkpoint or earlier. Where the
 endpoint does not hold them, the answer is `unreadable`, `history-gap`; where the epoch is not past the bound, an absent
 transaction can still land, and the answer is `pending`, `instrument-live`. The search for H reads the sender's
