@@ -1,13 +1,14 @@
 // The TON expiry read held its search, with no reason, wherever it met a transaction it could not finish reading: a
 // run whose Jetton transfer was still in flight, a transaction at TON Center's finality 0, a transaction the index gave
 // without a member the read takes, and a list link that did not hold. Held at the position the call began from, each
-// answered `pending` at that same position on every call. Each is now one of two things (read-status rule 19):
-// - a state that clears, which TON's own rules bring to an end (an internal message is delivered, a pending transaction
-//   lands or never does): the search reads past it, the position carries it in `again`, and each call reads it again;
-//   the answer is `pending` with the reason the rules give it;
+// answered `pending` at that same position on every call. None holds the list now (read-status rule 19):
+// - a run in flight (its transfer taken by no transaction the index gives, or only by a pending one): the search reads
+//   past it, the position carries it in `again`, and each call reads it again; it ends the search after the list,
+//   `history-gap` (tvm-a-delivery-the-index-never-records-is-history-gap.test.ts);
 // - a fault no call passes (the index's answer out of the reader's form, or one that shows the index does not hold what
-//   it named): it ends the search there, `pending`, `search-incomplete` where the call moved the search on, and
-//   `unreadable` by its reason at the call that begins there.
+//   it named): it ends the search there.
+// Either is `pending`, `search-incomplete` where the call moved the search on, and `unreadable` by its reason at the call
+// that begins there.
 import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { exactTvm, type TonTx, type TvmReader, type TvmSearch } from "../src/tvm.js";
@@ -35,7 +36,7 @@ const edited = (reader: TvmReader, edit: (t: TonTx) => TonTx): TvmReader => ({
 
 describe("a run whose Jetton transfer is in flight", () => {
   // TON delivers every internal message to its destination, exactly once (The TON Blockchain, section 1.3.3, and
-  // chapter 2), with no bound on when: the run's transfer is taken in a later block, so its state clears.
+  // chapter 2): the run's transfer is taken in a later block, which the index records.
   const txs: LedgerTx[] = [
     { hash: "r9", form: "run", seqno: 9, delivery: "untaken", mc: 95n, lt: "5000" },
     { hash: "in1", form: "incoming", mc: 94n, lt: "4999" },
@@ -76,7 +77,7 @@ describe("a run whose Jetton transfer is in flight", () => {
     expect(second.asked[0]).toBe("in2");
   });
 
-  it("answers pending, search-incomplete, while the transfer is in flight, and settles once it is taken", async () => {
+  it("answers pending, search-incomplete, where the call moved on past the run in flight, and settles once it is taken", async () => {
     const run: LedgerTx[] = [{ hash: "w5b", form: "run", seqno: REF.seqno, delivery: "untaken", mc: 90n, lt: "4997" }];
     const got = await exactTvm.status(REF, ledger(run), Q);
     // The run consumed the number and its result is not yet on the ledger: no transaction found that the read can name

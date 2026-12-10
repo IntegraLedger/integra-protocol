@@ -257,7 +257,7 @@ export interface TonLink {
  * to the list's end where `until` is absent, then lists the wallet's transactions above `top`, which landed since, then
  * reads each of `again`; without `next`, every transaction from `top` down was read, so a call reads only what landed
  * above `top` and `again`. `again` holds each transaction the list read whose reading can still change, or on which the
- * answer rests: a run whose Jetton transfer is not yet taken, one read below the final mark, the run at the signed
+ * answer rests: a run whose Jetton transfer is in flight, one read below the final mark, the run at the signed
  * number, and a transaction that changed the account's status. `undecoded` holds the items the search could not
  * decode, by their hashes, which `decide` writes (read-status rule 19): the search reads on past each, and the next call
  * names it again without reading it again.
@@ -1263,11 +1263,18 @@ const TEXT_COMMENT = 0;
  * rule 6), so where the read would answer `failed`, but for `before-position`, it answers `pending`,
  * `absence-unproven`; on a `pending` answer it gives the position it reached, its `top` the wallet's last transaction,
  * from which the next call reads only what landed above it and the transactions of `again`. A run whose Jetton
- * `transfer`, or whose `internal_transfer`, no transaction of the ledger has yet taken, is in flight, which TON's
- * delivery of every internal message ends: the search reads on past it, `again` carries it, and while it is in flight
- * the search is not whole, `pending`, `search-incomplete`. A transaction at TON Center's finality 0 is no transaction of
- * the ledger, and the read takes none. A wallet that is not W5 gets no expiry read: its value
- * is not read, and the body-hash lookup is its search, read whole where the stated block is at or past the latest head.
+ * `transfer`, or whose `internal_transfer`, no transaction the index gives has taken is in flight: TON delivers every
+ * internal message to its destination, so the index has not shown that it holds the history the run's result is in
+ * (`read-status` rule 12, `history-gap`). The search reads on past it, `again` carries it (the request found by its body
+ * hash is found again by that lookup), and it ends the search after the list (`read-status` rule 19): where the call
+ * moved the search on, the answer is `pending`, `search-incomplete`; where it did not, as a call that begins at the run
+ * does not, it is `unreadable`, `history-gap` until the index records the delivery, unless what was read decides it. A
+ * transaction at TON Center's finality 0 is no transaction of the ledger, and the read takes none. A wallet that is not
+ * W5 gets no expiry read: its value is not read, and the body-hash lookup is its search, read whole where the stated
+ * block is at or past the latest head; it makes no list, so it never moves the search on, and its request in flight is
+ * `unreadable`, `history-gap` on every call until the index records the delivery. An installed extension's action (op
+ * `extn`) whose Jetton `transfer` carries H is followed as a run is, and one whose plain comment carries H is an act of
+ * another kind; either is a foreign item signed by the extension's account.
  * The read decodes the cells it reads itself, without @ton/core, and compares raw addresses itself, so every answer is
  * the same with it and without it. A ref, a reader or a query that is not one, or a ref whose hashes are not `0x` and
  * 64 hex digits, is unreadable `unparseable`, with nothing read; a reader for another network than the ref's is
@@ -1370,7 +1377,7 @@ function isRef(ref: unknown): ref is TvmRef {
 
 /**
  * What the read observed, `Facts.ended` among it where a read inside the search, a page of the list or a lookup that
- * follows a listed run, ended it at the position the call started from.
+ * follows a listed run, or a run met in flight, ended it at the position the call started from.
  */
 type TvmFacts = Facts<bigint, TvmMark, TvmSearch>;
 
@@ -1427,17 +1434,17 @@ async function factsOf(
   ): TvmSeen => ({ transaction: t.hash, ...positionOf(t), mark, account: "none", ...of });
 
   /**
-   * What following a run gives: its row; `in-flight`, where a message it led to is not yet taken by a transaction of the
-   * ledger; or `undecodable`, where the read cannot decode what it moved.
+   * What following a run gives: its row; `in-flight`, where a message it led to is taken by no transaction the index
+   * gives; or `undecodable`, where the read cannot decode what it moved.
    */
   type Followed = TvmSeen | "in-flight" | "undecodable";
   /**
    * Follows each of a run's Jetton `transfer` messages carrying H to the payer's Jetton wallet and from its
    * `internal_transfer` to its taker. The run succeeded where every one was delivered; it names the payee's account
-   * where one of them reached the payee's Jetton wallet of its master. A message no transaction of the ledger has taken
-   * yet is in flight: TON delivers every internal message to its destination, exactly once, with no bound on when, so the
-   * run's result is not yet on the ledger. A lookup the index fails, or answers out of the reader's form, throws its
-   * `Unread`.
+   * where one of them reached the payee's Jetton wallet of its master. A message no transaction the index gives has
+   * taken is in flight: TON delivers every internal message to its destination, so the index does not show that it holds
+   * the history the run's result is in, whether the delivery is still to come or the index left it out, which the read
+   * cannot tell apart (`hold`). A lookup the index fails, or answers out of the reader's form, throws its `Unread`.
    */
   const followed = async (
     t: TonTx,
@@ -1525,7 +1532,8 @@ async function factsOf(
   /**
    * The reads inside the search that ended it, each by its place in the order the call read them: a page of the list,
    * at the place after the last transaction listed; a lookup that follows a listed run, or a member a listed transaction
-   * lacks, at that transaction; and a read of a transaction of the position's `again`, after the list.
+   * lacks, at that transaction; and a read of a transaction of the position's `again`, and a run met in flight, after the
+   * list.
    */
   const stops: { place: number; reason: UnreadableReason }[] = listing.stop === undefined ? [] : [{ place: inRead.length, reason: listing.stop }];
   let afterList = inRead.length;
@@ -1551,13 +1559,17 @@ async function factsOf(
     }
   }
   /**
-   * A transaction whose reading clears, which TON's own rules bring to an end, as a run whose transfer is in flight:
-   * the search is not whole while it stands, and the next call reads it again, the request found by its body hash by
-   * that lookup, any other by its link (`again`); it never holds the list.
+   * A run met in flight, a message it sent taken by no transaction the index gives. TON delivers every internal
+   * message to its destination, so the index has not shown that it holds the history the run's result is in
+   * (read-status rule 12, `history-gap`): the run ends the search after the list, as a read of `again` that fails does
+   * (read-status rule 19), so that a call that moved the search on answers `pending`, `search-incomplete`, and the call
+   * that begins at it `unreadable`, `history-gap`, unless what was read decides it. It never holds the list: the next
+   * call reads it again, the request found by its body hash by that lookup, any other by its link (`again`).
    */
   const hold = (t: TonTx): void => {
     held = true;
     if (!ownHashes.has(t.hash)) readAgain.add(t.hash);
+    stops.push({ place: ++afterList, reason: "history-gap" });
   };
   /**
    * A read that follows a transaction the search met failed, or the transaction lacks a member the read takes: it ends
@@ -1647,16 +1659,26 @@ async function factsOf(
     }
     const op = body === null ? null : opOf(body);
     if (op === EXTENSION_ACTION) {
+      // Classified as a run is: its Jetton `transfer` carrying H, followed; else its plain comment carrying H, an act of
+      // another kind.
       const carrying = carrying_(t, h);
-      if (carrying === "undecodable") undecodable(t);
-      else if (carrying !== undefined) {
-        const source = rawKey(t.inSource);
-        // An extension's actions come in an internal message from its account: one the index gives without that
-        // message's source, or with a source that is no account, is out of the reader's form.
-        if (source === null) fault(t, "unparseable");
-        // An extension's action carries no request the payer signed, so it is not the one presented.
-        else await follow(t, carrying, { consumed: false, party: sameAccount(source, ref.payee) ? "payee" : "other", given: false, signer: source, presented: "no" });
+      const comment = carrying === undefined ? commented(t, h) : undefined;
+      if (carrying === "undecodable" || comment === "undecodable") {
+        undecodable(t);
+        continue;
       }
+      if (carrying === undefined && comment === undefined) continue;
+      const source = rawKey(t.inSource);
+      // An extension's actions come in an internal message from its account: one the index gives without that message's
+      // source, or with a source that is no account, is out of the reader's form.
+      if (source === null) {
+        fault(t, "unparseable");
+        continue;
+      }
+      // Signed by the extension's account, it carries no request the payer signed, so it is not the one presented.
+      const of = { consumed: false, party: sameAccount(source, ref.payee) ? ("payee" as const) : ("other" as const), given: false, signer: source, presented: "no" as const };
+      if (carrying !== undefined) await follow(t, carrying, of);
+      else seen.push(row(t, { result: "succeeded", carries: true, kind: "other", ...of }, markOf(t.finality)));
       continue;
     }
     if (op !== OP.internalSigned && op !== EXTERNAL_SIGNED) continue;
@@ -1765,9 +1787,10 @@ async function factsOf(
   const undecoded = [...undecodedAt]
     .sort((a, b) => (a.place ?? -1) - (b.place ?? -1))
     .map((u) => ({ transaction: u.transaction }));
-  // Where the call read no transaction of the list past the place it began from, whether a read failed there or a
-  // transaction there lacked a member, it has not moved the search on, and the next call begins where this one began:
-  // the read that ended it is the first that failed in the order the call read them (read-status rule 19).
+  // Where the call read no transaction of the list past the place it began from, whether a read failed there, a
+  // transaction there lacked a member, or nothing was listed past it, it has not moved the search on, and the next call
+  // begins where this one began: the read that ended it is the first that failed, or the first run met in flight, in the
+  // order the call read them (read-status rule 19).
   const movedOn = inRead.length > 0 && resumeAt > 0;
   const ended = movedOn ? undefined : [...stops].sort((a, b) => a.place - b.place)[0]?.reason;
   return {

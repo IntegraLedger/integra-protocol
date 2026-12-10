@@ -1601,9 +1601,10 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
   });
 
   it("reads past the run whose transfer is not yet taken, the search not whole, and reads an aborted request as one not seen", async () => {
-    // The run's transfer is in flight, which TON's delivery of every internal message ends: the search is not whole
-    // while it is (read-status rule 19), and the list, read to its end, gives the position it reached, the wallet's last
-    // transaction; the request found by its body hash is found again by that lookup, so `again` holds nothing.
+    // The run's transfer is in flight, which ends the search after the list (profile x402-exact-tvm, rule 6): the call
+    // moved the search on, so the answer is search-incomplete (read-status rule 19), and the list, read to its end, gives
+    // the position it reached, the wallet's last transaction; the request found by its body hash is found again by that
+    // lookup, so `again` holds nothing.
     const at = { hash: "w5", lt: "1000" };
     expect(await settledOn({}, [{ hash: "w5", form: "request", delivery: "untaken", mc: 12n }])).toEqual({ ...SEARCH, search: { top: at } });
     expect(await settledOn({ wallet: { ...W5, seqno: REF.seqno } }, [{ hash: "w5", form: "aborted" }])).toEqual({ state: "pending", reason: "instrument-live", search: { top: at }, foreign: [] });
@@ -1865,8 +1866,8 @@ describe("x402/exact/tvm status on a constructed ledger", () => {
     const search = (first as { search: TvmSearch }).search;
     expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(transport);
     expect(await exactTvm.status(REF, failing, { ...Q, search })).toEqual(transport);
-    // The lookup answered, the list is read to its end, and the run alone keeps the search from being whole, which a
-    // transfer taken later clears.
+    // The lookup answered, the list is read to its end, and the run in flight alone keeps the search from being whole,
+    // the call having moved on.
     expect(await exactTvm.status(REF, reader, Q)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { top: w5b, again: [w5b] } });
   });
 
