@@ -233,6 +233,23 @@ describe("V1, testnet: the payment the walk finds", () => {
     expect(answers.at(-1)).toMatchObject({ state: "settled", transaction: PAYMENT, presented: "no" });
   });
 
+  // The walk starts after the block that ends at or before the earlier of the position and the valid start, since a body
+  // under the id can land from its valid start: no test gave a position after the valid start.
+  it("a position after the payment, the lookup answering the mirror's 404: the walk from the valid start meets the payment before the position: failed, before-position", async () => {
+    const after = "1794955100.000000000";
+    expect(key(ACT.consensus_timestamp)).toBeLessThan(key(after));
+    const answers = await calls(x402, V1_REF, () => mirrorOf(with_(V1, { byId: NO_ID })), { ...ASKED, after });
+    expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "before-position", transaction: PAYMENT, position: ACT.consensus_timestamp });
+  });
+
+  // The deciding entry under the id decides only where it lies at or before the walk's head: the lookup can answer an
+  // entry in the newest block, after the head, beside which an act under another id could still land unread.
+  it("the newest block 43,220,794, the payment's: the SUCCESS under the id, not the act, lies after the head, the end of 43,220,793: pending, never failed", async () => {
+    const ref = { ...V1_REF, expectMemo: B.expectMemo };
+    const answers = await calls(x402, ref, () => mirrorOf(with_(V1, { newest: block(43220794) })), ASKED);
+    expect(answers.at(-1)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { at: block(43220793).timestamp.to, walk: { target: 43220794, next: 43220794 } } });
+  });
+
   it("X2: another hash: the SUCCESS under the id is not the act, and the walk read whole finds none: failed, instrument-consumed", async () => {
     const ref = { ...V1_REF, expectMemo: B.expectMemo };
     const answers = await calls(x402, ref, () => mirrorOf(V1), ASKED);
@@ -411,6 +428,16 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     expect(listed).toEqual(walked.map((e) => e.consensus_timestamp));
   });
 
+  // On the call that starts the walk, the reads before it, the newest block, the lookup and the block the walk starts
+  // after, are made once, and the walk's start is a place the next call reads on from without them: a walk read that
+  // fails on that call answers pending at the walk's start, and one that fails where a later call began, unreadable.
+  it("the first block page refused on the call that starts the walk: pending, search-incomplete, at the walk's start; the next call, refused alike, unreadable, transport", async () => {
+    const refusing = () => mirrorOf(V1, (r) => r !== "blocks");
+    const first = await x402(B, refusing(), ASKED);
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { at: block(43220787).timestamp.to, walk: { target: 43220851, next: 43220788 } }, foreign: [] });
+    expect(await x402(B, refusing(), { ...ASKED, search: (first as { search: HederaCursor }).search })).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+
   it("X14: a mirror that refuses every read after two transaction pages, then one that serves one read a call: each call moves on, and the last ends as X3", async () => {
     let pages = 0;
     const first = await x402(B, mirrorOf(V1, (r) => (r === "transactions" ? ++pages <= 2 : pages < 2)), ASKED);
@@ -452,6 +479,20 @@ describe("X12 and X13: an entry whose rows a mirror may have dropped", () => {
     expect(answers.at(-1)).toMatchObject({ state: "pending", reason: "search-incomplete", undecoded: [PAYMENT] });
     const byId = new Map([[PAYMENT, [shorn]]]);
     expect(await x402(V1_REF, mirrorOf(with_(V1, { byId, listing })), ASKED)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  // Guard (b): a payer's transfer carrying H whose rows debit the payer alone and credit another account, with no token
+  // or NFT row, is what a mirror with persist.tokens off lists of the payer's token payment to the payee beside an HBAR
+  // transfer to that account. No test held such an entry: the read kit makes its acts to another account in a token.
+  it("a real HBAR-only transfer of the payer's to another account, its memo made H's string: held, since a dropped token table could hide a credit to the payee; never failed", async () => {
+    const ID = "0.0.7399329-1794955075-309436349";
+    const real = T.listing.find((e) => e.transaction_id === ID)!;
+    expect(real).toMatchObject({ name: "CRYPTOTRANSFER", result: "SUCCESS", memo_base64: "", token_transfers: [], nft_transfers: [], staking_reward_transfers: [] });
+    expect(real.transfers).toContainEqual({ account: "0.0.9385142", amount: 10000000, is_approval: false });
+    const carrying = { ...real, memo_base64: Buffer.from(B.expectMemo, "utf8").toString("base64") };
+    const ref = { ...B, payer: "0.0.7399329" };
+    const answers = await calls(x402, ref, () => mirrorOf(with_(V1, { listing: listingWith((e) => (e === real ? carrying : e)) })), ASKED);
+    expect(answers.at(-1)).toMatchObject({ state: "pending", reason: "search-incomplete", undecoded: [ID] });
   });
 
   it("X13: the payment's transfers empty, its token rows kept: they debit the buyer and credit the payee: settled", async () => {
