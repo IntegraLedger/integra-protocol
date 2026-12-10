@@ -13,7 +13,9 @@ const SEARCH =
   "signature at or below the issue slot, which shows that the node holds every slot after it; one that stops short, " +
   "at a node's first available block or the account's first transaction, is not read whole, so an account whose first " +
   "transaction is after the issue slot is never proven absent. Every transaction the buyer signs is listed there, its " +
-  "top-level Memo instructions rendered, so a search read whole proves absence.";
+  "top-level Memo instructions rendered; but the listing is an index, which a node can answer with less than the " +
+  "ledger holds and say nothing of it, so a search read whole proves no absence, and answers `pending`, " +
+  "`absence-unproven`, where the read would answer `failed` for any reason but `before-position`.";
 
 const HISTORY =
   "shown by the search read whole, whose listing lists a signature at or below the issue slot, so that the node that " +
@@ -36,7 +38,11 @@ const lapse = (what: string, consumed: string): string =>
   `adds no block); consumed where a transaction carrying H that the search lists advanced its durable nonce${consumed}; ` +
   "each only once the search for H, read whole at or past the slots the value was read at, holds no payer act for H; a " +
   "durable nonce advanced by a transaction that carries no H, which the search never meets, is read consumed with no act " +
-  "found, `pending`, `search-incomplete`; a durable-nonce message never lapses";
+  "found, `pending`, `search-incomplete`; a durable-nonce message never lapses. A blockhash message is counted " +
+  "unconsumed only because the search found no transaction that consumed it, and the search proves no absence, so it " +
+  "is never read unconsumed: where the read would answer `pending`, `instrument-live`, it answers `pending`, " +
+  "`absence-unproven`, once the search is read whole, and `pending`, `search-incomplete`, before; only a durable-nonce " +
+  "message its nonce account still holds, at `finalized` and at `confirmed`, is `pending`, `instrument-live`";
 
 const PAID =
   "The payer's own signed act carries this ATR's hash: a Solana transaction the buyer's account signed, whose one " +

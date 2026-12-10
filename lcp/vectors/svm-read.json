@@ -630,8 +630,8 @@
    }
   },
   {
-   "case": "a blockhash the endpoint never answers valid gives no bound: however far the slots, instrument-live",
-   "rules": "the Solana read's lapse; read-status 22",
+   "case": "a blockhash the endpoint never answers valid gives no bound: however far the slots, no lapse; the message, counted unconsumed only from the search read whole, which proves no absence, is not read unconsumed: absence-unproven, never instrument-live",
+   "rules": "the Solana read's lapse; read-status 22, 25",
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
@@ -662,7 +662,7 @@
    },
    "expect": {
     "state": "pending",
-    "reason": "instrument-live",
+    "reason": "absence-unproven",
     "foreign": []
    }
   },
@@ -813,8 +813,8 @@
    }
   },
   {
-   "case": "a finalized slot 150 past the bound, the blockhash still valid there and at confirmed, since a skipped slot adds no block: no lapse, instrument-live, the bound kept in the handle",
-   "rules": "the Solana read's lapse; read-status 22, 24",
+   "case": "a finalized slot 150 past the bound, the blockhash still valid there and at confirmed, since a skipped slot adds no block: no lapse, the bound kept in the handle; the message, counted unconsumed only from the search read whole, which proves no absence, is not read unconsumed: absence-unproven, never instrument-live",
+   "rules": "the Solana read's lapse; read-status 22, 24, 25",
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
@@ -855,7 +855,7 @@
    },
    "expect": {
     "state": "pending",
-    "reason": "instrument-live",
+    "reason": "absence-unproven",
     "search": {
      "validAt": "1000"
     },

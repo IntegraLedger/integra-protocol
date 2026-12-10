@@ -698,9 +698,12 @@ function isEntry(v: unknown): v is SvmSignature {
  * the handle's own ranges with the failed lookup and those after it in `met`, so the next call makes that read again.
  * Where the handle it answers does not move the search on from the handle given (`movesOn`), `ended` is the reason of
  * the read that stopped it: the node's rejection, `unparseable` for an answer out of form or over the bound, and
- * `history-gap` where the node does not hold what a listing named, a signature a page is asked below, a candidate or a
- * transaction in `met` neither lookup finds (read-status rule 19). A bound, and a listing that stops short of its end,
- * give none: the pass holds there, `pending`.
+ * `history-gap` where the node does not hold what a listing named, a signature a page is asked below or a candidate
+ * neither lookup finds (read-status rule 19). A lookup of a transaction in `met`, which the handle given holds, that
+ * fails ends the search at that handle however far the ranges moved on: `ended` is its reason, `history-gap` where
+ * neither lookup finds the transaction and `unparseable` where its answer does not decode, the transaction staying in
+ * `met` (read-status rule 19). A bound, and a listing that stops short of its end, give none: the pass holds there,
+ * `pending`.
  */
 async function search(
   kind: SvmActKind,
@@ -735,10 +738,13 @@ async function search(
   const position = query.after;
   const undecodable: Undecoded[] = [];
   let whole = true;
-  // The transactions an earlier pass met that the answer rests on, looked up again by signature; one neither lookup
-  // finds, or whose answer does not decode, holds the pass and stays in the handle, one neither lookup finds being one
-  // a listing named that the node does not hold (`metWhy`). A lookup the node fails or answers out of the reader's
-  // form holds the pass at the handle's own ranges, the failed one and those after it staying in the handle.
+  // The transactions an earlier pass met that the answer rests on, looked up again by signature. The handle given holds
+  // each, so a lookup of one that fails ends the search at the handle the call began from, however far the ranges move
+  // on (read-status rule 19): the next call would make that lookup again and end where this one did. One neither lookup
+  // finds is one a listing named that the node does not hold, `history-gap`, and one whose answer does not decode is
+  // one the read names, `unparseable` (`metWhy`); each stays in the handle, and the pass reads its ranges, an act it
+  // finds deciding. A lookup the node fails or answers out of the reader's form holds the pass at the handle's own
+  // ranges, the failed one and those after it staying in the handle.
   let metWhy: UnreadableReason | undefined;
   const kept: string[] = [];
   const carried = handle.met ?? [];
@@ -751,7 +757,7 @@ async function search(
       break;
     }
     if ("missing" in found || "undecodable" in found) {
-      if ("missing" in found) metWhy ??= "history-gap";
+      metWhy ??= "missing" in found ? "history-gap" : "unparseable";
       whole = false;
       kept.push(signature);
       continue;
@@ -913,7 +919,8 @@ async function search(
       );
   // Where the pass ended without moving the search on from the handle the call began from, the next call would make
   // the reads this one made and end where it did: the reason of the read that stopped it is the answer's, unless what
-  // was read decides (read-status rule 19). A pass held only by a transaction in `met` read its ranges to their end.
+  // was read decides (read-status rule 19). A lookup of a transaction in `met` that failed ended the search at that
+  // handle however far the ranges moved on, the handle given holding it, and its reason, the first met, is the answer's.
   if (whole) return { seen, whole, cursor, undecoded: undecodable };
   const stop: { range: { before?: string } | undefined; onward: string | undefined; why: UnreadableReason | undefined } | undefined =
     at !== undefined
@@ -921,9 +928,8 @@ async function search(
       : held
         ? { range: stoppedIn, onward: below, why: heldWhy }
         : undefined;
-  const why = stop !== undefined ? stop.why : metWhy;
-  const moved = movesOn(handle, stop ?? "end");
-  return { seen, whole, cursor, undecoded: undecodable, ...(why === undefined || moved ? {} : { ended: why }) };
+  const ended = metWhy ?? (stop !== undefined && !movesOn(handle, stop) ? stop.why : undefined);
+  return { seen, whole, cursor, undecoded: undecodable, ...(ended === undefined ? {} : { ended }) };
 }
 
 /**
@@ -933,16 +939,12 @@ async function search(
  * signature it listed other than the `before` the handle given resumes below: in the range below that `before`, where
  * `onward` is another signature; in the head range, or the whole listing from a handle with no `head`, where `onward` is
  * one, or where the pass read the range below the handle's `before` to its end before it. A pass held before its ranges
- * resumes where the handle given does. A pass that read its ranges to their end (`end`) moves it on where it read the
- * range below the handle's `before`, or from a handle with no `head` the whole listing. The handle's `head`, which
- * bounds only what landed since an earlier pass, and its `to`, `met`, `validAt` and `undecoded`, which carry what was
- * read, move it nowhere.
+ * resumes where the handle given does. A pass that read its ranges to their end is not read whole only where a lookup
+ * of `met` failed, which ends the search where the handle given holds it, however far the ranges moved on. The
+ * handle's `head`, which bounds only what landed since an earlier pass, and its `to`, `met`, `validAt` and
+ * `undecoded`, which carry what was read, move it nowhere.
  */
-function movesOn(
-  handle: SvmCursor,
-  stop: { range: { before?: string } | undefined; onward: string | undefined } | "end",
-): boolean {
-  if (stop === "end") return handle.head === undefined || handle.before !== undefined;
+function movesOn(handle: SvmCursor, stop: { range: { before?: string } | undefined; onward: string | undefined }): boolean {
   if (stop.range === undefined) return false;
   if (stop.range.before !== undefined) return stop.onward !== undefined && stop.onward !== stop.range.before;
   return stop.onward !== undefined || (handle.head !== undefined && handle.before !== undefined);
@@ -1060,9 +1062,13 @@ const unreadable = (reason: UnreadableReason): SvmStatus => ({ state: "unreadabl
  * first available block, which another node of the endpoint may answer. The single-use value is the signed message,
  * read before the search: consumed where a transaction found carries the same message or advanced the reference's
  * durable nonce, or the nonce account no longer holds the value; unconsumed only from the nonce account, a read of
- * state, or from the search read whole. A lookup of the reference's transaction that finds nothing reads no value: a
- * node whose transaction-status index has not caught up with its bank, or whose ledger lacks the slot, answers null for
- * a transaction that landed (read-status rule 25). Lapsed, for a blockhash, where `isBlockhashValid` answers
+ * state, or, for a blockhash message, from the search read whole. A lookup of the reference's transaction that finds
+ * nothing reads no value: a node whose transaction-status index has not caught up with its bank, or whose ledger lacks
+ * the slot, answers null for a transaction that landed (read-status rule 25). A blockhash message is so counted
+ * unconsumed only because the search found no transaction that consumed it (`fromSearch`), and the search proves no
+ * absence: where the read would answer `instrument-live` on it, `decide` answers `absence-unproven`, the search read
+ * whole, and `search-incomplete` before (read-status rule 22); only a durable nonce its account still holds, at
+ * `finalized` and at `confirmed`, answers `instrument-live`. Lapsed, for a blockhash, where `isBlockhashValid` answers
  * `false` at a slot at least 150 past the context slot of the first answer of `true` at `confirmed` (the handle's
  * `validAt`), read at `finalized` and, below it, at the latest head (`confirmed`, no mark) (`lapsedAt`); never lapsed
  * for a durable nonce. The search's pages are asked with `minContextSlot` the highest of the latest head's slot and each
@@ -1127,7 +1133,9 @@ async function observe(
   seen.push(...found.seen);
 
   // Consumed where a transaction found carries the same message or advanced the durable nonce (at `finalized`, or at
-  // either mark), or the nonce account read there no longer holds it.
+  // either mark), or the nonce account read there no longer holds it. A blockhash message, whose state no read shows,
+  // is counted unconsumed only because the search found no transaction that consumed it (`fromSearch`), which `decide`
+  // reads unconsumed only where that search proves absence, as this one never does (read-status rules 22 and 25).
   let value: Facts<bigint, Reached>["value"];
   if (holdsValue) {
     let atFinal = seen.some((s) => s.consumed && s.mark === "finalized");
@@ -1145,6 +1153,7 @@ async function observe(
         lapsed: lapse !== undefined,
         mark: lapse ?? "finalized",
         head: { consumed: atHead },
+        ...(spent === undefined ? { fromSearch: true as const } : {}),
       };
     }
   }
@@ -1155,12 +1164,12 @@ async function observe(
     : validAt === undefined
       ? undefined
       : { validAt: validAt.toString() };
-  // `decide` settles on the first act in this order: the payment presented, then the earliest.
-  const ordered = [...seen].sort(
-    (x, y) =>
-      Number(y.consumed) - Number(x.consumed) ||
-      (x.position === undefined ? 1 : y.position === undefined ? -1 : x.position < y.position ? -1 : x.position > y.position ? 1 : 0),
-  );
+  // Where the read finds more than one act asked about, under whatever single-use value, `decide` settles on one of them
+  // by read-status rule 15's one order, which the read does not choose for: it marks the transaction the reference
+  // names (`referenced`), and keeps the transactions by slot, the lowest first, those met in one slot in the order met.
+  const ordered = seen
+    .map((s) => (ref.transaction !== undefined && s.transaction === ref.transaction ? { ...s, referenced: true } : s))
+    .sort((x, y) => (x.position === undefined ? (y.position === undefined ? 0 : 1) : y.position === undefined ? -1 : x.position < y.position ? -1 : x.position > y.position ? 1 : 0));
   return {
     seen: ordered,
     ...(value === undefined ? {} : { value }),

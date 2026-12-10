@@ -7,7 +7,8 @@
 // presented, later (the node's head past the recording's and the blockhash answered invalid there), and again later
 // with the bound the first read kept (`validAt`), where the blockhash's lapse is read. A search read whole through such a
 // listing proves no absence (read-status rule 25, the Solana profiles' read): where the lapse is read it answers
-// `pending`, `absence-unproven`, never `failed`, `instrument-unused`.
+// `pending`, `absence-unproven`, never `failed`, `instrument-unused`; and where it is not, the blockhash message, counted
+// unconsumed only from that search, answers `pending`, `absence-unproven`, never `instrument-live` (read-status rule 22).
 import { describe, expect, it } from "vitest";
 import { svmStatus } from "../src/svm.js";
 import type { SvmReader, SvmStatus } from "../src/internal/svm-read.js";
@@ -54,19 +55,20 @@ const READS: readonly Read[] = ["as presented", "later", "later, with the bound 
 
 /**
  * The answer the rules give. A listing that omits the payment, or renders no memo for it, is read whole and finds no
- * act: the read takes the value unconsumed from that search, `instrument-live` where it reads no lapse (no bound held,
- * the blockhash answered invalid at `confirmed` from the first), and, where it reads the lapse, `absence-unproven`, the
- * search proving no absence (read-status rules 22, 24, 25). A candidate the listing names and neither lookup finds ends
+ * act: the read counts the blockhash message unconsumed only from that search, which proves no absence, so it is not
+ * read unconsumed: `absence-unproven`, never `instrument-live`, where it reads no lapse (no bound held, the blockhash
+ * answered invalid at `confirmed` from the first), and `absence-unproven` where it reads the lapse, never `failed`
+ * (read-status rules 22, 24, 25). A candidate the listing names and neither lookup finds ends
  * the search there (read-status rule 19): `pending`, `search-incomplete`, where a signature the listing named precedes
  * it, and `unreadable`, `history-gap`, where it is the first the listing names, the next call making the same reads. A
  * listing with nothing on it shows no end: `pending`, `search-incomplete`.
  */
-function expected(how: How, payment: string, read: Read): Pick<SvmStatus, "state"> & { reason: string } {
+function expected(how: How, payment: string): Pick<SvmStatus, "state"> & { reason: string } {
   if (how === "listing is empty") return { state: "pending", reason: "search-incomplete" };
   if (how === "getTransaction answers not found") {
     return listing(F.buyer)[0]!.signature === payment ? { state: "unreadable", reason: "history-gap" } : { state: "pending", reason: "search-incomplete" };
   }
-  return read === "later, with the bound the first read kept" ? { state: "pending", reason: "absence-unproven" } : { state: "pending", reason: "instrument-live" };
+  return { state: "pending", reason: "absence-unproven" };
 }
 
 describe("a landed, final Solana payment read through a node whose listing is short", () => {
@@ -85,7 +87,7 @@ describe("a landed, final Solana payment read through a node whose listing is sh
       // The node held less than the ledger for this read.
       expect(served.length).toBeGreaterThan(0);
       expect(status.state).not.toBe("failed");
-      expect(status).toMatchObject(expected(how, r.transaction, read));
+      expect(status).toMatchObject(expected(how, r.transaction));
     },
   );
 });

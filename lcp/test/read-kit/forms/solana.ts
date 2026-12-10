@@ -16,9 +16,11 @@
 // - a single-use value read (the case's `value`) is a reference that holds the presented message: the transaction that
 //   consumed it carries that message, and an unconsumed one is a presented transaction no lookup finds, which the read
 //   takes as unconsumed only from its search read whole, a lookup that finds nothing reading no value; one read
-//   unconsumed while the search is not read whole, its validity not passed, is a durable nonce its account still holds,
-//   a read of state; a value the read cannot read (no `value`) is a reference to a transaction alone, the transaction that consumed it (else one no lookup
-//   finds), which is what was presented, so `presented` compares by that transaction (read-status rule 13), and an act
+//   unconsumed at the final mark and at the latest head, its validity not passed, is a durable nonce its account still
+//   holds, a read of state, since a blockhash message the read counts unconsumed only from its search, which proves no
+//   absence, is never read unconsumed (x402-exact-solana rule 6, read-status rule 22); a value the read cannot read
+//   (no `value`) is a reference to a transaction alone, the transaction that consumed it (else one no lookup finds),
+//   which is what was presented, so `presented` compares by that transaction (read-status rule 13), and an act
 //   whose message differs from the one presented is another transaction of the buyer; a value consumed by no transaction
 //   found is a durable nonce that moved; a lapse is the finalized slot (or, below the final mark, the confirmed slot) 150
 //   past the context slot of an `isBlockhashValid` answer of `true`;
@@ -388,13 +390,15 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
     "safe") as CaseMark;
   const consumedSeen = f.seen.some((s) => s.consumed);
   // A value consumed with no transaction of the payer's carrying the message is a durable nonce that moved; a value read
-  // unconsumed, its validity not passed, while the search is not read whole, is a durable nonce the nonce account still
-  // holds, a read of state: a lookup of a blockhash message that finds nothing reads no value.
+  // unconsumed at the final mark and at the latest head, its validity not passed, is a durable nonce the nonce account
+  // still holds, a read of state: a lookup of a blockhash message that finds nothing reads no value, and the read counts
+  // a blockhash message unconsumed only from its search, which proves no absence, so never reads it unconsumed
+  // (x402-exact-solana rule 6; read-status rule 22).
   const nonce =
     value !== undefined &&
     ((!consumedSeen && (value.consumed || value.head?.consumed === true)) ||
       f.seen.some((s) => s.consumed && s.party !== "payer") ||
-      (!f.search.whole && !value.lapsed && !value.consumed && value.head?.consumed === false));
+      (!value.lapsed && !value.consumed && value.head?.consumed === false));
   // An act whose message differs from the one presented: the payment was presented as another transaction.
   const differs = f.seen.some((s) => s.presented === "no");
   const names = new Map<string, string>();
