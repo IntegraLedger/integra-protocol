@@ -279,8 +279,9 @@ const PENDING_ORDER: readonly PendingReason[] = [
 /**
  * The answer the profile `read-status` gives for what a read observed. A query that is not an object naming the act
  * `payment` or `agreement` is `unreadable`, `unparseable`, as a malformed reference is. Applies, in order:
- * `before-position` first; the act asked about, identified by its binding and its parties and never one the caller
- * gave, settled at or above the finality asked for and `below-mark` under it; `transaction-failed` only for the act
+ * `before-position` first; the act asked about, identified by its binding and its parties, under whatever single-use
+ * value, and never one the caller gave, settled at or above the finality asked for and `below-mark` under it, where
+ * several are found one at the finality asked for being settled on; `transaction-failed` only for the act
  * asked about but for its result, any other transaction that consumed the value, whatever its result, being the
  * transaction of `instrument-consumed`; `failed` only at the final mark and, at
  * coverage `full`, only once the search was read whole, an item it could not decode that the caller did not give
@@ -419,7 +420,9 @@ function answerOf<Ref, Position, Mark, Cursor>(
 
   const acts = facts.seen.filter(isAct);
   const placed = query.after === undefined ? acts : acts.filter((s) => s.position !== undefined);
-  const act = placed[0];
+  // Every act found is the act, under whatever single-use value (rule 15): one read at the finality asked for is settled
+  // on, whatever order the read met them in, and with none there the first is below the mark.
+  const act = placed.find((s) => ledger.markOrder(s.mark, query.finality) >= 0) ?? placed[0];
   if (act !== undefined) {
     if (ledger.markOrder(act.mark, query.finality) >= 0) {
       return {

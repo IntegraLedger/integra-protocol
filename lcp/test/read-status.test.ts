@@ -348,3 +348,30 @@ describe("decide on a search read whole that proves no absence", () => {
     expect(decide({ ...unproven, seen: [before] }, { ...query, after: 5 }, full)).toMatchObject({ state: "failed", reason: "before-position", transaction: "t" });
   });
 });
+
+describe("decide on more than one act asked about", () => {
+  const ledger = { coverage: "full" as const, final: 1, markOrder: (a: number, b: number) => a - b, positionOrder: (a: number, b: number) => a - b };
+  const act = { result: "succeeded" as const, carries: true, party: "payer" as const, kind: "same" as const, account: "payee" as const };
+  // The payment presented, final, and the payer's retry of it under another single-use value, landed after it and not
+  // yet final: a search that lists the newest first meets the retry first.
+  const presented = { ...act, transaction: "p", position: 10, mark: 1, consumed: true, presented: "yes" as const };
+  const retry = { ...act, transaction: "r", position: 12, mark: 0, consumed: false, presented: "no" as const };
+
+  it("settles on one read at the finality asked for, whatever order the read met them in (read-status rule 15)", async () => {
+    const { decide } = await import("../src/internal/read.js");
+    const facts = { seen: [retry, presented], search: { whole: true, proven: true }, history: true };
+    expect(decide(facts, { act: "payment", finality: 1 }, ledger)).toEqual({
+      state: "settled",
+      transaction: "p",
+      position: 10,
+      finality: 1,
+      presented: "yes",
+      foreign: [],
+    });
+    // Asked at the lower mark, the first the read met is settled on, as before.
+    expect(decide(facts, { act: "payment", finality: 0 }, ledger)).toMatchObject({ state: "settled", transaction: "r" });
+    // With none at the finality asked for, the answer is below-mark, naming the first the read met.
+    const neither = { ...facts, seen: [retry, { ...presented, mark: 0 }] };
+    expect(decide(neither, { act: "payment", finality: 1 }, ledger)).toMatchObject({ state: "pending", reason: "below-mark", transaction: "r" });
+  });
+});
