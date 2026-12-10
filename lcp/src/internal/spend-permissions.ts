@@ -414,9 +414,15 @@ async function consumedAt(ref: SpendPermissionRef, reader: EvmReader, block: big
  * `approveWithRevoke` revoking it, the spender where it holds `revokeAsSpender`'s; undefined where it holds neither, or
  * both, or where the transaction's body is not held.
  */
-async function revokerIn(view: TxView, p: WholePermission, chainId: number, manager: Hex, hash: Hex): Promise<Hex | undefined | { unreadable: UnreadableReason }> {
+async function revokerIn(
+  view: TxView,
+  p: WholePermission,
+  chainId: number,
+  manager: Hex,
+  hash: Hex,
+): Promise<Hex | undefined | { unreadable: UnreadableReason } | { undecodable: true }> {
   const body = await view.tx();
-  if (body !== null && "unreadable" in body) return body;
+  if (body !== null && ("unreadable" in body || "undecodable" in body)) return body;
   const input = body === null ? undefined : bytesOf(body.input);
   if (input === undefined) return undefined;
   const signers = new Set<Hex>();

@@ -944,7 +944,7 @@ async function batchClassify(ref: BatchEvmRef, view: TxView, reader: EvmReader):
   const { receipt } = view;
   if (receipt.status === 0) {
     const tx = await view.tx();
-    if ("unreadable" in tx) return tx;
+    if ("unreadable" in tx || "undecodable" in tx) return tx;
     const input = bytesOf(tx.input);
     if (input === undefined) return { unreadable: "unparseable" };
     const c = configBefore(input, ref.salt) ?? (ref.refundAuthorizer === undefined ? undefined : configBefore(input, ref.h));
@@ -1022,7 +1022,7 @@ function createdMayCarry(e: EvmLog, salt: Hex): boolean {
 }
 
 /** Whether the transaction consumed the deposit authorization's nonce: its use logged by the token, or the payer's bit. */
-async function consumedIn(ref: BatchEvmRef, view: TxView, reader: EvmReader): Promise<boolean | { unreadable: UnreadableReason }> {
+async function consumedIn(ref: BatchEvmRef, view: TxView, reader: EvmReader): Promise<boolean | { unreadable: UnreadableReason } | { undecodable: true }> {
   const { receipt } = view;
   if (ref.scheme === "eip3009") {
     return receipt.logs.some(
@@ -1030,7 +1030,7 @@ async function consumedIn(ref: BatchEvmRef, view: TxView, reader: EvmReader): Pr
     );
   }
   const tx = await view.tx();
-  if ("unreadable" in tx) return tx;
+  if ("unreadable" in tx || "undecodable" in tx) return tx;
   const input = bytesOf(tx.input);
   if (input === undefined) return { unreadable: "unparseable" };
   if (!inputCarries(input, ref.nonce)) return false;

@@ -26,6 +26,7 @@ import { checkoutMandateX402 } from "../../../src/ap2.js";
 import { spendPermissionsEip155 } from "../../../src/spend-permissions.js";
 import { abiStringOf, readerOf, topicOf, wordOf, type Chain, type ChainTx } from "../../evm-chain.js";
 import { signedTx, walkingReader } from "../../evm-blocks.js";
+import { txHashOf } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, giving, READ_STATUS } from "../harness.js";
 
@@ -62,14 +63,13 @@ const ADDRESS = { payer: PAYER, payee: PAYEE, other: OTHER } as const;
 const ACCOUNT_OF = { payee: PAYEE, other: ELSEWHERE } as const;
 
 /**
- * A case's transaction names as 32-byte hashes, and back: each the hash a node names it by, keccak-256 of signed bytes
- * standing for its own (`signedTx`), which the reader serves by that hash.
+ * A case's transaction names as 32-byte hashes fixed by the name, by which a case's ledger is laid out, and back. A ledger
+ * the read walks names each transaction instead by the hash of its own signed bytes, which hold its recipient and call
+ * data (`signedChain`), and that hash too gives its name back.
  */
 const NAMES = ["t1", "t2", "a1", "c1", "u1", "u2"] as const;
-const SIGNED = Object.fromEntries(NAMES.map((n) => [n, signedTx(`x402 eip155 case transaction ${n}`)]));
-const HASH: Record<string, Hex> = Object.fromEntries(NAMES.map((n) => [n, SIGNED[n]!.hash]));
+const HASH: Record<string, Hex> = Object.fromEntries(NAMES.map((n) => [n, txHashOf(`x402 eip155 case transaction ${n}`)]));
 const NAME_OF: Record<string, string> = Object.fromEntries(Object.entries(HASH).map(([n, h]) => [h, n]));
-const RAW_OF: Record<string, Hex> = Object.fromEntries(NAMES.map((n) => [SIGNED[n]!.hash, SIGNED[n]!.raw]));
 const ASSET_NAME: Record<string, string> = { [ASSET]: "A", [TOKEN_B]: "B" };
 const ACCOUNT_NAME: Record<string, string> = { [PAYEE]: "payee", [ELSEWHERE]: "elsewhere" };
 
@@ -381,9 +381,9 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
       };
       // The reader serves the ledger's headers, receipts and signed bytes, so that the read walks the blocks where its
       // listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
-      const signed = chain.txs.map((t) => ({ ...t, raw: RAW_OF[t.hash.toLowerCase()]! }));
-      const reader = walkingReader(readerOf(chain), { txs: signed, latest: chain.heads.latest });
-      return back(await read.status(ref as never, reader as never, walkingQuery(c, act, l)), l);
+      const { chain: signed, rename } = signedChain(chain);
+      const reader = walkingReader(readerOf(signed), { txs: signed.txs, latest: signed.heads.latest });
+      return back(await read.status(ref as never, reader as never, walkingQuery(c, act, l, rename)), l);
     },
   };
 }
@@ -396,13 +396,30 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
  * as it stood when H was made; every other case as it is given, a case that gives no position read through the
  * listing alone, which proves no absence.
  */
-function walkingQuery(c: ReadCase, act: Act, l: Layout) {
-  const q = queryOf(c, act, l) as { after?: bigint };
+function walkingQuery(c: ReadCase, act: Act, l: Layout, rename: (h: Hex) => Hex) {
+  const q = queryOf(c, act, l, rename) as { after?: bigint };
   return (q.after === undefined && c.coverage === "full" && c.facts.search.proven === true ? { ...q, after: 0n } : q) as never;
 }
 
-function queryOf(c: ReadCase, act: Act, l: Layout) {
-  const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: HASH[o.transaction] ?? o.transaction } : o));
+/**
+ * The chain with each transaction signed with its recipient and call data (`signedTx`) and named, as a node names it,
+ * by the hash of those bytes, which gives its case name back; `rename` gives that hash for the hash the case laid it out
+ * by.
+ */
+function signedChain(chain: Chain): { chain: Chain; rename: (h: Hex) => Hex } {
+  const renamed = new Map<string, Hex>();
+  const txs = chain.txs.map((t) => {
+    const name = NAME_OF[t.hash.toLowerCase()] ?? t.hash;
+    const { raw, hash } = signedTx(`x402 eip155 case transaction ${name}`, { to: t.to ?? null, input: t.input ?? "0x" });
+    NAME_OF[hash.toLowerCase()] = name;
+    renamed.set(t.hash.toLowerCase(), hash);
+    return { ...t, hash, raw };
+  });
+  return { chain: { ...chain, txs }, rename: (h) => renamed.get(h.toLowerCase()) ?? h };
+}
+
+function queryOf(c: ReadCase, act: Act, l: Layout, rename: (h: Hex) => Hex = (h) => h) {
+  const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: rename(HASH[o.transaction] ?? (o.transaction as Hex)) } : o));
   return {
     act,
     finality: c.query.finality === "final" ? "finalized" : c.query.finality === "included" ? "latest" : "safe",

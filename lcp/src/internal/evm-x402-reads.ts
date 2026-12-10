@@ -278,7 +278,7 @@ function permit2Classify(proxy: "exact" | "upto"): ReadSpec<Permit2Ref>["classif
       }
     }
     const tx = await view.tx();
-    if ("unreadable" in tx) return tx;
+    if ("unreadable" in tx || "undecodable" in tx) return tx;
     const input = bytesOf(tx.input);
     if (input === undefined) return { unreadable: "unparseable" };
     if (!carried.some((n) => inputCarries(input, n as Hex))) return { seen: acts };
@@ -448,7 +448,7 @@ async function authCaptureClassify(ref: AuthCaptureRef, values: Values, view: Pa
   const { receipt } = view;
   if (receipt.status === 0) {
     const tx = await view.tx();
-    if ("unreadable" in tx) return tx;
+    if ("unreadable" in tx || "undecodable" in tx) return tx;
     const input = bytesOf(tx.input);
     if (input === undefined) return { unreadable: "unparseable" };
     // The escrow's call takes `PaymentInfo` inline, twelve words ending in `salt`: the act names the account its
@@ -790,7 +790,7 @@ async function erc7710Classify(ref: Erc7710Ref, _values: Values, view: Parameter
     // A failed result moved nothing: the act names the account of the ERC-20 `transfer(to, amount)` its redemption
     // carries, found at any byte offset of the input, and none where it carries none (read-status rules 9 and 20).
     const tx = await view.tx();
-    if ("unreadable" in tx) return tx;
+    if ("unreadable" in tx || "undecodable" in tx) return tx;
     const input = bytesOf(tx.input);
     if (input === undefined) return { unreadable: "unparseable" };
     const tos = callsIn(input, [ERC20_TRANSFER]).flatMap((c) => {
