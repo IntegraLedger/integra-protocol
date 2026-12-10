@@ -23,11 +23,15 @@
 //   which is what was presented, so `presented` compares by that transaction (read-status rule 13), and an act
 //   whose message differs from the one presented is another transaction of the buyer; a value consumed by no transaction
 //   found is a durable nonce that moved;
-// - the chain is one block at each slot from 990 to the finalized head, 1100, or 1200 where the case's value lapsed,
-//   `getSlot` naming that slot at both commitments; the block at 1000 has the presented blockhash, so its window is the
-//   blocks 1001 to 1151 and has lapsed at 1200; each final transaction that gives a position is in the block at its slot,
-//   and one that gives none, or does not decode, is the listing's alone; the read is called again with the position it
-//   answers while its walk's pass is in progress, as a caller does (read-status rule 19);
+// - the chain is one block at each slot from 10 below the presented blockhash's own block to the finalized head, the
+//   case's `through` where its facts give one, else 1100, `getSlot` naming that slot at both commitments, so that a
+//   `failed` answer's `through` is put back as the case's, and a case whose `through` is below the position given is read
+//   through a reader whose final head is below it; the presented blockhash is the block at 1000's, its window the blocks
+//   1001 to 1151, or, where the case's value lapsed at the final mark, the block at 855's, its window the blocks 856 to
+//   1006, which the walk reads from the first block above the position down among that block's 150 ancestors; each final
+//   transaction that gives a position is in the block at its slot, and one that gives none, or does not decode, is the
+//   listing's alone; the read is called again with the position it answers while its walk's pass is in progress, as a
+//   caller does (read-status rule 19);
 // - each transfer of what moved sits at the place the case names, the instructions before it Compute Budget ones;
 // - a search not read whole is one whose listing names a candidate carrying H that neither lookup finds; its handle maps
 //   to the case's position 42 and back; a handle that holds no range left below a `before` (the listing read whole, and
@@ -35,14 +39,14 @@
 //   the others, one that gives no position first of all, and the search reads on past each, which holds no position; at
 //   coverage `none` the lookup is the search, and an item it could not decode gives the answer no search position;
 // - at coverage `full` the listing ends where it shows its end, at a signature of the buyer's at or below the position:
-//   every listing holds one, a transaction with no memo at slot 999, and a case that gives no position is read from the
-//   position 0 (slot 1000), below each of its transactions, which reads alike: no transaction of the case is at or
-//   before it, and the search reads every one, as it reads the account's whole history where no position is given; a
-//   case whose search, read whole, proves no absence is read with no position, through the listing alone, where the
-//   value is no durable nonce, and with one through the walk, which proves none under a durable nonce;
-// - at coverage `none`, a reader that does not show its history answers a first available block above the position
-//   (above 0 where none is given), and at coverage `full` the case is read with no position, a payment presented as a
-//   transaction alone, whose listing, read to its end as the node lists it, shows no history; the unreadable cases are the read's first call, `getSlot` at coverage `full` and `getFirstAvailableBlock` at
+//   every listing holds one, a transaction with no memo at slot 999; a case whose facts give no position (`start`
+//   `none`) is read with none, and a case that gives a position but names none in its query is read from the position 0
+//   (slot 1000), below each of its transactions, on either coverage, which reads alike: no transaction of the case is at
+//   or before it, and the search reads every one; a case whose search, read whole, proves no absence is read with no
+//   position, through the listing alone, where the value is no durable nonce, and with one through the walk, which
+//   proves none under a durable nonce;
+// - at coverage `none`, a reader that does not show its history answers a first available block above the position;
+//   the unreadable cases are the read's first call, `getSlot` at coverage `full` and `getSlot` at `finalized` at
 //   `none`, rejected, answered out of its documented form or rejected as too large, and a reader for another network.
 import { base58 } from "@scure/base";
 import { BINDINGS, type AtrHash, type PairingId } from "../../../src/index.js";
@@ -227,6 +231,8 @@ function back(
   const out: Record<string, unknown> = { ...a };
   if ("transaction" in a && typeof a.transaction === "string") out["transaction"] = name(a.transaction);
   if ("position" in a && typeof a.position === "bigint") out["position"] = Number(a.position - 1000n);
+  // The head a failed answer's absence is proven to, a slot, put back as a position.
+  if ("through" in a && typeof a.through === "bigint") out["through"] = Number(a.through - 1000n);
   // `finalized` is the case's `final`; a transaction named with no finality was met only above the final head.
   if ("finality" in a && a.finality !== undefined) out["finality"] = a.finality === "finalized" ? "final" : a.finality;
   else if ("transaction" in a && typeof a.transaction === "string") out["finality"] = below;
@@ -293,20 +299,22 @@ function noncePicked(c: ReadCase): boolean {
 
 /**
  * On every pairing that searches for H, at coverage `full`: each case whose value is a durable nonce and whose answer on
- * the act is `instrument-consumed` or `transaction-failed`. No run has shown on a real transaction the rule by which a
- * transaction consumes a durable nonce, so the walk of the chain's blocks proves no absence under one, and the read
- * answers `pending`, `absence-unproven`, where these cases answer `failed` (read-status rules 25 and 28). A blockhash
- * message is consumed only by its own landing, which carries H, so a failed result that consumed the value, of a
- * transaction of the payer's that carries no H, arises only under a durable nonce.
+ * the act is `instrument-consumed`, `transaction-failed` or `before-position`. No run has shown on a real transaction
+ * the rule by which a transaction consumes a durable nonce, so the walk of the chain's blocks proves no absence under
+ * one, and the read answers `pending`, `absence-unproven`, where these cases answer `failed` (read-status rules 24, 25
+ * and 28). A blockhash message is consumed only by its own landing, which carries H and the payer signed, so a failed
+ * result that consumed the value, of a transaction of the payer's that carries no H, and a transaction another account
+ * signed that consumed the value, at or before the position given among them, arise only under a durable nonce.
  */
-const NONCE_UNPROVEN: readonly Inapplicable[] = ["instrument-consumed", "transaction-failed"].flatMap((reason) =>
+const NONCE_UNPROVEN: readonly Inapplicable[] = ["instrument-consumed", "transaction-failed", "before-position"].flatMap((reason) =>
   answering(
     reason,
     "stated by the Solana read's rule (x402-exact-solana rule 6, and the same rule of each Solana profile), on every " +
       "pairing that searches for H, under a durable nonce: no run has shown on a real transaction the rule by which a " +
       "transaction consumes a durable nonce, so the walk of the chain's blocks proves no absence under one, and where the " +
-      "case answers instrument-consumed or transaction-failed the read answers pending, absence-unproven (read-status " +
-      "rules 25 and 28); a blockhash message is consumed only by its own landing, which carries H",
+      "case answers instrument-consumed, transaction-failed or before-position the read answers pending, " +
+      "absence-unproven (read-status rules 24, 25 and 28); a blockhash message is consumed only by its own landing, " +
+      "which carries H and the payer signed",
   ).filter((d) => {
     const c = READ_STATUS.cases.find((x) => x.case === d.case);
     return c !== undefined && c.coverage === "full" && noncePicked(c);
@@ -314,18 +322,17 @@ const NONCE_UNPROVEN: readonly Inapplicable[] = ["instrument-consumed", "transac
 );
 
 /**
- * On every pairing that searches for H, at coverage `full`: a transaction that consumed the value at or before the
- * position given. On Solana it is another message under a durable nonce, a blockhash message being consumed only by its
- * own landing, and the read names it the consumer only by the nonce rule, which no run has shown on a real transaction:
- * it answers `pending`, `search-incomplete`, never `failed`, `before-position` (x402-exact-solana rule 6).
+ * On every pairing that searches for H, at coverage `full`: absence without the history shown. With a position given,
+ * the search read whole has listed a signature of the buyer's at or below it, which shows the history the act would be
+ * in, so the read answers `history-gap` for no absence (x402-exact-solana rule 6); with none given, it has no position,
+ * and answers `pending`, `absence-unproven` (read-status rule 18).
  */
-const NONCE_BEFORE: readonly Inapplicable[] = opening(
-  "a transaction that consumed the value at or before the position given answers before-position",
+const HISTORY_SHOWN: readonly Inapplicable[] = opening(
+  "absence without the history shown is history-gap",
   "stated by the Solana read's rule (x402-exact-solana rule 6, and the same rule of each Solana profile), on every " +
-    "pairing that searches for H: a transaction that consumed the value at or before the position given is, on Solana, " +
-    "another message under a durable nonce, a blockhash message being consumed only by its own landing, and the read " +
-    "names it the consumer only by the nonce rule, which no run has shown on a real transaction, so it answers pending, " +
-    "search-incomplete, never failed, before-position (read-status rules 25 and 28)",
+    "pairing that searches for H: absence without the history shown, since with a position given the search read " +
+    "whole has listed a signature of the buyer's at or below it, which shows the history the act would be in, and with " +
+    "none given the read has no position and answers pending, absence-unproven (read-status rules 18 and 28)",
 );
 
 /** The statements, each case and act once, under the first statement that names it. */
@@ -380,9 +387,9 @@ const NAMES_PAYEE: readonly Inapplicable[] = READ_STATUS.cases
   }));
 
 /** The declared cases of a pairing at coverage `full`, every Solana read holding the signed message it was presented. */
-const FULL: readonly Inapplicable[] = once([BELOW, ...HELD_MESSAGE, ...NONCE_UNPROVEN, ...NONCE_BEFORE]);
+const FULL: readonly Inapplicable[] = once([BELOW, ...HELD_MESSAGE, ...NONCE_UNPROVEN, ...HISTORY_SHOWN]);
 /** The same, on the channel openings that carry H. */
-const OPENING: readonly Inapplicable[] = once([BELOW, ...HELD_MESSAGE, ONE_TRANSFER, ...NAMES_PAYEE, ...NONCE_UNPROVEN, ...NONCE_BEFORE]);
+const OPENING: readonly Inapplicable[] = once([BELOW, ...HELD_MESSAGE, ONE_TRANSFER, ...NAMES_PAYEE, ...NONCE_UNPROVEN, ...HISTORY_SHOWN]);
 /** At coverage `none` the read makes no search; its act is an opening. */
 const NONE: readonly Inapplicable[] = [BELOW, ...HELD_MESSAGE, ...NAMES_PAYEE];
 /** The cases whose search, read whole, proves no absence, read through the listing alone where the value is no durable nonce. */
@@ -481,13 +488,16 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
   } else {
     ref = { ...base, transaction: presentedSig, digest: `0x${"66".repeat(32)}`, blockhash: BLOCKHASH };
   }
-  // The finalized head, which `getSlot` names at both commitments: past the window of the block at 1000 where the case's
-  // value lapsed at the final mark.
-  const finalSlot = value?.lapsed === true && value.mark === "final" ? 1200n : 1100n;
+  // The finalized head, which `getSlot` names at both commitments: the case's `through` where its facts give one, so that
+  // a failed answer's `through` is the case's, and a position above it is above the final head the reader serves.
+  const finalSlot = f.through !== undefined ? SLOT(f.through) : 1100n;
+  // The presented blockhash's own block: at 1000, or, where the case's value lapsed at the final mark, at 855, whose
+  // window, the blocks 856 to 1006, the walk reads whole below a head at or past 1006.
+  const baseSlot = value?.lapsed === true && value.mark === "final" ? 855n : 1000n;
   const unproven = UNPROVEN_LISTING.has(c.case) && !nonce;
-  // At coverage `full`, a case whose reader does not show the history is read with no position: the listing, read to its
-  // end as the node lists it, shows none (x402-exact-solana rule 6; read-status rule 18).
-  const after = c.query.after !== undefined ? SLOT(c.query.after) : coverage === "full" && !unproven && f.history ? SLOT(0) : undefined;
+  // A case whose facts give no position is read with none (read-status rule 18), and so, at coverage `full`, is one whose
+  // search, read whole, proves no absence where the value is no durable nonce: the listing alone, read to its end.
+  const after = c.query.after !== undefined ? SLOT(c.query.after) : f.start === "none" || (coverage === "full" && unproven) ? undefined : SLOT(0);
   // The chain: each final transaction that gives a position in the block at its slot.
   const inBlocks = new Map<bigint, SvmLanded[]>();
   f.seen.forEach((s, i) => {
@@ -495,7 +505,7 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
     const l = landed.get(base58.encode(signature(10 + i)))!;
     inBlocks.set(l.slot, [...(inBlocks.get(l.slot) ?? []), l.landed]);
   });
-  const block = chainOf(slotsFrom(990n, finalSlot), inBlocks, new Map([[1000n, BLOCKHASH]]));
+  const block = chainOf(slotsFrom(baseSlot - 10n, finalSlot), inBlocks, new Map([[baseSlot, BLOCKHASH]]));
   const nonceAccount = (spent: boolean) => {
     const data = new Uint8Array(80);
     data.set([1, 0, 0, 0, 1, 0, 0, 0]);

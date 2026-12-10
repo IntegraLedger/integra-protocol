@@ -378,6 +378,7 @@
     "expect": {
      "state": "pending",
      "reason": "below-mark",
+     "rangeLeft": false,
      "transaction": "4fKgq1suJkQtuVSLXNzEqHoShn5iTPiq1nUPyUuiechbYn7oVbzDx7mevPnKZvaCdFAXP4yzD5K5KT3EWvec8duA",
      "moved": [
       {
@@ -413,6 +414,7 @@
     "expect": {
      "state": "failed",
      "reason": "transaction-failed",
+     "through": "1151",
      "transaction": "4fKgq1suJkQtuVSLXNzEqHoShn5iTPiq1nUPyUuiechbYn7oVbzDx7mevPnKZvaCdFAXP4yzD5K5KT3EWvec8duA",
      "position": "1050",
      "finality": "finalized",
@@ -455,6 +457,7 @@
    "expect": {
     "state": "failed",
     "reason": "instrument-unused",
+    "through": "1151",
     "finality": "finalized",
     "foreign": []
    },

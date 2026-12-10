@@ -368,7 +368,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
-  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 35 })) {
+  for (const row of rowsOf<Row>(V.rows, "svm-read.json rows", { exact: 40 })) {
     it(`${row.case} (${row.rules})`, async () => {
       const { answer, asked } = await run(row);
       expect(answer).toEqual(row.expect);
@@ -407,7 +407,7 @@ describe("the Solana read: a candidate's lookup answered out of the reader's for
 
   it("holds the pass at the candidate once the pass listed a signature before it, and the next call, whose lookup the node answers in its form, settles on it", async () => {
     const first = (await run(row("malformed", undefined, true))).answer as { search?: Record<string, string | string[]> };
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { head: "o2", before: "o2" }, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { head: "o2", before: "o2" }, rangeLeft: true, foreign: [] });
     expect((await run(row("finalized", first.search, true))).answer).toMatchObject({ state: "settled", transaction: "t1", finality: "finalized" });
   });
 

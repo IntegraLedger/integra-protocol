@@ -26,19 +26,29 @@ const SEARCH =
   "endpoint that drops a transaction from both a `getBlock` answer and the listing can fake absence, and an operator " +
   "that relies on `failed` reads through its own node or a provider it trusts. Its cost is one `getBlock` for each block of the whole chain from the issue slot to the " +
   "head: on mainnet about 0.35 GB for the earliest `failed` and about 37 GB for each hour between the issue slot and the " +
-  "read. With no issue slot given the read makes no walk and answers `pending`, `absence-unproven`, where it would " +
-  "answer `failed` for any reason but `before-position`.";
+  "read. A `failed` answer states as `through` the walk's top, the highest block it has read whole. With no issue slot " +
+  "given the read has no start for a search to prove absence from and makes no walk: the listing, read from the head to " +
+  "the end the node lists at 10 pages and 50 candidates a pass, finds the act and proves no absence, and where the read " +
+  "would answer `failed`, `not-found` or `history-gap` it answers `pending`, `absence-unproven`. An issue slot above " +
+  "the final head the reader serves is a range the reader has not reached: `pending`, `search-incomplete`, with range " +
+  "left, an act found standing, the walk reading no block; above the latest head the read makes no search and no read " +
+  "of the value.";
 
 const HISTORY =
   "shown, where the issue slot is given, by the search read whole, whose listing lists a signature at or below the " +
   "issue slot, so that the node that listed it holds every slot after it; a search not read whole is `pending`, " +
   "`search-incomplete`, and the read answers `history-gap` for no absence there, only where a read ends the search at " +
-  "the position the call began from. With no issue slot given, the listing read to its end shows no history, and no " +
-  "statement shows it: a payment presented as a transaction alone, whose value the read cannot read, that the read " +
-  "finds nowhere is `unreadable`, `history-gap`";
+  "the position the call began from. With no issue slot given, the listing read to its end shows no history, and the " +
+  "read has no position: a payment presented as a transaction alone, whose value the read cannot read, that the read " +
+  "finds nowhere is `pending`, `absence-unproven`, never `history-gap`";
 
-/** At coverage `none`, with no search, the node's first available block shows the history. */
-const HISTORY_NAMED = "the node holds history from the issue slot (`getFirstAvailableBlock` at or below it); otherwise `unreadable`, `history-gap`";
+/**
+ * At coverage `none`, with no search, the node's first available block shows the history where an issue slot is given;
+ * with none, no read shows it.
+ */
+const HISTORY_NAMED =
+  "the node holds history from the issue slot (`getFirstAvailableBlock` at or below it); otherwise `unreadable`, " +
+  "`history-gap`; with no issue slot given no read shows it, and the read does not ask for it";
 
 const LIFE = {
   value: 151,
@@ -53,9 +63,9 @@ const lapse = (what: string, consumed: string): string =>
   `where a transaction the search or the walk meets advanced its durable nonce${consumed}; each only once the search ` +
   "for H, read whole, holds no payer act for H, and `failed` only where the walk, read whole, proves absence, which it " +
   "does not under a durable nonce, no run having shown the rule by which a transaction consumes a nonce: there " +
-  "`pending`, `absence-unproven`; a durable nonce read consumed whose consumer neither the listing nor the walk meets is " +
-  "`pending`, `search-incomplete`, and so is one whose consumer that rule alone names at or before the issue slot, never " +
-  "`failed`, `before-position`; a durable-nonce message never lapses. With no position given the read makes no walk, " +
+  "`pending`, `absence-unproven`, `before-position` included; a durable nonce read consumed whose consumer neither the " +
+  "listing nor the walk meets is `pending`, `search-incomplete`; a durable-nonce message never lapses. With no position " +
+  "given the read makes no walk, " +
   "and a blockhash message, counted unconsumed only from the listing, which proves no absence, is never read " +
   "unconsumed: where the read would answer `pending`, `instrument-live`, it answers `pending`, `absence-unproven`";
 
@@ -263,7 +273,10 @@ export const SOLANA = /* @__PURE__ */ freeze({
       chains: { "the payment-channels program (devnet only)": ["solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"] },
       lapse:
         "the named opening, looked up at `finalized` and at the latest head: consumed where it landed, whatever its " +
-        "result; a lookup that finds nothing on a node holding the history is `not-found`, since the read makes no search",
+        "result; a lookup that finds nothing on a node holding the history is `not-found`, since the read makes no " +
+        "search, and with no issue slot given `pending`, `absence-unproven`; an issue slot above the `finalized` slot the " +
+        "read names first is `pending`, `search-incomplete`, with range left, with no lookup made; a `failed` answer " +
+        "states that slot as `through`",
       life: LIFE,
     },
     destination: "the channel's token account, counting where the open gives the option's payee a share above zero basis points, as its payee or a listed recipient",

@@ -195,6 +195,7 @@
    "expect": {
     "state": "pending",
     "reason": "below-mark",
+    "rangeLeft": false,
     "transaction": "t1",
     "position": "1110",
     "moved": [
@@ -351,6 +352,7 @@
    "expect": {
     "state": "pending",
     "reason": "not-found",
+    "rangeLeft": false,
     "foreign": [
      {
       "transaction": "t1",
@@ -416,6 +418,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": false,
     "undecoded": [
      "t1"
     ],
@@ -463,6 +466,7 @@
    "expect": {
     "state": "pending",
     "reason": "not-found",
+    "rangeLeft": false,
     "foreign": [
      {
       "transaction": "t1",
@@ -585,8 +589,8 @@
    }
   },
   {
-   "case": "the payer's own failed transaction that consumed the value, at the position given: before-position, naming it with nothing moved, a failed result moving nothing",
-   "rules": "read-status 9, 16, 20",
+   "case": "the payer's own failed transaction that consumed the value, at the position given, the walk of the blocks above the position read whole proving absence: before-position, naming it with nothing moved, a failed result moving nothing, and stating as through the head the walk read to",
+   "rules": "read-status 9, 13, 16, 20, 24, 25",
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
@@ -614,12 +618,16 @@
    ],
    "reader": {
     "firstAvailableBlock": 0,
-    "finalized": 1100,
-    "confirmed": 1120
+    "finalized": 1120,
+    "confirmed": 1120,
+    "chain": {
+     "from": 990
+    }
    },
    "expect": {
     "state": "failed",
     "reason": "before-position",
+    "through": "1120",
     "transaction": "t1",
     "position": "1005",
     "finality": "finalized",
@@ -666,6 +674,7 @@
    "expect": {
     "state": "pending",
     "reason": "not-found",
+    "rangeLeft": false,
     "search": {
      "head": "o0",
      "after": "1000",
@@ -723,6 +732,7 @@
    "expect": {
     "state": "failed",
     "reason": "instrument-unused",
+    "through": "1151",
     "finality": "finalized",
     "foreign": []
    }
@@ -784,6 +794,7 @@
    "expect": {
     "state": "pending",
     "reason": "instrument-live",
+    "rangeLeft": false,
     "search": {
      "head": "o0",
      "after": "1000",
@@ -867,6 +878,7 @@
    "expect": {
     "state": "failed",
     "reason": "instrument-unused",
+    "through": "1151",
     "finality": "finalized",
     "foreign": []
    },
@@ -958,6 +970,7 @@
    "expect": {
     "state": "failed",
     "reason": "instrument-unused",
+    "through": "1191",
     "finality": "finalized",
     "foreign": []
    },
@@ -1007,6 +1020,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": true,
     "search": {
      "head": "o0",
      "after": "1000",
@@ -1055,6 +1069,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": true,
     "search": {
      "head": "f0",
      "before": "f9989"
@@ -1086,6 +1101,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": true,
     "search": {
      "head": "f0",
      "before": "f1997"
@@ -1117,6 +1133,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": true,
     "search": {
      "head": "f0",
      "before": "f1997"
@@ -1258,6 +1275,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": true,
     "search": {
      "head": "f0",
      "before": "f998"
@@ -1294,6 +1312,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": true,
     "search": {
      "head": "f0",
      "before": "f4"
@@ -1338,6 +1357,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": true,
     "search": {
      "head": "f0",
      "before": "f1"
@@ -2081,6 +2101,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": true,
     "search": {
      "head": "s0",
      "before": "s49"
@@ -2120,6 +2141,7 @@
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
+    "rangeLeft": true,
     "search": {
      "head": "a1",
      "before": "f9988"
@@ -2177,6 +2199,7 @@
    "expect": {
     "state": "pending",
     "reason": "below-mark",
+    "rangeLeft": false,
     "transaction": "t1",
     "position": "1110",
     "moved": [
@@ -2225,6 +2248,7 @@
    "expect": {
     "state": "pending",
     "reason": "not-found",
+    "rangeLeft": false,
     "foreign": [],
     "search": {
      "head": "o0",
@@ -2348,7 +2372,7 @@
    }
   },
   {
-   "case": "at coverage none, a named opening no lookup finds, on a node that holds the history: not-found",
+   "case": "at coverage none, a named opening no lookup finds, on a node that holds the history from the position given: not-found",
    "rules": "read-status 18",
    "pairing": "mpp/session/solana/stock",
    "ref": {
@@ -2357,7 +2381,8 @@
    },
    "query": {
     "act": "payment",
-    "finality": "finalized"
+    "finality": "finalized",
+    "after": 1000
    },
    "txs": [],
    "reader": {
@@ -2373,6 +2398,7 @@
    "expect": {
     "state": "pending",
     "reason": "not-found",
+    "rangeLeft": false,
     "foreign": []
    }
   },
@@ -2416,6 +2442,7 @@
    "expect": {
     "state": "pending",
     "reason": "instrument-live",
+    "rangeLeft": false,
     "foreign": [
      {
       "transaction": "t1",
@@ -2455,7 +2482,7 @@
    }
   },
   {
-   "case": "a durable-nonce message: another message of the payer's that advanced the nonce from the presented value, placed before the position given, is its consumer only by the nonce rule, which no run has shown: the nonce read spent answers pending, search-incomplete, never failed, before-position (the Solana read's nonce; read-status 16, 23, 25)",
+   "case": "a durable-nonce message: another message of the payer's that advanced the nonce from the presented value, placed before the position given, is its consumer only by the nonce rule, which no run has shown, so the walk proves no absence under the nonce: pending, absence-unproven, never failed, before-position, which is held to the proof every other failed is held to (the Solana read's nonce; read-status 16, 24, 25)",
    "rules": "read-status 16, 23, 25; the Solana read's nonce",
    "pairing": "x402/exact/solana",
    "ref": {
@@ -2494,7 +2521,26 @@
    },
    "expect": {
     "state": "pending",
-    "reason": "search-incomplete",
+    "reason": "absence-unproven",
+    "rangeLeft": false,
+    "search": {
+     "head": "t1",
+     "met": [
+      "t1"
+     ],
+     "anchor": {
+      "slot": "1001",
+      "blockhash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A",
+      "parent": "1000"
+     },
+     "top": {
+      "slot": "1100",
+      "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
+     },
+     "after": "1000",
+     "for": "ref",
+     "check": "sealed"
+    },
     "foreign": [
      {
       "transaction": "t1",
@@ -2511,25 +2557,213 @@
       ],
       "reason": "other-account"
      }
-    ],
-    "search": {
-     "head": "t1",
-     "met": [
-      "t1"
-     ],
-     "after": "1000",
-     "for": "ref",
-     "anchor": {
-      "slot": "1001",
-      "blockhash": "J85yrepDQJCqaTHF1oVGdX34SHYyEhjJ1jd2DsfMKx7A",
-      "parent": "1000"
-     },
-     "top": {
-      "slot": "1100",
-      "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
-     },
-     "check": "sealed"
+    ]
+   }
+  },
+  {
+   "case": "at coverage none, with no position given, a named opening no lookup finds: absence-unproven, never not-found or history-gap, since no read shows the history where no position is given",
+   "rules": "read-status 18; mpp-session-hedera-solana-xrpl.md, the stock session",
+   "pairing": "mpp/session/solana/stock",
+   "ref": {
+    "holds": "transaction",
+    "tx": "p0"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized"
+   },
+   "txs": [],
+   "reader": {
+    "firstAvailableBlock": 500,
+    "finalized": 1100,
+    "confirmed": 1120
+   },
+   "asks": {
+    "never": [
+     "getSignaturesForAddress",
+     "getBlock"
+    ]
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "absence-unproven",
+    "rangeLeft": false,
+    "foreign": []
+   }
+  },
+  {
+   "case": "at coverage none, a position given above the final head the reader serves, the named opening landed below it: search-incomplete, with range left, never failed, before-position, the read looking nothing up",
+   "rules": "read-status 4, 16, 19; mpp-session-hedera-solana-xrpl.md, the stock session",
+   "pairing": "mpp/session/solana/stock",
+   "ref": {
+    "holds": "message",
+    "tx": "t1"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1150
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "kind": "channel",
+     "memo": "none",
+     "at": "finalized",
+     "slot": 1010,
+     "listed": "none"
     }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120
+   },
+   "asks": {
+    "never": [
+     "getTransaction",
+     "getSignaturesForAddress",
+     "getBlock"
+    ]
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "search-incomplete",
+    "rangeLeft": true,
+    "foreign": []
+   }
+  },
+  {
+   "case": "a position given above the latest head, the message presented found by no lookup: search-incomplete, with range left, the read making no search and no walk",
+   "rules": "read-status 4, 13, 19",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "p0"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1200
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120,
+    "chain": {
+     "from": 990,
+     "base": 1000
+    }
+   },
+   "asks": {
+    "never": [
+     "getSignaturesForAddress",
+     "getBlock"
+    ]
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "search-incomplete",
+    "rangeLeft": true,
+    "foreign": []
+   }
+  },
+  {
+   "case": "a position given above the latest head, the message presented landed below it: the act its lookup finds stands, settled, the read making no search",
+   "rules": "read-status 4, 16, 19",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1200
+   },
+   "txs": [
+    {
+     "id": "t1",
+     "at": "finalized",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120
+   },
+   "asks": {
+    "never": [
+     "getSignaturesForAddress",
+     "getBlock"
+    ]
+   },
+   "expect": {
+    "state": "settled",
+    "transaction": "t1",
+    "position": "1010",
+    "finality": "finalized",
+    "moved": [
+     {
+      "asset": "mint",
+      "amount": "5",
+      "to": "payee",
+      "transaction": "t1",
+      "place": 0
+     }
+    ],
+    "signer": "payer",
+    "presented": "yes",
+    "foreign": []
+   }
+  },
+  {
+   "case": "a durable-nonce message read unconsumed, a position given above the finalized slot the nonce account was read at: search-incomplete, with range left, never instrument-live, the read making no walk",
+   "rules": "read-status 4, 19, 22; the Solana read's nonce",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "nonce",
+    "tx": "q0"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1110
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1100,
+    "confirmed": 1120
+   },
+   "asks": {
+    "never": [
+     "getBlock"
+    ]
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "search-incomplete",
+    "rangeLeft": true,
+    "foreign": []
    }
   }
  ]

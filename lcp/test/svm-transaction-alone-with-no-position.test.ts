@@ -2,9 +2,11 @@
 // 18 and 23). Over Solana devnet's recorded listing of the buyer's account (fixtures/svm-search-devnet.json) and its
 // recorded blocks (fixtures/svm-walk-devnet.json), read at head 531,155,986; the transaction presented is a signature of
 // 64 bytes of 9, constructed, which no lookup finds. Such a payment holds no message, so the read cannot read its value.
-// Given no position, the read lists the buyer's account to the end the node lists, which shows no history, and the
-// profile names no statement that does: `unreadable`, `history-gap`. Given one, the listing reaches it, and the walk read
-// whole shows the history: `pending`, `not-found`.
+// Given no position, the read has no start for a search to prove absence from: it lists the buyer's account to the end
+// the node lists, which shows no history and proves no absence, and makes no walk, so the absence it would state is
+// unproven, `pending`, `absence-unproven`, its range read to the head (read-status rule 18). The read answered
+// `unreadable`, `history-gap`. Given one, the listing reaches it, and the walk read whole shows the history: `pending`,
+// `not-found`.
 import { describe, expect, it } from "vitest";
 import { svmStatus, type SvmReader, type SvmRef, type SvmStatus } from "../src/svm.js";
 import { keyString } from "../src/internal/svm.js";
@@ -20,8 +22,13 @@ const reader: SvmReader = (() => {
 })();
 
 describe("a payment presented as a transaction alone, found nowhere", () => {
-  it("given no position: the listing read to its end shows no history, so unreadable, history-gap, never not-found", async () => {
-    expect(await svmStatus(ref, reader, { act: "payment", finality: "finalized" })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  it("given no position: the listing read to its end proves no absence, so pending, absence-unproven, never history-gap or not-found", async () => {
+    expect(await svmStatus(ref, reader, { act: "payment", finality: "finalized" })).toEqual({
+      state: "pending",
+      reason: "absence-unproven",
+      rangeLeft: false,
+      foreign: [],
+    });
   });
 
   it("given a position: the listing reaches it and the walk, read whole, shows the history, so pending, not-found", async () => {
