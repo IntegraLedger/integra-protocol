@@ -305,5 +305,78 @@
     "expect": "tempo/key-not-authorized"
    }
   ]
+ },
+ "stock": {
+  "about": "The stock client's key authorization. Oracle: stock mppx 0.22.10's Tempo subscription client (mppx/client tempo.subscription) on viem 2.58.10, paying the placed challenge with the published Anvil development key #0 (fixed.payerKey) at the fixed clock fixed.now; it signs the key authorization locally (mppx 0.22.10 src/tempo/subscription/KeyAuthorization.ts, signSubscriptionKeyAuthorization), makes no JSON-RPC call and draws no random byte, and the oracle refuses any (test/eip155-tempo-mpp-opening-oracle.ts, which writes this member whole). Its witness is the challenge id's 32 bytes, H, as the profile places the id. The payee is an EIP-55 address, since the stock client signs nothing for fixed.recipient, whose mixed case fails its checksum. `authorization` is the Authorization header value the client returned, its credential the base64url JSON after \"Payment \". `keyAuthorization` is its signature decoded with viem's RLP reader: its items, `digest` keccak-256 over the RLP of the unsigned items, which the signature recovers to fixed.payer, and `signed` keccak-256 over the signed bytes whole. `expect` is bound's H and reference's keys, built from those, the topics viem computes from the event signatures, and the transfer digest SHA-256 over the recipient's 20 bytes; the payee as the challenge spells it, the payer in lower case.",
+  "fixed": {
+   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+   "now": 1790000000,
+   "link": "https://seller.example/atr",
+   "payer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+   "recipient": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+   "accessKey": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+  },
+  "offer": {
+   "realm": "api.seller.example",
+   "method": "tempo",
+   "intent": "subscription",
+   "expires": "2026-09-21T14:18:20Z",
+   "request": "eyJhbW91bnQiOiIxMDAwMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJhY2Nlc3NLZXkiOnsiYWNjZXNzS2V5QWRkcmVzcyI6IjB4NzA5OTc5NzBDNTE4MTJkYzNBMDEwQzdkMDFiNTBlMGQxN2RjNzlDOCIsImtleVR5cGUiOiJzZWNwMjU2azEifSwiY2hhaW5JZCI6NDI0MzF9LCJwZXJpb2RDb3VudCI6IjMwIiwicGVyaW9kVW5pdCI6ImRheSIsInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyIsInN1YnNjcmlwdGlvbkV4cGlyZXMiOiIyMDI2LTEyLTIwVDAwOjAwOjAwWiJ9"
+  },
+  "placed": {
+   "realm": "api.seller.example",
+   "method": "tempo",
+   "intent": "subscription",
+   "expires": "2026-09-21T14:18:20Z",
+   "request": "eyJhbW91bnQiOiIxMDAwMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJhY2Nlc3NLZXkiOnsiYWNjZXNzS2V5QWRkcmVzcyI6IjB4NzA5OTc5NzBDNTE4MTJkYzNBMDEwQzdkMDFiNTBlMGQxN2RjNzlDOCIsImtleVR5cGUiOiJzZWNwMjU2azEifSwiY2hhaW5JZCI6NDI0MzF9LCJwZXJpb2RDb3VudCI6IjMwIiwicGVyaW9kVW5pdCI6ImRheSIsInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyIsInN1YnNjcmlwdGlvbkV4cGlyZXMiOiIyMDI2LTEyLTIwVDAwOjAwOjAwWiJ9",
+   "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0",
+   "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vc2VsbGVyLmV4YW1wbGUvYXRyIn0"
+  },
+  "authorization": "Payment eyJjaGFsbGVuZ2UiOnsicmVhbG0iOiJhcGkuc2VsbGVyLmV4YW1wbGUiLCJtZXRob2QiOiJ0ZW1wbyIsImludGVudCI6InN1YnNjcmlwdGlvbiIsImV4cGlyZXMiOiIyMDI2LTA5LTIxVDE0OjE4OjIwWiIsImlkIjoidW5nV3Y0OEJ6LXBCUVVEZVhhNGlJN0FEWWFPV0YzcWN0QkRfWWZJQUZhMCIsIm9wYXF1ZSI6ImV5SnNaV2RoYkVOdmJuUmxlSFFpT2lKc1kzQTZjMmhoTWpVMk9qQjRZbUUzT0RFMlltWTRaakF4WTJabFlUUXhOREUwTUdSbE5XUmhaVEl5TWpOaU1EQXpOakZoTXprMk1UYzNZVGxqWWpReE1HWm1OakZtTWpBd01UVmhaQ0lzSW14bFoyRnNRMjl1ZEdWNGRGVnliQ0k2SW1oMGRIQnpPaTh2YzJWc2JHVnlMbVY0WVcxd2JHVXZZWFJ5SW4wIiwicmVxdWVzdCI6ImV5SmhiVzkxYm5RaU9pSXhNREF3TURBd01DSXNJbU4xY25KbGJtTjVJam9pTUhneU1HTXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TURBd01EQXdJaXdpYldWMGFHOWtSR1YwWVdsc2N5STZleUpoWTJObGMzTkxaWGtpT25zaVlXTmpaWE56UzJWNVFXUmtjbVZ6Y3lJNklqQjROekE1T1RjNU56QkROVEU0TVRKa1l6TkJNREV3UXpka01ERmlOVEJsTUdReE4yUmpOemxET0NJc0ltdGxlVlI1Y0dVaU9pSnpaV053TWpVMmF6RWlmU3dpWTJoaGFXNUpaQ0k2TkRJME16RjlMQ0p3WlhKcGIyUkRiM1Z1ZENJNklqTXdJaXdpY0dWeWFXOWtWVzVwZENJNkltUmhlU0lzSW5KbFkybHdhV1Z1ZENJNklqQjRNakE1TmprelFtTTJZV1pqTUVNMU16STRZa0V6TmtaaFJqQXpRelV4TkVWR016RXlNamczUXlJc0luTjFZbk5qY21sd2RHbHZia1Y0Y0dseVpYTWlPaUl5TURJMkxURXlMVEl3VkRBd09qQXdPakF3V2lKOSJ9LCJwYXlsb2FkIjp7InNpZ25hdHVyZSI6IjB4ZjhkN2Y4OTI4MmE1YmY4MDk0NzA5OTc5NzBjNTE4MTJkYzNhMDEwYzdkMDFiNTBlMGQxN2RjNzljODg0NmIyNzFhODBkZWRkOTQyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwODM5ODk2ODA4MzI3OGQwMGYzZjI5NDIwYzAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDBkY2RiODQ5NTc3N2Q1OWQ1OTQyMDk2OTNiYzZhZmMwYzUzMjhiYTM2ZmFmMDNjNTE0ZWYzMTIyODdjYTBiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFkYjg0MWU2M2IwNjM3YWVkZTQ1YTNkMzQ2MDFjMzNmOTY1ODE2MzVlMjE5MWVhMTk1ODdhMWRiNzY4NDM2NmRkMzA4ZjM3YzQyMWU3N2YyMDhmYjhlMjA0M2Y2NjdlMGRiOTdjOGQ3NzFjOTRiOTg5Nzk0MzRmYjNhYmZjYzQwMjZiMGUyMWMiLCJ0eXBlIjoia2V5QXV0aG9yaXphdGlvbiJ9LCJzb3VyY2UiOiJkaWQ6cGtoOmVpcDE1NTo0MjQzMToweGYzOWZkNmU1MWFhZDg4ZjZmNGNlNmFiODgyNzI3OWNmZmZiOTIyNjYifQ",
+  "keyAuthorization": {
+   "chainId": "42431",
+   "keyType": "0",
+   "keyId": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+   "expiry": "1797724800",
+   "witness": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+   "items": 7,
+   "digest": "0xd20dff61da4bc1eb757f156391e8ad8065ec6fdb6fa35e4f4f7472686101c0a6",
+   "signed": "0x7ae85ee5d6dbb406d52e370ac0001565b4a69d858f1450781259b3315c74324f"
+  },
+  "expect": {
+   "bound": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+   "reference": {
+    "network": "eip155:42431",
+    "payee": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "payer": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+    "bindingLog": {
+     "address": "0xaaaaaaaa00000000000000000000000000000000",
+     "topic0": "0x1f09d8956d18ea185372a3f7f40aca24bb45f303920c37c5f0605f4871da41f6",
+     "index": 2,
+     "value": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    },
+    "transferLog": {
+     "address": "0x20c0000000000000000000000000000000000000",
+     "topic0": "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+     "identity": "to",
+     "digest": "0xcee32711ef23c372a04c1767741f8311fdbe63ddbd5dfaa9508a285f8ab19f50"
+    },
+    "search": {
+     "address": "0xaaaaaaaa00000000000000000000000000000000",
+     "topics": [
+      "0x1f09d8956d18ea185372a3f7f40aca24bb45f303920c37c5f0605f4871da41f6",
+      null,
+      "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+     ]
+    },
+    "accessKey": {
+     "keyId": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+     "token": "0x20c0000000000000000000000000000000000000",
+     "to": "0xcee32711ef23c372a04c1767741f8311fdbe63ddbd5dfaa9508a285f8ab19f50",
+     "expiry": "1797724800"
+    },
+    "signed": "0x7ae85ee5d6dbb406d52e370ac0001565b4a69d858f1450781259b3315c74324f"
+   }
+  }
  }
 }
