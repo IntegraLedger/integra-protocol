@@ -2,9 +2,13 @@
 // mix cases and the mix is not its EIP-55 checksum; one in a single case is taken, since EIP-55 gives it no checksum.
 // This is the rule of ethers 6.16.0 (`src.ts/address/address.ts:123-132`: "bad address checksum" for a mixed-case
 // spelling that is not `getChecksumAddress`'s), and viem 2.58.10's `isAddress` refuses the same spellings
-// (`utils/address/isAddress.ts`) in its default, strict form. Stock mppx refuses one; stock `@x402/evm` re-checksums an
-// option's `payTo` and `asset` with viem's case-insensitive `getAddress` and pays it, and lcp refuses it, x402 included,
-// such a spelling being the mark of a corrupted or mistyped address. The addresses are real: USDC on
+// (`utils/address/isAddress.ts`) in its default, strict form. Stock clients differ by path: mppx 0.22.10's Tempo
+// charge, session and subscription clients refuse one before they sign (`dist/tempo/client/Charge.js:267-272`,
+// `dist/tempo/session/client/ChannelOps.js:245-249`, `dist/tempo/subscription/KeyAuthorization.js:310-314`), while its
+// x402 `exact` client and `@x402/evm` 2.31.0's `exact` client re-checksum an option's `payTo` and `asset` with viem's
+// case-insensitive `getAddress` and pay it (mppx `dist/x402/client/Exact.js:49`, `:58`; `@x402/evm`
+// `dist/esm/chunk-374U7QOG.mjs:31`, `:59`). lcp refuses it, x402 included, such a spelling being the mark of a
+// corrupted or mistyped address. The addresses are real: USDC on
 // Base Sepolia as Circle publishes it, checksummed; the same in lower case; and one letter of it in the other case.
 import { readdirSync, readFileSync } from "node:fs";
 import { keccak_256 } from "@noble/hashes/sha3.js";

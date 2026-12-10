@@ -16,10 +16,17 @@ package's own copy of that parser reads it ([The link](../concepts/atr-hash.md#t
 An EVM address, on this page, is `0x` and 40 hex digits whose letters are all in lower case, all in upper case, or
 mixed in the address's EIP-55 checksummed spelling: a mixed-case spelling that is not the checksum is no address,
 wherever a challenge, an option, a payment presented, a reference or a build input gives it. Such a spelling is the mark
-of a corrupted or mistyped address, and paying the 20 bytes it spells can pay a stranger. Stock clients differ on it:
-mppx 0.22.10 refuses it, and `@x402/evm` 2.31.0 re-checksums an option's `payTo` and `asset` with viem's `getAddress`,
-which ignores the input's casing, and pays it. lcp refuses it on every EVM pairing, x402's among them. An address a node
-answers is read in any case.
+of a corrupted or mistyped address, and paying the 20 bytes it spells can pay a stranger. Stock clients differ on it by
+path. mppx 0.22.10's Tempo charge, session and subscription clients refuse it before they sign
+(`dist/tempo/client/Charge.js:267-272`, `dist/tempo/session/client/ChannelOps.js:245-249`,
+`dist/tempo/subscription/KeyAuthorization.js:310-314`), and so does its EVM charge client for the `currency` it signs
+under (`dist/evm/client/Charge.js:53`). Its EVM charge client re-checksums the `recipient`, and its x402 `exact` client
+an option's `payTo` and `asset`, with viem's `getAddress`, which ignores the input's casing, and pays
+(`dist/evm/client/Charge.js:58`, `:66`; `dist/x402/client/Exact.js:49`, `:58`), as `@x402/evm` 2.31.0's `exact` and
+`upto` clients do (`dist/esm/chunk-374U7QOG.mjs:31`, `:59`; `chunk-QKR4OFMY.mjs:414`, `:421`;
+`chunk-3EVS7UJG.mjs:39`, `:46`); its `batch-settlement` and `auth-capture` clients refuse `payTo` and `asset`
+(`chunk-7DJ4WEQ5.mjs:194-196`; `chunk-BBPWOJXX.mjs:162-163`). Each x402 EVM pairing's profile states its own client's
+path. lcp refuses it on every EVM pairing, x402's among them. An address a node answers is read in any case.
 This page lists all 563 codes the package can return, by namespace. CI checks that every `refusal(…)` call in the
 source passes its code as a string literal, that this page lists exactly those codes, each once, and that this total
 and the namespace counts below match its rows.
