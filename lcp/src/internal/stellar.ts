@@ -979,18 +979,15 @@ const EVENT_ID = /^([0-9]{19})-[0-9]{10}$/;
 class Malformed extends Error {}
 
 /**
- * A `getTransaction` answer that the RPC does not hold the transaction (`NOT_FOUND`): `behind` where the latest ledger
- * it answers is below the ledger the search's event places the transaction in, a lag, which clears.
+ * A `getTransaction` answer that the RPC does not hold the transaction (`NOT_FOUND`), whatever its latest ledger: an RPC
+ * whose transactions are behind the ledger its events index lists the transaction in does not hold what the read asks
+ * either (read-status rule 19).
  */
-class NotHeld extends Error {
-  constructor(readonly behind: boolean) {
-    super();
-  }
-}
+class NotHeld extends Error {}
 
-/** The reason a candidate's read that ended the search gives: none for a lag, `history-gap` for one not held. */
-function endedBy(e: unknown): UnreadableReason | undefined {
-  return e instanceof NotHeld ? (e.behind ? undefined : "history-gap") : rejected(e);
+/** The reason a candidate's read that ended the search gives: `history-gap` for one not held, else the rejection's. */
+function endedBy(e: unknown): UnreadableReason {
+  return e instanceof NotHeld ? "history-gap" : rejected(e);
 }
 
 /**
@@ -1034,20 +1031,21 @@ function isEventsPage(r: unknown): r is Awaited<ReturnType<StellarReader["events
  * id's position, the operation's TOID with its low 12 bits cleared, which must be the position `getTransaction` gives
  * it (its ledger and application order); an event that does not decode, or whose transaction the RPC places at another
  * position, is an item the search could not decode, named with that position, and the search reads on past it
- * (read-status rule 19). At most `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a search that reaches either, or
- * whose events index answers below the latest closed ledger read first, is not read through, and gives the position the
- * next call resumes at: just past what the RPC's cursor shows it scanned, and no further. A search read through gives
- * the last position of the latest closed ledger it read, from which the next call resumes, reading that ledger again
- * and every one after it; a reader whose latest closed ledger is below the ledger the search resumes from reads
- * nothing, and the search holds at the position it was given. Once a page was read, whatever ends the search keeps what
+ * (read-status rule 19). At most `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a search that reaches either is not
+ * read through, and gives the position the next call resumes at: just past what the RPC's cursor shows it scanned, and
+ * no further. An events index that answers below the latest closed ledger read first does not hold what the read asks:
+ * the search is not read through, and ends at the ledger after the one the index reached, `history-gap`. A search read
+ * through gives the last position of the latest closed ledger it read, from which the next call resumes, reading that
+ * ledger again and every one after it; a reader whose latest closed ledger is below the ledger the search resumes from
+ * does not hold what the read asks, and is `history-gap` with nothing read. Once a page was read, whatever ends the search keeps what
  * it read and holds it, not read through, at the read that ended it: a page the reader fails, answers out of its form,
  * or answers from an oldest ledger above the one the search starts from, at the position the pages before it reached; a
  * candidate's `getTransaction` the reader fails, answers `NOT_FOUND` or answers out of its form, at that candidate's
  * position. Where that position is not past the one the call began from (`search`, or the first position of
  * `fromLedger`), the next call would make the reads this one made, and `ended` gives the read's reason (read-status rule
  * 19): a rejected read by its reason, an answer out of the reader's form `unparseable`, an oldest ledger above the
- * search's start or a `NOT_FOUND` `history-gap`; a `NOT_FOUND` whose latest ledger is below the ledger the event places
- * the candidate in is a lag, which clears, and gives none. Before any page was read, a network whose passphrase is not
+ * search's start, an events index behind the latest closed ledger, or a `NOT_FOUND`, whatever latest ledger it names,
+ * `history-gap`. Before any page was read, a network whose passphrase is not
  * the reference's is `chain-mismatch`; an RPC whose oldest ledger is above the ledger the search starts from,
  * `history-gap`; an answer out of the reader's form, `unparseable`; a rejected read by its reason. The search needs
  * @stellar/stellar-sdk to write its filter and decode events: without it, it is `unparseable`.
@@ -1069,9 +1067,9 @@ export async function stellarLocate(
     const latest = head.sequence;
     const resumeAt = resume === undefined ? undefined : BigInt(q.search!);
     const start = resume === undefined ? q.fromLedger : Math.max(q.fromLedger, resume.ledger);
-    // A reader that has not closed the ledger the search starts from, a node behind another of its pool among them, has
-    // nothing past it to read: the search holds where it starts.
-    if (start > latest) return { candidates: [], undecoded: [], through: false, ...(q.search === undefined ? {} : { at: q.search }), latest };
+    // A reader that has not closed the ledger the search starts from, a node behind another of its pool among them, does
+    // not hold what the read asks: the search ends where the call began, `history-gap` (read-status rule 19).
+    if (start > latest) return { unreadable: "history-gap" };
     const byTx = new Map<string, { position: string; read: Omit<StellarCandidate, "events">; events: StellarCandidate["events"][number][] }>();
     const undecoded: { transaction: string; position: string }[] = [];
     const held = new Set<string>();
@@ -1158,9 +1156,12 @@ export async function stellarLocate(
       cursor = r.cursor;
       if (page === MAX_PAGES - 1) at = pageStart();
     }
+    // An events index behind the latest closed ledger read first does not hold what the read asks: the search ends at
+    // the ledger after the one it reached, `history-gap` where that is not past the position the call began from.
     if (behind !== undefined && at === undefined) {
       const next = stellarPosition(behind + 1, 1);
       at = isRefusal(next) ? undefined : next;
+      why = "history-gap";
     }
     // Read through: the next call resumes in the latest closed ledger read, past no ledger it did not read.
     if (through) at = lastPositionOf(latest);
@@ -1194,7 +1195,7 @@ function cursorPosition(cursor: string, latest: number): string | undefined {
  * RPC places it at another position than `position`, its event's, where given, which is what the transaction holds as
  * the RPC answered it. A read that does not complete rejects, so that it ends the search and the next call reads it
  * again (read-status rule 19): one the reader rejects, an answer that the RPC does not hold the transaction
- * (`NotHeld`, behind where its latest ledger is below the ledger of `position`), and one out of the documented form
+ * (`NotHeld`, whatever its latest ledger), and one out of the documented form
  * (`Malformed`).
  */
 async function readCandidate(
@@ -1204,7 +1205,7 @@ async function readCandidate(
 ): Promise<Omit<StellarCandidate, "events"> | null> {
   const t = await reader.transaction(hash);
   if (isObject(t) && t.status === "NOT_FOUND") {
-    throw new NotHeld(position !== undefined && isLedgerSequence(t.latestLedger) && BigInt(t.latestLedger) < BigInt(position) >> 32n);
+    throw new NotHeld();
   }
   if (!isObject(t) || (t.status !== "SUCCESS" && t.status !== "FAILED")) throw new Malformed();
   if (typeof t.envelopeXdr !== "string" || !isLedgerSequence(t.ledger) || !Number.isInteger(t.applicationOrder)) throw new Malformed();

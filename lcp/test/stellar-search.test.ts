@@ -88,7 +88,7 @@ describe("x402/exact/stellar/precondition: a read that ends the search where the
     expect(await read(brokenSecondPage([ELSE], ELSE), first["search"])).toStrictEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
-  it("a candidate's getTransaction at the position the call began from: its rejection, or NOT_FOUND as history-gap unless the RPC's transactions are behind", async () => {
+  it("a candidate's getTransaction at the position the call began from: its rejection, or NOT_FOUND as history-gap, the RPC's transactions behind its events index among them", async () => {
     const answering = (late: StellarReader["transaction"]): StellarReader => {
       const r = readerOf([ELSE, LATE]);
       return { ...r, transaction: async (h) => (h === hashOf("late") ? late(h) : r.transaction(h)) };
@@ -99,22 +99,32 @@ describe("x402/exact/stellar/precondition: a read that ends the search where the
     expect(await read(failing, first["search"])).toStrictEqual({ state: "unreadable", reason: "transport", foreign: [] });
     const notHeld = answering(async () => ({ status: "NOT_FOUND", oldestLedger: BASE, latestLedger: LATEST }));
     expect(await read(notHeld, first["search"])).toStrictEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
-    // An RPC whose transactions are behind the ledger its events index lists the candidate in: a lag, which clears.
+    // An RPC whose transactions are behind the ledger its events index lists the candidate in shows that it does not
+    // hold what the read asked: history-gap, at the position the call began from, never pending with no reason.
     const behind = answering(async () => ({ status: "NOT_FOUND", oldestLedger: BASE, latestLedger: 111 }));
-    expect(await read(behind, first["search"])).toMatchObject(held(112));
+    expect(await read(behind, first["search"])).toStrictEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 });
 
 describe("x402/exact/stellar/precondition: a search read through answers its position at the latest closed ledger", () => {
-  it("the next call resumes there, past an RPC's retention above the search's start, and a node behind it holds it", async () => {
+  it("the next call resumes there, past an RPC's retention above the search's start, and a node behind it is history-gap", async () => {
     const first = await read(readerOf([], { latest: LATEST - 10 }));
     expect(first).toStrictEqual({ state: "pending", reason: "instrument-live", search: { position: lastPositionOf(LATEST - 10) }, foreign: [] });
     // Its retention now starts above the ledger the sale was issued at: read from there, the search reads no history.
     const resumed = await read(readerOf([], { latest: LATEST, oldest: LATEST - 10 }), first["search"]);
     expect(resumed).toStrictEqual({ state: "pending", reason: "instrument-live", search: { position: lastPositionOf(LATEST) }, foreign: [] });
     // A node of the RPC's pool that has not closed the ledger the search resumes from reads nothing past it.
+    // It does not hold what the read asks: history-gap at the position the call began from (read-status rule 19).
     const behind = await read(readerOf([], { latest: LATEST - 11, oldest: LATEST - 20 }), first["search"]);
-    expect(behind).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { position: lastPositionOf(LATEST - 10) }, foreign: [] });
+    expect(behind).toStrictEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  });
+
+  it("an RPC whose events index answers below the ledger the search resumes from is history-gap there", async () => {
+    const first = await read(readerOf([], { latest: LATEST - 10 }));
+    // It has closed the ledgers past it; its events index has not reached the ledger the search resumes from.
+    const ahead = readerOf([], { latest: LATEST, oldest: LATEST - 20 });
+    const indexBehind: StellarReader = { ...ahead, events: async (q) => ({ ...(await ahead.events(q)), latestLedger: LATEST - 11 }) };
+    expect(await read(indexBehind, first["search"])).toStrictEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
 
   // The nonce read consumed by a transfer to another account, the search read through: the search proves no absence

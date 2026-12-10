@@ -32,12 +32,12 @@ describe("Stellar: a node that does not hold the start of the search", () => {
     expect(s).toEqual({ unreadable: "history-gap" });
   });
 
-  it("a start above the RPC's latest ledger (a node behind) is no gap: the search holds where it starts, asking no events", async () => {
-    // The node has not closed the ledger the search starts from: it is behind, which clears, so the search has nothing
-    // past it to read and answers no reason (read-status rule 19).
+  it("a start above the RPC's latest ledger (a node behind) is a history gap, asking no events", async () => {
+    // The node has not closed the ledger the search starts from: it does not hold what the read asks, which ends the
+    // search where the call began, history-gap (read-status rule 19), so that a caller can turn to another node.
     const rpc = await refusing();
     const s = await stellarLocate({ network: "stellar:testnet", buyer: BUYER, fromLedger: 6012990 }, stellarNode(rpc.url).reader(performance.now() + 10_000));
-    expect(s).toEqual({ candidates: [], undecoded: [], through: false, latest: 6012982 });
+    expect(s).toEqual({ unreadable: "history-gap" });
     expect(rpc.calls.filter((c) => (c.body as { method: string }).method === "getEvents")).toEqual([]);
   });
 });

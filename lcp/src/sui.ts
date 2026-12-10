@@ -457,8 +457,8 @@ export const MAX_SUI_CURSOR_LENGTH = 5000;
  * that position, or the act found;
  * otherwise it is unreadable by the page's reason, `transport`, `unparseable` or `too-large`, unless what was read
  * settles the act, names it below the mark, or answers `failed`, `before-position`. A range the endpoint does not state
- * for the sender filter, one that begins after the position, or one that ends before a position's head, is unreadable
- * `history-gap`. The digest's own read rejected is unreadable `transport`; its answer out of the reader's form
+ * for the sender filter, one that begins after the position, or one that ends before the checkpoint the search reads
+ * after or a position's head, an endpoint behind the search, is unreadable `history-gap`. The digest's own read rejected is unreadable `transport`; its answer out of the reader's form
  * `unparseable`; transaction bytes over the bound `too-large`; a reader for another network `chain-mismatch`; a ref, a
  * reader, a query or a search position that is not one is `unparseable`, with nothing read.
  */
@@ -717,8 +717,8 @@ interface Searched {
  * states it holds for the sender filter; where `from` carries a page's cursor, from the page after it, to the head that
  * cursor was read under, the next call reading on from there; read to the range's last checkpoint, whole, at that
  * checkpoint, and never proving absence. A range that is not stated, that begins after the
- * checkpoint, or that ends before a cursor's head, is `history-gap`; no `from` leaves the search not read, with no
- * position. Each page is kept as it is read, and the search's position moves with each page's cursor. A page the
+ * checkpoint, or that ends before that checkpoint or a cursor's head, is `history-gap`; no `from` leaves the search
+ * not read, with no position. Each page is kept as it is read, and the search's position moves with each page's cursor. A page the
  * endpoint fails, answers out of the reader's form, or answers over lcp's bound ends the search at the position before
  * it, from which the next call reads it again: where a page was read before it in this call that position is past
  * `from`, and the search is held there; otherwise the page's reason is the search's `ended`.
@@ -731,7 +731,9 @@ async function searchFor(
 ): Promise<Searched | { unreadable: UnreadableReason }> {
   if (from === undefined) return { seen: [], search: { whole: false }, undecoded: [] };
   if (range === undefined || range === null || range.first > from.checkpoint) return { unreadable: "history-gap" };
-  if (from.head !== undefined && from.head > range.last) return { unreadable: "history-gap" };
+  // A range that ends before the checkpoint the search reads after, or before a position's head: the endpoint is behind
+  // the search and does not hold what the read asks (read-status rule 19).
+  if (range.last < from.checkpoint || (from.head !== undefined && from.head > range.last)) return { unreadable: "history-gap" };
   const start = from.checkpoint;
   const head = from.head ?? range.last;
   const seen: Seen<bigint, SuiMark>[] = [];

@@ -384,6 +384,19 @@ describe("V4 · status and recover", () => {
       for (const asked of r.asked) expect(asked).toEqual({ sender: V.fixed.sender, before: BigInt(position?.head ?? row.searchRange.last) + 1n });
     });
   }
+  // An endpoint whose range for the sender filter ends before the checkpoint the search resumes from does not hold what
+  // the read asks: the search ends where the call began, history-gap (read-status rule 19), where it had answered
+  // absence-unproven at that checkpoint, as a search read whole, while the endpoint stayed behind.
+  it("status: a range for the sender filter that ends before the checkpoint the search resumes from is unreadable, history-gap", async () => {
+    const row = V.V4.status.find((x: { case: string }) => x.case.startsWith("lapsed; the search meets RN"));
+    const ref = refOf({ ...V.V4.ref, ...(row.tx === undefined ? {} : { digest: V.search[row.tx].digest, untilEpoch: row.untilEpoch }) });
+    const r = reader(V.V4.ref.network, row.answer, row.epoch, row.firstCheckpoint ?? null, row);
+    const behind = BigInt(row.searchRange.last) + 3n;
+    expect(plain(await exactSui.status(ref, r, { ...Q, search: { checkpoint: behind } } as never))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    // The exercise: the endpoint's range was read, and no page was asked of it.
+    expect(r.calls).toBe(1);
+    expect(r.searches).toEqual([]);
+  });
   // SuiReader: the answer's firstCheckpoint is a bigint or null; anything else is a malformed answer, and status takes
   // a non-negative bigint position as `after`. Unreadable `unparseable` is the answer to a malformed read or query; a
   // query with no position shows no history, so an absent transaction past its bound is never expired.

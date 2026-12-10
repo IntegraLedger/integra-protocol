@@ -362,9 +362,10 @@ function refOf(ref: unknown): CardanoRef | undefined {
  * (the profile `x402-exact-cardano`, rule 20): read to the tip it is whole, and every `failed` but `before-position`
  * answers `pending`, `absence-unproven`. The search's position, a `CardanoCursor`, is the listing's next read: a block's height and the
  * count of that block's listed transactions already read, so that it can stand inside a block. Every page is read to
- * the last; the search is held at the block after the lowest height the endpoint named before a page where that is
- * below the tip, and at the first listed transaction it did not read where `CARDANO_SEARCH_BOUND` stopped it. A read
- * inside the search that ends it keeps what was read: a page, or a listed transaction's reads, that the endpoint
+ * the last; the search is held at the first listed transaction it did not read where `CARDANO_SEARCH_BOUND` stopped
+ * it. A read inside the search that ends it keeps what was read: an endpoint that names a height below the tip before a
+ * page, behind the range asked, at the block after the lowest height it named, `history-gap`, and a tip below the block
+ * the search resumes from, at that block, `history-gap`; a page, or a listed transaction's reads, that the endpoint
  * rejects or answers out of the reader's form (a listed height outside the range asked, or below the one listed before
  * it, among them), and a listed transaction it answers it does not hold, hold the search at that transaction, or for a
  * page just after the last transaction listed, from which the next call reads on. Where that is not past the position
@@ -609,6 +610,9 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
     // counts none of its transactions as read.
     let held: CardanoCursor | undefined;
     if (start.from === tipHeight + 1n) readToTip = true;
+    // A tip below the block the search resumes from: the indexer is behind the search and does not hold what the read
+    // asks, which ends the search where the call began (read-status rule 19).
+    if (start.from > tipHeight + 1n) end(start, "history-gap");
     while (start.from <= tipHeight && at === undefined) {
       let page: unknown;
       try {
@@ -677,7 +681,9 @@ async function readStatus(r: CardanoRef, reader: CardanoReader, query: CardanoQu
         offset += listed.length;
         continue;
       }
-      if (lowest < tipHeight) at = lowest + 1n > start.from ? { from: lowest + 1n } : start;
+      // A height below the tip named before a page shows an indexer behind the range asked, which does not hold what the
+      // read asks: the search ends at the block after it, `history-gap` where that is not past where the call began.
+      if (lowest < tipHeight) end(lowest + 1n > start.from ? { from: lowest + 1n } : start, "history-gap");
       else readToTip = true;
       break;
     }

@@ -253,6 +253,24 @@ describe("status over a constructed ledger", () => {
     // Past the tip's slot and not the final block's: below the final mark.
     expect(await read(world(), refFor(P.id, H, "default", 1095n * 20n))).toMatchObject({ state: "pending", reason: "below-mark" });
   });
+  // An indexer behind the search's range answered pending at the position the call began from, with no reason, for as
+  // long as it stayed behind. It does not hold what the read asks: history-gap there (read-status rule 19).
+  it("an indexer behind the range the search resumes in is history-gap at the position the call began from", async () => {
+    const past = refFor(P.id, H, "default", 1090n * 20n);
+    let asked = 0;
+    const counted = (w: World) => {
+      const reader = readerOf(w);
+      const pages = reader.credentialTransactions.bind(reader);
+      reader.credentialTransactions = async (cred, from, to, offset) => (asked++, pages(cred, from, to, offset));
+      return reader;
+    };
+    // Its listing names, before its page, a height below the block the search resumes from.
+    const lagging = await exactCardano.status(past, counted(world({ through: 1095n })), q("payment", { search: { from: 1097n } }) as never);
+    expect(asked).toBe(1);
+    expect(plain(lagging)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    // Its tip is below the block the search resumes from.
+    expect(await read(world(), past, q("payment", { search: { from: 1105n } }))).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  });
   it("a body with no TTL is never instrument-unused: instrument-live while its input is unspent at the latest head", async () => {
     expect(await read(world(), refFor(P.id, H, "default"))).toMatchObject({ state: "pending", reason: "instrument-live" });
     // An indexer behind the tip read first has not read the input at the latest head.
