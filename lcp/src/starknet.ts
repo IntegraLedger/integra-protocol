@@ -817,7 +817,8 @@ interface StarknetRead {
  * form or does not hold) keeps what was read, holding the search at that read, where the search's position moved
  * before it; where it had not, the read reports the reason. The transaction that consumed the nonce, once found, makes
  * the search whole and proves absence, the nonce admitting no other. The read states the newest block it read as the
- * head it reached, and `start` `none` where the query gives no position; a position given above the newest
+ * head it reached, and `start` `none` where the query gives no position, whose listing from block 0, where the node
+ * answers that it does not hold its first page, is not read and holds no range left; a position given above the newest
  * `ACCEPTED_ON_L1` block reads no nonce and makes no search, `start` `above-head`.
  */
 async function readStarknet(
@@ -897,7 +898,7 @@ async function readStarknet(
   const value = lapsedBelow
     ? { consumed: false, lapsed: true, mark: "ACCEPTED_ON_L2" as const, head: { consumed: false } }
     : { consumed: !validFinal, lapsed: final.timestamp >= k.before, mark: FINAL, head: { consumed: !validLatest } };
-  const read = (search: { whole: boolean; at?: StarknetCursor; proven?: true }, ended?: UnreadableReason): StarknetRead => {
+  const read = (search: { whole: boolean; at?: StarknetCursor; proven?: true; rangeLeft?: false }, ended?: UnreadableReason): StarknetRead => {
     const items = [...givenUndecoded, ...undecoded];
     return {
       facts: { seen, value, search, ...(items.length === 0 ? {} : { undecoded: items }), ...(ended === undefined ? {} : { ended }), history: true, ...reached },
@@ -946,6 +947,11 @@ async function readStarknet(
     } catch (e) {
       return ended(rejected(e), position());
     }
+    // With no position given the listing begins at block 0, and a node that does not hold its first page, as one that
+    // keeps no history from block 0 answers, shows no history the listing would read, which with no position is no
+    // fault of the search: the listing is not read, the next call on that node reads no more, and what the read reached
+    // stands, the nonce read consumed and its transaction not found (read-status rules 18 and 23).
+    if (page === null && query.after === undefined && continuation === undefined) return read({ whole: false, rangeLeft: false });
     if (page === null) return ended("history-gap", position());
     if (!isPage(page)) return ended("unparseable", position());
     const events = page.events;
@@ -1035,9 +1041,11 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * not read and no search is made, and the answer is `pending`, `search-incomplete`, with range left, at the search
  * position given where one was, a transaction read before standing. With no position given the nonce is read as with
  * one, and the event search reads from block 0; an absence no read of state proves is `pending`, `absence-unproven`
- * (read-status rule 18). Every `failed` answer states as `through` the newest block read, at the mark
- * `ACCEPTED_ON_L2`. Felts compare as numbers, and transactions are named in their shortest lowercase spelling. On
- * `settled` the answer states `presented`.
+ * (read-status rule 18); and a node that answers that it does not hold the events from block 0 leaves that listing
+ * unread, which with no position is no fault: a nonce read consumed whose transaction is not found is then `pending`,
+ * `search-incomplete`, with no range left, never `history-gap`. Every `failed` answer states as `through` the newest
+ * block read, at the mark `ACCEPTED_ON_L2`. Felts compare as numbers, and transactions are named in their shortest
+ * lowercase spelling. On `settled` the answer states `presented`.
  */
 export async function starknetStatus(
   ref: StarknetRefRead,
