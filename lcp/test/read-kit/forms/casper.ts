@@ -124,6 +124,7 @@ const SETUPS: Record<string, Setup> = {
   // The item read unset past `validBefore`, read to its end: the read of one package's nonces proves no absence.
   "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence: absence-unproven, never instrument-unused":
     { setFrom: null, lapsed: true },
+  "a search narrowed to one asset, payee, token or single-use value, read to its end, proves no absence: absence-unproven": { setFrom: null, lapsed: true },
   "a value read consumed whose transaction the search has not found is never failed and never not-found": { setFrom: 10, calls: [] },
   "instrument-live is answered before search-incomplete": { setFrom: null, resume: true },
   "absence without the history shown is history-gap": { setFrom: 0, lowest: 0 },
@@ -339,7 +340,6 @@ const inapplicable: Inapplicable[] = once([
   ...opening("a read that did not read the value at the latest head", ONE_MARK),
   ...opening("a read with no means to read the single-use value", HOLDS),
   ...opening("search-incomplete is answered before not-found", HOLDS),
-  ...opening("a search narrowed to one asset, payee or token", READ_TO_ITS_END),
   ...opening("the validity passed with the value unconsumed and the search for H not read whole", READ_TO_ITS_END),
   ...opening("the payer's own transaction with a failed result that consumed the value", FAILED),
   ...opening("an act the read cannot place against the position given", AT_HEIGHT),

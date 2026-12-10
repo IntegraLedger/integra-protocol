@@ -195,6 +195,11 @@ const SETUPS: Record<string, Setup | ((act: Act) => Setup)> = {
     noEntryPoint: true,
     why: "the search is the nonce read as state, no listing; read whole, it proves no absence where the account's class answers it ENTRYPOINT_NOT_FOUND, which reads no nonce (profile rule 14)",
   },
+  "a search narrowed to one asset, payee, token or single-use value, read to its end, proves no absence: absence-unproven": {
+    lapsed: true,
+    noEntryPoint: true,
+    why: "the search is the nonce read as state, narrowed to no asset, payee or token; read whole, it proves no absence where the account's class answers it ENTRYPOINT_NOT_FOUND, which reads no nonce (profile rule 14)",
+  },
   "a value read consumed whose transaction the search has not found is never failed and never not-found": { consumed: 10 },
   "search-incomplete is answered before not-found": {
     consumed: 10,
@@ -442,7 +447,6 @@ const inapplicable: Inapplicable[] = once([
   ...opening("an act the read cannot place against the position given", PLACED),
   ...opening("an item the search could not decode that gives no position", PLACED),
   ...opening("an act found above the final head", ONE_SEARCH),
-  ...opening("a search narrowed to one asset, payee or token", ONE_SEARCH),
   ...opening("the validity passed with the value unconsumed and the search for H not read whole", ONE_SEARCH),
   ...opening("instrument-live is answered before search-incomplete", ONE_SEARCH),
   ...opening("an item the search could not decode holds a failed answer", ONE_SEARCH),

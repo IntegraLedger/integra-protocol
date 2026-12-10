@@ -1069,14 +1069,13 @@
    }
   },
   {
-   "case": "a search narrowed to one asset, payee or token is never read whole: search-incomplete with its position",
-   "rules": "19, 25",
+   "case": "a search narrowed to one asset, payee, token or single-use value, read to its end, proves no absence: absence-unproven",
+   "rules": "24, 25",
    "coverage": "full",
    "facts": {
     "seen": [],
     "search": {
-     "whole": false,
-     "at": 42
+     "whole": true
     },
     "history": true,
     "value": {
@@ -1091,15 +1090,13 @@
    "expect": {
     "payment": {
      "state": "pending",
-     "reason": "search-incomplete",
-     "foreign": [],
-     "search": 42
+     "reason": "absence-unproven",
+     "foreign": []
     },
     "agreement": {
      "state": "pending",
-     "reason": "search-incomplete",
-     "foreign": [],
-     "search": 42
+     "reason": "absence-unproven",
+     "foreign": []
     }
    }
   },

@@ -1149,7 +1149,6 @@ const OTHER_ROOT = opening(
 /** The declarations of `x402/exact/eip155/erc7710-salt`. */
 export const ERC7710_SALT_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, UNUSED_CONSUMED_7710, NOPOS, VALUE_7710, BELOW_POSITION_SALT, OTHER_ROOT), [
   ["a read that did not read the value at the latest head", PAYMENT],
-  ["a search narrowed to one asset, payee or token", PAYMENT],
   ["a value read consumed whose transaction the search has not found", PAYMENT],
   ["a value unconsumed at the final mark and consumed at the latest head", PAYMENT],
   ["a value whose validity passed, unconsumed at the final mark and consumed", PAYMENT],
@@ -1162,7 +1161,6 @@ export const ERC7710_SALT_DECLARED: readonly Inapplicable[] = meeting(once(TX_FA
 
 const BIT_IS_CARRIER = `${MARKS}: on both Permit2 pairings, since the nonce is H, in decimal on upto, or on an agreement the agreement's own value, and Permit2 keeps one bitmap per owner for every token, so the bit is H's own carrier: its reads at a finalized block and at the latest block are the search, read whole, and meet no item the read cannot decode`;
 const PERMIT2_RULE26 = [
-  "a search narrowed to one asset, payee or token",
   "the validity passed with the value unconsumed and the search for H not read whole",
   "instrument-live is answered before search-incomplete",
   "a search that met an item it cannot decode",
