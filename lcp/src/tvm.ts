@@ -1294,8 +1294,9 @@ const TEXT_COMMENT = 0;
  * `history-gap` until the index records the delivery, unless what was read decides it. A transaction at TON Center's
  * finality 0 is no transaction of the ledger, and the read takes none. A wallet that is not W5 gets no expiry read: its
  * value is not read, and the body-hash lookup is its search, read whole where the stated block is at or past the latest
- * head; it makes no list, so its request in flight is `unreadable`, `history-gap` on every call until the index records
- * the delivery. An installed extension's action (op `extn`) whose Jetton `transfer` carries H is followed as a run is,
+ * head, and otherwise not whole with no range left (`rangeLeft` false), the next call making the same lookup until a
+ * later state of the index; it makes no list, so its request in flight is `unreadable`, `history-gap` on every call
+ * until the index records the delivery. An installed extension's action (op `extn`) whose Jetton `transfer` carries H is followed as a run is,
  * and one whose plain comment carries H is an act of another kind; either is a foreign item signed by the extension's
  * account. The read decodes the cells it reads itself, without @ton/core, and compares raw addresses itself, so every
  * answer is the same with it and without it. A ref, a reader or a query that is not one, or a ref whose hashes are not
@@ -1901,11 +1902,13 @@ async function factsOf(
     seen,
     ...(value === undefined ? {} : { value }),
     // Above the index's final head, the range is left whole. A W5 wallet's list read to its end, held only by a run met
-    // in flight, has no range left: it waits for the index to record the delivery (read-status rules 13 and 19).
+    // in flight, has no range left: it waits for the index to record the delivery. A wallet that is not W5 makes no list,
+    // so its lookup, where no read failed, leaves none either: the next call makes the same lookup, and only a later
+    // state of the index, one that reaches the latest head or records a delivery, moves it (read-status rules 13 and 19).
     search: {
       whole: whole && !above,
       ...(at === undefined ? {} : { at }),
-      ...(w5 && !above && held && !range ? { rangeLeft: false as const } : {}),
+      ...(!above && !range && (w5 ? held : !whole) ? { rangeLeft: false as const } : {}),
     },
     ...(undecoded.length === 0 ? {} : { undecoded }),
     ...(ended === undefined ? {} : { ended }),
