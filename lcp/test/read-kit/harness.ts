@@ -47,12 +47,21 @@ export function opening(words: string, stated: string, acts?: readonly Act[]): I
 }
 
 /** A fact a case's facts can give, by which a statement names every case that gives it (read-status.md rule 28). */
-export type GivenFact = "a single-use value" | "a validity passed";
+export type GivenFact = "a single-use value" | "a validity passed" | "a search read whole that proves no absence";
 
 /** The cases whose facts give `fact`, as the statement that they cannot arise, on both acts. */
 export function giving(fact: GivenFact, stated: string): Inapplicable[] {
   return READ_STATUS.cases
-    .filter((c) => (fact === "a single-use value" ? c.facts.value !== undefined : c.facts.value?.lapsed === true))
+    .filter((c) => {
+      switch (fact) {
+        case "a single-use value":
+          return c.facts.value !== undefined;
+        case "a validity passed":
+          return c.facts.value?.lapsed === true;
+        case "a search read whole that proves no absence":
+          return c.coverage === "full" && c.facts.search.whole && c.facts.search.proven !== true;
+      }
+    })
     .map((c) => ({ case: c.case, stated }));
 }
 

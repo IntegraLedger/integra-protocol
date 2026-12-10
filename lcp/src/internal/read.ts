@@ -8,7 +8,7 @@ import type { Coverage } from "./registry.js";
 export type Act = "payment" | "agreement";
 
 /** The reasons of a `pending` answer, in the order in which they are answered: the first that holds. */
-export type PendingReason = "below-mark" | "instrument-live" | "search-incomplete" | "not-found";
+export type PendingReason = "below-mark" | "instrument-live" | "search-incomplete" | "absence-unproven" | "not-found";
 /** The reasons of a `failed` answer. */
 export type FailedReason = "instrument-unused" | "instrument-consumed" | "transaction-failed" | "before-position";
 /** The reasons of an `unreadable` answer. */
@@ -225,8 +225,15 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * pairing whose single-use value is H's own carrier (read-status rule 26), the read of the value at the final mark and
    * at the latest head is the search, read whole by those two reads, and such a read reports no item it could not
    * decode, the value admitting no act but one that consumed it.
+   *
+   * `proven`: true where the search, read whole, proves that no act it covers is missing from what it read, against an
+   * endpoint behind the head the read names and one that leaves an entry out (read-status rule 25): each of its reads is
+   * one the endpoint answers with what the ledger holds or refuses, never with less, as a read of state or of a block
+   * is, and as a read of a value that is H's own carrier is (rule 26). Absent or false where the search rests on a
+   * listing an endpoint can answer short without saying so: such a search, read whole, proves no absence, and no
+   * `failed` but `before-position` is answered from it at coverage `full`.
    */
-  readonly search: { readonly whole: boolean; readonly at?: Cursor };
+  readonly search: { readonly whole: boolean; readonly at?: Cursor; readonly proven?: boolean };
   /**
    * The items the search met in this call and could not decode, however it found them, in the order it met them. With
    * those the search position given carries (`CarriesUndecoded`), each one the caller did not give by its transaction
@@ -255,7 +262,13 @@ export interface Ledger<Position, Mark> {
 }
 
 const FOREIGN_ORDER: readonly ForeignReason[] = ["payee-signed", "other-signer", "given", "other-kind", "other-account"];
-const PENDING_ORDER: readonly PendingReason[] = ["below-mark", "instrument-live", "search-incomplete", "not-found"];
+const PENDING_ORDER: readonly PendingReason[] = [
+  "below-mark",
+  "instrument-live",
+  "search-incomplete",
+  "absence-unproven",
+  "not-found",
+];
 
 /**
  * The answer the profile `read-status` gives for what a read observed. A query that is not an object naming the act
@@ -265,7 +278,8 @@ const PENDING_ORDER: readonly PendingReason[] = ["below-mark", "instrument-live"
  * asked about but for its result, any other transaction that consumed the value, whatever its result, being the
  * transaction of `instrument-consumed`; `failed` only at the final mark and, at
  * coverage `full`, only once the search was read whole, an item it could not decode that the caller did not give
- * holding it; a value read consumed, at the final mark or at the latest head, with no transaction found as
+ * holding it, and only where the search proves absence (`Facts.search.proven`), a search read whole that does not
+ * answering `absence-unproven` where it would answer `failed`; a value read consumed, at the final mark or at the latest head, with no transaction found as
  * `search-incomplete`, and so is a value unread beside a failed result of the payer's that the read does not show
  * consumed it; `instrument-live` only where the value reads unconsumed at the final mark and at the latest head;
  * `not-found` only where the reader showed its history, and `history-gap` otherwise; and the `pending` reasons in
@@ -424,6 +438,9 @@ function answerOf<Ref, Position, Mark, Cursor>(
     } else if (facts.value === undefined || (ledger.coverage === "full" && !whole) || acts.length > placed.length) {
       // No failed where the value is unread, the search not whole, or an act was found that cannot be placed (rule 16).
       pendingReasons.add("search-incomplete");
+    } else if (ledger.coverage === "full" && facts.search.proven !== true) {
+      // A search read whole that cannot show it missed nothing proves no absence (rule 25).
+      pendingReasons.add("absence-unproven");
     } else {
       failed = by === undefined ? { reason } : { reason, by };
     }

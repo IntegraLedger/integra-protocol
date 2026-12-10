@@ -46,7 +46,7 @@ describe("the read kit's cases", () => {
     );
     const every = [
       "settled", "pending", "failed", "unreadable",
-      "below-mark", "instrument-live", "search-incomplete", "not-found",
+      "below-mark", "instrument-live", "search-incomplete", "absence-unproven", "not-found",
       "instrument-unused", "instrument-consumed", "transaction-failed", "before-position",
       "history-gap", "transport", "unparseable", "too-large", "chain-mismatch",
       "payee-signed", "other-signer", "given", "other-kind", "other-account",
@@ -249,7 +249,7 @@ describe("decide on items the search could not decode", () => {
   it("holds every absence on a later call while an item the position carries stands, and names it again", async () => {
     // The next call, which the position moved past the item, read the rest whole and answered failed.
     const { decide } = await import("../src/internal/read.js");
-    const facts = { seen: [], value: lapsed, search: { whole: true, at: { block: 90 } as At }, undecoded: [{ transaction: "u2" }], history: true };
+    const facts = { seen: [], value: lapsed, search: { whole: true, at: { block: 90 } as At, proven: true }, undecoded: [{ transaction: "u2" }], history: true };
     const query = { act: "payment" as const, finality: 1, search: { block: 42, undecoded: ["u1"] } as At };
     expect(decide(facts, query, ledger)).toEqual({
       state: "pending",
@@ -326,5 +326,25 @@ describe("decide on a foreign item", () => {
     const facts = { seen: [f], search: { whole: true }, history: true };
     const answer = decide(facts, { act: "payment", finality: 1 }, ledger);
     expect(answer.foreign).toEqual([{ transaction: "f", position: 3, signer: "s", authority: "lsig", moved, reason: "other-signer" }]);
+  });
+});
+
+describe("decide on a search read whole that proves no absence", () => {
+  it("answers absence-unproven where it would answer failed, at coverage full only, and before-position all the same", async () => {
+    const { decide } = await import("../src/internal/read.js");
+    const full = { coverage: "full" as const, final: 1, markOrder: (a: number, b: number) => a - b, positionOrder: (a: number, b: number) => a - b };
+    const lapsed = { consumed: false, lapsed: true, mark: 1, head: { consumed: false } };
+    const unproven = { seen: [], value: lapsed, search: { whole: true }, history: true };
+    const query = { act: "payment" as const, finality: 1 };
+    expect(decide(unproven, query, full)).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+    expect(decide({ ...unproven, search: { whole: true, proven: false } }, query, full)).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+    expect(decide({ ...unproven, search: { whole: true, proven: true } }, query, full)).toEqual({ state: "failed", reason: "instrument-unused", finality: 1, foreign: [] });
+    // A search not read whole is not finished: search-incomplete comes first.
+    expect(decide({ ...unproven, search: { whole: false } }, query, full)).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    // At coverage none no act carries H, and the read of the value decides.
+    expect(decide(unproven, query, { ...full, coverage: "none" as const })).toEqual({ state: "failed", reason: "instrument-unused", finality: 1, foreign: [] });
+    // A transaction at or before the position given is read, not inferred from an absence.
+    const before = { transaction: "t", position: 3, mark: 1, result: "succeeded" as const, consumed: true, carries: true, party: "payer" as const, kind: "same" as const, account: "payee" as const, presented: "yes" as const };
+    expect(decide({ ...unproven, seen: [before] }, { ...query, after: 5 }, full)).toMatchObject({ state: "failed", reason: "before-position", transaction: "t" });
   });
 });
