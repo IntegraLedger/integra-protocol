@@ -68,6 +68,7 @@ describe("a run whose Jetton transfer is in flight", () => {
     expect(got).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: true,
       search: { top: link("r9", "5000"), next: link("in2", "4998"), again: [link("r9", "5000")] },
       foreign: [],
     });
@@ -99,7 +100,7 @@ describe("a run whose Jetton transfer is in flight", () => {
     const got = await exactTvm.status(REF, ledger(run), Q);
     // The run consumed the number and its result is not yet on the ledger: no transaction found that the read can name
     // as the act or the consumer (read-status rules 12 and 23).
-    expect(got).toEqual({ state: "pending", reason: "search-incomplete", search: { top: link("w5b", "4997"), again: [link("w5b", "4997")] }, foreign: [] });
+    expect(got).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { top: link("w5b", "4997"), again: [link("w5b", "4997")] }, foreign: [] });
     const { reader, asked } = asking(ledger([{ ...run[0]!, delivery: "payee" }]));
     const search = (got as { search: TvmSearch }).search;
     expect(await exactTvm.status(REF, reader, { ...Q, search })).toMatchObject({ state: "settled", transaction: "w5b", presented: "no" });
@@ -120,7 +121,7 @@ describe("a transaction at TON Center's finality 0, pending", () => {
     // the list read to its end answers absence-unproven, never instrument-live (profile x402-exact-tvm, rule 6;
     // read-status rules 22 and 25).
     const reader = ledger([{ hash: "w5", form: "request", finality: 0, unlisted: true }], { wallet: { ...W5, seqno: REF.seqno } });
-    expect(await exactTvm.status(REF, reader, Q)).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+    expect(await exactTvm.status(REF, reader, Q)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
   });
 
   it("taken by a pending transaction, the run's transfer is still in flight: the position carries the run", async () => {
@@ -129,6 +130,7 @@ describe("a transaction at TON Center's finality 0, pending", () => {
     expect(await exactTvm.status(REF, pending, Q)).toEqual({
       state: "pending",
       reason: "search-incomplete",
+      rangeLeft: true,
       search: { top: link("w5b", "4997"), again: [link("w5b", "4997")] },
       foreign: [],
     });
@@ -149,7 +151,7 @@ describe("a transaction the index gives without a member the read takes", () => 
       { hash: "u1", form: "incoming", mc: 94n, lt: "4999", unlinked: true },
     ];
     const first = await exactTvm.status(REF, ledger(txs), Q);
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { top: link("in0", "5000"), next: link("u1", "4999") }, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { top: link("in0", "5000"), next: link("u1", "4999") }, foreign: [] });
     const { reader, asked } = asking(ledger(txs));
     const search = (first as { search: TvmSearch }).search;
     expect(await exactTvm.status(REF, reader, { ...Q, search })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
@@ -182,7 +184,7 @@ describe("a transaction the index gives without a member the read takes", () => 
     // The read held the search for as long as the index gave the state so, past the validity: search-incomplete.
     const expired = { head: VU + 100, indexed: { ...stated, utime: VU + 100 }, wallet: { ...W5, seqno: null } };
     const reader = ledger([{ hash: "in0", form: "incoming", mc: 95n, lt: "5000" }], expired);
-    expect(await exactTvm.status(REF, reader, Q)).toEqual({ state: "pending", reason: "absence-unproven", search: { top: link("in0", "5000") }, foreign: [] });
+    expect(await exactTvm.status(REF, reader, Q)).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { top: link("in0", "5000") }, foreign: [] });
   });
 });
 
@@ -208,7 +210,7 @@ describe("a link of the wallet's list that does not hold", () => {
     const reader = ledger(txs);
     const leavesOut: TvmReader = { ...reader, transactions: async (account, from, limit) => (await reader.transactions(account, from, limit)).filter((t) => t.hash !== "t1") };
     const first = await exactTvm.status(REF, leavesOut, Q);
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { top: link("t0", "5000"), next: link("t1", "4999") }, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { top: link("t0", "5000"), next: link("t1", "4999") }, foreign: [] });
     const search = (first as { search: TvmSearch }).search;
     expect(await exactTvm.status(REF, leavesOut, { ...Q, search })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });

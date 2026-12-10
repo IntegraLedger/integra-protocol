@@ -10,9 +10,11 @@
 // except where the case names a transaction or an item only the search meets, or holds its search at a position, which
 // a W5 wallet whose number has moved with no consumer found is read for (the answer is the same: a value consumed with
 // no consumer found decides nothing a case without a value would not). A transaction another account signed that
-// consumed the value is the payer's own run at the signed number, since only a run of a request the wallet's key signed
-// consumes it; rule 16 decides before-position before it asks who signed (read-status rule 28: the ledger's own
-// spelling). A search held at a position is a list that ends, after a transaction it read, at a transaction the index
+// consumed the value cannot arise, since only a run of a request the wallet's key signed consumes it (profile rule 9),
+// and the cases that give one are stated, those answering `before-position` by their reason. A case whose facts give no
+// position runs with none given, and one whose position is above the final head the reader serves runs through an
+// index whose stated last block is the one before it (read-status rule 28); every other case is read from the position
+// given, or from block 1. A search held at a position is a list that ends, after a transaction it read, at a transaction the index
 // gives without the account's states, which shows it does not hold them (`history-gap`), so that the search moved on
 // and holds there (profile rule 6, *The search position*); and an item it could not decode that gives no position is the
 // request itself, found by its body alone, whose delivery the read cannot decode. A W5 wallet's list holds a transaction
@@ -27,16 +29,21 @@ import { isObject } from "../../../src/fields.js";
 import type { Act } from "../../../src/internal/read.js";
 import { ELSEWHERE, MASTERS, STRANGER, TVM_REF, ledgerReader, type LedgerSpec, type LedgerTx } from "../../tvm-ledger.js";
 import type { Arranged, CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, answering, READ_STATUS } from "../harness.js";
+import { ACTS, answering, opening, READ_STATUS } from "../harness.js";
 
 const VU = TVM_REF.validUntil;
 const STATED =
   "x402-exact-tvm.md, rule 9, declared inapplicable to the read kit: while the expiry read proves no absence (rule 6, " +
   "*Not yet shown, and what the search proves*; read-status.md rules 25 and 28), each case at coverage `full` whose " +
-  "answer is `instrument-unused`, `instrument-consumed` or `transaction-failed`, which this read answers `pending`, " +
-  "`absence-unproven`";
+  "answer is `instrument-unused`, `instrument-consumed`, `transaction-failed` or `before-position`, which this read " +
+  "answers `pending`, `absence-unproven`";
 /** The failed answers whose search rests on the expiry read, at coverage full: the cases it proves no absence for. */
-const UNPROVEN = new Set(["instrument-unused", "instrument-consumed", "transaction-failed"]);
+const UNPROVEN = new Set(["instrument-unused", "instrument-consumed", "transaction-failed", "before-position"]);
+const OWN_RUN =
+  "x402-exact-tvm.md, rule 9, declared inapplicable to the read kit: *a transaction that consumed the value at or " +
+  "before the position given, the search for H* (its two cases), whose transaction another account signed, since only " +
+  "a run of a request the wallet's key signed consumes the sequence number, and an installed extension's actions, the " +
+  "transactions another account sends the wallet, consume none (rule 6, *The expiry read*)";
 const COUNTED =
   "x402-exact-tvm.md, rule 9, declared inapplicable to the read kit: each case whose answer is `instrument-live`, the " +
   "number being read unconsumed only on the index's word (rule 6, *The expiry read*; read-status.md rules 22 and 25), " +
@@ -49,6 +56,7 @@ const DECLARED: readonly Inapplicable[] = [
     return acts.length === 0 ? [] : [{ case: c.case, acts, stated: STATED }];
   }),
   ...answering("instrument-live", COUNTED),
+  ...opening("a transaction that consumed the value at or before the position given, the search for H", OWN_RUN),
 ];
 
 const tonMark = (m: CaseMark): "confirmed" | "finalized" => (m === "final" ? "finalized" : "confirmed");
@@ -73,8 +81,6 @@ function txOf(s: CaseSeen, payeeOnly: boolean, payee: string): LedgerTx {
     ...(s.kind === "other" ? { sends: "comment" as const } : {}),
     ...(s.moved !== undefined && s.moved.length > 1 ? { transfers: s.moved.map((m, k) => ({ place: Number(m.place ?? k), amount: m.amount })) } : {}),
   };
-  // Only a run of a request the wallet's key signed consumes the number: a consumer another account signed is the payer's.
-  if (s.consumed && s.party !== "payer" && !payeeOnly) return { ...base, form: "run", seqno: TVM_REF.seqno };
   if (s.party === "other" || (s.party === "payee" && !payeeOnly)) {
     return { ...base, form: "extension", source: s.party === "payee" ? payee : STRANGER };
   }
@@ -123,7 +129,9 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const head = lapsed ? VU + 100 : VU - 100;
   const whole = f.search.whole;
   const statedUtime = lapsed ? (final ? head : VU) : w5 || whole ? head : head - 1;
-  const after = c.query.after;
+  // A case whose facts give no position runs with none given (read-status rule 28); every other is read from the
+  // position it gives, or from block 1, below every transaction of the cases.
+  const after = f.start === "none" ? undefined : (c.query.after ?? 1);
   const spec: LedgerSpec = {
     ref,
     head:
@@ -131,7 +139,8 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
     ...(f.unreadable === "chain-mismatch" ? { network: "tvm:-3" } : {}),
     indexed: {
       first: f.history ? 1n : after !== undefined ? BigInt(after) + 1n : 2n,
-      last: whole ? 50n : BigInt(f.search.at ?? 50),
+      // A position above the final head the reader serves: the index's stated last block the one before it.
+      last: f.start === "above-head" ? BigInt(after!) - 1n : whole ? 50n : BigInt(f.search.at ?? 50),
       utime: statedUtime,
     },
     wallet: w5

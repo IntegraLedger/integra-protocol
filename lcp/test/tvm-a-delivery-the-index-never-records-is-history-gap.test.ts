@@ -45,7 +45,7 @@ describe("a run whose Jetton transfer the index never records as taken", () => {
     const first = reading([run]);
     const met = await exactTvm.status(REF, first.reader, Q);
     expect(first.lookups).toEqual(["r:t0"]);
-    expect(met).toEqual({ state: "pending", reason: "search-incomplete", search: { top: link("r", "5000"), again: [link("r", "5000")] }, foreign: [] });
+    expect(met).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { top: link("r", "5000"), again: [link("r", "5000")] }, foreign: [] });
 
     // Nothing landed above the top: the call lists nothing past the position given and reads the run again by its link,
     // whose transfer the index still gives as not taken. It ends the search where the call began: unreadable, history-gap.
@@ -74,7 +74,7 @@ describe("a run whose Jetton transfer the index never records as taken", () => {
     const first = reading([request]);
     const met = await exactTvm.status(REF, first.reader, Q);
     // Found again by its body hash, the request holds no place in `again`.
-    expect(met).toEqual({ state: "pending", reason: "search-incomplete", search: { top: link("w5", "5000") }, foreign: [] });
+    expect(met).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { top: link("w5", "5000") }, foreign: [] });
     const second = reading([request]);
     expect(await exactTvm.status(REF, second.reader, { ...Q, search: searchOf(met) })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     expect(second.pages).toEqual([]);
