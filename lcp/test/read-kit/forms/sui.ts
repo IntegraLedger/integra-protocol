@@ -62,12 +62,19 @@ const NO_CHECKPOINT = "a transaction below the final mark is in no checkpoint, s
 const NOT_PLACED = "every transaction the read meets is in a checkpoint or after all of them";
 const DIGEST_READ = "the read reads the digest at the latest checkpoint";
 const SEARCH_BEFORE_FAILED = "the search is made only before a failed";
-const GATE = "while the search proves no absence, rule 15: its gate holds the case";
+const UNPROVEN = "the search proves no absence, rule 15: the read answers the case pending, absence-unproven";
 
-/** The cases the profile declares inapplicable to the read kit (rule 18), by reason, by their opening words, and by the gate. */
+/**
+ * The cases the profile declares inapplicable to the read kit (rule 18), by reason, by their opening words, and the
+ * `failed` cases at coverage full, which the read answers `pending`, `absence-unproven`, its search proving no absence.
+ */
 export const DECLARED: readonly Inapplicable[] = once([
   ...answering("not-found", `${RULE} (not-found, since the read reads the digest, the single-use value itself)`),
   ...byWords("a value read consumed whose transaction the search has not found", VALUE_IS_THE_TRANSACTION),
+  ...byWords(
+    "a failed result that consumed the value, of a transaction of the payer's that carries no H",
+    "the digest is over the signed bytes that carry H, so the one transaction that consumes it carries H",
+  ),
   ...byWords("a value unconsumed at the final mark and consumed at the latest head", VALUE_IS_THE_TRANSACTION),
   ...byWords("a value whose validity passed, unconsumed at the final mark and consumed at the latest head", VALUE_IS_THE_TRANSACTION),
   ...byWords("an act read at the finality asked for, below the final mark", "a seller names the one mark"),
@@ -87,9 +94,9 @@ export const DECLARED: readonly Inapplicable[] = once([
   ...byWords("the settled act's answer names every foreign item", SEARCH_BEFORE_FAILED),
   ...byWords("instrument-live is answered before search-incomplete", SEARCH_BEFORE_FAILED),
   ...byWords("instrument-live is answered before an item the search could not decode", SEARCH_BEFORE_FAILED),
-  ...byReasonAtFull("instrument-unused", GATE),
-  ...byReasonAtFull("instrument-consumed", GATE),
-  ...byReasonAtFull("transaction-failed", GATE),
+  ...byReasonAtFull("instrument-unused", UNPROVEN),
+  ...byReasonAtFull("instrument-consumed", UNPROVEN),
+  ...byReasonAtFull("transaction-failed", UNPROVEN),
 ]);
 
 type Seen = ReadCase["facts"]["seen"][number];
@@ -232,8 +239,8 @@ export const forms: readonly DeclaredForm[] = [
   {
     form: {
       subject: "x402/exact/sui",
-      // While the search proves no absence (the profile, rule 15), a search read to its end answers at its head; the read
-      // searches only before a `failed` (rule 13), so where the case's answer is `instrument-live` it makes none.
+      // A search read to its end gives its head as its position (the profile, rule 15); the read searches only before a
+      // `failed` (rule 13), so where the case's answer is `instrument-live` it makes none.
       reached: true,
       arrange: (c, act) => {
         const stated = inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));

@@ -14,7 +14,8 @@ export const SUI = /* @__PURE__ */ freeze({
         "Found by the digest, computed from the signed transaction data. Every `failed` but `before-position` waits for the " +
         "search for H in the sender's transactions (`transactions` filtered by `sentAddress`, `afterCheckpoint` and " +
         "`beforeCheckpoint`), from the issue position to the last checkpoint the endpoint states it holds for that filter, " +
-        "page by page; at this release a search read whole proves no absence (the profile, rule 15).",
+        "page by page; the listing can answer short without saying so, so the search proves no absence: read whole, it " +
+        "answers `pending`, `absence-unproven` where it would answer `failed` (the profile, rule 15).",
       history:
         "from the issue position: the endpoint's first checkpoint for transactions at or before it, for the digest, and the " +
         "range it states for the sender filter beginning at or before it, for the search",

@@ -418,14 +418,6 @@ export function suiCarrier(tx: SuiTx): AtrHash | Refusal {
 }
 
 /**
- * Whether a run has shown the facts the search for H rests on: that a `graphql` endpoint serves `sentAddress` with both
- * checkpoint bounds, states the range it holds for that filter, returns the sender's transactions in checkpoint order
- * with their bytes, and answers the range and every page of one search from one view. Not at this release (the
- * profile `x402/exact/sui`, rule 15): a search read whole proves no absence, so where the read would answer `failed`
- * for any reason but `before-position` it answers `pending`, `search-incomplete`, the search's position at its head.
- */
-const SEARCH_SHOWN = false;
-/**
  * The pages one call of `status` reads of the search before it answers with the search's position: lcp's own bound on
  * the reads one call makes. The position carries the cursor of the last page read, and the next call resumes from it.
  */
@@ -453,10 +445,14 @@ export const MAX_SUI_CURSOR_LENGTH = 5000;
  * transactions after the position given, or from the search's position an earlier answer returned, to the last
  * checkpoint the endpoint states it holds for the sender filter, or to the head a position's cursor was read under, at
  * most `MAX_SUI_SEARCH_PAGES` pages a call, each kept as it is read, each transaction read as `bound` reads one, those
- * that carry H classified as the digest's is. A transaction it passes that does not hash to its digest or does not
- * decode is named among the items the search could not decode, and the search reads on past it, its position carrying
- * it. A page the endpoint fails, answers out of the reader's form, or answers with a cursor longer than
- * `MAX_SUI_CURSOR_LENGTH` ends the search at the position before that page, from which the next call reads it again:
+ * that carry H classified as the digest's is. The search rests on the endpoint's `sentAddress` listing, which can
+ * answer short without saying so, so it proves no absence: read to the range's last checkpoint it is whole, and where
+ * the read would answer `failed` for any reason but `before-position` it answers `pending`, `absence-unproven`, its
+ * position that checkpoint, from which the next call reads on. A transaction it passes that does not hash to its
+ * digest or does not decode is named among the items the search could not decode, and the search reads on past it,
+ * its position carrying it. A page the endpoint fails, answers out of the reader's form, or answers with a cursor
+ * longer than `MAX_SUI_CURSOR_LENGTH` ends the search at the position before that page, from which the next call reads
+ * it again:
  * where a page was read before it in the same call, the answer keeps what was read, `pending`, `search-incomplete` at
  * that position, or the act found;
  * otherwise it is unreadable by the page's reason, `transport`, `unparseable` or `too-large`, unless what was read
@@ -719,7 +715,8 @@ interface Searched {
 /**
  * The search for H in the sender's transactions after the checkpoint `from` names, to the last checkpoint the endpoint
  * states it holds for the sender filter; where `from` carries a page's cursor, from the page after it, to the head that
- * cursor was read under, the next call reading on from there. A range that is not stated, that begins after the
+ * cursor was read under, the next call reading on from there; read to the range's last checkpoint, whole, at that
+ * checkpoint, and never proving absence. A range that is not stated, that begins after the
  * checkpoint, or that ends before a cursor's head, is `history-gap`; no `from` leaves the search not read, with no
  * position. Each page is kept as it is read, and the search's position moves with each page's cursor. A page the
  * endpoint fails, answers out of the reader's form, or answers over lcp's bound ends the search at the position before
@@ -739,11 +736,14 @@ async function searchFor(
   const head = from.head ?? range.last;
   const seen: Seen<bigint, SuiMark>[] = [];
   const undecoded: Undecoded[] = [];
-  // Read whole to the range's last checkpoint, on a run that has shown the facts the search rests on (rule 15).
-  const end = (): Searched => {
-    const whole = head === range.last && SEARCH_SHOWN;
-    return { seen, search: whole ? { whole } : { whole, at: { checkpoint: head > start ? head : start } }, undecoded };
-  };
+  // Read whole where read to the range's last checkpoint, its position that checkpoint, from which the next call reads
+  // on. The search rests on the `sentAddress` listing, which an endpoint can answer short without saying so, so it never
+  // proves absence (`Facts.search.proven` absent; the profile's rules 13 and 15).
+  const end = (): Searched => ({
+    seen,
+    search: { whole: head === range.last, at: { checkpoint: head > start ? head : start } },
+    undecoded,
+  });
   if (head <= start) return end();
   // The position from which the next call reads again the page this one would read next.
   let at: SuiCursor = from;

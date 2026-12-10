@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/sui pairing: the sui entry point of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2. V1 is Sui testnet transaction EV7D7z9gjzjrAQSKWSW8S1iLGdk8aEVPjn3zLA1aUSLE, its transactionBcs read over GraphQL (graphql.testnet.sui.io) on 2026-09-25. V2 and V3 are recipe R, built with @mysten/sui 2.35.0. Every digest is Python 3's hashlib.blake2b(b\"TransactionData::\" + bytes, digest_size=32), then base58. O is a test option: the option's values are not read by the pairing beyond its filter. V4's status rows read with position 5, the checkpoint from which the caller needs the endpoint's history. A reader answer's firstCheckpoint is the endpoint's serviceConfig.availableRange(type: \"Query\", field: \"transaction\").first, which Sui's GraphQL schema (MystenLabs/sui, crates/sui-indexer-alt-graphql/schema.graphql) defines as the \"Inclusive lower checkpoint for which data is available\"; a row that gives none answers null, an endpoint that states no range. An absent transaction past its epoch bound, while the endpoint holds transactions from the position or earlier, waits for the search for H (the profile x402-exact-sui.md, rule 13), which at this release proves no absence (rule 15); without that history it is unreadable history-gap. V3's MoveCall row is recipe R with one MoveCall appended, written with @mysten/sui 2.35.0's bcs (@mysten/bcs 2.1.2). V4's status rows and the plant are read with the act payment at the one mark final, after V4's position, and answer as the profile read-status gives them: a reader answer's searchRange is the range availableRange(type: \"Query\", field: \"transactions\", filters: [\"sentAddress\"]) states (schema.graphql of @mysten/sui 2.35.0, line 3968, as installed), with the epoch of its last checkpoint, and its pages are the sender's transactions with their effects' balanceChangesJson; both are constructed, in the shapes the profile states, and no endpoint was read for them. Every balance change is constructed. The transactions R2 (recipe R with Epoch(1240)), RP (recipe R sent by the payee), RN (recipe R with the SHA-256 of the empty string in place of H) and RO (recipe R with Epoch(1241), paying the account fixed.other) under search were built with @mysten/sui 2.35.0 and digested with Python's hashlib as above. Each expected answer was derived by hand from read-status.md and the profile x402-exact-sui.md: a search read whole proves no absence at this release (the profile's rule 15), so where the read would answer failed for any reason but before-position it answers pending search-incomplete at the search's head. RG, RS and RM under search were built with @mysten/sui 2.35.0 (its coinWithBalance intent with the build option assumeSufficientAddressBalances, so no endpoint was read) and digested with Python's hashlib as above: RG pays 10000 of testnet USDC (0xa1ec7fc0…::usdc::USDC) on the gasless path, price 0, budget 0 and no gas payment, the intent drawing it from the payer's address balance and sending the remainder back to the sender with 0x2::coin::send_funds; RS sends 1000 MIST of SUI to the payee, who owns the gas data; RM passes 10000 MIST split from the gas coin to a Move call, 0xabab…::shop::pay, that credits the payee, no command naming the payee. Their balance changes, the coin type with type parameters (0x5c5c…::reserve::CToken<…>) and the balance change whose owner is no address are constructed. Each entry of what moved is named by its transaction and its place: a balance change by its owner and coin type, a signed transfer by its command's index (the profile, rule 9).",
+ "about": "Vectors for the x402/exact/sui pairing: the sui entry point of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2. V1 is Sui testnet transaction EV7D7z9gjzjrAQSKWSW8S1iLGdk8aEVPjn3zLA1aUSLE, its transactionBcs read over GraphQL (graphql.testnet.sui.io) on 2026-09-25. V2 and V3 are recipe R, built with @mysten/sui 2.35.0. Every digest is Python 3's hashlib.blake2b(b\"TransactionData::\" + bytes, digest_size=32), then base58. O is a test option: the option's values are not read by the pairing beyond its filter. V4's status rows read with position 5, the checkpoint from which the caller needs the endpoint's history. A reader answer's firstCheckpoint is the endpoint's serviceConfig.availableRange(type: \"Query\", field: \"transaction\").first, which Sui's GraphQL schema (MystenLabs/sui, crates/sui-indexer-alt-graphql/schema.graphql) defines as the \"Inclusive lower checkpoint for which data is available\"; a row that gives none answers null, an endpoint that states no range. An absent transaction past its epoch bound, while the endpoint holds transactions from the position or earlier, waits for the search for H (the profile x402-exact-sui.md, rule 13), which at this release proves no absence (rule 15); without that history it is unreadable history-gap. V3's MoveCall row is recipe R with one MoveCall appended, written with @mysten/sui 2.35.0's bcs (@mysten/bcs 2.1.2). V4's status rows and the plant are read with the act payment at the one mark final, after V4's position, and answer as the profile read-status gives them: a reader answer's searchRange is the range availableRange(type: \"Query\", field: \"transactions\", filters: [\"sentAddress\"]) states (schema.graphql of @mysten/sui 2.35.0, line 3968, as installed), with the epoch of its last checkpoint, and its pages are the sender's transactions with their effects' balanceChangesJson; both are constructed, in the shapes the profile states, and no endpoint was read for them. Every balance change is constructed. The transactions R2 (recipe R with Epoch(1240)), RP (recipe R sent by the payee), RN (recipe R with the SHA-256 of the empty string in place of H) and RO (recipe R with Epoch(1241), paying the account fixed.other) under search were built with @mysten/sui 2.35.0 and digested with Python's hashlib as above. Each expected answer was derived by hand from read-status.md and the profile x402-exact-sui.md: a search read whole proves no absence at this release (the profile's rule 15), so where the read would answer failed for any reason but before-position it answers pending absence-unproven at the search's head (read-status rule 25). RG, RS and RM under search were built with @mysten/sui 2.35.0 (its coinWithBalance intent with the build option assumeSufficientAddressBalances, so no endpoint was read) and digested with Python's hashlib as above: RG pays 10000 of testnet USDC (0xa1ec7fc0…::usdc::USDC) on the gasless path, price 0, budget 0 and no gas payment, the intent drawing it from the payer's address balance and sending the remainder back to the sender with 0x2::coin::send_funds; RS sends 1000 MIST of SUI to the payee, who owns the gas data; RM passes 10000 MIST split from the gas coin to a Move call, 0xabab…::shop::pay, that credits the payee, no command naming the payee. Their balance changes, the coin type with type parameters (0x5c5c…::reserve::CToken<…>) and the balance change whose owner is no address are constructed. Each entry of what moved is named by its transaction and its place: a balance change by its owner and coin type, a signed transfer by its command's index (the profile, rule 9).",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "sender": "0x2eba319f6171320e2af116fc8f21981b67e72ca7f0c060014364720f1394da1b",
@@ -366,7 +366,7 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
      "search": {
       "checkpoint": "9"
      },
@@ -421,7 +421,7 @@
     ],
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
      "search": {
       "checkpoint": "9"
      },
@@ -568,7 +568,7 @@
     ],
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
      "search": {
       "checkpoint": "9"
      },
@@ -1609,7 +1609,7 @@
   "epoch": "1234",
   "expect": {
    "state": "pending",
-   "reason": "search-incomplete",
+   "reason": "absence-unproven",
    "search": {
     "checkpoint": "9"
    },
