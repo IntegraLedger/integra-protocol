@@ -807,11 +807,19 @@ function countedBy(network: string, answer: (method: string, args: unknown[]) =>
   return { reader, reads: () => reads };
 }
 
-const SUI_STATUS_REF = SUI.V4.ref as { network: string; payee: string; sender: string; digest: string; untilEpoch: string; h: string };
-/** The position x402-exact-sui.json's V4 reads from. */
-export const SUI_STATUS_POSITION = BigInt(SUI.V4.position);
-/** The query of x402-exact-sui.json's V4 reads: the act payment at Sui's one mark, after its position. */
-export const SUI_STATUS_QUERY = { act: "payment", finality: "final", after: SUI_STATUS_POSITION } as const;
+/** The position x402-exact-sui.json's V4 reads from: the position at issue its reference states. */
+export const SUI_STATUS_POSITION = BigInt(SUI.V4.ref.position.number);
+const SUI_STATUS_REF = { ...SUI.V4.ref, position: { number: SUI_STATUS_POSITION, hash: SUI.V4.ref.position.hash } } as {
+  network: string;
+  payee: string;
+  sender: string;
+  digest: string;
+  untilEpoch: string;
+  h: string;
+  position: { number: bigint; hash: string };
+};
+/** The query of x402-exact-sui.json's V4 reads: the act payment at Sui's one mark, read from its reference's position. */
+export const SUI_STATUS_QUERY = { act: "payment", finality: "final" } as const;
 const suiStatusAnswer = (tx: { bcs: Uint8Array; status: string } | null, epoch: bigint, firstCheckpoint: bigint | null) => ({
   tx: tx === null ? null : { transactionBcs: tx.bcs, status: tx.status, checkpoint: 7n, balanceChanges: [] },
   epoch,
@@ -819,7 +827,7 @@ const suiStatusAnswer = (tx: { bcs: Uint8Array; status: string } | null, epoch: 
 });
 
 /**
- * `suiStatus` reads of x402-exact-sui.json's V4 ref after its position. Only bytes that hash to the digest and pass
+ * `suiStatus` reads of x402-exact-sui.json's V4 ref after the position it states. Only bytes that hash to the digest and pass
  * `decodeSuiTx`'s tags are decoded with @mysten/sui: without it those are unreadable `unparseable` after the one read.
  * With no search for H, an aborted, expired or absent transaction, and one that carries no act, are pending
  * `search-incomplete` (read-status rule 24).

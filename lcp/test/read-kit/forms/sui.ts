@@ -4,9 +4,10 @@
 // case names is the one with the reference's digest where it consumed the single-use value, the digest, unless the case
 // states it is not the payment presented, and otherwise one the search for H returns; the case's positions are
 // checkpoints, and a search position that carries a page's cursor stands for the checkpoint before the last one that
-// page lists; a case that gives no position reads after checkpoint 0; where no transaction consumed the digest and the
-// case reads no value, the digest's epoch has passed so that the read searches, from the position the case gives, for the
-// reference's sender, to one past the head. A case whose position is above the final head the reader serves has the
+// page lists; the case's position is the position at issue the reference states, with a constructed checkpoint digest,
+// and a case that gives no position reads from a reference stating checkpoint 0; where no transaction consumed the
+// digest and the case reads no value, the digest's epoch has passed so that the read searches, from that position, for
+// the reference's sender, to one past the head. A case whose position is above the final head the reader serves has the
 // endpoint state the sender filter's range to the case's `through`, below that position. The form skips exactly the
 // cases the profile's rule 18 declares.
 import { readFileSync } from "node:fs";
@@ -148,6 +149,9 @@ const executed = (b: Built) => ({
   balanceChanges: changesOf(b.seen),
 });
 
+/** The checkpoint digest of the position at issue a case's reference states: any digest in base58, no read checking it. */
+const AT_DIGEST = V.V4.ref.position.hash as string;
+
 async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const f = c.facts;
   const after = BigInt(c.position ?? 0);
@@ -195,13 +199,13 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
         tx,
         epoch,
         firstCheckpoint: f.history ? 0n : after + 1n,
-        // The last checkpoint the endpoint states for the sender filter, its final head: below the position given where
-        // the case places it above the head.
+        // The last checkpoint the endpoint states for the sender filter, its final head: below the position at issue
+        // where the case places it above the head.
         searchRange: { first: 0n, last: f.start === "above-head" ? BigInt(f.through!) : 50n, epoch },
       };
     },
     async search(sender, afterCheckpoint, beforeCheckpoint, cursor) {
-      // The search reads the reference's sender, from the position given or the search's own, to one past its head.
+      // The search reads the reference's sender, from the reference's position or the search's own, to one past its head.
       if (sender !== PAYER || afterCheckpoint !== BigInt(c.query.search ?? after) || beforeCheckpoint !== 51n) {
         throw new Error(`searched ${sender} from ${afterCheckpoint} before ${beforeCheckpoint}`);
       }
@@ -209,11 +213,19 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
       return pages[i] ?? { transactions: [], hasNextPage: false, endCursor: null };
     },
   };
-  const ref: SuiRef & { h: `0x${string}` } = { network: "sui:testnet", payee: PAYEE, sender: PAYER, digest: own.digest, untilEpoch: String(UNTIL), h: H };
+  const ref: SuiRef & { h: `0x${string}` } = {
+    network: "sui:testnet",
+    payee: PAYEE,
+    sender: PAYER,
+    digest: own.digest,
+    untilEpoch: String(UNTIL),
+    h: H,
+    position: { number: after, hash: AT_DIGEST },
+  };
   const digestOf = (t: string) => [...names].find(([, n]) => n === t)?.[0] ?? t;
   const others = c.query.others?.map((o) => ("transaction" in o ? { transaction: digestOf(o.transaction) } : o));
   const search = c.query.search === undefined ? {} : { search: { checkpoint: BigInt(c.query.search) } };
-  const query = { act, finality: c.query.finality as never, after, ...search, ...(others === undefined ? {} : { others: others as never }) };
+  const query = { act, finality: c.query.finality as never, ...search, ...(others === undefined ? {} : { others: others as never }) };
   const carried = (f.undecoded ?? []).map((u) => u.transaction);
   return caseTerms(await exactSui.status(ref, reader, query), names, cursorAt, carried);
 }
