@@ -277,6 +277,8 @@ describe("the read walks the recorded blocks", () => {
       { walked: 70043014n, after: 70043019n },
       { walked: 70043019n, after: 70043019n, consumer: 70043020n },
       { walked: 70043021n, after: 70043019n, consumer: 70043015n },
+      // Both searches' members at once: a position neither writes.
+      { walked: 70043019n, after: 70043019n, through: 70043019n },
     ]) {
       expect(await avmStatus(PAYMENT, r, query(70043019n, search as never))).toEqual(unparseable);
     }
