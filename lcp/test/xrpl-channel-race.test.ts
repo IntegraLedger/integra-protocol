@@ -72,7 +72,7 @@ describe("x402/upto/xrpl read: a channel created between server_info and ledger_
 
   it("twin: a channel created at the position is failed, before-position, from the entry alone", async () => {
     const { answer, sent } = await read(950);
-    expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", foreign: [] });
+    expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", through: 1000, foreign: [] });
     expect(sent).toStrictEqual(["server_info@1000", "ledger_entry"]);
   });
 
@@ -93,7 +93,7 @@ describe("x402/upto/xrpl read: a channel created between server_info and ledger_
       },
     });
     const answer = await uptoXrpl.status({ ...ref, fromLedger: 951 }, reader, { act: "payment", finality: "validated", after: 950 });
-    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", foreign: [] });
+    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
     expect(ranges).toStrictEqual(["951-1000"]);
   });
 

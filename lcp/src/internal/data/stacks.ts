@@ -19,7 +19,9 @@ export const STACKS = /* @__PURE__ */ freeze({
       history:
         "from the position; a height or a block a route does not know is a history gap. A search from nonce 0 proves " +
         "absence, the node's nonce at the tip witnessing every nonce it reads; a search from a position starts from " +
-        "the nonce route's indexed answer at that height, which can name a nonce past the origin's own, so it proves none",
+        "the nonce route's indexed answer at that height, which can name a nonce past the origin's own, so it proves " +
+        "none. A position above the tip is a range the node has not reached: `pending`, `search-incomplete`, with range " +
+        "left. Each `failed` states as `through` the tip's height",
       contracts: [],
       lapse:
         "the origin's nonce consumed by another transaction; a Stacks transaction has no expiry, so an unused nonce " +

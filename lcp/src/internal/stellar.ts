@@ -216,8 +216,9 @@ export interface StellarCursor extends CarriesUndecoded {
 
 /**
  * What `stellarStatus` takes beside the reference and the reader: the act, the finality, and, where the caller gives
- * them, `after`, the ledger sequence a transaction must come after (one in that ledger or below answers
- * `before-position`), `search`, the position an earlier answer returned, and the other acts under the same H.
+ * them, `after`, the ledger sequence a transaction must come after, a transaction in that ledger or below being at or
+ * before the position given (read-status rule 16), `search`, the position an earlier answer returned, and the other acts
+ * under the same H.
  */
 export type StellarQuery = Omit<StatusQuery<StellarRef, string, StellarMark, StellarCursor>, "after"> & { readonly after?: number };
 
@@ -1065,8 +1066,11 @@ function isEventsPage(r: unknown): r is Awaited<ReturnType<StellarReader["events
  * no further. An events index that answers below the latest closed ledger read first does not hold what the read asks:
  * the search is not read through, and ends at the ledger after the one the index reached, `history-gap`. A search read
  * through gives the last position of the latest closed ledger it read, from which the next call resumes, reading that
- * ledger again and every one after it; a reader whose latest closed ledger is below the ledger the search resumes from
- * does not hold what the read asks, and is `history-gap` with nothing read. Once a page was read, whatever ends the search keeps what
+ * ledger again and every one after it. A reader whose latest closed ledger is below `fromLedger`, or below `after`, the
+ * ledger the position at issue names where the caller gives one, has not reached the range the search is to read, which
+ * is no history it lacks (read-status rule 18): the search reads nothing, is not read through and gives no position. A
+ * reader whose latest closed ledger is below the ledger the search resumes from does not hold what the read asks, and
+ * is `history-gap` with nothing read. Once a page was read, whatever ends the search keeps what
  * it read and holds it, not read through, at the read that ended it: a page the reader fails, answers out of its form,
  * or answers from an oldest ledger above the one the search starts from, at the position the pages before it reached; a
  * candidate's `getTransaction` the reader fails, answers `NOT_FOUND` or answers out of its form, at that candidate's
@@ -1080,10 +1084,17 @@ function isEventsPage(r: unknown): r is Awaited<ReturnType<StellarReader["events
  * @stellar/stellar-sdk to write its filter and decode events: without it, it is `unparseable`.
  */
 export async function stellarLocate(
-  q: { readonly network: StellarNetwork; readonly buyer: string; readonly fromLedger: number; readonly search?: string },
+  q: {
+    readonly network: StellarNetwork;
+    readonly buyer: string;
+    readonly fromLedger: number;
+    readonly search?: string;
+    readonly after?: number;
+  },
   reader: StellarReader,
 ): Promise<StellarSearch | { readonly unreadable: UnreadableReason }> {
   if (!isObject(q) || !isStellarNetwork(q.network) || !isLedgerSequence(q.fromLedger)) return { unreadable: "unparseable" };
+  if (q.after !== undefined && !isLedgerSequence(q.after)) return { unreadable: "unparseable" };
   const resume = q.search === undefined ? undefined : parseStellarPosition(q.search);
   if (resume !== undefined && isRefusal(resume)) return { unreadable: "unparseable" };
   const topics = transferEventTopics(q.buyer);
@@ -1096,8 +1107,11 @@ export async function stellarLocate(
     const latest = head.sequence;
     const resumeAt = resume === undefined ? undefined : BigInt(q.search!);
     const start = resume === undefined ? q.fromLedger : Math.max(q.fromLedger, resume.ledger);
-    // A reader that has not closed the ledger the search starts from, a node behind another of its pool among them, does
-    // not hold what the read asks: the search ends where the call began, `history-gap` (read-status rule 19).
+    // A reader that has not closed the ledger the search starts from, or the one the position at issue names, has not
+    // reached the range the search is to read, which is no history it lacks (read-status rule 18): nothing is read.
+    if (q.fromLedger > latest || (q.after !== undefined && q.after > latest)) return { candidates: [], undecoded: [], through: false, latest };
+    // A reader that has not closed the ledger the search resumes from, a node behind another of its pool among them,
+    // does not hold what the read asks: the search ends where the call began, `history-gap` (read-status rule 19).
     if (start > latest) return { unreadable: "history-gap" };
     const byTx = new Map<string, { position: string; read: Omit<StellarCandidate, "events">; events: StellarCandidate["events"][number][] }>();
     const undecoded: { transaction: string; position: string }[] = [];
@@ -1307,16 +1321,19 @@ function hex0x(b: Uint8Array): string {
  * the position the call answers is past the one it began from, the position given or the first of `fromLedger`, the
  * answer is `pending`, `search-incomplete`, at it; where it is not, the next call would make the reads this one made,
  * and the answer is `unreadable` by the read's reason (`StellarSearch.ended`; for that transaction, `history-gap` where
- * the RPC does not hold it), unless what was read settles the act or answers `before-position`. A search position that
- * is not a `StellarCursor` is `unparseable`. The search rests on the event listing, which an RPC can answer short
- * without saying so, so it proves no absence: read through, it is whole, and every answer that would be `failed` but
- * `before-position` is `pending`, `absence-unproven`. `presented` is `yes` where the landed entry's digest and payload
- * are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id. Every act of the
- * payer the search finds is the act asked about, whichever of the buyer's entries it consumed (read-status rules 7 and
- * 15), and the answer settles on one by rule 15's one order: the transaction the caller submitted, where the reference
- * names it (`transaction`), then the payment presented, then the first that landed, the others named in no answer; a
- * candidate for which a foreign
- * reason holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one is
+ * the RPC does not hold it), unless what was read settles the act. A search position that is not a `StellarCursor` is
+ * `unparseable`. The search rests on the event listing, which an RPC can answer short without saying so, so it proves no
+ * absence: read through, it is whole, and every answer that would be `failed`, `before-position` included, is
+ * `pending`, `absence-unproven`. The head the read reached, which a `failed` answer would state as `through`, is the
+ * last position of the latest closed ledger the search reads to. A position at issue above that ledger, the
+ * reference's `fromLedger` or the query's `after`, is a range the reader has not reached: the search reads nothing, and
+ * the answer is `pending`, `search-incomplete`, with range left, at the search position given (read-status rules 18
+ * and 19). `presented` is `yes` where the landed entry's digest and payload are the reference's, `no` otherwise. Each
+ * transfer is named by its transaction and its event's id. Every act of the payer the search finds is the act asked
+ * about, whichever of the buyer's entries it consumed (read-status rules 7 and 15), and the answer settles on one by
+ * rule 15's one order: the transaction the caller submitted, where the reference names it (`transaction`), then the
+ * payment presented, then the first that landed, the others named in no answer; a candidate for which a foreign reason
+ * holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one is
  * `unparseable`, with nothing read.
  */
 export async function stellarStatus(
@@ -1329,11 +1346,35 @@ export async function stellarStatus(
   if (query.search !== undefined && !isStellarCursor(query.search)) return unparseable;
   const r = refOf(ref);
   if (r === null) return unparseable;
+  const { after, ...rest } = query;
   const found = await stellarLocate(
-    { network: r.network, buyer: r.buyer, fromLedger: r.fromLedger, ...(query.search === undefined ? {} : { search: query.search.position }) },
+    {
+      network: r.network,
+      buyer: r.buyer,
+      fromLedger: r.fromLedger,
+      ...(query.search === undefined ? {} : { search: query.search.position }),
+      ...(after === undefined ? {} : { after }),
+    },
     reader,
   );
   if ("unreadable" in found) return { state: "unreadable", reason: found.unreadable, foreign: [] };
+  const positioned = { ...rest, ...(after === undefined ? {} : { after: lastPositionOf(after) }) };
+  // The head the read reached, through which a `failed` answer would be proven: the last position of the latest closed
+  // ledger the search reads to.
+  const head = lastPositionOf(found.latest);
+  // A position at issue above the latest closed ledger, the one the reference's `fromLedger` or the query's `after`
+  // names, is a range the reader has not reached: the search read nothing, and the answer is `pending`,
+  // `search-incomplete`, with range left, at the search position given (read-status rules 18 and 19).
+  if (r.fromLedger > found.latest || (after !== undefined && after > found.latest)) {
+    const above: Facts<string, StellarMark, StellarCursor> = {
+      seen: [],
+      search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
+      history: true,
+      start: "above-head",
+      through: head,
+    };
+    return decide(above, positioned, LEDGER);
+  }
   const candidates = [...found.candidates];
   let through = found.through;
   let ended = found.ended;
@@ -1384,9 +1425,9 @@ export async function stellarStatus(
     search: { whole: through, ...(at === undefined ? {} : { at: cursor(at) }) },
     ...(ended === undefined ? {} : { ended }),
     history: true,
+    through: head,
   };
-  const { after, ...rest } = query;
-  return decide(facts, { ...rest, ...(after === undefined ? {} : { after: lastPositionOf(after) }) }, LEDGER);
+  return decide(facts, positioned, LEDGER);
 }
 
 /** A candidate as the agreement's read classifies it, undefined where it bears on nothing the read decides. */

@@ -115,7 +115,7 @@ async function read(l: Ledger, search?: XrplCursor): Promise<{ answer: XrplStatu
   return { answer, asked };
 }
 
-const unproven = { state: "pending", reason: "absence-unproven", foreign: [] };
+const unproven = { state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] };
 
 describe("V2 never lands; the payer's retry carrying H under its ticket 9 lands at ledger 995", () => {
   const retry = landed(TICKET, { ledgerIndex: 995, delivered: "1000000" });
@@ -235,7 +235,7 @@ describe("tickets: V2's Sequence 7 taken by the payer's TicketCreate, which make
 describe("V2 never lands, and no transaction of the payer's carries H", () => {
   it("no transaction of the payer's in the range, the listing whole: instrument-unused, proven by the account", async () => {
     const { answer, asked } = await read({ txs: [], start: { sequence: 7, tickets: 0 }, serverValidated: 1010, valueLedger: 1010 });
-    expect(answer).toStrictEqual({ state: "failed", reason: "instrument-unused", finality: "validated", foreign: [] });
+    expect(answer).toStrictEqual({ state: "failed", reason: "instrument-unused", finality: "validated", through: 1010, foreign: [] });
     expect(asked.accountInfo).toContain(FROM - 1);
   });
 

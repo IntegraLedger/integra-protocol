@@ -111,7 +111,7 @@ describe("the origin's transaction a search position carries as `found`, which a
     const first = await stacksStatus(ref, reader({ pages: "first" }, log), Q);
     // The first call read the block's first page, which holds the retry, and the node rejected the second.
     const position = { nonce: "1", low: BLOCK.toString(), high: BLOCK.toString(), page: 1, found: RETRY };
-    expect(withBigints(first)).toEqual({ state: "pending", reason: "search-incomplete", search: position, foreign: [] });
+    expect(withBigints(first)).toEqual({ state: "pending", reason: "search-incomplete", search: position, rangeLeft: true, foreign: [] });
     expect(log).toEqual(expect.arrayContaining([`page ${BLOCK} 0`, `page ${BLOCK} 50`, `transaction ${RETRY}`]));
     if (first.state !== "pending" || first.search === undefined) throw new Error("no search position");
 

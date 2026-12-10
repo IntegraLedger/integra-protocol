@@ -570,6 +570,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -593,6 +594,7 @@
      "transaction": "2A64454A3C71F5D18AB8D1692A760EA5121381E7841C5E2621C0F228227BC0B9",
      "position": 995,
      "finality": "current",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -617,6 +619,29 @@
      "transaction": "2A64454A3C71F5D18AB8D1692A760EA5121381E7841C5E2621C0F228227BC0B9",
      "position": 940,
      "finality": "validated",
+     "through": 1000,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the close at ledger 995, the position 1005 the query gives above the validated ledger 1000 the server serves: a range the server has not reached, pending, search-incomplete, with range left, never before-position",
+    "landed": {
+     "validated": true,
+     "result": "tesSUCCESS",
+     "ledgerIndex": 995,
+     "deletedChannels": [
+      "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167"
+     ]
+    },
+    "query": {
+     "act": "payment",
+     "finality": "validated",
+     "after": 1005
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -630,6 +655,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    }
@@ -1864,6 +1890,7 @@
    "state": "failed",
    "reason": "instrument-unused",
    "finality": "validated",
+   "through": 1010,
    "foreign": []
   }
  },
@@ -1976,6 +2003,7 @@
       }
      ],
      "signer": "rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -2013,6 +2041,7 @@
       }
      ],
      "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -2032,6 +2061,7 @@
      "state": "failed",
      "reason": "before-position",
      "finality": "validated",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -2074,6 +2104,7 @@
      "state": "failed",
      "reason": "before-position",
      "finality": "validated",
+     "through": 1000,
      "foreign": []
     }
    },
@@ -2086,6 +2117,7 @@
     "expect": {
      "state": "pending",
      "reason": "not-found",
+     "rangeLeft": false,
      "foreign": []
     }
    }

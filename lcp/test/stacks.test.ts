@@ -1055,7 +1055,7 @@ describe("usdc/stacks status and recover (M4b, a constructed API ledger)", () =>
       return byNonce(p, n);
     };
     const a = await stacksStatus(ref, first, Q);
-    expect(withBigints(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { nonce: "2" }, foreign: [] });
+    expect(withBigints(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { nonce: "2" }, rangeLeft: true, foreign: [] });
     if (a.state !== "pending" || a.search === undefined) throw new Error("no search position");
     expect(withBigints(await stacksStatus(ref, rowReader(row), { ...Q, search: a.search }))).toMatchObject({ state: "settled", transaction: act, finality: "bitcoin" });
   });

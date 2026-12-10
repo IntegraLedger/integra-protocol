@@ -10,7 +10,9 @@ const NOTE =
 
 const HISTORY =
   "`complete_ledgers` holding the ledgers from the issue ledger to the validated ledger the read is made at, and the " +
-  "search beginning at the issue ledger; a range not held whole is `unreadable`, `history-gap`, never absence";
+  "search beginning at the issue ledger; a range not held whole is `unreadable`, `history-gap`, never absence. A " +
+  "position given, or the ledger the search begins at, above the latest validated ledger is a range the server has not " +
+  "reached: `pending`, `search-incomplete`, with range left";
 
 const ASSET =
   "`meta.delivered_amount`'s currency and issuer (`CUR:issuer`), XRP, or the MPT id; recorded and compared with nothing";
@@ -29,10 +31,11 @@ const SEARCH =
 const LAPSE =
   "a validated ledger past the signed `LastLedgerSequence` with the sequence number not passed or the ticket present " +
   "(`instrument-unused`), the sequence or ticket taken by another transaction, a Payment to another account among them " +
-  "(`instrument-consumed`), or a validated `tec` result (`transaction-failed`); each only once the search for H, read " +
-  "whole, holds no act of the payer that is the act asked about. A transaction that signs no `LastLedgerSequence` has " +
-  "no lapse. `account_tx` lists every transaction of the payer's account, a delegated payment and an inner `Batch` " +
-  "payment among them, so a search read whole proves absence";
+  "(`instrument-consumed`), or a validated `tec` result (`transaction-failed`); each, and `before-position`, only once " +
+  "the search for H, read whole and proving absence, holds no act of the payer that is the act asked about, each " +
+  "stating as `through` the validated ledger the instrument was read at. A transaction that signs no " +
+  "`LastLedgerSequence` has no lapse. `account_tx` lists every transaction of the payer's account, a delegated " +
+  "payment and an inner `Batch` payment among them, so a search read whole proves absence";
 
 export const XRPL = /* @__PURE__ */ freeze({
   "x402/exact/xrpl": {
@@ -132,7 +135,8 @@ export const XRPL = /* @__PURE__ */ freeze({
         "`before-position`. One the validated ledger shows whose create the search, read whole, does not hold was created " +
         "at or before the position, since `account_tx` lists every transaction of the account: `failed`, " +
         "`before-position`; on a server that does not hold the range, `unreadable`, `history-gap`. One the validated ledger does not show whose create " +
-        "the search, read whole, does not hold, `pending`, `not-found`",
+        "the search, read whole, does not hold, `pending`, `not-found`. Each `failed` states as `through` the latest " +
+        "validated ledger the read reached",
     },
     destination: "the PayChannel's `Destination`, compared with the option's payee",
     asset: "XRP, the only asset of a channel; the create's `Amount` recorded as observed",
@@ -173,7 +177,8 @@ export const XRPL = /* @__PURE__ */ freeze({
         "read whole, does not hold was created at or before the position, since `account_tx` lists every transaction of " +
         "the account: `failed`, `before-position`; on a server that does not hold the range, `unreadable`, " +
         "`history-gap`. One the validated " +
-        "ledger does not show whose create the search, read whole, does not hold, `pending`, `not-found`",
+        "ledger does not show whose create the search, read whole, does not hold, `pending`, `not-found`. Each `failed` " +
+        "states as `through` the latest validated ledger the read reached",
     },
     destination: "the PayChannel's `Destination`, compared with the option's payee",
     asset: "XRP, the only asset of a channel; the create's `Amount` recorded as observed",
