@@ -20,8 +20,9 @@ export const STELLAR = /* @__PURE__ */ freeze({
       search:
         "`getEvents` on every contract, by a filter that names none: `transfer` and `burn` events whose `from` topic is " +
         "the buyer, from the ledger recorded at issue to the latest closed ledger at the read, each candidate's " +
-        "transaction read whole; at most 50 candidates and 10 pages in one call. Not yet shown to hold every act of " +
-        "the buyer; until a run shows it, no read answers a `failed` but `before-position`.",
+        "transaction read whole; at most 50 candidates and 10 pages in one call. The listing can answer short without " +
+        "saying so, so the search proves no absence: read through, it answers `pending`, `absence-unproven` where it " +
+        "would answer `failed` for any reason but `before-position`.",
       history: "from the ledger recorded at issue",
       contracts: [],
       lapse:

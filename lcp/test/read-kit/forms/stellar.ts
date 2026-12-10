@@ -31,14 +31,14 @@ const FAILED_NONCE = `${PROFILE}: a FAILED result consumes no nonce`;
 const HOLDS = `${PROFILE}: every read holds the single-use value, the nonce, read by its search read through`;
 const PLACED = `${PROFILE}: every transaction the read meets is in a closed ledger, at its position P`;
 const BY_SEARCH = `${PROFILE}: the nonce is read only by the search read through`;
-const GATE = `${PROFILE}: the search proves no absence until a run shows it holds every act of the buyer; such a case is pending search-incomplete`;
+const UNPROVEN = `${PROFILE}: the search rests on the event listing and proves no absence; such a case is pending absence-unproven`;
 
-/** The cases at coverage full whose answer on the act the search's gate holds. */
-const GATED = new Set(["instrument-unused", "instrument-consumed", "transaction-failed"]);
-const gated: Inapplicable[] = READ_STATUS.cases.flatMap((c): Inapplicable[] => {
+/** The cases at coverage full whose answer on the act is a `failed` the search, proving no absence, never gives. */
+const UNPROVEN_REASONS = new Set(["instrument-unused", "instrument-consumed", "transaction-failed"]);
+const unproven: Inapplicable[] = READ_STATUS.cases.flatMap((c): Inapplicable[] => {
   if (c.coverage !== "full") return [];
-  const acts = ACTS.filter((a) => c.expect[a].state === "failed" && "reason" in c.expect[a] && GATED.has(c.expect[a].reason));
-  return acts.length === 0 ? [] : [{ case: c.case, acts, stated: GATE }];
+  const acts = ACTS.filter((a) => c.expect[a].state === "failed" && "reason" in c.expect[a] && UNPROVEN_REASONS.has(c.expect[a].reason));
+  return acts.length === 0 ? [] : [{ case: c.case, acts, stated: UNPROVEN }];
 });
 
 /** Each case and act stated once: the first statement that names it. */
@@ -57,6 +57,7 @@ const DECLARED: readonly Inapplicable[] = once([
   answering("below-mark", MARK),
   answering("transaction-failed", FAILED_NONCE),
   opening("a failed result that consumed the value", FAILED_NONCE),
+  opening("the payer's own transaction with a failed result that consumed the value", FAILED_NONCE),
   answering("not-found", HOLDS),
   opening("an act read at the finality asked for, below the final mark", MARK),
   opening("a value unconsumed at the final mark and consumed at the latest head", MARK),
@@ -69,7 +70,7 @@ const DECLARED: readonly Inapplicable[] = once([
   opening("instrument-live is answered before search-incomplete", BY_SEARCH),
   opening("instrument-live is answered before an item the search could not decode", BY_SEARCH),
   opening("an item the caller gave by its transaction holds no search though the read cannot decode it", BY_SEARCH),
-  gated,
+  unproven,
 ]);
 
 // ── The ledger.

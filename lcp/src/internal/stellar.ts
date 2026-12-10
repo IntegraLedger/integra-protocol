@@ -1273,11 +1273,10 @@ function hex0x(b: Uint8Array): string {
  * answer is `pending`, `search-incomplete`, at it; where it is not, the next call would make the reads this one made,
  * and the answer is `unreadable` by the read's reason (`StellarSearch.ended`; for that transaction, `history-gap` where
  * the RPC does not hold it), unless what was read settles the act or answers `before-position`. A search position that
- * is not a `StellarCursor` is `unparseable`. The search proves no absence until a run shows that the event search with no contract named holds
- * every act of the buyer, so the read never reports it read whole, and every answer that would be `failed` but
- * `before-position` is `pending`, `search-incomplete`. `presented` is `yes` where the landed
- * entry's digest and payload are the reference's, `no` otherwise. Each transfer is named by its transaction and its
- * event's id. Where the reference names the transaction the caller submitted (`transaction`), the read is made by that
+ * is not a `StellarCursor` is `unparseable`. The search rests on the event listing, which an RPC can answer short
+ * without saying so, so it proves no absence: read through, it is whole, and every answer that would be `failed` but
+ * `before-position` is `pending`, `absence-unproven`. `presented` is `yes` where the landed entry's digest and payload
+ * are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id. Where the reference names the transaction the caller submitted (`transaction`), the read is made by that
  * transaction, not by the first act under H: an act of the payer that meets every test of the act asked about, did
  * not consume the entry's nonce and is not that transaction is a second act of the payer under H, which the answer
  * does not settle on and does not name (`read-status` rule 15), so the read settles only on the act that consumed the
@@ -1341,7 +1340,8 @@ export async function stellarStatus(
     seen,
     undecoded: undecoded.map((u) => ({ transaction: u.transaction })),
     ...(readThrough ? { value: { consumed, lapsed: found.latest > r.expiration, mark: "finalized", head: { consumed } } } : {}),
-    search: { whole: false, ...(at === undefined ? {} : { at: cursor(at) }) },
+    // Read through, the search is whole; it rests on the event listing, so it never proves absence (profile rule 17).
+    search: { whole: through, ...(at === undefined ? {} : { at: cursor(at) }) },
     ...(ended === undefined ? {} : { ended }),
     history: true,
   };

@@ -117,11 +117,13 @@ describe("x402/exact/stellar/precondition: a search read through answers its pos
     expect(behind).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { position: lastPositionOf(LATEST - 10) }, foreign: [] });
   });
 
+  // The nonce read consumed by a transfer to another account, the search read through: the search proves no absence
+  // (the profile, rule 17), so the answer is absence-unproven, never instrument-consumed (read-status rules 24 and 25).
   it("carries the transaction that consumed the entry's nonce, which the next call reads again: never instrument-live", async () => {
     const first = await read(readerOf([TAKER], { latest: LATEST - 10 }));
-    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { position: lastPositionOf(LATEST - 10), found: hashOf("taker") } });
+    expect(first).toMatchObject({ state: "pending", reason: "absence-unproven", search: { position: lastPositionOf(LATEST - 10), found: hashOf("taker") } });
     const resumed = await read(readerOf([TAKER]), first["search"]);
-    expect(resumed).toMatchObject({ state: "pending", reason: "search-incomplete", search: { position: lastPositionOf(LATEST), found: hashOf("taker") } });
+    expect(resumed).toMatchObject({ state: "pending", reason: "absence-unproven", search: { position: lastPositionOf(LATEST), found: hashOf("taker") } });
   });
 });
 
