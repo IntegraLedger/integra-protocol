@@ -1842,9 +1842,10 @@
   ]
  },
  "XS7": {
-  "case": "a lapse of the in-band opening: XS2's opening presented and never landed, the validated ledger 1010 past its LastLedgerSequence 1000, the payer's Sequence 7 at both ledgers, the opening read from ledger 900 on a constructed server holding ledgers 1 to 1011 (test/fixtures/xrpl-reader.ts), account_tx and account_info answering for the payer's account alone: instrument-unused, the search read whole proving no transaction of the payer's took the sequence number",
+  "case": "a lapse of the in-band opening: XS2's opening presented and never landed, the validated ledger 1010 past its LastLedgerSequence 1000, the payer's Sequence 7 and no ticket at both ledgers and at ledger 899, before the search's start (accountBefore), the opening read from ledger 900 on a constructed server holding ledgers 1 to 1011 (test/fixtures/xrpl-reader.ts), account_tx and account_info answering for the payer's account alone: instrument-unused, the search read whole, the account's Sequence and TicketCount unmoved, proving no transaction of the payer's took the sequence number",
   "ledger": 1010,
   "accountSequence": 7,
+  "accountBefore": { "sequence": 7, "tickets": 0 },
   "expect": {
    "state": "failed",
    "reason": "instrument-unused",
@@ -1853,7 +1854,7 @@
   }
  },
  "XS8": {
-  "about": "The read of mpp/session/xrpl/stock's channel (the session profile's XRPL clause), each row on a constructed server holding ledgers 1 to 1000, all validated, its current ledger 1001, unless complete says otherwise (test/fixtures/xrpl-reader.ts): reference of XS6's voucher, its channelId the row's channel, plus fromLedger 950, read for the act payment at the mark validated after the position 950. ledger_entry answers the row's PayChannel at the validated ledger, or entryNotFound where the row names none; account_tx answers, within the ledgers asked, the row's creates for the row's opener alone, each validated with tesSUCCESS at its ledger, its metadata creating the row's channel, any other account's account_tx being empty. XS2's opening is the payer's create of XS2's channel; byOther, XS2's fields without the memo with Account rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q (Ed25519 entropy 03x16) and Sequence 5, signed by that key; elsewhere, XS2's fields without the memo paying rfPaNmieF15VqV752Q8qAc6ugtkKhWsA2R, signed by the payer; each channel id by the PayChannel ID format, as XS1 computes it; blobs made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519.",
+  "about": "The read of mpp/session/xrpl/stock's channel (the session profile's XRPL clause), each row on a constructed server holding ledgers 1 to 1000, all validated, its current ledger 1001, unless complete says otherwise (test/fixtures/xrpl-reader.ts): reference of XS6's voucher, its channelId the row's channel, plus fromLedger 950, read for the act payment at the mark validated after the position 950. ledger_entry answers the row's PayChannel at the validated ledger, its previousTxn and previousLedger the transaction that last modified it and its ledger, or entryNotFound where the row names none; tx answers each of the row's creates by its hash, and any other transaction not found with no range searched; account_tx answers, within the ledgers asked, the row's creates for the row's opener alone, each validated with tesSUCCESS at its ledger, its metadata creating the row's channel, any other account's account_tx being empty. XS2's opening is the payer's create of XS2's channel; byOther, XS2's fields without the memo with Account rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q (Ed25519 entropy 03x16) and Sequence 5, signed by that key; elsewhere, XS2's fields without the memo paying rfPaNmieF15VqV752Q8qAc6ugtkKhWsA2R, signed by the payer; each channel id by the PayChannel ID format, as XS1 computes it; blobs made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519.",
   "blobs": {
    "byOther": "12000D22000000002400000005201B000003E8202700000E106140000000000F424068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321EDC1410EC4922A21B6F3CA7F376AD88074293F0F94119EB211FE83E75C7C7AC64374401E424A29E4A8AFAF098A23A2021BD4E0336FFC8B2E67B7EF32D4269E9B8EEB1A167FC46052BAFEF568CAAA6495F21CC34D83DACDE11B5F3081A3636CF07DBA0C8114F59A8039C40BF1A6ADF7CEC4374C6449CBD0F114831412EF6422DC22833EF13442F83E89FB113C01A65A",
    "elsewhere": "12000D22000000002400000007201B000003E8202700000E106140000000000F424068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97440F5C932118D03DBA86CD77FE956BE05359F1BA41E5EC13F1CCA0B6B51A3A5A933EB2D5EB28742A65071A73944ACB45EA955B8FFDDE99CC0D6EB96300D17A0600D81144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831445FE4723604B77DB91D959DD0551CA67E0BFCB85"
@@ -1865,7 +1866,9 @@
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
-     "amount": "1000000"
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
     },
     "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
     "creates": [
@@ -1926,12 +1929,14 @@
     }
    },
    {
-    "case": "a channel another account opened, rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q, to the payee: its create is found in the account_tx of the channel's Account, not the payer's, and took the channel: failed, instrument-consumed, named with its signer",
+    "case": "a channel another account opened, rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q, to the payee: its create, the entry's last modifier, is looked up by its hash and took the channel: failed, instrument-consumed, named with its signer",
     "channel": "C57F6A9FCA5CE1DC66BD82720C01CCC86D5C0A9183427C9915E0BAD44D8B8BEC",
     "entry": {
      "account": "rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q",
      "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
-     "amount": "1000000"
+     "amount": "1000000",
+     "previousTxn": "889FBCFC845CFC0A24FCB183B67C7E02D45E9AA167FB521A0C50F4FBB7AA083B",
+     "previousLedger": 990
     },
     "opener": "rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q",
     "creates": [
@@ -1966,7 +1971,9 @@
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "destination": "rfPaNmieF15VqV752Q8qAc6ugtkKhWsA2R",
-     "amount": "1000000"
+     "amount": "1000000",
+     "previousTxn": "80F830EEB82F840CF31F59BBBD1648350C0497239B6EDE5111B64251AAAC011F",
+     "previousLedger": 990
     },
     "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
     "creates": [
@@ -1996,12 +2003,14 @@
     }
    },
    {
-    "case": "a channel the ledger shows whose create the payer's account_tx, read whole from the position, does not hold: created at or before the position, since account_tx lists every transaction of the account: failed, before-position",
+    "case": "a channel the ledger shows whose entry was last modified at ledger 940, before the position (its PreviousTxnLgrSeq): created at or before it, so failed, before-position, nothing looked up and account_tx not read",
     "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
-     "amount": "1000000"
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 940
     },
     "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
     "creates": [],
@@ -2013,16 +2022,17 @@
     }
    },
    {
-    "case": "the same on a server whose complete_ledgers, 980-1001, does not hold the range from the position: unreadable, history-gap, never absence",
+    "case": "a channel the ledger shows whose last modifier, its create at ledger 990, the server does not find, not holding that history: unreadable, history-gap, never absence",
     "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
-     "amount": "1000000"
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 990
     },
     "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
     "creates": [],
-    "complete": "980-1001",
     "expect": {
      "state": "unreadable",
      "reason": "history-gap",
@@ -2030,12 +2040,14 @@
     }
    },
    {
-    "case": "the payer's create found at ledger 950, at the position: failed, before-position, as a create found always answers",
+    "case": "the payer's create at ledger 950, at the position, the channel's last modifier: failed, before-position, the create at or before the position read from the entry alone and not looked up",
     "channel": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "destination": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
-     "amount": "1000000"
+     "amount": "1000000",
+     "previousTxn": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
+     "previousLedger": 950
     },
     "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
     "creates": [
@@ -2047,20 +2059,7 @@
     "expect": {
      "state": "failed",
      "reason": "before-position",
-     "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746",
-     "position": 950,
      "finality": "validated",
-     "moved": [
-      {
-       "asset": "XRP",
-       "amount": "1000000",
-       "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
-       "contract": "7FEED84DE7A40383F2CE4FCFC272CDB1816F255374F9110A75C6133CF776F167",
-       "beneficiary": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
-       "transaction": "CB1E7FE59E4265EEAA5E71C2A9BBC18D7E3213299A82349B92331DE485662746"
-      }
-     ],
-     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "foreign": []
     }
    },

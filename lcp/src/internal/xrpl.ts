@@ -23,8 +23,11 @@ export interface XrplTxJson {
   [field: string]: unknown;
 }
 
-/** The ledger an `account_info` or `ledger_entry` call names: the latest validated one, or the current one. */
-export type XrplLedgerName = "validated" | "current";
+/**
+ * The ledger an `account_info` or `ledger_entry` call names: the latest validated one, the current one, or the
+ * validated ledger of that index, which a server that does not hold it refuses (rippled's `lgrNotFound`).
+ */
+export type XrplLedgerName = "validated" | "current" | number;
 
 /** What `server_info` states: the ledgers the server holds and serves, and the network it serves. */
 export interface XrplServer {
@@ -61,6 +64,12 @@ export interface XrplLanded {
   readonly createdChannels?: readonly string[];
   /** The ids of the `PayChannel` entries the metadata deletes. */
   readonly deletedChannels?: readonly string[];
+  /**
+   * Each `PayChannel` entry the metadata modifies (`ModifiedNode`), by its id, with the `PreviousTxnID` and
+   * `PreviousTxnLgrSeq` the node records: the transaction that modified the entry before this one, and the ledger that
+   * holds it. Absent where the metadata modifies none.
+   */
+  readonly modifiedChannels?: readonly { readonly id: string; readonly previousTxn: string; readonly previousLedger: number }[];
   /** For an inner `Batch` transaction, the hash of the `Batch` that holds it (`meta.ParentBatchID`). */
   readonly parent?: string;
 }
@@ -77,15 +86,24 @@ export interface XrplPage {
   /** `ledger_index_min` and `ledger_index_max` as the server answers them: the ledgers the page's search covered. */
   readonly min: number;
   readonly max: number;
-  /** `marker`, where more of the range is left to read. */
-  readonly marker?: unknown;
+  /**
+   * `marker`, where more of the range is left to read, in the form rippled and Clio answer it: `ledger`, the index of
+   * the ledger that holds the first transaction the page did not return, and `seq`, that transaction's index in the
+   * ledger (`TransactionIndex`). A page whose marker is not of this form is out of the reader's form.
+   */
+  readonly marker?: { readonly ledger: number; readonly seq: number };
 }
 
-/** A `PayChannel` ledger entry. */
+/**
+ * A `PayChannel` ledger entry: its `Account`, `Destination` and `Amount`, and its `PreviousTxnID` and
+ * `PreviousTxnLgrSeq`, the transaction that last modified it and the ledger that holds that transaction.
+ */
 export interface XrplChannelEntry {
   readonly account: string;
   readonly destination: string;
   readonly amount: string;
+  readonly previousTxn: string;
+  readonly previousLedger: number;
 }
 
 /**
@@ -106,13 +124,19 @@ export interface XrplReader {
    * ledger holds yet, is not found, with `searchedAll` false: the answer shows no ledger searched whole.
    */
   tx(hash: string, range: { min: number; max: number } | null): Promise<XrplLanded | { notFound: true; searchedAll: boolean }>;
-  /** `account_tx` for `account`, forward, binary, over the range, resuming at `marker`: one page. */
-  accountTx(account: string, range: { min: number; max: number }, marker?: unknown): Promise<XrplPage>;
-  /** `account_info` at the ledger named: the account's `Sequence`, or no such account (`actNotFound`). */
+  /**
+   * `account_tx` for `account`, forward, binary, over the range, resuming at `marker`, the transaction it names and
+   * those after it: one page.
+   */
+  accountTx(account: string, range: { min: number; max: number }, marker?: { readonly ledger: number; readonly seq: number }): Promise<XrplPage>;
+  /**
+   * `account_info` at the ledger named: the account's `Sequence`, and its `TicketCount`, 0 where the account root
+   * holds none, as `tickets`, absent where the reader does not give it; or no such account (`actNotFound`).
+   */
   accountInfo(
     account: string,
     ledger: XrplLedgerName,
-  ): Promise<{ sequence: number; ledgerIndex: number } | { notFound: true; ledgerIndex: number }>;
+  ): Promise<{ sequence: number; tickets?: number; ledgerIndex: number } | { notFound: true; ledgerIndex: number }>;
   /** `ledger_entry` of the account's `Ticket` at the ledger named: whether it is present. */
   ticket(account: string, ticketSequence: number, ledger: XrplLedgerName): Promise<{ present: boolean; ledgerIndex: number }>;
   /** `ledger_entry` of a `PayChannel` at the ledger named, or no such entry (`entryNotFound`). */
@@ -163,21 +187,36 @@ export type XrplReached = XrplMark | "current";
 
 /**
  * The search's position, which a `pending` answer returns and the next call takes: `ledger`, the ledger index the
- * search of `account_tx` resumes from; and `found`, the hash of the transaction an earlier call met that took the
- * instrument, which the next call reads again by its hash (`tx`), since the range it resumes from no longer lists it,
- * so that a search resumed across calls answers as one read whole in one call. `found` is absent where no call met
- * such a transaction, and on a channel's read, which answers once it finds the create. `lookup`, true on the position
- * of the lookup of a payment presented by its hash alone that has not found it: `ledger` is then the first ledger of
- * the range the next call asks `tx` by that hash over, `found` is absent, and the search of `account_tx`, once the
- * lookup finds the payment, begins at the issue ledger. Only that read takes such a position. A call moves the search
- * on where the position it answers is past the one it began from by its `ledger`, every position of `account_tx` being
- * past every position of the lookup (read-status rule 19). `undecoded` holds the items the search could not decode, by
- * their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past each, and the next
- * call names it again without reading it again; absent where the search met none.
+ * search of `account_tx` resumes from; `seq`, where the search resumes inside that ledger, the index in it
+ * (`TransactionIndex`) of the first transaction it has not read, as rippled's `account_tx` marker names it, a place in
+ * the ledger every server that holds it gives alike, so that a ledger holding more of the account's transactions than
+ * one call reads is read on across calls; and `found`, the hash of the transaction an earlier call met that took the
+ * instrument, which the next call reads again by its hash (`tx`) before its first page, since the range it resumes from
+ * no longer lists it, so that a search resumed across calls answers as one read whole in one call. `counted`, on the
+ * read of a payment or an opening, what the transactions of the payer's own account the search's pages listed before
+ * this position took from the account, read from what each signed: `sequence`, the sequence numbers by which they moved
+ * its `Sequence`, and `tickets`, by how much they moved its `TicketCount`; absent on a position of a search that has
+ * met a transaction of the payer's it could not count, and on any position that did not come from such a search, from
+ * which no proof of absence is made (`xrplStatus`). `found` is absent where no call met such a transaction, and on a
+ * channel's read, which answers once it finds the create. `previous`, on the read of a channel the validated ledger
+ * shows, the hash of the transaction the read looks up next, back along the channel's thread of transactions to its
+ * create, `ledger` being the ledger that holds it. `lookup`, true on the position of the lookup of a payment presented
+ * by its hash alone that has not found it: `ledger` is then the first ledger of the range the next call asks `tx` by
+ * that hash over, `found` is absent, and the search of `account_tx`, once the lookup finds the payment, begins at the
+ * issue ledger. Only that read takes such a position. A call moves the search on where the position it answers is past
+ * the one it began from: by its `ledger`, and at the same ledger by its `seq`, a position without one being at the
+ * ledger's first transaction, every position of `account_tx` being past every position of the lookup; on a channel's
+ * thread, where it names another `previous`, each step reaching an earlier transaction (read-status rule 19).
+ * `undecoded` holds the items the search could not decode, by their hashes, in upper case, which `decide` writes
+ * (read-status rule 19): the search reads on past each, and the next call names it again without reading it again;
+ * absent where the search met none.
  */
 export interface XrplCursor extends CarriesUndecoded {
   readonly ledger: number;
+  readonly seq?: number;
   readonly found?: string;
+  readonly counted?: { readonly sequence: number; readonly tickets: number };
+  readonly previous?: string;
   readonly lookup?: true;
 }
 

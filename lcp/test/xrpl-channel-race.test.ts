@@ -1,9 +1,11 @@
 // The read of an XRPL channel at coverage `none` (`xrplChannelStatus`, through x402/upto/xrpl's status) when the
 // channel's create validates between the read's `server_info` and its `ledger_entry`. The entry then shows the channel
-// at a validated ledger later than the one `server_info` stated, which put the create past a search that ended at the
-// validated ledger first stated. The read must search to the ledger the entry was read at, so it settles on the
-// create rather than answer a final `failed`, `before-position`, for a channel the seller is then paid from. Its twin:
-// a channel genuinely created at the position still answers `failed`, `before-position`, on the same advancing server.
+// at a validated ledger later than the one `server_info` stated, which put the create past a search of `account_tx` that
+// ended at the validated ledger first stated, and answered a final `failed`, `before-position`, for a channel the seller
+// is then paid from. The read of a channel the ledger shows no longer searches: the entry names the transaction that
+// last modified it (`PreviousTxnID`, `PreviousTxnLgrSeq`), from which the read follows the channel's thread back to its
+// create, each step a lookup by hash, so no ledger `server_info` states bounds it. Its twin: a channel created at the
+// position still answers `failed`, `before-position`, on the same advancing server, from the entry alone.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -22,8 +24,8 @@ const BLOB = V.status.blobs.create as string;
 const HASH = createHash("sha512").update(Buffer.from(`54584E00${BLOB}`, "hex")).digest().subarray(0, 32).toString("hex").toUpperCase();
 
 /**
- * A server at validated ledger 1000, on which the create validates in `createdAt`
- * the moment the read asks for the channel's entry: every `server_info` after that call states ledger 1001.
+ * A server at validated ledger 1000, on which the create validates in `createdAt` the moment the read asks for the
+ * channel's entry, which names the create as its last modifier: every `server_info` after that call states ledger 1001.
  */
 function racing(createdAt: number) {
   let validated = 1000;
@@ -37,7 +39,11 @@ function racing(createdAt: number) {
     channel: async (id) => {
       validated = 1001;
       sent.push("ledger_entry");
-      return id === ROW.channel ? (ROW.entry as never) : { notFound: true, ledgerIndex: validated };
+      return id === ROW.channel ? ({ ...ROW.entry, previousTxn: HASH, previousLedger: createdAt } as never) : { notFound: true, ledgerIndex: validated };
+    },
+    tx: async (h) => {
+      sent.push(`tx ${h}`);
+      return h === HASH ? create : { notFound: true, searchedAll: true };
     },
     accountTx: async (a, range) => {
       sent.push(`account_tx ${range.min}-${range.max}`);
@@ -58,59 +64,36 @@ async function read(createdAt: number) {
 }
 
 describe("x402/upto/xrpl read: a channel created between server_info and ledger_entry", () => {
-  it("searches to the ledger the entry was read at and settles on the create, never a final failed", async () => {
+  it("follows the entry to its create and settles on it, whatever server_info stated, never a final failed", async () => {
     const { answer, sent } = await read(1001);
     expect(answer).toMatchObject({ state: "settled", transaction: HASH, position: 1001, finality: "validated", presented: "yes" });
-    expect(sent).toStrictEqual(["server_info@1000", "ledger_entry", "server_info@1001", "account_tx 951-1001"]);
+    expect(sent).toStrictEqual(["server_info@1000", "ledger_entry", `tx ${HASH}`]);
   });
 
-  it("twin: a channel created at the position, which no search from the ledger after it holds, is failed, before-position", async () => {
-    const { answer } = await read(950);
+  it("twin: a channel created at the position is failed, before-position, from the entry alone", async () => {
+    const { answer, sent } = await read(950);
     expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", foreign: [] });
-  });
-
-  it("a second server_info behind the first (a balancer's other node) still searches to the first answer's validated ledger", async () => {
-    const presented = { ...P, payload: { ...(P["payload"] as object), channelId: ROW.channel } };
-    const ref = await uptoXrpl.reference(presented as never, O);
-    if (isRefusal(ref)) throw new Error(ref.code);
-    const answers = [1001, 1000];
-    const ranges: string[] = [];
-    const create: XrplLanded = { hash: HASH, validated: true, ledgerIndex: 1001, result: "tesSUCCESS", blob: BLOB, createdChannels: [ROW.channel] };
-    const reader = xrplReader({
-      server: async () => {
-        const v = answers.shift()!;
-        return { validated: v, completeLedgers: "1-1001" };
-      },
-      channel: async () => ROW.entry as never,
-      accountTx: async (a, range) => {
-        ranges.push(`${range.min}-${range.max}`);
-        return { transactions: a === ROW.opener && range.max >= 1001 ? [create] : [], min: range.min, max: range.max };
-      },
-    });
-    const answer = await uptoXrpl.status({ ...ref, fromLedger: 951 }, reader, { act: "payment", finality: "validated", after: 950 });
-    expect(answer).toMatchObject({ state: "settled", transaction: HASH, position: 1001 });
-    expect(ranges).toStrictEqual(["951-1001"]);
+    expect(sent).toStrictEqual(["server_info@1000", "ledger_entry"]);
   });
 
   // An `account_tx` that answers as rippled's API version 1 does past the validated ledger: the range up to the
   // validated ledger, named as its `ledger_index_max` (rippled's src/xrpld/rpc/handlers/account/AccountTx.cpp). The
-  // channel was created at the position: the search to the validated ledger reads whole and answers failed,
-  // before-position.
-  it("searches to the validated ledger", async () => {
+  // channel the validated ledger does not show: the payer's search reads to the validated ledger and holds no create.
+  it("searches to the validated ledger for a channel the ledger does not show", async () => {
     const presented = { ...P, payload: { ...(P["payload"] as object), channelId: ROW.channel } };
     const ref = await uptoXrpl.reference(presented as never, O);
     if (isRefusal(ref)) throw new Error(ref.code);
     const ranges: string[] = [];
     const reader = xrplReader({
       server: async () => ({ validated: 1000, completeLedgers: "1-1000" }),
-      channel: async () => ROW.entry as never,
+      channel: async () => ({ notFound: true, ledgerIndex: 1000 }),
       accountTx: async (_a, range) => {
         ranges.push(`${range.min}-${range.max}`);
         return { transactions: [], min: range.min, max: Math.min(range.max, 1000) };
       },
     });
     const answer = await uptoXrpl.status({ ...ref, fromLedger: 951 }, reader, { act: "payment", finality: "validated", after: 950 });
-    expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", foreign: [] });
+    expect(answer).toStrictEqual({ state: "pending", reason: "not-found", foreign: [] });
     expect(ranges).toStrictEqual(["951-1000"]);
   });
 

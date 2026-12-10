@@ -485,17 +485,25 @@ describe("mpp/session/xrpl", () => {
     const ref = await sessionXrpl.reference(open(V.XS2.blob), C_X);
     if ("refused" in ref) throw new Error(ref.code);
     const payer = V.XS2.account as string;
-    const at = (l: string) => (l === "validated" ? V.XS7.ledger : V.XS7.ledger + 1);
+    const at = (l: string | number) => (typeof l === "number" ? l : l === "validated" ? V.XS7.ledger : V.XS7.ledger + 1);
+    // The payer's account at the row's ledgers, and before the search's start, ledger 899.
     const r = xrplReader({
       server: async () => ({ validated: V.XS7.ledger, completeLedgers: `1-${V.XS7.ledger}` }),
-      accountInfo: async (a, l) => (a === payer ? { sequence: V.XS7.accountSequence, ledgerIndex: at(l) } : { notFound: true, ledgerIndex: at(l) }),
+      accountInfo: async (a, l) =>
+        a !== payer
+          ? { notFound: true, ledgerIndex: at(l) }
+          : l === 899
+            ? { ...V.XS7.accountBefore, ledgerIndex: 899 }
+            : { sequence: V.XS7.accountSequence, tickets: 0, ledgerIndex: at(l) },
     });
     expect(await sessionXrpl.status({ ...ref, fromLedger: 900 } as never, r, { act: "payment", finality: "validated" })).toStrictEqual(V.XS7.expect);
   });
 
   // XS8: the stock session's channel, read through sessionXrplStock's status from the reference of XS6's voucher naming
-  // the row's channel. Only the row's opener answers account_tx, so a read of another account's finds nothing.
-  it("XS8: the stock session's channel, read by its create in the account_tx of the channel's Account", async () => {
+  // the row's channel: a channel the ledger shows along its thread, by its entry's last modifier, looked up by hash; one
+  // it does not show in the payer's account_tx. Only the row's opener answers account_tx, so a read of another account's
+  // finds nothing.
+  it("XS8: the stock session's channel, read by its create along the channel's thread, or in the payer's account_tx", async () => {
     type Row = { case: string; channel: string; entry: Record<string, string> | null; opener: string; creates: { blob: string; ledgerIndex: number }[]; complete?: string; expect: unknown };
     const voucher = V.XS6.presented as MppCredential<MppChallenge>;
     const blobOf = (name: string): string => (name === "XS2" ? V.XS2.blob : V.XS8.blobs[name]);
@@ -515,6 +523,8 @@ describe("mpp/session/xrpl", () => {
       }));
       const r = xrplReader({
         ...(row.complete === undefined ? {} : { server: async () => ({ validated: 1000, completeLedgers: row.complete! }) }),
+        // As rippled answers `tx` by hash: the create, or, for one it does not hold, not found with no range searched.
+        tx: async (h) => creates.find((c) => c.hash === h) ?? { notFound: true, searchedAll: false },
         // As rippled serves account_tx: only the transactions in the ledgers asked.
         accountTx: async (a, range) => ({
           transactions: a === row.opener ? creates.filter((c) => c.ledgerIndex >= range.min && c.ledgerIndex <= range.max) : [],

@@ -164,6 +164,8 @@ describe("x402/upto/xrpl: the read of the channel's create", () => {
       }));
       const reader = xrplReader({
         ...(row.complete === undefined ? {} : { server: async () => ({ validated: 1000, completeLedgers: row.complete! }) }),
+        // As rippled answers `tx` by hash: the create, or, for one it does not hold, not found with no range searched.
+        tx: async (h) => creates.find((c) => c.hash === h) ?? { notFound: true, searchedAll: false },
         // As rippled serves account_tx: only the transactions in the ledgers asked.
         accountTx: async (a, range) => ({
           transactions: a === row.opener ? creates.filter((c) => c.ledgerIndex >= range.min && c.ledgerIndex <= range.max) : [],

@@ -1133,7 +1133,7 @@
   ]
  },
  "read": {
-  "about": "The read of x402/exact/xrpl by the payer's instrument, its signer and its authority (the profile x402-exact-xrpl.md, rules 10 and 11), and the search read whole (rule 15), each row on a constructed server holding ledgers 1 to ledger, all validated, its current ledger ledger + 1, ledger 1000 where the row names none (test/fixtures/xrpl-reader.ts): reference of the presented blob under V2's accepted, read from ledger 900 at the mark validated; account_tx answers the landed blob, or nothing where the row names none, for the payer's account alone (any other account's account_tx is empty, its account_info finds no account and its tickets are absent), validated at ledger 990 with meta.delivered_amount 1000000 drops where it succeeded, or the row's delivered, and the result given otherwise; account_info answers accountSequence, and a ticket's ledger_entry ticketPresent, at both ledgers; tx answers the landed blob only where it is the presented one. Blobs are made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519 from the keys of Ed25519 entropy 01x16 (the payer) and 02x16, by xrpl.org's Ed25519 key derivation. Each expect is the answer the profile read-status (read-status.md) and the profile x402-exact-xrpl.md (rules 9 to 15) give that ledger, read at the mark validated for the act payment.",
+  "about": "The read of x402/exact/xrpl by the payer's instrument, its signer and its authority (the profile x402-exact-xrpl.md, rules 10 and 11), and the search read whole (rule 15), each row on a constructed server holding ledgers 1 to ledger, all validated, its current ledger ledger + 1, ledger 1000 where the row names none (test/fixtures/xrpl-reader.ts): reference of the presented blob under V2's accepted, read from ledger 900 at the mark validated; account_tx answers the landed blob, or nothing where the row names none, for the payer's account alone (any other account's account_tx is empty, its account_info finds no account and its tickets are absent), validated at ledger 990 with meta.delivered_amount 1000000 drops where it succeeded, or the row's delivered, and the result given otherwise; account_info answers accountSequence and ticketCount, the account's TicketCount, and a ticket's ledger_entry ticketPresent, at both ledgers, and at ledger 899, the ledger before the search's start, accountBefore's sequence and tickets, the account as it stood before the row's ledger holds any transaction of it, so that its Sequence and TicketCount move by exactly what the landed transaction took and the search, read whole, proves absence (rule 15); tx answers the landed blob only where it is the presented one. Blobs are made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519 from the keys of Ed25519 entropy 01x16 (the payer) and 02x16, by xrpl.org's Ed25519 key derivation. Each expect is the answer the profile read-status (read-status.md) and the profile x402-exact-xrpl.md (rules 9 to 15) give that ledger, read at the mark validated for the act payment.",
   "rows": [
    {
     "case": "a ticket: V2's fields with Sequence 0 and TicketSequence 9 (TicketSequence, ripple-binary-codec 2.11.0 dist/enums/definitions.json L572), signed again by its payer; the presented blob lands, the ticket absent at both ledgers: settled on it, presented yes",
@@ -1141,6 +1141,8 @@
     "landed": "12000022000000002400000000201B000003E82029000000095011FD9AF578DE2AF5DFC44BE5821EEF4EFE048BB2268AC8F59D58162E8310A3AB736140000000000F424068400000000000000C7321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F974406996AA9CFCBFE624ACD0E95F6693F49B37F506B18B26112888DAD517ED6D0B00A1DC1035D9C43BC11291F6243D1C5EE275938BECEB13C583C3AA00F59AF2070D81144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831412EF6422DC22833EF13442F83E89FB113C01A65A",
     "accountSequence": 7,
     "ticketPresent": false,
+    "ticketCount": 0,
+    "accountBefore": { "sequence": 7, "tickets": 1 },
     "expect": {
      "state": "settled",
      "transaction": "3F726F076A915B0B99175236C1AF6A696A10CFA71FC4A5BFDFC2355F1F171E9A",
@@ -1166,6 +1168,8 @@
     "result": "tecPATH_DRY",
     "accountSequence": 8,
     "ticketPresent": true,
+    "ticketCount": 1,
+    "accountBefore": { "sequence": 7, "tickets": 1 },
     "expect": {
      "state": "failed",
      "reason": "transaction-failed",
@@ -1183,6 +1187,8 @@
     "landed": "12000022000000002400000007201B000003E85011FD9AF578DE2AF5DFC44BE5821EEF4EFE048BB2268AC8F59D58162E8310A3AB736140000000000F424068400000000000000C7321ED26D54D80051A116166CF76FEA87330D546680B875827B87AF1B1D58B9EB464E17440C29869F1E31A57E779605086810E89F9F1C7719F4131D4997BBD651F60CFF20B04B17DA8AEE76A76C8AF2B826068986A119BF6E30F6E4A106505A67162CC880081144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831412EF6422DC22833EF13442F83E89FB113C01A65A",
     "accountSequence": 8,
     "ticketPresent": true,
+    "ticketCount": 1,
+    "accountBefore": { "sequence": 7, "tickets": 1 },
     "expect": {
      "state": "settled",
      "transaction": "C54FE98971900A54A190156C55AF4C46F8045CF1B8B326D1E54DF377324346D5",
@@ -1207,6 +1213,8 @@
     "landed": "12000022000000002400000007201B000003E85011FD9AF578DE2AF5DFC44BE5821EEF4EFE048BB2268AC8F59D58162E8310A3AB736140000000000F424068400000000000000C7321ED26D54D80051A116166CF76FEA87330D546680B875827B87AF1B1D58B9EB464E17440B425172119D2378EDA52247950139160F315DED5D62CB7093799BCAB9459AD62CA4F2F14099BA4ADB04AF2D3A323B76D14AEA8F7DA3B8E25489341C7C285320D81144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831412EF6422DC22833EF13442F83E89FB113C01A65A8C14F59A8039C40BF1A6ADF7CEC4374C6449CBD0F114",
     "accountSequence": 8,
     "ticketPresent": true,
+    "ticketCount": 1,
+    "accountBefore": { "sequence": 7, "tickets": 1 },
     "expect": {
      "state": "settled",
      "transaction": "D0FCEDE82FD70A8036F4D8619236587050FCBAF7B89A8AAE83B8F69612055F6B",
@@ -1233,6 +1241,8 @@
     "parent": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB",
     "accountSequence": 8,
     "ticketPresent": true,
+    "ticketCount": 1,
+    "accountBefore": { "sequence": 7, "tickets": 1 },
     "expect": {
      "state": "settled",
      "transaction": "BD67E16D6DC27AFD8D5EF291292C387F8F49543EF6F7338A0F1D61E69D21126D",
@@ -1258,6 +1268,8 @@
     "ledger": 1010,
     "accountSequence": 7,
     "ticketPresent": true,
+    "ticketCount": 1,
+    "accountBefore": { "sequence": 7, "tickets": 1 },
     "expect": {
      "state": "failed",
      "reason": "instrument-unused",
@@ -1271,6 +1283,8 @@
     "landed": "12000022000000002400000007201B000003E85011FD9AF578DE2AF5DFC44BE5821EEF4EFE048BB2268AC8F59D58162E8310A3AB736140000000000F424068400000000000000C7321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F974401F1702BC8205DF3137BF5AA18DF21D07B7E995B7BFECE11E5BDC850C90700F568E1828E20732543563E56D6BC8844353AB4442835B91448F4A56BEEB803DBB0481144D34F18EEBFD64C25996D2C5BD8C699DDEB946268314F59A8039C40BF1A6ADF7CEC4374C6449CBD0F114",
     "accountSequence": 8,
     "ticketPresent": true,
+    "ticketCount": 1,
+    "accountBefore": { "sequence": 7, "tickets": 1 },
     "expect": {
      "state": "failed",
      "reason": "instrument-consumed",
@@ -1296,6 +1310,8 @@
     "landed": "12000022000000002400000007201B000003E85011FD9AF578DE2AF5DFC44BE5821EEF4EFE048BB2268AC8F59D58162E8310A3AB736140000000000F424068400000000000000C7321ED26D54D80051A116166CF76FEA87330D546680B875827B87AF1B1D58B9EB464E17440A4E4701C173458542C85ED4AAA221C91382F31B75BF41D902FC7C0EBF2728D0CCB96A42A6D6BA93096E37088320FDEAE638B0B44234585682D87B55C1F10C60581144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831412EF6422DC22833EF13442F83E89FB113C01A65A8C1412EF6422DC22833EF13442F83E89FB113C01A65A",
     "accountSequence": 8,
     "ticketPresent": false,
+    "ticketCount": 0,
+    "accountBefore": { "sequence": 7, "tickets": 0 },
     "expect": {
      "state": "failed",
      "reason": "instrument-consumed",
@@ -1322,6 +1338,8 @@
     "ledger": 1010,
     "accountSequence": 7,
     "ticketPresent": false,
+    "ticketCount": 0,
+    "accountBefore": { "sequence": 7, "tickets": 0 },
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
@@ -1334,6 +1352,8 @@
     "ledger": 990,
     "accountSequence": 7,
     "ticketPresent": true,
+    "ticketCount": 1,
+    "accountBefore": { "sequence": 7, "tickets": 1 },
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
@@ -1347,6 +1367,8 @@
     "delivered": "400000",
     "accountSequence": 8,
     "ticketPresent": false,
+    "ticketCount": 0,
+    "accountBefore": { "sequence": 7, "tickets": 0 },
     "expect": {
      "state": "settled",
      "transaction": "08CE7DB5A96191FF7180ABF9169C154CF701AA416877427B9FC1007281E9397F",

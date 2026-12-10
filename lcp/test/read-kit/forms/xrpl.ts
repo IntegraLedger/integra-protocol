@@ -17,8 +17,15 @@
 // rule 9 answers alike. What moved is put back in the case's terms by asset (XRP is `A`, the issued currency `B`),
 // account and transaction; a create deposits XRP alone, so a case's other asset on an opening or a channel is spelled
 // as XRP of the case's amount, which read-status rule 10 answers alike, and put back as the case's asset. The form
-// skips exactly the cases each pairing's profile declares inapplicable to the read kit (`declared`). `x402/upto/xrpl`'s
-// channel is made as the stock session's is: the payment names the channel and its payer, and the read finds the create.
+// skips exactly the cases each pairing's profile declares inapplicable to the read kit (`declared`). The payer's account
+// answers `account_info` at the ledger before the search's start too, as the read's proof of absence asks it (the profile
+// x402-exact-xrpl.md, rule 15): Sequence 7 and one ticket for each validated transaction of the payer's a ticket signs,
+// so that the account moves by exactly what the listing holds and a search read whole proves absence; and, where the
+// case's search proves no absence, Sequence 6, a sequence number taken by a transaction the listing leaves out. Every
+// case runs so, those whose search proves absence and those whose search proves none alike. `x402/upto/xrpl`'s channel
+// is made as the stock session's is: the payment names the channel and its payer; the entry the ledger shows names the
+// create as the transaction that last modified it, which the read looks up by its hash, and the payer's account_tx holds
+// the create of a channel the ledger does not show.
 import { createHash } from "node:crypto";
 import { encode } from "ripple-binary-codec";
 import { ReaderError } from "../../../src/evm.js";
@@ -148,19 +155,31 @@ function ledgerOf(form: Form, c: ReadCase) {
   }
   landed.sort((a, b) => (a.ledgerIndex ?? 0) - (b.ledgerIndex ?? 0));
   const history = f.history;
+  const created0 = landed.find((l) => l.createdChannels !== undefined);
   const fail = (): never => {
     if (f.unreadable === "transport") throw new ReaderError("transport");
     if (f.unreadable === "unparseable") throw new ReaderError("malformed");
     throw new ReaderError("too-large");
   };
   const channelShown = form === "channel" && f.seen.length > 0;
+  // The payer's account before the search's start (the ledger before `refOf`'s fromLedger), as the case's ledger
+  // leaves it: Sequence 7, the instrument, and one ticket for each transaction of the payer's that a ticket signs and
+  // the listing holds validated, each of which takes one. Where the case's search proves no absence, the account took one
+  // more sequence number than the listing shows: the listing leaves one of the payer's transactions out.
+  const before = BASE - 51;
+  const unproven = c.coverage === "full" && f.search.whole && f.search.proven !== true;
+  const ticketed = f.seen.filter((s) => !s.consumed && s.party === "payer" && s.mark === "final" && s.position !== undefined).length;
+  // The ledger each read names: `validated`, `current`, or the index of one.
+  const at = (ledger: "validated" | "current" | number): number => (ledger === "validated" ? validated : ledger === "current" ? current : ledger);
   const reader: XrplReader = {
     network: f.unreadable === "chain-mismatch" ? "xrpl:0" : NETWORK,
     server: async () => {
       if (f.unreadable !== undefined && f.unreadable !== "chain-mismatch") fail();
       return { validated, completeLedgers: history ? `${BASE - 100}-${validated}` : `${BASE - 100}-${BASE - 60}` };
     },
-    tx: async () => ({ notFound: true, searchedAll: f.search.whole }),
+    // A transaction by its hash: on a channel, the create its entry names; otherwise none the server finds.
+    tx: async (h) =>
+      (form === "channel" ? landed.find((l) => l.hash === h && l.createdChannels !== undefined) : undefined) ?? { notFound: true, searchedAll: f.search.whole },
     // Only the payer's account holds the case's transactions and its instrument: a read of any other account's
     // `account_tx` meets nothing, its `account_info` finds no account, and its ticket is absent.
     accountTx: async (account, range) => ({
@@ -170,16 +189,20 @@ function ledgerOf(form: Form, c: ReadCase) {
     }),
     accountInfo: async (account, ledger) => {
       const v = f.value;
-      if (v === undefined || account !== PAYER) return { notFound: true, ledgerIndex: ledger === "validated" ? validated : current };
-      if (ledger === "validated") return { sequence: v.consumed && v.mark === "final" ? 8 : 7, ledgerIndex: validated };
-      if (v.head !== undefined) return { sequence: v.head.consumed ? 8 : 7, ledgerIndex: current };
-      if (v.mark !== "final" || v.consumed) return { sequence: v.consumed ? 8 : 7, ledgerIndex: current };
+      const index = at(ledger);
+      if (v === undefined || account !== PAYER) return { notFound: true, ledgerIndex: index };
+      if (index === before) return { sequence: unproven ? 6 : 7, tickets: ticketed, ledgerIndex: index };
+      if (index === validated) return { sequence: v.consumed && v.mark === "final" ? 8 : 7, tickets: 0, ledgerIndex: validated };
+      if (index !== current) return { notFound: true, ledgerIndex: index };
+      if (v.head !== undefined) return { sequence: v.head.consumed ? 8 : 7, tickets: 0, ledgerIndex: current };
+      if (v.mark !== "final" || v.consumed) return { sequence: v.consumed ? 8 : 7, tickets: 0, ledgerIndex: current };
       return { notFound: true, ledgerIndex: current };
     },
     ticket: async (account) => ({ present: account === PAYER, ledgerIndex: validated }),
+    // The channel's entry names its create as the transaction that last modified it.
     channel: async (id) =>
-      channelShown && id === CHANNEL
-        ? { account: PAYER, destination: PAYEE, amount: "1000000" }
+      channelShown && id === CHANNEL && created0 !== undefined
+        ? { account: PAYER, destination: PAYEE, amount: "1000000", previousTxn: created0.hash, previousLedger: created0.ledgerIndex ?? validated }
         : { notFound: true, ledgerIndex: validated },
   };
   const others = (c.query.others ?? []).map((o) =>

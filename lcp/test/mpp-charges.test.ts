@@ -394,7 +394,7 @@ describe("mpp-charge-xrpl.json", () => {
       const ref = await chargeXrpl.reference(credential(placed, row.payload), placed);
       if ("refused" in ref) throw new Error(ref.code);
       const validated = row.ledger ?? 1000;
-      const at = (l: string) => (l === "validated" ? validated : validated + 1);
+      const at = (l: string | number) => (typeof l === "number" ? l : l === "validated" ? validated : validated + 1);
       const found = landed(V.V3.blob, { delivered: "1000000" });
       const r = xrplReader({
         server: async () => ({ validated, completeLedgers: `1-${validated}` }),
@@ -404,7 +404,11 @@ describe("mpp-charge-xrpl.json", () => {
           min: range.min,
           max: range.max,
         }),
-        accountInfo: async (a, l) => (a === payer ? { sequence: row.accountSequence, ledgerIndex: at(l) } : { notFound: true, ledgerIndex: at(l) }),
+        // The payer's account before the search's start, ledger 899, and at the row's ledgers.
+        accountInfo: async (a, l) =>
+          a !== payer
+            ? { notFound: true, ledgerIndex: at(l) }
+            : { sequence: l === 899 ? 7 : row.accountSequence, tickets: 0, ledgerIndex: at(l) },
       });
       expect(await chargeXrpl.status({ ...ref, fromLedger: 900 }, r, { act: "payment", finality: "validated" }), row.case).toStrictEqual(row.expect);
     }
