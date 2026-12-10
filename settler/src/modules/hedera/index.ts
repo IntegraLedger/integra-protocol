@@ -4,7 +4,12 @@
  * as `extra.feePayer`, so the key is always the seller's fee-payer account's (`extra.key` `fee-payer`): it signs the
  * buyer's transfer as the account that pays its fee. It reaches the module as the `FacilitatorHederaSigner` the class
  * takes, and its account is in `signers` and the class's `extra.feePayer`. lcp's checks of the pairing come first and
- * name the instrument; lcp's read goes through the seller's Mirror Node.
+ * name the instrument; lcp's read goes through the seller's Mirror Node, with no position. A position read at the
+ * claim can lie above an act the payer landed under H before it, a first body that landed before the client signed
+ * again under a new transaction id, which the read would then miss or answer `before-position`, and the retry,
+ * which never lands, `failed`. lcp's read proves absence only from a position at or below the chain as it stood when H
+ * was made, and the module never sees H issued, so it gives none: the read makes the listing search, which proves no
+ * absence and answers `absence-unproven` where it would answer `failed`.
  *
  * The transfer-executor form, `x402/exact/hedera/transfer-executor`, is built in `./executor.ts` and is not started
  * from configuration: no member of this configuration names an executor, and x402's specification of the method
@@ -17,6 +22,7 @@ import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import type { Network, SchemeNetworkFacilitator } from "@x402/core/types";
 import type { FacilitatorHederaSigner } from "@x402/hedera";
 import { ExactHederaScheme } from "@x402/hedera/exact/facilitator";
+import { isObject } from "../../answers.js";
 import { NodeError } from "../../http.js";
 import {
   outcomeOf,
@@ -76,6 +82,15 @@ function nanos(t: string): bigint {
   return BigInt(m[1]!) * 1_000_000_000n + BigInt((m[2] ?? "").padEnd(9, "0"));
 }
 
+/** The mirror's latest consensus timestamp: `timestamp.to` of its newest block, a malformed one rejecting. */
+async function latestOf(mirror: Mirror, deadline: number): Promise<string> {
+  const newest = await mirrorReader(mirror, deadline).newestBlock();
+  const t = isObject(newest) && isObject(newest.timestamp) ? newest.timestamp.to : undefined;
+  if (typeof t !== "string") throw new NodeError("malformed", true, "a block's timestamp");
+  nanos(t);
+  return t;
+}
+
 /**
  * The class, its settle naming the payment's own transaction id where it answers `transaction_failed` naming none: the
  * class answers so a submission that threw, which a node may have taken, and the id, the payer's, is known before the
@@ -124,7 +139,8 @@ export function hederaModule(c: HederaConfig): Module {
         const ref = await checked(p);
         if (isRefusal(ref)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
         // The search position an earlier live answer returned, a `HederaCursor`, which carries the entries the search
-        // could not decode; the read answers one out of its form `unparseable`.
+        // could not decode; the read answers one out of its form `unparseable`. The module gives no position (above),
+        // so the read makes the listing search, which proves no absence.
         const search = at.search as HederaCursor | undefined;
         const answer = await exactHedera.status(ref, mirrorReader(mirror, at.deadline), {
           act: "payment",
@@ -143,7 +159,7 @@ export function hederaModule(c: HederaConfig): Module {
       async validity(p, at) {
         const ref = await checked(p);
         if (isRefusal(ref)) return "passed";
-        const head = await mirrorReader(mirror, at.deadline).latest();
+        const head = await latestOf(mirror, at.deadline);
         const end = nanos(ref.validStart) + BigInt(ref.validDuration) * 1_000_000_000n;
         return nanos(head) >= end ? "passed" : "open";
       },

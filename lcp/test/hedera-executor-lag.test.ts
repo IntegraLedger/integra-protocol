@@ -9,6 +9,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { executorStatus, type HederaReader, type MirrorEntry } from "../src/hedera.js";
+import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
 
 const X = JSON.parse(readFileSync(new URL("../vectors/x402-exact-hedera-transfer-executor.json", import.meta.url), "utf8"));
 const REF = X.status.reference as { transaction: string };
@@ -26,7 +27,8 @@ function mirror(byId: MirrorEntry[] | null) {
       asked.push(`id ${id}`);
       return byId;
     },
-    latest: async () => LATEST,
+    newestBlock: async () => blockEndingAt(LATEST),
+    ...NO_WALK,
     oldest: async () => "archival",
     created: async () => [],
     newest: async () => [],

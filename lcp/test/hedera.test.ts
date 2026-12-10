@@ -19,6 +19,7 @@ import {
   type MirrorEntry,
 } from "../src/hedera.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
+import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
 import { rowsOf } from "./rows.js";
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"));
@@ -30,7 +31,7 @@ const hex = (b: Uint8Array) => Buffer.from(b).toString("hex");
 const fromHex = (h: string) => Uint8Array.from(Buffer.from(h, "hex"));
 const fromB64 = (s: string) => Uint8Array.from(Buffer.from(s, "base64"));
 
-/** A mirror's answers, as a vector row gives them. */
+/** A mirror's answers, as a vector row gives them: `latest`, the end of its newest block. */
 export interface Mirror {
   latest?: string;
   oldest?: string;
@@ -56,10 +57,11 @@ function mirrorReader(m: Mirror, network = "hedera:testnet"): HederaReader {
       if (m.byId === "reader-error") throw new Error("transport");
       return m.byId;
     },
-    latest: async () => {
+    newestBlock: async () => {
       if (m.latest === "reader-error") throw new Error("transport");
-      return m.latest ?? "1700000010.000000000";
+      return blockEndingAt(m.latest ?? "1700000010.000000000");
     },
+    ...NO_WALK,
     oldest: async () => m.oldest ?? "archival",
     accountTransactions: async () => {
       const p = m.pages?.[page++];
@@ -236,14 +238,15 @@ describe("x402-exact-hedera.json", () => {
   // search on to, ends the search where the call began; the read answered pending there on every call, a fault that
   // never clears, where the id's read held an entry.
   it("is unreadable where a page fails at the position an earlier call moved the search on to", async () => {
-    const rows = V.V5.rows as { case: string; query: { after: string }; mirror: Mirror }[];
+    const rows = V.V5.rows as { case: string; query: object; mirror: Mirror }[];
     const row = rows.find((r) => r.case.startsWith("the entry under the id carries another memo"))!;
     const creation = row.mirror.created![0]!;
-    // The page from the search's start lists the witness's creation; every page after the creation is refused.
+    // The page from the search's start, the start of the chain, lists the witness's creation; every page after the
+    // creation is refused.
     const reader: HederaReader = {
       ...mirrorReader(row.mirror),
       accountTransactions: async ({ after }) => {
-        if (after === row.query.after) return { transactions: [creation], next: null };
+        if (after === "0.0") return { transactions: [creation], next: null };
         throw new Error("refused");
       },
     };
@@ -367,10 +370,16 @@ describe("x402-exact-hedera.json", () => {
       undecoded: resumed.search.undecoded,
       foreign: [],
     });
-    for (const search of [lapsed.mirror.latest, { at: "1700000200x" }, { at: lapsed.mirror.latest, undecoded: [""] }, { at: lapsed.mirror.latest, undecoded: "u" }]) {
-      const reader = { ...mirrorReader(lapsed.mirror), latest: () => Promise.reject(new Error("read")) };
+    // The walk's position and the listing's are not mixed (rule 13): a position carrying `walk` given to a read with no
+    // position, and one carrying none given to a read with a position, are unparseable too.
+    const walked = { at: lapsed.mirror.latest, walk: { target: 2, next: 2 } };
+    for (const search of [lapsed.mirror.latest, { at: "1700000200x" }, { at: lapsed.mirror.latest, undecoded: [""] }, { at: lapsed.mirror.latest, undecoded: "u" }, walked]) {
+      const reader = { ...mirrorReader(lapsed.mirror), newestBlock: () => Promise.reject(new Error("read")) };
       expect(await hederaStatus(V.V5.reference, reader, { ...lapsed.query, search } as never), JSON.stringify(search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     }
+    const reader = { ...mirrorReader(lapsed.mirror), newestBlock: () => Promise.reject(new Error("read")) };
+    const positioned = { ...lapsed.query, after: "1699999999.000000000", search: { at: lapsed.mirror.latest } };
+    expect(await hederaStatus(V.V5.reference, reader, positioned as never)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("plant 2: a transfer with no memo is refused before anything is sent, though it echoes the extension", async () => {

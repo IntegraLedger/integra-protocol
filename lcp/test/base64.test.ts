@@ -15,6 +15,7 @@ import { decodeAptosTx } from "../src/aptos.js";
 import { avmCarrier, exactAvm, type AvmParams } from "../src/avm.js";
 import { decodeCardanoTx, exactCardano } from "../src/cardano.js";
 import { exactHedera, hederaStatus, type HederaReader, type MirrorEntry } from "../src/hedera.js";
+import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
 import { exactNear, type NearReader } from "../src/near.js";
 import { ledgerReader, type LedgerJson } from "./read-kit/forms/near.js";
 import { base64Bytes, fromBase64, toBase64 } from "../src/rail-bytes.js";
@@ -288,7 +289,8 @@ describe("what a node answers, with a pad bit set", () => {
     const reader = (entries: MirrorEntry[]): HederaReader => ({
       network: V.V5.readerNetwork,
       transactions: async () => entries,
-      latest: async () => V.V5.rows[0].mirror.latest,
+      newestBlock: async () => blockEndingAt(V.V5.rows[0].mirror.latest),
+      ...NO_WALK,
       oldest: async () => "archival",
       created: async () => [],
       newest: async () => [],

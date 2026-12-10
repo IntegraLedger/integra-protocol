@@ -9,10 +9,13 @@
 // shows nothing of the database view behind it. A page shows how far its view holds only by listing a witness (rule 13),
 // and every page names one; this recording holds no answer to the requests the witnesses are read by, so the reader
 // refuses them and the read, with no witness to read to, asks no page; fixtures/hedera-witness-testnet.json holds the
-// reads to a witness. Every answer is a recorded one; a request the recording does not hold is refused.
+// reads to a witness. Every answer is a recorded one; a request the recording does not hold is refused. The search that
+// reads the listing is the one a read given no position makes (rule 13): each read here is given none, resumes that
+// search at the recorded position, and reads the mirror as one that holds every record.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactHedera, type HederaReader, type MirrorEntry, type MirrorRow } from "../src/hedera.js";
+import { NO_WALK } from "./hedera-blocks.js";
 
 interface Call {
   request: string;
@@ -45,7 +48,6 @@ const pageOf = (account: string, lower: string, until: string) =>
   `/api/v1/transactions?account.id=${account}&timestamp=${lower}&timestamp=lte:${until}&order=asc&limit=100`;
 
 const NEWEST = answer<{ blocks: Block[] }>("/api/v1/blocks?order=desc&limit=1").blocks[0]!;
-const OLDEST = answer<{ blocks: Block[] }>("/api/v1/blocks?order=asc&limit=1").blocks[0]!;
 const LATEST = NEWEST.timestamp.to;
 const ENTRY = answer<{ transactions: MirrorEntry[] }>(`/api/v1/transactions/${F.payment}`).transactions.find((e) => e.nonce === 0)!;
 const SEARCH = answer<Listing>(pageOf(F.buyer, `gt:${F.after}`, LATEST));
@@ -56,8 +58,9 @@ function mirror() {
   const reader: HederaReader = {
     network: F.network,
     transactions: async (id) => answer<{ transactions: MirrorEntry[] }>(`/api/v1/transactions/${id}`).transactions,
-    latest: async () => LATEST,
-    oldest: async () => OLDEST.timestamp.from,
+    newestBlock: async () => NEWEST,
+    ...NO_WALK,
+    oldest: async () => "archival",
     created: async (t) => answer<Listing>(`/api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT&result=success&timestamp=lte:${t}&order=desc&limit=100`).transactions,
     newest: async (t) => answer<Listing>(`/api/v1/transactions?timestamp=lte:${t}&order=desc&limit=1`).transactions,
     accountTransactions: async (q) => {
@@ -82,7 +85,7 @@ const REF = {
   presented: { nodes: [ENTRY.node], maxFee: ENTRY.max_fee, transfer: { hbar: [], tokens: [{ token: F.token, rows: ENTRY.token_transfers!.map(row) }] } },
 };
 const read = (reader: HederaReader, query: Record<string, unknown>) =>
-  exactHedera.status(REF as never, reader, { act: "payment", finality: "consensus", after: F.after, ...query } as never);
+  exactHedera.status(REF as never, reader, { act: "payment", finality: "consensus", search: { at: F.after }, ...query } as never);
 
 /** The buyer's rows of an entry: in `transfers`, and debiting it in `token_transfers`. */
 const hbarRows = (e: MirrorEntry) => (e.transfers ?? []).filter((r) => r.account === F.buyer);

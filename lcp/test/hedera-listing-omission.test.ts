@@ -10,10 +10,13 @@
 // recording names nowhere: the recording holds no transaction at the head, so each read here is given one, and the read
 // reaches the head's witness, as a read through the public mirror does. The id's read answers the mirror's recorded 404
 // where a case says so, as a view behind the payment answers it. Each case asserts the answer rule 13 gives and that it
-// is never `failed`, and that the read made the reads the case is about.
+// is never `failed`, and that the read made the reads the case is about. The search of rule 13 that reads the listing is
+// the one a read given no position makes: each read here is given none, resumes that search at the recorded position, and
+// reads a mirror that holds every record.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactHedera, type HederaReader, type MirrorEntry } from "../src/hedera.js";
+import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
 
 interface Call {
   request: string;
@@ -36,8 +39,8 @@ const F = JSON.parse(readFileSync(new URL("./fixtures/hedera-witness-testnet.jso
 const A = F.A;
 const PAYMENT = A.reference.transactionId;
 const BUYER = A.reference.payer;
-/** The payment read as the act asked about, after its validity passed. */
-const QUERY = { act: "payment" as const, finality: "consensus" as const, after: A.query.after };
+/** The payment read as the act asked about, after its validity passed, the search resumed at the recorded position. */
+const QUERY = { act: "payment" as const, finality: "consensus" as const, search: { at: A.query.after } };
 const recorded = (request: string): Call => {
   const c = A.calls.find((x) => x.request === request);
   if (c === undefined) throw new Error(`no recorded answer for ${request}`);
@@ -105,8 +108,9 @@ function mirror(idNotFound: boolean, f: (p: Page) => Page = (p) => p, presented 
       const c = idNotFound && id === presented ? NOT_FOUND : recorded(`/api/v1/transactions/${id}`);
       return c.status === 404 ? null : (c.answer["transactions"] as MirrorEntry[]);
     },
-    latest: async () => LATEST,
-    oldest: async () => block("/api/v1/blocks?order=asc&limit=1").from,
+    newestBlock: async () => blockEndingAt(LATEST),
+    ...NO_WALK,
+    oldest: async () => "archival",
     created: async (t) => {
       asked.push(`created ${t}`);
       return (recorded(CREATED(t)).answer as unknown as Listing).transactions;

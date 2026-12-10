@@ -10,6 +10,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactHedera, type HederaReader, type MirrorEntry, type MirrorPage } from "../src/hedera.js";
+import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
 
 interface Recorded {
   transactionId: string;
@@ -32,7 +33,8 @@ function mirror(
   const reader: HederaReader = {
     network: "hedera:mainnet",
     transactions: async () => F.byId.transactions,
-    latest: async () => F.latest,
+    newestBlock: async () => blockEndingAt(F.latest),
+    ...NO_WALK,
     oldest: async () => o.oldest ?? "archival",
     created: async () => {
       if (o.created === "refused") throw new Error("refused");

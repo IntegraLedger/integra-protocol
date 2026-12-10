@@ -6,10 +6,13 @@
 // each read took, and a search is read whole only where a page lists the transaction at the head: the recording holds
 // neither that transaction nor the page after the creation, so each read asks for them, is refused, and answers pending
 // at the creation, where it answered failed when the creation was taken as the end of the search. Every answer is a
-// recorded one; a request the recording does not hold is refused.
+// recorded one; a request the recording does not hold is refused. The search that reads the listing is the one a read
+// given no position makes (rule 13): each read here is given none, resumes that search at the recorded position, and
+// reads the mirror as one that holds every record, so the recorded oldest block is not asked.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { exactHedera, type HederaReader, type MirrorEntry } from "../src/hedera.js";
+import { exactHedera, type HederaReader, type MirrorBlock, type MirrorEntry } from "../src/hedera.js";
+import { NO_WALK } from "./hedera-blocks.js";
 
 interface Call {
   request: string;
@@ -43,15 +46,15 @@ function mirror(r: Read, swap: Record<string, Call> = {}) {
     if (c === undefined) throw new Error(`no recorded answer for ${request}`);
     return c;
   };
-  const block = (request: string) => (answer(request).answer as { blocks: { timestamp: { from: string; to: string } }[] }).blocks[0]!.timestamp;
   const reader: HederaReader = {
     network: F.network,
     transactions: async (id) => {
       const c = answer(`/api/v1/transactions/${id}`);
       return c.status === 404 ? null : (c.answer["transactions"] as MirrorEntry[]);
     },
-    latest: async () => block("/api/v1/blocks?order=desc&limit=1").to,
-    oldest: async () => block("/api/v1/blocks?order=asc&limit=1").from,
+    newestBlock: async () => (answer("/api/v1/blocks?order=desc&limit=1").answer as { blocks: MirrorBlock[] }).blocks[0]!,
+    ...NO_WALK,
+    oldest: async () => "archival",
     created: async (t) => (answer(CREATED(t)).answer as Listing).transactions,
     newest: async (t) => (answer(NEWEST(t)).answer as Listing).transactions,
     accountTransactions: async (q) => {
@@ -61,7 +64,13 @@ function mirror(r: Read, swap: Record<string, Call> = {}) {
   };
   return { reader, asked };
 }
-const read = (r: Read, reader: HederaReader) => exactHedera.status(r.reference as never, reader, r.query as never);
+/** The read the recording made, given no position: the listing search resumed at the recorded position. */
+const read = (r: Read, reader: HederaReader) => {
+  const { after, ...query } = r.query;
+  return exactHedera.status(r.reference as never, reader, { ...query, search: { at: after } } as never);
+};
+/** The requests the recording holds, but the oldest block's, which a read of a mirror that holds every record does not ask. */
+const recorded = (r: Read) => r.calls.map((c) => c.request).filter((q) => q !== "/api/v1/blocks?order=asc&limit=1");
 const listing = (r: Read, request: string) => r.calls.find((c) => c.request === request)!.answer as Listing;
 /** The first creation of an answer that credits the account it creates: the witness the read takes. */
 const witnessIn = (l: Listing) => l.transactions.find((t) => (t.transfers ?? []).some((x) => x.account === t.entity_id && x.amount > 0))!;
@@ -105,7 +114,7 @@ describe("the search for H read to a witness, on the testnet buyer's account", (
         },
       ],
     });
-    expect(m.asked).toEqual([...A.calls.map((c) => c.request), ...TO_HEAD(A, LATEST)]);
+    expect(m.asked).toEqual([...recorded(A), ...TO_HEAD(A, LATEST)]);
   });
 
   it("a view behind the buyer's last entry answers the page without it and without the witness: not read whole, held at the last entry listed", async () => {
@@ -149,7 +158,7 @@ describe("the search for H read to a witness across a window that lists no entry
     const m = mirror(B);
     expect(await read(B, m.reader)).toEqual({ state: "pending", reason: "search-incomplete", search: { at: WITNESS.consensus_timestamp }, foreign: [] });
     const latest = (B.calls[0]!.answer as { blocks: { timestamp: { to: string } }[] }).blocks[0]!.timestamp.to;
-    expect(m.asked).toEqual([...B.calls.map((c) => c.request), ...TO_HEAD(B, latest)]);
+    expect(m.asked).toEqual([...recorded(B), ...TO_HEAD(B, latest)]);
     const pages = B.calls.filter((c) => c.request.includes("account.id=")).map((c) => c.answer as Listing);
     expect(pages.map((p) => p.transactions.length)).toEqual([0, 1, 1]);
     // The window: 60 days from the page's lower bound, the end its next page starts after.

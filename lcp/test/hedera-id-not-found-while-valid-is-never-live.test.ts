@@ -9,10 +9,13 @@
 // is read 60 s into its validity: the mirror's latest consensus timestamp is 1794955139, the transaction at it one that
 // credits an account the recording names nowhere (the head's witness), and the pages are answered from the recorded
 // last page, the buyer's entries up to that timestamp. The id's read answers the mirror's recorded 404, as a view that
-// left the payment out answers it. Each case asserts its answer and that the read asked for the pages it is about.
+// left the payment out answers it. Each case asserts its answer and that the read asked for the pages it is about. The
+// search that reads the listing is the one a read given no position makes (rule 13): each read here is given none,
+// resumes that search at the recorded position, and reads a mirror that holds every record.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exactHedera, type HederaReader, type MirrorEntry } from "../src/hedera.js";
+import { blockEndingAt, NO_WALK } from "./hedera-blocks.js";
 
 interface Call {
   request: string;
@@ -35,13 +38,12 @@ const F = JSON.parse(readFileSync(new URL("./fixtures/hedera-witness-testnet.jso
 const A = F.A;
 const PAYMENT = A.reference.transactionId;
 const BUYER = A.reference.payer;
-const QUERY = { act: "payment" as const, finality: "consensus" as const, after: A.query.after };
+const QUERY = { act: "payment" as const, finality: "consensus" as const, search: { at: A.query.after } };
 const recorded = (request: string): Call => {
   const c = A.calls.find((x) => x.request === request);
   if (c === undefined) throw new Error(`no recorded answer for ${request}`);
   return c;
 };
-const OLDEST = (recorded("/api/v1/blocks?order=asc&limit=1").answer as { blocks: { timestamp: { from: string } }[] }).blocks[0]!.timestamp.from;
 const POOL = (A.calls.filter((c) => c.request.includes("account.id=")).at(-1)!.answer as unknown as Listing).transactions;
 const NOT_FOUND = F.B.calls.find((c) => c.status === 404)!;
 const key = (t: string) => {
@@ -93,8 +95,9 @@ function mirror(f: (p: Page) => Page = (p) => p) {
       const c = id === PAYMENT ? NOT_FOUND : recorded(`/api/v1/transactions/${id}`);
       return c.status === 404 ? null : (c.answer["transactions"] as MirrorEntry[]);
     },
-    latest: async () => LATEST,
-    oldest: async () => OLDEST,
+    newestBlock: async () => blockEndingAt(LATEST),
+    ...NO_WALK,
+    oldest: async () => "archival",
     created: async (t) => {
       asked.push(`created ${t}`);
       return [];

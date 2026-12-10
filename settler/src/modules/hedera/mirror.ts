@@ -3,7 +3,7 @@
  * lcp's read (a transaction's charged fee, an account's EVM address, a contract call simulated). Every call ends by the
  * deadline it is given, a `performance.now()` time, and every failure rejects.
  */
-import type { HederaNetwork, HederaReader, MirrorEntry, MirrorPage } from "@integraledger/lcp/hedera";
+import type { HederaNetwork, HederaReader, MirrorBlock, MirrorEntry, MirrorPage } from "@integraledger/lcp/hedera";
 import { isObject } from "../../answers.js";
 import { NODE_MAX_BYTES, NODE_TIMEOUT_MS, NodeError, site } from "../../http.js";
 
@@ -44,13 +44,26 @@ export interface Mirror {
   readonly archival: boolean;
 }
 
-function blockEdge(answer: unknown, edge: "from" | "to"): string {
+/** The `blocks` of a block listing's answer; an answer that holds no list of blocks is malformed. */
+function blocksOf(answer: unknown): unknown[] {
   const blocks = isObject(answer) ? answer["blocks"] : undefined;
-  const first = Array.isArray(blocks) ? blocks[0] : undefined;
+  if (!Array.isArray(blocks)) throw new NodeError("malformed", true, "a block listing");
+  return blocks;
+}
+
+function blockEdge(answer: unknown, edge: "from" | "to"): string {
+  const first = blocksOf(answer)[0];
   const timestamp = isObject(first) ? first["timestamp"] : undefined;
   const t = isObject(timestamp) ? timestamp[edge] : undefined;
   if (typeof t !== "string") throw new NodeError("malformed", true, "a block's timestamp");
   return t;
+}
+
+/** The first block of a block listing's answer, as the mirror gave it; a listing that holds none is malformed. */
+function firstBlock(answer: unknown): MirrorBlock {
+  const first = blocksOf(answer)[0];
+  if (!isObject(first)) throw new NodeError("malformed", true, "a block");
+  return first as unknown as MirrorBlock;
 }
 
 /** lcp's reader over the mirror, as `HederaReader` names each call. */
@@ -65,8 +78,35 @@ export function mirrorReader(m: Mirror, deadline: number): HederaReader {
       if (!isObject(a) || !Array.isArray(a["transactions"])) throw new NodeError("malformed", true, "a transaction lookup");
       return a["transactions"] as MirrorEntry[];
     },
-    async latest() {
-      return blockEdge(await get("/api/v1/blocks?order=desc&limit=1"), "to");
+    async newestBlock() {
+      return firstBlock(await get("/api/v1/blocks?order=desc&limit=1"));
+    },
+    async blockEndingBy(t) {
+      const query = new URLSearchParams([
+        ["timestamp", `lte:${t}`],
+        ["order", "desc"],
+        ["limit", "1"],
+      ]);
+      const blocks = blocksOf(await get(`/api/v1/blocks?${query}`));
+      return blocks.length === 0 ? null : firstBlock({ blocks });
+    },
+    async blocks(q) {
+      const query = new URLSearchParams([
+        ["block.number", `gte:${q.first}`],
+        ["block.number", `lte:${q.last}`],
+        ["order", "asc"],
+        ["limit", "100"],
+      ]);
+      return blocksOf(await get(`/api/v1/blocks?${query}`)) as MirrorBlock[];
+    },
+    async transactionsIn(q): Promise<MirrorPage> {
+      const query = new URLSearchParams([
+        ["timestamp", `gt:${q.after}`],
+        ["timestamp", `lte:${q.until}`],
+        ["order", "asc"],
+        ["limit", "100"],
+      ]);
+      return page(await get(`/api/v1/transactions?${query}`), "a page of transactions");
     },
     async oldest() {
       if (m.archival) return "archival";
@@ -81,11 +121,7 @@ export function mirrorReader(m: Mirror, deadline: number): HederaReader {
         ["order", "asc"],
         ["limit", "100"],
       ]);
-      const a = await get(`/api/v1/transactions?${query}`);
-      if (!isObject(a) || !Array.isArray(a["transactions"])) throw new NodeError("malformed", true, "an account page");
-      const links = a["links"];
-      const next = isObject(links) && typeof links["next"] === "string" ? links["next"] : null;
-      return { transactions: a["transactions"] as MirrorEntry[], next };
+      return page(await get(`/api/v1/transactions?${query}`), "an account page");
     },
     async created(t) {
       const query = new URLSearchParams([
@@ -106,6 +142,14 @@ export function mirrorReader(m: Mirror, deadline: number): HederaReader {
       return listing(await get(`/api/v1/transactions?${query}`), "the newest transaction");
     },
   };
+}
+
+/** A page of a transaction listing: its `transactions` and `links.next`; a page out of its form is malformed. */
+function page(a: unknown, what: string): MirrorPage {
+  if (!isObject(a) || !Array.isArray(a["transactions"])) throw new NodeError("malformed", true, what);
+  const links = a["links"];
+  const next = isObject(links) && typeof links["next"] === "string" ? links["next"] : null;
+  return { transactions: a["transactions"] as MirrorEntry[], next };
 }
 
 /** The `transactions` of a listing's answer; a listing the mirror answers 404, or out of its form, is malformed. */

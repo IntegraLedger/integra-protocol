@@ -164,7 +164,7 @@
  },
  "V5": {
   "case": "status for V2's reference, through a mirror whose answers each row gives, and recover from the transaction id",
-  "about": "Each row's mirror answers but the last are constructed, in the shape of the Mirror Node REST interface's OpenAPI description 0.163.1 (Transaction, TransactionsResponse, Block) and of a recorded testnet answer of GET /api/v1/transactions/{id}, for 0.0.3229-1791145265-469000038 (2026-10-04), in which the whole charged fee is credited to 0.0.802 and no row names its node: latest is the end of its newest block, oldest the start of its oldest block, byId the transactions of GET /api/v1/transactions/{id} (null for its 404), created, where a row gives it, the account creations of GET /api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT at or before a timestamp, newest, where a row gives it, the transactions of GET /api/v1/transactions?timestamp=lte:{t}&order=desc&limit=1, the read taking the newest of them at or before its timestamp, and pages the answers of the account search in order ('refused' for a page the mirror refuses); a row without created or newest answers it with no transaction. A row's created holds one creation, of 0.0.9999 at 1700000150.000000000, which credits the account it creates: the search's first witness (rule 13), which proves absence up to itself. A row whose search is read whole gives as newest the transaction at its latest timestamp, a transfer from 0.0.8000 to 0.0.8001, the search's witness of the head, which the row's last page lists, so that the search is read whole to the head. Each expected answer was written by hand from read-status.md and x402-exact-hedera.md, rules 11 to 14; where the search is not read whole, an answer that waits on it is pending, search-incomplete, at the search's position, its member at the point up to which the search proved absence and its member undecoded the entries it could not decode, which it reads on past (rule 13; read-status rule 19). Each transfer of what moved is named by the transaction id and its place, the asset and the credited account (rule 14). The last row's are recorded, not constructed: byId is the transactions of the Hedera testnet Mirror Node's answer (REST API 0.166.2) of GET https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11505931-1794955079-000000000, read 2026-11-17T22:41:37Z, unchanged, and latest is timestamp.to of its GET https://testnet.mirrornode.hedera.com/api/v1/blocks?order=desc&limit=1, read 2026-11-17T22:42:10Z; its reference is the one this pairing's reference returns for the payment presented under that id.",
+  "about": "Every row but one gives no position, so that its search is the listing of the payer's transactions, which proves no absence (rule 13); the one that gives a position is decided by the entry under the id, read before the walk of the mirror's blocks a position starts, whose rows are in test/hedera-walk.test.ts. Each row's mirror answers but the last are constructed, in the shape of the Mirror Node REST interface's OpenAPI description 0.163.1 (Transaction, TransactionsResponse, Block) and of a recorded testnet answer of GET /api/v1/transactions/{id}, for 0.0.3229-1791145265-469000038 (2026-10-04), in which the whole charged fee is credited to 0.0.802 and no row names its node: latest is the end of its newest block, the timestamp.to of the reader's newestBlock, oldest the start of its oldest block, byId the transactions of GET /api/v1/transactions/{id} (null for its 404), created, where a row gives it, the account creations of GET /api/v1/transactions?transactiontype=CRYPTOCREATEACCOUNT at or before a timestamp, newest, where a row gives it, the transactions of GET /api/v1/transactions?timestamp=lte:{t}&order=desc&limit=1, the read taking the newest of them at or before its timestamp, and pages the answers of the account search in order ('refused' for a page the mirror refuses); a row without created or newest answers it with no transaction. A row's created holds one creation, of 0.0.9999 at 1700000150.000000000, which credits the account it creates: the search's first witness (rule 13), which proves absence up to itself. A row whose search is read whole gives as newest the transaction at its latest timestamp, a transfer from 0.0.8000 to 0.0.8001, the search's witness of the head, which the row's last page lists, so that the search is read whole to the head. Each expected answer was written by hand from read-status.md and x402-exact-hedera.md, rules 11 to 14; where the search is not read whole, an answer that waits on it is pending, search-incomplete, at the search's position, its member at the point up to which the search proved absence and its member undecoded the entries it could not decode, which it reads on past (rule 13; read-status rule 19). Each transfer of what moved is named by the transaction id and its place, the asset and the credited account (rule 14). The last row's are recorded, not constructed: byId is the transactions of the Hedera testnet Mirror Node's answer (REST API 0.166.2) of GET https://testnet.mirrornode.hedera.com/api/v1/transactions/0.0.11505931-1794955079-000000000, read 2026-11-17T22:41:37Z, unchanged, and latest is timestamp.to of its GET https://testnet.mirrornode.hedera.com/api/v1/blocks?order=desc&limit=1, read 2026-11-17T22:42:10Z; its reference is the one this pairing's reference returns for the payment presented under that id.",
   "reference": {
    "network": "hedera:testnet",
    "transactionId": "0.0.1235-1700000000-000000000",
@@ -961,12 +961,10 @@
     "case": "no entry under the id, its validity passed, every page of the search read to its last, which lists the transaction at the head: absence-unproven, the search read whole to the head proving no absence, its position the head (rule 13)",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -1109,11 +1107,10 @@
     }
    },
    {
-    "case": "the validity passed and the mirror's records begin after the position: history-gap",
+    "case": "the validity passed, and the mirror's records begin after the start of the chain, from which a read given no position searches: history-gap",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
@@ -1136,12 +1133,10 @@
     "case": "the validity passed and the search finds a later body under another id that carries H, debits the payer and credits the payee: settled on it",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -1244,12 +1239,10 @@
     "case": "no entry under the id, its validity passed, and the search finds a later body under another id that carries H, debits the payer and credits the payee, landed after the witness's creation and before the head: settled on it, the pages after the creation asked up to the transaction at the head (rule 13)",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -1444,12 +1437,10 @@
     "case": "no entry under the id, its validity passed, the search read to the witness's creation, and the page after it, asked up to the transaction at the head, lists no entry, as a view behind the head answers it: pending, search-incomplete, at the creation, which proves absence up to itself and not to the head (rule 13)",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -1566,12 +1557,10 @@
     "case": "no entry under the id, its validity passed, and the first page, asked up to the transaction at the head, lists no entry and names the next page at the end of the window the mirror cut it at, a window in which no account creation credits its account: the window is asked again up to its newest transaction, and the search goes on to find a later body under another id that carries H, debits the payer and credits the payee: settled on it (rule 13)",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [],
      "newest": [
       {
@@ -1767,12 +1756,10 @@
     "case": "a failed result under the id consumed it, and the search, read whole to the head, finds nothing: absence-unproven, the search proving no absence (rule 13)",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -1948,12 +1935,10 @@
     "case": "the entry under the id carries another memo, and the search, read whole to the head, finds nothing: absence-unproven",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -2139,12 +2124,10 @@
     "case": "the entry under the id carries H and credits another account, and the search, read whole to the head, finds nothing: for a payment, absence-unproven, the entry a foreign item, other-account",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -2346,12 +2329,10 @@
     "case": "the same entry on the act agreement, held to no account: settled, presented no",
     "query": {
      "act": "agreement",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "byId": [
       {
        "transaction_id": "0.0.1235-1700000000-000000000",
@@ -2423,12 +2404,10 @@
     "case": "the entry under the id carries H and the payee's account is the one it debits, and the search, read whole to the head, finds nothing: absence-unproven, the entry a foreign item, payee-signed",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -2630,12 +2609,10 @@
     "case": "a page left: the search's next page refused, its position the last entry read",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -2729,12 +2706,10 @@
     "case": "the search finds H under another account's signature: a foreign item, other-signer; the search goes on to the head, and answers absence-unproven",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -2935,12 +2910,10 @@
     "case": "the search finds the payer's body carrying H with a failed result: no foreign item, and absence-unproven once the search is read whole to the head",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -3115,12 +3088,10 @@
     "case": "the search finds the payer's message of another kind carrying H: a foreign item, other-kind, and absence-unproven once the search is read whole to the head",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -3303,12 +3274,10 @@
     "case": "the search passes an entry whose memo_base64 is not canonical base64: search-incomplete, the entry named, the search reading on past it, its position carrying the entry",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -3408,7 +3377,6 @@
     "query": {
      "act": "payment",
      "finality": "consensus",
-     "after": "1699999999.000000000",
      "others": [
       {
        "ref": {
@@ -3419,7 +3387,6 @@
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -3622,7 +3589,6 @@
     "query": {
      "act": "payment",
      "finality": "consensus",
-     "after": "1699999999.000000000",
      "others": [
       {
        "transaction": "0.0.1235@1700000000.000000000"
@@ -3631,7 +3597,6 @@
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -3833,12 +3798,10 @@
     "case": "the entry under the id carries H and credits the payee, but its debit of the payer spends an allowance (is_approval true), so the payer did not sign it; the search, read whole to the head, finds nothing: absence-unproven, the entry a foreign item, other-signer",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",
@@ -4256,12 +4219,10 @@
     "case": "the validity passed and the search finds a later body under another id that carries H, debits the payer and credits the payee in the token 0.0.6000 and another amount: settled on it, the asset and amount recorded and compared with nothing",
     "query": {
      "act": "payment",
-     "finality": "consensus",
-     "after": "1699999999.000000000"
+     "finality": "consensus"
     },
     "mirror": {
      "latest": "1700000200.000000000",
-     "oldest": "1699990000.000000000",
      "created": [
       {
        "consensus_timestamp": "1700000150.000000000",

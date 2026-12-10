@@ -519,7 +519,7 @@ describe("hedera", () => {
     const reader = {
       network: V.readerNetwork,
       transactions: async () => (reads++, m.byId),
-      latest: async () => (reads++, m.latest),
+      newestBlock: async () => (reads++, { number: 1, count: 1, timestamp: { from: m.latest, to: m.latest } }),
       oldest: async () => (reads++, "archival"),
       accountTransactions: async () => (reads++, { transactions: [], next: null }),
     };
@@ -537,7 +537,7 @@ describe("hedera", () => {
     const reader = {
       network: V.readerNetwork,
       transactions: async () => (reads++, V.rows[0].entries),
-      latest: async () => (reads++, V.mirror.latest),
+      newestBlock: async () => (reads++, { number: 1, count: 1, timestamp: { from: V.mirror.latest, to: V.mirror.latest } }),
       oldest: async () => (reads++, V.mirror.oldest),
     };
     expect(await executorStatus(V.reference, reader as never, consensus as never)).toEqual(V.rows[0].expect);

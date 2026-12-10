@@ -82,7 +82,7 @@ interface RowMirror {
 function mirrorOfRow(row: { mirror: RowMirror }) {
   let page = 0;
   return (path: string) => {
-    if (path.startsWith("/api/v1/blocks?order=desc")) return { blocks: [{ timestamp: { from: row.mirror.latest, to: row.mirror.latest } }] };
+    if (path.startsWith("/api/v1/blocks?order=desc")) return { blocks: [{ number: 1, count: 1, timestamp: { from: row.mirror.latest, to: row.mirror.latest } }] };
     if (path.startsWith("/api/v1/blocks?order=asc")) return { blocks: [{ timestamp: { from: row.mirror.oldest ?? "0.000000000", to: "0.000000001" } }] };
     if (path.startsWith("/api/v1/transactions/")) return row.mirror.byId === null ? new Status(404, { _status: { messages: [{ message: "Not found" }] } }) : { transactions: row.mirror.byId };
     if (path.startsWith("/api/v1/transactions?")) {
@@ -235,6 +235,65 @@ describe("the Hedera module, x402/exact/hedera", () => {
       await node.close();
       node = undefined;
     }
+  });
+
+  // The module read a position at the claim, the mirror's head lowered to the body's valid start, and gave it lcp's
+  // read as `after`, so the read walked the mirror's blocks from it alone. A buyer whose first body carrying H landed,
+  // and which then signed again under a new transaction id, presents a body whose valid start is after that landing:
+  // the walk from the retry's valid start never read the first body, and the retry, which never landed, read failed,
+  // instrument-unused, though the payer's act carrying H had landed. A position taken at the claim can lie above an act
+  // under H, so the module gives none until one taken when H was issued reaches it, and its read makes the listing
+  // search, which reads the payer's transactions from the start of the chain and finds the first body.
+  it("gives lcp's read no position, so a retry presented after the payer's first body carrying H landed reads that body, never failed", async () => {
+    const block = (number: number, from: string, to: string, count: number) => ({ number, count, timestamp: { from, to } });
+    // The blocks a walk from the retry's valid start would read: block 10 ends before it, block 11 holds one transaction
+    // and ends past the retry's 120 s, and block 12 is the newest.
+    const blocks = [
+      block(10, "1699999998.000000000", "1699999999.000000000", 1),
+      block(11, "1700000001.000000000", "1700000250.000000000", 1),
+      block(12, "1700000300.000000000", "1700000300.000000000", 0),
+    ];
+    const head = V.V5.rows.find((r: { mirror: { newest?: unknown[] } }) => r.mirror.newest !== undefined).mirror.newest[0];
+    const late = { ...head, consensus_timestamp: "1700000250.000000000" };
+    // lcp's V5 row of a body under another id that carries H, debits the payer and credits the payee, as the payer's
+    // first body: landed under its own id 100 s before the retry's valid start.
+    const row = V.V5.rows.find((r: { case: string }) => r.case.startsWith("the validity passed and the search finds a later body under another id"));
+    const first = {
+      ...row.mirror.pages[0].transactions[0],
+      transaction_id: "0.0.1235-1699999900-000000000",
+      valid_start_timestamp: "1699999900.000000000",
+      consensus_timestamp: "1699999901.000000001",
+    };
+    const listing = mirrorOfRow({ mirror: { latest: "1700000300.000000000", created: row.mirror.created, byId: null, pages: [{ transactions: [first], next: null }] } });
+    const key = (t: string) => BigInt(t.replace(".", ""));
+    node = await routes((path) => {
+      const q = new URLSearchParams(path.slice(path.indexOf("?") + 1));
+      if (path === "/api/v1/blocks?order=desc&limit=1") return { blocks: [blocks[2]] };
+      const lte = (k: string) => q.getAll(k).find((v) => v.startsWith("lte:"))?.slice(4);
+      const gte = (k: string) => q.getAll(k).find((v) => v.startsWith("gte:"))?.slice(4);
+      const gt = (k: string) => q.getAll(k).find((v) => v.startsWith("gt:"))?.slice(3);
+      if (path.startsWith("/api/v1/blocks?") && lte("timestamp") !== undefined) {
+        return { blocks: blocks.filter((b) => key(b.timestamp.to) <= key(lte("timestamp")!)).slice(-1) };
+      }
+      if (path.startsWith("/api/v1/blocks?") && gte("block.number") !== undefined) {
+        return { blocks: blocks.filter((b) => b.number >= Number(gte("block.number")) && b.number <= Number(lte("block.number"))) };
+      }
+      if (path.startsWith("/api/v1/transactions?") && !q.has("account.id") && !q.has("transactiontype") && q.get("limit") === "100") {
+        const left = [first, late].filter((e) => key(e.consensus_timestamp) > key(gt("timestamp")!) && key(e.consensus_timestamp) <= key(lte("timestamp")!));
+        return { transactions: left, links: { next: null } };
+      }
+      return listing(path);
+    });
+    const m = hederaModule({ network: NETWORK, signer: signerStub([]), mirror: node.url });
+    const payment = { payload: v2(), requirements: O };
+    const from = m.record.position === undefined ? undefined : await m.record.position(payment, { deadline: performance.now() + 5_000 });
+    const read = await m.record.read(payment, { deadline: performance.now() + 5_000, ...(from === undefined ? {} : { from }) });
+    expect(read).toMatchObject({
+      outcome: "final",
+      answer: { state: "settled", transaction: "0.0.1235@1699999900.000000000", position: "1699999901.000000001", signer: "0.0.5555", presented: "no" },
+    });
+    expect(m.record.position).toBeUndefined();
+    expect(node.calls.some((c) => c.path.includes("block.number"))).toBe(false);
   });
 
   it("names the mirror by its origin alone in a failed call's error, which reaches the operator log", async () => {

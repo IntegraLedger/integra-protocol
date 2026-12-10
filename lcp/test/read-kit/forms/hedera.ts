@@ -5,10 +5,15 @@
 // are made on the network's JSON-RPC relay and its mirror's account and contract-result reads, from HS7's rows of
 // mpp-session-hedera-solana-xrpl.json, its positions block numbers. The cases that cannot arise on these pairings are
 // listed with the reason each profile states (x402-exact-hedera.md, rule 17; the lcp method's Hedera rail's in
-// mpp-method-lcp.md, rule 24; the session's in mpp-session-hedera-solana-xrpl.md, clause 1), and so are the charge's cases
-// that answer `failed` but `before-position`, whose search proves no absence (x402-exact-hedera.md, rule 13): the three
-// cases of a search read whole through a listing that proves no absence run in their stead. The lcp method's Hedera rail
-// reads its reference from mpp-method-lcp-hedera.json's first accepted credential through its own `reference`.
+// mpp-method-lcp.md, rule 24; the session's in mpp-session-hedera-solana-xrpl.md, clause 1). A charge's case whose facts
+// give a search read whole that proves absence runs with a position, through the walk of the mirror's blocks the case
+// describes, each with its count (x402-exact-hedera.md, rule 13): the block the walk starts after, one block that holds
+// the case's transactions and ends at the head with a transaction the case names nowhere, and the newest block after it;
+// the position is the case's, or with none the valid start, at or below the chain as it stood when H was made. A payer's
+// act carrying H that credits no payee is made in a token, its fee in HBAR, so that the entry shows both tables a
+// mirror may drop (rule 14). Every other case runs with no position, through the listing search. The lcp method's
+// Hedera rail reads its reference from mpp-method-lcp-hedera.json's first accepted credential through its own
+// `reference`.
 import { readFileSync } from "node:fs";
 import {
   executorStatus,
@@ -17,6 +22,7 @@ import {
   type HederaReader,
   type HederaRef,
   type HederaStatus,
+  type MirrorBlock,
   type MirrorEntry,
 } from "../../../src/hedera.js";
 import { hederaStockStatus, type HederaStockReader, type HederaStockRef, type HederaStockStatus } from "../../../src/hedera-session.js";
@@ -37,6 +43,8 @@ const ELSEWHERE = "0.0.4444";
 const SETTLER = "0.0.1235";
 const ID = `${SETTLER}-${BASE}-000000000`;
 const TOKEN = "0.0.6000";
+/** The token a payer's act carrying H that credits no payee is made in, in a walk (rule 14). */
+const SHOWN = "0.0.6001";
 
 /** Why a case cannot be made on the mirror; the form states it, and only a declared case may be skipped. */
 class Cannot extends Error {}
@@ -71,8 +79,11 @@ class Mapping {
 
 type Seen = ReadCase["facts"]["seen"][number];
 
-/** A Mirror Node entry made from a case's transaction. */
-function entryOf(s: Seen, id: string, memoOverride?: string, m?: Mapping): MirrorEntry {
+/**
+ * A Mirror Node entry made from a case's transaction; where `shown`, a payer's act carrying H that credits no payee is
+ * made in the token `SHOWN`, its HBAR rows the fee's, so that it lists both tables.
+ */
+function entryOf(s: Seen, id: string, memoOverride?: string, m?: Mapping, shown = false): MirrorEntry {
   if (s.position === undefined) throw new Cannot("every Mirror Node entry carries its consensus timestamp");
   if (s.mark !== "final") throw new Cannot("every record the mirror serves is final");
   const signer = s.party === "payer" ? PAYER : s.party === "payee" ? PAYEE : OTHER;
@@ -82,15 +93,17 @@ function entryOf(s: Seen, id: string, memoOverride?: string, m?: Mapping): Mirro
   const amount = moved === undefined ? 1000 : Number(moved.amount);
   // An account's transfer to itself nets to nothing on the mirror: the payee's own act names another account.
   const credit = s.account === "payee" && signer !== PAYEE ? PAYEE : s.account === "none" ? "0.0.98" : ELSEWHERE;
+  const inToken = shown && s.party === "payer" && s.account !== "payee" && s.carries && s.result === "succeeded" && s.kind === "same";
+  const asset = inToken ? SHOWN : "0.0.0";
   if (moved !== undefined && m !== undefined) {
-    if (moved.asset !== "A" && moved.asset !== m.names.get("0.0.0") && m.names.has("0.0.0")) throw new Cannot("one asset per case");
-    m.names.set("0.0.0", moved.asset);
+    if (moved.asset !== "A" && moved.asset !== m.names.get(asset) && m.names.has(asset)) throw new Cannot("one asset per case");
+    m.names.set(asset, moved.asset);
     m.names.set(credit, moved.to);
   }
   // A second transfer of the act to the same account: the mirror holds one row per account and asset, so it is made in
   // a token, its place `<token>/<account>` (x402-exact-hedera.md, rule 14).
   const second = s.moved?.[1];
-  const tokenRows =
+  const tokenRows: NonNullable<MirrorEntry["token_transfers"]>[number][] =
     second === undefined || s.result !== "succeeded" || s.kind === "other"
       ? []
       : [
@@ -100,15 +113,21 @@ function entryOf(s: Seen, id: string, memoOverride?: string, m?: Mapping): Mirro
   if (m !== undefined && s.moved !== undefined) {
     const tx = s.moved.map((x) => x.transaction).find((t) => t !== undefined);
     if (tx !== undefined) m.ids.set(tx, m.ids.get(tx) ?? id);
-    s.moved.forEach((x, i) => x.place !== undefined && m.places.set(`${i === 0 ? "0.0.0" : TOKEN}/${credit}`, x.place));
+    s.moved.forEach((x, i) => x.place !== undefined && m.places.set(`${i === 0 ? asset : TOKEN}/${credit}`, x.place));
     if (second !== undefined) m.names.set(TOKEN, second.asset);
   }
   const fee = 96926;
   const kindOther = s.kind === "other";
   const feePayer = kindOther ? signer : id.split("-")[0]!;
   const rows = [{ account: feePayer, amount: -fee, is_approval: false }];
-  if (s.result === "succeeded" && !kindOther) {
+  if (s.result === "succeeded" && !kindOther && !inToken) {
     rows.push({ account: signer, amount: -amount, is_approval: false }, { account: credit, amount, is_approval: false });
+  }
+  if (inToken) {
+    (tokenRows as unknown[]).unshift(
+      { token_id: SHOWN, account: signer, amount: -amount, is_approval: false },
+      { token_id: SHOWN, account: credit, amount, is_approval: false },
+    );
   }
   rows.push({ account: "0.0.802", amount: fee, is_approval: false });
   const [, secs] = id.split("-");
@@ -166,7 +185,9 @@ function back(answer: HederaStatus, m: Mapping): CaseAnswer {
  */
 function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; query: object; credits: "payee" | "other" } {
   const f = c.facts;
-  const after = c.query.after;
+  // A search read whole that proves absence is the walk, which a position starts (x402-exact-hedera.md, rule 13).
+  const walks = c.coverage === "full" && f.search.whole && f.search.proven === true;
+  const after = c.query.after ?? (walks ? 0 : undefined);
   if (f.unreadable !== undefined) {
     if (f.unreadable === "unparseable") return { reader: readerOf({ byId: [entryOf(own(), ID, "bGNw=")] }), query: q(), credits: "payee" };
     if (f.unreadable === "too-large") return { reader: readerOf({ byId: Array(65).fill(entryOf(own(), ID)) }), query: q(), credits: "payee" };
@@ -195,7 +216,7 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
   const witness = witnessOf(lapsed ? ts(999) : ts(99));
   const head = headOf(latest);
   const page: MirrorEntry[] = [];
-  for (const s of f.seen.filter((x) => x !== under)) page.push(entryOf(s, m.idOf(s.transaction), undefined, m));
+  for (const s of f.seen.filter((x) => x !== under)) page.push(entryOf(s, m.idOf(s.transaction), undefined, m, walks));
   // An entry the read cannot decode, one nanosecond after the case's place for it: it holds no position, so one the case
   // places nowhere is placed first of all, just after the search's start.
   const start = c.query.search ?? after ?? 0;
@@ -203,7 +224,27 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
     const id = m.idOf(u.transaction);
     page.push({ ...entryOf(own(), id, "bGNw="), consensus_timestamp: u.at === undefined ? ts(start, 1 + i) : ts(u.at, 1) });
   }
+  // No two transactions share a consensus timestamp: a case's second transaction at one position is placed a nanosecond
+  // after the first.
+  const taken = new Set<string>(under === undefined || under.position === undefined ? [] : [ts(under.position)]);
+  for (const [i, e] of page.entries()) {
+    let t = e.consensus_timestamp;
+    while (taken.has(t)) t = `${t.split(".")[0]}.${String(Number(t.split(".")[1]) + 1).padStart(9, "0")}`;
+    taken.add(t);
+    page[i] = { ...e, consensus_timestamp: t };
+  }
   page.sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
+  const byId = under === undefined ? null : [entryOf(under, ID, undefined, m, walks)];
+  if (walks) {
+    // The walk: the block it starts after, ending before the valid start; one block of every transaction in its range,
+    // the id's entry among them, ending at the head's transaction; and the newest block after it.
+    const listing = [...(byId ?? []), ...page, head].sort((a, b) => (a.consensus_timestamp < b.consensus_timestamp ? -1 : 1));
+    const start: MirrorBlock = { number: 100, count: 1, timestamp: { from: ts(-2), to: ts(-1) } };
+    const held: MirrorBlock = { number: 101, count: listing.length, timestamp: { from: ts(0), to: latest } };
+    const newest: MirrorBlock = { number: 102, count: 0, timestamp: { from: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1), to: ts(Number(BigInt(latest.split(".")[0]!) - BASE) + 1) } };
+    const reader = readerOf({ byId, walk: { start: f.history ? start : null, blocks: [held], newest, listing } });
+    return { reader, query: q(), credits };
+  }
   const pages: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[] = [];
   if (f.search.whole) pages.push({ transactions: [...page, witness], next: null }, { transactions: [head], next: null });
   else if (f.search.at !== undefined) {
@@ -211,7 +252,7 @@ function x402Mirror(c: ReadCase, act: Act, m: Mapping): { reader: HederaReader; 
     pages.push({ transactions: [...page, filler], next: "more" }, "refused");
   } else pages.push("refused");
   const reader = readerOf({
-    byId: under === undefined ? null : [entryOf(under, ID, undefined, m)],
+    byId,
     latest,
     oldest: f.history ? "archival" : ts((after ?? 0) + 1),
     created: [witness],
@@ -289,6 +330,9 @@ function own(): Seen {
   return { transaction: "own", position: 3, mark: "final", result: "succeeded", consumed: true, carries: true, party: "payer", kind: "same", account: "payee", presented: "yes" };
 }
 
+/** A consensus timestamp as nanoseconds. */
+const key = (t: string): bigint => BigInt(t.replace(".", ""));
+
 function readerOf(
   m: {
     byId: MirrorEntry[] | null;
@@ -297,18 +341,34 @@ function readerOf(
     created?: MirrorEntry[];
     newest?: MirrorEntry[];
     pages?: ({ transactions: MirrorEntry[]; next: string | null } | "refused")[];
+    /** The walk's blocks: the one it starts after (null where none ends at or before the start), those it reads, and the newest. */
+    walk?: { start: MirrorBlock | null; blocks: MirrorBlock[]; newest: MirrorBlock; listing: MirrorEntry[] };
   },
   network = "hedera:testnet",
 ): HederaReader {
   let page = 0;
+  const w = m.walk;
   return {
     network: network as HederaReader["network"],
     created: async () => m.created ?? [],
     newest: async () => m.newest ?? [],
     transactions: async () => m.byId,
-    latest: async () => {
+    newestBlock: async () => {
       if (m.latest === "throw") throw new Error("transport");
-      return m.latest ?? ts(100);
+      return w?.newest ?? { number: 1, count: 1, timestamp: { from: m.latest ?? ts(100), to: m.latest ?? ts(100) } };
+    },
+    blockEndingBy: async () => {
+      if (w === undefined) throw new Error("no walk");
+      return w.start;
+    },
+    blocks: async ({ first, last }) => {
+      if (w === undefined) throw new Error("no walk");
+      return [...w.blocks, w.newest].filter((b) => b.number >= first && b.number <= last);
+    },
+    transactionsIn: async ({ after, until }) => {
+      if (w === undefined) throw new Error("no walk");
+      const left = w.listing.filter((e) => key(e.consensus_timestamp) > key(after) && key(e.consensus_timestamp) <= key(until));
+      return { transactions: left.slice(0, 100), next: left.length > 100 ? "/api/v1/transactions?limit=100" : null };
     },
     oldest: async () => m.oldest ?? "archival",
     accountTransactions: async () => {
@@ -483,9 +543,7 @@ const SESSION_SEARCH =
 const EXECUTOR =
   "the transfer-executor's read takes the transaction the facilitator names by its id, read as the charge reads its own, and makes no search (x402-exact-hedera.md, rules 15 and 17)";
 const COUNTED =
-  "the read counts an id with no deciding entry unconsumed only by the entries under it and the search for H, which a view behind the head or one that left a row out answers alike and which prove no absence, so it never answers instrument-live: pending, absence-unproven where the search is read whole, and pending, search-incomplete where it is not or an item it could not decode stands (x402-exact-hedera.md, rules 11 and 17; read-status rule 22)";
-const UNPROVEN =
-  "the search for H reads the Mirror Node's listing of the payer's transactions, which a view behind the head or one that left a row out answers short without saying so: it proves no absence, and where the read would answer failed but before-position it answers pending, absence-unproven (x402-exact-hedera.md, rules 13 and 17)";
+  "the read counts an id with no deciding entry unconsumed only by the search for H, which the walk of the mirror's blocks a position starts reads to the head and proves whole: it answers instrument-live only where that search is read whole with no item it could not decode standing, and pending, search-incomplete otherwise (x402-exact-hedera.md, rules 11 and 17; read-status rule 22)";
 
 /** The case of read-status.json whose name begins with `prefix`, stated on both acts. */
 function stated(prefix: string, statement: string): Inapplicable {
@@ -526,15 +584,16 @@ const chargeLedger: Inapplicable[] = [
 ];
 
 /**
- * The charge's declarations: those of its ledger, then each case at coverage `full` that answers `instrument-unused`,
- * `instrument-consumed` or `transaction-failed` on an act, which rests on a search that proves no absence, and each
- * case that answers `instrument-live` on an act, whose id the read counts unconsumed only from that search (read-status
+ * The charge's declarations: those of its ledger, then the two cases that answer `instrument-live` on a search not read
+ * whole, or beside an item it could not decode, whose id the read counts unconsumed only from that search (read-status
  * rules 22 and 28), each case and act stated once.
  */
 const charge: Inapplicable[] = [
   ...chargeLedger,
-  ...beside(chargeLedger, ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) => answering(r, UNPROVEN))),
-  ...beside(chargeLedger, answering("instrument-live", COUNTED)),
+  ...beside(chargeLedger, [
+    stated("instrument-live is answered before search-incomplete", COUNTED),
+    stated("instrument-live is answered before an item the search could not decode", COUNTED),
+  ]),
 ];
 
 /** The lcp method's Hedera rail: the charge's declarations, each stated by the method's profile (mpp-method-lcp.md). */
