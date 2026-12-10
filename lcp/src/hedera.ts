@@ -1258,7 +1258,9 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * it that credits the account it creates and then to the transaction at the head, a witness's account named on each
  * page: it proves no absence, the listing able to leave a row out, so where it is read whole and finds no act the answer
  * is `pending`, `absence-unproven`, and never `failed`; an id with no deciding entry is counted unconsumed only by that
- * search, so the read never answers `instrument-live`.
+ * search, so the read never answers `instrument-live`. A deciding entry under the id after the position the listing
+ * reached, as the lookup can find one in a block newer than the one read first, holds the answer `pending`,
+ * `search-incomplete`, with no range left, since only a later head's pages list it.
  *
  * On either search, an entry the search cannot decode is named by its transaction id, or by its consensus timestamp
  * where its id is not in the mirror's form, and the search reads on past it; the search position carries it, and while
@@ -1327,11 +1329,11 @@ async function listingStatus(ref: HederaRef, reader: HederaReader, query: Hedera
   // A search read whole reached the head the read took, or an earlier read's position beyond it: it is whole only where
   // the entry under the id lies at or before that position. It proves no absence, the listing able to leave a row out
   // (the profile `x402/exact/hedera`, rule 13), so it gives no `proven`, and `decide` answers `absence-unproven` where
-  // it would answer `failed`. A lapse is read against the head, so the validity passed before it.
-  const whole =
-    search.whole &&
-    search.at !== undefined &&
-    (under === undefined || consensusKey(under.consensus_timestamp) <= consensusKey(search.at));
+  // it would answer `failed`. A lapse is read against the head, so the validity passed before it. An entry under the id
+  // after that position, as the id's read, made after the newest block's, can find in a newer block, holds the answer
+  // with no range left below the head: only a later head's pages list it (read-status rules 13 and 23).
+  const past = under !== undefined && search.at !== undefined && consensusKey(under.consensus_timestamp) > consensusKey(search.at);
+  const whole = search.whole && search.at !== undefined && !past;
   const facts: HederaFacts = {
     seen: [...seen, ...search.seen],
     // One mark, the latest consensus timestamp, which is final: the value read at the final mark is read at the head. No
@@ -1340,7 +1342,7 @@ async function listingStatus(ref: HederaRef, reader: HederaReader, query: Hedera
     // prove no absence, so `decide` never reads it unconsumed (read-status rules 22 and 25).
     value: { consumed: under !== undefined, lapsed, mark: "consensus", head: { consumed: under !== undefined }, fromSearch: true },
     // The position the search reached, on which `decide` writes the entries it could not decode (read-status rule 19).
-    search: { whole, ...(search.at === undefined ? {} : { at: { at: search.at } }) },
+    search: { whole, ...(search.at === undefined ? {} : { at: { at: search.at } }), ...(search.whole && past ? { rangeLeft: false } : {}) },
     // No position: the read finds the act by the id and by the listing, and states no absence that a read of state does
     // not prove, so a `failed`, a `not-found` or a `history-gap` it would otherwise give is `absence-unproven`
     // (read-status rule 18). It shows no history the act would be in.
