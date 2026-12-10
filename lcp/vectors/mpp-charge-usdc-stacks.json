@@ -760,7 +760,7 @@
     }
    },
    {
-    "case": "a search from a position is never read whole: L aborted answers search-incomplete",
+    "case": "a search from a position, read to its end, proves no absence, its first nonce being the API's indexed nonce at the position's height: L aborted answers absence-unproven",
     "txs": [
      {
       "like": "L",
@@ -773,7 +773,7 @@
     },
     "expect": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
      "foreign": []
     }
    },
@@ -1645,7 +1645,7 @@
      "foreign": [],
      "search": {
       "nonce": "1",
-      "low": "8951418",
+      "low": "8986660",
       "high": "9021900"
      }
     }

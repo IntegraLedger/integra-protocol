@@ -330,13 +330,13 @@ rails whose search is not yet read whole, such a reading is answered `pending`, 
 whose search proves no absence, `pending`, `absence-unproven` once it is read whole (rule 25). Aptos needs no
 second point: the account's sequence number and the ledger timestamp it is judged by come in one answer. Stacks reads
 no absence this way: its read holds the
-origin's nonce, read at the chain tip, so a nonce not consumed there is `instrument-live`, and one consumed whose
-transaction no lookup finds is `search-incomplete`, never `not-found`. On Solana neither the search nor a lookup
-proves absence: `getSignaturesForAddress` names no slot, so the read asks each of its pages with `minContextSlot` at or
-past the reference point, and a node below it refuses the page (JSON-RPC error -32016) rather than list from below it;
-but a node at or past it can still list less than the ledger holds, so a lapse read once the search is read whole is
-answered `pending`, `absence-unproven` (the Solana `status` paragraph below). A durable nonce read moved with no
-transaction found is `pending`, `search-incomplete`, never `instrument-consumed`.
+origin's nonce, read by the Stacks node in the state of the chain tip's block, so a nonce not consumed there is
+`instrument-live`, and one consumed whose transaction no lookup finds is `search-incomplete`, never `not-found`. On
+Solana neither the search nor a lookup proves absence: `getSignaturesForAddress` names no slot, so the read asks each
+of its pages with `minContextSlot` at or past the reference point, and a node below it refuses the page (JSON-RPC error
+-32016) rather than list from below it; but a node at or past it can still list less than the ledger holds, so a lapse
+read once the search is read whole is answered `pending`, `absence-unproven` (the Solana `status` paragraph below). A
+durable nonce read moved with no transaction found is `pending`, `search-incomplete`, never `instrument-consumed`.
 
 | Rail | The reference point, read first | What the answer that finds nothing names |
 |---|---|---|
@@ -373,7 +373,7 @@ but `before-position` is `failed`.
 | Sui | `SuiReader` | the transaction by digest, with the current epoch and the first checkpoint the endpoint holds transactions from; the sender's transactions between two checkpoints, a page at a time (the search for H) | `executed` or `final`, with the checkpoint |
 | Tron | `TronReader` | the latest solidified block, read first; `gettransactioninfobyid` at the solidified or head level, with the node's latest block time at that level when it finds nothing; `gettransactionbyid`; blocks by range (`getblockbylimitnext`) and by number (`getblockbynum`) at a level | `solidified` or `head` |
 | TON | `TvmReader` | the masterchain head, read first; the index's statement of the blocks it holds; Toncenter's transactions by message body hash (the signed W5 request's); the wallet's state and its transactions by account, each with its predecessor and the account's state before and after it; by message hash (the Jetton transfer a run sent, then the `internal_transfer` it led to) and by hash; and `runGetMethod`'s `get_wallet_data` and `get_wallet_address` | `confirmed` or `finalized` |
-| Stacks | `StacksReader` | the chain tip's Stacks and Bitcoin heights (`GET /extended`), read first; the reference's transaction by id with its events and bytes, a hint; the origin's last executed nonce at the tip or at a height; the lookup by origin and nonce, or for nonce 0 a scan of the origin's transactions; a block's transactions, the lookup's fallback; the Bitcoin height of the burn block of the tenure after a block's | `block` or `bitcoin` |
+| Stacks | `StacksReader` | the chain tip's Stacks height, index block hash and Bitcoin height (`GET /extended`), read first; the reference's transaction by id with its events and bytes, a hint; the account's nonce in the state of the tip block, read by the Stacks node (`/v2/accounts/<principal>?tip=<index block hash>`); the origin's last executed nonce the API indexed at a height; the lookup by origin and nonce, or for nonce 0 a scan of the origin's transactions; a block's transactions, the lookup's fallback; the Bitcoin height of the burn block of the tenure after a block's | `block` or `bitcoin` |
 
 On EVM chains, a reader rejects with `ReaderError` and one of the kinds `timeout`, `too-large`, `transport`, `malformed`
 or `history` (the endpoint does not hold the range or block asked for). The other rails' readers may reject with it too,

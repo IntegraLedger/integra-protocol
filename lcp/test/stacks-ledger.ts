@@ -2,7 +2,9 @@
 // transactions answering the reader's calls as stacks-blockchain-api 9.9.0's routes answer them. Every answer here is
 // constructed, none recorded from a live endpoint. Block `h`'s tenure is `h`, and the tenure after it starts at Bitcoin
 // height BURN0 + h + 1; the tip's Bitcoin height is BURN0 + finalThrough + 7, so a block is at `bitcoin` exactly where
-// it is at or below `finalThrough` (6 Bitcoin blocks from the one after that burn block).
+// it is at or below `finalThrough` (6 Bitcoin blocks from the one after that burn block). Block `h`'s index block hash
+// is `h` written as 32 bytes (`indexBlockHash`), and the node's account read answers in the state of the block that
+// hash names.
 import { ReaderError } from "../src/evm.js";
 import type { StacksAssetEvent, StacksLanded, StacksListed, StacksReader } from "../src/stacks.js";
 
@@ -26,6 +28,9 @@ export interface Ledger {
   /** A call that fails, by the reader's call name. */
   faults?: Partial<Record<keyof StacksReader, Fault>>;
 }
+
+/** The index block hash of block `h` in a constructed ledger: `h` written as 32 bytes. */
+export const indexBlockHash = (h: bigint): `0x${string}` => `0x${h.toString(16).padStart(64, "0")}`;
 
 const landedOf = (t: LedgerTx): t is StacksLanded & { order?: number } => t.mined;
 const included = (t: StacksLanded) => t.canonical && t.status !== "problematic_skipped";
@@ -54,7 +59,7 @@ export function ledgerReader(l: Ledger): StacksReader & { calls: string[] } {
     calls,
     network: l.network,
     async tip() {
-      return answered("tip", () => ({ height: l.tipHeight, burnHeight: BURN0 + l.finalThrough + 7n }));
+      return answered("tip", () => ({ height: l.tipHeight, burnHeight: BURN0 + l.finalThrough + 7n, indexBlockHash: indexBlockHash(l.tipHeight) }));
     },
     async transaction(txid) {
       return answered("transaction", () => {
@@ -67,11 +72,21 @@ export function ledgerReader(l: Ledger): StacksReader & { calls: string[] } {
     },
     async lastNonce(principal, height) {
       return answered("lastNonce", () => {
-        if (height !== undefined && unknown(height)) return { unknownHeight: true as const };
+        if (unknown(height)) return { unknownHeight: true as const };
         const ns = landed()
-          .filter((t) => included(t) && t.sender.address === principal && (height === undefined || t.blockHeight <= height))
+          .filter((t) => included(t) && t.sender.address === principal && t.blockHeight <= height)
           .map((t) => t.sender.nonce);
         return { nonce: ns.length === 0 ? null : ns.reduce((a, b) => (a > b ? a : b)) };
+      });
+    },
+    async accountNonce(principal, tip) {
+      return answered("accountNonce", () => {
+        const height = BigInt(tip);
+        if (indexBlockHash(height) !== tip.toLowerCase() || unknown(height)) return { unknownTip: true as const };
+        const ns = landed()
+          .filter((t) => included(t) && t.sender.address === principal && t.blockHeight <= height)
+          .map((t) => t.sender.nonce);
+        return { nonce: ns.length === 0 ? 0n : ns.reduce((a, b) => (a > b ? a : b)) + 1n };
       });
     },
     async byNonce(principal, nonce) {

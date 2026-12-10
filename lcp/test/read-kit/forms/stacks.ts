@@ -26,7 +26,7 @@ import { MAX_SEARCH_NONCES, stacksStatus, type StacksLanded, type StacksMark, ty
 import type { Act, ForeignItem, Moved, OtherAct } from "../../../src/internal/read.js";
 import { ftEvent, ledgerReader, type Ledger } from "../../stacks-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, READ_STATUS } from "../harness.js";
+import { ACTS, giving, READ_STATUS } from "../harness.js";
 
 const NETWORK = "stacks:2147483648" as const;
 const ORIGIN = "ST1THWXQ8368SDN2MJGE4BMDKMCHZ2GSVTSQDA7QF";
@@ -241,6 +241,11 @@ const NOT_FOUND =
   `${RULE_16}: \`not-found\`, since the read holds the single-use value, the origin's nonce, and answers it unconsumed ` +
   "`pending`, `instrument-live`, and consumed with its transaction not found `pending`, `search-incomplete`";
 
+const PROVEN =
+  `${RULE_16}: every case whose facts give a search read whole that proves no absence, which the read answers ` +
+  "otherwise by mpp-charge-usdc-stacks.md rule 14: the kit's cases give no position, and a search from nonce 0 proves absence";
+const UNPROVEN = new Set(giving("a search read whole that proves no absence", PROVEN).map((d) => d.case));
+
 /** The cases the profile names by their words, each by the opening words of its text. */
 const BY_WORDS = [
   "a read with no means to read the single-use value",
@@ -248,12 +253,14 @@ const BY_WORDS = [
 ];
 
 /**
- * The cases the profile states cannot arise on this ledger, each under the first statement that takes it: every case
- * whose facts give a value whose validity passed; the two the profile names by their words; and, by its reason, every
- * other case whose answer is `not-found`. (`instrument-unused`, by its reason, takes no case the first does not.)
+ * The cases the profile states cannot arise on this ledger, or answers otherwise, each under the first statement that
+ * takes it: every case whose facts give a value whose validity passed; every other whose facts give a search read whole
+ * that proves no absence; the two the profile names by their words; and, by its reason, every other case whose answer
+ * is `not-found`. (`instrument-unused`, by its reason, takes no case the first does not.)
  */
 export const STACKS_INAPPLICABLE: readonly Inapplicable[] = READ_STATUS.cases.flatMap((c): Inapplicable[] => {
   if (c.facts.value?.lapsed === true) return [{ case: c.case, stated: NO_EXPIRY }];
+  if (UNPROVEN.has(c.case)) return [{ case: c.case, stated: PROVEN }];
   if (BY_WORDS.some((w) => c.case.startsWith(w))) return [{ case: c.case, stated: HOLDS_THE_NONCE }];
   const acts = ACTS.filter((a) => "reason" in c.expect[a] && c.expect[a].reason === "not-found");
   if (acts.length > 0) return [{ case: c.case, acts, stated: NOT_FOUND }];

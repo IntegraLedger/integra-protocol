@@ -13,11 +13,13 @@ export const STACKS = /* @__PURE__ */ freeze({
       search:
         "Keyed by the origin and the nonce it signed: the lookup by origin and nonce, a scan for nonce 0 and a bisection " +
         "by block height as its fallback. Every answer but a settlement at the signed nonce also searches for H every " +
-        "nonce the origin executed after the position it starts from through the last it executed at the tip, at most " +
-        "32 in one read.",
+        "nonce the origin executed after the position it starts from through the last the account took in the state " +
+        "of the tip block, as the Stacks node reads the account by that block's index block hash, at most 32 in one " +
+        "read.",
       history:
-        "from the position; a height a route does not know is a history gap, and a search from a position reads the " +
-        "nonce route at that height, which no run has yet shown, so it proves no absence",
+        "from the position; a height or a block a route does not know is a history gap. A search from nonce 0 proves " +
+        "absence, the node's nonce at the tip witnessing every nonce it reads; a search from a position starts from " +
+        "the nonce route's indexed answer at that height, which can name a nonce past the origin's own, so it proves none",
       contracts: [],
       lapse:
         "the origin's nonce consumed by another transaction; a Stacks transaction has no expiry, so an unused nonce " +
