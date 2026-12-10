@@ -79,7 +79,7 @@ const V = JSON.parse(readFileSync(new URL("../vectors/tempo-transactions.json", 
   rows: Row[];
   controls: Control[];
 };
-const ROWS = rowsOf(V.rows, "tempo-transactions.json rows", { exact: 31 });
+const ROWS = rowsOf(V.rows, "tempo-transactions.json rows", { exact: 34 });
 const row = (name: string): Row => ROWS.find((r) => r.name === name)!;
 const CONTROLS = rowsOf(V.controls, "tempo-transactions.json controls", { exact: 4 });
 const control = (name: string): Control => CONTROLS.find((c) => c.name === name)!;
@@ -315,12 +315,13 @@ describe("vectors/tempo-transactions.json", () => {
     expect(new Set(ROWS.map((r) => (r.state.replaySlot ? "expiring" : r.state.protocolNonce ? "protocol" : "lane")))).toEqual(new Set(["expiring", "protocol", "lane"]));
     expect(new Set(ROWS.map((r) => r.network))).toEqual(new Set(["eip155:4217", "eip155:42431"]));
     // The opening and key-authorization checks above ran on the rows they name.
-    expect(ROWS.filter((r) => openedLog(r) !== undefined).map((r) => r.name)).toEqual(["O-1", "O-2", "O-3", "O-4", "O-5", "O-6", "O-7", "O-8", "O-9"]);
+    expect(ROWS.filter((r) => openedLog(r) !== undefined).map((r) => r.name)).toEqual(["O-1", "O-2", "O-3", "O-4", "O-5", "O-6", "O-7", "O-8", "O-9", "V-1", "V-2", "V-3"]);
     expect(ROWS.filter((r) => r.node.keyAuthorization !== null).map((r) => r.name)).toEqual(["R-8", "R-12"]);
-    // The expiring nonce with a zero nonce and with a random one, with and without validAfter.
+    // The expiring nonce with a zero nonce and with a random one, with and without validAfter: a random nonce with
+    // validAfter is what stock mppx 0.22.10's session client signs for an opening on viem 2.58.10.
     const expiring = ROWS.filter((r) => r.state.replaySlot !== undefined);
     expect(new Set(expiring.map((r) => `${r.node.nonce === "0" ? "zero" : "random"} ${r.node.validAfter === null ? "-" : "validAfter"}`))).toEqual(
-      new Set(["zero validAfter", "zero -", "random -"]),
+      new Set(["zero validAfter", "zero -", "random -", "random validAfter"]),
     );
   });
 });
