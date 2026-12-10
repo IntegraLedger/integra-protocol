@@ -287,7 +287,7 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     expect(await tempoSplitMemo.status(ref, reverted, query())).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 31n, found: txHashOf("pay") }, foreign: [] });
     expect(reverted.calls).toContain("blockTransactions");
     // A value read consumed whose transaction no block lists is never failed and never not-found.
-    const value = { sender: lower(PAYER), key: BigInt(ref.nonce.key), nonce: 0n, signed: ref.signed, validBefore: BigInt(ref.validBefore!) };
+    const value = { sender: lower(PAYER), key: BigInt(ref.nonce.key), nonce: BigInt(ref.nonce.value), signed: ref.signed, validBefore: BigInt(ref.validBefore!) };
     const lost = ledgerReader({ ...ledger([]), consumed: [{ value, from: 10n }] });
     // The walk closed on block 10, the first consumed, and read its transactions, none: its position is carried.
     expect(await tempoSplitMemo.status(ref, lost, query())).toEqual({

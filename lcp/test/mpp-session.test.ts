@@ -515,7 +515,7 @@ describe("mpp-session-tempo.json", () => {
       payer: f.payer.toLowerCase(),
       signed: (cred.payload["descriptor"] as { expiringNonceHash: string }).expiringNonceHash,
       // The opening's single-use value, its nonce key and nonce, and its validBefore, as viem's Tempo deserializer reads the wire.
-      nonce: { key: viemRead(cred.payload["transaction"] as ViemHex).nonceKey, value: "0" },
+      nonce: { key: viemRead(cred.payload["transaction"] as ViemHex).nonceKey, value: viemRead(cred.payload["transaction"] as ViemHex).nonce },
       validBefore: viemRead(cred.payload["transaction"] as ViemHex).validBefore,
     });
 
