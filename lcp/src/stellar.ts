@@ -38,6 +38,7 @@ export type {
   StellarStatus,
   StellarUnsigned,
 } from "./internal/stellar.js";
+export type { AtIssue } from "./internal/position.js";
 export {
   MAX_ORDER,
   PAYLOAD_BYTES,

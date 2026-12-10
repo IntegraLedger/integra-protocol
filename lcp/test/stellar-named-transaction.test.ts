@@ -4,11 +4,11 @@
 import { describe, expect, it } from "vitest";
 import type { StellarReader } from "../src/stellar.js";
 import { exactStellarPrecondition } from "../src/x402-exact-stellar.js";
-import { BASE, PAYEE, REF, hashOf, readerOf, type Tx } from "./stellar-rpc.js";
+import { ISSUED, PAYEE, REF, hashOf, readerOf, type Tx } from "./stellar-rpc.js";
 
 const read = (txs: readonly Tx[], transaction?: string, others?: readonly { transaction: string }[]) =>
   exactStellarPrecondition.status(
-    { ...REF, payee: PAYEE.publicKey(), fromLedger: BASE, ...(transaction === undefined ? {} : { transaction }) } as never,
+    { ...REF, payee: PAYEE.publicKey(), position: ISSUED, ...(transaction === undefined ? {} : { transaction }) } as never,
     readerOf(txs),
     { act: "payment", finality: "finalized", ...(others === undefined ? {} : { others }) } as never,
   ) as Promise<Record<string, unknown>>;
@@ -59,7 +59,7 @@ describe("x402/exact/stellar/precondition read by the transaction the caller nam
     const named = await read([FIRST], hashOf(OWN));
     expect(named).toMatchObject({ state: "settled", transaction: hashOf(FIRST), presented: "no", foreign: [] });
     const lapsed = await exactStellarPrecondition.status(
-      { ...REF, payee: PAYEE.publicKey(), fromLedger: BASE, transaction: hashOf(OWN) } as never,
+      { ...REF, payee: PAYEE.publicKey(), position: ISSUED, transaction: hashOf(OWN) } as never,
       readerOf([FIRST], { latest: REF.expiration + 1 }),
       { act: "payment", finality: "finalized" } as never,
     );
@@ -76,7 +76,7 @@ describe("x402/exact/stellar/precondition read by the transaction the caller nam
       events: async (q) => (calls++, r.events(q)),
     };
     const answer = await exactStellarPrecondition.status(
-      { ...REF, payee: PAYEE.publicKey(), fromLedger: BASE, transaction: hashOf(OWN).toUpperCase() } as never,
+      { ...REF, payee: PAYEE.publicKey(), position: ISSUED, transaction: hashOf(OWN).toUpperCase() } as never,
       counted,
       { act: "payment", finality: "finalized" } as never,
     );

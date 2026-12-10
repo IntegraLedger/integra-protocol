@@ -242,8 +242,11 @@ settles the payment:
   XRP Ledger session close read: a reference that lacks a field `status` compares the landed payment with, or holds it
   malformed, such as a hash without the `0x` its pairing writes or an address in another encoding; and one whose
   transaction id on Tron, Cardano, Algorand, Aptos or the XRP Ledger, first or last valid round on Algorand, sender on Aptos,
-  digest on Sui, request body hash on TON, or asset, recipient, nonce, payload, expiration ledger or starting ledger on
-  Stellar, is malformed.
+  digest on Sui, request body hash on TON, or asset, recipient, nonce, payload or expiration ledger on Stellar, is
+  malformed.
+- On the XRP Ledger and Stellar, outside the session close read: a reference that states no position at issue, since
+  those reads search from the issue ledger it names and from nothing their caller gives, or one whose position is not a
+  ledger index or sequence with a ledger hash in the ledger's own spelling.
 
 Hex digits in a hash or a hex address read the same in either case, but for an EVM address whose letters mix cases,
 which must be its EIP-55 checksummed spelling, else it is malformed; a NEAR account id and a Stacks address read only
@@ -287,9 +290,10 @@ at `finalized`, and `svm/not-final`, a read to repeat, from the read at `confirm
 
 On Stellar the payer signs an authorization entry for the transfer, not the transaction that carries it, and a
 transaction that fails leaves the entry unused. The reference names no transaction: `status` finds the agreement by a
-search of the buyer's acts, `getEvents` on every contract for the buyer's SEP-41 `transfer` events, from the
-reference's `fromLedger`, the ledger recorded at issue, through the latest closed ledger, which `getLatestLedger` gives
-first, each candidate transaction read whole with `getTransaction`. A page whose `latestLedger` is below that first
+search of the buyer's acts, `getEvents` on every contract for the buyer's SEP-41 `transfer` events, from the issue
+ledger, the position at issue the option states in `extra.legalContextPosition`, which `reference` takes from that
+option into the reference's `position`, that ledger included, through the latest closed ledger, which `getLatestLedger`
+gives first, each candidate transaction read whole with `getTransaction`. A page whose `latestLedger` is below that first
 read, or a `NOT_FOUND` whose `latestLedger` is below the ledger the event places the candidate in, shows the RPC behind
 what the read asks and ends the search there, `history-gap`: at the position the call began from the answer is
 `unreadable`, `history-gap`, so you read again through another RPC, and after the search moved on it is `pending`,

@@ -98,6 +98,19 @@ describe("x402-exact-stellar-precondition.json", () => {
     }
   });
 
+  // position: the position at issue fixed.option states, which reference reads from the option given, after it holds
+  // the presented accepted to that option: a member the payer changed is another option.
+  it("position: reference gives the position the option states, and refuses an accepted that states another", async () => {
+    const stating = (o: typeof option, member: unknown) => (member === null ? o : { ...o, extra: { ...o.extra, legalContextPosition: member } });
+    const stated = stating(option, V.position.stated);
+    expect(await codec.reference(presentedWith(V.build.expectEnvelope, stated), stated)).toEqual(V.position.expectReference);
+    type Row = { case: string; accepted: unknown; option?: unknown; expect: string };
+    for (const r of rowsOf<Row>(V.position.refused, "position.refused", { exact: 4 })) {
+      const given = stating(option, r.option === undefined ? V.position.stated : r.option);
+      expect(await codec.reference(presentedWith(V.build.expectEnvelope, stating(option, r.accepted)), given), r.case).toEqual(refused(r.expect));
+    }
+  });
+
   it("refusedReference: a presented accepted that is not the option given", async () => {
     for (const r of rowsOf(V.refusedReference, "refusedReference", { exact: 1 })) {
       expect(await codec.reference(presentedWith(V.build.expectEnvelope), { ...option, ...r.change }), r.case).toEqual(refused(r.expect));
