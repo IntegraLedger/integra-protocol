@@ -13,6 +13,7 @@ import { chargeXrpl, type MppChallenge, type MppCredential } from "../src/mpp.js
 import { xrplCloseStatus } from "../src/internal/xrpl-session.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import { xrplChargeStatus, type XrplLanded, type XrplReader } from "../src/xrpl.js";
+import { issuedAt, stating } from "./fixtures/xrpl-position.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const load = (n: string) => JSON.parse(readFileSync(new URL(`../vectors/${n}`, import.meta.url), "utf8"));
@@ -42,10 +43,11 @@ function serverOf(tx: XrplReader["tx"]): { reader: XrplReader; asked: string[] }
 }
 
 async function readByBlob(reader: XrplReader, search?: { ledger: number; found: string }) {
-  const payment = { x402Version: 2, accepted: V.V2.accepted, payload: { signedTxBlob: PRESENTED } };
-  const ref = await exactXrpl.reference(payment as never, V.V2.accepted);
+  const option = stating(V.V2.accepted, 900);
+  const payment = { x402Version: 2, accepted: option, payload: { signedTxBlob: PRESENTED } };
+  const ref = await exactXrpl.reference(payment as never, option);
   if ("refused" in ref) throw new Error(ref.code);
-  return exactXrpl.status({ ...ref, fromLedger: 900 }, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
+  return exactXrpl.status(ref, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
 }
 
 describe("x402/exact/xrpl: a tx answer for another transaction than the one asked", () => {
@@ -70,7 +72,7 @@ describe("x402/exact/xrpl: a tx answer for another transaction than the one aske
 
 describe("mpp/charge/xrpl: a payment presented by its hash alone, its lookup answered with another transaction", () => {
   it("an answer validated outside the range asked, for another transaction, shows nothing of the range: unparseable at the first", async () => {
-    const ref = { network: "xrpl:1" as const, transaction: "AB".repeat(32), h: XR.fixed.H, payee: "rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY", fromLedger: 100 };
+    const ref = { network: "xrpl:1" as const, transaction: "AB".repeat(32), h: XR.fixed.H, payee: "rPEPPER7kfTD9w2To4CQk6UCfuHM9c6GDY", position: issuedAt(100) };
     const ranges: (readonly [number, number])[] = [];
     const reader = xrplReader({
       server: async () => ({ validated: 5000, completeLedgers: "1-5000" }),

@@ -17,6 +17,7 @@ import {
   isTimeoutSeconds,
   offeredAt,
   paymentWith,
+  positionOf,
   readFor,
   withExtra,
   withOption,
@@ -57,6 +58,7 @@ import { XRPL } from "./internal/data/xrpl.js";
 import { x402Payee } from "./internal/payee.js";
 import type { Entry } from "./internal/registry.js";
 import type { Act } from "./internal/read.js";
+import { atIssue } from "./internal/position.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { X402Read } from "./internal/x402.js";
 export type { XrplPaymentPayload, XrplQuery } from "./internal/xrpl.js";
@@ -283,17 +285,19 @@ function declaredMethodOut(accepted: PaymentRequirements, issued: PaymentRequire
 
 /**
  * The read keys of a payment: from its signed blob, the hash, H and the payer's instrument and signed body
- * (`signedOf`); and the payee of `option`, the option the payment answers (`x402Payee`). The presented `accepted` must
- * be `option`, compared as canonical JSON without `extra.invoiceId`, which the seller writes after the option is
- * issued, and without an `extra.assetTransferMethod` of `"ticketSequence"` that the payment declares where the option
- * names no method; another is `x402/accepted-not-option`. A blob whose sequence, ticket or body does not read is
- * `xrpl/blob-malformed`.
+ * (`signedOf`); and the payee of `option`, the option the payment answers (`x402Payee`), and the position at issue it
+ * states (`positionOf`: `extra.legalContextPosition`, a validated ledger's index and its `ledger_hash`), absent where it
+ * states none. The presented `accepted` must be `option`, compared as canonical JSON without `extra.invoiceId`, which
+ * the seller writes after the option is issued, and without an `extra.assetTransferMethod` of `"ticketSequence"` that
+ * the payment declares where the option names no method; another, one that states another position among them, is
+ * `x402/accepted-not-option`. The position is read from `option` alone, after that compare; one malformed there is
+ * `x402/position-malformed`. A blob whose sequence, ticket or body does not read is `xrpl/blob-malformed`.
  */
 async function reference(
   presented: unknown,
   option: PaymentRequirements,
   _given?: { act: Act; h: AtrHash },
-): Promise<Omit<XrplRef, "fromLedger"> | Refusal> {
+): Promise<XrplRef | Refusal> {
   const p = await presentedOf(presented);
   if (isRefusal(p)) return p;
   const payee = x402Payee(option);
@@ -303,9 +307,12 @@ async function reference(
   if (isRefusal(issued) || isRefusal(accepted)) return refusal("x402/option-malformed");
   const a = canonicalJson(declaredMethodOut(accepted, issued));
   if (isRefusal(a) || a !== canonicalJson(issued)) return refusal("x402/accepted-not-option");
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
   const signed = await signedOf(p.blob.tx);
   if (signed === undefined) return refusal("xrpl/blob-malformed");
-  return { network: p.accepted.network as XrplRef["network"], transaction: p.blob.hash, h: p.h, payee, signed };
+  const at = atIssue(position, Number);
+  return { network: p.accepted.network as XrplRef["network"], transaction: p.blob.hash, h: p.h, payee, signed, ...(at === undefined ? {} : { position: at }) };
 }
 
 const pattern: LcpPattern = Object.freeze({
@@ -341,12 +348,12 @@ export const exactXrpl = Object.freeze({
 }) satisfies Entry<
   typeof ID,
   XrplPaymentPayload,
-  Omit<XrplRef, "fromLedger">,
+  XrplRef,
   XrplReader,
   X402Forms & {
     choice: XrplChoice;
     unsigned: XrplUnsigned<XrplPaymentPayload>;
-    landed: Pick<XrplRef, "fromLedger">;
+    landed: unknown;
     network: XrplNetwork;
     query: XrplQuery<XrplRef>;
     answer: XrplStatus;

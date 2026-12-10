@@ -6,7 +6,7 @@ import { decode } from "ripple-binary-codec";
 import { ReaderError } from "../src/evm.js";
 import { counting } from "./fixtures/counting-reader.js";
 import { resigned } from "./fixtures/xrpl-resign.js";
-import { pairingOf, type AtrHash } from "../src/index.js";
+import { pairingOf, type AtrHash, type Json } from "../src/index.js";
 import { decodeBlob, mppInvoiceId, x402InvoiceId, xrplStatus, type XrplReader, type XrplRef } from "../src/xrpl.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
@@ -63,6 +63,20 @@ describe("x402-exact-xrpl.json", () => {
   it("reference refuses a payment whose accepted is not the option it is given", async () => {
     const other = { ...V.V2.accepted, payTo: "rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q" };
     expect(await exactXrpl.reference(payment(V.V2.blob, V.V2.accepted), other)).toEqual(refused("x402/accepted-not-option"));
+  });
+
+  // position: the position at issue V2's option states, which reference reads from the option given, after it holds
+  // the presented accepted to that option: a member the payer changed is another option.
+  it("position: reference gives the position V2's option states, and refuses an accepted that states another", async () => {
+    const stating = (o: PaymentRequirements, member: Json): PaymentRequirements =>
+      member === null ? o : { ...o, extra: { ...o.extra, legalContextPosition: member } };
+    const option = stating(V.V2.accepted, V.position.stated);
+    expect(await exactXrpl.reference(payment(V.V2.blob, option), option)).toEqual(V.position.expectReference);
+    type Row = { case: string; accepted: Json; option?: Json; expect: string };
+    for (const row of rowsOf<Row>(V.position.refused, "x402-exact-xrpl.json position.refused", { exact: 4 })) {
+      const given = stating(V.V2.accepted, row.option === undefined ? V.position.stated : row.option);
+      expect(await exactXrpl.reference(payment(V.V2.blob, stating(V.V2.accepted, row.accepted)), given), row.case).toEqual(refused(row.expect));
+    }
   });
 
   it("V2: bound, reference, and build's txJson equal to the blob's signed fields", async () => {

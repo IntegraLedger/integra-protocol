@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/charge/xrpl. Fixtures are payer r3sN…6dTC, destination rpjf…EyN, and x402-exact-xrpl.json's V2 x402 blob, V3 MPP blob and the plant's memo blob. The placed request is computed with Python 3 json and base64url. Each reference names the payee of the challenge the payment answers, its request's recipient.",
+ "about": "Vectors for mpp/charge/xrpl. Fixtures are payer r3sN…6dTC, destination rpjf…EyN, and x402-exact-xrpl.json's V2 x402 blob, V3 MPP blob and the plant's memo blob. The placed request is computed with Python 3 json and base64url. Each reference names the payee of the challenge the payment answers, its request's recipient. A challenge states its position at issue in its opaque's legalContextPosition, the JSON text of a validated ledger's index as a decimal string and its ledger_hash (read-status rule 4): reference gives it, from the challenge alone (position), and the read's rows are made under place.expect stating read.position.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "H2": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -481,8 +481,60 @@
   ],
   "source": "did:pkh:xrpl:testnet:r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC"
  },
+ "position": {
+  "about": "The position at issue a challenge of the pairing states (read-status rule 4; the profile mpp-charge-xrpl.md, rule 5), in its opaque's legalContextPosition: one string holding the JSON text of a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it. reference of V3's transaction credential echoing place.expect with opaque stated, beside that challenge, gives V3's expectReference with position, the index as a number and the hash as stated. Each refused row presents V3's transaction credential echoing place.expect with the row's echoed opaque, beside place.expect with the row's option opaque, stated where the row gives none; and is refused with the row's code: an echoed challenge that is not the challenge given, by its id and each member MPP binds the id to, mpp/challenge-not-option; a member that is not a position in the XRP Ledger's spelling, mpp/position-malformed (position-at-issue.json). Each opaque is base64url (RFC 4648 section 5, no padding) of the RFC 8785 form of the placed challenge's members: legalContext, H's LCP string, legalContextUrl, the fixed link, and, where the row states one, legalContextPosition, one string holding the JSON text {\"number\":\"…\",\"hash\":\"…\"} of the position, written with node:buffer and JSON.stringify, the members' keys sorted.",
+  "stated": {
+   "number": "900",
+   "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+  },
+  "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDBcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+  "expectReference": {
+   "network": "xrpl:1",
+   "transaction": "49FBB1A497E694900A368096BC7F136EC37B870D81EDD9D1D667F91F3794CFFA",
+   "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+   "payee": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+   "signed": {
+    "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "sequence": 7,
+    "lastLedgerSequence": 1000,
+    "body": "12000022000000002400000007201B000003E85011BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD6140000000000F424068400000000000000C81144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831412EF6422DC22833EF13442F83E89FB113C01A65A"
+   },
+   "position": {
+    "number": 900,
+    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+   }
+  },
+  "refused": [
+   {
+    "case": "the echoed challenge states another ledger than the challenge given",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDFcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states no position where the challenge given states one",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the echoed challenge states a position where the challenge given states none",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDBcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vYXRyLnNlbGxlci5leGFtcGxlLzdjOGFjZmEyLWY4MDAtNDE5Mi04OWU5LTFjZWY5ODMzMTgwZiJ9",
+    "expect": "mpp/challenge-not-option"
+   },
+   {
+    "case": "the challenge given and the echoed challenge state a ledger_hash in lower case",
+    "echoed": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDBcIixcImhhc2hcIjpcIjA4ZWMzNWMyYjYzMDI5ZTBiYzNiZjQ4NWViZTYyZDk2ZDJkZmRmM2RlOTE3ZWVjYWU5NTkwNmU3ZjhkYzNlOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "option": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCI5MDBcIixcImhhc2hcIjpcIjA4ZWMzNWMyYjYzMDI5ZTBiYzNiZjQ4NWViZTYyZDk2ZDJkZmRmM2RlOTE3ZWVjYWU5NTkwNmU3ZjhkYzNlOTdcIn0iLCJsZWdhbENvbnRleHRVcmwiOiJodHRwczovL2F0ci5zZWxsZXIuZXhhbXBsZS83YzhhY2ZhMi1mODAwLTQxOTItODllOS0xY2VmOTgzMzE4MGYifQ",
+    "expect": "mpp/position-malformed"
+   }
+  ]
+ },
  "read": {
-  "about": "The read of mpp/charge/xrpl (the profile mpp-charge-xrpl.md, rules 6 to 9), each row on a constructed server holding ledgers 1 to ledger, all validated, its current ledger ledger + 1, ledger 1000 where the row names none (test/fixtures/xrpl-reader.ts): reference of the row's credential under the placed challenge, read from ledger 900 at the mark validated for the act payment. tx answers V3's blob, validated at ledger 990 with tesSUCCESS and meta.delivered_amount 1000000 drops, only where the row's lookup finds it; account_tx answers landed for the payer's account alone, and account_info the payer's accountSequence and no ticket at both ledgers, and at ledger 899, the ledger before the search's start, Sequence 7 and no ticket, the account as it stood before the row's ledger holds any transaction of it, so that the search, read whole, proves absence (the profile x402-exact-xrpl.md, rule 15), any other account being not found. Each expect is the answer the profile read-status (read-status.md) and the pairing's profile give that ledger.",
+  "position": {
+   "number": "900",
+   "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+  },
+  "about": "The read of mpp/charge/xrpl (the profile mpp-charge-xrpl.md, rules 6 to 9), each row on a constructed server holding ledgers 1 to ledger, all validated, its current ledger ledger + 1, ledger 1000 where the row names none (test/fixtures/xrpl-reader.ts): reference of the row's credential under the placed challenge stating read.position, ledger 900 and its ledger_hash, as its position at issue (opaque.legalContextPosition), beside that challenge, the read searching from ledger 900, that ledger included, at the mark validated for the act payment. tx answers V3's blob, validated at ledger 990 with tesSUCCESS and meta.delivered_amount 1000000 drops, only where the row's lookup finds it; account_tx answers landed for the payer's account alone, and account_info the payer's accountSequence and no ticket at both ledgers, and at ledger 899, the ledger before the search's start, Sequence 7 and no ticket, the account as it stood before the row's ledger holds any transaction of it, so that the search, read whole, proves absence (the profile x402-exact-xrpl.md, rule 15), any other account being not found. Each expect is the answer the profile read-status (read-status.md) and the pairing's profile give that ledger.",
   "rows": [
    {
     "case": "a hash credential, V3's hash, whose transaction the lookup finds: the read names the instrument from the blob it found (the payer's Sequence 7, taken: the account's Sequence 8) and settles on that transaction, presented yes, the act being the transaction the credential names",

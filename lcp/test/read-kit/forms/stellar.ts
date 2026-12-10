@@ -11,7 +11,14 @@
 // the position above the head the RPC serves has its latest closed ledger at the case's head (`through`). Positions are
 // ledger 100 + the case's number, at application order 1, and come back as the case's number; the mark `finalized`
 // comes back as `final`. Each transaction's memo is the SHA-256 of its name, and the RPC names it, as a node does, by the
-// hash of its envelope.
+// hash of its envelope. The case's position is the position at issue its reference states (`position`, as `reference`
+// takes it from the option, its hash any ledger hash in Stellar's spelling, which the read does not hold to the
+// ledger): the issue ledger, from which the read searches, that ledger included, and against which it places a
+// transaction (read-status rule 16). A case that gives no position is made with the option stating ledger 100, the
+// first the RPC holds, at which no transaction of the case lies, since the read takes the ledger its search reads from
+// from the position at issue alone. The RPC lists every event of the case's ledger, those before the ledger a search
+// asks from among them, so that a case whose act or consumer lies before its position runs as it states it; a Stellar
+// RPC lists none before the ledger asked, and no act answering an option lies before its issue ledger.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Keypair, StrKey, TransactionBuilder, nativeToScVal, xdr } from "@stellar/stellar-sdk";
@@ -79,6 +86,8 @@ const DECLARED: readonly Inapplicable[] = once([
 
 const BASE = 100;
 const ledgerOf = (n: number): number => BASE + n;
+/** A ledger hash in Stellar's spelling, the hash of the case's issue ledger, which the read does not hold to the ledger. */
+const ISSUE_HASH = createHash("sha256").update("the case's issue ledger").digest("hex");
 const positionOf = (n: number): string => stellarPosition(ledgerOf(n), 1) as string;
 const numberOf = (p: string): number => Number(BigInt(p) >> 32n) - BASE;
 const sha256 = (name: string): Buffer => createHash("sha256").update(name).digest();
@@ -146,7 +155,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const f = c.facts;
   const payeeOnly = f.seen.length > 0 && f.seen.every((s) => s.party === "payee");
   const payee = payeeOnly ? BUYER.publicKey() : PAYEE.publicKey();
-  const ref = { ...REF, payee, fromLedger: BASE };
+  const ref = { ...REF, payee, position: { number: c.position === undefined ? BASE : ledgerOf(c.position), hash: ISSUE_HASH } };
   // Each transaction the case sees is named by the hash of its envelope, as a node names it; a name no answer gives the
   // bytes of (an item the search cannot decode, or a transaction the query names that the ledger does not hold) by the
   // SHA-256 of the name.
@@ -208,7 +217,7 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
         : { status: t.status, envelopeXdr: t.envelope, ledger: t.ledger, applicationOrder: 1, oldestLedger: oldest, latestLedger: latest };
     },
     events: async (q) => ({
-      events: events.filter((e) => e.ledger >= q.fromLedger && e.ledger <= Math.min(q.toLedger, indexed)),
+      events: events.filter((e) => e.ledger <= Math.min(q.toLedger, indexed)),
       oldestLedger: oldest,
       latestLedger: indexed,
     }),
@@ -219,7 +228,6 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   const query = {
     act,
     finality: "finalized" as const,
-    ...(c.position === undefined ? {} : { after: ledgerOf(c.position) }),
     ...(c.query.search === undefined ? {} : { search: { position: positionOf(c.query.search) } }),
     ...(others.length === 0 ? {} : { others }),
   };

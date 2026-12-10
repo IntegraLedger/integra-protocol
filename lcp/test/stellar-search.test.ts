@@ -7,11 +7,11 @@ import { ReaderError } from "../src/evm.js";
 import { stellarPosition, type StellarEventRow, type StellarReader } from "../src/stellar.js";
 import { lastPositionOf } from "../src/internal/stellar-position.js";
 import { exactStellarPrecondition } from "../src/x402-exact-stellar.js";
-import { BASE, LATEST, PAYEE, REF, eventOf, hashOf, readerOf, type Tx } from "./stellar-rpc.js";
+import { BASE, ISSUED, LATEST, PAYEE, REF, eventOf, hashOf, readerOf, type Tx } from "./stellar-rpc.js";
 
 const read = (reader: StellarReader, search?: unknown) =>
   exactStellarPrecondition.status(
-    { ...REF, payee: PAYEE.publicKey(), fromLedger: BASE } as never,
+    { ...REF, payee: PAYEE.publicKey(), position: ISSUED } as never,
     reader,
     { act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) } as never,
   ) as Promise<Record<string, unknown>>;
@@ -192,5 +192,20 @@ describe("x402/exact/stellar/precondition: an item the search could not decode, 
       search: { position: lastPositionOf(LATEST), undecoded: [hashOf(UNDECODABLE)] },
       undecoded: [hashOf(UNDECODABLE)],
     });
+  });
+});
+
+// The read took its start and its bound from what its caller gave, the reference's `fromLedger` and the query's `after`,
+// apart from the option the agreement answers. It takes both from the position at issue the reference states, which
+// `reference` takes from the option as the seller issued it (read-status rule 4): a caller written for the read that
+// took them, adding `fromLedger` and writing `after` above the latest closed ledger, changes nothing.
+describe("x402/exact/stellar/precondition: a caller that writes a position of its own", () => {
+  it("the search reads from the issue ledger the reference states and settles on the act, never held by the query's after", async () => {
+    const answer = await exactStellarPrecondition.status(
+      { ...REF, payee: PAYEE.publicKey(), position: ISSUED, fromLedger: BASE } as never,
+      readerOf([ACT]),
+      { act: "payment", finality: "finalized", after: LATEST + 5 } as never,
+    );
+    expect(answer).toMatchObject({ state: "settled", transaction: hashOf(ACT), presented: "yes" });
   });
 });

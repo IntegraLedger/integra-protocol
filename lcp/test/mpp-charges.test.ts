@@ -37,6 +37,7 @@ import {
 import { MEMO_V3 } from "../src/svm.js";
 import type { SvmLanded, SvmReader } from "../src/svm.js";
 import type { XrplReader } from "../src/xrpl.js";
+import { challengeStating } from "./fixtures/xrpl-position.js";
 import { landed, xrplReader } from "./fixtures/xrpl-reader.js";
 import { networkIdHeld } from "../src/internal/xrpl.js";
 import { counting } from "./fixtures/counting-reader.js";
@@ -396,8 +397,10 @@ describe("mpp-charge-xrpl.json", () => {
   it("read: a hash credential found by its lookup, and a lapse with the search read whole", async () => {
     type Row = { case: string; payload: MppCredential["payload"]; lookup: boolean; landed: string[]; ledger?: number; accountSequence: number; expect: unknown };
     const payer = V.V3.expectReference.signed.account as string;
+    // The placed challenge stating the read's issue ledger, 900, as its position at issue (`read.position`).
+    const stated = challengeStating(placed, V.read.position);
     for (const row of rowsOf<Row>(V.read.rows, "mpp-charge-xrpl.json read.rows", { exact: 2 })) {
-      const ref = await chargeXrpl.reference(credential(placed, row.payload), placed);
+      const ref = await chargeXrpl.reference(credential(stated, row.payload), stated);
       if ("refused" in ref) throw new Error(ref.code);
       const validated = row.ledger ?? 1000;
       const at = (l: string | number) => (typeof l === "number" ? l : l === "validated" ? validated : validated + 1);
@@ -416,7 +419,19 @@ describe("mpp-charge-xrpl.json", () => {
             ? { notFound: true, ledgerIndex: at(l) }
             : { sequence: l === 899 ? 7 : row.accountSequence, tickets: 0, ledgerIndex: at(l) },
       });
-      expect(await chargeXrpl.status({ ...ref, fromLedger: 900 }, r, { act: "payment", finality: "validated" }), row.case).toStrictEqual(row.expect);
+      expect(await chargeXrpl.status(ref, r, { act: "payment", finality: "validated" }), row.case).toStrictEqual(row.expect);
+    }
+  });
+
+  // position: the position at issue the placed challenge states in its opaque, which reference reads from the challenge
+  // given, after it holds the echoed challenge to it: a member the payer changed is another challenge.
+  it("position: reference gives the position the challenge states, and refuses an echoed challenge that states another", async () => {
+    const stated = { ...placed, opaque: V.position.opaque };
+    expect(await chargeXrpl.reference(credential(stated, { type: "transaction", blob: V.V3.blob }), stated)).toEqual(V.position.expectReference);
+    type Row = { case: string; echoed: string; option?: string; expect: string };
+    for (const row of rowsOf<Row>(V.position.refused, "mpp-charge-xrpl.json position.refused", { exact: 4 })) {
+      const echoed = credential({ ...placed, opaque: row.echoed }, { type: "transaction", blob: V.V3.blob });
+      expect(await chargeXrpl.reference(echoed, { ...placed, opaque: row.option ?? V.position.opaque }), row.case).toEqual(refused(row.expect));
     }
   });
 

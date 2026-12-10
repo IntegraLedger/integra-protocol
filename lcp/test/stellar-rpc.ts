@@ -21,8 +21,12 @@ const key = (seed: number): Keypair => Keypair.fromRawEd25519Seed(Buffer.alloc(3
 export const BUYER = key(5);
 export const PAYEE = key(4);
 export const ELSEWHERE = key(10);
-/** The ledger every search starts from. */
+/** The ledger every search starts from: the issue ledger, the position at issue the option states. */
 export const BASE = 100;
+/** The issue ledger's hash as the option states it, 64 hex digits in lower case, which the read does not hold to the ledger. */
+export const ISSUE_HASH = createHash("sha256").update("the issue ledger").digest("hex");
+/** The position at issue the reference carries: the issue ledger `BASE` and its hash. */
+export const ISSUED = { number: BASE, hash: ISSUE_HASH };
 /** The latest closed ledger, below the entry's expiration ledger. */
 export const LATEST = REF.expiration - 1;
 

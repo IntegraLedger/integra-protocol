@@ -11,7 +11,7 @@
 import { describe, expect, it } from "vitest";
 import { stacksStatus, type StacksQuery, type StacksReader, type StacksRef } from "../src/stacks.js";
 import { load } from "./mpp-fixtures.js";
-import { ledgerReader, type LedgerTx } from "./stacks-ledger.js";
+import { indexBlockHash, ledgerReader, type LedgerTx } from "./stacks-ledger.js";
 
 const V = load("mpp-charge-usdc-stacks.json");
 const F = V.fixed;
@@ -103,7 +103,9 @@ describe("usdc/stacks: the payer's retry carrying H at the next nonce, read thro
       // The read asked for the origin's nonce at the tip, by one route or the other.
       expect(r.calls.some((c) => c === "accountNonce" || c === "lastNonce")).toBe(true);
       expect(a.state).not.toBe("failed");
-      const after = await stacksStatus(ref, reader(first, "lag"), { ...Q, after: 9021800n });
+      // The same, under a challenge stating block 9021800 as its position at issue.
+      const position = { number: 9021800n, hash: indexBlockHash(9021800n) };
+      const after = await stacksStatus({ ...ref, position }, reader(first, "lag"), Q);
       expect(after.state).not.toBe("failed");
     });
 

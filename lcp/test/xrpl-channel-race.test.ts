@@ -13,11 +13,13 @@ import { isRefusal } from "../src/index.js";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import type { PaymentRequirements } from "../src/x402.js";
 import type { XrplLanded } from "../src/xrpl.js";
+import { stating } from "./fixtures/xrpl-position.js";
 import { xrplReader } from "./fixtures/xrpl-reader.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
-const O = V.fixed.O as PaymentRequirements;
-const P = V.fixed.P as Record<string, unknown>;
+/** The option as issued, stating ledger 950 as its position at issue, and the payment that answers it. */
+const O = stating(V.fixed.O as PaymentRequirements, 950);
+const P: Record<string, unknown> = { ...V.fixed.P, accepted: O };
 /** The vector's first status row: the payer's create, the channel shown. */
 const ROW = V.status.rows[0] as { channel: string; entry: Record<string, string>; opener: string };
 const BLOB = V.status.blobs.create as string;
@@ -59,7 +61,7 @@ async function read(createdAt: number) {
   const ref = await uptoXrpl.reference(presented as never, O);
   if (isRefusal(ref)) throw new Error(ref.code);
   const { reader, sent } = racing(createdAt);
-  const answer = await uptoXrpl.status({ ...ref, fromLedger: 951 }, reader, { act: "payment", finality: "validated", after: 950 });
+  const answer = await uptoXrpl.status(ref, reader, { act: "payment", finality: "validated" });
   return { answer, sent };
 }
 
@@ -92,9 +94,10 @@ describe("x402/upto/xrpl read: a channel created between server_info and ledger_
         return { transactions: [], min: range.min, max: Math.min(range.max, 1000) };
       },
     });
-    const answer = await uptoXrpl.status({ ...ref, fromLedger: 951 }, reader, { act: "payment", finality: "validated", after: 950 });
+    const answer = await uptoXrpl.status(ref, reader, { act: "payment", finality: "validated" });
     expect(answer).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
-    expect(ranges).toStrictEqual(["951-1000"]);
+    // From the issue ledger, that ledger included.
+    expect(ranges).toStrictEqual(["950-1000"]);
   });
 
   // A create a reader answers with `validated` false, in the ledgers asked, is read at `current`, no mark: `pending`,
@@ -108,7 +111,7 @@ describe("x402/upto/xrpl read: a channel created between server_info and ledger_
       channel: async () => ({ notFound: true, ledgerIndex: 1000 }),
       accountTx: async (a, range) => ({ transactions: a === ROW.opener ? [create] : [], min: range.min, max: range.max }),
     });
-    const answer = await uptoXrpl.status({ ...ref, fromLedger: 951 }, reader, { act: "payment", finality: "validated", after: 950 });
+    const answer = await uptoXrpl.status(ref, reader, { act: "payment", finality: "validated" });
     expect(answer).toMatchObject({ state: "pending", reason: "below-mark", transaction: HASH, position: 1000, finality: "current" });
   });
 });

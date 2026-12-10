@@ -46,6 +46,7 @@ import {
   mppBroadcaster,
   pairingsOf,
   place,
+  positionOf,
   read,
   requestAddress,
   tie,
@@ -582,9 +583,12 @@ async function stacksBound(input: unknown): Promise<AtrHash | Refusal> {
  * (stacks-codec/src/transaction.rs:3441-3458): P2PKH's single-signature version, 22 on mainnet and 26 on testnet, and
  * every other hash mode's multisig version, 20 and 21 (transaction.rs:897-905, :1087-1095, :1245-1261;
  * stacks-common/src/address/mod.rs:31-34). With them, the payee of `option`, the issued challenge the payment answers
- * (`mppPayee`), whose refusal comes after the payment's; a credential whose echoed challenge is not `option`, by its
- * `id` and each member MPP binds the id to, its `request` and `opaque` by their decoded members (`echoesOption`), is
- * `mpp/challenge-not-option`, and an `option` that is no challenge `mpp/challenge-malformed`.
+ * (`mppPayee`), whose refusal comes after the payment's, and the position at issue `option` states (`positionOf`:
+ * `opaque.legalContextPosition`, a Stacks block height and its `index_block_hash`), absent where it states none; a
+ * credential whose echoed challenge is not `option`, by its `id` and each member MPP binds the id to, its `request` and
+ * `opaque` by their decoded members (`echoesOption`), one whose `opaque` states another position at issue among them,
+ * is `mpp/challenge-not-option`, and an `option` that is no challenge `mpp/challenge-malformed`. The position is read
+ * from `option` alone, after that compare.
  */
 async function stacksReference(
   input: unknown,
@@ -601,12 +605,20 @@ async function stacksKeys(input: unknown, option: MppChallenge): Promise<Omit<St
   if (network === undefined) return refusal("mpp/request-malformed");
   const held = echoesOption(b.checked.challenge, option);
   if (held !== true) return held;
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
   const { tx } = b;
   const single = tx.origin.hashMode === 0x00;
   const version = tx.version === 0x00 ? (single ? 22 : 20) : single ? 26 : 21;
   const origin = c32Address(version, tx.origin.signer);
   const signed = originSigned(b.wire)!;
-  const ref: Omit<StacksRef, "payee"> = { network, origin, nonce: tx.origin.nonce.toString(), signed };
+  const ref: Omit<StacksRef, "payee"> = {
+    network,
+    origin,
+    nonce: tx.origin.nonce.toString(),
+    signed,
+    ...(position === undefined ? {} : { position: { number: BigInt(position.number), hash: position.hash as Hex } }),
+  };
   return tx.standard ? { ...ref, transaction: stacksTxid(b.wire) } : ref;
 }
 

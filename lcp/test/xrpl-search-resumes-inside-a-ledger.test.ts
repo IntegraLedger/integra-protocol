@@ -15,6 +15,7 @@ import { describe, expect, it } from "vitest";
 import { ReaderError } from "../src/evm.js";
 import { exactXrpl } from "../src/x402-exact-xrpl.js";
 import { XRPL_MAX_PAGES, type XrplCursor, type XrplLanded, type XrplReader, type XrplStatus } from "../src/xrpl.js";
+import { stating } from "./fixtures/xrpl-position.js";
 import { landed, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-exact-xrpl.json", import.meta.url), "utf8"));
@@ -57,13 +58,14 @@ function serverOf(row: Row, txs: readonly XrplLanded[], validated: () => number,
 
 /** The row's payment read from no position, then from each position answered, at most `calls` calls. */
 async function resumed(row: Row, reader: () => XrplReader, calls: number): Promise<XrplStatus[]> {
-  const payment = { x402Version: 2, accepted: V.V2.accepted, payload: { signedTxBlob: row.presented } };
-  const ref = await exactXrpl.reference(payment as never, V.V2.accepted);
+  const option = stating(V.V2.accepted, 900);
+  const payment = { x402Version: 2, accepted: option, payload: { signedTxBlob: row.presented } };
+  const ref = await exactXrpl.reference(payment as never, option);
   if ("refused" in ref) throw new Error(ref.code);
   const answers: XrplStatus[] = [];
   let search: XrplCursor | undefined;
   do {
-    const a = await exactXrpl.status({ ...ref, fromLedger: 900 }, reader(), { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
+    const a = await exactXrpl.status(ref, reader(), { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
     answers.push(a);
     search = a.state === "pending" ? a.search : undefined;
   } while (search !== undefined && answers.length < calls);

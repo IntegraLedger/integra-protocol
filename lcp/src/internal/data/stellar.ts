@@ -19,12 +19,14 @@ export const STELLAR = /* @__PURE__ */ freeze({
       note: "a Stellar RPC: `getNetwork`, `getLatestLedger`, `getEvents` and `getTransaction`",
       search:
         "`getEvents` on every contract, by a filter that names none: `transfer` and `burn` events whose `from` topic is " +
-        "the buyer, from the ledger recorded at issue to the latest closed ledger at the read, each candidate's " +
+        "the buyer, from the issue ledger, the position at issue the option states, that ledger included, to the latest " +
+        "closed ledger at the read, each candidate's " +
         "transaction read whole; at most 50 candidates and 10 pages in one call. The listing can answer short without " +
         "saying so, so the search proves no absence: read through, it answers `pending`, `absence-unproven` where it " +
-        "would answer `failed`, `before-position` included. A latest closed ledger below the ledger recorded at issue, or " +
-        "below the position given, is a range not reached: `pending`, `search-incomplete`, with range left.",
-      history: "from the ledger recorded at issue",
+        "would answer `failed`, `before-position` included. A latest closed ledger below the issue ledger is a range not " +
+        "reached: `pending`, `search-incomplete`, with range left. A reference whose option states no position is " +
+        "`unreadable`, `unparseable`.",
+      history: "from the issue ledger, the position at issue the option states",
       contracts: [],
       lapse:
         "the authorization entry's expiration ledger passed with its nonce unconsumed, which only a successful landing " +

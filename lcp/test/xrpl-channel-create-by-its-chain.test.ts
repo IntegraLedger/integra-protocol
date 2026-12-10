@@ -11,6 +11,7 @@ import { encode } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import type { XrplLanded, XrplReader, XrplStatus } from "../src/xrpl.js";
+import { stating } from "./fixtures/xrpl-position.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const U = JSON.parse(readFileSync(new URL("../vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
@@ -68,10 +69,12 @@ function serverOf(createdAt: number, claims: readonly number[]): { reader: XrplR
   return { reader, looked, listed };
 }
 
-async function read(reader: XrplReader, after: number = POSITION): Promise<XrplStatus> {
-  const ref = await uptoXrpl.reference({ ...U.fixed.P, payload: { ...U.fixed.P.payload, channelId: CHANNEL } } as never, U.fixed.O);
+/** The read under the option stating `issued` as its position at issue, the ledger the create must come after. */
+async function read(reader: XrplReader, issued: number = POSITION): Promise<XrplStatus> {
+  const option = stating(U.fixed.O, issued);
+  const ref = await uptoXrpl.reference({ ...U.fixed.P, accepted: option, payload: { ...U.fixed.P.payload, channelId: CHANNEL } } as never, option);
   if ("refused" in ref) throw new Error(ref.code);
-  return uptoXrpl.status({ ...ref, fromLedger: after }, reader, { act: "payment", finality: "validated", after });
+  return uptoXrpl.status(ref, reader, { act: "payment", finality: "validated" });
 }
 
 describe("x402/upto/xrpl: a channel the ledger shows, its create after the position, account_tx leaving the create out", () => {

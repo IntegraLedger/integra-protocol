@@ -11,11 +11,11 @@ import type { TransactionEnvelopeWire } from "@stellar/stellar-sdk/xdr";
 import { lastPositionOf } from "../src/internal/stellar-position.js";
 import { stellarPosition, stellarRecover, type StellarReader } from "../src/stellar.js";
 import { exactStellarPrecondition } from "../src/x402-exact-stellar.js";
-import { BASE, LATEST, PAYEE, REF, V, envelopeOf, hashOf, readerOf, type Tx } from "./stellar-rpc.js";
+import { BASE, ISSUED, LATEST, PAYEE, REF, V, envelopeOf, hashOf, readerOf, type Tx } from "./stellar-rpc.js";
 
 const read = (reader: StellarReader, search?: unknown) =>
   exactStellarPrecondition.status(
-    { ...REF, payee: PAYEE.publicKey(), fromLedger: BASE } as never,
+    { ...REF, payee: PAYEE.publicKey(), position: ISSUED } as never,
     reader,
     { act: "payment", finality: "finalized", ...(search === undefined ? {} : { search }) } as never,
   ) as Promise<Record<string, unknown>>;

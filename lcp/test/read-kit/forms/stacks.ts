@@ -20,14 +20,16 @@
 // A search not read whole has the origin's nonces run 44 past where the search starts, and an item it cannot decode is
 // a pair of the origin's transactions that decide at a nonce of its own, an answer no chain gives, past which the
 // search reads on, named once. The answer's block heights, nonces, transactions, marks and transfers map back to the
-// case's names.
+// case's names. The case's position is the position at issue its reference states (`position`, as `reference` takes it
+// from the challenge: block 1000 + p and that block's `index_block_hash` on the constructed ledger); a case that gives
+// none is made with a reference that states none.
 import { createHash } from "node:crypto";
 import { principalCV, serializeCV } from "@stacks/transactions";
 import { readFileSync } from "node:fs";
 import type { Hex } from "../../../src/evm-abi.js";
 import { MAX_SEARCH_NONCES, stacksStatus, type StacksLanded, type StacksMark, type StacksQuery } from "../../../src/stacks.js";
 import type { Act, ForeignItem, Moved, OtherAct } from "../../../src/internal/read.js";
-import { ftEvent, ledgerReader, type Ledger } from "../../stacks-ledger.js";
+import { ftEvent, indexBlockHash, ledgerReader, type Ledger } from "../../stacks-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, giving, READ_STATUS } from "../harness.js";
 
@@ -190,6 +192,7 @@ function arrange(c: ReadCase, act: Act) {
     signed: SIGNED.digest,
     h: H,
     ...(hint === undefined ? {} : { transaction: hint }),
+    ...(c.position === undefined ? {} : { position: { number: BASE + BigInt(c.position), hash: indexBlockHash(BASE + BigInt(c.position)) } }),
   };
   const nonFinalCaseMark = (f.seen.find((s) => !finalMark(s.mark))?.mark ?? (f.value && !finalMark(f.value.mark) ? f.value.mark : "safe")) as CaseMark;
   const toMark = (m: CaseMark): StacksMark => (m === "final" ? "bitcoin" : "block");
@@ -198,7 +201,6 @@ function arrange(c: ReadCase, act: Act) {
   const query: StacksQuery = {
     act,
     finality: toMark(c.query.finality),
-    ...(c.position === undefined ? {} : { after: BASE + BigInt(c.position) }),
     ...(c.query.others === undefined
       ? {}
       : { others: c.query.others.map((o): OtherAct<never> => ("transaction" in o ? { transaction: txOf(o.transaction) } : o)) }),

@@ -11,6 +11,7 @@ import { encode } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import type { XrplCursor, XrplLanded, XrplReader, XrplStatus } from "../src/xrpl.js";
+import { stating } from "./fixtures/xrpl-position.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const U = JSON.parse(readFileSync(new URL("../vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
@@ -56,12 +57,13 @@ function serverOf(thread: readonly XrplLanded[], last: XrplLanded): { reader: Xr
 
 /** Up to `calls` calls, each from the position the one before answered, until one answers no position. */
 async function calls(reader: XrplReader, calls: number): Promise<XrplStatus[]> {
-  const ref = await uptoXrpl.reference({ ...U.fixed.P, payload: { ...U.fixed.P.payload, channelId: CHANNEL } } as never, U.fixed.O);
+  const option = stating(U.fixed.O, 950);
+  const ref = await uptoXrpl.reference({ ...U.fixed.P, accepted: option, payload: { ...U.fixed.P.payload, channelId: CHANNEL } } as never, option);
   if ("refused" in ref) throw new Error(ref.code);
   const answers: XrplStatus[] = [];
   let search: XrplCursor | undefined;
   do {
-    const a = await uptoXrpl.status({ ...ref, fromLedger: 950 }, reader, { act: "payment", finality: "validated", after: 950, ...(search === undefined ? {} : { search }) });
+    const a = await uptoXrpl.status(ref, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
     answers.push(a);
     search = a.state === "pending" ? a.search : undefined;
   } while (search !== undefined && answers.length < calls);

@@ -12,8 +12,10 @@ import { bytesOf, hexOf, type Hex } from "./evm-abi.js";
 import { isObject, normalHash } from "./fields.js";
 import { isCanonicalPrincipal } from "./internal/c32.js";
 import { bufferArgument, MEMO_PREFIX, memoArgument, originSigned, principalArgument, transferMemo } from "./internal/stacks.js";
+import type { AtIssue } from "./internal/position.js";
 import {
   decide,
+  fromReference,
   type CarriesUndecoded,
   type Facts,
   type Moved,
@@ -30,6 +32,7 @@ import { STACKS } from "./internal/data/stacks.js";
 import { decodeObject, isChallengeShape, type MppChallenge } from "./mpp-challenge.js";
 import { refusal, type Refusal } from "./refusal.js";
 import type { PaymentRequirements } from "./x402.js";
+export type { AtIssue } from "./internal/position.js";
 
 /** CAIP-2: `stacks:1` (mainnet), `stacks:2147483648` (testnet). */
 export type StacksNetwork = `stacks:${string}`;
@@ -184,9 +187,9 @@ export interface StacksReader {
  * The read keys of a Stacks payment: its network, the origin and the nonce it signed as a decimal string, the payee,
  * the recipient of the challenge the payment answers, for the read's two party tests, each a principal as a Stacks node
  * writes it (the API's spelling, which the read compares as written), `signed`, the digest of what the
- * origin signed (`0x` and 64 hex digits), the member `presented` compares, and `transaction`, the id of a standard
- * authorization's transaction, which is a hint the read takes first. A sponsored transaction's id is fixed only by the
- * sponsor's signature, so its reference names none.
+ * origin signed (`0x` and 64 hex digits), the member `presented` compares, `transaction`, the id of a standard
+ * authorization's transaction, which is a hint the read takes first, and `position`, the position at issue. A sponsored
+ * transaction's id is fixed only by the sponsor's signature, so its reference names none.
  */
 export interface StacksRef {
   network: StacksNetwork;
@@ -195,6 +198,13 @@ export interface StacksRef {
   nonce: string;
   signed: Hex;
   transaction?: Hex;
+  /**
+   * The position at issue the challenge the payment answers states, as the seller issued it (read-status rule 4): a
+   * Stacks block height and that block's `index_block_hash`, `0x` and 64 hex digits in lower case. The pairing's
+   * `reference` takes it from that challenge alone; absent where it states none, and the read then has no position at
+   * issue.
+   */
+  readonly position?: AtIssue<bigint, Hex>;
 }
 
 /**
@@ -271,7 +281,7 @@ async function call<T>(f: () => Promise<T>): Promise<T | Unread> {
   }
 }
 
-/** The reference, checked: undefined where a member is not of its form. */
+/** The reference, checked: undefined where a member is not of its form. `after`, the height of its position at issue. */
 interface Keys {
   network: string;
   payee: string;
@@ -280,11 +290,22 @@ interface Keys {
   signed: Hex;
   hint: Hex | undefined;
   h: AtrHash;
+  after: bigint | undefined;
+}
+
+/** A Stacks block's `index_block_hash` as the position at issue spells it: `0x` and 64 hex digits in lower case. */
+const INDEX_BLOCK_HASH = /^0x[0-9a-f]{64}$/;
+
+/** A position at issue of the form a Stacks reference carries: a height below 2^64 and an `index_block_hash`. */
+function isStacksPosition(p: unknown): p is AtIssue<bigint, Hex> {
+  if (!isObject(p)) return false;
+  const { number, hash } = p as { number?: unknown; hash?: unknown };
+  return typeof number === "bigint" && number >= 0n && number < NONCE_LIMIT && typeof hash === "string" && INDEX_BLOCK_HASH.test(hash);
 }
 
 function keysOf(ref: unknown): Keys | undefined {
   if (!isObject(ref)) return undefined;
-  const { network, payee, origin, nonce, signed, transaction, h } = ref;
+  const { network, payee, origin, nonce, signed, transaction, h, position } = ref;
   if (typeof network !== "string" || typeof payee !== "string" || !isCanonicalPrincipal(payee)) return undefined;
   if (typeof origin !== "string" || !PRINCIPAL.test(origin) || !isCanonicalPrincipal(origin)) return undefined;
   if (typeof nonce !== "string" || !NONCE.test(nonce)) return undefined;
@@ -294,7 +315,8 @@ function keysOf(ref: unknown): Keys | undefined {
   const s = normalHash(signed);
   const hint = transaction === undefined ? undefined : normalHash(transaction);
   if (s === null || hint === null) return undefined;
-  return { network, payee, origin, nonce: n, signed: s as Hex, hint: hint as Hex | undefined, h: hh };
+  if (position !== undefined && !isStacksPosition(position)) return undefined;
+  return { network, payee, origin, nonce: n, signed: s as Hex, hint: hint as Hex | undefined, h: hh, after: position?.number };
 }
 
 /** True for an answer of `StacksLanded`'s shape. */
@@ -705,10 +727,11 @@ async function classify(
  * and a read of every page of the block where the nonce passes it. That transaction, where it is the act at or above
  * the finality asked for, settles; otherwise the read searches for H every nonce the origin executed after the position
  * it starts from: the query's `search` where given, else the nonce after the one the origin had executed at the height
- * of the query's `after`, else 0; through the last the account took at the tip, each found as the signed one is, at
- * most `MAX_SEARCH_NONCES` in one read. A search with no `after` proves absence, the node's nonce at the tip witnessing
- * that no nonce of the account's from 0 is left unread; one from `after` starts from the nonce route's indexed answer
- * at a height, which can name a nonce past the origin's own, so it proves none, and read to its end answers
+ * of the position at issue the reference states (its `position`, which `reference` takes from the challenge the
+ * payment answers), else 0; through the last the account took at the tip, each found as the signed one is, at most
+ * `MAX_SEARCH_NONCES` in one read. A search with no position at issue proves absence, the node's nonce at the tip
+ * witnessing that no nonce of the account's from 0 is left unread; one from the position starts from the nonce route's
+ * indexed answer at a height, which can name a nonce past the origin's own, so it proves none, and read to its end answers
  * `absence-unproven` where it would answer `failed`, `before-position` included. A transaction counts only on
  * the canonical chain and included; its mark is `bitcoin` once 6 Bitcoin blocks stand on the block that anchors it
  * (`nextTenureBurn` against the tip's Bitcoin height), else `block`. A Stacks transaction has no expiry, so the signed
@@ -732,7 +755,7 @@ async function classify(
  * answered so. One the API answers that no longer decides at the nonce, as one a reorganisation moved off the
  * canonical chain, shows that the block is no longer one the nonce is known to pass at, and the nonce's transaction
  * can land again, in another block or not yet: the read finds it again as it would with no position inside that
- * nonce, by the lookup by origin and nonce, then the fallback's bisection from the height of the query's `after`, or
+ * nonce, by the lookup by origin and nonce, then the fallback's bisection from the height of the position at issue, or
  * 1, to the tip, never reading that transaction again in the call. It goes back no further: each read of that lookup
  * is kept in the position as before, so a node that serves few reads a call still moves the search on; a position
  * carries as `found` only a transaction a read in the same call showed deciding at the nonce, so the lookup starts
@@ -742,17 +765,19 @@ async function classify(
  * likewise: a rejection `transport`, `too-large` or `unparseable` by its
  * kind, an answer of no documented shape `unparseable`, a height a route does not know `history-gap`, unless what was
  * read before it decides the answer so. A reader for another network than the reference's is `chain-mismatch`. A
- * reference whose payee or origin is not a principal as a Stacks node writes it, and a reference or query not of its
- * form (a search position among them that is not a `StacksCursor`: a nonce below 2^64; `low` and `high` together,
+ * reference whose payee or origin is not a principal as a Stacks node writes it, or whose position at issue is not a
+ * height below 2^64 with an `index_block_hash` (`0x` and 64 hex digits in lower case), and a reference or query not
+ * of its form (a search position among them that is not a `StacksCursor`: a nonce below 2^64; `low` and `high` together,
  * heights from 1, `low` at most `high`; `page`, a whole number, and `found`, a 32-byte hash, only where they are one
  * block; `undecoded`, transaction ids), are `unparseable`, with nothing read. A `settled` answer states `presented`:
  * `yes` where the digest of what the landed transaction's origin signed is the reference's `signed`, `no` where it
  * differs, and `unshown` where the reader gives no bytes that are the transaction's. Every `failed` answer states as
- * `through` the tip's height, the head the read reached. A position given above the tip is a range the node has not
+ * `through` the tip's height, the head the read reached. A position at issue above the tip is a range the node has not
  * reached: the read makes no search for H; the reads before it, of the reference's transaction and of the signed
  * nonce's, whose fallback then bisects from height 1, stand where one is the act, and it answers otherwise `pending`,
- * `search-incomplete`, with range left, at the search position given (read-status rules 18 and 19). With no position given the read has none (read-status rule 18), and states an absence only by its search
- * from nonce 0, which proves it.
+ * `search-incomplete`, with range left, at the search position given (read-status rules 18 and 19). Where the
+ * reference states no position at issue the read has none (read-status rule 18), and states an absence only by its
+ * search from nonce 0, which proves it.
  */
 export async function stacksStatus(ref: StacksRef & { h: AtrHash }, reader: StacksReader, query: StacksQuery): Promise<StacksStatus> {
   if (!isQuery(query, MARKS, (p) => typeof p === "bigint")) return UNPARSEABLE;
@@ -764,7 +789,7 @@ export async function stacksStatus(ref: StacksRef & { h: AtrHash }, reader: Stac
   const { search: _, ...rest } = query;
   const read = await readStacks(k, reader, search === undefined ? rest : { ...rest, search });
   if ("unreadable" in read) return { state: "unreadable", reason: read.unreadable, foreign: [] };
-  return decide(read.facts, query, LEDGER);
+  return decide(read.facts, fromReference(query, k.after), LEDGER);
 }
 
 const LEDGER = ledgerOf<bigint, StacksMark>(STACKS["mpp/charge/usdc/stacks"].coverage, MARKS, bigintOrder);
@@ -815,12 +840,15 @@ async function readStacks(
       if (decidesAt(t, k.origin, k.nonce)) atNonce = t;
     }
   }
+  // The position at issue the reference states, the height the search starts from (read-status rule 4).
+  const after = k.after;
   // What every answer states of the read beside what it found: the head it reached, the tip's height, through which a
-  // `failed` answer is proven (read-status rule 25); and, with no position given, that it has none (read-status rule 18).
-  const reached = { history: true, through: tip.height, ...(query.after === undefined ? { start: "none" as const } : {}) };
-  // A position given above the tip is a range the node has not reached, not history it lacks (read-status rules 18 and
-  // 19): the read makes no search for H, the reads before it finding the act where they can.
-  const above = query.after !== undefined && query.after > tip.height;
+  // `failed` answer is proven (read-status rule 25); and, where the reference states no position at issue, that it has
+  // none (read-status rule 18).
+  const reached = { history: true, through: tip.height, ...(after === undefined ? { start: "none" as const } : {}) };
+  // A position at issue above the tip is a range the node has not reached, not history it lacks (read-status rules 18
+  // and 19): the read makes no search for H, the reads before it finding the act where they can.
+  const above = after !== undefined && after > tip.height;
   // A read before the search that fails ends the search at the position the call began from: what was read stands
   // where it decides the answer, the act found, and the answer is otherwise unreadable by that read's reason
   // (read-status rule 19), so that a failure never hides an act read before.
@@ -835,8 +863,9 @@ async function readStacks(
   const consumed = last !== null && last >= k.nonce;
   // The nonce is read at the tip: unconsumed there, it is unconsumed at the final mark, and consumed there it is held so.
   const value = { consumed, lapsed: false, mark: "bitcoin" as const, head: { consumed } };
-  // The height the lookup's fallback bisects from: the position given, or 1 where none is given or it is above the tip.
-  const low = above ? 1n : (query.after ?? 1n);
+  // The height the lookup's fallback bisects from: the position at issue, or 1 where the reference states none or it is
+  // above the tip.
+  const low = above ? 1n : (after ?? 1n);
   if (consumed && atNonce === undefined) {
     const t = await transactionAt(reader, k.origin, k.nonce, low, tip.height);
     // A read before the search: where it fails, it ends the search where it began; where every read was made and none
@@ -871,12 +900,12 @@ async function readStacks(
   // The search for H over the origin's nonces, from its start through the last the node reads taken at the tip. Each
   // nonce in that range is a transaction of the account's, found by its lookups or held where none finds it, so a
   // listing that leaves one out holds the search and never shortens it. From nonce 0 the search proves absence
-  // (read-status rule 25); from a position given its first nonce is the API's indexed nonce at that height, which
+  // (read-status rule 25); from the position at issue its first nonce is the API's indexed nonce at that height, which
   // proves nothing of where the origin's nonces stood (the profile's rule 14), and the search proves none.
   let start: StacksCursor;
   if (query.search !== undefined) start = query.search;
-  else if (query.after !== undefined) {
-    const n = await lastNonce(reader, k.origin, query.after);
+  else if (after !== undefined) {
+    const n = await lastNonce(reader, k.origin, after);
     if (isUnread(n)) return endedBefore(n, value);
     start = { nonce: n === null ? 0n : n + 1n };
   } else start = { nonce: 0n };
@@ -923,7 +952,7 @@ async function readStacks(
   }
   // A range read to its end is read whole, and gives no position: the next call reads it again from its start. One
   // held resumes from where it was held.
-  const search = held === undefined ? { whole: true, proven: query.after === undefined } : { whole: false, at: held };
+  const search = held === undefined ? { whole: true, proven: after === undefined } : { whole: false, at: held };
   const facts = { seen, value, search, undecoded, ...reached, ...(ended === undefined ? {} : { ended }) };
   return { facts, met };
 }

@@ -32,6 +32,7 @@ import {
   chosen,
   isTimeoutSeconds,
   paymentWith,
+  positionOf,
   presentedWith,
   readFor,
   x402Broadcaster,
@@ -39,6 +40,7 @@ import {
   type X402Forms,
   type X402Read,
 } from "./internal/x402.js";
+import { atIssue } from "./internal/position.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import { tie, type LcpPattern, type PaymentRequired, type PaymentRequirements } from "./x402.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
@@ -187,8 +189,11 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
 /**
  * The read keys, from the presented transaction and the option it answers: the option's payee (`payTo`); the network;
  * the buyer; the transfer's asset and `to` base account; the entry's nonce, expiration ledger and `HashIDPreimage`
- * digest; and the 40-byte payload as presented. A presented `accepted` that is not the option given, compared as RFC
- * 8785 JSON, is `x402/accepted-not-option`; an option with no `payTo` string is `x402/option-malformed`.
+ * digest; the 40-byte payload as presented; and the position at issue the option states (`positionOf`:
+ * `extra.legalContextPosition`, a closed ledger's sequence and its hash), absent where it states none. A presented
+ * `accepted` that is not the option given, compared as RFC 8785 JSON, one that states another position among them, is
+ * `x402/accepted-not-option`; an option with no `payTo` string is `x402/option-malformed`. The position is read from
+ * the option alone, after that compare; one malformed there is `x402/position-malformed`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<StellarRef | Refusal> {
   const r = carried(presented);
@@ -196,6 +201,9 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
   if (!sameJson(r.accepted, option)) return refusal("x402/accepted-not-option");
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
+  const at = atIssue(position, Number);
   const { payment } = r.p;
   return {
     network: r.accepted.network as StellarNetwork,
@@ -207,6 +215,7 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
     expiration: payment.auth.expiration,
     authDigest: payment.auth.preimageHash,
     payload: hex0x(r.payload),
+    ...(at === undefined ? {} : { position: at }),
   };
 }
 

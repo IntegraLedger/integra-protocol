@@ -89,7 +89,8 @@ describe("without @stellar/stellar-sdk", () => {
     const { stellarStatus } = await import("../src/stellar.js");
     let reads = 0;
     const reader = new Proxy({}, { get: (_, k) => (k === "then" ? undefined : async () => { reads++; throw new Error("read"); }) });
-    const ref = { ...S.build.expectReference, fromLedger: S.build.currentLedger };
+    // The reference with the position at issue its option states: the ledger the build read, and a ledger hash.
+    const ref = { ...S.build.expectReference, position: { number: S.build.currentLedger, hash: "0082d6a511fc57476b13cafa51d82238a521ddc78d4b387f596d9b6e60d498ed" } };
     expect(await stellarStatus(ref, reader as never, { act: "agreement", finality: "finalized" })).toEqual({
       state: "unreadable",
       reason: "unparseable",

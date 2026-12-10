@@ -646,7 +646,8 @@ describe("starknet", () => {
 
 describe("stellar", () => {
   const V = load("x402-exact-stellar-precondition.json");
-  const ref = { ...V.build.expectReference, fromLedger: V.build.currentLedger };
+  // The reference with the position at issue its option states: the ledger the build read, and a ledger hash.
+  const ref = { ...V.build.expectReference, position: { number: V.build.currentLedger, hash: "0082d6a511fc57476b13cafa51d82238a521ddc78d4b387f596d9b6e60d498ed" } };
   statusReads([["stellarStatus", stellarStatus, "x402-exact-stellar-precondition.json", { act: "agreement", finality: "finalized" }, ref]]);
   reads([["stellarRecover", stellarRecover, "x402-exact-stellar-precondition.json", refused("stellar/wrong-reader")]]);
   it("stellarStatus: a ref whose authDigest is not a string reads nothing", async () => {

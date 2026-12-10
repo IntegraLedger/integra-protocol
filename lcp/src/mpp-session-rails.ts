@@ -49,6 +49,7 @@ import {
   measuringAsync,
   offeredFor,
   place,
+  positionOf,
   read,
   sessionBroadcaster,
   tie,
@@ -64,6 +65,7 @@ import type { LcpPattern } from "./x402.js";
 import { XRPL as XRPL_DATA } from "./internal/data/xrpl.js";
 import type { ChannelKind, Entry } from "./internal/registry.js";
 import type { Act } from "./internal/read.js";
+import { atIssue, type AtIssue, type IssuePosition } from "./internal/position.js";
 
 const XRPL = "mpp/session/xrpl" as const;
 const XRPL_STOCK = "mpp/session/xrpl/stock" as const;
@@ -256,28 +258,38 @@ async function xrplBound(input: unknown): Promise<AtrHash | Refusal> {
 /**
  * The opening's read keys: the network, the hash of its signed blob, H, and the payer's instrument and signed body
  * (`signedOf`; a blob whose sequence, ticket or body does not read is `xrpl/blob-malformed`); and the payee of
- * `option`, the challenge the payment answers (`mppPayee`), a credential whose echoed challenge is not `option`
- * (`echoesOption`) being `mpp/challenge-not-option`, and an `option` that is no challenge `mpp/challenge-malformed`. The
- * act changes nothing.
+ * `option`, the challenge the payment answers (`mppPayee`), and the position at issue it states (`positionOf`:
+ * `opaque.legalContextPosition`, a validated ledger's index and its `ledger_hash`), absent where it states none. A
+ * credential whose echoed challenge is not `option` (`echoesOption`), one whose `opaque` states another position at
+ * issue among them, is `mpp/challenge-not-option`, and an `option` that is no challenge `mpp/challenge-malformed`; the
+ * position is read from `option` alone, after that compare. The act changes nothing.
  */
 async function xrplReference(
   input: unknown,
   option: MppChallenge,
   _given?: { act: Act; h: AtrHash },
-): Promise<Omit<XrplRef, "fromLedger"> | Refusal> {
+): Promise<XrplRef | Refusal> {
   const presented = credentialOf(input);
   if (isRefusal(presented)) return presented;
   const o = await xrplOpening(presented);
   if (isRefusal(o)) return o;
   const held = echoesOption(presented.challenge, option);
   if (held !== true) return held;
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
   const network = xrplNetworkOf(o.checked.details);
   if (isRefusal(network)) return network;
   const payee = mppPayee(option);
   if (isRefusal(payee)) return payee;
   const signed = await signedOf(o.tx);
   if (signed === undefined) return refusal("xrpl/blob-malformed");
-  return { network, transaction: o.hash, h: o.h, payee, signed };
+  return { network, transaction: o.hash, h: o.h, payee, signed, ...issuedAt(position) };
+}
+
+/** A reference's `position`, a ledger index and its hash, from the one the challenge states; nothing where it states none. */
+function issuedAt(position: IssuePosition | undefined): { position?: AtIssue<number> } {
+  const at = atIssue(position, Number);
+  return at === undefined ? {} : { position: at };
 }
 
 /**
@@ -357,20 +369,24 @@ async function xrplRecover(input: RecoverInput<XrplNetwork, MppChallenge>, reade
 }
 
 /**
- * The read keys of a close, from the issued challenge and the channel: the network, the channel, in upper case, and
- * the challenge's payee (`mppPayee`). The issued challenge is held as `bound` holds an echoed one (`issuedFor`), with
- * its code for each fault: the challenge's shape and size, its intent and method, which must be the pairing's, and the
- * pairing's filter.
+ * The read keys of a close, from the issued challenge and the channel: the network, the channel, in upper case, the
+ * challenge's payee (`mppPayee`), and the position at issue the challenge states (`positionOf`:
+ * `opaque.legalContextPosition`, a validated ledger's index and its `ledger_hash`), absent where it states none. The
+ * issued challenge is held as `bound` holds an echoed one (`issuedFor`), with its code for each fault: the challenge's
+ * shape and size, its intent and method, which must be the pairing's, and the pairing's filter; a position at issue
+ * malformed there is `mpp/position-malformed`.
  */
 function xrplCloseRef(chosen: MppChallenge, channel: string): Omit<XrplCloseRef, "transaction"> | Refusal {
   const checked = issuedFor(chosen, XRPL);
   if (isRefusal(checked)) return checked;
+  const position = positionOf(chosen);
+  if (isRefusal(position)) return position;
   const network = xrplNetworkOf(checked.details);
   if (isRefusal(network)) return network;
   const payee = mppPayee(chosen);
   if (isRefusal(payee)) return payee;
   return typeof channel === "string" && HASH256.test(channel)
-    ? { phase: "close", network, channel: channel.toUpperCase(), payee }
+    ? { phase: "close", network, channel: channel.toUpperCase(), payee, ...issuedAt(position) }
     : refusal("mpp/credential-malformed");
 }
 
@@ -534,26 +550,31 @@ async function stockBound(input: unknown, _given?: { act: Act; h: AtrHash }): Pr
 
 /**
  * The read keys of a voucher or close: the network, the channel it names (`stockChannel`), the payer its `source`
- * names (`sourcePayer`), and the payee of `option`, the challenge the payment answers (`mppPayee`), a credential whose
- * echoed challenge is not `option` (`echoesOption`) being `mpp/challenge-not-option`, and an `option` that is no
- * challenge `mpp/challenge-malformed`. The ledger index the channel's create must come after is the caller's.
+ * names (`sourcePayer`), and the payee of `option`, the challenge the payment answers (`mppPayee`), and the position at
+ * issue it states (`positionOf`: `opaque.legalContextPosition`, a validated ledger's index and its `ledger_hash`), the
+ * ledger the channel's create must come after, absent where it states none. A credential whose echoed challenge is not
+ * `option` (`echoesOption`), one whose `opaque` states another position at issue among them, is
+ * `mpp/challenge-not-option`, and an `option` that is no challenge `mpp/challenge-malformed`; the position is read from
+ * `option` alone, after that compare.
  */
 async function stockReference(
   input: unknown,
   option: MppChallenge,
   _given?: { act: Act; h: AtrHash },
-): Promise<Omit<XrplChannelRef, "fromLedger"> | Refusal> {
+): Promise<XrplChannelRef | Refusal> {
   const presented = credentialShape(input);
   if (isRefusal(presented)) return presented;
   const held = stockChannel(presented);
   if (isRefusal(held)) return held;
   const echoes = echoesOption(presented.challenge, option);
   if (echoes !== true) return echoes;
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
   const payer = sourcePayer(presented);
   if (isRefusal(payer)) return payer;
   const payee = mppPayee(option);
   if (isRefusal(payee)) return payee;
-  return { network: held.network, channel: held.channel, payer, payee };
+  return { network: held.network, channel: held.channel, payer, payee, ...issuedAt(position) };
 }
 
 /** The channel a voucher or close names, as `stockChannel` reads it. */
@@ -635,12 +656,12 @@ export const sessionXrpl = Object.freeze({
 }) satisfies Entry<
   typeof XRPL,
   MppCredential,
-  Omit<XrplRef, "fromLedger">,
+  XrplRef,
   XrplReader,
   MppForms & {
     choice: RailSessionChoice;
     unsigned: XrplSessionUnsigned;
-    landed: Pick<XrplRef, "fromLedger">;
+    landed: unknown;
     network: XrplNetwork;
     query: XrplQuery<XrplRef | XrplCloseRef>;
     answer: XrplStatus;
@@ -680,12 +701,12 @@ export const sessionXrplStock = Object.freeze({
 }) satisfies Entry<
   typeof XRPL_STOCK,
   MppCredential,
-  Omit<XrplChannelRef, "fromLedger">,
+  XrplChannelRef,
   XrplReader,
   MppForms & {
     choice: never;
     unsigned: never;
-    landed: Pick<XrplChannelRef, "fromLedger">;
+    landed: unknown;
     network: never;
     query: XrplQuery<XrplChannelRef>;
     answer: XrplStatus;

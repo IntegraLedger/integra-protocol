@@ -11,12 +11,14 @@ import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { chargeXrpl, type MppChallenge } from "../src/mpp.js";
 import type { XrplCursor, XrplReader, XrplStatus } from "../src/xrpl.js";
+import { challengeStating } from "./fixtures/xrpl-position.js";
 import { landed, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const XR = JSON.parse(readFileSync(new URL("../vectors/mpp-charge-xrpl.json", import.meta.url), "utf8"));
-const placed = XR.place.expect as MppChallenge & { id: string };
-const PAYER = XR.V3.expectReference.signed.account as string;
 const FROM = 900;
+/** The placed challenge, stating the issue ledger `FROM` as its position at issue. */
+const placed = challengeStating(XR.place.expect as MppChallenge & { id: string }, FROM);
+const PAYER = XR.V3.expectReference.signed.account as string;
 /**
  * The payment, validated with `tecPATH_DRY`, which took its sequence number and moved nothing, in the range of the
  * lookup's 21st call of `tx`, past the 16 one read asks.
@@ -67,7 +69,7 @@ it("finds the payment, then reads the search on from each position, the lookup n
   const answers: XrplStatus[] = [];
   let search: XrplCursor | undefined;
   do {
-    const a = await chargeXrpl.status({ ...ref, fromLedger: FROM }, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
+    const a = await chargeXrpl.status(ref, reader, { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
     answers.push(a);
     search = a.state === "pending" ? a.search : undefined;
   } while (search !== undefined && answers.length < 8);
