@@ -83,6 +83,11 @@ interface Setup {
    */
   readonly noEntryPoint?: boolean;
   readonly fault?: "transport" | "too-large" | "unparseable" | "chain-mismatch";
+  /**
+   * The case position of the newest block at both marks, where the case places the read's head: the head a failed
+   * answer states as `through`, or one below the position given, which the node has not reached.
+   */
+  readonly head?: number;
   /** Why the arrangement is not the case's facts as written. */
   readonly why?: string;
 }
@@ -162,17 +167,25 @@ const SETUPS: Record<string, Setup | ((act: Act) => Setup)> = {
     consumed: "latest",
     txs: [own("t1", 10, "payee", "1", { mark: "l2" })],
   },
-  "before-position is decided before any other reason, an act otherwise settled included": {
+  "an act at or before the position given is settled: an act decides before any failure reason": {
     consumed: 3,
     txs: [own("t1", 3, "payee", "1", { named: true })],
     why: "the search starts at the position given, so the act before it is the one the settler named",
   },
-  "a transaction at the position given counts as before it": { consumed: 5, txs: [own("t1", 5)] },
-  "a transaction that consumed the value at or before the position given answers before-position": {
+  // Only the payer's own execution consumes its nonce, and rule 16 decides before-position by where the transaction that
+  // consumed the value lies, whoever signed it: on a payment the nearest is the payer's execution to another account,
+  // which the search meets at the position given; on an agreement, held to no account, every such execution is the act,
+  // and the nearest is one the caller gave by its transaction, which is never the act.
+  "a transaction at the position given counts as before it": (act) => ({
+    consumed: 5,
+    txs: [own("t1", 5, "elsewhere", "1", act === "agreement" ? { given: true } : {})],
+    why: "only the payer's own execution consumes its nonce; the nearest is the payer's execution to another account, given on the act agreement",
+  }),
+  "a transaction that consumed the value at or before the position given answers before-position": (act) => ({
     consumed: 4,
-    txs: [own("t1", 4, "elsewhere", "1", { named: true })],
-    why: "only the payer's own execution consumes its nonce; the nearest is the payer's execution to another account, named",
-  },
+    txs: [own("t1", 4, "elsewhere", "1", act === "agreement" ? { given: true } : { named: true })],
+    why: "only the payer's own execution consumes its nonce; the nearest is the payer's execution to another account, named, or given on the act agreement",
+  }),
   "an act after the position given is settled": { consumed: 6, txs: [own("t1", 6)] },
   "a transaction that consumed the value, read below the final mark, answers below-mark and names it": {
     consumed: "latest",
@@ -187,7 +200,10 @@ const SETUPS: Record<string, Setup | ((act: Act) => Setup)> = {
   },
   // The newest block past Execute Before and the final one not, the nonce valid at both (profile rule 14).
   "the validity passed with the value unconsumed, read below the final mark: below-mark": { lapsedBelow: true },
-  "the validity passed with the value unconsumed and the search for H read whole: instrument-unused": { lapsed: true },
+  // The read's newest block at the case's position 9, the head the answer states as through.
+  "the validity passed with the value unconsumed and the search for H read whole: instrument-unused": { lapsed: true, head: 9 },
+  // The newest block at both marks at the case's position 4, below the position given, 5.
+  "a position given above the final head the reader serves: search-incomplete, with range left, never failed": { lapsed: true, head: 4 },
   // The nonce read answered ENTRYPOINT_NOT_FOUND at both blocks, which reads no nonce, so the search, read whole, proves
   // no absence (profile rule 14).
   "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence: absence-unproven, never instrument-unused": {
@@ -331,8 +347,8 @@ function nodeOf(s: Setup, nonce: bigint, other: bigint, start: bigint): { reader
       async head(mark) {
         await fail();
         if (s.fault === "unparseable") return { number: "1050" } as never;
-        if (mark === "ACCEPTED_ON_L2") return { number: LATEST, timestamp: s.lapsedBelow === true ? BEFORE : BEFORE - 570n };
-        return { number: FINAL, timestamp: s.lapsed === true ? BEFORE : BEFORE - 600n };
+        if (mark === "ACCEPTED_ON_L2") return { number: s.head === undefined ? LATEST : block(s.head), timestamp: s.lapsedBelow === true ? BEFORE : BEFORE - 570n };
+        return { number: s.head === undefined ? FINAL : block(s.head), timestamp: s.lapsed === true ? BEFORE : BEFORE - 600n };
       },
       async nonceValid(acct, n, at) {
         await fail();
@@ -381,6 +397,7 @@ function toCase(a: StarknetStatus, c: ReadCase, s: Setup, start: bigint): CaseAn
   const out: Record<string, unknown> = { ...a };
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = tx(a.transaction);
   if ("position" in a && a.position !== undefined) out["position"] = at(a.position);
+  if ("through" in a && a.through !== undefined) out["through"] = at(a.through);
   if ("finality" in a && a.finality !== undefined) out["finality"] = mark(a.finality);
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
   if ("search" in a) out["search"] = cursorsOf(s, c, start).find(([k]) => json(k) === json(a.search))?.[1] ?? a.search;
@@ -416,6 +433,9 @@ const HOLDS = STATED(
 const PLACED = STATED("by the case's words, since every event the search reads names its block (rule 15)");
 const ONE_SEARCH = STATED(
   "by the case's words, since the nonce is H's low bits, or the agreement's own value's, keyed by the account alone, so its read at the final mark and at the latest head is the search for H, read whole, which no item changes, a nonce read unconsumed is read with no other search and so meets no item, and every act of the payer that carries H runs under that nonce, which one act consumes, the `Transfer` search that looks for the transaction that consumed a nonce read consumed being no search for H, which can be left with range to read and then answers `pending`, `search-incomplete` at its position (rules 14 to 17)",
+);
+const CONSUMER_WHOLE = STATED(
+  "by the case's words, since the transaction that consumed the nonce, once found, makes the search whole and proves absence (rule 16)",
 );
 const ONE_NONCE = STATED(
   "by the case's words, on the act payment, since every act of the payer that carries H runs under that nonce and so consumes it, and that read is the search (rules 14 and 15)",
@@ -453,6 +473,7 @@ const inapplicable: Inapplicable[] = once([
   ...opening("instrument-live is answered before an item the search could not decode", ONE_SEARCH),
   ...opening("a second act of the payer that meets every test", ONE_SEARCH),
   ...opening("an act of the payer carrying H to the payee under another single-use value", ONE_SEARCH),
+  ...opening("a transaction that consumed the value at or before the position given, the search for H", CONSUMER_WHOLE),
   ...opening("an act carrying H that names no account and consumed nothing", ONE_NONCE, ["payment"]),
   ...opening("at coverage full, instrument-consumed waits for the search for H", ONE_NONCE, ["payment"]),
 ]);

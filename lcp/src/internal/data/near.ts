@@ -22,10 +22,14 @@ export const NEAR = /* @__PURE__ */ freeze({
         "transaction its cause names or, for a receipt, the transaction the node reads it back to or one the read read " +
         "that lists it. Every act of the payer's carrying H is read: a delegate action, or a transaction of its own, " +
         "whose `ft_transfer` or `ft_transfer_call` memo is H, whatever other actions it holds. A hash a settler names is " +
-        "a hint, read with its relayer's account. " +
+        "a hint, read with its relayer's account. With no position the search lists every change from the chain's " +
+        "first block, block 0, on an archival node, its cost a read of every block since then; an issue position above " +
+        "the node's final height reads nothing and answers `pending`, `search-incomplete`. " +
         "Not yet shown whole on a live relayed delegate; until a run shows it whole, a search read whole proves no " +
-        "absence, and no read answers a `failed` but `before-position`, answering `pending`, `absence-unproven`.",
-      history: "from the position recorded at issue (the final block height); below the node's floor, the declared archival fallback",
+        "absence, and no read answers `failed`, `before-position` included, answering `pending`, `absence-unproven`.",
+      history:
+        "from the position recorded at issue (the final block height), or from block 0 with none; below the node's floor, " +
+        "the declared archival fallback",
       contracts: [],
       lapse:
         "the access key's nonce still below the signed nonce at a final block past `max_block_height`, and the changes of " +

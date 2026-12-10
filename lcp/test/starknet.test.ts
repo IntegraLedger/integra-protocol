@@ -404,6 +404,7 @@ describe("x402-exact-starknet.json", () => {
         state: "pending",
         reason: "search-incomplete",
         search: held,
+        rangeLeft: true,
         foreign: [],
       });
       const resumed = counting(nodeReader(node));

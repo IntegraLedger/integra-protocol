@@ -66,7 +66,7 @@ describe("a Sui payment whose presented digest the endpoint answers absent, its 
     const r = endpoint(true);
     const a = plain(await exactSui.status(REF, r, QUERY));
     expect(a.reason).not.toBe("instrument-live");
-    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { checkpoint: "9" }, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { checkpoint: "9" }, rangeLeft: false, foreign: [] });
     expect(r.searches).toEqual([POSITION]);
   });
 });

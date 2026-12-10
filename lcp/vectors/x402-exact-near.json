@@ -310,6 +310,7 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
@@ -339,6 +340,7 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": []
      }
     }
@@ -552,6 +554,7 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
@@ -572,12 +575,13 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": []
      }
     }
    },
    {
-    "case": "the key deleted before max_block_height, its nonce unread: search-incomplete",
+    "case": "the key deleted before max_block_height, its nonce unread at both reads, the search read to the latest head finding nothing: a read with no means to read the value, not-found (read-status rule 23; the profile, rule 8)",
     "ledger": {
      "final": "200000050",
      "latest": "200000055",
@@ -612,18 +616,20 @@
     "expect": {
      "payment": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "not-found",
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
       "state": "pending",
-      "reason": "search-incomplete",
+      "reason": "not-found",
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": []
      }
     }
@@ -985,6 +991,7 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": [
        {
         "transaction": "T4",
@@ -1096,6 +1103,7 @@
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": [
        {
         "transaction": "T5",
@@ -1121,6 +1129,7 @@
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": [
        {
         "transaction": "T5",
@@ -1239,6 +1248,7 @@
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
@@ -1261,6 +1271,7 @@
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": []
      }
     }
@@ -1330,6 +1341,7 @@
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
@@ -1338,6 +1350,7 @@
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": []
      }
     },
@@ -1432,6 +1445,7 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
@@ -1447,6 +1461,7 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": []
      }
     }
@@ -1480,6 +1495,7 @@
       "search": {
        "height": "200000100"
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
@@ -1488,6 +1504,7 @@
       "search": {
        "height": "200000100"
       },
+      "rangeLeft": false,
       "foreign": []
      }
     }
@@ -1521,6 +1538,7 @@
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
@@ -1529,6 +1547,7 @@
       "search": {
        "height": "200000050"
       },
+      "rangeLeft": false,
       "foreign": []
      }
     }
@@ -1605,6 +1624,7 @@
       "search": {
        "height": "200000029"
       },
+      "rangeLeft": true,
       "foreign": []
      },
      "agreement": {
@@ -1613,6 +1633,7 @@
       "search": {
        "height": "200000029"
       },
+      "rangeLeft": true,
       "foreign": []
      }
     }
@@ -1701,6 +1722,7 @@
       "search": {
        "height": "200000100"
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
@@ -1709,6 +1731,7 @@
       "search": {
        "height": "200000100"
       },
+      "rangeLeft": false,
       "foreign": []
      }
     }
@@ -1817,6 +1840,7 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": []
      },
      "agreement": {
@@ -1832,13 +1856,14 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": []
      }
     },
     "transaction": "T7"
    },
    {
-    "case": "the delegate landed at or before the issue position, named by the settler: before-position",
+    "case": "the delegate landed at or before the issue position, named by the settler: settled, the act found deciding wherever it lies (read-status rule 16)",
     "ledger": {
      "final": "200000050",
      "latest": "200000055",
@@ -1914,8 +1939,7 @@
     },
     "expect": {
      "payment": {
-      "state": "failed",
-      "reason": "before-position",
+      "state": "settled",
       "transaction": "T1",
       "position": "200000010",
       "finality": "final",
@@ -1930,11 +1954,11 @@
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
       "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+      "presented": "yes",
       "foreign": []
      },
      "agreement": {
-      "state": "failed",
-      "reason": "before-position",
+      "state": "settled",
       "transaction": "T1",
       "position": "200000010",
       "finality": "final",
@@ -1949,6 +1973,7 @@
       ],
       "signer": "8a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c",
       "authority": "ed25519:AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
+      "presented": "yes",
       "foreign": []
      }
     },
@@ -2060,6 +2085,7 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": [
        {
         "transaction": "T1",
@@ -2092,6 +2118,7 @@
         }
        }
       },
+      "rangeLeft": false,
       "foreign": [
        {
         "transaction": "T1",
@@ -2198,6 +2225,7 @@
         "T1"
        ]
       },
+      "rangeLeft": false,
       "undecoded": [
        "T1"
       ],
@@ -2212,6 +2240,7 @@
         "T1"
        ]
       },
+      "rangeLeft": false,
       "undecoded": [
        "T1"
       ],
@@ -2512,6 +2541,7 @@
       "search": {
        "height": "200000019"
       },
+      "rangeLeft": true,
       "foreign": []
      },
      "agreement": {
@@ -2520,6 +2550,7 @@
       "search": {
        "height": "200000019"
       },
+      "rangeLeft": true,
       "foreign": []
      }
     }
@@ -2599,6 +2630,7 @@
       "search": {
        "height": "200000019"
       },
+      "rangeLeft": true,
       "foreign": []
      },
      "agreement": {
@@ -2607,6 +2639,7 @@
       "search": {
        "height": "200000019"
       },
+      "rangeLeft": true,
       "foreign": []
      }
     }
@@ -2886,6 +2919,7 @@
        "height": "200000019",
        "read": 1
       },
+      "rangeLeft": true,
       "foreign": []
      },
      "agreement": {
@@ -2895,6 +2929,7 @@
        "height": "200000019",
        "read": 1
       },
+      "rangeLeft": true,
       "foreign": []
      }
     }

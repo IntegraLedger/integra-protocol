@@ -815,8 +815,10 @@ interface StarknetRead {
  * ends it (a page the node fails, answers out of the reader's form or does not hold, an event out of its form, a page
  * whose continuation is the one asked, or a candidate's receipt or trace the node fails, answers out of the reader's
  * form or does not hold) keeps what was read, holding the search at that read, where the search's position moved
- * before it; where it had not, the read reports the reason. The transaction that consumed
- * the nonce, once found, makes the search whole and proves absence, the nonce admitting no other.
+ * before it; where it had not, the read reports the reason. The transaction that consumed the nonce, once found, makes
+ * the search whole and proves absence, the nonce admitting no other. The read states the newest block it read as the
+ * head it reached, and `start` `none` where the query gives no position; a position given above the newest
+ * `ACCEPTED_ON_L1` block reads no nonce and makes no search, `start` `above-head`.
  */
 async function readStarknet(
   k: Keys,
@@ -859,6 +861,18 @@ async function readStarknet(
   }
   const final = await headAt(reader, FINAL);
   const latest = await headAt(reader, "ACCEPTED_ON_L2");
+  // The newest block read is the head the read reached, which a `failed` answer states as `through`; with no position
+  // given the read reports none (read-status rule 18), its proof resting on the nonce's reads of state and on the
+  // consumer it reads by its receipt and trace, which need no start (profile rules 14 and 16).
+  const reached = { through: latest.number, ...(query.after === undefined ? { start: "none" as const } : {}) };
+  // A position given above the newest `ACCEPTED_ON_L1` block is a range the node has not reached: neither the nonce
+  // nor the events are read, the answer keeps the search position given, and the transactions read before stand
+  // (read-status rules 18 and 19).
+  if (query.after !== undefined && final.number < query.after) {
+    const items = [...givenUndecoded];
+    const search = { whole: false, ...(query.search === undefined ? {} : { at: query.search }) };
+    return { facts: { seen, search, ...(items.length === 0 ? {} : { undecoded: items }), history: true, through: latest.number, start: "above-head" } };
+  }
   /** Whether a read of the nonce was answered `ENTRYPOINT_NOT_FOUND`, which reads no nonce and so proves no absence. */
   let unreadNonce = false;
   // An account not deployed, or with no SNIP-9 entry point, at that block runs no outside execution there, so the nonce
@@ -886,7 +900,7 @@ async function readStarknet(
   const read = (search: { whole: boolean; at?: StarknetCursor; proven?: true }, ended?: UnreadableReason): StarknetRead => {
     const items = [...givenUndecoded, ...undecoded];
     return {
-      facts: { seen, value, search, ...(items.length === 0 ? {} : { undecoded: items }), ...(ended === undefined ? {} : { ended }), history: true },
+      facts: { seen, value, search, ...(items.length === 0 ? {} : { undecoded: items }), ...(ended === undefined ? {} : { ended }), history: true, ...reached },
     };
   };
   // Valid at both: the two reads of the nonce, H's own carrier, read as state at a block the node holds or refuses, are
@@ -1008,15 +1022,22 @@ async function headAt(reader: StarknetReader, mark: StarknetMark): Promise<Stark
  * `ReaderError` kind, `too-large` or `unparseable` (`malformed`), and any other `transport`; an answer out of the
  * reader's form `unparseable`; a block whose state the node does not serve, or a named transaction it gives no trace
  * for, `history-gap`; and a named transaction whose trace is nested deeper than `STARKNET_MAX_TRACE_DEPTH` levels
- * `too-large`; unless a transaction it read before, the named one or one the caller gave, settles the act, finds it
- * below the mark asked for, or answers `failed`, `before-position`. A read inside the event search that fails the same
- * way, a range the node does not hold, or a candidate's receipt or trace the node answers it does not hold
- * (`history-gap`), ends the search: after the search's position moved in the call, `pending`, `search-incomplete`,
- * held at that read, from which the next call reads it again; before, `unreadable` by its reason, unless what the call
- * read settles the act, finds it below the mark asked for, or answers `failed`, `before-position`. An item the search
- * could not decode, by what it holds, is named, and the search reads on past it, its position carrying it; once the
- * transaction that consumed the nonce is found, none stands. Felts compare as numbers, and transactions are named in
- * their shortest lowercase spelling. On `settled` the answer states `presented`.
+ * `too-large`; unless a transaction it read before, the named one or one the caller gave, settles the act or finds it
+ * below the mark asked for. A read inside the event search that fails the same way, a range the node does not hold, or
+ * a candidate's receipt or trace the node answers it does not hold (`history-gap`), ends the search: after the search's
+ * position moved in the call, `pending`, `search-incomplete`, held at that read, from which the next call reads it
+ * again; before, `unreadable` by its reason, unless what the call read settles the act or finds it below the mark asked
+ * for. An item the search could not decode, by what it holds, is named, and the search reads on past it, its position
+ * carrying it; once the transaction that consumed the nonce is found, none stands. The act found decides first,
+ * wherever it lies, at or before the position given included; a transaction at or before the position that consumed
+ * the nonce and is not the act answers `failed`, `before-position`, only once the search proves absence (read-status
+ * rule 16). A position given above the newest `ACCEPTED_ON_L1` block is a range the node has not reached: the nonce is
+ * not read and no search is made, and the answer is `pending`, `search-incomplete`, with range left, at the search
+ * position given where one was, a transaction read before standing. With no position given the nonce is read as with
+ * one, and the event search reads from block 0; an absence no read of state proves is `pending`, `absence-unproven`
+ * (read-status rule 18). Every `failed` answer states as `through` the newest block read, at the mark
+ * `ACCEPTED_ON_L2`. Felts compare as numbers, and transactions are named in their shortest lowercase spelling. On
+ * `settled` the answer states `presented`.
  */
 export async function starknetStatus(
   ref: StarknetRefRead,

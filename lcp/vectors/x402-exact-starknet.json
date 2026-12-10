@@ -140,6 +140,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -169,6 +170,7 @@
      "state": "failed",
      "reason": "instrument-unused",
      "finality": "ACCEPTED_ON_L1",
+     "through": "1010",
      "foreign": []
     }
    },
@@ -197,6 +199,7 @@
     "expect": {
      "state": "pending",
      "reason": "below-mark",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -231,6 +234,7 @@
      "search": {
       "from": "1011"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1042,6 +1046,7 @@
      "transaction": "0x4c2f9a1b",
      "position": "900",
      "finality": "ACCEPTED_ON_L1",
+     "through": "1010",
      "moved": [
       {
        "asset": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
@@ -1178,6 +1183,7 @@
      "transaction": "0x4c2f9a1b",
      "position": "900",
      "finality": "ACCEPTED_ON_L1",
+     "through": "1010",
      "moved": [
       {
        "asset": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
@@ -2203,6 +2209,7 @@
      "transaction": "0x4c2f9a1b",
      "position": "900",
      "finality": "ACCEPTED_ON_L1",
+     "through": "1010",
      "moved": [
       {
        "asset": "0x512feac6339ff7889822cb5aa2a86c848e9d392bb0e3e237c008674feed8343",
@@ -2304,6 +2311,7 @@
      "transaction": "0x4c2f9a1b",
      "position": "900",
      "finality": "ACCEPTED_ON_L1",
+     "through": "1010",
      "moved": [],
      "signer": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
      "carries": "other-account",
@@ -2423,6 +2431,7 @@
     "expect": {
      "state": "pending",
      "reason": "below-mark",
+     "rangeLeft": false,
      "transaction": "0x4c2f9a1b",
      "position": "1005",
      "finality": "ACCEPTED_ON_L2",
@@ -2604,6 +2613,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     },
     "transaction": "0x4c2f9a1b"
@@ -2694,6 +2704,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     },
     "transaction": "0x4c2f9a1b"
@@ -2789,6 +2800,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     },
     "transaction": "0x4c2f9a1b"
@@ -3004,6 +3016,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -3236,6 +3249,7 @@
       "to": "1000",
       "continuation": "8"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -3564,6 +3578,7 @@
       "to": "1000",
       "continuation": "2"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -3702,6 +3717,7 @@
       "continuation": "1",
       "skip": 0
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -3919,6 +3935,7 @@
       "continuation": "1",
       "skip": 0
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -4226,6 +4243,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "undecoded": [
       "0x6e4f1b3d"
      ],
@@ -4282,6 +4300,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0x6e4f1b3d",
@@ -4383,6 +4402,7 @@
      "state": "failed",
      "reason": "instrument-unused",
      "finality": "ACCEPTED_ON_L1",
+     "through": "1010",
      "foreign": [
       {
        "transaction": "0x6e4f1b3d",
@@ -4936,6 +4956,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0x7f502c4e",
@@ -5047,6 +5068,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "0x7f502c4e",
@@ -5068,7 +5090,7 @@
     "transaction": "0x7f502c4e"
    },
    {
-    "case": "the payer's execution at the position given: before-position",
+    "case": "the payer's execution at the position given: settled, the act found deciding wherever it lies (read-status rule 16)",
     "node": {
      "network": "starknet:SN_SEPOLIA",
      "final": {
@@ -5162,8 +5184,7 @@
      "after": "900"
     },
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "0x4c2f9a1b",
      "position": "900",
      "finality": "ACCEPTED_ON_L1",
@@ -5177,7 +5198,8 @@
       }
      ],
      "signer": "0x3f16efeb2ae57f7d8befb03af08a3a370562dde15149c3506ac2038ffa9be24",
-     "foreign": []
+     "foreign": [],
+     "presented": "yes"
     },
     "transaction": "0x4c2f9a1b"
    },
@@ -5418,6 +5440,7 @@
     "expect": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -5451,6 +5474,7 @@
      "state": "failed",
      "reason": "instrument-unused",
      "finality": "ACCEPTED_ON_L1",
+     "through": "1010",
      "foreign": []
     }
    },
@@ -5483,6 +5507,7 @@
     "expect": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -6347,6 +6372,7 @@
       "to": "1000",
       "continuation": "1"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -6499,6 +6525,7 @@
       "to": "1000",
       "continuation": "1"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -6652,6 +6679,7 @@
       "continuation": "1",
       "skip": 1
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -6800,6 +6828,7 @@
       "to": "1000",
       "skip": 1
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -9997,6 +10026,7 @@
   "expect": {
    "state": "pending",
    "reason": "instrument-live",
+   "rangeLeft": false,
    "foreign": []
   }
  },
