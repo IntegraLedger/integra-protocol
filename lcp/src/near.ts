@@ -107,7 +107,9 @@ export interface NearOutcome {
   };
   /**
    * The delegate action among the transaction's actions, as the RPC writes a `Delegate` action's `delegate_action`
-   * (NEP-366): its `sender_id`, `public_key`, `nonce`, `max_block_height` and `receiver_id`, and its actions in order,
+   * (NEP-366), or a `DelegateV2` action's (nearcore 2.13.0), whose `nonce` names an access key's nonce or a gas key's
+   * nonce of one index, given here as that nonce: its `sender_id`, `public_key`, `nonce`, `max_block_height` and
+   * `receiver_id`, and its actions in order,
    * each a `FunctionCall` or null for an action of any other kind. The sender and the receiver are NEAR account ids,
    * and the key is written as the RPC writes one. Null: the transaction carries no delegate action. A transaction
    * carries one at most: nearcore refuses an action list that holds two (`DelegateActionMustBeOnlyOne`).
@@ -143,7 +145,9 @@ export interface NearReceipt {
 /**
  * One change of an access key, as the RPC's `changes` answers it for `all_access_key_changes`
  * (https://docs.near.org/api-reference/post-changes, read 2026-11-16): the height of the block it is in; the key,
- * written as the RPC writes one; the key's nonce after it, or null where it deleted the key (`access_key_deletion`);
+ * written as the RPC writes one; the key's nonce after it, or, for a gas key's nonce change (`gas_key_nonce_update`,
+ * which nearcore stores under the account's access-key prefix), the nonce of the index it changed, or null where it
+ * deleted the key (`access_key_deletion`);
  * `receipt`, the id of the receipt the change's `cause` names where it names one (`receipt_processing`, its
  * `receipt_hash`), as it does for a delegate action's nonce, which the receipt the relayer's transaction made changes;
  * and, where the reader can name them, the transaction that carried it and that transaction's signer: the one a

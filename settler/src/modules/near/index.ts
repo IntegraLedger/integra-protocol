@@ -151,8 +151,12 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
     for (const c of changes.filter(isObject)) {
       const change = isObject(c["change"]) ? c["change"] : {};
       const cause = isObject(c["cause"]) ? c["cause"] : {};
+      // An access key's update holds the key's nonce in `access_key`; a gas key's nonce update, which nearcore stores
+      // under the account's access-key prefix and so answers among these changes, holds it as `nonce`
+      // (`StateChangeValueView::GasKeyNonceUpdate`); a deletion holds none.
       const key = change["access_key"];
-      const nonce = c["type"] === "access_key_deletion" ? null : isObject(key) ? key["nonce"] : undefined;
+      const nonce =
+        c["type"] === "access_key_deletion" ? null : c["type"] === "gas_key_nonce_update" ? change["nonce"] : isObject(key) ? key["nonce"] : undefined;
       if (typeof change["public_key"] !== "string" || (nonce !== null && typeof nonce !== "number")) throw new NodeError("malformed", true, "a key change");
       // The change's cause (`StateChangeCauseView`): a transaction taken in, named by its hash with the account whose
       // key it is, its signer; or a receipt, named by its hash, read back to its transaction where the node can.
@@ -203,8 +207,23 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
     // A transaction the RPC writes with no signer is no signed transaction (its `external_call` envelope).
     const signed = tx !== undefined && typeof tx["signer_id"] === "string" ? tx : undefined;
     const actions: unknown[] = signed !== undefined && Array.isArray(signed["actions"]) ? signed["actions"] : [];
-    const delegated = actions.find((x) => isObject(x) && isObject(x["Delegate"]));
-    const d = isObject(delegated) && isObject(delegated["Delegate"]) && isObject(delegated["Delegate"]["delegate_action"]) ? delegated["Delegate"]["delegate_action"] : undefined;
+    // The delegate action among the actions: a `Delegate`'s `delegate_action` (NEP-366), or a `DelegateV2`'s, the `V2`
+    // of its versioned payload, whose `nonce` is a `TransactionNonce`, an access key's `Nonce` or a gas key's
+    // `GasKeyNonce` of one index (nearcore 2.13.0, `ActionView::DelegateV2`); nearcore refuses an action list holding two.
+    const delegated = actions.find((x) => isObject(x) && (isObject(x["Delegate"]) || isObject(x["DelegateV2"])));
+    const v1 = isObject(delegated) && isObject(delegated["Delegate"]) ? delegated["Delegate"]["delegate_action"] : undefined;
+    const v2 = isObject(delegated) && isObject(delegated["DelegateV2"]) && isObject(delegated["DelegateV2"]["delegate_action"]) ? delegated["DelegateV2"]["delegate_action"]["V2"] : undefined;
+    const d = isObject(v1) ? v1 : isObject(v2) ? v2 : undefined;
+    if (delegated !== undefined && d === undefined) throw new NodeError("malformed", true, "a delegate action");
+    const versioned = isObject(d) && isObject(d["nonce"]) ? d["nonce"] : undefined;
+    const delegateNonce =
+      versioned === undefined
+        ? d?.["nonce"]
+        : isObject(versioned["Nonce"])
+          ? versioned["Nonce"]["nonce"]
+          : isObject(versioned["GasKeyNonce"])
+            ? versioned["GasKeyNonce"]["nonce"]
+            : undefined;
     const receipts: NearReceipt[] = [];
     for (const o of Array.isArray(r["receipts_outcome"]) ? r["receipts_outcome"].filter(isObject) : []) {
       const outcome = isObject(o["outcome"]) ? o["outcome"] : {};
@@ -240,7 +259,7 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
           : {
               senderId: text(d["sender_id"], "a delegate's sender"),
               publicKey: text(d["public_key"], "a delegate's key"),
-              nonce: u64(d["nonce"], "a delegate's nonce"),
+              nonce: u64(delegateNonce, "a delegate's nonce"),
               maxBlockHeight: u64(d["max_block_height"], "a delegate's max_block_height"),
               receiverId: text(d["receiver_id"], "a delegate's receiver"),
               actions: actionsOf(d["actions"]),
