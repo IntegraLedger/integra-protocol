@@ -366,6 +366,9 @@ async function factsOf<R extends EvmReadRefBase>(
   const carried = carries ? query.search?.found : undefined;
   const carriedKey = carried?.toLowerCase();
   let carriedUnread: UnreadableReason | undefined;
+  // Where the carried transaction is the one the reference names, its lookup above was that read: a receipt the endpoint
+  // does not hold for it ends the search where the call began, as any failed read of what the position given carries.
+  if (carried !== undefined && carriedKey === named && lookupMissing) carriedUnread = "history-gap";
   if (carried !== undefined && carriedKey !== named) {
     const c = await classified(carriedKey!, carried);
     if ("failed" in c) carriedUnread = c.failed;

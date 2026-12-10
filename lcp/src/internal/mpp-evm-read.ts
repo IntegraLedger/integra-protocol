@@ -404,8 +404,11 @@ async function chargeFacts<R extends ChargeRefBase>(
   // `unreadable` by its reason unless what was read decides it (read-status rule 19).
   const carried = query.search?.found;
   const carriedKey = carried === undefined ? undefined : lower(carried);
-  if (carried !== undefined && carriedKey !== named) {
-    const r = await read(carriedKey!, carried);
+  if (carried !== undefined) {
+    // Where the carried transaction is the one the reference names, its lookup before the search was that read: a
+    // receipt the endpoint does not hold for it there ends the search where the call began, as any failed read of what
+    // the position given carries does.
+    const r = carriedKey !== named ? await read(carriedKey!, carried) : namedMissing ? { missing: true as const } : undefined;
     if (r !== undefined) {
       inOrder();
       return {
@@ -519,6 +522,9 @@ async function chargeFacts<R extends ChargeRefBase>(
       let held: { block: bigint; why: UnreadableReason } | undefined;
       for (const e of down.entries) {
         const key = lower(e.transactionHash);
+        // The transaction the reference names, whose lookup before the search found its receipt not held, listed here:
+        // the node lists what it does not hold, so it is unread, as one read here and not held is.
+        if (key === named && namedMissing && (held === undefined || e.blockNumber > held.block)) held = { block: e.blockNumber, why: "history-gap" };
         if (key === named || key === carriedKey || hashes.has(key)) continue;
         hashes.set(key, e.transactionHash);
         const r = await read(key, e.transactionHash, true);
