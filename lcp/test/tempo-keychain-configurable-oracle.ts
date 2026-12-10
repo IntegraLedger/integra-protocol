@@ -20,8 +20,9 @@
 // transaction carries none.
 //
 // Nothing reaches a network: the client's transport answers the JSON-RPC calls the client makes (chain id, the latest
-// block, the priority fee, the gas estimate) with fixed values, refuses `eth_fillTransaction` as a node without that
-// method refuses it (-32601), so viem fills the transaction from those calls, and refuses any other method. The stock
+// block, the priority fee, the gas estimate) with fixed values, refuses `eth_fillTransaction` (-32601), so viem fills the
+// transaction from those calls, its fallback path, Tempo's node serving that method (tempoxyz/tempo `tempo/v1.19.3`
+// crates/node/tests/it/tempo_transaction/helpers.rs:1220-1225), and refuses any other method. The stock
 // client signs no fee token for an access key, leaving the choice to the chain (mppx 0.22.10 src/tempo/client/
 // Charge.ts:467-470), so it reads no fee-token preference. It signs the primary `transferWithMemo` and the split
 // carrying H to pathUSD, with an expiring nonce and `validBefore` 25 seconds after the clock (:478-485, 552-560). The
@@ -124,8 +125,8 @@ function transport(calls: string[]) {
         return "0x0";
       case "eth_estimateGas":
         return "0x30000";
-      // The JSON-RPC error a node without the method answers (-32601), which viem reads as the method unsupported and
-      // fills the transaction from the calls above.
+      // The JSON-RPC error for a method not served (-32601), which viem reads as the method unsupported and fills the
+      // transaction from the calls above: viem's fallback path, Tempo's node serving the method.
       case "eth_fillTransaction":
         throw Object.assign(new Error("the method eth_fillTransaction does not exist"), { code: -32601 });
       default:

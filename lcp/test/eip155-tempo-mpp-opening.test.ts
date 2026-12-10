@@ -125,6 +125,12 @@ describe.skipIf(WRITE)("the stock session client opens no H session", () => {
     expect(charge).toContain("so it never opens a channel whose salt is H, and lcp reads none of its openings as `mpp/session/tempo`'s act");
     expect(charge).not.toContain("the Tempo session (`mpp/session/tempo`) and subscription");
   });
+
+  it("the stock member states that its transport refuses eth_fillTransaction, which Tempo's node serves: viem's fallback path", () => {
+    const about = JSON.parse(readFileSync(SESSION, "utf8")).stock.about as string;
+    expect(about).toContain("so viem fills the transaction from them, its fallback path: Tempo's node serves eth_fillTransaction");
+    expect(about).not.toContain("as a node without it does");
+  });
 });
 
 describe.skipIf(WRITE)("mpp/subscription/tempo reads the stock client's key authorization (mpp-subscription-tempo.json stock)", () => {

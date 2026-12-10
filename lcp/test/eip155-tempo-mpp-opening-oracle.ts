@@ -3,8 +3,11 @@
 // 2.58.10, paying challenges placed as the profile `mpp/session/evm-tempo` places them, signing with the published
 // Anvil development key #0. Nothing reaches a network: the session client's viem client answers the JSON-RPC calls the
 // client makes (chain id, the latest block, the priority fee, the gas estimate) with fixed values and refuses
-// `eth_fillTransaction` as a node without that method refuses it, so viem fills the transaction from those calls; the
-// subscription client makes no call, and its transport answers none. The clock and every random byte are fixed while a
+// `eth_fillTransaction`, so viem fills the transaction from those calls, its fallback path: Tempo's node serves
+// `eth_fillTransaction` (tempoxyz/tempo `tempo/v1.19.3` crates/node/tests/it/tempo_transaction/helpers.rs:1220-1225), and
+// against it viem takes the node's fill, which may set the gas, the fees and the fee token otherwise; lcp's reads compare
+// none of them with anything, reading what the sender signed as signed. The subscription client makes no call, and its
+// transport answers none. The clock and every random byte are fixed while a
 // client runs, so its output is reproducible.
 //
 // The stock session client opens a channel with a random salt: `resolveOpenSalt` draws 32 bytes (`Hex.random(32)`,
@@ -119,8 +122,9 @@ function sessionTransport(calls: string[]) {
         return "0x0";
       case "eth_estimateGas":
         return "0x30000";
-      // The JSON-RPC error a node without the method answers (-32601), which viem reads as the method unsupported and
-      // fills the transaction from the calls above, signing it for a fee payer to co-sign where it is sponsored.
+      // The JSON-RPC error for a method not served (-32601), which viem reads as the method unsupported and fills the
+      // transaction from the calls above, signing it for a fee payer to co-sign where it is sponsored. Tempo's node serves
+      // the method; this is viem's fallback path.
       case "eth_fillTransaction":
         throw Object.assign(new Error("the method eth_fillTransaction does not exist"), { code: -32601 });
       default:
@@ -261,7 +265,10 @@ export async function sessionStock(): Promise<Record<string, unknown>> {
       "its salt, as the profile's client (`build`) signs it. Oracle: stock mppx 0.22.10's Tempo session client (mppx/client tempo.session, " +
       "automatic open, context {depositRaw}) on viem 2.58.10, paying each placed challenge with the published Anvil " +
       "development key #0 (fixed.payerKey) at the fixed clock fixed.now, through a transport that answers the calls `rpc` " +
-      "names and refuses eth_fillTransaction as a node without it does (-32601), so viem fills the transaction from them " +
+      "names and refuses eth_fillTransaction (-32601), so viem fills the transaction from them, its fallback path: Tempo's " +
+      "node serves eth_fillTransaction (tempoxyz/tempo tempo/v1.19.3 crates/node/tests/it/tempo_transaction/helpers.rs:1220-1225), " +
+      "and against it viem takes the node's fill, which may set the gas, the fees and the fee token otherwise, none of which " +
+      "lcp's read compares with anything " +
       "(test/eip155-tempo-mpp-opening-oracle.ts, which writes this member whole). The stock client draws its open salt at " +
       "random (mppx 0.22.10 src/tempo/session/client/ChannelOps.ts:135-137, resolveOpenSalt: 32 random bytes for an account " +
       "that is not a configurable account) and takes none from the challenge, so the oracle serves the client's first random " +
