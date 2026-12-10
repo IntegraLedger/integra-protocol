@@ -255,7 +255,8 @@ const MARKS: readonly NearMark[] = ["optimistic", "final"];
  * call is read across calls. `consumed` is the change that carried the key's nonce to or past the signed one, its
  * height at or below the final height and the transaction that carried it, which the next call reads again by its
  * hash, since the range it resumes from no longer lists it, so that a search resumed across calls answers as one read
- * whole in one call; absent where no call read it. `undecoded` holds the transactions the search could not decode, by
+ * whole in one call, a node that no longer gives it ending the read where the call began, `history-gap`; absent where
+ * no call read it. `undecoded` holds the transactions the search could not decode, by
  * their hashes, which `decide` writes (the profile `read-status`, rule 19), so that each later call names them again.
  */
 export interface NearCursor extends CarriesUndecoded {
@@ -557,8 +558,8 @@ function memoIn(parsed: Record<string, unknown>): AtrHash | Refusal {
  * - among them, the access-key search's find: where the nonce is read at or past the signed one, the first change of
  *   the reference's key that carried it to or past the signed one, at or below the block it was read so at, and the
  *   transaction that carried it. Where an earlier answer's position carries that change, its transaction is read again
- *   by its hash, before the search, since the range resumed from no longer lists it; one the node no longer gives stays
- *   carried;
+ *   by its hash, before the search, since the range resumed from no longer lists it; one the node no longer gives ends
+ *   the read where the call began, `history-gap`, the search not made, the position given still carrying it;
  * - the transaction the reference names as a hint, read before the search with no signer named, which the reader
  *   resolves; it proves nothing and stops no search.
  * The act a transaction holds is its delegate action, where it holds one, and otherwise the transaction itself: its
@@ -971,15 +972,22 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
     return { ...seen, presented: isPresented ? "yes" : "no" };
   };
 
+  // The read that ended the search, where one did, and the place it ended it at.
+  let ended: { reason: UnreadableReason; at: Place } | undefined;
   // The change that consumed the value, which an earlier call read and the position carries, read again by its
-  // transaction: a read before the search, whose failure is unreadable by its reason. One the node no longer gives
-  // stays carried.
+  // transaction: a read before the search, whose failure is unreadable by its reason. One the node no longer gives, as a
+  // node that has dropped it from its history answers, shows the node does not hold what the read asks: it ends the read
+  // at the position the call began from, `history-gap`, and the search is not made, whatever the range would read, the
+  // position given still carrying the change, since the next call would make that read again and end where this one
+  // did (read-status rule 19). So a fault no call passes is `unreadable` at the call that begins at it, never `pending`
+  // at a position that moves on past it for ever.
   if (carry !== undefined && consumedAt !== undefined) {
     consumerKnown = true;
     consumingTx = carry.transaction.hash;
     read.add(consumingTx);
     const s = await readTx(carry.transaction, carry.height);
     if (typeof s === "object") consumerSeen = s;
+    else if (s === "unknown") ended = { reason: "history-gap", at: start };
   }
 
   // The hint, read before the search and kept: it proves nothing and stops nothing, a read of it that fails included,
@@ -1057,14 +1065,13 @@ async function readNear(r: Read, reader: NearReader, query: NearQuery): Promise<
   // past the signed one where the value reads consumed. Whatever ends a read of it, a rejection, an answer out of the
   // reader's form or a range the node holds no history for, ends the search at the change that read was for, from which
   // the next call reads it again; what was read stands.
-  let ended: { reason: UnreadableReason; at: Place } | undefined;
   let reached = start;
   // A place past the latest head the node serves, the search position given or the position given, shows the node
   // behind what the search, or the issue, read: it does not hold the blocks the read asks from. The search reads nothing
   // and ends where the call began, `history-gap`, so that `decide` answers `unreadable` unless what was read decides,
   // and the next call, through a node that has reached it, reads on (read-status rule 19).
-  if (start.height > latest) ended = { reason: "history-gap", at: start };
-  if (start.height < latest) {
+  if (ended === undefined && start.height > latest) ended = { reason: "history-gap", at: start };
+  if (ended === undefined && start.height < latest) {
     const searchFrom = start.height + 1n;
     let ac: { changes: NearKeyChange[]; through: bigint } | undefined;
     try {
