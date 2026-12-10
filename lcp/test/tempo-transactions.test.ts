@@ -72,6 +72,18 @@ interface Control {
   edit: string;
   rule: string;
   expect: Record<string, unknown>;
+  /** The block after the row's, as the chain served it, where a control serves it. */
+  served?: Served;
+}
+/** A block as the chain served it: its getKey answer, its transactions, their signed bytes, bodies and receipts. */
+interface Served {
+  block: string;
+  blockTimestamp: string;
+  blockTransactions: Hex[];
+  getKey: Hex;
+  raw: Record<string, Hex>;
+  bodies: Record<string, { from: Hex; to: Hex | null; input: Hex }>;
+  receipts: Record<string, { status: number; blockNumber: string; logs: EvmLog[] }>;
 }
 
 const V = JSON.parse(readFileSync(new URL("../vectors/tempo-transactions.json", import.meta.url), "utf8")) as {
@@ -103,7 +115,7 @@ const openedLog = (r: Row): EvmLog => r.receipt.logs.find((l) => lower(l.address
  * are not Tempo transactions), and rejects anything else, so a read that asks for something the chain was not asked
  * fails rather than meeting an invented answer.
  */
-function servedReader(r: Row, edit: { getKeyAt?: Hex } = {}): TempoSearchReader & { readonly asked: string[] } {
+function servedReader(r: Row, edit: { getKeyAt?: Hex; next?: Served } = {}): TempoSearchReader & { readonly asked: string[] } {
   const asked: string[] = [];
   const block = BigInt(r.block);
   const no = (what: string): never => {
@@ -135,26 +147,30 @@ function servedReader(r: Row, edit: { getKeyAt?: Hex } = {}): TempoSearchReader 
       if (lower(to) === ACCOUNT_KEYCHAIN) {
         const g = r.state.getKey;
         if (g !== undefined && edit.getKeyAt !== undefined && at === BigInt(g.block)) return edit.getKeyAt;
+        if (edit.next !== undefined && at === BigInt(edit.next.block)) return edit.next.getKey;
         return pick(g, at, "getKey");
       }
       return no(`call ${to}`);
     },
     async blockTransactions(at) {
       asked.push(`blockTransactions ${at}`);
+      if (edit.next !== undefined && at === BigInt(edit.next.block)) return edit.next.blockTransactions;
       return at === block ? r.blockTransactions : no(`blockTransactions ${at}`);
     },
     async raw(tx) {
       asked.push(`raw ${tx}`);
       if (lower(tx) === lower(r.hash)) return r.raw;
-      return r.preceding[tx] ?? r.preceding[lower(tx)] ?? no(`raw ${tx}`);
+      return r.preceding[tx] ?? r.preceding[lower(tx)] ?? edit.next?.raw[tx] ?? edit.next?.raw[lower(tx)] ?? no(`raw ${tx}`);
     },
     async receipt(tx) {
       asked.push(`receipt ${tx}`);
-      return lower(tx) === lower(r.hash) ? { transactionHash: r.hash, status: r.receipt.status as 0 | 1, blockNumber: block, logs: r.receipt.logs } : no(`receipt ${tx}`);
+      if (lower(tx) === lower(r.hash)) return { transactionHash: r.hash, status: r.receipt.status as 0 | 1, blockNumber: block, logs: r.receipt.logs };
+      const n = edit.next?.receipts[tx] ?? edit.next?.receipts[lower(tx)];
+      return n === undefined ? no(`receipt ${tx}`) : { transactionHash: tx, status: n.status as 0 | 1, blockNumber: BigInt(n.blockNumber), logs: n.logs };
     },
     async transaction(tx) {
       asked.push(`transaction ${tx}`);
-      const body = r.precedingBodies[tx] ?? r.precedingBodies[lower(tx)];
+      const body = r.precedingBodies[tx] ?? r.precedingBodies[lower(tx)] ?? edit.next?.bodies[tx] ?? edit.next?.bodies[lower(tx)];
       return body === undefined ? no(`transaction ${tx}`) : { hash: tx, ...body };
     },
     async blockNumber() {
@@ -501,16 +517,26 @@ describe("the controls (tempo-transactions.json `controls`)", () => {
     expect(await sessionTempo.bound(credential({ ...descriptor, expiringNonceHash: other }) as never)).toEqual({ refused: true, code: c.expect["code"] });
   });
 
-  it("C-5: R-12's getKey at its block answered as at the block before: the key slot reads unconsumed there, as served", async () => {
+  it("C-5: R-12's getKey at its block answered as at the block before, the block after as served: the walk closes there and names no transaction", async () => {
     const c = control("C-5");
     const r = row("R-12");
+    const next = c.served!;
     const carried = carriedKeyAuthorization(wire(r)) as Hex;
     const read = readKeyAuthorization(carried);
     if (isRefusal(read)) throw new Error("refused");
     const slot: KeySlot = { account: lower(r.node.from), keyId: read.keyId, expiry: read.expiry ?? null, witness: `0x${"00".repeat(32)}` };
     const block = BigInt(r.block);
-    expect(await slotConsumedAt(slot, servedReader(r), block)).toBe(true);
-    const edited = servedReader(r, { getKeyAt: r.state.getKey!.before });
-    expect(await slotConsumedAt(slot, edited, block)).toBe(c.expect["consumed"]);
+    expect(BigInt(next.block)).toBe(block + 1n);
+    // The positive half is R-12's own key authorization check above: unedited, the walk finds R-12 in its block.
+    // The edit: the slot reads unconsumed at R-12's block, so the first block it reads consumed at is the block after,
+    // whose transactions, none the account's, register no key. The walk reads them whole and names none.
+    const edited = servedReader(r, { getKeyAt: r.state.getKey!.before, next });
+    const walked = await slotConsumer(slot, edited, block + 1n);
+    expect(walked).toEqual({
+      walk: { of: "slot", consumed: BigInt((c.expect["walk"] as { consumed: string }).consumed), unconsumed: BigInt((c.expect["walk"] as { unconsumed: string }).unconsumed), tx: (c.expect["walk"] as { tx: number }).tx },
+      undecoded: c.expect["undecoded"],
+    });
+    expect(walked.walk.tx).toBe(next.blockTransactions.length);
+    expect(edited.asked.filter((a) => a.startsWith("raw ")).map((a) => a.slice(4))).toEqual(next.blockTransactions);
   });
 });
