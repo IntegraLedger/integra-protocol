@@ -51,12 +51,13 @@ export interface EvmBlockReceipt {
 
 /**
  * The block walk's position, carried in `EvmCursor.proof`: `from`, the block it began at, the block after the position
- * the caller gave; `filters`, the digest of the network and the search's filters (`searchDigest`); `next`, the next block
- * it reads; `parent`, the hash of block `next − 1` as it read it, absent where it has read nothing; and `settled`, the
- * highest block it read at or below the final head of the call that read it, with its hash, absent where it has read
- * none. Every block from `from` to `next − 1` has been read, each linked to the one before it, and every log a filter
- * matches in it was found. A read refuses a position whose `from` or `filters` is not its own (`unparseable`), so that a
- * position carried from another sale's search, or given with another position, is never read as this search's.
+ * the caller gave; `filters`, the digest of the network, the search's filters and the values the read binds the search
+ * to, where it binds any (`searchDigest`); `next`, the next block it reads; `parent`, the hash of block `next − 1` as it
+ * read it, absent where it has read nothing; and `settled`, the highest block it read at or below the final head of the
+ * call that read it, with its hash, absent where it has read none. Every block from `from` to `next − 1` has been read,
+ * each linked to the one before it, and every log a filter matches in it was found. A read refuses a position whose
+ * `from` or `filters` is not its own (`unparseable`), so that a position carried from another sale's search, or given
+ * with another position, is never read as this search's.
  */
 export interface EvmProof {
   readonly from: bigint;
@@ -401,7 +402,10 @@ async function labelHeld(reader: EvmBlockReader, h: EvmHeader, index: number, r:
 export interface WalkAt {
   /** The search's start: the block after the position the caller gives. */
   readonly start: bigint;
-  /** The digest of the network and the filters (`searchDigest`), which the position carries. */
+  /**
+   * The digest of the network, the filters and the values the read binds the search to (`searchDigest`), which the
+   * position carries.
+   */
   readonly digest: Hex;
   /** The walk the search position given carries; absent where the walk begins in this call, at `start`. */
   readonly proof?: EvmProof;
