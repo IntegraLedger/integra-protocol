@@ -125,7 +125,7 @@ function moduleOf(c: TestModuleConfig, pairing: PairingId, form: string | undefi
         };
       },
       async read(p, at) {
-        if (c.digest !== undefined) return outcomeOf({ state: "pending", reason: "not-found", foreign: [] });
+        if (c.digest !== undefined) return outcomeOf({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
         const from = at.from === undefined ? null : String((at.from as { block: bigint }).block);
         const validBefore = authorizationOf(p.payload)!.validBefore;
         const answer = await ask(`${c.node}/read`, { ...nonceOf(p.payload, p.requirements), validBefore, from, transaction: at.transaction ?? null });

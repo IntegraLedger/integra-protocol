@@ -331,12 +331,10 @@ describe("lcp's read of the payment, through the module's reader over the node",
 
   it("answers V4's status rows as the vector states, at the final mark, solidified", async () => {
     // The settler declares its FullNode archival, as it requires one that keeps the whole history, and gives the read
-    // its position as a search position: the row that asks about a node not so declared, given no position, and the
-    // rows that read the history at a position given, do not arise.
-    const undeclared = (r: Row & Record<string, unknown>) => r.archival === undefined && r.after === undefined && (r.expect as { reason?: string }).reason === "history-gap";
-    const rows = (V.V4.status as (Row & Record<string, unknown>)[]).filter(
-      (r) => (r.finality ?? "solidified") === "solidified" && !undeclared(r) && r.blockAt === undefined,
-    );
+    // its position as a search position: the rows that read the history at a position given do not arise. A row of a
+    // node not declared archival with no position given runs: with no position the read makes no search and needs no
+    // history, and answers as on a node declared archival (read-status rule 18).
+    const rows = (V.V4.status as (Row & Record<string, unknown>)[]).filter((r) => (r.finality ?? "solidified") === "solidified" && r.blockAt === undefined);
     expect(rows).not.toHaveLength(0);
     for (const row of rows) {
       const read = await readRow(row);
@@ -448,12 +446,12 @@ describe("lcp's read of the payment, through the module's reader over the node",
 
 
 /**
- * V4's row of a node declared archival on which V2 is nowhere, before its lapse: lcp's read counts the id unconsumed only
- * by its lookups and its search, which prove no absence, and with no position given answers `search-incomplete`, never
- * `instrument-live`.
+ * V4's row of a node declared archival on which V2 is nowhere, before its lapse: with no position given lcp's read makes
+ * no search, and its lookups by the id prove no absence, so it answers `absence-unproven`, with no range left, never
+ * `instrument-live` (read-status rule 18).
  */
 const NOWHERE = V.V4.status.find(
-  (r) => r.case === "the same on a node declared archival, before the lapse: with no position given the search has no range, search-incomplete, never instrument-live",
+  (r) => r.case === "the same on a node declared archival, before the lapse: with no position given the read makes no search, archival or not, absence-unproven, never instrument-live",
 )!;
 
 /**
@@ -461,7 +459,7 @@ const NOWHERE = V.V4.status.find(
  * `NOWHERE` until a broadcast it accepts, and `row` from then on.
  */
 function settling(row: StatusRow, broadcast: () => unknown = () => ({ result: true })) {
-  expect(NOWHERE.expect).toEqual({ state: "pending", reason: "search-incomplete", foreign: [] });
+  expect(NOWHERE.expect).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
   const before = rowNode(NOWHERE as never);
   const after = rowNode({ ...row, solidHead: row.solidHead ?? { number: V.V4.status[0]!.solid.blockNumber, timestamp: String(Number(V.fixed.now)) } } as never);
   const chain = verifying();

@@ -143,4 +143,32 @@ describe("the Aptos module", () => {
       await node.close();
     }
   });
+
+  // aptos-core's `GET /v1` (`api/src/index.rs`, `get_latest_ledger_info`) answers `IndexResponse`
+  // (`api/types/src/index.rs`): `chain_id` a u8, `node_role` a role, and every other member a `U64`, which the API writes
+  // as a string of decimal digits. `ledger_version` is the latest committed version, final under BFT.
+  it("reads GET /v1 as aptos-core answers it: the chain id, and the latest ledger version and its time from their U64 strings", async () => {
+    const index = {
+      chain_id: 1,
+      epoch: "11408",
+      ledger_version: "3470318554",
+      oldest_ledger_version: "0",
+      ledger_timestamp: "1765407600123456",
+      node_role: "full_node",
+      oldest_block_height: "0",
+      block_height: "461320947",
+      git_hash: null,
+    };
+    const node = await routes((path) => (path === "/v1" ? index : new Status(404, { message: "not a route" })));
+    try {
+      expect(await aptosReader(NETWORK, node.url, performance.now() + 5_000).ledger()).toEqual({
+        chainId: 1,
+        timestampUsecs: 1765407600123456n,
+        ledgerVersion: 3470318554n,
+      });
+      expect(node.calls.map((c) => [c.method, c.path])).toEqual([["GET", "/v1"]]);
+    } finally {
+      await node.close();
+    }
+  });
 });

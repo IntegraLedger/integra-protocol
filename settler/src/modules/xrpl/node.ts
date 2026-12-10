@@ -254,11 +254,12 @@ export interface XrplNode {
   /** The validated ledger's index and its close time, in seconds since the Ripple epoch. */
   validatedClose(): Promise<{ index: number; closeTime: number }>;
   /**
-   * A transaction by its hash: whether a validated ledger holds it, its result, the channel balances its metadata
-   * shows, and the `Balance` the transaction itself carries, where it carries one (a channel claim's); none where the
-   * server holds none. An answer for another transaction than the one asked fails the call.
+   * A transaction by its hash: whether a validated ledger holds it, and the index of that ledger where the answer
+   * states one (`ledger_index`); its result, the channel balances its metadata shows, and the `Balance` the transaction
+   * itself carries, where it carries one (a channel claim's); none where the server holds none. An answer for another
+   * transaction than the one asked fails the call.
    */
-  transaction(hash: string): Promise<{ validated: boolean; resultCode: string; channels?: ChannelBalances; balance?: string } | null>;
+  transaction(hash: string): Promise<{ validated: boolean; ledgerIndex?: number; resultCode: string; channels?: ChannelBalances; balance?: string } | null>;
 }
 
 /** The node calls over the server at `url`, each bounded by the node bounds; a submission waits up to `waitMs`. */
@@ -340,8 +341,11 @@ export function xrplNode(url: string, waitMs: number): XrplNode {
       // gets, and in `tx_json` on version 2.
       const tx = isObject(r["tx_json"]) ? r["tx_json"] : r;
       const balance = typeof tx["Balance"] === "string" ? tx["Balance"] : undefined;
+      // The ledger that holds it, at the answer's top level on API versions 1 and 2, where a validated ledger does.
+      const ledgerIndex = r["validated"] === true ? int(r["ledger_index"]) : undefined;
       return {
         validated: r["validated"] === true,
+        ...(ledgerIndex === undefined ? {} : { ledgerIndex }),
         resultCode: meta["TransactionResult"],
         channels: channelBalancesOf(meta),
         ...(balance === undefined ? {} : { balance }),

@@ -228,12 +228,23 @@ function actOf(tx: unknown, channel: string, amount: bigint, check: Uint8Array |
   return checked !== undefined && checked.program === ED25519_PROGRAM && Buffer.from(checked.data).equals(Buffer.from(check)) ? "this" : "other";
 }
 
-const pendingAs = (reason: "instrument-live" | "below-mark" | "not-found" | "search-incomplete", transaction?: string): ReadAnswer => ({
+/**
+ * A `pending` answer of the read, which states `rangeLeft` false: the read lists the channel's latest signatures at
+ * `finalized` in one call and keeps no search position, so it leaves no range that a later call reads on, and only a
+ * later block changes what it reads (read-status rules 13 and 19).
+ */
+const pendingAs = (reason: "instrument-live" | "below-mark" | "not-found" | "search-incomplete" | "absence-unproven", transaction?: string): ReadAnswer => ({
   state: "pending",
   reason,
   ...(transaction === undefined ? {} : { transaction }),
+  rangeLeft: false,
   foreign: [],
 });
+
+/** A slot as the node writes one, a non-negative safe integer, as a `bigint`; undefined for anything else. */
+function slotOf(v: unknown): bigint | undefined {
+  return typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? BigInt(v) : undefined;
+}
 
 /**
  * Whether `transaction`, sent for the claim, can still land: `instrument-live` naming it where it cannot (the node shows
@@ -275,7 +286,10 @@ async function fateOf(node: string, transaction: string, sent: SentBlockhashes, 
 
 /**
  * The read of an `upto` claim (or its zero-amount cancel), at `finalized`. `transaction` is the last one the record
- * names as sent for the claim, where it names one.
+ * names as sent for the claim, where it names one. Every `pending` answer states `rangeLeft` false (`pendingAs`); an
+ * `instrument-consumed` answer states as `through` the `finalized` slot the channel's account was read at, or the slot
+ * of the act that ended the channel where later, and an account answer that names no slot answers `pending`,
+ * `absence-unproven`, in its place.
  */
 export async function uptoClaimRead(
   node: string,
@@ -312,7 +326,8 @@ export async function uptoClaimRead(
   try {
     const history = await solanaRpc(node, "getSignaturesForAddress", [channel, { commitment: "finalized", limit: HISTORY }], at.deadline);
     if (!Array.isArray(history)) return { state: "unreadable", reason: "unparseable", foreign: [] };
-    let other: string | undefined;
+    // The first transaction of the history that ended the channel by another act, with the slot the listing places it in.
+    let other: { readonly transaction: string; readonly slot: bigint | undefined } | undefined;
     for (const h of history) {
       if (!isObject(h) || typeof h["signature"] !== "string" || h["err"] !== null) continue;
       const tx = await solanaRpc(
@@ -341,7 +356,7 @@ export async function uptoClaimRead(
         const before = typeof slot === "number" && given !== undefined && given < BigInt(slot);
         return settled(before && (await sent.landedFor(landed, at.row)) ? "yes" : "unshown");
       }
-      if (act === "other") other ??= h["signature"];
+      if (act === "other") other ??= { transaction: h["signature"], slot: slotOf(h["slot"]) };
     }
     const account = await solanaRpc(node, "getAccountInfo", [channel, { encoding: "base64", commitment: "finalized" }], at.deadline);
     const value = isObject(account) ? account["value"] : undefined;
@@ -366,7 +381,17 @@ export async function uptoClaimRead(
     // address holds one channel ever, `open` refusing an `open_slot` more than `OPEN_SLOT_WINDOW` slots old and
     // `distribute` freeing the address only past it (solana-foundation/payment-channels `settle_and_seal.rs`, `open.rs`,
     // `distribute.rs`). So no transaction a short listing leaves out can be this claim landed.
-    if (other !== undefined) return { state: "failed", reason: "instrument-consumed", transaction: other, foreign: [] };
+    //
+    // The answer states as `through` the head the read reached at `finalized`: the slot the node read the channel's
+    // account at (its answer's context slot), read after the listing, or the slot the listing places the other act in
+    // where that is later. An account answer that names no slot names no head, and a read that names none answers no
+    // `failed` (read-status rule 25): `pending`, `absence-unproven`.
+    if (other !== undefined) {
+      const head = isObject(account) && isObject(account["context"]) ? slotOf(account["context"]["slot"]) : undefined;
+      if (head === undefined) return pendingAs("absence-unproven");
+      const through = other.slot !== undefined && other.slot > head ? other.slot : head;
+      return { state: "failed", reason: "instrument-consumed", transaction: other.transaction, through, foreign: [] };
+    }
     // No channel, or one no longer open whose settle the history does not show: nothing is decided from an absence.
     const unseen = value === null && history.length === 0 ? "not-found" : "search-incomplete";
     if (at.transaction !== undefined) {
