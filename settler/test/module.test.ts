@@ -239,15 +239,16 @@ describe("the Tron module", () => {
   });
 
   // lcp counts an id no lookup finds unconsumed only by its lookups and the search for H, which prove no absence, so its
-  // read never answers instrument-live; with no position given, the search has no range: pending, search-incomplete.
-  it("reads a payment no node holds, before its expiration, as live: pending, search-incomplete, never instrument-live", async () => {
+  // read never answers instrument-live; with no position given, the read makes no search: pending, absence-unproven,
+  // with no range left (read-status rule 18).
+  it("reads a payment no node holds, before its expiration, as live: pending, absence-unproven, never instrument-live", async () => {
     const m = await tronOn((path) => {
       if (path === "/walletsolidity/getnowblock") return now(86542800, EXPIRATION_V2 - 30_000);
       if (path === "/wallet/getnowblock") return now(86542819, EXPIRATION_V2 - 27_000);
       return {};
     });
     const read = await m.record.read(payment(transaction(RAW_V2, [sign(RAW_V2)])), { deadline: performance.now() + 10_000 });
-    expect(read).toEqual({ outcome: "live", answer: { state: "pending", reason: "search-incomplete", foreign: [] } });
+    expect(read).toEqual({ outcome: "live", answer: { state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] } });
     expect(node!.calls.map((c) => c.path)).not.toContain("/wallet/getblockbylimitnext");
   });
 });
