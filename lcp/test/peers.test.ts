@@ -17,9 +17,13 @@ const sources = readdirSync(srcDir, { recursive: true, encoding: "utf8" })
   .map((f) => readFileSync(new URL(f, srcDir), "utf8"));
 
 const loaded = new Set<string>();
+// An import or export declaration from a module, a bare import, or a dynamic import: a `from` in a string's text, such
+// as a sentence that reads "starts from " + …, is no import.
+const IMPORT = /^[ \t]*(?:import|export)\b[^"'`;]*?\bfrom\s*"([^"]+)"|^[ \t]*import\s*"([^"]+)"|\bimport\(\s*"([^"]+)"\s*\)/gm;
 for (const text of sources) {
-  for (const m of text.matchAll(/(?:from\s+|import\(\s*)"((?:@[^/"]+\/)?[^/".][^/"]*)(?:\/[^"]*)?"/g)) {
-    loaded.add(m[1]!);
+  for (const m of text.matchAll(IMPORT)) {
+    const name = /^((?:@[^/]+\/)?[^/.][^/]*)/.exec(m[1] ?? m[2] ?? m[3]!)?.[1];
+    if (name !== undefined) loaded.add(name);
   }
 }
 
