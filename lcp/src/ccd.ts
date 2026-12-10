@@ -25,7 +25,7 @@ import {
   type CcdPaymentPayload,
 } from "./internal/ccd.js";
 export { accountBytes, CCD_MAX_ADDRESS, CCD_MAX_MEMO, ccdMemo, memoCarrier, pltMemo } from "./internal/ccd.js";
-import { acceptedBy, advertiseFor, chosen, filterOf, isAmount, isTimeoutSeconds, paymentWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
+import { acceptedBy, advertiseFor, chosen, filterOf, isAmount, isTimeoutSeconds, paymentWith, positionOf, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
 import { ccdRead, isItem } from "./internal/ccd-read.js";
 export { CCD_SEARCH_NUMBERS } from "./internal/ccd-read.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -38,11 +38,13 @@ import {
 import { CCD } from "./internal/data/ccd.js";
 import { x402Payee } from "./internal/payee.js";
 import type { CarriesUndecoded, RecoverInput, StatusAnswer, StatusQuery } from "./internal/read.js";
+import { bigintAtIssue, type AtIssue } from "./internal/position.js";
 import type { Entry } from "./internal/registry.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { CcdPaymentPayload } from "./internal/ccd.js";
 export type { X402Advertise, X402Read } from "./internal/x402.js";
+export type { AtIssue } from "./internal/position.js";
 
 /** CAIP-2: `ccd:` and the first 32 lowercase hex digits of the genesis block hash. */
 export type CcdNetwork = `ccd:${string}`;
@@ -124,8 +126,9 @@ export interface CcdReader {
 
 /**
  * The read keys `reference` returns: the network, H, the header's sender and its signed sequence number (a decimal
- * string), the signed `expiry` in seconds, the option's `payTo`, and the digest of what the sender signed. The caller
- * may add `transaction`, a hash a settler named, which the read takes as a hint.
+ * string), the signed `expiry` in seconds, the option's `payTo`, the digest of what the sender signed, and the position
+ * at issue the option states, where it states one. The caller may add `transaction`, a hash a settler named, which the
+ * read takes as a hint.
  */
 export interface CcdRef {
   network: CcdNetwork;
@@ -138,6 +141,13 @@ export interface CcdRef {
   /** SHA-256 over the members the sender signed (the profile's rule 14). */
   signed: Hex;
   transaction?: string;
+  /**
+   * The position at issue the option the payment answers states in `extra.legalContextPosition`, as the seller issued
+   * it (read-status rule 4): `number`, a finalized block height, and `hash`, that block's hash as the option states it,
+   * 64 hex digits; `reference` gives it where the option states one. `status` reads from this position and from no
+   * other, and with none it reads with no position (read-status rule 18); it does not yet read the hash.
+   */
+  readonly position?: AtIssue<bigint>;
 }
 
 /**
@@ -220,7 +230,9 @@ const utf8 = new TextEncoder();
 /**
  * The read of the act asked about, as the profiles `read-status` and `x402/exact/ccd` answer it: by the sender's signed
  * sequence number, the item that consumed it, and the search for H over the sender's numbers (the profile's rules 8 to
- * 15). A hash the reference names is a hint.
+ * 15), from the position at issue the reference states (`ref.position`) and from no position a caller writes into its
+ * query; where the reference states none, the read has no position (read-status rules 4 and 18). A hash the reference
+ * names is a hint.
  */
 export async function ccdStatus(
   ref: CcdRef,
@@ -358,10 +370,12 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
  * sequence number and `expiry`, the option's `payTo` for the two party tests, and the digest of the members the sender
  * signed (rule 14), its payload written in the protocol's binary form and its energy the header's whole energy, which
  * the sender signed and the wire form does not hold (`signedEnergy`, from `executionEnergyAmount`, the two signature
- * counts and the payload's size). A presented payment whose `accepted` is not the option given, compared as RFC 8785
- * JSON, is `x402/accepted-not-option`; a header whose sequence number or signature counts are not positive integers,
- * whose `executionEnergyAmount` is not a non-negative one, that names no sponsor, or whose sponsor is not an account,
- * and a receiver, amount or token id that cannot be read, are refused here, and not by `bound`.
+ * counts and the payload's size); and the position at issue the option given states, where it states one, read by
+ * `positionOf` from that option and never from the payment's `accepted` (read-status rule 4): its number a finalized
+ * block height, its hash as the option states it. A presented payment whose `accepted` is not the option given,
+ * compared as RFC 8785 JSON, is `x402/accepted-not-option`; a header whose sequence number or signature counts are not
+ * positive integers, whose `executionEnergyAmount` is not a non-negative one, that names no sponsor, or whose sponsor
+ * is not an account, and a receiver, amount or token id that cannot be read, are refused here, and not by `bound`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<CcdRef | Refusal> {
   const s = await signed(presented);
@@ -372,6 +386,8 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
   const payee = x402Payee(option);
   if (isRefusal(payee)) return payee;
   if (!sameJson(accepted, option)) return refusal("x402/accepted-not-option");
+  const stated = positionOf(option);
+  if (isRefusal(stated)) return stated;
   const nonce = s.header["nonce"];
   const execution = s.header["executionEnergyAmount"];
   const sponsorField = s.header["sponsor"];
@@ -384,6 +400,7 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
   if (isRefusal(payload)) return payload;
   const energy = signedEnergy(BigInt(execution as number), BigInt(signatures[0] as number) + BigInt(signatures[1] as number), payload.length);
   const digest = await signedDigest({ sender: s.sender, nonce: BigInt(nonce as number), expiry: BigInt(s.expiry), energy, sponsor, payload });
+  const position = bigintAtIssue(stated);
   return {
     network: accepted.network as CcdNetwork,
     h: s.carrier,
@@ -392,6 +409,7 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
     expiry: s.expiry,
     payee,
     signed: digest,
+    ...(position === undefined ? {} : { position }),
   };
 }
 

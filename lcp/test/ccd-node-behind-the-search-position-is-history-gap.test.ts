@@ -13,7 +13,7 @@ const bytes = (h: string) => Uint8Array.from(Buffer.from(h, "hex"));
 
 type Item = { hash: string; height: string; nonce: string; sender: string; expiry: string; energy: string; sponsor: string; payload: string; outcome: { success: boolean; transfers: { kind: "ccd"; receiver: string; amount: string; memo: null }[] } };
 // The vector row's node: the signed number, 7, consumed at height 55 by a plain transfer of the sender's.
-const ROW = (V.D5.rows as { case: string; node: { first: string; items: Item[] } }[]).find((r) =>
+const ROW = (V.D5.rows as { case: string; position: { number: string; hash: string }; node: { first: string; items: Item[] } }[]).find((r) =>
   r.case.startsWith("the signed number consumed by a plain transfer, the search reading no other number"),
 )!;
 /** The last finalized block's own time, past the signed expiry, at either node. */
@@ -49,8 +49,9 @@ function nodeOf(final: bigint, asked: string[]): CcdReader {
 
 describe("a node behind the search position given", () => {
   it("answers unreadable, history-gap, at the call that begins at a position its state does not reach", async () => {
-    const ref: CcdRef = V.D5.ref;
-    const query = { act: "payment" as const, finality: "finalized" as const, after: 50n };
+    // The row's position at issue, which the reference states.
+    const ref: CcdRef = { ...V.D5.ref, position: { number: BigInt(ROW.position.number), hash: ROW.position.hash } };
+    const query = { act: "payment" as const, finality: "finalized" as const };
     // Through the node ahead, at height 100, the search reads to the number after the sender's last, 8.
     const ahead: string[] = [];
     const a = await exactCcd.status(ref, nodeOf(100n, ahead), query);

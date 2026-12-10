@@ -18,7 +18,8 @@ import {
   type CcdPayload,
 } from "./ccd.js";
 import { CCD } from "./data/ccd.js";
-import { decide, type Facts, type Ledger, type Moved, type OtherAct, type StatusQuery, type Undecoded, type UnreadableReason } from "./read.js";
+import { decide, fromReference, type Facts, type Ledger, type Moved, type OtherAct, type StatusQuery, type Undecoded, type UnreadableReason } from "./read.js";
+import { issuePositionIn } from "./position.js";
 
 /**
  * lcp's own resource bound on one read: the search for H locates at most 16 of the sender's sequence numbers in one
@@ -61,44 +62,48 @@ const unreadable = (reason: UnreadableReason): CcdStatus => ({ state: "unreadabl
 /**
  * The read of the act asked about. The sender's next sequence number at the last finalized height and at the latest
  * head reads the signed number unconsumed or consumed; the last finalized block's own time, against the signed
- * `expiry`, reads it lapsed. The last finalized height is the head the read reached (`through`). A position given above
- * it is one the node has not reached: the read reads nothing more, and the answer is `pending`, `search-incomplete`,
- * with range left, a search position given carried back; with no position given, the read has no position (`start`
- * `none`), and its bisections and its search start from the chain's first block and the sender's first number. Where
- * the number was consumed by the last finalized height, the bisection of finalized heights finds the block at which it
- * passed, and that block's items the one at the number. The search for H reads the sender's items at every other
- * number from the position given, or from the number the search position carries, to the latest head, at most
- * `CCD_SEARCH_NUMBERS` a call, wherever an item at another number could change the answer: unless the item at the
- * signed number is the act asked about whose signed digest is the presented one's, it runs, while the number is
- * unconsumed, lapsed or not, as where it was consumed, at or before the position given included, so that the sender's
- * act at another number settles the read wherever the signed number stands. A hash the reference names is a hint: an
- * item it names that is committed and not finalized is read at `committed`, below the final mark. The facts the search
- * rests on are not yet shown by a run (the profile's rule 15), so a search read to its end proves no absence: the read
- * reports it whole and not proven, at the number it reached, and answers `pending`, `absence-unproven`, where it would
- * answer `failed`, `before-position` included (`read-status`, rules 16 and 25). An item of the sender's the search
- * cannot decode, its payload or its outcome, is named, and the search reads on past it. A read of the search's that the
- * node rejects, that answers out of the reader's form, or that finds a block or an item's outcome the node does not
- * hold ends the search at the number it was reading, and inside that number's bisection where the probes before it
- * narrowed its range or the position carried one, from which the next call reads it again, and what was read stands;
- * where the position it answers is the one it began from, it is `unreadable` by its reason, unless what was read
- * decides the answer: the act found, `settled` or `pending`, `below-mark`. So does a block, located by the bisection as
- * the one at which the sender's next number passed a number, that lists no item of the sender's at that number and none
- * the reader cannot decode: the node's own state names an item there that its block does not hold, `history-gap`. A
- * failure of a read before the search, the bisection that locates the signed number and the read of its block among
- * them, is `unreadable` by its reason.
+ * `expiry`, reads it lapsed. The last finalized height is the head the read reached (`through`). The read starts from
+ * the position at issue the reference states (`ref.position`), which `reference` takes from the option the payment
+ * answers, as the seller issued it, and from no position a caller writes into its query (read-status rule 4). A
+ * position at issue above the last finalized height is one the node has not reached: the read reads nothing more, and
+ * the answer is `pending`, `search-incomplete`, with range left, a search position given carried back; where the
+ * reference states none, the read has no position (`start` `none`), and its bisections and its search start from the
+ * chain's first block and the sender's first number. A reference whose `position` is not a block height below 2^64 with
+ * a hash of 64 hex digits is `unparseable`, with nothing read. Where the number was consumed by the last finalized
+ * height, the bisection of finalized heights finds the block at which it passed, and that block's items the one at the
+ * number. The search for H reads the sender's items at every other number from the position at issue, or from the
+ * number the search position carries, to the latest head, at most `CCD_SEARCH_NUMBERS` a call, wherever an item at
+ * another number could change the answer: unless the item at the signed number is the act asked about whose signed
+ * digest is the presented one's, it runs, while the number is unconsumed, lapsed or not, as where it was consumed, at
+ * or before the position at issue included, so that the sender's act at another number settles the read wherever the
+ * signed number stands. A hash the reference names is a hint: an item it names that is committed and not finalized is
+ * read at `committed`, below the final mark. The facts the search rests on are not yet shown by a run (the profile's
+ * rule 15), so a search read to its end proves no absence: the read reports it whole and not proven, at the number it
+ * reached, and answers `pending`, `absence-unproven`, where it would answer `failed`, `before-position` included
+ * (`read-status`, rules 16 and 25). An item of the sender's the search cannot decode, its payload or its outcome, is
+ * named, and the search reads on past it. A read of the search's that the node rejects, that answers out of the
+ * reader's form, or that finds a block or an item's outcome the node does not hold ends the search at the number it was
+ * reading, and inside that number's bisection where the probes before it narrowed its range or the position carried
+ * one, from which the next call reads it again, and what was read stands; where the position it answers is the one it
+ * began from, it is `unreadable` by its reason, unless what was read decides the answer: the act found, `settled` or
+ * `pending`, `below-mark`. So does a block, located by the bisection as the one at which the sender's next number
+ * passed a number, that lists no item of the sender's at that number and none the reader cannot decode: the node's own
+ * state names an item there that its block does not hold, `history-gap`. A failure of a read before the search, the
+ * bisection that locates the signed number and the read of its block among them, is `unreadable` by its reason.
  */
 export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: CcdReader, query: Query): Promise<CcdStatus> {
   if (!isRef(ref)) return unreadable("unparseable");
-  if (!isObject(query)) return unreadable("unparseable");
-  const after = query.after;
-  if (after !== undefined && (typeof after !== "bigint" || after < 0n)) return unreadable("unparseable");
-  const cursor = query.search;
+  // The position the read starts from is the reference's (read-status rule 4).
+  const after = startOf(ref);
+  if (after === null || !isObject(query)) return unreadable("unparseable");
+  const q = fromReference(query, after);
+  const cursor = q.search;
   if (cursor !== undefined && !isSearch(cursor)) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
   const sender = accountBytes(ref.sender) as Uint8Array;
   const payee = accountBytes(ref.payee) as Uint8Array;
   const nonce = BigInt(ref.nonce);
-  const others = Array.isArray(query.others) ? (query.others as readonly OtherAct<CcdRef>[]) : [];
+  const others = Array.isArray(q.others) ? (q.others as readonly OtherAct<CcdRef>[]) : [];
   const givenHashes = new Set(
     others.flatMap((o) => (isObject(o) && "transaction" in o && typeof o.transaction === "string" ? [o.transaction.toLowerCase()] : [])),
   );
@@ -116,12 +121,12 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
   try {
     const final = await reader.lastFinal();
     if (typeof final !== "bigint" || final < 0n) throw new Stop("unparseable");
-    // A position above the last finalized height is one the node has not reached (read-status rules 4 and 19): the read
-    // reads nothing more, and a search position given is carried back for the next call to take.
+    // A position at issue above the last finalized height is one the node has not reached (read-status rules 4 and 19):
+    // the read reads nothing more, and a search position given is carried back for the next call to take.
     if (after !== undefined && after > final) {
       const at = cursor === undefined ? {} : { at: cursor };
       const facts = { seen: [], search: { whole: false, ...at }, history: true, through: final, start: "above-head" as const };
-      return decide(facts, query, LEDGER) as CcdStatus;
+      return decide(facts, q, LEDGER) as CcdStatus;
     }
     // The account's next number at a height: an account the node holds no state for at a block it holds has used none.
     const nextAt = async (height: bigint | "best"): Promise<bigint> => {
@@ -269,11 +274,11 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       s.party === "payer" &&
       s.kind === "same" &&
       s.given !== true &&
-      (query.act === "agreement" || s.account === "payee");
+      (q.act === "agreement" || s.account === "payee");
     // The search for H runs wherever an act of the sender's carrying H at another number could change the answer
     // (read-status rules 7, 15 and 16): while the signed number is unconsumed, lapsed or not, since the sender's retry
     // at an earlier number can land while the signed one stays open; where it was consumed above the last finalized
-    // height; and where the item at it decides nothing on its own, consumed at or before the position given included,
+    // height; and where the item at it decides nothing on its own, consumed at or before the position at issue included,
     // since an act found decides before any failure reason. The item at the signed number decides only where it is the
     // act asked about and its signed digest is the presented one's (`presented` `yes`), which the one order of rule 15
     // settles on before any item at another number, each `presented` `no`.
@@ -311,7 +316,7 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
         }
         located++;
         // The bisection's range: the one the position carries, where the search resumes inside it at this number and
-        // the range is at or below the last finalized height; otherwise from the position given to that height.
+        // the range is at or below the last finalized height; otherwise from the position at issue to that height.
         const carried = cursor !== undefined && cursor.next === n && cursor.to !== undefined && cursor.to <= final;
         const range = carried ? { lo: cursor.from! - 1n, hi: cursor.to! } : { lo: after !== undefined && nAfter! <= n ? after : -1n, hi: final };
         const wide = range.hi - range.lo;
@@ -352,7 +357,7 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       ...(undecoded.length === 0 ? {} : { undecoded }),
       ...(ended === undefined ? {} : { ended }),
     };
-    return decide(facts, query, LEDGER) as CcdStatus;
+    return decide(facts, q, LEDGER) as CcdStatus;
   } catch (e) {
     return unreadable(rejected(e));
   }
@@ -485,6 +490,20 @@ function isSearch(c: unknown): c is CcdSearch {
   const { from, to } = c;
   if (from === undefined && to === undefined) return true;
   return typeof from === "bigint" && typeof to === "bigint" && from >= 0n && from <= to;
+}
+
+/**
+ * The number of the position at issue a reference states, the finalized height the read starts from: undefined where it
+ * states none, and null where its `position` is not one: an object whose `number` is a bigint below 2^64 and whose
+ * `hash` is 64 hex digits, which are read in either case.
+ */
+function startOf(ref: CcdRef): bigint | undefined | null {
+  const p: unknown = ref.position;
+  if (p === undefined) return undefined;
+  const number = isObject(p) ? p["number"] : undefined;
+  const hash = isObject(p) ? p["hash"] : undefined;
+  if (typeof number !== "bigint" || typeof hash !== "string") return null;
+  return issuePositionIn({ number: number.toString(), hash: hash.toLowerCase() }, "ccd") === undefined ? null : number;
 }
 
 /** A reference in the form `reference` writes it. */

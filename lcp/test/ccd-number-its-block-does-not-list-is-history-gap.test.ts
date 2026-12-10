@@ -16,7 +16,7 @@ const bytes = (h: string) => Uint8Array.from(Buffer.from(h, "hex"));
 type Item = { hash: string; height: string; nonce: string; sender: string; expiry: string; energy: string; sponsor: string; payload: string; outcome?: { success: boolean; transfers: { kind: "ccd"; receiver: string; amount: string; memo: null }[] }; hidden?: true };
 // The vector row's node: the signed number, 7, consumed at height 55 by a plain transfer, and the sender's number 8
 // passed at height 70, whose block lists no item of the sender's at it.
-const ROW = (V.D5.rows as { case: string; node: { final: string; slot: string; first: string; items: Item[] } }[]).find((r) =>
+const ROW = (V.D5.rows as { case: string; position: { number: string; hash: string }; node: { final: string; slot: string; first: string; items: Item[] } }[]).find((r) =>
   r.case.startsWith("a number whose block, located by the bisection, lists no item of the sender's at it"),
 )!;
 
@@ -49,8 +49,9 @@ function nodeOf(asked: Map<string, number>): CcdReader {
 
 describe("a number whose block does not list the sender's item the node's state names", () => {
   it("moves the search on where it can, and the call that begins at that number answers unreadable, history-gap", async () => {
-    const ref: CcdRef = V.D5.ref;
-    const query = { act: "payment" as const, finality: "finalized" as const, after: 50n };
+    // The row's position at issue, which the reference states.
+    const ref: CcdRef = { ...V.D5.ref, position: { number: BigInt(ROW.position.number), hash: ROW.position.hash } };
+    const query = { act: "payment" as const, finality: "finalized" as const };
     const first = new Map<string, number>();
     const a = await exactCcd.status(ref, nodeOf(first), query);
     // The first call read the signed number's block and moved past it to number 8, whose block it was asked for.

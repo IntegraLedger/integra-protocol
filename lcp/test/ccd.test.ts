@@ -162,16 +162,28 @@ const searchOf = (c: { next: string; from?: string; to?: string }) => ({
   ...(c.from === undefined ? {} : { from: BigInt(c.from) }),
   ...(c.to === undefined ? {} : { to: BigInt(c.to) }),
 });
-/** A query in the vector file's spelling, its positions decimal strings, as status takes it. */
+/** A query in the vector file's spelling, its search position's numbers and heights decimal strings, as status takes it. */
 function queryOf(q: Record<string, unknown> = {}): never {
   return {
     act: q["act"] ?? "payment",
     finality: "finalized",
-    ...(q["after"] === undefined ? {} : { after: BigInt(q["after"] as string) }),
     ...(q["search"] === undefined ? {} : { search: searchOf(q["search"] as { next: string; from?: string; to?: string }) }),
     ...(q["others"] === undefined ? {} : { others: q["others"] }),
   } as never;
 }
+/** A position at issue in the vector file's spelling, its number a decimal string. */
+type Stated = { number: string; hash: string };
+/** A position at issue as a reference carries it, its number a bigint. */
+const atIssueOf = (p: Stated) => ({ number: BigInt(p.number), hash: p.hash });
+/** A D5 row's reference: D5's `ref` or `refPlt` with the row's `refSet`, and the position at issue the row states. */
+const refOf = (row: { ref?: string; refSet?: Record<string, unknown>; position?: Stated }) => ({
+  ...V.D5[row.ref ?? "ref"],
+  ...(row.refSet ?? {}),
+  ...(row.position === undefined ? {} : { position: atIssueOf(row.position) }),
+});
+/** The option `O` stating `p` as its position at issue, or `O` itself where `p` is none. */
+const stating = (p?: Stated, o: PaymentRequirements = O): PaymentRequirements =>
+  p === undefined ? o : { ...o, extra: { ...o.extra, legalContextPosition: p } };
 /** An answer with its bigints written as decimal strings, as the vector file writes them. */
 const withStrings = (a: unknown): unknown => JSON.parse(JSON.stringify(a, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
 
@@ -274,8 +286,8 @@ describe("x402/exact/ccd", () => {
       });
     }
 
-    it("the reference D3's payments give, read where the node holds the item as the sender signed it: settled, presented yes", async () => {
-      type Row = { case: string; ref?: string; refSet?: unknown; node: Node; expect: { presented?: string } };
+    it("the reference D3's payments give, under an option stating the row's position at issue, read where the node holds the item as the sender signed it: settled, presented yes", async () => {
+      type Row = { case: string; ref?: string; refSet?: Record<string, unknown>; position?: Stated; node: Node; expect: { presented?: string } };
       const rows = rowsOf(V.D5.rows as Row[], "x402-exact-ccd.json D5.rows", {
         exact: 4,
         keep: ["the rows whose item is D3's own payment, presented yes", (r) => r.expect.presented === "yes" && r.refSet === undefined],
@@ -287,9 +299,10 @@ describe("x402/exact/ccd", () => {
       for (const row of rows) {
         const plt = row.ref === "refPlt";
         expect(row.node.items[0]!.energy).toBe(E[plt ? "plt" : "ccd"]);
-        const ref = await exactCcd.reference(plt ? V.D3.plt.payment : V.D3.ccd.payment, plt ? V.fixed.OPlt : O);
+        const option = stating(row.position, plt ? V.fixed.OPlt : O);
+        const ref = await exactCcd.reference({ ...(plt ? V.D3.plt.payment : V.D3.ccd.payment), accepted: option }, option);
         expect(withStrings(await exactCcd.status(ref as never, nodeReader(row.node), queryOf((row as { query?: Record<string, unknown> }).query)))).toEqual(row.expect);
-        expect(ref).toEqual(V.D5[row.ref ?? "ref"]);
+        expect(ref).toEqual(refOf(row));
       }
     });
   });
@@ -373,16 +386,43 @@ describe("x402/exact/ccd", () => {
     });
   });
 
+  // read-status rule 4: reference reads the position at issue from the option it is given, the seller's, after it holds
+  // the payment's accepted to that option, so a position the buyer changes, drops or adds is never read.
+  describe("the position at issue", () => {
+    for (const row of rowsOf(V.position.rows as { case: string; option?: Stated; accepted?: Stated; expect: { position?: Stated } }[], "x402-exact-ccd.json position.rows", { exact: 5 })) {
+      it(row.case, async () => {
+        const got = await exactCcd.reference({ ...V.D3.ccd.payment, accepted: stating(row.accepted) }, stating(row.option));
+        const want = row.expect.position === undefined ? row.expect : { ...V.D4.ccd.expect, position: atIssueOf(row.expect.position) };
+        expect(got).toEqual(want);
+      });
+    }
+  });
+
   describe("D5: status through a constructed node", () => {
     // Each row's read asks the sequence numbers of the reference's sender alone, by its text.
     for (const row of rowsOf(V.D5.rows, "x402-exact-ccd.json D5.rows")) {
       it(row.case, async () => {
-        const ref = { ...V.D5[row.ref ?? "ref"], ...(row.refSet ?? {}) };
+        const ref = refOf(row);
         const asked: string[] = [];
         expect(withStrings(await exactCcd.status(ref, nodeReader(row.node, undefined, ref.sender, asked), queryOf(row.query)))).toEqual(row.expect);
         expect(asked.filter((a) => a !== ref.sender)).toEqual([]);
       });
     }
+    // read-status rule 4: the read starts from the position at issue the reference states, which reference takes from
+    // the option the payment answers, and from nowhere else. A caller that still writes `after` into its query changes
+    // nothing: here an after above the last finalized height, 100, which the read would answer search-incomplete.
+    describe("the read takes its start from the reference, never from the query", () => {
+      const row = V.D5.rows[0];
+      const { position: _stated, ...bare } = V.D5.ref;
+      const asked = { act: "payment", finality: "finalized", after: 1000n } as const;
+      it("a query whose after is above the last finalized height, beside a reference stating 50: read from 50", async () => {
+        const ref = { ...bare, position: { number: 50n, hash: createHash("sha256").update("ccd 50").digest("hex") } };
+        expect(withStrings(await exactCcd.status(ref, nodeReader(row.node), asked))).toEqual(row.expect);
+      });
+      it("a query whose after is above the last finalized height, beside a reference stating none: the read with no position", async () => {
+        expect(withStrings(await exactCcd.status(bare, nodeReader(row.node), asked))).toEqual(row.expect);
+      });
+    });
     it("a reader for another network", async () => {
       const reader = nodeReader(V.D5.rows[0].node, V.D5.wrongReader.network);
       expect(await exactCcd.status(V.D5.ref, reader, queryOf())).toEqual(V.D5.wrongReader.expectStatus);
@@ -421,7 +461,7 @@ describe("x402/exact/ccd", () => {
         [plt, "plt", (t: Record<string, unknown>) => (t["decimals"] = 1.5)],
         [ccd, "ccd", (t: Record<string, unknown>) => (t["decimals"] = 6)],
       ] as const) {
-        const ref = { ...V.D5[row.ref ?? "ref"], ...(row.refSet ?? {}) };
+        const ref = refOf(row);
         expect(withStrings(await exactCcd.status(ref, nodeReader(row.node, undefined, ref.sender), queryOf(row.query)))).toEqual(row.expect);
         const changed = nodeReader(each(row.node, kind, change), undefined, ref.sender);
         expect(await exactCcd.status(ref, changed, queryOf(row.query))).toEqual(unparseable);
@@ -434,6 +474,11 @@ describe("x402/exact/ccd", () => {
         { h: undefined }, { h: "0x1234" }, { h: ref.h.slice(2) }, { sender: "x" }, { nonce: "0" }, { nonce: "07" }, { nonce: 7 },
         { expiry: -1 }, { expiry: "1790000060" }, { signed: undefined }, { signed: ref.signed.slice(2) }, { transaction: 1 },
         { payee: "x" }, { payee: `${ref.payee.slice(0, -1)}${ref.payee.endsWith("x") ? "y" : "x"}` },
+        // A position at issue not of the form reference writes, a finalized height below 2^64 with a hash in
+        // Concordium's spelling, cannot say where the read starts.
+        { position: null }, { position: 50n }, { position: { number: "50", hash: "b1".repeat(32) } },
+        { position: { number: 50n, hash: `0x${"b1".repeat(32)}` } }, { position: { number: -1n, hash: "b1".repeat(32) } },
+        { position: { number: 2n ** 64n, hash: "b1".repeat(32) } },
       ];
       for (const change of malformed) {
         const { reader, calls } = counting(nodeReader(V.D5.rows[0].node));
@@ -555,7 +600,7 @@ describe("x402/exact/ccd", () => {
       it(name, async () => {
         const payment = set(V.D3.ccd.payment, { "payload.signedTransaction.payload.memo": blob(memo) });
         const b = await exactCcd.bound(payment);
-        const s = await exactCcd.status(V.D5.ref, nodeReader(landed(memo)), queryOf({ after: "50" }));
+        const s = await exactCcd.status(refOf(V.D5.rows[0]), nodeReader(landed(memo)), queryOf(V.D5.rows[0].query));
         expect(b === H).toBe(s.state === "settled");
       });
     }

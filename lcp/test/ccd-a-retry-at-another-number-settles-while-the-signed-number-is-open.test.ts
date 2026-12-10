@@ -22,14 +22,15 @@ type Item = {
   payload: string;
   outcome: { success: boolean; transfers: { kind: "ccd"; receiver: string; amount: string; memo: string | null }[] };
 };
-type Row = { case: string; node: { final: string; slot: string; first: string; items: Item[] }; expect: unknown };
+type Row = { case: string; position: { number: string; hash: string }; node: { final: string; slot: string; first: string; items: Item[] }; expect: unknown };
 // D5's node in which the sender's number 7 passed at height 55 by a plain transfer, and its act carrying H to the payee
 // at number 8 at height 70; the expected answer is the row's, settled on that act, presented no.
 const ROW = (V.D5.rows as Row[]).find((r) => r.case.startsWith("a lapse whose search finds the payer's payment signed again at the next number"))!;
 // The last finalized block's time before the signed expiry, 1790000060 seconds: the signed number's validity open.
 const OPEN = 1790000000000n;
-// The payment presented, signed at number 9, which neither the last finalized height nor the latest head has passed.
-const REF: CcdRef = { ...V.D5.ref, nonce: "9" };
+// The payment presented, signed at number 9, which neither the last finalized height nor the latest head has passed,
+// under the row's position at issue.
+const REF: CcdRef = { ...V.D5.ref, nonce: "9", position: { number: BigInt(ROW.position.number), hash: ROW.position.hash } };
 
 /** D5's node of that row, its last finalized block at `OPEN`, recording the heights whose items it is asked for. */
 function node(asked: string[]): CcdReader {
@@ -66,7 +67,7 @@ function node(asked: string[]): CcdReader {
 describe("the sender's retry under H at another number, while the signed number is open", () => {
   it("is found by the search and settles the read, presented no, never instrument-live", async () => {
     const asked: string[] = [];
-    const got = await exactCcd.status(REF, node(asked), { act: "payment", finality: "finalized", after: 50n });
+    const got = await exactCcd.status(REF, node(asked), { act: "payment", finality: "finalized" });
     // The exercise: the search located the sender's number 8 and read its block.
     expect(asked).toContain("70");
     expect(plain(got)).toEqual(ROW.expect);
