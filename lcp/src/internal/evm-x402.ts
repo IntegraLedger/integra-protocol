@@ -528,14 +528,13 @@ async function factsOf<R extends EvmReadRefBase>(
   }
   // The read below ended at the `below` the position given carries: the next call would end there again.
   const belowEnded = belowStop !== undefined && query.search?.below !== undefined && below === query.search.below ? belowStop : undefined;
-  // The transaction the reference names first, then the others by position, the lowest first: where the read finds more
-  // than one act asked about, under whatever single-use value, `decide` settles on one of them (read-status rule 15),
-  // the one the caller named where it is one, as a settler names the transaction it sent, and otherwise the first that
-  // landed.
-  const isNamed = (s: SeenEvm): boolean => named !== undefined && s.transaction.toLowerCase() === named;
-  seen.sort((a, b) =>
-    isNamed(a) !== isNamed(b) ? (isNamed(a) ? -1 : 1) : a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0,
-  );
+  // Where the read finds more than one act asked about, under whatever single-use value, `decide` settles on one of them
+  // (read-status rule 15), the first in this order: the transaction the reference names, as a settler names the one it
+  // sent; then a transaction whose signed message is the payment presented (`presented` `yes`), so that the payment the
+  // reference was built from is answered where it landed, beside the payer's act under another single-use value; then
+  // every other, by position, the lowest first, so that otherwise the first that landed is answered.
+  const rank = (s: SeenEvm): number => (named !== undefined && s.transaction.toLowerCase() === named ? 0 : s.presented === "yes" ? 1 : 2);
+  seen.sort((a, b) => rank(a) - rank(b) || (a.position! < b.position! ? -1 : a.position! > b.position! ? 1 : 0));
   // A transaction shown to have consumed the value only within its block took nothing where another transaction of that
   // block is shown to have consumed it itself: the value admits one consumer.
   for (let i = 0; i < seen.length; i++) {

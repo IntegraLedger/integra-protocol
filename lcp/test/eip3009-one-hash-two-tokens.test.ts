@@ -3,7 +3,8 @@
 // token and both land. Every act of the payer that meets every test of the act asked about is that act, under whatever
 // single-use value it spends (read-status rules 7 and 15): the payer's use of H on another token is the act, answered
 // `settled` with `presented` `no`, and never leaves the payment presented `pending` or `failed` beside it. Where the read
-// finds both, it settles on one: the one whose transaction the caller names, as a settler names the one it sent, and
+// finds both, it settles on one: the one whose transaction the caller names, as a settler names the one it sent;
+// otherwise the payment presented, `presented` `yes`, as a settler that lost the answer to its send names none; and
 // otherwise the first that landed. On a constructed endpoint (evm-chain.ts); the signatures, calls and topics come from
 // viem 2.57.4, an outside encoder: `signTypedData`, `encodeFunctionData` and `encodeEventTopics` over the EIP-3009
 // function and events as FiatTokenV2_2 publishes them (circlefin/stablecoin-evm, contracts/v2/EIP3009.sol).
@@ -129,9 +130,21 @@ describe("x402/exact/eip155/eip3009: two payments of the payer under one H on tw
     expect(await exactEip3009.status({ ...ref, byAuthorization: true } as never, readerOf(chain), query)).toMatchObject({ state: "settled", transaction: FIRST, presented: "no" });
   });
 
-  it("settles on the first use by block, the other token's, presented no, where both landed and the caller names neither", async () => {
+  it("settles on the payment presented, presented yes, where both landed and the caller names neither, the other token's use landing first", async () => {
     const both = chainWith([await first(), await second(BASE + 20n)], BASE + 20n);
-    expect(await exactEip3009.status(ref as never, readerOf(both), query)).toMatchObject({ state: "settled", transaction: FIRST, presented: "no" });
+    const reader = readerOf(both);
+    expect(await exactEip3009.status(ref as never, reader, query)).toEqual(
+      expect.objectContaining({ state: "settled", transaction: SECOND, finality: "finalized", presented: "yes", foreign: [] }),
+    );
+    // The exercise: both uses were read, the other token's by its receipt.
+    expect(reader.asked).toEqual(expect.arrayContaining([`receipt ${FIRST}`, `receipt ${SECOND}`]));
+  });
+
+  it("settles on the first use by block where neither is the payment presented and the caller names neither", async () => {
+    // The reference presents a third authorization, never sent, whose value differs from both uses' value.
+    const both = chainWith([await first(), await second(BASE + 20n)], BASE + 20n);
+    const other = { ...ref, presented: { ...ref.presented, value: (VALUE + 1n).toString() } };
+    expect(await exactEip3009.status(other as never, readerOf(both), query)).toMatchObject({ state: "settled", transaction: FIRST, presented: "no" });
   });
 
   it("settles on the payment presented, presented yes, where both landed and the caller names its transaction", async () => {

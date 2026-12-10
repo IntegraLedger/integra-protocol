@@ -4,9 +4,10 @@
 // first payment is lcp's vector payment signed again by its payer, with lcp's build, for a second token whose domain
 // is its own address under the same name and version; another account sends it. The second is the vector's own
 // payment, on the asset, which the settler relays. Every act of the payer under H that meets every test of the act
-// asked about is that act, under whatever single-use value it spends (read-status rules 7 and 15): lcp's read answers
-// the second by its own use where the settler names the transaction it sent, and by the first token's use, presented
-// `no`, where the second never landed, the payment under H having landed as that use.
+// asked about is that act, under whatever single-use value it spends (read-status rules 7 and 15). Where both landed,
+// lcp's read settles on the payment presented, `presented` `yes`, so that the second is answered by its own use though
+// the settler, whose send's answer was lost, names no transaction; where the second never landed, it settles on the
+// first token's use, `presented` `no`, the payment under H having landed as that use.
 import { exactEip3009, type PaymentPayload as LcpPayload } from "@integraledger/lcp/x402";
 import type { PaymentPayload } from "@x402/core/types";
 import { encodeAbiParameters, parseSignature, type Hex } from "viem";
