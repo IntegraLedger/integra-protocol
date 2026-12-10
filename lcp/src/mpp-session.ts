@@ -1139,6 +1139,7 @@ async function tempoOpeningFacts(
   // search asks: it ends the search where the call began, `history-gap`, never a range read whole with nothing in it
   // (read-status rule 19).
   if (start > heads.latest + 1n) {
+    inOrder();
     return {
       facts: {
         seen,
@@ -1159,7 +1160,21 @@ async function tempoOpeningFacts(
     heads.latest,
     query.search?.span === undefined ? {} : { span: query.search.span },
   );
-  if ("unreadable" in s) return s;
+  // A first page that fails ends the search where the call began: what the reads by hash read stands where it decides
+  // the answer, as an act already read is never hidden by a failure after it (read-status rule 19).
+  if ("unreadable" in s) {
+    inOrder();
+    return {
+      facts: {
+        seen,
+        ...(read === undefined ? {} : { value: read.value }),
+        search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
+        ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
+        ended: s.unreadable,
+        history,
+      },
+    };
+  }
   // Each transaction the search met, at the lowest block it met it in, read whole unless read already.
   const hashes = new Map<string, Item>();
   for (const e of s.entries) {
@@ -1532,6 +1547,7 @@ async function activationFacts(
   // search asks: it ends the search where the call began, `history-gap`, never a range read whole with nothing in it
   // (read-status rule 19).
   if (query.search !== undefined ? query.search.block > heads.latest + 1n : start > heads.latest) {
+    inOrder();
     return {
       facts: {
         seen,
@@ -1551,7 +1567,21 @@ async function activationFacts(
     heads.latest,
     query.search?.span === undefined ? {} : { span: query.search.span },
   );
-  if ("unreadable" in s) return s;
+  // A first page that fails ends the search where the call began: what the reads by hash read stands where it decides
+  // the answer, as an act already read is never hidden by a failure after it (read-status rule 19).
+  if ("unreadable" in s) {
+    inOrder();
+    return {
+      facts: {
+        seen,
+        value: read.value,
+        search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
+        ...(undecoded.length === 0 ? {} : { undecoded: undecoded.map((u) => ({ transaction: u.transaction })) }),
+        ended: s.unreadable,
+        history,
+      },
+    };
+  }
   // Each transaction the search met, at the lowest block it met it in, a burn's by its burn, read unless read already.
   const hashes = new Map<string, Item & { burn?: true }>();
   for (const e of s.entries) {

@@ -538,7 +538,9 @@ async function splitFacts(
         history,
       };
     }
-    if (r !== "missing") seen.push(r as Seen<bigint, EvmMark>);
+    // The transaction the credential or the caller names is marked as soon as it is read, so that every answer, one that
+    // ends the search included, settles on it by read-status rule 15's one order.
+    if (r !== "missing") seen.push(item.own === true ? { ...(r as Seen<bigint, EvmMark>), referenced: true } : (r as Seen<bigint, EvmMark>));
   }
   // An endpoint whose latest head is below the block the position given has reached (the block before the search
   // position's, or the position the caller gives, which the search reads from) shows that it does not hold what the
@@ -575,7 +577,17 @@ async function splitFacts(
     latest.number,
     query.search?.span === undefined ? {} : { span: query.search.span },
   );
-  if ("unreadable" in found) return nothing(found.unreadable);
+  // A first page that fails ends the search where the call began: what the reads by hash read stands where it decides
+  // the answer, as an act already read is never hidden by a failure after it (read-status rule 19).
+  if ("unreadable" in found) {
+    return {
+      seen,
+      ...(read === undefined ? {} : { value: read.value }),
+      search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
+      ended: found.unreadable,
+      history,
+    };
+  }
   for (const l of found.entries) {
     const tx = normalHash(l.transactionHash)! as Hex;
     if (sameBytes(l.address, NONCE_PRECOMPILE)) {
