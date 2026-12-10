@@ -192,8 +192,9 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
    * `EXPERIMENTAL_tx_status` with `wait_until` "NONE" (https://docs.near.org/api-reference/post-experimental_tx_status):
    * the signed `transaction`, its signer, key, nonce, receiver and actions, the `Delegate` action among them where it
    * holds one; and each of `receipts_outcome`, its `executor_id`, its `status` (`SuccessValue` its value,
-   * `SuccessReceiptId` the receipt it names, `Failure`, or `Unknown` while it has not run) and the height of its
-   * `block_hash`. Null where the node does not know the transaction (`UNKNOWN_TRANSACTION`).
+   * `SuccessReceiptId` the receipt it names, `Failure`, or `Unknown` while it has not run), the height of its
+   * `block_hash` and its `receipt_ids`, with, from `receipts`, the receipt's actions, `input_data_ids` and
+   * `output_data_receivers`. Null where the node does not know the transaction (`UNKNOWN_TRANSACTION`).
    */
   async function statusOf(txHash: string, sender: string | undefined): Promise<NearOutcome | null> {
     const a = await rpc("EXPERIMENTAL_tx_status", { tx_hash: txHash, ...(sender === undefined ? {} : { sender_account_id: sender }), wait_until: "NONE" });
@@ -224,6 +225,27 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
           : isObject(versioned["GasKeyNonce"])
             ? versioned["GasKeyNonce"]["nonce"]
             : undefined;
+    // Each action receipt the RPC lists beside the outcomes (`receipts`, a `ReceiptView` each), by its `receipt_id`: its
+    // actions, `input_data_ids` and `output_data_receivers` (`receipt.Action`), by which lcp follows an
+    // `ft_transfer_call` that is not its receipt's last action. A data receipt holds none.
+    const views = new Map<string, Pick<NearReceipt, "actions" | "inputDataIds" | "outputDataReceivers">>();
+    for (const v of Array.isArray(r["receipts"]) ? r["receipts"].filter(isObject) : []) {
+      const action = isObject(v["receipt"]) && isObject(v["receipt"]["Action"]) ? v["receipt"]["Action"] : undefined;
+      if (action === undefined) continue;
+      const inputs = action["input_data_ids"];
+      const outputs = action["output_data_receivers"];
+      if (!Array.isArray(inputs) || !inputs.every((d) => typeof d === "string") || !Array.isArray(outputs)) {
+        throw new NodeError("malformed", true, "a receipt's data");
+      }
+      views.set(text(v["receipt_id"], "a receipt id"), {
+        actions: actionsOf(action["actions"]),
+        inputDataIds: inputs as string[],
+        outputDataReceivers: outputs.map((d) => {
+          if (!isObject(d)) throw new NodeError("malformed", true, "a receipt's data receiver");
+          return { dataId: text(d["data_id"], "a data id"), receiverId: text(d["receiver_id"], "a data receiver") };
+        }),
+      });
+    }
     const receipts: NearReceipt[] = [];
     for (const o of Array.isArray(r["receipts_outcome"]) ? r["receipts_outcome"].filter(isObject) : []) {
       const outcome = isObject(o["outcome"]) ? o["outcome"] : {};
@@ -232,13 +254,18 @@ export function nearReader(network: NearNetwork, url: string, deadline: number, 
       const at = state !== "pending" && typeof o["block_hash"] === "string" ? await blockHeight(o["block_hash"]) : undefined;
       const value = typeof status["SuccessValue"] === "string" ? status["SuccessValue"] : undefined;
       const next = typeof status["SuccessReceiptId"] === "string" ? status["SuccessReceiptId"] : undefined;
+      const made = outcome["receipt_ids"];
+      if (made !== undefined && !(Array.isArray(made) && made.every((x) => typeof x === "string"))) throw new NodeError("malformed", true, "receipt ids");
+      const id = String(o["id"]);
       receipts.push({
-        id: String(o["id"]),
+        id,
         executor: String(outcome["executor_id"]),
         outcome: state,
         ...(at === undefined ? {} : { height: at }),
         ...(value === undefined ? {} : { value }),
         ...(next === undefined ? {} : { next }),
+        ...(made === undefined ? {} : { receiptIds: made as string[] }),
+        ...views.get(id),
       });
     }
     return {
