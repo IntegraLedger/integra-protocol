@@ -8,6 +8,19 @@ configuration, the answers or the storage.
 
 ### Changed
 
+- A held claim's identical signed payment is sent again on the payment's own validity, read from the chain's state,
+  never on how lcp's read classified the value. The core sends it again where it may be sent as signed (a single-use
+  value not keyed by a digest, or a message its module marks resendable), lcp's read is `pending` and shows nothing of
+  it landed (no `below-mark` answer naming a transaction), and the module's validity (`RecordNeeds.validity`) answers
+  `open`: the bound the payer signed not passed at the chain's latest head (a blockhash, `validBefore`, a Permit2
+  deadline, `LastLedgerSequence`, a last valid round, a TTL slot, an epoch, a mortal era, an expiry or a block height),
+  and the single-use value unused where the chain keeps it in state the module reads. So a dropped payment that is still
+  valid is sent again whatever reason lcp's read gives, `absence-unproven` and `search-incomplete` among them. Every
+  module whose claims are sent again gives its validity: `evm`, `solana`, `xrpl` (`exact` and `upto`), `algorand`,
+  `aptos`, `cardano`, `casper`, `hedera`, `lnbtc` (the invoice's own expiry), `near`, `polkadot` (the runtime's
+  `validate_transaction`), `starknet`, `stellar`, `sui`, `ton` and `tron`. A module that gives none, or whose read of it
+  fails, which goes to the operator log, sends nothing; `concordium` and the Hedera transfer executor are keyed by a
+  digest and never sent again.
 - The peer dependency is `@integraledger/lcp` `~0.8.0`, and every module answers through its reads. At coverage `full`
   lcp answers `failed`, but for `before-position`, only where its search proves absence, and otherwise `pending`,
   `absence-unproven`, which the settler holds live as it holds `search-incomplete`: the row stays open, and a repeat
@@ -18,11 +31,17 @@ configuration, the answers or the storage.
   `invalid_transaction_state` naming that use, and nothing more is sent. Of several acts, lcp settles on the
   transaction the row names, then on the payment presented, so a settle whose send the node took while its answer was
   lost answers success naming its own transaction.
-- `erc7710`: a named redemption the node mined and reverted, at whatever depth below the finalized block, is never a
-  failure of the sale: it moved and consumed nothing, and the delegation is left usable. The module answers lcp's read
-  at both levels, composing nothing beside it, and the settle and every repeat answer `settlement_pending` naming the
-  redemption. The row stays live naming it and nothing more is sent for that sale, which stays `settlement_pending`
-  for as long as its row is kept.
+- `erc7710`: a named redemption the node mined and reverted is never a failure of the sale: it moved and consumed
+  nothing, and the delegation is left usable. The module answers lcp's read at both levels, composing nothing beside
+  it, and while the redemption's block is above the finalized one the settle and every repeat answer
+  `settlement_pending` naming it. Once the finalized chain shows it mined and reverted, read by its hash, the repeat
+  that reads it so takes it out of the row, sending nothing, and is answered `unexpected_settle_error`; a success given
+  on its receipt at the head is withdrawn (`success-withdrawn` in the operator log). The next repeat redeems the sale
+  by a transaction of its own, once the simulation passes again, and its success names the one before in
+  `extra.supersedes`. Each redemption the chain reverts costs the gas key its fee.
+- `evm`: a channel refund the record names that the node mined and reverted is answered `settlement_pending` naming it
+  on every repeat, at any depth, and nothing is sent again for its row, which stays live for as long as it is kept; a
+  refund the finalized chain shows executed with the channel's `Refunded` is the success.
 - `ton`: the read passes lcp's reference as it is; the payer's signed W5 request, found by its body hash, is `presented`
   `yes`, which lcp settles on first.
 - `hedera`: the mirror reader gives lcp's search its witnesses: the account creations (`CRYPTOCREATEACCOUNT`, `success`,
@@ -31,8 +50,8 @@ configuration, the answers or the storage.
 - `polkadot`: the reader gives the runtime that executed a block, `state_getRuntimeVersion` at the parent hash its
   `chain_getHeader` names, null where the node holds no block with that hash.
 - `xrpl`: the node reader gives `account_info`'s `TicketCount` at a ledger by its index (0 where the account holds
-  none), `account_tx`'s marker as rippled writes it, a channel entry's `PreviousTxnID` and `PreviousTxnLgrSeq`, and the
-  channels a transaction's metadata modified.
+  none), `account_tx`'s marker as rippled writes it, a channel entry's `PreviousTxnID` and `PreviousTxnLgrSeq`, the
+  channels a transaction's metadata modified, and a transaction's `TransactionIndex` as `index`.
 - `tron`: the reader bounds an answer of one block by lcp's `TRON_BOUNDS.blockAnswerBytes`, and an answer of more blocks
   by the node call bound; a call the node does not answer in time rejects as a `ReaderError` of kind `timeout`, so lcp
   asks the range again at half its width. A receipt lookup gives `result` only where the node gives `receipt.result`,
@@ -69,6 +88,9 @@ configuration, the answers or the storage.
 - `starknet`: the reader maps a trace one level past `STARKNET_MAX_TRACE_DEPTH`, so every level lcp walks reaches it
   and a deeper trace reads as deeper than lcp's bound.
 - `stellar`: the read passes the stored search position back whole, so a search resumes from it.
+- `evm`, `xrpl`: a node answer read by a transaction's hash that names another transaction fails the call
+  (`eth_getTransactionReceipt`, `eth_getTransactionByHash`, XRPL `tx`, and the wait after an XRPL submit), so no module
+  or lcp read takes another transaction's answer; the XRPL reader gives the hash the server names, never the one asked.
 
 ## [0.6.0] - 2026-12-05
 

@@ -82,7 +82,10 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   bit only where the bit reads unset at the block before it, and then answers `absence-unproven`, never
   `instrument-consumed`, since an earlier transaction of its block may have set it; the MPP Permit2 charge takes one
   only where the bit reads unset at its parent block. A spend-permission revocation is the consumer only where
-  `isApproved` reads false after its block.
+  `isApproved` reads false after its block. `x402/exact/eip155/erc7710-salt`, whose level holds no single-use value,
+  reads its search whole once it reaches the latest head: with no act found, `pending`, `not-found` where the reader
+  showed its history by the block at the position given, its position the block after the final head, and
+  `unreadable`, `history-gap` where the caller gives no position.
 - Tempo: on a 2D nonce lane the search also reads the nonce precompile's `NonceIncremented`, and the subscription's
   search the keychain's `KeyAuthorizationWitnessBurned`; a consumer no log names is walked down from the block the
   value reads consumed at, and the position carries the walk (`EvmCursor.walk`), so each call resumes it. A transaction
@@ -93,11 +96,14 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   both moved by exactly what was counted, the search proves absence, and otherwise the answer is `absence-unproven`.
   The search reads to the ledger the instrument was read at, resumes inside a ledger at rippled's marker, and carries
   the transaction that took the instrument (`XrplCursor`); a page that ends short of its range with no marker ends it,
-  `history-gap`. A channel's create is found along its `PreviousTxnID` thread, a step at or before the position
-  answering `before-position`. A payment presented by its hash alone is looked up by `tx` over ranges rippled serves,
-  16 a call, so it is shown absent at any age. `XrplReader.accountInfo` takes a ledger index (`XrplLedgerName`) and
-  gives `tickets`, `XrplChannelEntry` gives `previousTxn` and `previousLedger`, `XrplLanded` gives `modifiedChannels`,
-  and `XrplPage.marker` is `{ ledger, seq }`.
+  `history-gap`. A channel's create is found along its `PreviousTxnID` thread, each step lying before the step that
+  named it, in an earlier ledger or earlier in the same one by `TransactionIndex` (`XrplLanded.index`, the thread
+  position's `seq`): a step at or before the position answers `before-position`, and one that does not go back is
+  `unparseable`. A payment presented by its hash alone is looked up by `tx` over ranges rippled serves, 16 a call, so it
+  is shown absent at any age, and each position of its search carries the range the lookup found it in
+  (`XrplCursor.looked`), from which the next call looks it up again. `XrplReader.accountInfo` takes a ledger index
+  (`XrplLedgerName`) and gives `tickets`, `XrplChannelEntry` gives `previousTxn` and `previousLedger`, `XrplLanded`
+  gives `modifiedChannels` and `index`, and `XrplPage.marker` is `{ ledger, seq }`.
 - Stellar: the position is a `StellarCursor`, carrying the transaction that consumed the entry's nonce, which the next
   call reads again by its hash once the search reads through; a failed read of it ends the search where the call began
   (`history-gap` where the RPC answers `NOT_FOUND`). A search read through gives the last position of the latest closed
@@ -207,8 +213,9 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   `XrplCursor`, `StellarCursor`, `HederaCursor` (also from `@integraledger/lcp/mpp`), `SuiCursor`, `CardanoCursor`,
   `StacksCursor` and `NearCursor`, each from its family's entry point; `NearReceipt`; `MAX_SUI_CURSOR_LENGTH`;
   `TRON_BOUNDS.blockAnswerBytes`.
-- Reader members, each required: `HederaReader.created` and `newest`, `PolkadotReader.runtime` and
-  `StacksReader.accountNonce`.
+- Reader members, each required: `HederaReader.created` and `newest`, `PolkadotReader.runtime`,
+  `StacksReader.accountNonce`, `EvmReceipt.transactionHash`, `EvmTransaction.hash`, and the `hash` of
+  `HederaStockReader.transaction`'s answer (`@integraledger/lcp/mpp`).
 - `MppEchoedChallenge` (`@integraledger/lcp/mpp`): a challenge as a credential may echo it, `MppChallenge` with
   `opaque` the base64url string or the object of its members.
 - `opaqueMembers` (`@integraledger/lcp/mpp`): the members of a challenge's `opaque`, in either form, as the package
@@ -245,6 +252,12 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   position standing inside it (`CardanoCursor.skip`, `TronCursor.skip`, `PolkadotCursor.skip`, `NearCursor.read`,
   `StacksCursor.page`), and so is a Concordium number's bisection (`CcdSearch.from` and `to`). A TON body that opens
   with W5's signed op and is shorter than a signed request is no request, so a stranger's transfer holds no search.
+- Every answer read by a transaction's hash is held to that hash: on EVM and Tempo each receipt and body, by
+  `EvmReceipt.transactionHash` and `EvmTransaction.hash`; on XRPL each `tx` answer, whose server-named hash and blob
+  hash must both be the one asked and whose blob must decode. An answer for another transaction is out of the reader's
+  form, `unparseable`, and ends the read as a failed read does; `recover` refuses it `evm/unreadable`, and
+  `mpp/charge/xrpl`'s `fetchPresented` `xrpl/unreadable`. The signed bytes the Tempo session, key-slot, nonce-walk and
+  split-memo reads fetch by hash (`eth_getRawTransactionByHash`) are not held to it.
 - An XRPL `tx` answer validated outside the range asked is not found in that range, so no payment validated before the
   issue ledger is settled on.
 - Every MPP `reference` takes a credential whose echoed `opaque` is the object of its members, as mppx releases before
