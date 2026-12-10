@@ -732,7 +732,11 @@ Each member, one entry per network unless it says otherwise:
   (its profile's rule 1), and a `transfer_keep_alive` of 0, dry-run on Westend Asset Hub at block 19635446, dispatches
   and emits no event.
 - **`solana`**: `network`; `node`, the seller's JSON-RPC endpoint, one whose `getFirstAvailableBlock` is at or below the
-  slot at which each payment was issued; `signer`, the seller's fee payer (`FacilitatorSvmSigner`), which co-signs every
+  slot at which each payment was issued. The module reads no position at the claim and gives lcp's read none: a slot
+  read at the claim lies above any earlier transaction under the same H, a client retry's first among them, which a read
+  given that slot answered `failed` for a paid sale. So the read lists the buyer's account to the end the node lists,
+  settles on any act under H it finds, makes no walk of the chain's blocks, and answers `pending`, `absence-unproven`,
+  where it would otherwise state absence; a position from when H was made would let it walk. `signer`, the seller's fee payer (`FacilitatorSvmSigner`), which co-signs every
   transaction the payer signed and, on the channel forms, pays the channel's rent; `transactionVersions`, optional, the
   message versions the classes accept (their default `[0, 1]`). `upto` and `batch-settlement` need the payment-channels
   program, which is deployed on devnet and testnet and not on mainnet: on Solana mainnet
