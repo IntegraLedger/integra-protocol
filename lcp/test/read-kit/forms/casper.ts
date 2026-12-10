@@ -9,7 +9,7 @@ import { agreementValue, type AtrHash } from "../../../src/core.js";
 import { ReaderError } from "../../../src/evm.js";
 import type { Act, Moved } from "../../../src/internal/read.js";
 import type { CaseAnswer, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { answering, giving, READ_STATUS } from "../harness.js";
+import { answering, READ_STATUS } from "../harness.js";
 
 const NETWORK = "casper:casper-test";
 const PKG = "dd".repeat(32);
@@ -113,7 +113,6 @@ const SETUPS: Record<string, Setup> = {
   "the settled act's answer names every foreign item beside it": {
     setFrom: 10, calls: [own("t1", "payee"), { tx: "t2", from: "payee", value: "own", to: "payee" }],
   },
-  "a search narrowed to one asset, payee or token is never read whole: search-incomplete with its position": { setFrom: null, lapsed: true },
   "before-position is decided before any other reason, an act otherwise settled included": { setFrom: 3, calls: [own("t1", "payee")] },
   "a transaction at the position given counts as before it": { setFrom: 5, calls: [own("t1", "payee")] },
   // Only the payer's own authorization or cancellation sets the payer's item; the nearest consumer at the position is
@@ -122,11 +121,9 @@ const SETUPS: Record<string, Setup> = {
   "an act after the position given is settled": { setFrom: 6, calls: [own("t1", "payee")] },
   "at coverage full, instrument-consumed waits for the search for H to be read whole": { setFrom: 10, calls: [own("t1", "elsewhere")], overflow: true },
   "a failed result that left the value unconsumed, its validity not passed: instrument-live": { setFrom: null },
-  "the validity passed with the value unconsumed and the search for H not read whole: search-incomplete": { setFrom: null, lapsed: true },
-  // The read always reads the item, so the case, which reads no value, is made as the item read unset past
-  // `validBefore` with nothing found and the search not read whole: read-status rule 22 answers both `search-incomplete`,
-  // at the search's position.
-  "search-incomplete is answered before not-found": { setFrom: null, lapsed: true },
+  // The item read unset past `validBefore`, read to its end: the read of one package's nonces proves no absence.
+  "the validity passed with the value unconsumed and the search for H read whole through a listing that proves no absence: absence-unproven, never instrument-unused":
+    { setFrom: null, lapsed: true },
   "a value read consumed whose transaction the search has not found is never failed and never not-found": { setFrom: 10, calls: [] },
   "instrument-live is answered before search-incomplete": { setFrom: null, resume: true },
   "absence without the history shown is history-gap": { setFrom: 0, lowest: 0 },
@@ -299,6 +296,9 @@ const FAILED = STATED(
 );
 const ONE_MARK = STATED("by the case's words, since the one mark is the latest head and the read holds the nonce (rule 12)");
 const HOLDS = STATED("by the case's words, since the read always holds the nonce");
+const READ_TO_ITS_END = STATED(
+  "by the case's words, since the read of the item at the newest block is read to its end in that one read, so a value read unconsumed past its validity never leaves the read with range to read (rule 13)",
+);
 const AT_HEIGHT = STATED("by the case's words, since the read takes each transaction from a block at its height (rule 15)");
 const UNSET_MEETS_NONE = STATED(
   "by the case's words, since the read reads a block's transactions only once the item is set, so a nonce read unset meets no item (rules 13 and 15)",
@@ -323,8 +323,14 @@ function once(list: readonly Inapplicable[]): Inapplicable[] {
 const inapplicable: Inapplicable[] = once([
   ...answering("below-mark", STATED("`below-mark`, since the family has one mark")),
   ...answering("transaction-failed", FAILED),
-  ...answering("instrument-unused", STATED("`instrument-unused`, since no `failed` but `before-position` is answered (rules 13 and 16)")),
-  ...answering("instrument-consumed", STATED("`instrument-consumed`, since no `failed` but `before-position` is answered (rules 13 and 16)")),
+  ...answering(
+    "instrument-unused",
+    STATED("`instrument-unused`, since the read of the item proves no absence and answers it `pending`, `absence-unproven` (rules 13 and 16)"),
+  ),
+  ...answering(
+    "instrument-consumed",
+    STATED("`instrument-consumed`, since the read of the item proves no absence and answers it `pending`, `absence-unproven` (rules 13 and 16)"),
+  ),
   ...answering("not-found", STATED("`not-found`, since the read always holds the nonce (rule 13)")),
   ...opening("a failed result that consumed the value", FAILED),
   ...opening("an act read at the finality asked for, below the final mark", ONE_MARK),
@@ -332,6 +338,10 @@ const inapplicable: Inapplicable[] = once([
   ...opening("a value whose validity passed, unconsumed at the final mark and consumed at the latest head", ONE_MARK),
   ...opening("a read that did not read the value at the latest head", ONE_MARK),
   ...opening("a read with no means to read the single-use value", HOLDS),
+  ...opening("search-incomplete is answered before not-found", HOLDS),
+  ...opening("a search narrowed to one asset, payee or token", READ_TO_ITS_END),
+  ...opening("the validity passed with the value unconsumed and the search for H not read whole", READ_TO_ITS_END),
+  ...opening("the payer's own transaction with a failed result that consumed the value", FAILED),
   ...opening("an act the read cannot place against the position given", AT_HEIGHT),
   ...opening("an item the search could not decode that gives no position", AT_HEIGHT),
   ...opening(
@@ -340,10 +350,6 @@ const inapplicable: Inapplicable[] = once([
   ),
   ...opening("instrument-live is answered before an item the search could not decode", UNSET_MEETS_NONE),
   ...opening("an item the search could not decode holds a failed answer", UNSET_MEETS_NONE),
-  ...giving(
-    "a search read whole that proves no absence",
-    STATED("by the fact its facts give, a search read whole, since the read of the item covers one package's nonces, so it is no search for H and is never read whole (rules 13, 16 and 17)"),
-  ),
 ]);
 
 export const forms: readonly DeclaredForm[] = [

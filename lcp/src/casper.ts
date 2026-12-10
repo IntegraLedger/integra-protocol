@@ -374,8 +374,8 @@ type CasperFacts = Facts<bigint, typeof FINAL, CasperCursor>;
 
 /**
  * The read of the nonce (profile rules 13 to 18): the item at the newest executed block; unset, the facts of a value
- * unconsumed, lapsed where that block's own timestamp is at or past `validBefore`, with the height read as the search's
- * position where it lapsed or the caller gave a position; set, the search: the block that set it, found by bisecting
+ * unconsumed, lapsed where that block's own timestamp is at or past `validBefore`, read to its end, with the height read
+ * as the search's position where the caller gave a search position; set, the search: the block that set it, found by bisecting
  * the heights between one the item was read unset at (the position given, or the lowest height the node serves) and
  * one it was read set at (the newest, or the position given where the item is already set there), and that block's
  * transactions read in order, a page at a time and at most `CASPER_MAX_PAGE_CALLS` calls of a page a call, a call there
@@ -384,8 +384,10 @@ type CasperFacts = Facts<bigint, typeof FINAL, CasperCursor>;
  * the node's answer that it does not serve the block or the state, keeps what was read, holding the search at the
  * read, where the search's position moved before it; where it had not, the read reports the reason. The newest
  * executed block is final, so the value's read there is both the final mark's and the latest head's. The read of the
- * item is no search for H, each token package keeping its own nonces, so the search is never whole and no `failed` but
- * `before-position` follows from it.
+ * item covers one package's nonces, each token package keeping its own, so an authorization of the payer's under the
+ * same nonce on another package is a payment carrying H that no read of this item shows: read to its end, the unset item
+ * at the newest block or the block that set it read whole, the read proves no absence and never sets `proven`, so
+ * where it would answer a `failed` but `before-position` the answer is `pending`, `absence-unproven`.
  */
 async function readCasper(
   k: Keys,
@@ -404,8 +406,7 @@ async function readCasper(
   const lapsed = head.timestamp >= k.validBefore * 1000n;
   if (!(await usedAt(head.height))) {
     const value = { consumed: false, lapsed, mark: FINAL, head: { consumed: false } } as const;
-    const held = lapsed || query.search !== undefined;
-    return { seen: [], value, search: { whole: false, ...(held ? { at: { unset: head.height } } : {}) }, history: true };
+    return { seen: [], value, search: { whole: true, ...(query.search === undefined ? {} : { at: { unset: head.height } }) }, history: true };
   }
   const value = { consumed: true, lapsed, mark: FINAL, head: { consumed: true } } as const;
   const cursor = query.search;
@@ -519,7 +520,7 @@ async function readCasper(
     at = next;
     read = 0;
   }
-  return { seen, value, search: { whole: false }, undecoded, history: true };
+  return { seen, value, search: { whole: true }, undecoded, history: true };
 }
 
 /**

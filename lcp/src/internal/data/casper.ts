@@ -18,12 +18,13 @@ export const CASPER = /* @__PURE__ */ freeze({
       search:
         "Keyed by `(from, n)` in the token's `used_nonces`, `n` the signed nonce, read with `state_get_dictionary_item` at " +
         "past state roots: at the newest block, then bisecting block heights to the first block where it is set, whose " +
-        "transactions are read for the one that set it; each token package keeps its own, so this read is no search for H.",
+        "transactions are read for the one that set it; each token package keeps its own, so this read, read to its end, " +
+        "proves no absence.",
       history: "from the position (a block height; every block is final)",
       contracts: ["the asset packages whose dictionary and item key a run has shown"],
       lapse:
         "`validBefore`, which the payer signed, with the nonce unset at a final block whose timestamp is past it; answered " +
-        "`pending`, `search-incomplete`, never `failed`",
+        "`pending`, `absence-unproven`, never `failed`",
     },
     destination: "the call's `to`, recorded; on a charge compared with the option's `payTo`",
     asset: "the package called, recorded and compared with nothing",

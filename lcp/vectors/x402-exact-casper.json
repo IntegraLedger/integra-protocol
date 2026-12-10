@@ -437,7 +437,7 @@
     }
    },
    {
-    "case": "to another account on a payment: it consumed the nonce and names no payee's account; no search for H, so search-incomplete, named other-account",
+    "case": "to another account on a payment: it consumed the nonce and names no payee's account; the read of the item proves no absence, so absence-unproven, named other-account",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -474,7 +474,7 @@
     },
     "expectStatus": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
      "foreign": [
       {
        "transaction": "abababababababababababababababababababababababababababababababab",
@@ -495,7 +495,7 @@
     }
    },
    {
-    "case": "a cancel_authorization for H: consumed with no transfer; search-incomplete, named other-kind",
+    "case": "a cancel_authorization for H: consumed with no transfer; the read of the item proves no absence, so absence-unproven, named other-kind",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -528,7 +528,7 @@
     },
     "expectStatus": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
      "foreign": [
       {
        "transaction": "abababababababababababababababababababababababababababababababab",
@@ -607,7 +607,7 @@
     }
    },
    {
-    "case": "one block holding the payer's cancel_authorization for H that executed, and after it the transfer under H, which executed with an error_message: the cancellation set the item and is named other-kind; the failed transfer decides nothing and is no foreign item; search-incomplete (profile rules 8, 9 and 16)",
+    "case": "one block holding the payer's cancel_authorization for H that executed, and after it the transfer under H, which executed with an error_message: the cancellation set the item and is named other-kind; the failed transfer decides nothing and is no foreign item; the block read whole proves no absence, so absence-unproven (profile rules 8, 9, 13 and 16)",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -656,7 +656,7 @@
     },
     "expectStatus": {
      "state": "pending",
-     "reason": "search-incomplete",
+     "reason": "absence-unproven",
      "foreign": [
       {
        "transaction": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
@@ -781,7 +781,7 @@
     }
    },
    {
-    "case": "the item unset at the newest block, whose timestamp is validBefore: the lapse, no search for H, so search-incomplete at the height read unset",
+    "case": "the item unset at the newest block, whose timestamp is validBefore: the lapse; the read of the item, read to its end, proves no absence, so absence-unproven",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -818,10 +818,7 @@
     },
     "expectStatus": {
      "state": "pending",
-     "reason": "search-incomplete",
-     "search": {
-      "unset": "5000"
-     },
+     "reason": "absence-unproven",
      "foreign": []
     }
    },
