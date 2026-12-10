@@ -15,5 +15,5 @@ permissions:
   secp256k1: {build: false}
 
 overrides:
-  "ws@>=8.0.0 <8.23.0": 8.23.1  # GHSA-58qx-3vcg-4xpx, -96hv-2xvq-fx4p, -37g9-w4hg-h9qr; ethers 6.16.0 (under @hiero-ledger/sdk 2.90.1) pins ws 8.17.1, viem 2.57.4 pins 8.21.0
+  "ws@>=8.0.0 <8.23.0": 8.23.1  # GHSA-58qx-3vcg-4xpx, -96hv-2xvq-fx4p, -37g9-w4hg-h9qr; ethers 6.16.0 (under @hiero-ledger/sdk 2.90.1) pins ws 8.17.1
   "protobufjs@>=8.0.0 <8.8.0": 8.8.1  # GHSA-vr58-973w-rrxh, -85hq-9rm8-3w8q, -v773-3wx6-qc35; @hiero-ledger/sdk 2.90.1 pins protobufjs 8.6.6, @hiero-ledger/proto 2.32.0 peers it
