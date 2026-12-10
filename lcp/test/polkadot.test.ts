@@ -17,7 +17,8 @@ import {
 } from "../src/polkadot.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { rowsOf } from "./rows.js";
-import { metadataHex, runtimeAnswer, runtimeFor } from "./polkadot-metadata-store.js";
+import { metadataHex, runtimeAnswer } from "./polkadot-metadata-store.js";
+import { runtimeFor } from "./polkadot-runtime.js";
 import { TypeRegistry } from "@polkadot/types";
 import type { ExtrinsicSignatureV4 } from "@polkadot/types/interfaces";
 

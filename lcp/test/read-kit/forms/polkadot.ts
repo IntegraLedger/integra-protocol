@@ -20,7 +20,8 @@ import {
 } from "../../../src/polkadot.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { answering, READ_STATUS } from "../harness.js";
-import { runtimeFor, runtimeMembers } from "../../polkadot-metadata-store.js";
+import { runtimeMembers } from "../../polkadot-metadata-store.js";
+import { runtimeFor } from "../../polkadot-runtime.js";
 
 const NETWORK = "polkadot:68d56f15f85d3136970ec16946040bc1" as const;
 const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as AtrHash;

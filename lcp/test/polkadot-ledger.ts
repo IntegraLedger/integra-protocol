@@ -7,7 +7,7 @@
 // file's store, unless the ledger names another of the store's.
 import { blake2b } from "@noble/hashes/blake2.js";
 import { toLcpString, type AtrHash } from "../src/core.js";
-import { extrinsicHash, ss58Decode, type PolkadotExtrinsic, type PolkadotLanded, type PolkadotReader } from "../src/polkadot.js";
+import { extrinsicHash, ss58Decode, type PolkadotExtrinsic, type PolkadotLanded, type PolkadotNetwork, type PolkadotReader } from "../src/polkadot.js";
 import { metadataHex, runtimeAnswer, type StoreName } from "./polkadot-metadata-store.js";
 
 export const NETWORK = "polkadot:68d56f15f85d3136970ec16946040bc1" as const;
@@ -77,6 +77,8 @@ export type Ledger = {
   missing?: readonly bigint[];
   /** The store's runtime that executed every block: `statemint-2007000-v16` where the ledger names none. */
   runtime?: StoreName;
+  /** The network the reader reads: Polkadot Asset Hub where the ledger names none. */
+  network?: PolkadotNetwork;
   /** The metadata the reader serves for that runtime, where it is not the store's own: a constructed control. */
   metadata?: `0x${string}`;
 };
@@ -92,7 +94,7 @@ export function readerOf(l: Ledger, asked: Asked = []): PolkadotReader {
     return undefined;
   };
   return {
-    network: NETWORK,
+    network: l.network ?? NETWORK,
     extrinsic: async (b, index) => {
       const n = heightOf(b);
       asked.push(`extrinsic ${String(n)} ${index}`);

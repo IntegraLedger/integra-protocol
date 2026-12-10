@@ -43,7 +43,7 @@ import {
   ss58Decode,
   type PolkadotUnsigned,
 } from "../src/polkadot.js";
-import { runtimeFor } from "./polkadot-metadata-store.js";
+import { runtimeFor } from "./polkadot-runtime.js";
 import { decodeSuiTx, exactSui, type SuiUnsigned } from "../src/sui.js";
 import {
   buildChannelMessage,

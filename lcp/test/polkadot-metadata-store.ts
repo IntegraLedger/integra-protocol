@@ -3,7 +3,6 @@
 import { readFileSync } from "node:fs";
 import { brotliDecompressSync } from "node:zlib";
 import { blake2b } from "@noble/hashes/blake2.js";
-import { polkadotRuntime, type PolkadotNetwork, type PolkadotReader, type PolkadotRuntime } from "../src/polkadot.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/polkadot-runtime-metadata.json", import.meta.url), "utf8"));
 
@@ -68,25 +67,3 @@ export function runtimeMembers(name: StoreName): {
   return { runtime: async () => runtimeAnswer(name), metadata: async () => metadataHex(name) };
 }
 
-/**
- * The runtime `polkadotRuntime` reads for a store file on `network`, through a reader that answers only the runtime and
- * its metadata, for building the profile's call by that runtime's metadata.
- */
-export async function runtimeFor(name: StoreName, network: PolkadotNetwork = "polkadot:68d56f15f85d3136970ec16946040bc1"): Promise<PolkadotRuntime> {
-  const unused = async (): Promise<never> => {
-    throw new Error("not read");
-  };
-  const reader: PolkadotReader = {
-    network,
-    extrinsic: unused,
-    rawExtrinsics: unused,
-    finalizedHeight: unused,
-    headHeight: unused,
-    accountNonce: unused,
-    validate: unused,
-    ...runtimeMembers(name),
-  };
-  const runtime = await polkadotRuntime(reader, 0n);
-  if ("refused" in runtime) throw new Error(runtime.code);
-  return runtime;
-}

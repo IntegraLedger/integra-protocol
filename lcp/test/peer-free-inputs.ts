@@ -29,7 +29,7 @@
 import { readFileSync } from "node:fs";
 import { blake2b } from "@noble/hashes/blake2.js";
 import { base32, base58 } from "@scure/base";
-import { runtimeFor } from "./polkadot-metadata-store.js";
+import { runtimeFor } from "./polkadot-runtime.js";
 
 const vector = (name: string) => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"));
 /** The runtime the Polkadot pairing's build names: Polkadot Asset Hub's at spec 2007000, from the metadata store. */
