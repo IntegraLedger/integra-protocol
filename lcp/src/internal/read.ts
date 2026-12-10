@@ -531,12 +531,14 @@ function answerOf<Ref, Position, Mark, Cursor>(
 
   // At coverage `none` the act carries no H, and the position given is the bound its pairing's profile states, which a
   // transaction the reference names, or one that consumed the value, at or before it does not meet: `before-position`,
-  // decided before anything else, from a position the read holds to the ledger and has reached (rule 16).
+  // decided before anything else, from a position the read holds to the ledger and has reached (rule 16); read below
+  // the final mark, the same transaction answers `below-mark`, naming it, since `failed` comes only from the final mark
+  // (rule 17).
   const after = query.after;
   const bounded = !full && after !== undefined && facts.start === undefined;
   if (bounded) {
     const before = facts.seen.find((s) => (isAct(s) || consumer(s) || (ownFailed(s) && s.consumed)) && atOrBefore(s, after));
-    if (before !== undefined) return failedOf("before-position", before);
+    if (before !== undefined) return isFinal(before.mark) ? failedOf("before-position", before) : pending("below-mark", before);
   }
 
   const acts = facts.seen.filter(isAct);

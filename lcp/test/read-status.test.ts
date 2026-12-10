@@ -575,3 +575,17 @@ describe("decide on a search read to its head whose answer something there holds
     expect(decide({ ...facts, search: { whole: false, at: 4 } }, query, ledger)).toMatchObject({ reason: "search-incomplete", rangeLeft: true });
   });
 });
+
+describe("decide on the bound at coverage none read below the final mark", () => {
+  it("answers below-mark, naming the transaction at or before the bound, and before-position only at the final mark (rule 17)", async () => {
+    // A transaction the reference names, read at or before the bound but in a ledger the reader gives below the final
+    // mark, as an XRPL close read at `current`: no failed comes from below the final mark.
+    const { decide } = await import("../src/internal/read.js");
+    const none = { coverage: "none" as const, final: 1, markOrder: (a: number, b: number) => a - b, positionOrder: (a: number, b: number) => a - b };
+    const named = { transaction: "t", position: 3, mark: 0, result: "succeeded" as const, consumed: true, carries: false, party: "payer" as const, kind: "same" as const, account: "payee" as const, presented: "yes" as const };
+    const facts = { seen: [named], search: { whole: true }, history: true, through: 9 };
+    const query = { act: "payment" as const, finality: 1, after: 5 };
+    expect(decide(facts, query, none)).toMatchObject({ state: "pending", reason: "below-mark", transaction: "t", rangeLeft: false });
+    expect(decide({ ...facts, seen: [{ ...named, mark: 1 }] }, query, none)).toMatchObject({ state: "failed", reason: "before-position", transaction: "t", through: 9 });
+  });
+});
