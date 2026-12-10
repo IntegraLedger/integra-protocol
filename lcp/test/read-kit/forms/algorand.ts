@@ -1,10 +1,11 @@
 // The read kit's form for x402/exact/algorand: each case of read-status.json made on a ledger and run through the
 // pairing's own read. A case whose search, read whole, proves absence runs through the walk of algod's blocks, which
-// the read makes where the caller gives a position: the form gives the case's position, or a round below every
-// transaction where the case gives none, and writes each transaction the case names into the block of its round, each
-// block's `txn` its payset's Merkle root; algod's head is the one the case gives (`through`), where it gives one, which
-// a failed answer states, and, where the case's position is above the head the reader serves, that head below it. A case whose search, read whole, proves no absence runs through the Indexer's
-// listing, which the read makes where the caller gives no position. The claimed transaction id is the one the case's
+// the read makes where the reference states a position, as the option it was built from states it: the form writes
+// into the reference the case's position, or a round below every transaction where the case gives none, and writes each
+// transaction the case names into the block of its round, each block's `txn` its payset's Merkle root; algod's head is
+// the one the case gives (`through`), where it gives one, which a failed answer states, and, where the case's position
+// is above the head the reader serves, that head below it. A case whose search, read whole, proves no absence runs
+// through the Indexer's listing, which the read makes where the reference states no position. The claimed transaction id is the one the case's
 // value consumed, where it lands; otherwise it is absent. Positions are rounds above a base; the search's positions are
 // the cursors the ledger gives, each mapped to the case's number whatever items it carries that the search could not
 // decode.
@@ -32,6 +33,8 @@ const NO_ACCOUNT = encodeAddress(new Uint8Array(32));
 const txid = (name: string) => base32.encode(sha512_256(new TextEncoder().encode(`read kit ${name}`))).replace(/=+$/, "");
 const CLAIMED_ABSENT = txid("the claimed id, absent");
 const BASE = 1000n;
+/** A block hash in Algorand's spelling, the base32 of 32 bytes with no padding: the position's, which no read checks yet. */
+const POSITION_HASH = "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU";
 
 // --- The cases this read cannot meet, as the profile's rule 18 states them: by a reason, every case whose answer on the
 // act carries it; by the opening words of a case's text, every case that opens so; and by the fact its facts give.
@@ -48,8 +51,8 @@ const HOLDS =
   "since the read holds the single-use value, the transaction id within its validity rounds, by the lookup and the " +
   "search (rule 11)";
 const WALKED =
-  "since with a position given the search is the walk of algod's blocks, which proves absence (rule 16), and the " +
-  "Indexer's listing is the search only where no position is given";
+  "since where the option states a position the search is the walk of algod's blocks, which proves absence (rule " +
+  "16), and the Indexer's listing is the search only where it states none";
 /**
  * The cases the read answers otherwise by a rule of its own (read-status.md rule 28): it counts the transaction id
  * unconsumed only by its walk, so where the walk is not read whole, or an item it could not decode stands, it answers
@@ -172,7 +175,7 @@ function refOf(claimed: string, firstValid: bigint, lastValid: bigint): AvmRef {
 /**
  * Where the case's read established nothing, by the reason it gives: the walk's first read, algod's status, rejected,
  * or answered out of the reader's form. The Indexer's lookup that precedes it decides nothing there, failed or not:
- * with a position given, a lookup that fails is unread and the walk decides alone.
+ * where the reference states a position, a lookup that fails is unread and the walk decides alone.
  */
 function failing(c: ReadCase): (() => Promise<bigint>) | undefined {
   switch (c.facts.unreadable) {
@@ -243,9 +246,9 @@ function entryOf(t: AvmIndexed, label: string): { readonly [key: string]: Msgpac
 }
 
 /**
- * A case whose search, read whole, proves absence, on algod's blocks, with the position the case gives, or the base: the
- * first valid round one past the base, the last valid round past the head unless the case's value lapsed, and the
- * head past every round the case names. The claimed id is the transaction that consumed the value, where the case reads
+ * A case whose search, read whole, proves absence, on algod's blocks, its reference stating the case's position, or the
+ * base: the first valid round one past the base, the last valid round past the head unless the case's value lapsed,
+ * and the head past every round the case names. The claimed id is the transaction that consumed the value, where the case reads
  * it consumed, or where it names no other transaction beside it and is the payment presented; the Indexer's lookup
  * finds it, and its block holds it. Every other transaction the case names is an entry of its round's block; each item
  * the case's search could not decode is an entry the walk cannot read (its `snd` 31 bytes), in the round it gives; and
@@ -312,15 +315,15 @@ function arrangeWalk(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } 
       return testnetBlock(round, entries.get(round) ?? []);
     },
   };
-  const ref = refOf(claimed, firstValid, lastValid);
+  const ref: AvmRef = { ...refOf(claimed, firstValid, lastValid), position: { number: after, hash: POSITION_HASH } };
   const othersGiven = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: idOfName.get(o.transaction) ?? txid(o.transaction) } : o));
-  const query = { act, finality: "final" as const, after, ...(othersGiven.length === 0 ? {} : { others: othersGiven }) };
+  const query = { act, finality: "final" as const, ...(othersGiven.length === 0 ? {} : { others: othersGiven }) };
   const key = (cursor: AvmCursor) => ("walked" in cursor ? cursor.walked.toString() : JSON.stringify(cursor));
   return { run: async () => n.back((await avmStatus(ref, reader, query as never)) as unknown as Record<string, unknown>, key) };
 }
 
 /**
- * A case whose search, read whole, proves no absence, on the Indexer's listing, with no position given: its
+ * A case whose search, read whole, proves no absence, on the Indexer's listing, its reference stating no position: its
  * transactions on the payer's first page, each item it could not decode on a page of its own, then, where its search is
  * not whole, a page that answers a round below the top.
  */

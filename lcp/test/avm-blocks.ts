@@ -7,7 +7,8 @@ import { readFileSync } from "node:fs";
 import { brotliDecompressSync } from "node:zlib";
 import { sha512_256 } from "@noble/hashes/sha2.js";
 import { base32 } from "@scure/base";
-import type { AlgorandNetwork, AvmIndexed, AvmReader, AvmRef } from "../src/avm.js";
+import type { AlgorandNetwork, AtIssue, AvmIndexed, AvmReader, AvmRef } from "../src/avm.js";
+import { membersOf, parseAnswer } from "../src/internal/avm-block.js";
 
 interface Run {
   name: string;
@@ -82,6 +83,25 @@ export function storedAnswer(network: AlgorandNetwork, round: bigint): Uint8Arra
 export function testnetAnswer(round: bigint): Uint8Array | undefined {
   return storedAnswer(TESTNET, round);
 }
+
+/**
+ * The position at issue at `round` on `network`, as a reference carries it from the option that states it: the round,
+ * and that round's block hash as the next round's recorded block names it in its header's `prev`, the base32 of its
+ * 32 bytes with no padding. Only a round whose next block the store holds has one.
+ */
+export function positionAt(round: bigint, network: AlgorandNetwork = TESTNET): AtIssue<bigint, string> {
+  const next = storedAnswer(network, round + 1n);
+  const block = next === undefined ? undefined : membersOf(membersOf(parseAnswer(next) ?? undefined)?.get("block"));
+  const prev = block?.get("prev");
+  if (prev?.k !== "bin" || prev.b.length !== 32) throw new Error(`no recorded block after ${network} ${round}`);
+  return { number: round, hash: base32.encode(prev.b).replace(/=+$/, "") };
+}
+
+/**
+ * A block hash in Algorand's spelling, the base32 of 32 bytes with no padding, for a position at a round whose next block
+ * the store does not hold, in a read that never reaches that round's block.
+ */
+export const UNRECORDED_HASH = "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU";
 
 /** The recorded MainNet block of `round`, as an answer. */
 export function mainnetAnswer(round: bigint): Uint8Array {

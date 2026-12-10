@@ -14,21 +14,22 @@ export const ALGORAND = /* @__PURE__ */ freeze({
       endpoint: ["indexer-rest", "algod-rest"],
       search:
         "Found by the transaction id, on the Indexer. Wherever the id is not found, and at an id consumed by another " +
-        "transaction: with a position given, the walk of algod's msgpack blocks from it to the head, and of the id's " +
-        "validity at or below it, each block held to its round, its genesis hash and its recomputed transaction " +
-        "commitment, every entry's id computed and each note, inner ones included, compared with H; with none, the " +
-        "payer's (`snd`) transactions on the Indexer from round 0, each note compared with H. Each bounded a call and " +
-        "resumed at the position its answer carries.",
+        "transaction: where the option states a position, as issued, the walk of algod's msgpack blocks from its " +
+        "round to the head, and of the id's validity at or below it, each block held to its round, its genesis hash and " +
+        "its recomputed transaction commitment, every entry's id computed and each note, inner ones included, compared " +
+        "with H; where it states none, the payer's (`snd`) transactions on the Indexer from round 0, each note " +
+        "compared with H. Each bounded a call and resumed at the position its answer carries.",
       history:
-        "the blocks from the position given, which the caller records at issue: a round algod does not hold is " +
-        "`history-gap`, and a position above algod's head is a range it has not reached, `pending`, " +
-        "`search-incomplete`, with range left; none given, the read has no position at issue and walks no block: the " +
-        "Indexer's listing from round 0, which proves no absence",
+        "the blocks from the position the option states, as issued (`extra.legalContextPosition`, a round and its " +
+        "block hash), which `reference` carries: a round algod does not hold is `history-gap`, and a position above " +
+        "algod's head is a range it has not reached, `pending`, `search-incomplete`, with range left; where the option " +
+        "states none, the read has no position at issue and walks no block: the Indexer's listing from round 0, which " +
+        "proves no absence",
       contracts: [],
       lapse:
         "the transaction id absent from every block of its validity through `lastValid`, read by the walk; read whole " +
         "to the head with no payer act for H found, `failed`, `instrument-unused`, and before `lastValid`, `pending`, " +
-        "`instrument-live`. With no position, the id is counted unconsumed only by the lookup and the Indexer's " +
+        "`instrument-live`. With no position at issue, the id is counted unconsumed only by the lookup and the Indexer's " +
         "listing, which prove no absence, so the read answers `pending`, `absence-unproven`, the listing read whole",
       life: {
         value: 1000,

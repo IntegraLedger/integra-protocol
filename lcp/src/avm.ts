@@ -13,7 +13,8 @@ import type * as Algosdk from "algosdk";
 import { fromLcpString, toLcpString, type AtrHash } from "./core.js";
 import { deepFreeze, isObject, normalHash } from "./fields.js";
 import { isAlgorandAddress, readEntry, type AvmEntry, type AvmPaymentPayload } from "./internal/avm.js";
-import { advertiseFor, chosen, isAmount, isTimeoutSeconds, paymentWith, presentedWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
+import { advertiseFor, chosen, isAmount, isTimeoutSeconds, paymentWith, positionOf, presentedWith, readFor, sameJson, x402Broadcaster, type X402Read, type X402Forms } from "./internal/x402.js";
+import { bigintAtIssue, type AtIssue } from "./internal/position.js";
 import { fromBase64, toBase64 } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import {
@@ -31,6 +32,7 @@ import type { Entry } from "./internal/registry.js";
 import type { MppChallenge } from "./mpp-challenge.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { AvmPaymentPayload } from "./internal/avm.js";
+export type { AtIssue } from "./internal/position.js";
 export type { X402Payment, X402Read } from "./internal/x402.js";
 
 const sdk: typeof Algosdk | null = await import("algosdk").then(
@@ -94,7 +96,10 @@ export interface AvmIndexed {
   inner: readonly AvmIndexed[];
 }
 
-/** One page of an account's transactions, as the Indexer answers it: the search for H where no position is given. */
+/**
+ * One page of an account's transactions, as the Indexer answers it: the search for H where the reference states no
+ * position.
+ */
 export interface AvmPage {
   /** The answer's `current-round`. */
   currentRound: bigint;
@@ -113,14 +118,14 @@ export interface AvmReader {
   readonly network: AlgorandNetwork;
   /**
    * Indexer `GET /v2/transactions?txid=…`: the answer's `current-round`, and the transaction, or null where it holds
-   * none. The lookup the read makes first, and `recover`'s read. Where the caller gives a position, a lookup this
+   * none. The lookup the read makes first, and `recover`'s read. Where the reference states a position, a lookup this
    * rejects, or answers out of this form, is unread and the walk decides alone, so a reader with no Indexer may reject
-   * it; where the caller gives none, it ends the read, `unreadable` by its reason.
+   * it; where it states none, it ends the read, `unreadable` by its reason.
    */
   transaction(txid: string): Promise<{ currentRound: bigint; found: AvmIndexed | null }>;
   /**
    * Indexer `GET /v2/accounts/{account}/transactions` with `min-round`, and `max-round` and `next` where given: the
-   * search for H where the caller gives no position, and never asked where it gives one.
+   * search for H where the reference states no position, and never asked where it states one.
    */
   accountPage(account: string, q: { minRound: bigint; maxRound?: bigint; next?: string }): Promise<AvmPage>;
   /** algod `GET /v2/status`: `last-round`, the latest round the node holds, the head the walk reads to. */
@@ -129,7 +134,7 @@ export interface AvmReader {
    * algod `GET /v2/blocks/{round}?format=msgpack`: the answer's bytes exactly as algod sent them, the msgpack map
    * `{ block, cert }`; null where algod answers 404, holding no such block (above its head, below what it keeps, or
    * stored without its certificate). Never `header-only`, never JSON, and never an Indexer's `/v2/blocks`, which builds
-   * the block from the transactions it still holds. The walk where the caller gives a position.
+   * the block from the transactions it still holds. The walk where the reference states a position.
    */
   block(round: bigint): Promise<Uint8Array | null>;
 }
@@ -137,7 +142,7 @@ export interface AvmReader {
 /**
  * The read keys `reference` returns, computed from the signed bytes with no network: the network, the transaction id,
  * its first and last valid rounds as decimal strings, H, the payer `snd`, the signer the payment entry names (`sgnr`
- * where set, else `snd`), and the option's payee.
+ * where set, else `snd`), and, from the option the payment answers, its payee and the position at issue it states.
  */
 export interface AvmRef {
   network: AlgorandNetwork;
@@ -154,12 +159,20 @@ export interface AvmRef {
   signer: string;
   /** The option's `payTo`. */
   payee: string;
+  /**
+   * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a round,
+   * and that round's block hash, the base32 of its 32 bytes with no padding. `reference` takes it from that option
+   * alone (`positionOf`, `extra.legalContextPosition`); absent where the option states none. The read starts from its
+   * round.
+   */
+  readonly position?: AtIssue<bigint, string>;
 }
 
 /**
- * The position of the search through the Indexer's listing, made where the caller gives no position: the round through
- * which it is read whole, and, for a sub-range under way, its top, past that round, and the `next` token of the last
- * page read; a position given in any other form, or with a position, is `unreadable`, `unparseable`, with nothing read.
+ * The position of the search through the Indexer's listing, made where the reference states no position: the round
+ * through which it is read whole, and, for a sub-range under way, its top, past that round, and the `next` token of the
+ * last page read; a search position given in any other form, or to a reference that states a position, is
+ * `unreadable`, `unparseable`, with nothing read.
  * A call moves the search on where the position it answers is read through a later round, or, through the same one,
  * begins a sub-range or names a later page of the one under way (read-status rule 19). `undecoded` holds the items the
  * search could not decode, by their ids, which `decide` writes (read-status rule 19): the search reads on past each,
@@ -172,18 +185,19 @@ export interface AvmSearch extends CarriesUndecoded {
 }
 
 /**
- * The position of the walk of algod's blocks, made where the caller gives a position: `walked`, the round through which
- * the walk has read every block it reads; `after`, the position the caller gave, from which the walk's rounds follow;
- * `consumer`, the round of the block in which it met the transaction id presented as a transaction that is not the act
- * asked about, read again whatever the Indexer's lookup finds; and `wholeAt`, where the call that wrote the position
- * read the range whole with `consumer` carried, the head it was whole at, `walked`: the next call reads the `consumer`
- * block first, then the rounds since. A call that begins without `wholeAt` reads the range on, and not that block. A
- * position the walk does not write for the reference and the position given is `unreadable`, `unparseable`, with
- * nothing read: one in any other form, one given with no position, one whose `after` is not the position given, one
- * whose `wholeAt` is not its `walked` or comes with no `consumer`, and one at a round the walk writes no position at,
- * such as a round above `lastValid` and at or below the position given, which the walk skips. A position forged in the
- * form the walk writes is not told from its own. A call moves the walk on where `walked` is past the one it began from
- * (read-status rule 19). `undecoded` holds the entries the walk could not read, by their ids, as `AvmSearch`'s does.
+ * The position of the walk of algod's blocks, made where the reference states a position: `walked`, the round through
+ * which the walk has read every block it reads; `after`, the round of the reference's position, from which the walk's
+ * rounds follow; `consumer`, the round of the block in which it met the transaction id presented as a transaction that
+ * is not the act asked about, read again whatever the Indexer's lookup finds; and `wholeAt`, where the call that wrote
+ * the position read the range whole with `consumer` carried, the head it was whole at, `walked`: the next call reads
+ * the `consumer` block first, then the rounds since. A call that begins without `wholeAt` reads the range on, and not
+ * that block. A position the walk does not write for the reference and its position is `unreadable`, `unparseable`,
+ * with nothing read: one in any other form, one given to a reference that states no position, one whose `after` is not
+ * the reference's round, made under another stated position, one whose `wholeAt` is not its `walked` or comes with no
+ * `consumer`, and one at a round the walk writes no position at, such as a round above `lastValid` and at or below the
+ * reference's round, which the walk skips. A position forged in the form the walk writes is not told from its own. A
+ * call moves the walk on where `walked` is past the one it began from (read-status rule 19). `undecoded` holds the
+ * entries the walk could not read, by their ids, as `AvmSearch`'s does.
  */
 export interface AvmWalk extends CarriesUndecoded {
   walked: bigint;
@@ -192,12 +206,15 @@ export interface AvmWalk extends CarriesUndecoded {
   wholeAt?: bigint;
 }
 
-/** A search position of `avmStatus`: the walk's where the caller gives a position, the listing's where it gives none. */
+/**
+ * A search position of `avmStatus`: the walk's where the reference states a position, the listing's where it states
+ * none.
+ */
 export type AvmCursor = AvmWalk | AvmSearch;
 
 /**
  * The answer of `avmStatus`: positions are confirmed rounds, the one mark is `final`, and the search's position is
- * `AvmWalk` where the caller gives a position and `AvmSearch` where it gives none. A `settled` answer states
+ * `AvmWalk` where the reference states a position and `AvmSearch` where it states none. A `settled` answer states
  * `presented`: `yes` where the act is the transaction the reference was built from, `no` where it is another. Each
  * transfer of what moved is named by its transaction id and its place, the member naming the account it reached
  * (`arcv`, or `aclose` for a holding closed to it).
@@ -509,9 +526,12 @@ async function bound(presented: unknown): Promise<AtrHash | Refusal> {
 
 /**
  * The read keys of the presented payment, from the signed bytes with no network: the network, the transaction id, the
- * first and last valid rounds, H, the payer `snd` and the signer, with the echoed option checked as `bound` checks it; and the
- * payee, the `payTo` of the option the payment answers. A payment whose `accepted` is not that option, compared as
- * RFC 8785 JSON, is `x402/accepted-not-option`.
+ * first and last valid rounds, H, the payer `snd` and the signer, with the echoed option checked as `bound` checks it;
+ * and, from the option the payment answers, the payee, its `payTo`, and the position at issue it states, where it
+ * states one: `extra.legalContextPosition`, a round and that round's block hash, read by `positionOf` from that option
+ * alone and never from the payment's `accepted` (read-status rule 4). A payment whose `accepted` is not that option,
+ * compared as RFC 8785 JSON, is `x402/accepted-not-option`, a position changed or added by the buyer among them; an
+ * option whose position is malformed is `x402/position-malformed`.
  */
 async function reference(presented: unknown, option: PaymentRequirements): Promise<AvmRef | Refusal> {
   const carried = carriedOf(presented);
@@ -520,9 +540,21 @@ async function reference(presented: unknown, option: PaymentRequirements): Promi
   if (isRefusal(payee)) return payee;
   const accepted = (presented as { accepted: PaymentRequirements }).accepted;
   if (!sameJson(accepted, option)) return refusal("x402/accepted-not-option");
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
   const network = accepted.network as AlgorandNetwork;
   const { h, txid, firstValid, lastValid, sender, signer } = carried;
-  return { network, txid, firstValid: firstValid.toString(), lastValid: lastValid.toString(), h, sender, signer, payee };
+  return {
+    network,
+    txid,
+    firstValid: firstValid.toString(),
+    lastValid: lastValid.toString(),
+    h,
+    sender,
+    signer,
+    payee,
+    ...(position === undefined ? {} : { position: bigintAtIssue(position)! }),
+  };
 }
 
 function carriedOf(presented: unknown): ReturnType<typeof avmCarrier> {
@@ -532,19 +564,22 @@ function carriedOf(presented: unknown): ReturnType<typeof avmCarrier> {
 }
 
 /**
- * The read of the payment by the transaction id and, where it decides, the search for H, as the profiles
- * `read-status` and `x402/exact/algorand/note` answer it. The Indexer's lookup of the id is made first; where it finds
- * the act asked about, the act is settled, in whatever round, at or before the position given included (read-status
- * rule 16). Otherwise, where the caller gives a position, the search is the walk of algod's blocks from it to the head,
- * at most `AVM_WALK_BLOCKS` a call, each held to its round, its network and its transaction commitment, which proves
- * absence (the profile's rules 15 and 16): the read answers `failed`, `instrument-unused`, `instrument-consumed` or
- * `before-position`, and `pending`, `instrument-live`, once the walk is read whole, every `failed` answer stating
- * algod's head, to which the walk is read, as `through`. A position given above algod's head is a range the node has
- * not reached: the read walks no block, and answers `pending`, `search-incomplete`, with range left. Where the caller
- * gives none, the read has no position at issue and walks no block: the search pages the payer's transactions on the
- * Indexer from round 0, an index's listing that it can answer short without saying so, which proves no absence: where
- * the read would answer `failed` or `instrument-live` it answers `pending`, `absence-unproven`, the search read whole,
- * and `pending`, `search-incomplete`, before (read-status rules 18, 22 and 25; the profile's rule 14).
+ * The read of the payment by the transaction id and, where it decides, the search for H, as the profiles `read-status`
+ * and `x402/exact/algorand/note` answer it. The read starts from the position at issue the reference states, which
+ * `reference` takes from the option the payment answers (read-status rule 4), and from nowhere else: an `after` a
+ * caller writes into its query changes nothing. The Indexer's lookup of the id is made first; where it finds the act
+ * asked about, the act is settled, in whatever round, at or before the reference's round included (read-status rule
+ * 16). Otherwise, where the reference states a position, the search is the walk of algod's blocks from its round to the
+ * head, at most `AVM_WALK_BLOCKS` a call, each held to its round, its network and its transaction commitment, which
+ * proves absence (the profile's rules 15 and 16): the read answers `failed`, `instrument-unused`, `instrument-consumed`
+ * or `before-position`, and `pending`, `instrument-live`, once the walk is read whole, every `failed` answer stating
+ * algod's head, to which the walk is read, as `through`. A position stated above algod's head is a range the node has
+ * not reached: the read walks no block, and answers `pending`, `search-incomplete`, with range left. Where the
+ * reference states none, the read has no position at issue and walks no block: the search pages the payer's
+ * transactions on the Indexer from round 0, an index's listing that it can answer short without saying so, which proves
+ * no absence: where the read would answer `failed` or `instrument-live` it answers `pending`, `absence-unproven`, the
+ * search read whole, and `pending`, `search-incomplete`, before (read-status rules 18, 22 and 25; the profile's rule
+ * 14).
  */
 export async function avmStatus(ref: AvmRef, reader: AvmReader, query: StatusQuery<AvmRef, bigint, "final", AvmCursor>): Promise<AvmStatus> {
   return avmRead(ref, reader, query);
