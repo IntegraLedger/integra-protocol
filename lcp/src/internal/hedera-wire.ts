@@ -242,11 +242,20 @@ export function isEntry(e: unknown): e is MirrorEntry {
 }
 
 /**
+ * Whether an entry is a transaction the network handled on its own: nonce 0, no child of another, and not a rejected
+ * duplicate or a node due-diligence failure. It is the user transaction's own entry, or, `scheduled` true, the
+ * transaction a schedule executed, listed under the schedule's transaction id.
+ */
+export function executes(e: MirrorEntry): boolean {
+  return e.nonce === 0 && !NOT_COUNTED.has(e.result);
+}
+
+/**
  * Whether an entry decides for its transaction id: the user transaction's own entry, nonce 0 and not scheduled, and not
  * a rejected duplicate or a node due-diligence failure, after which a valid transaction under the id is still handled.
  */
 export function decides(e: MirrorEntry): boolean {
-  return e.nonce === 0 && e.scheduled === false && !NOT_COUNTED.has(e.result);
+  return executes(e) && e.scheduled === false;
 }
 
 /** The user transaction's own entries under an id: those that decide. */
@@ -270,17 +279,19 @@ export type Net = Map<string, Map<string, Change>>;
 /**
  * The entries' net change per asset and account. The HBAR rows are each account's total change, so in an entry that
  * lists any HBAR row each account's staking reward row is taken back out of it and returned to `0.0.800`, which paid
- * it, and the user entry's `charged_tx_fee` is added back to the fee payer, the account its transaction id names; an
- * entry that lists no HBAR row gets neither, the reward and the fee being parts of rows it does not list, as a mirror
- * run with `persist.cryptoTransferAmounts` off lists none while it still lists the reward rows, from their own table. A
- * row whose `is_approval` is true spends an allowance. Each row of `nft_transfers` moves one serial,
+ * it, and the user entry's `charged_tx_fee` is added back to `feePayer`, the account its transaction id names; where
+ * `feePayer` is null, as for a scheduled execution, whose fee the network charges to the schedule's payer, which the
+ * entry does not name, the fee is added back to no account. An entry that lists no HBAR row gets neither adjustment,
+ * the reward and the fee being parts of rows it does not list, as a mirror run with `persist.cryptoTransferAmounts` off
+ * lists none while it still lists the reward rows, from their own table. A row whose `is_approval` is true spends an
+ * allowance. Each row of `nft_transfers` moves one serial,
  * `<token>/<serial>`, from its sender, a debit of 1, to its receiver, a credit of 1; a mint names no sender and a burn
  * no receiver. Null where a row is not an object with an entity `account`, a safe-integer `amount` and an
  * `is_approval` that is a boolean where present, a token row has no entity `token_id`, an NFT row has no entity
  * `token_id`, no safe-integer `serial_number`, or a sender or receiver that is neither null nor an entity, the user
  * entry has no fee, or the rows pass the bound.
  */
-export function netOf(entries: readonly MirrorEntry[], feePayer: string): Net | null {
+export function netOf(entries: readonly MirrorEntry[], feePayer: string | null): Net | null {
   const net: Net = new Map();
   let rows = 0;
   const add = (asset: string, account: string, amount: bigint, approval: boolean): void => {
@@ -333,7 +344,7 @@ export function netOf(entries: readonly MirrorEntry[], feePayer: string): Net | 
       add("0.0.0", r.account, -BigInt(r.amount), false);
       add("0.0.0", STAKING_REWARD_ACCOUNT, BigInt(r.amount), false);
     }
-    if (e.nonce === 0) add("0.0.0", feePayer, BigInt(fee as number), false);
+    if (e.nonce === 0 && feePayer !== null) add("0.0.0", feePayer, BigInt(fee as number), false);
   }
   return net;
 }

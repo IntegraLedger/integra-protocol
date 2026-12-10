@@ -479,6 +479,31 @@ describe("a staking reward row beside a dropped HBAR table", () => {
   });
 });
 
+// A transaction a schedule executes is listed under the schedule's transaction id with `scheduled` true. The walk passed
+// every such entry, so a payer's scheduled transfer carrying H to the payee was never read, and a presented id that never
+// landed read failed. The chain charges a scheduled transaction's fee to the schedule's payer, which the entry does not
+// name, so its rows are read with no fee added back: where they debit the payer alone, spending no allowance, it is the
+// payer's own act; where they debit another account, or none, they cannot show whose act it is, and it is held.
+describe("scheduled executions", () => {
+  it("a real testnet scheduled transfer, its memo made H's LCP string, its rows debiting the payer alone, fee and all: the payer's act, settled", async () => {
+    const SCHEDULED = "0.0.4996840-1794955064-021729386";
+    const real = T.listing.find((e) => e.transaction_id === SCHEDULED)!;
+    expect(real).toMatchObject({ name: "CRYPTOTRANSFER", result: "SUCCESS", scheduled: true, nonce: 0, charged_tx_fee: 176023, token_transfers: [] });
+    expect(real.transfers!.filter((r) => r.amount < 0)).toEqual([{ account: "0.0.9385142", amount: -10000000, is_approval: false }]);
+    const carrying = { ...real, memo_base64: Buffer.from(B.expectMemo, "utf8").toString("base64") };
+    const ref = { ...B, payer: "0.0.9385142", payee: "0.0.4996837" };
+    const answers = await calls(x402, ref, () => mirrorOf(with_(V1, { listing: listingWith((e) => (e === real ? carrying : e)) })), ASKED);
+    expect(answers.at(-1)).toMatchObject({ state: "settled", transaction: SCHEDULED, position: real.consensus_timestamp, signer: "0.0.9385142", presented: "no" });
+  });
+
+  it("X1's reference, V1's payment made a scheduled execution: its rows debit the settler's fee beside the buyer's token, so they show no one signer: held, never failed", async () => {
+    const ref = { ...V1_REF, transactionId: B.transactionId, validStart: B.validStart };
+    const listing = listingWith((e) => (e === ACT ? { ...ACT, scheduled: true } : e));
+    const answers = await calls(x402, ref, () => mirrorOf(with_(V1, { listing })), ASKED);
+    expect(answers.at(-1)).toMatchObject({ state: "pending", reason: "search-incomplete", undecoded: [PAYMENT] });
+  });
+});
+
 // ── V2, mainnet: a real failed id, on the lcp method's Hedera rail ─────────────────────────────────────────────────────
 
 describe("V2, mainnet: the id's failed result, read on mpp/charge/lcp/hedera", () => {

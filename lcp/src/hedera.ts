@@ -49,6 +49,7 @@ import {
   decides,
   ENCODER,
   entriesOf,
+  executes,
   FEE_ACCOUNTS,
   fieldsOf,
   int64Of,
@@ -663,7 +664,8 @@ async function entryFacts(
   const user = entries[0]!;
   const id = typeof user.transaction_id === "string" ? MIRROR_ID.exec(user.transaction_id) : null;
   if (id === null) return null;
-  const net = netOf(entries, id[1]!);
+  // A scheduled execution's fee is charged to the schedule's payer, which the entry does not name: none is added back.
+  const net = netOf(entries, user.scheduled ? null : id[1]!);
   if (net === null) return null;
   const { debited, approved, credited } = partiesOf(net, user.node, user.transaction_id!);
   const signers = debited.size === 0 ? [id[1]!] : [...debited];
@@ -951,7 +953,7 @@ async function searchForH(
         cursor = t as string;
         continue;
       }
-      if (isEntry(e) && e.transaction_id === ref.transactionId) {
+      if (isEntry(e) && e.transaction_id === ref.transactionId && !e.scheduled) {
         // The id's read held no entry that decides, and the search lists one: the two were answered by views that differ.
         if (!idHeld && decides(e)) break pages;
         cursor = t as string;
@@ -1159,7 +1161,10 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
    * the act `payment`, rows that debit the payer alone, spending no allowance, and credit the payee in no row, with its
    * HBAR rows or its token and NFT rows all absent, a credit to the payee the mirror may have dropped. A mirror with
    * `persist.cryptoTransferAmounts` off lists no HBAR row, and one with `persist.tokens` off no token or NFT row, and
-   * nothing in the entry says so.
+   * nothing in the entry says so. Null as well, where `guarded`, for such a transfer a schedule executed whose rows do
+   * not debit the payer alone: they are read with no fee added back, the network charging its fee to the schedule's
+   * payer, which the entry does not name, so an account they debit beside the payer, or in its place, may only have paid
+   * the fee.
    */
   const classify = async (group: readonly MirrorEntry[], consumed: boolean, guarded: boolean): Promise<HederaSeen | null> => {
     const e = group[0]!;
@@ -1192,6 +1197,9 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
       s.kind === "same" &&
       s.given !== true &&
       (debits === 0 ||
+        // A scheduled execution, read with no fee added back: an account its rows debit beside the payer, or in its
+        // place, may only have paid the fee as the schedule's payer, so the rows show no one signer.
+        (e.scheduled && s.party !== "payer") ||
         (query.act === "payment" &&
           s.party === "payer" &&
           s.account !== "payee" &&
@@ -1214,9 +1222,11 @@ function classifierOf(ref: HederaRef, query: HederaQuery<HederaRef>): Classifier
  * before the newest block the walk read, its head. Each block's listing of every transaction in its range is held to the
  * block's `count`, taken only from a block page that also lists the block after it, its numbers consecutive; a listing
  * short of a count is `history-gap`, one past it, an entry outside every block or a page out of its form `unparseable`,
- * and a block page that lists no block after the first it asks holds the walk where it is. Each
- * entry that decides and carries H, or is under the presented id, is classified; an entry whose rows may hide that it is
- * the act is held as one the search could not decode, and named by the lookup by id it is `unparseable`. The id is
+ * and a block page that lists no block after the first it asks holds the walk where it is. Each entry that carries H
+ * and decides or is a transaction a schedule executed, or is under the presented id, is classified, a scheduled
+ * execution read with no fee added back and held where its rows do not debit the payer alone; an entry whose rows may
+ * hide that it is the act is held as one the search could not decode, and named by the lookup by id it is
+ * `unparseable`. The id is
  * unconsumed while the walk meets no entry under it that decides: `pending`, `instrument-live` until the valid start plus
  * the valid duration is strictly before the head, and `failed`, `instrument-unused` after it; a deciding entry under the
  * id that is not the act answers `failed`, `instrument-consumed` or `transaction-failed`, each once the walk is whole and
@@ -1292,7 +1302,7 @@ async function listingStatus(ref: HederaRef, reader: HederaReader, query: Hedera
     if (!held) return unreadable("history-gap");
     history = true;
     search = await searchForH(ref, reader, from, head, under !== undefined, async (e) => {
-      if (!decides(e)) return undefined;
+      if (!executes(e)) return undefined;
       const m = memoOf(e);
       if (m === null) return null;
       return sameBytes(m, c.memo) ? c.classify([e], false, false) : undefined;
@@ -1468,12 +1478,12 @@ async function walkStatus(
       undecoded.push({ transaction: named ?? t });
       return;
     }
-    if (!decides(e)) return;
+    if (!executes(e)) return;
     if (named === undefined) {
       undecoded.push({ transaction: t });
       return;
     }
-    if (named === ref.transactionId) {
+    if (named === ref.transactionId && !e.scheduled) {
       // The deciding entry under the id: the lookup's, where this call read it there, or one a view the lookup read
       // left out, which the walk shows. A second entry under one id that decides is one the read cannot decode.
       if (state.id !== undefined && consensusKey(state.id) !== consensusKey(t)) {
