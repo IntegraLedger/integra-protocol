@@ -17,6 +17,7 @@ import {
   type Hex,
 } from "../src/evm.js";
 import { RECEIVE_POLICY_GUARD } from "../src/tempo.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const PAYER = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266" as Hex;
 const PAYTO = "0x209693Bc6afc0C5328bA36FaF03C514EF312287C" as Hex;
@@ -168,7 +169,7 @@ describe("evmStatus", () => {
     const r = { ...ref, transferLog: { ...ref.transferLog, digest }, transaction: TX };
     const named = { transaction: TX, position: 100n, finality: "finalized", foreign: [] };
     expect(await evmStatus(r, reader(paid), final)).toEqual({ state: "settled", ...named, presented: "unshown" });
-    expect(await evmStatus(r, reader(paid), { ...final, after: 100n })).toEqual({ state: "settled", ...named, presented: "unshown" });
+    expect(await evmStatus(issuedAt(r, 100n), reader(paid), final)).toEqual({ state: "settled", ...named, presented: "unshown" });
   });
 });
 

@@ -25,6 +25,7 @@ import {
 } from "../src/spend-permissions.js";
 import { readerOf, type ChainTx } from "./evm-chain.js";
 import { rowsOf } from "./rows.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/spend-permissions-eip155.json", import.meta.url), "utf8"));
 const F = V.fixed;
@@ -229,6 +230,14 @@ describe("spend-permissions-eip155.json: the return", () => {
     expect(await pairing.reference(V.header.transaction.return, F.offer)).toEqual({ ...V.expectReference, transaction: V.header.transaction.return.transaction });
   });
 
+  for (const r of rowsOf<{ case: string; offer: unknown; expect: { position: { number: string; hash: string } } | { refused: true; code: string } }>(V.positionAtIssue.rows, "positionAtIssue rows", { exact: 2 })) {
+    it(`reference, positionAtIssue: ${r.case}`, async () => {
+      const got = await pairing.reference(V.header.signature.return, r.offer as never);
+      const want = "position" in r.expect ? { position: { number: BigInt(r.expect.position.number), hash: r.expect.position.hash } } : r.expect;
+      expect("refused" in got ? got : { position: got.position }).toEqual(want);
+    });
+  }
+
   for (const r of rowsOf<{ case: string; path?: string[]; value?: unknown; h?: string; expect: string }>(V.referenceRefusals, "referenceRefusals", { exact: 2 })) {
     it(`reference: ${r.case}`, async () => {
       const presented = r.path === undefined ? V.header.signature.return : changed(V.header.signature.return, r.path, r.value);
@@ -311,17 +320,32 @@ describe("spend-permissions-eip155.json: the read of the approval by the permiss
       },
     });
   };
-  const query = { act: "agreement", finality: "finalized", after: 100n } as const;
+  const query = { act: "agreement", finality: "finalized" } as const;
 
   it("the approval settles the act, signed by the account, moving nothing, presented yes", async () => {
     const ref = V.expectReference;
-    const a = await pairing.status(ref, readerWith([{ hash: T1, block: 1000n, status: 1, logs: [approvedLog], from: F.permission.spender, input: "0x" }]), query);
+    const a = await pairing.status(issuedAt(ref, 100n), readerWith([{ hash: T1, block: 1000n, status: 1, logs: [approvedLog], from: F.permission.spender, input: "0x" }]), query);
     expect(a).toEqual({ state: "settled", transaction: T1, position: 1000n, finality: "finalized", signer: F.account, presented: "yes", foreign: [] });
+  });
+
+  // The position the read starts from is the one the offer states as issued, which `reference` puts in the reference
+  // (read-status rule 4): a caller that still writes `after` into its query at run time changes nothing. The approval at
+  // block 1,000 is found from the position 100, or from block 0 where the reference states none, and not from above
+  // the final head, 1,500, where the read makes no search.
+  it("the read starts from the position at issue the reference states, never from an after the caller writes into the query", async () => {
+    const reader = () => readerWith([{ hash: T1, block: 1000n, status: 1, logs: [approvedLog], from: F.permission.spender, input: "0x" }]);
+    const withAfter = (after: bigint) => ({ ...query, after }) as never;
+    const above = await pairing.status(issuedAt(V.expectReference, 2_000n), reader(), query);
+    expect(above).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
+    expect(await pairing.status(issuedAt(V.expectReference, 2_000n), reader(), withAfter(100n))).toEqual(above);
+    const none = await pairing.status(V.expectReference, reader(), query);
+    expect(none).toMatchObject({ state: "settled", transaction: T1 });
+    expect(await pairing.status(V.expectReference, reader(), withAfter(2_000n))).toEqual(none);
   });
 
   it("an unapproved permission is instrument-live, for as long as the caller asks", async () => {
     // The search read to the latest head answers the block after the final head, from which the next call reads on.
-    expect(await pairing.status(V.expectReference, readerWith([]), query)).toEqual({
+    expect(await pairing.status(issuedAt(V.expectReference, 100n), readerWith([]), query)).toEqual({
       state: "pending",
       reason: "instrument-live",
       rangeLeft: false,
@@ -340,7 +364,7 @@ describe("spend-permissions-eip155.json: the read of the approval by the permiss
       ["revokeAsSpender", F.permission.spender, "payee-signed"],
     ] as const) {
       const tx: ChainTx = { hash: T1, block: 1000n, status: 1, logs: [revokedLog], from: signer, to: F.manager, input: call(name) };
-      expect(await pairing.status(V.expectReference, readerWith([tx]), query), name).toEqual({
+      expect(await pairing.status(issuedAt(V.expectReference, 100n), readerWith([tx]), query), name).toEqual({
         state: "pending",
         reason: "absence-unproven",
         rangeLeft: false,
@@ -352,7 +376,7 @@ describe("spend-permissions-eip155.json: the read of the approval by the permiss
 
   it("the act payment, which the pairing has none of, is unreadable with nothing read", async () => {
     const reader = readerWith([]) as EvmReader & { asked: string[] };
-    expect(await pairing.status(V.expectReference, reader, { ...query, act: "payment" })).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await pairing.status(issuedAt(V.expectReference, 100n), reader, { ...query, act: "payment" })).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     expect(reader.asked).toEqual([]);
   });
 });

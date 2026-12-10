@@ -47,6 +47,7 @@ import {
 } from "../src/tempo.js";
 import { counting } from "./fixtures/counting-reader.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
+import { atIssue } from "./evm-blocks.js";
 import { C_E, H, V, b64u, challenge, link, load, readerFor, realm, topicOf, withBigints, wordOf } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
 
@@ -142,10 +143,10 @@ describe("mpp-charge-evm-authorization.json", () => {
     });
     const paid: EvmLog = { address: USDC, topics: [TRANSFER_TOPIC, topicOf(A.fixed.payer), topicOf(RECIPIENT_E)], data: wordOf(10000n) };
     const tx = `0x${"22".repeat(32)}` as const;
-    const status = async (logs: EvmLog[], query: Parameters<typeof evmAuthorization.status>[2] = FINAL) =>
+    const status = async (logs: EvmLog[], query: Parameters<typeof evmAuthorization.status>[2] = FINAL, issued?: bigint) =>
       withBigints(
         await evmAuthorization.status(
-          { ...ref, transaction: tx },
+          { ...ref, transaction: tx, ...(issued === undefined ? {} : { position: atIssue(issued) }) },
           ledgerReader({
             network: "eip155:84532",
             heads: { latest: 110n, safe: 105n, finalized: 100n },
@@ -162,9 +163,9 @@ describe("mpp-charge-evm-authorization.json", () => {
     // The agreement act on the same read is the same act: the pairing's data offers its payment as an agreement.
     expect(evmAuthorization.data.agreement).toBeDefined();
     expect(await status([used(A.fixed.payer), paid], { act: "agreement", finality: "finalized" })).toMatchObject(settled);
-    // A position the caller gives at the transaction's own block: the act decides wherever it lies, at or before the
-    // position given included (read-status rule 16).
-    expect(await status([used(A.fixed.payer), paid], { ...FINAL, after: 100n })).toEqual({
+    // A position at issue at the transaction's own block: the act decides wherever it lies, at or before the position
+    // included (read-status rule 16).
+    expect(await status([used(A.fixed.payer), paid], FINAL, 100n)).toEqual({
       state: "settled",
       transaction: tx,
       position: "100",
@@ -396,7 +397,7 @@ describe("mpp-charge-evm-permit2.json", () => {
     });
     expect(spend.slice(2).indexOf(A.MV5.expectNonce.slice(2))).toBeGreaterThan(0);
     expect(plainTransfer.indexOf(A.MV5.expectNonce.slice(2))).toBe(-1);
-    const status = async (input: ViemHex, at: bigint, before: bigint, query: Parameters<typeof evmPermit2.status>[2] = FINAL) => {
+    const status = async (input: ViemHex, at: bigint, before: bigint, query: Parameters<typeof evmPermit2.status>[2] = FINAL, issued?: bigint) => {
       const calls: unknown[] = [];
       const reader = ledgerReader({
         network: "eip155:84532",
@@ -407,7 +408,8 @@ describe("mpp-charge-evm-permit2.json", () => {
           return toHex(block === 100n ? at : before, { size: 32 });
         },
       });
-      return { status: withBigints(await evmPermit2.status({ ...ref, transaction: tx }, reader, query)), calls };
+      const position = issued === undefined ? {} : { position: atIssue(issued) };
+      return { status: withBigints(await evmPermit2.status({ ...ref, transaction: tx, ...position }, reader, query)), calls };
     };
     const bit = 1n << (nonce & 0xffn);
     // viem's encoding of the call is the oracle of the read's decoding: the call is the transaction's own, and every
@@ -431,9 +433,9 @@ describe("mpp-charge-evm-permit2.json", () => {
     // The agreement act on the same read is the same act: the pairing's data offers its payment as an agreement.
     expect(evmPermit2.data.agreement).toBeDefined();
     expect((await status(spend, bit, 0n, { act: "agreement", finality: "finalized" })).status).toMatchObject(settled);
-    // A position the caller gives at the transaction's own block: the act decides wherever it lies, at or before the
-    // position given included (read-status rule 16).
-    expect((await status(spend, bit, 0n, { ...FINAL, after: 100n })).status).toMatchObject(settled);
+    // A position at issue at the transaction's own block: the act decides wherever it lies, at or before the position
+    // included (read-status rule 16).
+    expect((await status(spend, bit, 0n, FINAL, 100n)).status).toMatchObject(settled);
   });
 
   it("witnessOtherNonce: a permit under another nonce carrying this challenge's witness is an act carrying H", async () => {
@@ -713,10 +715,10 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
       data: wordOf(10000n),
     });
     if ("refused" in keys) throw new Error(keys.code);
-    const status = async (r: { status: 0 | 1; logs: EvmLog[] } | null, query: Parameters<typeof evmHash.status>[2] = FINAL) =>
+    const status = async (r: { status: 0 | 1; logs: EvmLog[] } | null, query: Parameters<typeof evmHash.status>[2] = FINAL, issued?: bigint) =>
       withBigints(
         await evmHash.status(
-          keys,
+          issued === undefined ? keys : { ...keys, position: atIssue(issued) },
           {
             ...ledgerReader({
               network: "eip155:84532",
@@ -733,8 +735,8 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
     expect(await status({ status: 1, logs: [transfer("0x0000000000000000000000000000000000000001")] })).toMatchObject({ state: "settled" });
     expect(await status({ status: 0, logs: [] })).toEqual(HS.MV12.expectReverted);
     expect(await status(null)).toEqual(HS.MV12.expectNotFound);
-    // A position the caller gives at the transaction's own block: the act is not after it.
-    expect(await status({ status: 1, logs: [transfer(USDC)] }, { ...FINAL, after: 100n })).toMatchObject({
+    // A position at issue at the transaction's own block: the act is not after it.
+    expect(await status({ status: 1, logs: [transfer(USDC)] }, FINAL, 100n)).toMatchObject({
       state: "failed",
       reason: "before-position",
       transaction: HS.MV12.hash,
@@ -743,6 +745,30 @@ describe("mpp-charge-evm-transaction.json and mpp-charge-evm-hash.json", () => {
       foreign: [],
     });
     expect({ ...evmHash.pattern, proves: evmHash.data.proves }).toEqual(Object.fromEntries(Object.entries(HS.pattern).filter(([k]) => k !== "claims")));
+  });
+
+  // The position the read of the transaction a credential names starts from is the one the challenge states as issued,
+  // which `reference` puts in the reference (read-status rule 4): a caller that still writes `after` into its query at
+  // run time changes nothing. MV12's payment, at block 100, lies at the position at issue 100, not after it.
+  it("MV12: the read starts from the position at issue the reference states, never from an after the caller writes into the query", async () => {
+    const paid: EvmLog = { address: USDC, topics: [TRANSFER_TOPIC, topicOf(A.fixed.payer), topicOf(RECIPIENT_E)], data: wordOf(10000n) };
+    const reader = {
+      ...ledgerReader({
+        network: "eip155:84532",
+        heads: { latest: 100n, safe: 100n, finalized: 100n },
+        txs: [{ hash: HS.MV12.hash, block: 100n, status: 1, from: A.fixed.payer, to: USDC, input: HS.MV12.expectCalldata, logs: [paid] }],
+      }),
+      archival: true,
+    };
+    const read = async (ref: object, q: object) => withBigints(await evmHash.status(ref as never, reader, q as never));
+    const keys = HS.MV12.expectReference as object;
+    const issued = { ...keys, position: atIssue(100n) };
+    const asIssued = await read(issued, FINAL);
+    expect(asIssued).toMatchObject({ state: "failed", reason: "before-position", transaction: HS.MV12.hash });
+    expect(await read(issued, { ...FINAL, after: 50n })).toEqual(asIssued);
+    const none = await read(keys, FINAL);
+    expect(none).toMatchObject({ state: "settled", transaction: HS.MV12.hash });
+    expect(await read(keys, { ...FINAL, after: 100n })).toEqual(none);
   });
 
   // Neither pairing binds (nothing the payer signs carries H), and both hold the echoed challenge to their filter first:

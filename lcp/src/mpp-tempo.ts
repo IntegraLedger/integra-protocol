@@ -21,6 +21,7 @@ import {
   mppBroadcaster,
   pairingsOf,
   placeSplit,
+  positionOf,
   pushedField,
   read,
   requestAddress,
@@ -36,8 +37,33 @@ import { readReceiptAtMark } from "./receipt.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import { decodeTempoTx, expiringNonceHash, RECEIVE_POLICY_GUARD, TRANSFER_WITH_MEMO_SELECTOR, TRANSFER_WITH_MEMO_TOPIC } from "./tempo.js";
 import { EIP155_TEMPO_MPP } from "./internal/data/eip155-tempo-mpp.js";
-import { isEvmCursor, movedOn, namesAsked, ReaderError, rejected, TRANSFER_TOPIC, walkMovedOn, type EvmCursor, type EvmMark, type EvmQuery, type EvmWalk } from "./internal/evm.js";
-import { decide, type Act, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./internal/read.js";
+import {
+  evmPosition,
+  isEvmCursor,
+  movedOn,
+  namesAsked,
+  ReaderError,
+  rejected,
+  startOf,
+  TRANSFER_TOPIC,
+  walkMovedOn,
+  type EvmCursor,
+  type EvmMark,
+  type EvmQuery,
+  type EvmWalk,
+} from "./internal/evm.js";
+import type { AtIssue } from "./internal/position.js";
+import {
+  decide,
+  fromReference,
+  type Act,
+  type DecideQuery,
+  type Facts,
+  type Moved,
+  type Seen,
+  type StatusAnswer,
+  type UnreadableReason,
+} from "./internal/read.js";
 import type { Entry } from "./internal/registry.js";
 import { deepFreeze } from "./mpp-challenge.js";
 import type { LcpPattern } from "./x402.js";
@@ -92,6 +118,12 @@ export interface TempoSplitRef {
   nonce: { key: string; value: string };
   signed: Hex;
   named?: Hex;
+  /**
+   * The position at issue the challenge the payment answers states, as the seller issued it (read-status rule 4): a
+   * block number and that block's hash. `reference` takes it from that challenge alone, and `status` starts its read
+   * from it; absent where the challenge states none.
+   */
+  position?: AtIssue<bigint, Hex>;
 }
 
 /**
@@ -108,6 +140,11 @@ export interface TempoSplitLanded {
  * search resumes, whose span its first page asks twice of, and whose `found` it reads again by its hash.
  */
 export type TempoSplitQuery = EvmQuery<TempoSplitRef>;
+
+/**
+ * What the read gives `decide`: the query, with the block of the position at issue the reference states (`startOf`).
+ */
+type SplitDecideQuery = DecideQuery<TempoSplitRef, bigint, EvmMark, EvmCursor>;
 
 /** What `status` answers: block numbers, EVM marks, the search position an `EvmCursor`. */
 export type TempoSplitStatus = StatusAnswer<bigint, EvmMark, EvmCursor>;
@@ -305,8 +342,11 @@ async function pushBound(presented: unknown): Promise<AtrHash | Refusal> {
 
 /**
  * The read keys (`TempoSplitRef`) of what was presented, with the payee of `option`, the issued challenge the payment
- * answers: its request's `recipient`. An option that is not the echoed challenge, by its `id` and each member MPP
- * binds the id to (`echoesOption`), is `mpp/challenge-not-option`; its refusal comes after the payment's.
+ * answers: its request's `recipient`; and the position at issue `option` states, where it states one, from its
+ * `opaque.legalContextPosition` (`positionOf`), a block number and that block's hash. An option that is not the echoed
+ * challenge, by its `id` and each member MPP binds the id to (`echoesOption`), is `mpp/challenge-not-option`; its
+ * refusal comes after the payment's, and a position at issue `option` states malformed, `mpp/position-malformed`,
+ * after it.
  */
 async function referenceOf(
   r: { checked: Echoed; split: SignedSplit; transaction?: Hex; h: AtrHash } | Refusal,
@@ -315,6 +355,8 @@ async function referenceOf(
   if (isRefusal(r)) return r;
   const held = echoesOption(r.checked.challenge, option);
   if (held !== true) return held;
+  const position = evmPosition(positionOf(option));
+  if (isRefusal(position)) return position;
   const payee = requestAddress(r.checked, "recipient");
   const currency = requestAddress(r.checked, "currency");
   if (isRefusal(payee)) return payee;
@@ -330,6 +372,7 @@ async function referenceOf(
     nonce: { key: split.nonce.key.toString(), value: split.nonce.value.toString() },
     signed: split.signed,
     ...(r.transaction === undefined ? {} : { named: r.transaction }),
+    ...position,
   };
 }
 
@@ -440,7 +483,8 @@ function isRef(r: unknown): r is TempoSplitRef & TempoSplitLanded {
     typeof nonce["value"] === "string" &&
     /^[0-9]{1,78}$/.test(nonce["value"]) &&
     (r["named"] === undefined || normalHash(r["named"]) !== null) &&
-    (r["transaction"] === undefined || normalHash(r["transaction"]) !== null)
+    (r["transaction"] === undefined || normalHash(r["transaction"]) !== null) &&
+    startOf(r) !== null
   );
 }
 
@@ -458,90 +502,96 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * (`readsByInclusion`, a keychain signature of type `0x03`) are read at the timestamp of the block their receipt names
  * (`inclusionIn`), and by the rule in force now where the endpoint holds no receipt for them.
  *
- * The search for H reads, from the caller's search position, else the position it must come after, else block 0, to the
- * latest head, in pages of at most 10,000 blocks halved for a range the endpoint refuses or times out on, each kept as
- * it is read, at most 8 pages a call (`search`): `currency`'s `TransferWithMemo` logs with the payer as sender and H as
- * memo, and the receive-policy guard's `TransferBlocked` logs whose token topic is `currency`, each receipt decoded
+ * The search for H reads, from the caller's search position, else the position at issue the reference states
+ * (`position`, which `reference` takes from the challenge the payment answers), else block 0, to the latest head, in
+ * pages of at most 10,000 blocks halved for a range the endpoint refuses or times out on, each kept as it is read, at
+ * most 8 pages a call (`search`): `currency`'s `TransferWithMemo` logs with the payer as sender and H as memo, and the
+ * receive-policy guard's `TransferBlocked` logs whose token topic is `currency`, each receipt decoded
  * (`heldTransferOf`) and kept where its token is `currency`, its originator the payer and its memo H, one that does not
  * decode being an item the search could not decode, which it names and reads on past (read-status rule 19); and, on a
- * 2D nonce lane, the nonce precompile's `NonceIncremented` of the payer's lane, the use whose lane nonce after it is the
- * value's plus one (`takesLane`) being the transaction that took the value. Each filter names its contract, so an endpoint that refuses a filter naming none serves the search; and
- * the search on `currency` is the whole search for H, the pairing's carrier being a `transferWithMemo` call to
- * `currency` (`signedSplit`), which logs at `currency` or, held, in the guard's receipt naming it. Each transaction
- * found, the act's own where the caller gives it or the credential names it, the one the search position carries
- * (`found`), and, where the search read whole to the latest head met none that took the value though it reads consumed,
- * the one found in the first block it reads consumed at, read down from that block (`consumerOf`), is read whole: one
- * the search met whose signed bytes or receipt logs do not decode is named among the undecoded items. The act's own and
- * the carried one are read by their hash before the pages, moving the search nowhere: a read of one that does not
- * complete, a receipt the endpoint does not hold for the carried one (`history-gap`; the act's own, its receipt not
- * held, has not landed), or bytes or logs that do not decode (`unparseable`), is one no call passes by moving the search
- * on, and the answer is `unreadable` by its reason unless what was read settles the act or finds it below the mark. A
- * position given above the final head the reader serves is a range the reader has not reached (`start` `above-head`):
- * the read makes no search from it, an act carrying H the reads by hash found standing, and answers otherwise `pending`,
- * `search-incomplete`, with range left, the search position given returned as it was given. A node whose latest head is
- * below the block the search has reached, the block before the search position's or the position given, that position
- * at or below its final head, is one behind the search's own position, `history-gap`, as a read by hash that fails is.
- * The walk that finds the consumer (`consumerOf`) keeps its progress in the search position
- * (`EvmCursor.walk`, of `nonce`), resumed by the next call, and is judged by its own position: a read of it that fails, a
- * transaction of the consuming block whose signed bytes the node does not return, or the consumer's own read failing,
- * ends it, `unreadable` by its reason where it ends it at the walk position the call began from, unless what was read
- * decides the answer, and `pending`, `search-incomplete`, at the walk's new position where it moved the walk on. A walk
- * of another value than `nonce` is `unreadable`, `unparseable`.
- * Whatever else ends the search keeps what was read (read-status rule 19): a read that fails or answers out of the
- * reader's form, or a receipt the endpoint does not hold for a transaction the search met or a transaction it does not
- * return whose receipt it returned (`history-gap`), holds the search at the block the search met that transaction in;
- * where it so ended the search at the position the call began from, the search not having moved on, the answer is
- * `unreadable` by that read's reason unless what was read decides it; a first page that fails is `unreadable` by its
- * reason. The position answered is the block the search stopped at, or, read whole to the latest
- * head, the block after the final head, so that the next call reads again every block above the final mark; it carries
- * the span the endpoint last answered, the transaction that took the value where it lies below that block, and, as
- * `decide` writes them, the items the search could not decode. Each is classed against the reference: its sender against the
- * payer and the payee; whether it carries H, and in which token (a succeeded one by a `TransferWithMemo` from the payer
- * with memo H, by the token that logged it, or a guard receipt naming the payer and H, by the token it names; a failed
- * one by a `transferWithMemo` call whose memo is H, by the contract it calls); the transfers it made from the payer,
- * each by its `Transfer` log with its token, recipient, amount and the log's place, read from every log of the receipt
- * whatever contract logged it, a held transfer recorded as moved to the guard; the account it names (a failed one's by
- * the recipients of the transfers it signed, since it moved nothing); whether it took the act's value; whether it is
- * the payment presented; whether it is an act the caller gave by its reference. A Tempo transaction that carries H in
- * no transfer of `currency` is of another kind, which `bound` never takes; so is a transaction of another type, but
- * one whose signed bytes decode (`evmTransaction`), hold H and succeeded with its sender's transfer carrying H in
- * `currency`, which the push form's `bound` takes as it landed (`landedSplit`), its sender read from those bytes.
- * Every act of the payer that meets every test of the act asked about is that act, under whatever nonce it spends
+ * 2D nonce lane, the nonce precompile's `NonceIncremented` of the payer's lane, the use whose lane nonce after it is
+ * the value's plus one (`takesLane`) being the transaction that took the value. Each filter names its contract, so an
+ * endpoint that refuses a filter naming none serves the search; and the search on `currency` is the whole search for H,
+ * the pairing's carrier being a `transferWithMemo` call to `currency` (`signedSplit`), which logs at `currency` or,
+ * held, in the guard's receipt naming it. Each transaction found, the act's own where the caller gives it or the
+ * credential names it, the one the search position carries (`found`), and, where the search read whole to the latest
+ * head met none that took the value though it reads consumed, the one found in the first block it reads consumed at,
+ * read down from that block (`consumerOf`), is read whole: one the search met whose signed bytes or receipt logs do not
+ * decode is named among the undecoded items. The act's own and the carried one are read by their hash before the pages,
+ * moving the search nowhere: a read of one that does not complete, a receipt the endpoint does not hold for the carried
+ * one (`history-gap`; the act's own, its receipt not held, has not landed), or bytes or logs that do not decode
+ * (`unparseable`), is one no call passes by moving the search on, and the answer is `unreadable` by its reason unless
+ * what was read settles the act or finds it below the mark. A position at issue above the final head the reader serves
+ * is a range the reader has not reached (`start` `above-head`): the read makes no search from it, an act carrying H the
+ * reads by hash found standing, and answers otherwise `pending`, `search-incomplete`, with range left, the search
+ * position given returned as it was given. A node whose latest head is below the block the search has reached, the
+ * block before the search position's or the position at issue, that position at or below its final head, is one behind
+ * the search's own position, `history-gap`, as a read by hash that fails is. The walk that finds the consumer
+ * (`consumerOf`) keeps its progress in the search position (`EvmCursor.walk`, of `nonce`), resumed by the next call,
+ * and is judged by its own position: a read of it that fails, a transaction of the consuming block whose signed bytes
+ * the node does not return, or the consumer's own read failing, ends it, `unreadable` by its reason where it ends it at
+ * the walk position the call began from, unless what was read decides the answer, and `pending`, `search-incomplete`,
+ * at the walk's new position where it moved the walk on. A walk of another value than `nonce` is `unreadable`,
+ * `unparseable`. Whatever else ends the search keeps what was read (read-status rule 19): a read that fails or answers
+ * out of the reader's form, or a receipt the endpoint does not hold for a transaction the search met or a transaction
+ * it does not return whose receipt it returned (`history-gap`), holds the search at the block the search met that
+ * transaction in; where it so ended the search at the position the call began from, the search not having moved on, the
+ * answer is `unreadable` by that read's reason unless what was read decides it; a first page that fails is `unreadable`
+ * by its reason. The position answered is the block the search stopped at, or, read whole to the latest head, the block
+ * after the final head, so that the next call reads again every block above the final mark; it carries the span the
+ * endpoint last answered, the transaction that took the value where it lies below that block, and, as `decide` writes
+ * them, the items the search could not decode. Each is classed against the reference: its sender against the payer and
+ * the payee; whether it carries H, and in which token (a succeeded one by a `TransferWithMemo` from the payer with memo
+ * H, by the token that logged it, or a guard receipt naming the payer and H, by the token it names; a failed one by a
+ * `transferWithMemo` call whose memo is H, by the contract it calls); the transfers it made from the payer, each by its
+ * `Transfer` log with its token, recipient, amount and the log's place, read from every log of the receipt whatever
+ * contract logged it, a held transfer recorded as moved to the guard; the account it names (a failed one's by the
+ * recipients of the transfers it signed, since it moved nothing); whether it took the act's value; whether it is the
+ * payment presented; whether it is an act the caller gave by its reference. A Tempo transaction that carries H in no
+ * transfer of `currency` is of another kind, which `bound` never takes; so is a transaction of another type, but one
+ * whose signed bytes decode (`evmTransaction`), hold H and succeeded with its sender's transfer carrying H in
+ * `currency`, which the push form's `bound` takes as it landed (`landedSplit`), its sender read from those bytes. Every
+ * act of the payer that meets every test of the act asked about is that act, under whatever nonce it spends
  * (read-status rules 7 and 15), and the answer is `decide`'s, which settles on one by rule 15's one order: the
  * transaction the credential or the caller names, then the payment presented, then the first that landed.
  *
  * The pages are a log listing and prove no absence (read-status rule 25). Where the read, its pages read whole, would
- * answer `pending`, `absence-unproven`, and the caller gave a position, it walks the blocks (the profile
- * `eip155-block-walk`; `walkBlocks`) through a reader with `headers`, `blockReceipts` and `raw`, from the block after that
- * position to the latest head, over the pages' filters, each fixed by the reference, keeping a log as the pages keep it;
- * each transaction it keeps is read whole by what the walk met of it alone (`walkMet`), the receipt the walk held whole to
- * its block's header and the signed bytes it held to the hash, one read by its hash before the search read again so, and
- * the pages' row of one they placed in the blocks the walk read that the walk did not meet dropped (`walkCovers`). A
- * transaction its receipt read by its hash alone places, the walk not having met it, is held to what the call read of
- * the chain by the walk's one rule (`notMet`), with or without the walk, and one that does not hold decides nothing.
- * Read whole, every transaction it met read and the walk to the consumer at no fault, the walk proves absence
- * (`proven`), and the read answers `failed` as read-status rules 24 and 25 state. Once begun it is the search
- * (`EvmCursor.proof`), the position's `block` staying where the pages reached: a walk position that did not begin at the
- * block after the position given, or walks other filters, is `unreadable`, `unparseable`, before anything is read, and
- * the walk is held at the block of a transaction it met and could not read, or met above the final head. Through a
- * reader without those members, no walk: where the read would answer `failed`, `before-position` among them, it answers
- * `pending`, `absence-unproven`. With no position given the read has none (`start` `none`, read-status rule 18): it makes
- * no walk, and its pages read from block 0 to the latest head, every block of the chain in pages of at most 10,000
- * blocks, at most 8 a call, read across calls; where it would answer `failed`, `not-found` or `history-gap` it answers
- * `pending`, `absence-unproven`. Every `failed` answer states as `through` the latest head the read read, to which its
- * search reads. A position given past the instrument's `validBefore` answers `failed`, `before-position`, naming no
- * transaction, through the head that answer states, where the read would answer `failed` (`pastLapse`).
+ * answer `pending`, `absence-unproven`, and the reference states a position at issue, it walks the blocks (the profile
+ * `eip155-block-walk`; `walkBlocks`) through a reader with `headers`, `blockReceipts` and `raw`, from the block after
+ * that position to the latest head, over the pages' filters, each fixed by the reference, keeping a log as the pages
+ * keep it; each transaction it keeps is read whole by what the walk met of it alone (`walkMet`), the receipt the walk
+ * held whole to its block's header and the signed bytes it held to the hash, one read by its hash before the search
+ * read again so, and the pages' row of one they placed in the blocks the walk read that the walk did not meet dropped
+ * (`walkCovers`). A transaction its receipt read by its hash alone places, the walk not having met it, is held to what
+ * the call read of the chain by the walk's one rule (`notMet`), with or without the walk, and one that does not hold
+ * decides nothing. Read whole, every transaction it met read and the walk to the consumer at no fault, the walk proves
+ * absence (`proven`), and the read answers `failed` as read-status rules 24 and 25 state. Once begun it is the search
+ * (`EvmCursor.proof`), the position's `block` staying where the pages reached: a walk position that did not begin at
+ * the block after the position at issue, or walks other filters, is `unreadable`, `unparseable`, before anything is
+ * read, and the walk is held at the block of a transaction it met and could not read, or met above the final head.
+ * Through a reader without those members, no walk: where the read would answer `failed`, `before-position` among them,
+ * it answers `pending`, `absence-unproven`. Where the reference states no position the read has none (`start` `none`,
+ * read-status rule 18): it makes no walk, and its pages read from block 0 to the latest head, every block of the chain
+ * in pages of at most 10,000 blocks, at most 8 a call, read across calls; where it would answer `failed`, `not-found`
+ * or `history-gap` it answers `pending`, `absence-unproven`. Every `failed` answer states as `through` the latest head
+ * the read read, to which its search reads. A position at issue past the instrument's `validBefore` answers `failed`,
+ * `before-position`, naming no transaction, through the head that answer states, where the read would answer `failed`
+ * (`pastLapse`).
  */
 async function splitStatus(
   ref: TempoSplitRef & TempoSplitLanded,
   reader: TempoSearchReader,
   query: TempoSplitQuery,
 ): Promise<TempoSplitStatus> {
-  // The instrument's bound, its `validBefore`, as the read holds it: a position given past it answers by rule 16's
+  // The read starts from the position at issue the reference states, and from nothing the caller's query holds; a
+  // reference whose position is out of form is `unparseable` (`isRef`).
+  const start = startOf(ref) ?? undefined;
+  const q = fromReference(query, start);
+  // The instrument's bound, its `validBefore`, as the read holds it: a position at issue past it answers by rule 16's
   // reading (`pastLapse`).
   const lapse: { bound?: bigint | null } = {};
-  const answer = decide(await splitFacts(ref, reader, query, lapse), query, LEDGER);
-  return isObject(reader) ? pastLapse(answer, query, lapse.bound, "finalized", reader) : answer;
+  const answer = decide(await splitFacts(ref, reader, q, lapse), q, LEDGER);
+  return isObject(reader) ? pastLapse(answer, start, lapse.bound, "finalized", reader) : answer;
 }
 
 const MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
@@ -557,7 +607,7 @@ const isHead = (h: unknown): h is Head => isObject(h) && isBlock(h["number"]) &&
 async function splitFacts(
   ref: TempoSplitRef & TempoSplitLanded,
   reader: TempoSearchReader,
-  query: TempoSplitQuery,
+  query: SplitDecideQuery,
   lapse: { bound?: bigint | null },
 ): Promise<Facts<bigint, EvmMark, EvmCursor>> {
   const nothing = (unreadable: UnreadableReason): Facts<bigint, EvmMark, EvmCursor> => ({
@@ -566,7 +616,7 @@ async function splitFacts(
     search: { whole: false },
     history: false,
   });
-  if (!isRef(ref) || !isObject(query) || (query.after !== undefined && !isBlock(query.after))) return nothing("unparseable");
+  if (!isRef(ref) || !isObject(query)) return nothing("unparseable");
   if (query.search !== undefined && (!isEvmCursor(query.search) || (query.search.walk !== undefined && query.search.walk.of !== "nonce"))) {
     return nothing("unparseable");
   }
@@ -586,7 +636,7 @@ async function splitFacts(
     { address: RECEIVE_POLICY_GUARD, topics: [TRANSFER_BLOCKED_TOPIC, hexOf(addressWord(currency))] },
     ...(lane === undefined ? [] : [lane]),
   ];
-  // The block walk (the profile `eip155-block-walk`), from the block after the position given, through a reader with
+  // The block walk (the profile `eip155-block-walk`), from the block after the position at issue, through a reader with
   // `headers`, `blockReceipts` and `raw`; a walk position given that is not this search's is refused before anything is
   // read.
   const plan = tempoWalk(reader, ref.network, h, query.after, filters, query.search);
@@ -708,7 +758,7 @@ async function splitFacts(
     // ends the search included, settles on it by read-status rule 15's one order.
     if (r !== "missing") seen.push(item.own === true ? { ...(r as Seen<bigint, EvmMark>), referenced: true } : (r as Seen<bigint, EvmMark>));
   }
-  // A position given above the final head the reader serves is a range the reader has not reached, not history it
+  // A position at issue above the final head the reader serves is a range the reader has not reached, not history it
   // lacks (read-status rules 4, 18 and 19): the read makes no search from it, an act the reads by hash found standing,
   // and answers with the whole range left, the search position given returned as it was given.
   if (query.after !== undefined && query.after > final.number) {
@@ -722,7 +772,7 @@ async function splitFacts(
     };
   }
   // An endpoint whose latest head is below the block the search has reached (the block before the search position's, or
-  // the position the caller gives, which the search reads from), the position given being at or below its final head,
+  // the position at issue, which the search reads from), the position at issue being at or below its final head,
   // is a node behind the search's own position: it does not hold what the search asks, and ends the search where the
   // call began, `history-gap`, never a range read whole with nothing in it (read-status rule 19).
   if (query.search !== undefined ? query.search.block > latest.number + 1n : start > latest.number) {
@@ -957,8 +1007,8 @@ async function splitFacts(
   await judge();
   const facts = compose();
   // The walk begins where the read would otherwise answer `absence-unproven`: the pages read whole, and nothing they
-  // found decides the answer. It reads from the block after the position given to the latest head, within the calls one
-  // call may make, and from then on is the search (`EvmCursor.proof`); the position's `block` stays where the pages
+  // found decides the answer. It reads from the block after the position at issue to the latest head, within the calls
+  // one call may make, and from then on is the search (`EvmCursor.proof`); the position's `block` stays where the pages
   // reached. A transaction it meets is read and classed as the pages' are.
   if (plan.reader === undefined || walked !== undefined) return facts;
   const answer = decide(facts, query, LEDGER);

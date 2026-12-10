@@ -15,6 +15,7 @@ import { carriedKeyAuthorization } from "../src/internal/tempo-envelope.js";
 import { subscriptionTempo, type SessionRef } from "../src/mpp.js";
 import { ACCOUNT_KEYCHAIN, KEY_AUTHORIZATION_WITNESS_TOPIC } from "../src/tempo.js";
 import { tempoLedgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/mpp-subscription-tempo.json", import.meta.url), "utf8"));
 const LIVE = V["L2"] as { raw: Hex; receipt: { blockNumber: string; logs: EvmLog[] }; transferTo: Hex; transferToken: Hex; expectSettled: { transaction: Hex } };
@@ -46,7 +47,7 @@ describe("mpp/subscription/tempo: the issued key's authorization never lands; th
       // The key authorization presented: one for the issued key, which is not the landed one.
       signed: `0x${"11".repeat(32)}`,
     };
-    expect(await subscriptionTempo.status(ref as never, reader as never, { act: "payment", finality: "finalized", after: BLOCK - 100n })).toMatchObject({
+    expect(await subscriptionTempo.status(issuedAt(ref as never, BLOCK - 100n), reader as never, { act: "payment", finality: "finalized" })).toMatchObject({
       state: "settled",
       transaction: TX,
       position: BLOCK,

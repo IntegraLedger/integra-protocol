@@ -71,6 +71,7 @@ import {
 import { H, challenge, link, load, readerFor, topicOf, withBigints, wordOf } from "./mpp-fixtures.js";
 import { viemRead } from "./eip155-tempo-mpp-split-oracle.js";
 import { rowsOf } from "./rows.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const E = load("mpp-session-evm.json");
 const T = load("mpp-session-tempo.json");
@@ -682,8 +683,8 @@ describe("mpp-session-tempo.json", () => {
     expect(await run(refV1, [v1OtherSalt])).toEqual(T.TS6.expectNotFound);
     // The opening at a position given at its own block is settled, through sessionStatus and through the pairing's
     // status: an act decides wherever it lies, at or before the position given included (read-status rule 16).
-    expect(await run(ref, [opened(f.escrowV2, H)], { ...FINAL, after: 100n })).toEqual(T.TS6.expectSettled);
-    const own = await sessionTempo.status(ref, readerFor("eip155:42431", { status: 1, blockNumber: "100", logs: [opened(f.escrowV2, H)] }), { ...FINAL, after: 100n });
+    expect(await run(issuedAt(ref, 100n), [opened(f.escrowV2, H)], FINAL)).toEqual(T.TS6.expectSettled);
+    const own = await sessionTempo.status(issuedAt(ref, 100n), readerFor("eip155:42431", { status: 1, blockNumber: "100", logs: [opened(f.escrowV2, H)] }), FINAL);
     expect(withBigints(own)).toEqual(T.TS6.expectSettled);
   });
 
@@ -1842,7 +1843,7 @@ describe("mpp-subscription-tempo.json", () => {
     // Through the pairing's own status, the close at a position given at its own block is settled: an act decides
     // wherever it lies, at or before the position given included (read-status rule 16).
     const revoked = readerFor("eip155:42431", { status: 1, blockNumber: "90", logs: [log(KEY_REVOKED_TOPIC, topicOf(f.payer), topicOf(f.accessKey))] });
-    expect(await subscriptionTempo.status({ ...close, transaction: `0x${"77".repeat(32)}` }, revoked, { ...FINAL, after: 90n })).toEqual({
+    expect(await subscriptionTempo.status(issuedAt({ ...close, transaction: `0x${"77".repeat(32)}` }, 90n), revoked, FINAL)).toEqual({
       state: "settled",
       transaction: `0x${"77".repeat(32)}`,
       position: 90n,

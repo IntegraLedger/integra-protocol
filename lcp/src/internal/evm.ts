@@ -28,7 +28,9 @@ import type { PaymentRequirements } from "../x402.js";
 import { EIP155_X402 } from "./data/eip155-x402.js";
 import {
   decide,
+  fromReference,
   type CarriesUndecoded,
+  type DecideQuery,
   type Facts,
   type Ledger,
   type RecoverInput,
@@ -37,6 +39,7 @@ import {
   type UnreadableReason,
 } from "./read.js";
 import type { Coverage } from "./registry.js";
+import { bigintAtIssue, type AtIssue, type IssuePosition } from "./position.js";
 import type { EvmBlockReceipt, EvmHeader, EvmProof } from "./evm-block-walk.js";
 
 export type { Hex } from "../evm-abi.js";
@@ -295,27 +298,27 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
 
 /**
  * The search's position, which a `pending` answer returns and the next call takes: `block`, the block the search
- * resumes from; `found`, the hash of the transaction an earlier call met that consumed the single-use value, which
- * the next call reads again by its hash, since the range it resumes from no longer lists it, so that a search resumed
+ * resumes from; `found`, the hash of the transaction an earlier call met that consumed the single-use value, which the
+ * next call reads again by its hash, since the range it resumes from no longer lists it, so that a search resumed
  * across calls answers as one read whole in one call; `span`, the blocks of the last page the endpoint answered, from
  * which the next call's first page asks twice as many, at most `SEARCH_PAGE_BLOCKS`; and `below`, where the read has
- * begun to look below the position the caller gave for the transaction that consumed the value, the lowest block it
- * has read down to, every block from it to that position read, the next page ending one block below it, or the block
- * after that position where it has read nothing there yet; and `undecoded`, the hashes of
- * the transactions the search met in the calls before and could not decode, in the order it met them, which `decide`
- * writes (read-status rule 19): the search reads on past each, and the next call names each again without reading it
- * again; and `walk`, on a Tempo read whose value reads consumed and whose search met no transaction that consumed it,
- * how far the walk down from the head to the block that consumed it, and through that block's transactions, has read
- * (`EvmWalk`), so that the next call resumes it there; and `proof`, where the read has begun the block walk of the
- * profile `eip155-block-walk`, which then is the search for H from the block after the position given to the latest
- * head, the log listing no longer read, how far it has read and the search it walks (`EvmProof`), the transaction
- * `found` carries then lying below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
+ * begun to look below the position at issue its reference states for the transaction that consumed the value, the
+ * lowest block it has read down to, every block from it to that position read, the next page ending one block below it,
+ * or the block after that position where it has read nothing there yet; and `undecoded`, the hashes of the transactions
+ * the search met in the calls before and could not decode, in the order it met them, which `decide` writes (read-status
+ * rule 19): the search reads on past each, and the next call names each again without reading it again; and `walk`, on
+ * a Tempo read whose value reads consumed and whose search met no transaction that consumed it, how far the walk down
+ * from the head to the block that consumed it, and through that block's transactions, has read (`EvmWalk`), so that the
+ * next call resumes it there; and `proof`, where the read has begun the block walk of the profile `eip155-block-walk`,
+ * which then is the search for H from the block after the position at issue to the latest head, the log listing no
+ * longer read, how far it has read and the search it walks (`EvmProof`), the transaction `found` carries then lying
+ * below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
  * where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below
- * the position given; `undecoded` where the search met no transaction it could not decode; `walk` where no walk has
+ * the position at issue; `undecoded` where the search met no transaction it could not decode; `walk` where no walk has
  * begun, or where one found the transaction that consumed the value and read it; `proof` where no block walk has begun.
  * Only `block`, `below`, `walk` and `proof` move the search: a position is past another where its `block` is later, or,
- * at the same block, its `below` lower, or, at the same block and `below`, its `walk` further on, or, at the same block,
- * `below` and `walk`, its `proof` further on (`movedOn`).
+ * at the same block, its `below` lower, or, at the same block and `below`, its `walk` further on, or, at the same
+ * block, `below` and `walk`, its `proof` further on (`movedOn`).
  */
 export interface EvmCursor extends CarriesUndecoded {
   readonly block: bigint;
@@ -410,10 +413,14 @@ export type EvmStatus = StatusAnswer<bigint, EvmMark, EvmCursor>;
 export type EvmBreadthStatus = StatusAnswer<bigint, EvmMark, EvmCursor>;
 /** What an EVM `status` takes beside the reference and the reader. */
 export type EvmQuery<Ref> = StatusQuery<Ref, bigint, EvmMark, EvmCursor>;
+/**
+ * What an EVM read gives `decide`: its query, with the block of the position at issue its reference states (`startOf`).
+ */
+export type EvmDecideQuery = DecideQuery<unknown, bigint, EvmMark, EvmCursor>;
 
 /**
  * A search position of the form `EvmCursor` states: a block; where it names one, a transaction's hash; where it gives
- * them, a span of at least one block, a block below the position given, a list of transactions' hashes the search
+ * them, a span of at least one block, a block below the position at issue, a list of transactions' hashes the search
  * could not decode, a Tempo walk of the form `EvmWalk` states, and a block walk of the form `EvmProof` states.
  */
 export function isEvmCursor(c: unknown): c is EvmCursor {
@@ -430,11 +437,11 @@ export function isEvmCursor(c: unknown): c is EvmCursor {
 /**
  * Whether a call moved the search on (read-status rule 19): whether the position it answers is past the one it began
  * from, its `block` later, or, at the same block, its `below` lower than the one it began from, or set where that one
- * read nothing below the position given (`began.below` absent), or, at the same block and `below`, its `walk` further on
- * (`walkMovedOn`), or, at the same block, `below` and `walk`, its `proof` further on (`proofMovedOn`). A position that
- * answers no `below` read nothing below the position given, and its `below` is the one it began from: a read gives
- * `began.below` the block after the position given where it gives no `below`. `span`, `found` and `undecoded` move the
- * search nowhere. No position answered is past none.
+ * read nothing below the position at issue (`began.below` absent), or, at the same block and `below`, its `walk`
+ * further on (`walkMovedOn`), or, at the same block, `below` and `walk`, its `proof` further on (`proofMovedOn`). A
+ * position that answers no `below` read nothing below the position at issue, and its `below` is the one it began from:
+ * a read gives `began.below` the block after the position at issue where it gives no `below`. `span`, `found` and
+ * `undecoded` move the search nowhere. No position answered is past none.
  */
 export function movedOn(
   answered: EvmCursor | undefined,
@@ -506,19 +513,44 @@ export function readerFault(ref: { network?: unknown }, reader: unknown): Unread
 }
 
 /**
- * True for a query an EVM `status` takes: an act, a mark, and, where given, a block number, a search position of the
- * form `EvmCursor` and other acts.
+ * True for a query an EVM `status` takes: an act, a mark, and, where given, a search position of the form `EvmCursor`
+ * and other acts. Any other member is not read: the position a read starts from is its reference's (`startOf`).
  */
 export function isEvmQuery(q: unknown): q is EvmQuery<unknown> {
   if (!isObject(q)) return false;
-  const { act, finality, after, search, others } = q;
+  const { act, finality, search, others } = q;
   return (
     (act === "payment" || act === "agreement") &&
     EVM_MARKS.includes(finality as EvmMark) &&
-    (after === undefined || (typeof after === "bigint" && after >= 0n)) &&
     (search === undefined || isEvmCursor(search)) &&
     (others === undefined || (Array.isArray(others) && others.every(isObject)))
   );
+}
+
+/**
+ * The member an EVM or Tempo reference takes for the position at issue its option states (read-status rule 4), from
+ * what its protocol's `positionOf` read of that option, the seller's: `{ position }`, the block's number as a bigint
+ * and its hash as the option states it, `0x` and 64 hex digits in lower case, where it states one; nothing where it
+ * states none; and the refusal `positionOf` gave a malformed one.
+ */
+export function evmPosition(stated: IssuePosition | undefined | Refusal): { position?: AtIssue<bigint, Hex> } | Refusal {
+  if (isRefusal(stated)) return stated;
+  const position = bigintAtIssue(stated) as AtIssue<bigint, Hex> | undefined;
+  return position === undefined ? {} : { position };
+}
+
+/**
+ * The block an EVM or Tempo read of `ref` starts after: the number of the position at issue the reference states
+ * (`position`), which the pairing's `reference` takes from the option the payment answers, as the seller issued it
+ * (read-status rule 4), and from nothing the caller of `status` gives. Undefined where the reference states none: the
+ * read then has no position (read-status rule 18). Null where `position` is present and is not an object of `number`, a
+ * bigint at or above 0, and `hash`, 32 bytes as `0x` and 64 hex digits, which the read answers `unparseable`, with
+ * nothing read.
+ */
+export function startOf(ref: unknown): bigint | undefined | null {
+  const p = isObject(ref) ? ref["position"] : undefined;
+  if (p === undefined) return undefined;
+  return isObject(p) && typeof p["number"] === "bigint" && p["number"] >= 0n && isTxHash(p["hash"]) ? p["number"] : null;
 }
 
 /** The ledger of an EVM pairing at `coverage`: its marks in `EvmMark`'s order, `finalized` the final one; blocks by number. */
@@ -532,18 +564,19 @@ export function evmLedger(coverage: Coverage): Ledger<bigint, EvmMark> {
 }
 
 /**
- * The facts of an EVM read of the transaction `ref` names, `after` the position the caller gives, where it gives one.
- * Settled at a mark: that transaction, at its block and mark, succeeded, carrying H, signed by the payer, of the
- * pairing's kind and naming the payee, which consumed the single-use value. Reverted: that transaction included with a
- * failed result, which consumes no single-use value, at `finalized` where the read reached that mark and at `latest`
- * below it. Not found: nothing seen, the lookup read whole at coverage `none`. Any other reason: the transaction is not
- * an act that carries H, and nothing is seen. No read here reads the single-use value or a search, and none shows the
- * history. At coverage `full` the search for H is not made: its range is unread (`search.whole` false), so no answer is
- * `failed`. No read here reads the latest head, so the facts give no `through`: at coverage `none`, where `decide` would
- * answer `failed`, `before-position`, for the transaction it names at or before the position given, it answers `pending`,
- * `absence-unproven` (read-status rule 25). With no position given the read has none (`start` `none`), and a lookup that
- * does not find the transaction states no absence (read-status rule 18). The read reads the logs the reference names
- * and no member of the message the payer signed, so `presented` is `unshown`.
+ * The facts of an EVM read of the transaction `ref` names, `after` the block of the position at issue its reference
+ * states (`startOf`), where it states one. Settled at a mark: that transaction, at its block and mark, succeeded,
+ * carrying H, signed by the payer, of the pairing's kind and naming the payee, which consumed the single-use value.
+ * Reverted: that transaction included with a failed result, which consumes no single-use value, at `finalized` where
+ * the read reached that mark and at `latest` below it. Not found: nothing seen, the lookup read whole at coverage
+ * `none`. Any other reason: the transaction is not an act that carries H, and nothing is seen. No read here reads the
+ * single-use value or a search, and none shows the history. At coverage `full` the search for H is not made: its range
+ * is unread (`search.whole` false), so no answer is `failed`. No read here reads the latest head, so the facts give no
+ * `through`: at coverage `none`, where `decide` would answer `failed`, `before-position`, for the transaction it names
+ * at or before that position, it answers `pending`, `absence-unproven` (read-status rule 25). Where the reference
+ * states no position the read has none (`start` `none`), and a lookup that does not find the transaction states no
+ * absence (read-status rule 18). The read reads the logs the reference names and no member of the message the payer
+ * signed, so `presented` is `unshown`.
  */
 export function evmFacts(
   read: EvmRead<string>,
@@ -566,28 +599,32 @@ export function evmFacts(
 }
 
 /**
- * The answer the profile `read-status` gives for an EVM read at `coverage` (`evmFacts`), or the query's own fault: a
- * query that is not an object naming the act is `unreadable`, `unparseable`, as `decide` answers it.
+ * The answer the profile `read-status` gives for an EVM read at `coverage` (`evmFacts`), from the position at issue
+ * `ref` states (`startOf`), or the query's own fault: a query that is not an object naming the act is `unreadable`,
+ * `unparseable`, as `decide` answers it, and so is a reference whose `position` is out of form.
  */
 export function evmAnswer(
   read: EvmRead<string>,
-  ref: { transaction: Hex },
+  ref: { transaction: Hex; position?: AtIssue<bigint, Hex> },
   query: EvmQuery<unknown>,
   coverage: Coverage,
 ): EvmStatus {
-  return decide(evmFacts(read, ref, coverage, isObject(query) ? query.after : undefined), query, evmLedger(coverage));
+  const start = startOf(ref);
+  if (start === null) return QUERY_UNPARSEABLE;
+  return decide(evmFacts(read, ref, coverage, start), fromReference(query, start), evmLedger(coverage));
 }
 
 /**
- * A status read through `read` at `coverage`: a query that is not one `status` takes is unreadable `unparseable`, with
- * nothing read; otherwise the profile's answer for what `read` observed (`evmAnswer`, from `evmFacts`).
+ * A status read through `read` at `coverage`: a query that is not one `status` takes, or a reference whose `position`
+ * is out of form (`startOf`), is unreadable `unparseable`, with nothing read; otherwise the profile's answer for what
+ * `read` observed (`evmAnswer`, from `evmFacts`).
  */
-export function evmStatusOf<Ref extends { transaction: Hex }>(
+export function evmStatusOf<Ref extends { transaction: Hex; position?: AtIssue<bigint, Hex> }>(
   read: (ref: Ref, reader: EvmReader) => Promise<EvmRead<string>>,
   coverage: Coverage,
 ): (ref: Ref, reader: EvmReader, query: EvmQuery<Ref>) => Promise<EvmStatus> {
   return async (ref, reader, query) => {
-    if (!isEvmQuery(query)) return QUERY_UNPARSEABLE;
+    if (!isEvmQuery(query) || startOf(ref) === null) return QUERY_UNPARSEABLE;
     return evmAnswer(await read(ref, reader), ref, query, coverage);
   };
 }
@@ -935,6 +972,12 @@ export interface EvmRef {
   authorization?: PullAuthorization;
   /** The option's payee, which `reference` takes from the option the payment answers. */
   payee: string;
+  /**
+   * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block
+   * number and that block's hash. The pairing's `reference` takes it from that option alone, and `status` starts its
+   * read from it (`startOf`); absent where the option states none.
+   */
+  position?: AtIssue<bigint, Hex>;
 }
 
 /**
@@ -947,17 +990,18 @@ export interface EvmRef {
  * event of one contract, as Tempo's `TransferWithMemo` carries the memo and the transfer together, they are one log:
  * the transfer counts only from a log that carries the binding. Where the binding log is the DelegationManager's
  * `RedeemedDelegation`, only a leaf's log carries it: one whose delegate (data word 1) is the redeemer (topic 2) or the
- * wildcard delegate, as `redeemedLeafRecover` reads it. The transfer's `from` is then that leaf's root delegator
- * (topic 1); two leaves of one root delegator redeemed in one transaction are read alike, so one transfer from it
- * counts for either. Settled carries the highest finality mark reached and the receipt's block as the position: the act
- * at that mark, `settled` at or above the finality asked for and `below-mark` under it. A receipt the reader does not
- * hold, a reverted one, a missing log, and a transfer a Tempo receive policy sent to `RECEIVE_POLICY_GUARD` are no act,
- * and with no search for H yet answer `pending` `search-incomplete`, the search's range left unread (`rangeLeft`): no
- * answer is `failed`, with a position given or with none. A reader that rejects is unreadable by its error
- * (`rejected`), a reader for another network `chain-mismatch`, and a ref whose `transaction` is not a 32-byte hash, or
- * whose `bindingLog` or `transferLog` is present and not of the form a reference writes, a malformed reader answer, a
- * receipt that names another transaction than the ref's among them, or a query that is not one `status` takes,
- * `unparseable`, with nothing read for a ref or a query. At most three calls.
+ * wildcard delegate, as `redeemedLeafRecover` reads it. The transfer's `from` is then that leaf's root delegator (topic
+ * 1); two leaves of one root delegator redeemed in one transaction are read alike, so one transfer from it counts for
+ * either. Settled carries the highest finality mark reached and the receipt's block as the position: the act at that
+ * mark, `settled` at or above the finality asked for and `below-mark` under it. A receipt the reader does not hold, a
+ * reverted one, a missing log, and a transfer a Tempo receive policy sent to `RECEIVE_POLICY_GUARD` are no act, and
+ * with no search for H yet answer `pending` `search-incomplete`, the search's range left unread (`rangeLeft`): no
+ * answer is `failed`, with a position at issue (`position`, `startOf`) or with none. A reader that rejects is
+ * unreadable by its error (`rejected`), a reader for another network `chain-mismatch`, and a ref whose `transaction` is
+ * not a 32-byte hash, or whose `bindingLog` or `transferLog` is present and not of the form a reference writes, a
+ * malformed reader answer, a receipt that names another transaction than the ref's among them, a ref whose `position`
+ * is out of form (`startOf`), or a query that is not one `status` takes, `unparseable`, with nothing read for a ref's
+ * position or a query. At most three calls.
  */
 export async function evmStatus(
   ref: EvmRef & { transaction: Hex },

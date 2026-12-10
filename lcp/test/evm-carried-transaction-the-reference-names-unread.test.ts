@@ -13,6 +13,7 @@ import { mppPermit2Status, type MppEvmStatus } from "../src/internal/mpp-evm-rea
 import { exactEip3009 } from "../src/x402.js";
 import { readerOf, wordOf, type Chain, type ChainTx } from "./evm-chain.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const NETWORK = "eip155:84532" as const;
 const PAYER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266" as Hex;
@@ -61,8 +62,8 @@ describe("x402/exact/eip155/eip3009: the carried transaction is the one the refe
   });
 
   it("is unreadable, history-gap, where the endpoint no longer holds its receipt, though the head moved", async () => {
-    const query = { act: "payment", finality: "finalized", after: 900n } as const;
-    const first = await exactEip3009.status(ref as never, readerOf(chain(1040n)), query as never);
+    const query = { act: "payment", finality: "finalized" } as const;
+    const first = await exactEip3009.status(issuedAt(ref as never, 900n), readerOf(chain(1040n)), query as never);
     // The first call reads T1 by the lookup and carries it, below the position it answers.
     expect(first).toMatchObject({ state: "pending", search: { block: 1041n, found: T1 } });
     const search = (first as { search: EvmCursor }).search;
@@ -78,7 +79,7 @@ describe("x402/exact/eip155/eip3009: the carried transaction is the one the refe
         }
         return receipt(tx);
       };
-      expect(await exactEip3009.status(ref as never, moved, { ...query, search } as never)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+      expect(await exactEip3009.status(issuedAt(ref as never, 900n), moved, { ...query, search } as never)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
       expect(asked).toBeGreaterThan(0);
     }
   });
@@ -117,7 +118,7 @@ describe("mpp/charge/evm/permit2: the transaction the reference names, which too
     presented: { permitted: `${CURRENCY}:1000`, nonce: NONCE, deadline: DEADLINE, owner: PAYER, transfers: `${PAYEE}:1000`, witness: `0x${"77".repeat(32)}` },
     transaction: named,
   });
-  const query: EvmQuery<unknown> = { act: "payment", finality: "finalized", after: AFTER };
+  const query: EvmQuery<unknown> = { act: "payment", finality: "finalized" };
   /** `nonceBitmap(payer, nonce >> 8)`: the nonce's bit set from block `from`. */
   const bitmap = (from: bigint): NonNullable<LedgerSpec["call"]> => (_to, data, block) => {
     if (!data.startsWith("0x4fe02b44")) throw new ReaderError("transport", "no such call");
@@ -154,7 +155,7 @@ describe("mpp/charge/evm/permit2: the transaction the reference names, which too
     const tx = invalidation(20n);
     const asked: Hex[] = [];
     const answers = await threeCalls((call, search) =>
-      mppPermit2Status(ref(tx.hash) as never, lacking(call, tx, asked), { ...query, search: search ?? { block: 41n, found: tx.hash } }),
+      mppPermit2Status(issuedAt(ref(tx.hash) as never, AFTER), lacking(call, tx, asked), { ...query, search: search ?? { block: 41n, found: tx.hash } }),
     );
     expect(answers).toEqual([0, 1, 2].map(() => ({ state: "unreadable", reason: "history-gap", foreign: [] })));
     expect(asked.length).toBeGreaterThanOrEqual(3);
@@ -164,7 +165,7 @@ describe("mpp/charge/evm/permit2: the transaction the reference names, which too
     // The invalidation at block 5, below the position given: the read below lists it, and its receipt is not held.
     const tx = invalidation(5n);
     const asked: Hex[] = [];
-    const answers = await threeCalls((call, search) => mppPermit2Status(ref(tx.hash) as never, lacking(call, tx, asked), search === undefined ? query : { ...query, search }));
+    const answers = await threeCalls((call, search) => mppPermit2Status(issuedAt(ref(tx.hash) as never, AFTER), lacking(call, tx, asked), search === undefined ? query : { ...query, search }));
     // The first call moves the read below on from the position given to the block above the invalidation, and holds it
     // there; every later call begins there and lists it again: a fault no call passes.
     expect(answers).toEqual([

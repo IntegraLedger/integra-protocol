@@ -312,6 +312,19 @@ export function blockHash(b: Blocks, n: bigint): Hex {
   return `0x${tag.toString(16).padStart(2, "0")}b1${n.toString(16).padStart(60, "0")}` as Hex;
 }
 
+/**
+ * The position at issue an option states at block `n`, as a reference carries it: the block's number, and its hash on a
+ * constructed ledger's first fork (`blockHash`), in the spelling an eip155 option states a block's hash in.
+ */
+export function atIssue(n: bigint): { readonly number: bigint; readonly hash: Hex } {
+  return { number: n, hash: blockHash({ txs: [], latest: n }, n) };
+}
+
+/** `ref` stating the position at issue at block `n` (`atIssue`), as `reference` gives it from an option that states it. */
+export function issuedAt<R>(ref: R, n: bigint): R {
+  return { ...(ref as object), position: atIssue(n) } as R;
+}
+
 /** `headers` and `blockReceipts` over a constructed ledger: each block's transactions as receipts, in the order given. */
 export function blockMembers(b: Blocks): BlockMembers {
   const asked: string[] = [];

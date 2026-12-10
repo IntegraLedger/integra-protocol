@@ -16,6 +16,7 @@ import { carriedKeyAuthorization, keyAuthorizationSigner } from "../src/internal
 import { subscriptionTempo, type SessionRef } from "../src/mpp.js";
 import { ACCOUNT_KEYCHAIN, KEY_AUTHORIZATION_WITNESS_TOPIC } from "../src/tempo.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "./eip155-tempo-mpp-tempo-ledger.js";
+import { atIssue } from "./evm-blocks.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/mpp-subscription-tempo.json", import.meta.url), "utf8"));
 const LIVE = V["L2"] as { raw: Hex; receipt: { status: 0 | 1; blockNumber: string; logs: EvmLog[] }; transferTo: Hex; transferToken: Hex; expectSettled: { transaction: Hex } };
@@ -38,6 +39,8 @@ const ledger = (over: Partial<TempoLedgerSpec> = {}) =>
     txs: [{ hash: TX, block: BLOCK, status: 1, from: account, to: null, input: "0x", logs: LIVE.receipt.logs, raw: LIVE.raw }],
     ...over,
   });
+/** The block of the position at issue the reference states, where a test states no other. */
+const ISSUED = BLOCK - 100n;
 const ref = (over: Partial<SessionRef> = {}): SessionRef => ({
   network: "eip155:42431",
   payee: LIVE.transferTo,
@@ -45,9 +48,10 @@ const ref = (over: Partial<SessionRef> = {}): SessionRef => ({
   accessKey: { keyId: key.keyId.toLowerCase() as Hex, token: LIVE.transferToken, to: `0x${"00".repeat(32)}` },
   payer: account,
   signed: keccak256(carried),
+  position: atIssue(ISSUED),
   ...over,
 });
-const query = { act: "payment", finality: "finalized", after: BLOCK - 100n } as const;
+const query = { act: "payment", finality: "finalized" } as const;
 const MOVED = [{ asset: LIVE.transferToken, to: LIVE.transferTo, amount: "1000000", transaction: TX, place: 3 }];
 
 describe("the activation read on the live Moderato activation", () => {
@@ -124,7 +128,7 @@ describe("the activation read by the key slot", () => {
   });
 
   it("settles on the activation the slot's read finds below the position given: an act found decides before the position (read-status rule 16)", async () => {
-    expect(await subscriptionTempo.status(ref() as never, ledger() as never, { ...query, after: BLOCK + 2n })).toEqual({
+    expect(await subscriptionTempo.status(ref({ position: atIssue(BLOCK + 2n) }) as never, ledger() as never, query)).toEqual({
       state: "settled",
       transaction: TX,
       position: BLOCK,
@@ -163,9 +167,9 @@ describe("the activation read by the key slot", () => {
     ];
     const reasons = ["history-gap", "transport", "transport"];
     for (const [i, reader] of readers.entries()) {
-      const first = await subscriptionTempo.status(ref() as never, reader as never, { ...query, after });
+      const first = await subscriptionTempo.status(ref({ position: atIssue(after) }) as never, reader as never, query);
       expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { block: HEADS.finalized + 1n, walk: walks[i] }, foreign: [] });
-      const next = await subscriptionTempo.status(ref() as never, reader as never, { ...query, after, search: (first as { search: object }).search } as never);
+      const next = await subscriptionTempo.status(ref({ position: atIssue(after) }) as never, reader as never, { ...query, search: (first as { search: object }).search } as never);
       expect(next).toEqual({ state: "unreadable", reason: reasons[i], foreign: [] });
     }
   });
@@ -273,7 +277,7 @@ describe("the activation read by the witness's burn mark", () => {
   });
 
   it("answers absence-unproven where the burn lies at or before the position given and its search proves no absence: before-position needs the proof every failed needs (read-status rule 16)", async () => {
-    expect(await subscriptionTempo.status(ref() as never, ledger({ txs: [burnTx(BLOCK + 1n)] }) as never, { ...query, after: BLOCK + 2n })).toEqual({
+    expect(await subscriptionTempo.status(ref({ position: atIssue(BLOCK + 2n) }) as never, ledger({ txs: [burnTx(BLOCK + 1n)] }) as never, query)).toEqual({
       state: "pending",
       reason: "absence-unproven",
       rangeLeft: false,
@@ -294,11 +298,11 @@ describe("the activation read by the witness's burn mark", () => {
   });
 
   it("keeps the walk to the burn where the endpoint does not hold the state the burn's first block needs, and is unreadable, history-gap, at the call that resumes it there (read-status rule 19)", async () => {
-    const base = ledger({ txs: [], burns: [{ account, witness: witness.topics[2]!, from: query.after - 50n }] });
+    const base = ledger({ txs: [], burns: [{ account, witness: witness.topics[2]!, from: ISSUED - 50n }] });
     const reader = {
       ...base,
       call: async (to: Hex, data: Hex, block: bigint) => {
-        if (block < query.after) throw new ReaderError("history", "state pruned");
+        if (block < ISSUED) throw new ReaderError("history", "state pruned");
         return base.call(to, data, block);
       },
     };
@@ -373,8 +377,9 @@ describe("the recorded reverted activation (test/fixtures/tempo-access-key.json,
       payer: F.account,
       // The recording holds no key authorization's bytes; the read compares none whose transaction it cannot decode.
       signed: `0x${"11".repeat(32)}`,
+      position: atIssue(at - 1000n),
     };
-    const q = { act: "payment", finality: "finalized", after: at - 1000n } as const;
+    const q = { act: "payment", finality: "finalized" } as const;
     const { signed: _, ...unsigned } = recorded;
     expect(await subscriptionTempo.status(unsigned as never, reader as never, q)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     // The walk finds the slot's first consumed block, and the node does not return the signed bytes of its transaction:

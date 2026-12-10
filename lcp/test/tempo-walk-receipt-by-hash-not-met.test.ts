@@ -23,7 +23,7 @@ import { sessionTempo, subscriptionTempo, type SessionRef } from "../src/mpp.js"
 import { CHANNEL_OPENED_V2_TOPIC, expiringNonceHash, KEY_AUTHORIZATION_WITNESS_TOPIC, OPEN_V2_SELECTOR, TIP20_CHANNEL_RESERVE, tempoChannelId, TRANSFER_WITH_MEMO_TOPIC } from "../src/tempo.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "./eip155-tempo-mpp-tempo-ledger.js";
 import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
-import { blockHash, walkingReader, type Blocks } from "./evm-blocks.js";
+import { blockHash, issuedAt, walkingReader, type Blocks } from "./evm-blocks.js";
 import { activationTx, keyAuthorizationItems, signed, signedKeyAuthorization } from "./read-kit/forms/eip155-tempo-mpp-tempo.js";
 
 const PAYEE_KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as const;
@@ -147,21 +147,21 @@ describe("a receipt by hash stating success at a final block, the value unconsum
     const pay = await pulled();
     expect(T0 + 15n).toBeLessThan(BigInt(pay.ref.validBefore!));
     const r = stale(ledger(heads(15n)), pay.hash, pay.raw, () => succeeded(paidLogs(pay.raw), 12n, canonical(12n)));
-    expect(await tempoSplitMemo.status({ ...pay.ref, transaction: pay.hash }, r, split({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(await tempoSplitMemo.status(issuedAt({ ...pay.ref, transaction: pay.hash }, 10n), r, split())).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 
   it("session v2: the opening never landed and can still land; by hash, succeeded at block 12: pending, instrument-live", async () => {
     const o = await openingV2(T0 + 60n);
     const r = stale(ledger(heads(15n)), o.hash, o.raw, () => succeeded(o.logs, 12n, canonical(12n)));
     const ref = { ...(o.ref as object), transaction: o.hash } as unknown as SessionRef;
-    expect(await sessionTempo.status(ref as never, r as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(await sessionTempo.status(issuedAt(ref as never, 10n), r as never, session())).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 
   it("subscription: the activation never landed and can still land, the key's slot unregistered; by hash, succeeded at block 12: pending, instrument-live", async () => {
     const a = await activation(T0 + 500n);
     const r = stale(ledger(heads(15n)), a.hash, a.raw, () => succeeded(a.logs, 12n, canonical(12n)));
     const ref = { ...(a.ref as object), transaction: a.hash } as unknown as SessionRef;
-    expect(await subscriptionTempo.status(ref as never, r as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(await subscriptionTempo.status(issuedAt(ref as never, 10n), r as never, session())).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 });
 
@@ -174,13 +174,13 @@ describe("split-memo pull: a receipt by hash stating success at block 30, which 
     const base = stale(ledger(), pay.hash, pay.raw, () => (answer ? succeeded(paidLogs(pay.raw), 30n, which === "replaced" ? replaced(30n) : canonical(30n)) : null), blocks);
     const reader = { ...base, headers: async (from: bigint, to: bigint) => (from === 11n ? (await base.headers(from, to)).slice(0, 9) : base.headers(from, to)) };
     const ref = { ...pay.ref, transaction: pay.hash };
-    const first = await tempoSplitMemo.status(ref, reader, split({ after: 10n }));
+    const first = await tempoSplitMemo.status(issuedAt(ref, 10n), reader, split());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 20n } } });
     delete blocks.headersFault;
     answer = true;
-    const second = await tempoSplitMemo.status(ref, reader, split({ after: 10n, search: searchOf(first) }));
+    const second = await tempoSplitMemo.status(issuedAt(ref, 10n), reader, split({ search: searchOf(first) }));
     expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 30n } } });
-    expect(await tempoSplitMemo.status(ref, reader, split({ after: 10n, search: searchOf(second) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await tempoSplitMemo.status(issuedAt(ref, 10n), reader, split({ search: searchOf(second) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
 
@@ -189,23 +189,23 @@ describe("a receipt by hash stating success below the position given, the value 
     const pay = await pulled();
     const ref = { ...pay.ref, transaction: pay.hash };
     const live = stale(ledger(heads(15n)), pay.hash, pay.raw, () => succeeded(paidLogs(pay.raw), 5n, canonical(5n)));
-    expect(await tempoSplitMemo.status(ref, live, split({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(await tempoSplitMemo.status(issuedAt(ref, 10n), live, split())).toMatchObject({ state: "pending", reason: "instrument-live" });
     const lapsed = stale(ledger(heads(100n)), pay.hash, pay.raw, () => succeeded(paidLogs(pay.raw), 5n, canonical(5n)));
-    expect(await tempoSplitMemo.status(ref, lapsed, split({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
+    expect(await tempoSplitMemo.status(issuedAt(ref, 10n), lapsed, split())).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
   });
 
   it("session v2, the opening can still land: pending, instrument-live", async () => {
     const o = await openingV2(T0 + 60n);
     const r = stale(ledger(heads(15n)), o.hash, o.raw, () => succeeded(o.logs, 5n, canonical(5n)));
     const ref = { ...(o.ref as object), transaction: o.hash } as unknown as SessionRef;
-    expect(await sessionTempo.status(ref as never, r as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(await sessionTempo.status(issuedAt(ref as never, 10n), r as never, session())).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 
   it("subscription, the activation can still land: pending, instrument-live", async () => {
     const a = await activation(T0 + 500n);
     const r = stale(ledger(heads(15n)), a.hash, a.raw, () => succeeded(a.logs, 5n, canonical(5n)));
     const ref = { ...(a.ref as object), transaction: a.hash } as unknown as SessionRef;
-    expect(await subscriptionTempo.status(ref as never, r as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(await subscriptionTempo.status(issuedAt(ref as never, 10n), r as never, session())).toMatchObject({ state: "pending", reason: "instrument-live" });
   });
 });
 
@@ -213,7 +213,7 @@ describe("a receipt by hash stating success above the latest head the call read:
   it("split-memo pull, the payment can still land; by hash, succeeded at block 20, the latest head 15: pending, instrument-live, naming no transaction", async () => {
     const pay = await pulled();
     const r = stale(ledger(heads(15n)), pay.hash, pay.raw, () => succeeded(paidLogs(pay.raw), 20n, replaced(20n)));
-    const a = await tempoSplitMemo.status({ ...pay.ref, transaction: pay.hash }, r, split({ after: 10n }));
+    const a = await tempoSplitMemo.status(issuedAt({ ...pay.ref, transaction: pay.hash }, 10n), r, split());
     expect(a).toMatchObject({ state: "pending", reason: "instrument-live" });
     expect(a).not.toHaveProperty("transaction");
   });

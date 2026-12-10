@@ -11,7 +11,7 @@
 import { decodeFunctionData, encodeFunctionData, parseAbi, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 import { ReaderError, type EvmLog, type EvmReader, type EvmTransaction } from "../src/evm.js";
-import { place, sessionEvm, type MppChallenge, type MppCredential, type SessionRef } from "../src/mpp.js";
+import { place, sessionEvm, withPosition, type IssuePosition, type MppChallenge, type MppCredential, type SessionRef } from "../src/mpp.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 import { H, challenge, link, load, withBigints } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
@@ -46,8 +46,10 @@ function reader(tx: Body | null | "error", receipt: Receipt = R.receipt): EvmRea
 }
 
 /** The authorization or Permit2 opening of the channel for H, signed off by fixed bytes; no check reads a signature. */
-async function signedOpening(credentialType: "authorization" | "permit2"): Promise<MppCredential<MppChallenge>> {
-  const ch = (place([challenge("evm", "session", f.request)], H, link, challenge("evm", "session", f.request), 0) as (MppChallenge & { id: string })[])[0]!;
+async function signedOpening(credentialType: "authorization" | "permit2", position?: IssuePosition): Promise<MppCredential<MppChallenge>> {
+  // The challenge as issued, stating the position at issue where a case gives one, before `place` writes H.
+  const issued = position === undefined ? challenge("evm", "session", f.request) : (withPosition(challenge("evm", "session", f.request), position) as MppChallenge);
+  const ch = (place([issued], H, link, issued, 0) as (MppChallenge & { id: string })[])[0]!;
   const u = await sessionEvm.build(
     { challenge: ch, from: f.payer, now: f.now, deposit: BigInt(f.deposit), credentialType, tokenDomain: f.tokenDomain },
     H,
@@ -133,7 +135,7 @@ describe("ES10: the opening read by its funding", () => {
     time: { base: string; perBlock: string };
     usedFrom: string | null;
     named?: Hex;
-    after?: string;
+    position?: IssuePosition;
     transactions: { hash: Hex; block: string; status: 0 | 1; from: Hex; to: Hex; input: Hex; logs: EvmLog[] }[];
     expect: unknown;
   };
@@ -152,7 +154,7 @@ describe("ES10: the opening read by its funding", () => {
 
   for (const row of rowsOf(X.cases as Row[], "mpp-session-evm.json ES10.cases", { exact: 15 })) {
     it(row.case, async () => {
-      const ref = await referenceOf(await signedOpening(row.funding));
+      const ref = await referenceOf(await signedOpening(row.funding, row.position));
       const n = (x: string) => BigInt(x);
       const usedFrom = row.usedFrom === null ? undefined : n(row.usedFrom);
       const word = (set: boolean): Hex =>
@@ -164,8 +166,9 @@ describe("ES10: the opening read by its funding", () => {
         txs: row.transactions.map((t) => ({ ...t, block: n(t.block) })),
         call: (_to, _data, block) => word(usedFrom !== undefined && block >= usedFrom),
       });
-      const query = { ...FINAL, ...(row.after === undefined ? {} : { after: n(row.after) }) };
-      const answer = await sessionEvm.status({ ...ref, ...(row.named === undefined ? {} : { transaction: row.named }) } as never, reader as never, query);
+      // The reference states the position the challenge states (`sessionEvm.reference`).
+      expect(ref.position).toEqual(row.position === undefined ? undefined : { number: n(row.position.number), hash: row.position.hash });
+      const answer = await sessionEvm.status({ ...ref, ...(row.named === undefined ? {} : { transaction: row.named }) } as never, reader as never, FINAL);
       expect(withBigints(answer)).toEqual(row.expect);
     });
   }

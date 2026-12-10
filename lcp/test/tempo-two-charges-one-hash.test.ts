@@ -20,6 +20,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { ledgerHash, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader as ledgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
 import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const PAYEE_KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as const;
 const PAYER = privateKeyToAccount(DEV_KEY).address;
@@ -112,7 +113,7 @@ describe("mpp/charge/tempo/split-memo: two charges of the payer under one H, rea
     expect(await tempoSplitMemo.status(namedFirst, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: keccak256(first.raw), presented: "no" });
     const named = { ...ref, transaction: keccak256(second.raw) };
     expect(await tempoSplitMemo.status(named, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: keccak256(second.raw), presented: "yes" });
-    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query({ after: 5n }))).toMatchObject({ state: "settled", transaction: keccak256(second.raw), presented: "yes" });
+    expect(await tempoSplitMemo.status(issuedAt(ref, 5n), ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: keccak256(second.raw), presented: "yes" });
   });
 
   it("settles on the first, presented no, where the second was signed and never sent: the payer's landed act carrying H to the payee is the act", async () => {

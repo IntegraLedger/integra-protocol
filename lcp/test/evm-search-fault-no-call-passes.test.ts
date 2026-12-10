@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { ReaderError, type EvmCursor, type Hex } from "../src/evm.js";
 import { exactEip3009 } from "../src/x402.js";
 import { readerOf, wordOf, type Chain, type ChainTx } from "./evm-chain.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const ABI = parseAbi([
   "event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)",
@@ -72,8 +73,8 @@ describe("x402/exact/eip155/eip3009: a fault no call passes", () => {
       };
       return r;
     };
-    const query = { act: "payment", finality: "finalized", after: 900n } as const;
-    const first = await exactEip3009.status(ref as never, pruned(chain([use(500n, PAYEE)], 1040n, 500n)), query as never);
+    const query = { act: "payment", finality: "finalized" } as const;
+    const first = await exactEip3009.status(issuedAt(ref as never, 900n), pruned(chain([use(500n, PAYEE)], 1040n, 500n)), query as never);
     // The read below began at the position given and read nothing there; the position marks it begun, and its range is
     // left for the next call (read-status rule 19).
     expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { block: 1041n, below: 901n }, foreign: [] });
@@ -82,7 +83,7 @@ describe("x402/exact/eip155/eip3009: a fault no call passes", () => {
     // fails again at block 901.
     const moved = pruned(chain([use(500n, PAYEE)], 1045n, 500n));
     refused.length = 0;
-    expect(await exactEip3009.status(ref as never, moved, { ...query, search } as never)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(await exactEip3009.status(issuedAt(ref as never, 900n), moved, { ...query, search } as never)).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
     expect(moved.asked).toContain("logs * 1041-1055");
     expect(refused.length).toBeGreaterThan(0);
     expect(refused.every((r) => r.endsWith("-900"))).toBe(true);
@@ -90,8 +91,8 @@ describe("x402/exact/eip155/eip3009: a fault no call passes", () => {
 
   it("is unreadable where the read of the transaction the position carries fails, though the head moved", async () => {
     // H used on the asset at block 1010 paying another account; the first call meets it and carries it.
-    const query = { act: "payment", finality: "finalized", after: 900n } as const;
-    const first = await exactEip3009.status(ref as never, readerOf(chain([use(1010n, ELSEWHERE)], 1040n, 1010n)), query as never);
+    const query = { act: "payment", finality: "finalized" } as const;
+    const first = await exactEip3009.status(issuedAt(ref as never, 900n), readerOf(chain([use(1010n, ELSEWHERE)], 1040n, 1010n)), query as never);
     expect(first).toMatchObject({ state: "pending", search: { block: 1041n, found: T1 } });
     const search = (first as { search: EvmCursor }).search;
     // The next call, the head moved on: the endpoint fails every read of the carried transaction's receipt.
@@ -105,7 +106,7 @@ describe("x402/exact/eip155/eip3009: a fault no call passes", () => {
       }
       return receipt(tx);
     };
-    expect(await exactEip3009.status(ref as never, moved, { ...query, search } as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+    expect(await exactEip3009.status(issuedAt(ref as never, 900n), moved, { ...query, search } as never)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
     expect(asked).toBe(1);
   });
 
@@ -114,7 +115,7 @@ describe("x402/exact/eip155/eip3009: a fault no call passes", () => {
     // is one the reader has not reached, not history it lacks (read-status rules 4, 18 and 19): no search is made from
     // it, and the answer waits for the reader's final head to reach it.
     const reader = readerOf(chain([], 1040n));
-    const a = await exactEip3009.status(ref as never, reader, { act: "payment", finality: "finalized", after: 1100n } as never);
+    const a = await exactEip3009.status(issuedAt(ref as never, 1100n), reader, { act: "payment", finality: "finalized" } as never);
     expect(reader.asked).toContain("block latest");
     expect(reader.asked.filter((x) => x.startsWith("logs "))).toEqual([]);
     expect(a).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });

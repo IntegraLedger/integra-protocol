@@ -7,7 +7,7 @@
 import { describe, expectTypeOf, it } from "vitest";
 import { exactAptos, type AptosPaymentPayload, type AptosUnsigned, type X402Read } from "../src/aptos.js";
 import { casperStatus, exactCasper, type CasperRefRead, type X402Advertise } from "../src/casper.js";
-import type { EvmMark, EvmQuery } from "../src/evm.js";
+import type { AtIssue, Eip3009Ref, EvmMark, EvmQuery, Hex } from "../src/evm.js";
 import type { Presented, PresentedOn, Surface } from "../src/index.js";
 import {
   chargeSolana,
@@ -38,6 +38,7 @@ describe("the types public signatures name", () => {
     expectTypeOf<HederaSessionUnsigned>().toMatchTypeOf<RailSessionUnsigned>();
     expectTypeOf<Presented>().toEqualTypeOf<PresentedOn[Surface]>();
     expectTypeOf<EvmQuery<unknown>["finality"]>().toEqualTypeOf<EvmMark>();
+    expectTypeOf<Eip3009Ref["position"]>().toEqualTypeOf<AtIssue<bigint, Hex> | undefined>();
     expectTypeOf<SvmPaymentPayload>().toMatchTypeOf<Presented>();
     expectTypeOf<XrplPaymentPayload>().toMatchTypeOf<Presented>();
   });

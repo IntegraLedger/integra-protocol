@@ -113,3 +113,4 @@ export type {
 export type { AuthCaptureRef, BatchEvmRef, Eip3009Ref, Erc7710Ref, Permit2Ref } from "./internal/evm-x402-reads.js";
 export type { EvmBlockReceipt, EvmHeader, EvmProof } from "./internal/evm-block-walk.js";
 export type { EvmReadRefBase, Signed, X402EvmRefBase } from "./internal/evm-x402.js";
+export type { AtIssue } from "./internal/position.js";

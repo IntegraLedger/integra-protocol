@@ -10,6 +10,7 @@ import { ReaderError, type Hex } from "../src/evm.js";
 import type { EvmCursor, EvmQuery } from "../src/internal/evm.js";
 import { mppPermit2Status, mppSessionOpeningStatus, type MppEvmStatus } from "../src/internal/mpp-evm-read.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import { atIssue } from "./evm-blocks.js";
 
 const ABI = parseAbi(["event UnorderedNonceInvalidation(address indexed owner, uint256 word, uint256 mask)"]);
 const NETWORK = "eip155:84532" as const;
@@ -28,6 +29,7 @@ const permit2Ref = {
   payer: PAYER,
   authorization: { at: PERMIT2, nonce: NONCE, deadline: DEADLINE },
   presented: { permitted: `${CURRENCY}:1000`, nonce: NONCE, deadline: DEADLINE, owner: PAYER, transfers: `${PAYEE}:1000`, witness: `0x${"77".repeat(32)}` },
+  position: atIssue(AFTER),
 };
 const openingRef = {
   network: NETWORK,
@@ -45,12 +47,20 @@ const openingRef = {
     owner: PAYER,
     witness: `${PAYEE}:0x${"e1".repeat(32)}:0x0000000000000000000000000000000000000000`,
   },
+  position: atIssue(AFTER),
 };
 const READS = [
-  { id: "mpp/charge/evm/permit2", status: (r: ReturnType<typeof ledgerReader>, q: EvmQuery<unknown>) => mppPermit2Status(permit2Ref as never, r, q) },
-  { id: "mpp/session/evm", status: (r: ReturnType<typeof ledgerReader>, q: EvmQuery<unknown>) => mppSessionOpeningStatus(openingRef as never, r, q) },
+  {
+    id: "mpp/charge/evm/permit2",
+    status: (r: ReturnType<typeof ledgerReader>, q: EvmQuery<unknown>, at = AFTER) => mppPermit2Status({ ...permit2Ref, position: atIssue(at) } as never, r, q),
+  },
+  {
+    id: "mpp/session/evm",
+    status: (r: ReturnType<typeof ledgerReader>, q: EvmQuery<unknown>, at = AFTER) => mppSessionOpeningStatus({ ...openingRef, position: atIssue(at) } as never, r, q),
+  },
 ] as const;
-const query: EvmQuery<unknown> = { act: "payment", finality: "finalized", after: AFTER };
+/** The query; the position the read starts from is the reference's, `AFTER`. */
+const query: EvmQuery<unknown> = { act: "payment", finality: "finalized" };
 
 /** `nonceBitmap(payer, nonce >> 8)`: the nonce's bit set from block `from`. */
 const bitmap = (from: bigint): NonNullable<LedgerSpec["call"]> => (_to, data, block) => {
@@ -150,9 +160,9 @@ describe.each(READS)("$id: an endpoint whose head is below the block the search 
     // An earlier call reached block 70 through a node at the head; this node's latest head is block 50.
     const reader = ledgerReader({ network: NETWORK, heads: headsAt(0), txs: [], call: bitmap(30n) });
     expect(await r.status(reader, { ...query, search: { block: 71n } })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
-    // The position the caller gives above its final head is another fault: a range the reader has not reached, no search
+    // A position at issue above its final head is another fault: a range the reader has not reached, no search
     // made from it, pending, search-incomplete, its range left whole (read-status rules 18 and 19).
-    expect(await r.status(reader, { ...query, after: 60n })).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
+    expect(await r.status(reader, query, 60n)).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
     // Its head and the value were read; no page was asked.
     expect(reader.calls).toContain("block");
     expect(reader.calls).not.toContain("logs");

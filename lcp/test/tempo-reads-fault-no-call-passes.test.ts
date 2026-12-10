@@ -25,6 +25,7 @@ import { tempoLedgerReader, type TempoLedgerSpec } from "./eip155-tempo-mpp-temp
 import { DEV_KEY, H, mppxPays, NOW, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
 import { readKeyAuthorization } from "../src/internal/key-authorization.js";
 import { carriedKeyAuthorization } from "../src/internal/tempo-envelope.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const PAYEE_KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as const;
 const PAYER = privateKeyToAccount(DEV_KEY).address;
@@ -150,7 +151,7 @@ describe("the Tempo reads on a node whose head is below the block the position g
     const { ref } = await presented();
     const reader = behind();
     expect(await tempoSplitMemo.status(ref, reader, { act: "payment", finality: "finalized", search: { block: 71n } })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
-    expect(await tempoSplitMemo.status(ref, reader, { act: "payment", finality: "finalized", after: 60n })).toEqual(notReached);
+    expect(await tempoSplitMemo.status(issuedAt(ref, 60n), reader, { act: "payment", finality: "finalized" })).toEqual(notReached);
     expect(reader.calls).toContain("block");
     expect(reader.calls).not.toContain("logs");
   });
@@ -198,7 +199,7 @@ describe("the Tempo reads on a node whose head is below the block the position g
       reason: "history-gap",
       foreign: [],
     });
-    expect(await subscriptionTempo.status(ref as never, reader as never, { act: "payment", finality: "finalized", after: 60n } as never)).toEqual(notReached);
+    expect(await subscriptionTempo.status(issuedAt(ref as never, 60n), reader as never, { act: "payment", finality: "finalized" } as never)).toEqual(notReached);
     expect(reader.calls).not.toContain("logs");
   });
 });

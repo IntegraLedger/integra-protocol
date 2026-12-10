@@ -194,6 +194,35 @@ const PUSH = "mpp/charge/tempo/split-memo/push";
 const PAYER = privateKeyToAccount(DEV_KEY).address;
 
 /** The vector file's content: the stock client's credentials under the profile's placement, and the profile's answers. */
+/**
+ * The rows of the file's positionAtIssue member, as every MPP EVM and Tempo vector file of `reference` holds them:
+ * the position at issue a challenge states in its `opaque`, which `reference` carries, a buyer's change of it refused,
+ * and a malformed one refused.
+ */
+const STATED = { number: "23904051", hash: "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b" };
+const LATER = { number: "23904052", hash: `0x${"7c".repeat(32)}` };
+const MALFORMED = JSON.stringify({ number: "023904051", hash: STATED.hash });
+const POSITION_AT_ISSUE = {
+  about:
+    "The position at issue (read-status rule 4) rides in the issued challenge's opaque as legalContextPosition, " +
+    "one string holding the JSON text of an object of number, a block's number as a decimal string, and hash, " +
+    "that block's hash, 0x and 64 hex digits in lower case. reference takes it from the challenge it is given as " +
+    "the one the payment answers, the seller's, never from the challenge the credential echoes, and gives it as " +
+    "position, the number a bigint, from which status reads; a credential whose echoed challenge is not that " +
+    "challenge, a position the buyer changed, dropped or added among its opaque members, is " +
+    "mpp/challenge-not-option, and a malformed position mpp/position-malformed. Each row's credential is buyer " +
+    "B6's presented with its echoed challenge stating echoed, and reference is given B6's challenge stating " +
+    "option: an object written by withPosition, null for none, a string for the member's text as it stands. " +
+    "expect is the reference's position, its number as a decimal string, or the refusal.",
+  rows: [
+    { case: "the challenge states the position, and the credential echoes it: the reference carries it", option: STATED, echoed: STATED, expect: { position: STATED } },
+    { case: "the echoed challenge states a later position than the challenge: mpp/challenge-not-option", option: STATED, echoed: LATER, expect: { refused: true, code: "mpp/challenge-not-option" } },
+    { case: "the echoed challenge drops the position the challenge states: mpp/challenge-not-option", option: STATED, echoed: null, expect: { refused: true, code: "mpp/challenge-not-option" } },
+    { case: "the echoed challenge adds a position the challenge does not state: mpp/challenge-not-option", option: null, echoed: STATED, expect: { refused: true, code: "mpp/challenge-not-option" } },
+    { case: "the challenge states a number with a leading zero, the credential echoing it: mpp/position-malformed", option: MALFORMED, echoed: MALFORMED, expect: { refused: true, code: "mpp/position-malformed" } },
+  ],
+};
+
 export async function splitVectors(): Promise<Record<string, unknown>> {
   const forms: Record<string, unknown> = {};
   for (const [name, feePayer, mode] of [
@@ -257,7 +286,8 @@ export async function splitVectors(): Promise<Record<string, unknown>> {
       "the client returned, its credential the base64url JSON after \"Payment \"; `viem` is viem 2.58.10's Tempo reader of the " +
       "signed bytes, which names the split call carrying H. `placed` is the profile's rule 1 applied by that module, not by " +
       "lcp: the split {recipient, amount: \"1\", memo: H} appended in RFC 8785 form. H is SHA-256 of \"abc\" (FIPS 180-2 B.1). " +
-      "`challenges` are pairingsOf's answers the profile's rules 2 to 4 state.",
+      "`challenges` are pairingsOf's answers the profile's rules 2 to 4 state. The position at issue rides in the " +
+      "challenge's opaque as legalContextPosition, and reference carries it (positionAtIssue).",
     fixed: { H, now: NOW, link: LINK, payer: PAYER },
     ...forms,
     challenges,
@@ -297,6 +327,7 @@ export async function splitVectors(): Promise<Record<string, unknown>> {
         ];
       }),
     },
+    positionAtIssue: POSITION_AT_ISSUE,
   };
 
   function changedPlaced(name: string, details: Record<string, unknown>): WireChallenge {

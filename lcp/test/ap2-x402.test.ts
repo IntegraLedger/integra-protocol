@@ -36,6 +36,14 @@ describe("ap2/checkout-mandate/x402", () => {
     });
   }
 
+  for (const row of rowsOf<{ case: string; method: unknown; expect: { position: { number: string; hash: string } } | { refused: true; code: string } }>(V.positionAtIssue.rows, "positionAtIssue rows", { exact: 2 })) {
+    it(`reference, positionAtIssue: ${row.case}`, async () => {
+      const got = await checkoutMandateX402.reference(presented(V.fixed.bundle), row.method as never);
+      const want = "position" in row.expect ? { position: { number: BigInt(row.expect.position.number), hash: row.expect.position.hash } } : row.expect;
+      expect("refused" in got ? got : { position: got.position }).toEqual(want);
+    });
+  }
+
   it("names each x402 v1 EVM network of @x402/evm 2.31.0's map in CAIP-2 by its chain id, as x402MethodNetwork does", async () => {
     const names = rowsOf(Object.entries(EVM_NETWORK_CHAIN_ID_MAP), "@x402/evm/v1's EVM_NETWORK_CHAIN_ID_MAP", { min: 20 });
     for (const [network, id] of names) {

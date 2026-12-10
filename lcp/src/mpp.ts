@@ -56,6 +56,7 @@ import {
   measured,
   pairingsOf,
   place,
+  positionOf,
   read,
   requestAddress,
   tie,
@@ -84,7 +85,7 @@ import { chargeXrpl } from "./mpp-xrpl.js";
 import { chargeLcpHedera } from "./mpp-lcp-hedera.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
 import { rlpDecode, rlpUint } from "./rlp.js";
-import { withPayee, type EvmQuery } from "./internal/evm.js";
+import { evmPosition, withPayee, type EvmQuery } from "./internal/evm.js";
 import {
   eip3009Presented,
   mppEip3009Status,
@@ -293,15 +294,16 @@ const PAYMENT_WITNESS = [
  * transfer; the account test, a transfer to the challenge's `recipient`, its token and amount compared with nothing,
  * and for a reverted one, which moved nothing, the recipient of the `transfer` call that is the transaction's own; and
  * its result, the payer's account nonce consumed by its inclusion. So a reverted one whose call pays the `recipient` is
- * `failed`, `transaction-failed`, any other reverted one `failed`, `instrument-consumed`, and one that succeeded with no
- * transfer to the `recipient` `failed`, `instrument-consumed`, `other-account`, each at the final mark, and `pending`,
- * `below-mark`, under it, each `failed` answer stating as `through` the latest block at the read. Not found, it is
- * `pending`, `not-found`, where the reader shows it holds the history the transaction would be in: an endpoint the
- * seller declares archival (`archival`), or one that answers a read at the position the caller gives; otherwise
- * `unreadable`, `history-gap`. With no position given, a transaction not found is `pending`, `absence-unproven`, never
- * `not-found` or `history-gap`; and a position given above the reader's `finalized` block, one the reader has not
- * reached, places nothing: `pending`, `search-incomplete`, with range left. `settled` states `presented: "yes"`, the
- * act being the transaction the credential names.
+ * `failed`, `transaction-failed`, any other reverted one `failed`, `instrument-consumed`, and one that succeeded with
+ * no transfer to the `recipient` `failed`, `instrument-consumed`, `other-account`, each at the final mark, and
+ * `pending`, `below-mark`, under it, each `failed` answer stating as `through` the latest block at the read. Not found,
+ * it is `pending`, `not-found`, where the reader shows it holds the history the transaction would be in: an endpoint
+ * the seller declares archival (`archival`), or one that answers a read at the block of the position at issue the
+ * reference states (`position`, which `reference` takes from the challenge the payment answers); otherwise
+ * `unreadable`, `history-gap`. Where the reference states no position, a transaction not found is `pending`,
+ * `absence-unproven`, never `not-found` or `history-gap`; and a position at issue above the reader's `finalized` block,
+ * one the reader has not reached, places nothing: `pending`, `search-incomplete`, with range left. `settled` states
+ * `presented: "yes"`, the act being the transaction the credential names.
  */
 export async function transferPresent(ref: MppNamedRef, reader: MppEvmReader, query: EvmQuery<unknown>): Promise<MppEvmStatus> {
   return mppNamedStatus(ref, reader, query);
@@ -516,18 +518,27 @@ async function authorizationBound(input: unknown): Promise<AtrHash | Refusal> {
 
 /**
  * The read keys of an EIP-3009 charge, with the payee of `option`, the issued challenge the payment answers
- * (`mppPayee`): a refusal of the payment first, then the challenge's, then `mpp/challenge-not-option` where `option`
- * is not the challenge the credential echoes (`echoesOption`).
+ * (`mppPayee`), and the position at issue it states (`optionHeld`): a refusal of the payment first, then the
+ * challenge's, then `mpp/challenge-not-option` where `option` is not the challenge the credential echoes
+ * (`echoesOption`), then `mpp/position-malformed`.
  */
 async function authorizationReference(input: unknown, option: MppChallenge): Promise<(EvmRef & MppEip3009Ref) | Refusal> {
   return optionHeld(input, option, withPayee(await authorizationKeys(input), mppPayee(option)));
 }
 
-/** `ref` where `option` is the challenge the presented credential echoes, else the refusal of `ref` or of `option`. */
-function optionHeld<R>(input: unknown, option: MppChallenge, ref: R | Refusal): R | Refusal {
+/**
+ * `ref` where `option` is the challenge the presented credential echoes, with the position at issue `option` states,
+ * where it states one, from its `opaque.legalContextPosition` (`positionOf`), a block number and that block's hash,
+ * from which `status` reads; else the refusal of `ref`, then `mpp/challenge-not-option` (`echoesOption`), then
+ * `mpp/position-malformed` for a malformed position. The position is the challenge's as the seller issued it, never one
+ * the echoed challenge states.
+ */
+function optionHeld<R extends object>(input: unknown, option: MppChallenge, ref: R | Refusal): R | Refusal {
   if (isRefusal(ref)) return ref;
   const held = echoesOption((input as MppCredential).challenge, option);
-  return held === true ? ref : held;
+  if (held !== true) return held;
+  const position = evmPosition(positionOf(option));
+  return isRefusal(position) ? position : { ...ref, ...position };
 }
 
 async function authorizationKeys(input: unknown): Promise<(Omit<EvmRef, "payee"> & Omit<MppEip3009Ref, "payee">) | Refusal> {
@@ -653,12 +664,13 @@ async function permit2Bound(input: unknown): Promise<AtrHash | Refusal> {
 }
 
 /**
- * The read keys of a Permit2 charge, with the payee of `option`, the issued challenge the payment answers
- * (`mppPayee`): a refusal of the payment first, then the challenge's. `issue`, which the caller gives beside the chosen
- * challenge, holds the other challenges of the sale's issue: the charge challenges as the ATR's `mpp` slots hold them
- * and the agreement challenges as the resource server issued them for H. `witnesses` names the witness word of each one
- * on this pairing and chain (`issueWitnesses`), the chosen one's first, so that the search counts a permit of the
- * payer's under any of them.
+ * The read keys of a Permit2 charge, with the payee of `option`, the issued challenge the payment answers (`mppPayee`),
+ * and the position at issue it states (`optionHeld`): a refusal of the payment first, then the challenge's, then
+ * `mpp/challenge-not-option` and `mpp/position-malformed`. `issue`, which the caller gives beside the chosen challenge,
+ * holds the other challenges of the sale's issue: the charge challenges as the ATR's `mpp` slots hold them and the
+ * agreement challenges as the resource server issued them for H. `witnesses` names the witness word of each one on this
+ * pairing and chain (`issueWitnesses`), the chosen one's first, so that the search counts a permit of the payer's under
+ * any of them.
  */
 async function permit2Reference(
   input: unknown,
@@ -883,7 +895,7 @@ function noSignedPlace(pairing: typeof TRANSACTION | typeof HASH) {
  * that names no address. Nothing the payer signed carries H. The challenge is held to `pairing`'s filter
  * (`checkedFor`), whose refusal it gives; of the request it reads only `currency` and `methodDetails.chainId`. The
  * reference also takes the payee of `option`, the issued challenge the payment answers (`mppPayee`), whose refusal
- * comes after the payment's.
+ * comes after the payment's, and the position at issue `option` states (`optionHeld`), from which `status` reads.
  */
 function networkReference(pairing: typeof TRANSACTION | typeof HASH) {
   return async (presented: unknown, option: MppChallenge): Promise<(EvmRef & MppNamedRef & { asset: Hex }) | Refusal> =>

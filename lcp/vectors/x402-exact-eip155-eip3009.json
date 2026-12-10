@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/exact/eip155/eip3009 pairing: the x402 and evm entry points of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2; O is the x402 specification's example option (section 5.2.1); the payer is the published Anvil development key. The EIP-712 values were computed with eth-account 0.14.0, eth-abi 6.0.0 and eth-utils 6.0.0 on Python 3.12.3; every SHA-256 with GNU coreutils sha256sum. The ERC-20 Transfer topic is keccak256(\"Transfer(address,address,uint256)\"). Byte strings are hex; uint256 values are decimal strings. Under the profile read-status, a V6 row that would read failed (a revert, no use of H, no paired transfer) reads pending search-incomplete: its reader makes no log query, and at coverage full a failed answer waits for the search for H (rule 24).",
+ "about": "Vectors for the x402/exact/eip155/eip3009 pairing: the x402 and evm entry points of @integraledger/lcp. H is SHA-256(\"abc\") from FIPS 180-2; O is the x402 specification's example option (section 5.2.1); the payer is the published Anvil development key. The EIP-712 values were computed with eth-account 0.14.0, eth-abi 6.0.0 and eth-utils 6.0.0 on Python 3.12.3; every SHA-256 with GNU coreutils sha256sum. The ERC-20 Transfer topic is keccak256(\"Transfer(address,address,uint256)\"). Byte strings are hex; uint256 values are decimal strings. Under the profile read-status, a V6 row that would read failed (a revert, no use of H, no paired transfer) reads pending search-incomplete: its reader makes no log query, and at coverage full a failed answer waits for the search for H (rule 24). The position at issue rides in the option's extra.legalContextPosition, and reference carries it (positionAtIssue).",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "O": {
@@ -2100,6 +2100,200 @@
      }
     },
     "expect": "x402/option-malformed"
+   }
+  ]
+ },
+ "positionAtIssue": {
+  "about": "The position at issue (read-status rule 4) rides in the option as extra.legalContextPosition: the number of a block as a decimal string and that block's hash, 0x and 64 hex digits in lower case. reference takes it from the option it is given, the seller's, never from the payment's accepted, and gives it as position, the number a bigint, from which status reads; a payment whose accepted is not that option, a position the buyer changed, dropped or added among its members, is x402/accepted-not-option, and a malformed position x402/position-malformed. Each row's payment is V2.expectPayload with accepted as the row states it; reference is given the row's option. expect is the reference's position, its number as a decimal string, or the refusal.",
+  "rows": [
+   {
+    "case": "the option states the position, and the payment's accepted is that option: the reference carries it",
+    "accepted": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2",
+      "legalContextPosition": {
+       "number": "23904051",
+       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      }
+     }
+    },
+    "option": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2",
+      "legalContextPosition": {
+       "number": "23904051",
+       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      }
+     }
+    },
+    "expect": {
+     "position": {
+      "number": "23904051",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   {
+    "case": "the buyer's accepted states a later position than the option: x402/accepted-not-option",
+    "accepted": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2",
+      "legalContextPosition": {
+       "number": "23904052",
+       "hash": "0x7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c"
+      }
+     }
+    },
+    "option": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2",
+      "legalContextPosition": {
+       "number": "23904051",
+       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      }
+     }
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the buyer's accepted drops the position the option states: x402/accepted-not-option",
+    "accepted": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2"
+     }
+    },
+    "option": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2",
+      "legalContextPosition": {
+       "number": "23904051",
+       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      }
+     }
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the buyer's accepted adds a position the option does not state, which a subset match would take: x402/accepted-not-option",
+    "accepted": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2",
+      "legalContextPosition": {
+       "number": "23904051",
+       "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+      }
+     }
+    },
+    "option": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2"
+     }
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/accepted-not-option"
+    }
+   },
+   {
+    "case": "the option states its block's hash in upper case, the accepted echoing it: x402/position-malformed",
+    "accepted": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2",
+      "legalContextPosition": {
+       "number": "23904051",
+       "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+      }
+     }
+    },
+    "option": {
+     "scheme": "exact",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2",
+      "legalContextPosition": {
+       "number": "23904051",
+       "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+      }
+     }
+    },
+    "expect": {
+     "refused": true,
+     "code": "x402/position-malformed"
+    }
    }
   ]
  }

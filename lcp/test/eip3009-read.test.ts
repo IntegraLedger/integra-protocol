@@ -22,6 +22,7 @@ import type { EvmQuery } from "../src/internal/evm.js";
 import { evmAuthorization } from "../src/mpp.js";
 import { exactEip3009 } from "../src/x402.js";
 import { abiStringOf, readerOf, wordOf, type Chain, type ChainTx } from "./evm-chain.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const EIP3009_ABI = parseAbi([
   "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
@@ -85,7 +86,7 @@ const READS = [
 ] as const;
 
 const PAYER = payer.address.toLowerCase() as Hex;
-const query: EvmQuery<unknown> = { act: "payment", finality: "finalized", after: BASE };
+const query: EvmQuery<unknown> = { act: "payment", finality: "finalized" };
 
 /** The authorization from `from`, signed by `signer` in `domain`. */
 async function signedIn(signer: typeof payer, from: Hex, domain: { name: string; version: string; chainId: number; verifyingContract: Hex; salt?: Hex }) {
@@ -163,11 +164,11 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     const otherDomain = { name: "Other", version: "1", chainId: CHAIN_ID, verifyingContract: OTHER_TOKEN };
     const salted = await signedIn(payer, PAYER, { ...otherDomain, salt: SALT });
     const tx = (input: Hex, from: Hex = PAYER): ChainTx => ({ hash: T1, block: BASE + 10n, status: 1, logs: useLogs(OTHER_TOKEN, from), to: OTHER_TOKEN, input });
-    expect(await r.status(r.ref(PAYER), chainWith([tx(vrsCall(salted))], stating), query)).toMatchObject({ state: "settled", transaction: T1, presented: "no" });
+    expect(await r.status(issuedAt(r.ref(PAYER), BASE), chainWith([tx(vrsCall(salted))], stating), query)).toMatchObject({ state: "settled", transaction: T1, presented: "no" });
 
     const bySmart = await signedIn(other, SMART, otherDomain);
     const smartCall: Chain["call"] = async (to, data, block) => (to.toLowerCase() === SMART ? smartAccount(data) : named("Other", "1")!(to, data, block));
-    expect(await r.status(r.ref(SMART), chainWith([tx(vrsCall(bySmart), SMART)], smartCall), query)).toMatchObject({
+    expect(await r.status(issuedAt(r.ref(SMART), BASE), chainWith([tx(vrsCall(bySmart), SMART)], smartCall), query)).toMatchObject({
       state: "settled",
       transaction: T1,
       signer: SMART,
@@ -175,7 +176,7 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
 
     // The contract states no domain, and the payer's signature verifies only in the asset's: not shown to be another's.
     const inAsset = await signedIn(payer, PAYER, { name: "USDC", version: "2", chainId: CHAIN_ID, verifyingContract: ASSET });
-    expect(await r.status(r.ref(PAYER), chainWith([tx(vrsCall(inAsset))], named("USDC", "2")), query)).toEqual({
+    expect(await r.status(issuedAt(r.ref(PAYER), BASE), chainWith([tx(vrsCall(inAsset))], named("USDC", "2")), query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
       rangeLeft: false,
@@ -187,7 +188,7 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
 
   it("halves a page only for a range the endpoint refuses: a malformed answer to a page is unparseable", async () => {
     const chain = { ...chainWith([], undefined, false), logsFault: () => new ReaderError("malformed") };
-    expect(await r.status(r.ref(PAYER), chain, query)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(await r.status(issuedAt(r.ref(PAYER), BASE), chain, query)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 
   it("finds a use below the position given in the logs, where the endpoint does not hold the state below the head", async () => {
@@ -204,7 +205,7 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     };
     // The use is the payer's act, its authorization to the payee carrying H: settled where it lies, below the position
     // given included (read-status rule 16).
-    expect(await r.status(r.ref(PAYER), recent, query)).toMatchObject({ state: "settled", transaction: T1, position: BASE - 5n });
+    expect(await r.status(issuedAt(r.ref(PAYER), BASE), recent, query)).toMatchObject({ state: "settled", transaction: T1, position: BASE - 5n });
   });
 
   it("states range left while its read below the position given has range left, the value consumed and no use found", async () => {
@@ -220,7 +221,7 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     };
     const status = (ref: object, q: EvmQuery<unknown>) =>
       r.id === "x402/exact/eip155/eip3009" ? exactEip3009.status(ref as never, reader, q) : evmAuthorization.status(ref as never, reader as never, q);
-    const a = await status(r.ref(PAYER), query);
+    const a = await status(issuedAt(r.ref(PAYER), BASE), query);
     expect(a).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { below: BASE + 1n } });
   });
 
@@ -228,7 +229,7 @@ describe.each(READS)("$id: the shared EIP-3009 read", (r) => {
     const use: ChainTx = { hash: T1, block: BASE + 10n, status: 1, logs: useLogs(ASSET), to: ASSET };
     const given = { ...r.ref(PAYER), transaction: T1, presented: { ...presented(PAYER), value: "1" } };
     const q: EvmQuery<unknown> = { ...query, others: [{ ref: given }] };
-    const alone = await r.status(r.ref(PAYER), chainWith([use], undefined, false, BASE + 10n), query);
+    const alone = await r.status(issuedAt(r.ref(PAYER), BASE), chainWith([use], undefined, false, BASE + 10n), query);
     expect(alone).toMatchObject({ state: "settled", transaction: T1 });
     // The given act consumed the value: this act's payment cannot land. Its search for H is a listing of logs, which
     // proves no absence (read-status rule 25), so the answer is `pending`, `absence-unproven`, never

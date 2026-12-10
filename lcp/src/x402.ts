@@ -39,6 +39,7 @@ import {
 import { addressOfWord, bytesOf, hexOf, sameBytes, uintOf, wordAt } from "./evm-abi.js";
 import { chainIdOf, deepFreeze, isAddress, isObject, normalHash, uint256Of } from "./fields.js";
 import {
+  evmPosition,
   failedAt,
   finalAt,
   isLog,
@@ -68,6 +69,7 @@ import {
 } from "./internal/evm-x402-reads.js";
 import type { Broadcaster } from "./internal/broadcaster.js";
 import { x402Payee } from "./internal/payee.js";
+import type { AtIssue } from "./internal/position.js";
 import {
   LEGAL_CONTEXT,
   acceptedBy,
@@ -76,6 +78,7 @@ import {
   paymentWith,
   isAmount,
   isTimeoutSeconds,
+  positionOf,
   readFor,
   type OptionFilter,
   type X402Advertise,
@@ -487,10 +490,28 @@ function acceptedIs(presented: unknown, option: PaymentRequirements): Refusal | 
 }
 
 /**
+ * What every eip155 reference here takes from `option`, the issued option the payment answers, after the payment's own
+ * keys: its payee (`x402Payee`), whose refusal comes first; then a presented `accepted` that is not `option`, by RFC
+ * 8785 form, is `x402/accepted-not-option`, so that an `accepted` whose `extra.legalContextPosition` the buyer changed,
+ * dropped or added is refused as one with any other member changed; then the position at issue `option` states, where
+ * it states one, from its `extra.legalContextPosition` (`positionOf`), as a block number and that block's hash, from
+ * which `status` reads, a malformed one `x402/position-malformed`. The position is the seller's, never `accepted`'s.
+ */
+function fromOption(presented: unknown, option: PaymentRequirements): { payee: string; position?: AtIssue<bigint, Hex> } | Refusal {
+  const payee = x402Payee(option);
+  if (isRefusal(payee)) return payee;
+  const accepted = acceptedIs(presented, option);
+  if (accepted !== undefined) return accepted;
+  const position = evmPosition(positionOf(option));
+  return isRefusal(position) ? position : { payee, ...position };
+}
+
+/**
  * The read keys for finding this payment on chain later, as `eip3009Keys` gives them: the network, the token, the payer
- * (`from`), `validBefore`, H, and the members of the payment presented, which `status` compares with what landed; and
- * the payee of `option`, the issued option the payment answers (`x402Payee`). A refusal of the payment comes first,
- * then the option's, then a presented `accepted` that is not `option` (`x402/accepted-not-option`).
+ * (`from`), `validBefore`, H, and the members of the payment presented, which `status` compares with what landed; and,
+ * from `option`, the issued option the payment answers, its payee and the position at issue it states (`fromOption`). A
+ * refusal of the payment comes first, then the option's payee's, then a presented `accepted` that is not `option`
+ * (`x402/accepted-not-option`), then a malformed position (`x402/position-malformed`).
  */
 async function reference(
   presented: unknown,
@@ -499,9 +520,8 @@ async function reference(
 ): Promise<Eip3009Ref | Refusal> {
   const keys = await eip3009Keys(presented, given);
   if (isRefusal(keys)) return keys;
-  const payee = x402Payee(option);
-  if (isRefusal(payee)) return payee;
-  return acceptedIs(presented, option) ?? { ...keys, payee };
+  const o = fromOption(presented, option);
+  return isRefusal(o) ? o : { ...keys, ...o };
 }
 
 /**
@@ -981,9 +1001,8 @@ function permit2Reference(id: typeof PERMIT2_EXACT | typeof PERMIT2_UPTO) {
   ): Promise<Permit2Ref | Refusal> => {
     const k = await keys(presented, given);
     if (isRefusal(k)) return k;
-    const payee = x402Payee(option);
-    if (isRefusal(payee)) return payee;
-    return acceptedIs(presented, option) ?? { ...k, payee };
+    const o = fromOption(presented, option);
+    return isRefusal(o) ? o : { ...k, ...o };
   };
 }
 
@@ -1238,16 +1257,16 @@ async function erc7710SaltBound(presented: unknown): Promise<AtrHash | Refusal> 
 
 /**
  * The read keys: the network, and the token's `Transfer` from the delegator, identified by the delegator alone, since
- * the delegation signs no payee; at the salt level also the manager's `RedeemedDelegation` whose leaf salt is H.
+ * the delegation signs no payee; at the salt level also the manager's `RedeemedDelegation` whose leaf salt is H; and,
+ * from `option`, its payee and the position at issue it states (`fromOption`).
  */
 function erc7710Reference(id: typeof ERC7710 | typeof ERC7710_SALT) {
   const keys = erc7710Keys(id);
   return async (presented: unknown, option: PaymentRequirements): Promise<Erc7710Ref | Refusal> => {
     const k = await keys(presented);
     if (isRefusal(k)) return k;
-    const payee = x402Payee(option);
-    if (isRefusal(payee)) return payee;
-    return acceptedIs(presented, option) ?? { ...k, payee };
+    const o = fromOption(presented, option);
+    return isRefusal(o) ? o : { ...k, ...o };
   };
 }
 
@@ -1515,9 +1534,8 @@ function authCaptureReference(id: typeof AC_EIP3009 | typeof AC_PERMIT2) {
   return async (presented: unknown, option: PaymentRequirements): Promise<AuthCaptureRef | Refusal> => {
     const k = await keys(presented);
     if (isRefusal(k)) return k;
-    const payee = x402Payee(option);
-    if (isRefusal(payee)) return payee;
-    return acceptedIs(presented, option) ?? { ...k, payee };
+    const o = fromOption(presented, option);
+    return isRefusal(o) ? o : { ...k, ...o };
   };
 }
 
@@ -1737,8 +1755,9 @@ export const uptoPermit2 = binding(
 /**
  * `x402/exact/eip155/erc7710`. The payee broadcasts (`broadcaster` answers `"payee"`): the seller's facilitator redeems
  * the delegation the payer signed. Nothing the delegator signed carries H, so a read of the chain alone never settles
- * it: its `status` reads the transaction the caller names, after the position of the agreement's own settlement, which
- * the caller gives, and holds it to a `Transfer` from the payment's `delegator` to the option's payee.
+ * it: its `status` reads the transaction the caller names, after the position at issue the reference states, which
+ * `reference` takes from the option the payment answers, and holds it to a `Transfer` from the payment's `delegator` to
+ * the option's payee.
  */
 export const exactErc7710 = binding(
   ERC7710,

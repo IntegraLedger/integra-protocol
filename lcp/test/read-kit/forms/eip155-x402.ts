@@ -25,7 +25,7 @@ import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exa
 import { checkoutMandateX402 } from "../../../src/ap2.js";
 import { spendPermissionsEip155 } from "../../../src/spend-permissions.js";
 import { abiStringOf, readerOf, topicOf, wordOf, type Chain, type ChainTx } from "../../evm-chain.js";
-import { signedTx, walkingReader } from "../../evm-blocks.js";
+import { atIssue, signedTx, walkingReader } from "../../evm-blocks.js";
 import { txHashOf } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, giving, READ_STATUS } from "../harness.js";
@@ -395,7 +395,7 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
             g.topics[2]?.toLowerCase() === values.v.toLowerCase(),
         ),
       );
-      // A case with no position given whose history is unshown is read through an endpoint that holds the value's state,
+      // A case with no position at issue whose history is unshown is read through an endpoint that holds the value's state,
       // the read holding its value at the heads: with no position, the history decides nothing (read-status rule 18).
       const holds = c.facts.history || c.facts.start === "none";
       let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs, call: callsOf(consumedFrom, [], holds) };
@@ -416,22 +416,33 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
       // listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
       const { chain: signed, rename } = signedChain(chain);
       const reader = walkingReader(readerOf(signed), { txs: signed.txs, latest: signed.heads.latest });
-      return back(await read.status(ref as never, reader as never, walkingQuery(c, act, l, rename)), l);
+      return back(await read.status({ ...ref, ...walkingPosition(c, l) } as never, reader as never, queryOf(c, act, rename)), l);
     },
   };
 }
 
-/** The query in the ledger's terms: its marks, and its position as a block. */
 /**
- * The query of a case on a read that walks the blocks (the profile eip155-block-walk), which walks only from a position
- * the caller gives: a case whose search, read whole, proves absence is read with the position it gives, or, where it
- * gives none, block 0, below every block a case places (no case places a position below 10, block 10,000), the chain
- * as it stood when H was made; every other case as it is given, a case that gives no position read through the
- * listing alone, which proves no absence.
+ * The position at issue the case's reference states, as the option the payment answers states it: the block of the
+ * case's position and that block's hash as the case's ledger writes it (`atIssue`); none where the case gives none.
  */
-function walkingQuery(c: ReadCase, act: Act, l: Layout, rename: (h: Hex) => Hex) {
-  const q = queryOf(c, act, l, rename) as { after?: bigint };
-  return (q.after === undefined && c.coverage === "full" && c.facts.search.proven === true ? { ...q, after: 0n } : q) as never;
+function positionOf(c: ReadCase, l: Layout): { position?: { number: bigint; hash: Hex } } {
+  return c.position === undefined ? {} : atBlock(l.block(c.position));
+}
+
+/** A reference's position at issue at `block`, with the block's hash as the case's ledger writes it. */
+function atBlock(block: bigint): { position: { number: bigint; hash: Hex } } {
+  return { position: atIssue(block) };
+}
+
+/**
+ * The position at issue of a case on a read that walks the blocks (the profile eip155-block-walk), which walks only from
+ * the position its reference states: a case whose search, read whole, proves absence is read with the position it
+ * gives, or, where it gives none, block 0, below every block a case places (no case places a position below 10, block
+ * 10,000), the chain as it stood when H was made; every other case as it is given, a case that gives no position read
+ * through the listing alone, which proves no absence.
+ */
+function walkingPosition(c: ReadCase, l: Layout): { position?: { number: bigint; hash: Hex } } {
+  return c.position === undefined && c.coverage === "full" && c.facts.search.proven === true ? atBlock(0n) : positionOf(c, l);
 }
 
 /**
@@ -451,12 +462,12 @@ function signedChain(chain: Chain): { chain: Chain; rename: (h: Hex) => Hex } {
   return { chain: { ...chain, txs }, rename: (h) => renamed.get(h.toLowerCase()) ?? h };
 }
 
-function queryOf(c: ReadCase, act: Act, l: Layout, rename: (h: Hex) => Hex = (h) => h) {
+/** The query in the ledger's terms: its marks, and the other acts it gives; its position is the reference's (`positionOf`). */
+function queryOf(c: ReadCase, act: Act, rename: (h: Hex) => Hex = (h) => h) {
   const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: rename(HASH[o.transaction] ?? (o.transaction as Hex)) } : o));
   return {
     act,
     finality: c.query.finality === "final" ? "finalized" : c.query.finality === "included" ? "latest" : "safe",
-    ...(c.position === undefined ? {} : { after: l.block(c.position) }),
     ...(others.length === 0 ? {} : { others }),
   } as never;
 }
@@ -558,7 +569,7 @@ function arrangePermit2(proxy: Proxy) {
         },
       };
       const status = proxy === "exact" ? exactPermit2.status! : uptoPermit2.status!;
-      return back(await status(ref as never, readerOf(chain), queryOf(c, act, l)), l);
+      return back(await status({ ...ref, ...positionOf(c, l) } as never, readerOf(chain), queryOf(c, act)), l);
     },
   });
 }
@@ -682,7 +693,7 @@ function arrangeAuthCapture(scheme: "eip3009" | "permit2") {
         expiry: expiry.toString(),
       };
       const status = scheme === "eip3009" ? authCaptureEip3009.status! : authCapturePermit2.status!;
-      return back(await status(ref as never, readerOf(chain), queryOf(c, act, l)), l);
+      return back(await status({ ...ref, ...positionOf(c, l) } as never, readerOf(chain), queryOf(c, act)), l);
     },
   });
 }
@@ -821,7 +832,7 @@ function arrangeBatch(fixed?: "eip3009" | "permit2", refundAuthorizer = false) {
         settleBy: settleBy.toString(),
         amount: amount.toString(),
       };
-      return back(await batchEvm.status(ref as never, readerOf(chain), queryOf(c, act, l)), l);
+      return back(await batchEvm.status({ ...ref, ...positionOf(c, l) } as never, readerOf(chain), queryOf(c, act)), l);
     },
   });
 }
@@ -854,10 +865,10 @@ function arrangeErc7710(c: ReadCase, act: Act) {
       let chain: Chain = { network: NETWORK, heads: l.heads, time: l.time, txs, call: callsOf(undefined), ...(c.facts.history ? {} : { lowest: l.heads.finalized }) };
       chain = faulted(c, chain);
       const ref = { network: NETWORK, payee: PAYEE, h: H, payer: PAYER, asset: ASSET, transaction: HASH[named]! };
-      // The read shows its history only by the block at the position given: a case that gives none but has a position at
-      // issue is read from position 1, and one whose facts give no position (`start` `none`) with none.
+      // The read shows its history only by the block at the position at issue its reference states: a case that gives none
+      // but has a position at issue is read from position 1, and one whose facts give no position (`start` `none`) with none.
       const given = c.position === undefined && c.facts.start !== "none" ? { ...c, position: 1 } : c;
-      return back(await exactErc7710.status!(ref as never, readerOf(chain), queryOf(given, act, l)), l);
+      return back(await exactErc7710.status!({ ...ref, ...positionOf(given, l) } as never, readerOf(chain), queryOf(given, act)), l);
     },
   };
 }
@@ -952,7 +963,7 @@ function arrangeErc7710Salt(c: ReadCase, act: Act) {
       const leaf = { delegate: ELSEWHERE, delegator: PAYER, authority: `0x${(differs ? "fe" : "ff").repeat(32)}` as Hex, caveats: [], salt: BigInt(H) };
       const presented = { delegation: hashStruct({ data: leaf, primaryType: "Delegation", types: DELEGATION_TYPES }).toLowerCase() };
       const ref = { network: NETWORK, payee: PAYEE, h: H, payer: PAYER, asset: ASSET, presented };
-      return back(await exactErc7710Salt.status!(ref as never, readerOf(chain), queryOf(c, act, l)), l);
+      return back(await exactErc7710Salt.status!({ ...ref, ...positionOf(c, l) } as never, readerOf(chain), queryOf(c, act)), l);
     },
   };
 }
@@ -1107,7 +1118,7 @@ function arrangeSpend(c: ReadCase, act: Act) {
       const revokedFrom = first(spendLog("SpendPermissionRevoked").topics[0]!);
       const chain = faulted(c, { network: NETWORK, heads: l.heads, time: l.time, txs, call: spendCalls(approvedFrom, revokedFrom, c.facts.history) });
       const ref = { network: NETWORK, payee: PAYEE, h: H, manager: MANAGER, hash: SPEND_HASH, permission: SPEND_PERMISSION };
-      return back(await spendPermissionsEip155.status(ref as never, readerOf(chain), queryOf(c, act, l)), l);
+      return back(await spendPermissionsEip155.status({ ...ref, ...positionOf(c, l) } as never, readerOf(chain), queryOf(c, act)), l);
     },
   };
 }
@@ -1223,7 +1234,7 @@ const VALUE_7710 = givingValue(`${MARKS}: on both ERC-7710 levels every case who
 /** The declarations of `x402/exact/eip155/erc7710`. */
 export const ERC7710_DECLARED: readonly Inapplicable[] = once(TX_FAILED, UNUSED_CONSUMED_7710, NOPOS, VALUE_7710);
 
-const BELOW_POSITION_7710 = `${MARKS}: on erc7710-salt, an act at or before the position given, whose act carrying H lies at or below the position given: its search for H starts at that position, it holds no value whose read there would show an act below it, and a leaf delegation carries H, so it is signed only after the ATR exists, and the position the caller gives is the one read before then; the cost, on a test network that restarts: a redemption landed on the restarted ledger below that position is not met, and the search runs for as long as the caller asks`;
+const BELOW_POSITION_7710 = `${MARKS}: on erc7710-salt, an act at or before the position given, whose act carrying H lies at or below the position given: its search for H starts at that position, it holds no value whose read there would show an act below it, and a leaf delegation carries H, so it is signed only after the ATR exists, and the position at issue the option states is the one the seller read before then; the cost, on a test network that restarts: a redemption landed on the restarted ledger below that position is not met, and the search runs for as long as the caller asks`;
 const BELOW_POSITION_SALT = opening("an act at or before the position given", BELOW_POSITION_7710);
 
 const OTHER_ROOT = opening(
@@ -1239,7 +1250,7 @@ const NO_FAILED_RESULT = [
 
 const HISTORY_AT_POSITION = opening(
   "not-found, where the read was whole, the reader showed its history",
-  `${MARKS}: on erc7710-salt, not-found where the reader showed its history and the caller gives no position, since the read shows its history only by the block at the position the caller gives (read-status rule 18; its profile's rule 9): with no position given, its search read whole answers pending, absence-unproven`,
+  `${MARKS}: on erc7710-salt, not-found where the reader showed its history and the reference states no position, since the read shows its history only by the block at the position at issue the reference states (read-status rule 18; its profile's rule 9): with no position, its search read whole answers pending, absence-unproven`,
 );
 
 /** The declarations of `x402/exact/eip155/erc7710-salt`. */

@@ -43,9 +43,10 @@ const NONCE_ITEM = 7;
 /**
  * A reader of a Tempo network: an `EvmSearchReader` that also reads a storage slot, an account's protocol nonce and the
  * transactions of a block, each in the state after the block named. Every failure rejects. Where it also has `headers`
- * and `blockReceipts`, which it takes from `EvmReader`, the Tempo reads walk the blocks from a position the caller gives
- * where their log listing proves no absence (the profile `eip155-block-walk`), each receipt the walk keeps held to its
- * transaction through `receipt` and `raw`, a receipt naming its block's hash and its index in it.
+ * and `blockReceipts`, which it takes from `EvmReader`, the Tempo reads walk the blocks from the position at issue
+ * their reference states where their log listing proves no absence (the profile `eip155-block-walk`), each receipt the
+ * walk keeps held to its transaction through `receipt` and `raw`, a receipt naming its block's hash and its index in
+ * it.
  */
 export interface TempoSearchReader extends EvmSearchReader {
   /** `eth_getStorageAt(address, slot, block)`: the 32-byte word. */
@@ -277,9 +278,9 @@ export type ConsumedAt = (block: bigint) => Promise<boolean | { readonly unreada
  * block above one at which it holds: below `from.consumed`, read at a distance that doubles with each block read
  * consumed (`step`), down to block 0, until one at which it does not hold, then by halving the bracket between that
  * block and the lowest read at which it holds. It reads only the state of the blocks from about the one it finds to
- * where the walk began, never the state at a position a caller gave, so an endpoint that keeps recent state only finds a
- * recent block. It answers the walk's position after its reads: `found` where `consumed` is the first block at which the
- * value reads consumed, and otherwise `why`, the reason of the read that ended it there, which the next call makes
+ * where the walk began, never the state at the position at issue, so an endpoint that keeps recent state only finds a
+ * recent block. It answers the walk's position after its reads: `found` where `consumed` is the first block at which
+ * the value reads consumed, and otherwise `why`, the reason of the read that ended it there, which the next call makes
  * again from that position (read-status rule 19). A walk that `from` already closes is answered as given.
  */
 export async function walkDown(consumed: ConsumedAt, from: EvmWalk): Promise<{ readonly walk: EvmWalk; readonly found: boolean; readonly why?: UnreadableReason }> {
@@ -347,7 +348,7 @@ export async function scanBlock(
 /**
  * The transaction that consumed `v`, read consumed at `hi` (`read-status` rule 23), the walk resumed from `from`, else
  * begun at `hi`: the first block at or below `hi` at which the value reads consumed, found by reading down
- * (`walkDown`), whatever position the caller gave, so that the answer can be `before-position` and an endpoint that
+ * (`walkDown`), whatever the position at issue, so that the answer can be `before-position` and an endpoint that
  * keeps recent state only finds a recent use; then that block's transactions, from the walk's `tx` on (`scanBlock`),
  * the one whose signed bytes take the value (`sameValue`), each read as that block includes it (`inclusionIn`: its
  * header read once where a transaction carries a keychain signature of type `0x03`), or, on the protocol nonce, a

@@ -11,6 +11,7 @@ import { sessionTempo, type SessionRef } from "../src/mpp.js";
 import { expiringNonceHash } from "../src/tempo.js";
 import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
+import { atIssue, issuedAt } from "./evm-blocks.js";
 
 const T = JSON.parse(readFileSync(new URL("../vectors/mpp-session-tempo.json", import.meta.url), "utf8"));
 const L1 = T["L1"] as { raw: Hex; sender: Hex; receipt: { status: 0 | 1; blockNumber: string; logs: EvmLog[] } };
@@ -27,13 +28,15 @@ describe("the Tempo session read of an opening given as another act by its refer
     payer: L1.sender,
     payee: `0x${opened.topics[3]!.slice(26)}`,
     signed,
+    // The position at issue the opening's challenge states: the block below the opening's.
+    position: atIssue(BLOCK - 1n),
   } as unknown as SessionRef;
   const reader = ledgerReader({
     network: "eip155:42431",
     heads: { latest: BLOCK + 10n, safe: BLOCK + 5n, finalized: BLOCK + 5n },
     txs: [{ hash: keccak256(L1.raw), block: BLOCK, status: 1, from: L1.sender, to: opened.address, input: "0x", logs: L1.receipt.logs, raw: L1.raw }],
   });
-  const query = { act: "payment", finality: "finalized", after: BLOCK - 1n } as const;
+  const query = { act: "payment", finality: "finalized" } as const;
 
   it("records the channel's payee, ChannelOpened's topic 3, as the deposit's beneficiary and the log's address as its contract (mpp-session-evm-tempo.md rule 6)", async () => {
     const payee = `0x${opened.topics[3]!.slice(26)}`;
@@ -74,7 +77,7 @@ describe("the Tempo session read of an opening given as another act by its refer
       };
       // The walk reads down from the final head, consumed at 1 and 3 blocks below it; the next read, below the position
       // given, fails. The walk keeps its progress, `pending`; the call that resumes it there fails where it began.
-      const first = await sessionTempo.status(withValue as never, reader as never, { ...query, after });
+      const first = await sessionTempo.status(issuedAt(withValue as never, after), reader as never, query);
       expect(first).toEqual({
         state: "pending",
         reason: "search-incomplete",
@@ -82,7 +85,7 @@ describe("the Tempo session read of an opening given as another act by its refer
         search: { block: BLOCK + 6n, walk: { of: "nonce", consumed: BLOCK + 2n, step: 4n } },
         foreign: [],
       });
-      const next = await sessionTempo.status(withValue as never, reader as never, { ...query, after, search: (first as { search: object }).search } as never);
+      const next = await sessionTempo.status(issuedAt(withValue as never, after), reader as never, { ...query, search: (first as { search: object }).search } as never);
       expect(next).toEqual({ state: "unreadable", reason, foreign: [] });
     }
   });
@@ -109,7 +112,7 @@ describe("the Tempo session read of an opening given as another act by its refer
     // held the search there, pending, on every call.
     const alone = ledgerReader({ ...spec, txs: [spec.txs[0]!] });
     const reader = { ...alone, receipt: async (tx: Hex) => (tx === keccak256(L1.raw) ? ({ status: 1, blockNumber: "x", logs: [] } as never) : alone.receipt(tx)) };
-    expect(await sessionTempo.status(ref as never, reader as never, { ...query, after: BLOCK - 2n })).toEqual({
+    expect(await sessionTempo.status(issuedAt(ref as never, BLOCK - 2n), reader as never, query)).toEqual({
       state: "pending",
       reason: "search-incomplete",
       rangeLeft: true,

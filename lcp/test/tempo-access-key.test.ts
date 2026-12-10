@@ -13,6 +13,7 @@ import { KEY_AUTHORIZED_TOPIC } from "../src/internal/tempo.js";
 import { ACCESS_KEY_SPEND_TOPIC, ACCOUNT_KEYCHAIN, KEY_AUTHORIZATION_WITNESS_TOPIC } from "../src/tempo.js";
 import * as tempo from "../src/tempo.js";
 import { readerFor } from "./mpp-fixtures.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const NETWORK = "eip155:42431";
 type Hex = `0x${string}`;
@@ -131,7 +132,7 @@ describe("sessionStatus on the key's read keys", () => {
     // The act carries H, bound in what the payer signed: at coverage full it is answered as found at or before the
     // position given included, the position bounding the search, never the act (read-status rule 16).
     const r = F.chargeUnderKey.receipt;
-    expect(await sessionStatus({ ...key, transaction: r.transactionHash }, reader(r), { ...FINAL, after: BigInt(r.blockNumber) })).toEqual({
+    expect(await sessionStatus(issuedAt({ ...key, transaction: r.transactionHash }, BigInt(r.blockNumber)), reader(r), FINAL)).toEqual({
       state: "settled",
       transaction: r.transactionHash,
       position: BigInt(r.blockNumber),

@@ -37,6 +37,7 @@ import {
 } from "./evm.js";
 import { chainIdOf, isAddress, isObject, normalHash, sameJson } from "./fields.js";
 import {
+  evmPosition,
   failedAt,
   finalAt,
   isLog,
@@ -104,6 +105,7 @@ import {
   legalContextOf,
   offeredAt,
   paymentWith,
+  positionOf,
   readFor,
   withExtra,
   withOption,
@@ -827,12 +829,17 @@ async function evmBoundWithin(presented: unknown): Promise<AtrHash | Refusal> {
  * (keccak256(channelId, salt) on ERC-3009, the permit's nonce on Permit2), its `validBefore` or `deadline`, in decimal,
  * below 2^256, and the deposit's amount. With them, the payee of `option`, the issued option the payment answers
  * (`x402Payee`), whose refusal comes after the payment's; then a presented `accepted` that is not, by RFC 8785 form,
- * that option is `x402/accepted-not-option`.
+ * that option is `x402/accepted-not-option`, a changed `extra.legalContextPosition` among its members; then the
+ * position at issue `option` states, the opening's option as the seller issued it, where it states one, from its
+ * `extra.legalContextPosition` (`positionOf`), as a block number and that block's hash, from which `status` reads, a
+ * malformed one `x402/position-malformed`.
  */
 async function evmReference(presented: unknown, option: PaymentRequirements): Promise<BatchEvmRef | Refusal> {
   const ref = withPayee(await evmKeys(presented), x402Payee(option));
   if (isRefusal(ref)) return ref;
-  return sameJson((presented as { accepted: unknown }).accepted, option) ? ref : refusal("x402/accepted-not-option");
+  if (!sameJson((presented as { accepted: unknown }).accepted, option)) return refusal("x402/accepted-not-option");
+  const position = evmPosition(positionOf(option));
+  return isRefusal(position) ? position : { ...ref, ...position };
 }
 
 async function evmKeys(presented: unknown): Promise<Omit<BatchEvmRef, "payee"> | Refusal> {

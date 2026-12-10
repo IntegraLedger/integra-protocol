@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/session/tempo and the tempo entry point's channel pieces. Expected values were computed with eth-abi 6.0.0, eth-account 0.14.0, eth-hash 0.8.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4 and its ox 0.14.54 on Node 26.10.0, and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0. L1 is a live v2 open on Tempo Moderato (eip155:42431), transaction 0x274c152568833e92246fdb8a01271e4af32c60edd2e561a53dcac3346865e1d1, read with eth_getRawTransactionByHash and eth_getTransactionReceipt from https://rpc.moderato.tempo.xyz on 2026-09-25 at 08:01Z; the receipt keeps status, block and logs. Under the profile read-status, TS6's settled answer names the transaction, its block as the position and its mark, and TS6.expectNotFound, failed binding-log-not-found before (a ChannelOpened of another salt or from another contract), is pending search-incomplete, with range left (rangeLeft true), the read making no search for H: at coverage full no failed is answered until the search for H is read whole (rules 13 and 24). A close reference names the challenge's recipient as the payee. CHANNEL_OPENED_V1 is the v1 escrow's event as it is deployed: the signature mppx 0.15.0's legacy escrow ABI gives (dist/tempo/legacy/session/escrow.abi.js:517-561: channelId, payer and payee indexed; token, authorizedSigner, salt and deposit not), whose topic, keccak256 of the signature by viem 2.57.4's toEventSelector, is the one Hedera's escrow of the same source emits (mpp-session-hedera-solana-xrpl.json); its salt is data word 2. L2 is a live v1 open on fixed.escrowV1, the escrow deployed on Moderato, its source in its case. The transactions this file builds, TS2's wire, every opening built from TS2's fields and feePayerEnvelope's, sign the expiring nonce key with nonce 0 and no validAfter; L1, recorded on 2026-09-25, signs nonce 0 and a random past validAfter, the form viem 2.57.4 fills in; L2, recorded on 2026-11-20, a random 48-bit nonce and no validAfter. Tempo accepts each on chain: from its T12 upgrade the nonce under the expiring key is any uint64, zero and non-zero alike (TIP-1106, tempoxyz/tempo tempo/v1.19.3 tips/tip-1106.md), and validAfter is optional. `stock` holds what stock mppx 0.22.10 on viem 2.58.10 signs for an opening, but for its salt: the stock client draws the salt at random and takes none from the challenge, so it never opens a channel whose salt is H, and lcp reads none of its own openings as an H session; the oracle serves that draw as H's bytes, the salt an H session's opening carries, as lcp's own client builds it. Its form is a random nonce, a random past validAfter and validBefore 270 seconds ahead. The recipient 0x742d35Cc6634c0532925a3b844bC9e7595F8fE00 is MPP's example recipient (draft-httpauth-payment-01, line 1588 at tempoxyz/mpp-specs 7904052) in its EIP-55 spelling: the draft spells it in a mixed case whose checksum fails, which lcp refuses, as stock mppx does.",
+ "about": "Vectors for mpp/session/tempo and the tempo entry point's channel pieces. Expected values were computed with eth-abi 6.0.0, eth-account 0.14.0, eth-hash 0.8.0 and pyrlp 5.0.0 on Python 3.12.3, viem 2.57.4 and its ox 0.14.54 on Node 26.10.0, and GNU coreutils 9.4. Where a value is truncated, the row holds its prefix and suffix. The payer key is the published Anvil development key #0. L1 is a live v2 open on Tempo Moderato (eip155:42431), transaction 0x274c152568833e92246fdb8a01271e4af32c60edd2e561a53dcac3346865e1d1, read with eth_getRawTransactionByHash and eth_getTransactionReceipt from https://rpc.moderato.tempo.xyz on 2026-09-25 at 08:01Z; the receipt keeps status, block and logs. Under the profile read-status, TS6's settled answer names the transaction, its block as the position and its mark, and TS6.expectNotFound, failed binding-log-not-found before (a ChannelOpened of another salt or from another contract), is pending search-incomplete, with range left (rangeLeft true), the read making no search for H: at coverage full no failed is answered until the search for H is read whole (rules 13 and 24). A close reference names the challenge's recipient as the payee. CHANNEL_OPENED_V1 is the v1 escrow's event as it is deployed: the signature mppx 0.15.0's legacy escrow ABI gives (dist/tempo/legacy/session/escrow.abi.js:517-561: channelId, payer and payee indexed; token, authorizedSigner, salt and deposit not), whose topic, keccak256 of the signature by viem 2.57.4's toEventSelector, is the one Hedera's escrow of the same source emits (mpp-session-hedera-solana-xrpl.json); its salt is data word 2. L2 is a live v1 open on fixed.escrowV1, the escrow deployed on Moderato, its source in its case. The transactions this file builds, TS2's wire, every opening built from TS2's fields and feePayerEnvelope's, sign the expiring nonce key with nonce 0 and no validAfter; L1, recorded on 2026-09-25, signs nonce 0 and a random past validAfter, the form viem 2.57.4 fills in; L2, recorded on 2026-11-20, a random 48-bit nonce and no validAfter. Tempo accepts each on chain: from its T12 upgrade the nonce under the expiring key is any uint64, zero and non-zero alike (TIP-1106, tempoxyz/tempo tempo/v1.19.3 tips/tip-1106.md), and validAfter is optional. `stock` holds what stock mppx 0.22.10 on viem 2.58.10 signs for an opening, but for its salt: the stock client draws the salt at random and takes none from the challenge, so it never opens a channel whose salt is H, and lcp reads none of its own openings as an H session; the oracle serves that draw as H's bytes, the salt an H session's opening carries, as lcp's own client builds it. Its form is a random nonce, a random past validAfter and validBefore 270 seconds ahead. The recipient 0x742d35Cc6634c0532925a3b844bC9e7595F8fE00 is MPP's example recipient (draft-httpauth-payment-01, line 1588 at tempoxyz/mpp-specs 7904052) in its EIP-55 spelling: the draft spells it in a mixed case whose checksum fails, which lcp refuses, as stock mppx does. The position at issue rides in the challenge's opaque as legalContextPosition, and reference carries it (positionAtIssue).",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "H2": "0x88d4266fd4e6338d13b845fcf289579d209c897823b9217da3e161936f031589",
@@ -728,6 +728,76 @@
     "otherSenderWire": "0x78f9011182a5bf808504a817c800830186a0f87ef87c9420c000000000000000000000000000000000000080b86495777d59000000000000000000000000742d35cc6634c0532925a3b844bc9e7595f8fe000000000000000000000000000000000000000000000000000000000000000001ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015adc0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80846ab13b9980809470997970c51812dc3a010c7d01b50e0d17dc79c8c0b8416feeb73be8617cb814e04f3ff41584fcae0b6d7c3388e5a5e80d62f0cd4e1d5937bfb021d06f606dd49c5b6f86b83c6003648c91f9ece2d206a9ca2eec576b261b",
     "otherSenderCode": "tempo/tx-malformed"
   },
+ "positionAtIssue": {
+  "about": "The position at issue (read-status rule 4) rides in the issued challenge's opaque as legalContextPosition, one string holding the JSON text of an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the challenge it is given as the one the payment answers, the seller's, never from the challenge the credential echoes, and gives it as position, the number a bigint, from which status reads; a credential whose echoed challenge is not that challenge, a position the buyer changed, dropped or added among its opaque members, is mpp/challenge-not-option, and a malformed position mpp/position-malformed. Each row's credential is buyer B6's presented with its echoed challenge stating echoed, and reference is given B6's challenge stating option: an object written by withPosition, null for none, a string for the member's text as it stands. expect is the reference's position, its number as a decimal string, or the refusal.",
+  "rows": [
+   {
+    "case": "the challenge states the position, and the credential echoes it: the reference carries it",
+    "option": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "echoed": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "expect": {
+     "position": {
+      "number": "23904051",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   {
+    "case": "the echoed challenge states a later position than the challenge: mpp/challenge-not-option",
+    "option": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "echoed": {
+     "number": "23904052",
+     "hash": "0x7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c"
+    },
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge drops the position the challenge states: mpp/challenge-not-option",
+    "option": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "echoed": null,
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge adds a position the challenge does not state: mpp/challenge-not-option",
+    "option": null,
+    "echoed": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the challenge states a number with a leading zero, the credential echoing it: mpp/position-malformed",
+    "option": "{\"number\":\"023904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}",
+    "echoed": "{\"number\":\"023904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}",
+    "expect": {
+     "refused": true,
+     "code": "mpp/position-malformed"
+    }
+   }
+  ]
+ },
  "stock": {
   "about": "Constructed, never on chain: the v2 openings stock mppx 0.22.10's Tempo session client signs, its random salt served as H. The stock client never opens a channel whose salt is H: it draws the salt at random and takes none from the challenge, so lcp reads none of its own openings as an H session; an H session's opening carries H as its salt, as the profile's client (`build`) signs it. Oracle: stock mppx 0.22.10's Tempo session client (mppx/client tempo.session, automatic open, context {depositRaw}) on viem 2.58.10, paying each placed challenge with the published Anvil development key #0 (fixed.payerKey) at the fixed clock fixed.now, through a transport that answers the calls `rpc` names and refuses eth_fillTransaction (-32601), so viem fills the transaction from them, its fallback path: Tempo's node serves eth_fillTransaction (tempoxyz/tempo tempo/v1.19.3 crates/node/tests/it/tempo_transaction/helpers.rs:1220-1225), and against it viem takes the node's fill, which may set the gas, the fees and the fee token otherwise, none of which lcp's read compares with anything (test/eip155-tempo-mpp-opening-oracle.ts, which writes this member whole). The stock client draws its open salt at random (mppx 0.22.10 src/tempo/session/client/ChannelOps.ts:135-137, resolveOpenSalt: 32 random bytes for an account that is not a configurable account) and takes none from the challenge, so the oracle serves the client's first random draw, those 32 bytes, as H's bytes, and every other byte drawn as 0x11: the opening's random validAfter (8 bytes, randomValidAfter) and viem's random expiring nonce (6 bytes, 0x111111111111); the oracle refuses any other sequence of draws. The signed transaction is the current form: an expiring nonce with viem's random 48-bit nonce, mppx's random past validAfter, and validBefore 270 seconds after the clock, viem's default; payerPays signs pathUSD as the fee token in a 0x76 transaction, and sponsored, its challenge naming feePayer true, is the 0x78 envelope for the fee payer with no fee token and the sender in the fee payer's slot. The payee is an EIP-55 address, since the stock client signs nothing for fixed.recipient, whose mixed case fails its checksum. `authorization` is the Authorization header value the client returned, its credential the base64url JSON after \"Payment \", whose payload carries mppx's own channelId and descriptor; `viem` is viem 2.58.10's Tempo reader of the signed transaction. `placed` is the profile's rule 1 applied by that module, not by lcp. `expect` is bound's H and reference's keys, built from mppx's channelId and descriptor, viem's reading and the ChannelOpened topic viem computes from constants.CHANNEL_OPENED_V2; the payee and the escrow as the challenge spells them, the payer in lower case.",
   "fixed": {

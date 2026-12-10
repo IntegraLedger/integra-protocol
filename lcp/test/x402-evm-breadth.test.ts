@@ -52,6 +52,7 @@ import {
   exactPermit2,
   pairingOfPayment,
   uptoPermit2,
+  withPosition,
   type PaymentPayload,
   type PaymentRequired,
   type PaymentRequirements,
@@ -60,6 +61,7 @@ import {
 import { pairingOf } from "../src/index.js";
 import { readerOf } from "./evm-chain.js";
 import { rowsOf } from "./rows.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const load = (name: string) => JSON.parse(readFileSync(new URL(`../vectors/${name}`, import.meta.url), "utf8"));
 const P2 = load("x402-exact-eip155-permit2.json");
@@ -891,12 +893,12 @@ describe("x402-exact-eip155-erc7710.json and x402-exact-eip155-erc7710-salt.json
     const T = ("0x" + "33".repeat(32)) as Hex;
     const ledger = (logs: EvmReceipt["logs"]) =>
       readerOf({ network: "eip155:84532", heads: { finalized: 140n, safe: 140n, latest: 150n }, time: (b) => 1_700_000_000n + b, txs: [{ hash: T, block: 110n, status: 1, logs }] });
-    const query = { act: "payment", finality: "finalized", after: 100n } as never;
+    const query = { act: "payment", finality: "finalized" } as never;
 
     const salted = (await referenceOf(exactErc7710Salt, await payment(encode([signedLeaf]), ES.fixed.delegationManager))) as Erc7710Ref;
     expect(salted.presented).toEqual({ delegation: ES.EV8.expectStructHash });
-    expect(await exactErc7710Salt.status(salted as never, ledger([redeemed(signedLeaf), paid]), query)).toMatchObject({ state: "settled", presented: "yes" });
-    expect(await exactErc7710Salt.status(salted as never, ledger([redeemed(otherCaveat), paid]), query)).toMatchObject({ state: "settled", presented: "no" });
+    expect(await exactErc7710Salt.status(issuedAt(salted as never, 100n), ledger([redeemed(signedLeaf), paid]), query)).toMatchObject({ state: "settled", presented: "yes" });
+    expect(await exactErc7710Salt.status(issuedAt(salted as never, 100n), ledger([redeemed(otherCaveat), paid]), query)).toMatchObject({ state: "settled", presented: "no" });
 
     // The level that signs no H: a leaf whose salt is not H, read in the transaction the caller names.
     const unsalted = { ...signedLeaf, salt: ES.plantLeafNotRoot.leafSalt };
@@ -904,13 +906,13 @@ describe("x402-exact-eip155-erc7710.json and x402-exact-eip155-erc7710-salt.json
     expect(named.presented).toEqual({
       delegation: hashStruct({ data: { ...unsalted, salt: BigInt(unsalted.salt) }, primaryType: "Delegation", types: delegationTypes }),
     });
-    expect(await exactErc7710.status!(named as never, ledger([redeemed(unsalted), paid]), query)).toMatchObject({ state: "settled", presented: "yes" });
-    expect(await exactErc7710.status!(named as never, ledger([redeemed({ ...otherCaveat, salt: unsalted.salt }), paid]), query)).toMatchObject({
+    expect(await exactErc7710.status!(issuedAt(named as never, 100n), ledger([redeemed(unsalted), paid]), query)).toMatchObject({ state: "settled", presented: "yes" });
+    expect(await exactErc7710.status!(issuedAt(named as never, 100n), ledger([redeemed({ ...otherCaveat, salt: unsalted.salt }), paid]), query)).toMatchObject({
       state: "settled",
       presented: "no",
     });
     // No redemption of the reference manager in the transaction: what was signed is not shown.
-    expect(await exactErc7710.status!(named as never, ledger([paid]), query)).toMatchObject({ state: "settled", presented: "unshown" });
+    expect(await exactErc7710.status!(issuedAt(named as never, 100n), ledger([paid]), query)).toMatchObject({ state: "settled", presented: "unshown" });
   });
   it("plantsEV9: each row's expectRecover, the rows' delegations L with the members each names changed", async () => {
     const A = ES.plantsEV9.accounts as Record<string, Hex>;
@@ -946,6 +948,21 @@ describe("x402-exact-eip155-erc7710.json and x402-exact-eip155-erc7710-salt.json
       const other = { ...p.accepted, maxTimeoutSeconds: p.accepted.maxTimeoutSeconds + 1 };
       expect([b.id, await b.reference(p, other)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);
       expect([b.id, "refused" in ((await b.reference(p, p.accepted)) as object)]).toEqual([b.id, false]);
+    }
+  });
+  it("reference on both levels gives the position at issue the option states, and refuses an accepted whose position the buyer changed", async () => {
+    const ctx = encode([{ ...L, signature: ES.EV8.expectSignature }]);
+    const stated = { number: "23904051", hash: "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b" };
+    for (const [b, manager] of [
+      [exactErc7710Salt, ES.fixed.delegationManager],
+      [exactErc7710, ERC7710.EV7.otherManager],
+    ] as const) {
+      const bare = await payment(ctx, manager);
+      const option = withPosition(bare.accepted, stated) as PaymentRequirements;
+      const p = { ...bare, accepted: option };
+      expect([b.id, ((await b.reference(p, option)) as { position?: unknown }).position]).toEqual([b.id, { number: 23904051n, hash: stated.hash }]);
+      expect([b.id, await b.reference(bare, option)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);
+      expect([b.id, await b.reference(p, bare.accepted)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);
     }
   });
   it("plant: the leaf's salt, never the root's", async () => {
@@ -1229,7 +1246,7 @@ describe("x402-auth-capture-eip155-eip3009.json and x402-auth-capture-eip155-per
       txs: [{ hash: T, block: 110n, status: 1, logs: [log] }],
       call: () => ("0x" + "00".repeat(31) + "01") as Hex,
     });
-    const answer = await authCaptureEip3009.status!(ref as never, ledger, { act: "payment", finality: "finalized", after: 100n } as never);
+    const answer = await authCaptureEip3009.status!(issuedAt(ref as never, 100n), ledger, { act: "payment", finality: "finalized" } as never);
     const payTo = (f.option.payTo as string).toLowerCase();
     expect(answer).toMatchObject({ state: "settled", moved: [{ to: payTo, contract: d.escrow.toLowerCase(), beneficiary: payTo, amount: "10000" }] });
   });
@@ -1278,6 +1295,33 @@ describe("reference refuses a presented accepted that is not the option it is gi
       const other = { ...p.accepted, maxTimeoutSeconds: p.accepted.maxTimeoutSeconds + 1 };
       expect([b.id, await b.reference(p, other)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);
       expect([b.id, "refused" in (await b.reference(p, p.accepted))]).toEqual([b.id, false]);
+    }
+  });
+
+  // The position at issue is a member of the option like any other (read-status rule 4): `reference` takes it from the
+  // option it is given, the seller's, as a block number and that block's hash, and an `accepted` whose position the
+  // buyer changed, dropped or added is another option.
+  it("on the Permit2, upto and auth-capture pairings, gives the option's position at issue and refuses an accepted whose position the buyer changed", async () => {
+    const stated = { number: "23904051", hash: "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b" };
+    const later = { number: "23904052", hash: `0x${"7c".repeat(32)}` };
+    for (const [b, f] of [
+      [exactPermit2, P2.fixed],
+      [uptoPermit2, UP.fixed],
+      [authCaptureEip3009, A3.fixed],
+      [authCapturePermit2, AP.fixed],
+    ] as const) {
+      const option = withPosition(f.option as PaymentRequirements, stated) as PaymentRequirements;
+      const p = await signed(b as { build: typeof exactPermit2.build }, f, option);
+      expect([b.id, p.accepted]).toEqual([b.id, option]);
+      const ref = (await b.reference(p, option)) as { position?: unknown };
+      expect([b.id, ref.position]).toEqual([b.id, { number: 23904051n, hash: stated.hash }]);
+      // The buyer's accepted states another position, none, or one the option does not state.
+      const changed = withPosition(f.option as PaymentRequirements, later) as PaymentRequirements;
+      expect([b.id, await b.reference({ ...p, accepted: changed }, option)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);
+      expect([b.id, await b.reference({ ...p, accepted: f.option as PaymentRequirements }, option)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);
+      expect([b.id, await b.reference(p, f.option as PaymentRequirements)]).toEqual([b.id, { refused: true, code: "x402/accepted-not-option" }]);
+      // The option the reference is given, the seller's, is the source: its position, never the payment's.
+      expect([b.id, ((await b.reference({ ...p, accepted: changed }, changed)) as { position?: unknown }).position]).toEqual([b.id, { number: 23904052n, hash: later.hash }]);
     }
   });
 });

@@ -10,6 +10,7 @@ import { ReaderError, type Hex } from "../src/evm.js";
 import type { EvmQuery } from "../src/internal/evm.js";
 import { mppPermit2Status } from "../src/internal/mpp-evm-read.js";
 import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const ABI = parseAbi([
   "function permitWitnessTransferFrom(((address token, uint256 amount) permitted, uint256 nonce, uint256 deadline) permit, (address to, uint256 requestedAmount) transferDetails, address owner, bytes32 witness, string witnessTypeString, bytes signature)",
@@ -107,15 +108,15 @@ function holed(spec: LedgerSpec, hash: Hex): ReturnType<typeof ledgerReader> {
 describe("mpp/charge/evm/permit2: a retry under another Permit2 nonce carrying the challenge's witness, which the log listing leaves out", () => {
   const RETRY = `0x${"5e".repeat(32)}` as Hex;
   const spec = (): LedgerSpec => ({ network: NETWORK, heads: HEADS, txs: [transfer(RETRY, 20n, RETRY_NONCE)], call: bitmap([[RETRY_NONCE, 20n]]).call });
-  const query: EvmQuery<unknown> = { act: "payment", finality: "finalized", after: 10n };
+  const query: EvmQuery<unknown> = { act: "payment", finality: "finalized" };
 
   it("settles on the retry through a node that lists it: the act under another nonce, presented no", async () => {
-    expect(await mppPermit2Status(ref as never, ledgerReader(spec()), query)).toMatchObject({ state: "settled", transaction: RETRY, finality: "finalized", presented: "no" });
+    expect(await mppPermit2Status(issuedAt(ref as never, 10n), ledgerReader(spec()), query)).toMatchObject({ state: "settled", transaction: RETRY, finality: "finalized", presented: "no" });
   });
 
   it("is pending, absence-unproven, never failed, through a node whose listing leaves it out, the presented nonce lapsed unused", async () => {
     const reader = holed(spec(), RETRY);
-    expect(await mppPermit2Status(ref as never, reader, query)).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 41n }, rangeLeft: false, foreign: [] });
+    expect(await mppPermit2Status(issuedAt(ref as never, 10n), reader, query)).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 41n }, rangeLeft: false, foreign: [] });
     // The search was read, to the latest head, and the presented nonce's bit was read at both heads.
     expect(reader.calls).toContain("logs");
     expect(reader.calls.filter((c) => c === "call").length).toBeGreaterThanOrEqual(2);
@@ -126,12 +127,12 @@ describe("mpp/charge/evm/permit2: an invalidation consumed the payer's nonce onl
   // The act at block 5, at or before the position given (10), took the presented nonce; at block 20 the payer
   // invalidated the bitmap word holding it, its bit already set.
   const ACT = `0x${"a7".repeat(32)}` as Hex;
-  const query: EvmQuery<unknown> = { act: "payment", finality: "finalized", after: 10n };
+  const query: EvmQuery<unknown> = { act: "payment", finality: "finalized" };
 
   it("reads the bit at the block before the invalidation's: set there, the invalidation consumed nothing, and the act below the position is found: settled", async () => {
     const { call, asked } = bitmap([[NONCE, 5n]]);
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [transfer(ACT, 5n, NONCE), invalidation(20n)], call };
-    const answer = await mppPermit2Status(ref as never, ledgerReader(spec), query);
+    const answer = await mppPermit2Status(issuedAt(ref as never, 10n), ledgerReader(spec), query);
     // The act decides wherever it lies, at or before the position given included (read-status rule 16).
     expect(answer).toMatchObject({ state: "settled", transaction: ACT, position: 5n });
     // The bit was read at block 19, the block before the invalidation's.
@@ -143,7 +144,7 @@ describe("mpp/charge/evm/permit2: an invalidation consumed the payer's nonce onl
     // which would answer instrument-consumed; the search proving no absence, the answer is absence-unproven, carrying it.
     const { call, asked } = bitmap([[NONCE, 20n]]);
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [invalidation(20n)], call };
-    expect(await mppPermit2Status(ref as never, ledgerReader(spec), query)).toMatchObject({
+    expect(await mppPermit2Status(issuedAt(ref as never, 10n), ledgerReader(spec), query)).toMatchObject({
       state: "pending",
       reason: "absence-unproven",
       search: { block: 41n, found: invalidation(20n).hash },

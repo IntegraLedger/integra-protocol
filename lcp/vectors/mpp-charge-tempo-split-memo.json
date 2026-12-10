@@ -1,5 +1,5 @@
 {
- "about": "Vectors for mpp/charge/tempo/split-memo and mpp/charge/tempo/split-memo/push (profile mpp-charge-tempo-split-memo.md). Oracle: stock mppx 0.22.10's Tempo charge client (mppx/client tempo.charge) on viem 2.58.10 paying each placed challenge with the published Anvil development key #0, at the fixed clock `now` with every random byte fixed at 0x11, so that viem's random expiring nonce is 0x111111111111, through a transport that answers chain id, fees, gas and the payer's fee-token preference (none, so the stock client signs `currency` as the fee token where the payer pays the fee) and, on push, takes the sent transaction (test/eip155-tempo-mpp-split-oracle.ts, which rebuilds this file whole); `authorization` is the Authorization header value the client returned, its credential the base64url JSON after \"Payment \"; `viem` is viem 2.58.10's Tempo reader of the signed bytes, which names the split call carrying H. `placed` is the profile's rule 1 applied by that module, not by lcp: the split {recipient, amount: \"1\", memo: H} appended in RFC 8785 form. H is SHA-256 of \"abc\" (FIPS 180-2 B.1). `challenges` are pairingsOf's answers the profile's rules 2 to 4 state.",
+ "about": "Vectors for mpp/charge/tempo/split-memo and mpp/charge/tempo/split-memo/push (profile mpp-charge-tempo-split-memo.md). Oracle: stock mppx 0.22.10's Tempo charge client (mppx/client tempo.charge) on viem 2.58.10 paying each placed challenge with the published Anvil development key #0, at the fixed clock `now` with every random byte fixed at 0x11, so that viem's random expiring nonce is 0x111111111111, through a transport that answers chain id, fees, gas and the payer's fee-token preference (none, so the stock client signs `currency` as the fee token where the payer pays the fee) and, on push, takes the sent transaction (test/eip155-tempo-mpp-split-oracle.ts, which rebuilds this file whole); `authorization` is the Authorization header value the client returned, its credential the base64url JSON after \"Payment \"; `viem` is viem 2.58.10's Tempo reader of the signed bytes, which names the split call carrying H. `placed` is the profile's rule 1 applied by that module, not by lcp: the split {recipient, amount: \"1\", memo: H} appended in RFC 8785 form. H is SHA-256 of \"abc\" (FIPS 180-2 B.1). `challenges` are pairingsOf's answers the profile's rules 2 to 4 state. The position at issue rides in the challenge's opaque as legalContextPosition, and reference carries it (positionAtIssue).",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "now": 1790000000,
@@ -505,6 +505,76 @@
       "decline": "signed-not-bound"
      }
     ]
+   }
+  ]
+ },
+ "positionAtIssue": {
+  "about": "The position at issue (read-status rule 4) rides in the issued challenge's opaque as legalContextPosition, one string holding the JSON text of an object of number, a block's number as a decimal string, and hash, that block's hash, 0x and 64 hex digits in lower case. reference takes it from the challenge it is given as the one the payment answers, the seller's, never from the challenge the credential echoes, and gives it as position, the number a bigint, from which status reads; a credential whose echoed challenge is not that challenge, a position the buyer changed, dropped or added among its opaque members, is mpp/challenge-not-option, and a malformed position mpp/position-malformed. Each row's credential is buyer B6's presented with its echoed challenge stating echoed, and reference is given B6's challenge stating option: an object written by withPosition, null for none, a string for the member's text as it stands. expect is the reference's position, its number as a decimal string, or the refusal.",
+  "rows": [
+   {
+    "case": "the challenge states the position, and the credential echoes it: the reference carries it",
+    "option": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "echoed": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "expect": {
+     "position": {
+      "number": "23904051",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   {
+    "case": "the echoed challenge states a later position than the challenge: mpp/challenge-not-option",
+    "option": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "echoed": {
+     "number": "23904052",
+     "hash": "0x7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c7c"
+    },
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge drops the position the challenge states: mpp/challenge-not-option",
+    "option": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "echoed": null,
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the echoed challenge adds a position the challenge does not state: mpp/challenge-not-option",
+    "option": null,
+    "echoed": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    },
+    "expect": {
+     "refused": true,
+     "code": "mpp/challenge-not-option"
+    }
+   },
+   {
+    "case": "the challenge states a number with a leading zero, the credential echoing it: mpp/position-malformed",
+    "option": "{\"number\":\"023904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}",
+    "echoed": "{\"number\":\"023904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}",
+    "expect": {
+     "refused": true,
+     "code": "mpp/position-malformed"
+    }
    }
   ]
  }

@@ -11,6 +11,7 @@ import type { Hex } from "../src/evm.js";
 import type { EvmQuery } from "../src/internal/evm.js";
 import { eip3009Read } from "../src/internal/evm-x402-reads.js";
 import { ledgerReader, type LedgerSpec } from "./eip155-tempo-mpp-ledger.js";
+import { issuedAt } from "./evm-blocks.js";
 
 const ABI = parseAbi([
   "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
@@ -28,7 +29,7 @@ const account = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478c
 const PAYER = account.address.toLowerCase() as Hex;
 /** Blocks are 1000 + 12 s apart, so the final head, block 40, is past `validBefore`, 1400. */
 const HEADS = { finalized: 40n, safe: 45n, latest: 50n };
-const query: EvmQuery<unknown> = { act: "payment", finality: "finalized", after: 10n };
+const query: EvmQuery<unknown> = { act: "payment", finality: "finalized" };
 const USE = `0x${"3a".repeat(32)}` as Hex;
 const word = (s: string): Hex => encodeAbiParameters([{ type: "string" }], [s]);
 
@@ -91,7 +92,7 @@ const ref = {
 describe("x402/exact/eip155/eip3009: the payer's use of H on another token, left out of the log listing", () => {
   it("control, an endpoint that lists it: settled on the use, presented no", async () => {
     const reader = ledgerReader({ network: NETWORK, heads: HEADS, txs: [await useOnOther()], call });
-    expect(await eip3009Read(ref as never, reader, query)).toMatchObject({ state: "settled", transaction: USE, presented: "no" });
+    expect(await eip3009Read(issuedAt(ref as never, 10n), reader, query)).toMatchObject({ state: "settled", transaction: USE, presented: "no" });
   });
 
   it("answers absence-unproven, never failed, where the listing leaves the use out", async () => {
@@ -105,7 +106,7 @@ describe("x402/exact/eip155/eip3009: the payer's use of H on another token, left
         return (await whole.logs(f)).filter((e) => e.transactionHash.toLowerCase() !== USE);
       },
     };
-    const a = await eip3009Read(ref as never, holed, query);
+    const a = await eip3009Read(issuedAt(ref as never, 10n), holed, query);
     // The exercise: the read asked the listing for the range, and read the presented nonce unused at both heads.
     expect(ranges).toBeGreaterThan(0);
     expect(stateReads).toEqual([HEADS.finalized, HEADS.latest]);
