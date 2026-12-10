@@ -5,7 +5,8 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { positionOf as ap2PositionOf, withPosition as ap2WithPosition } from "../src/ap2.js";
-import { isRefusal } from "../src/index.js";
+import { assemble, isRefusal, toBase64 } from "../src/index.js";
+import type { EvmReader } from "../src/evm.js";
 import {
   issuedDigest as mppIssuedDigest,
   pairingsOf,
@@ -21,7 +22,15 @@ import {
   spendPermissionsEip155,
   withPosition as spendWithPosition,
 } from "../src/spend-permissions.js";
-import { exactEip3009, positionOf, withPosition, type PaymentRequired, type PaymentRequirements } from "../src/x402.js";
+import {
+  exactEip3009,
+  positionOf,
+  requestCommitment,
+  tie,
+  withPosition,
+  type PaymentRequired,
+  type PaymentRequirements,
+} from "../src/x402.js";
 import { isQuery } from "../src/internal/read-ledger.js";
 import { rowsOf } from "./rows.js";
 
@@ -126,5 +135,58 @@ describe("the query check the account-chain reads share", () => {
     for (const after of ["5", -1n, null, { number: "5" }]) {
       expect(isQuery({ act: "payment", finality: "final", after }, ["final"])).toBe(true);
     }
+  });
+});
+
+describe("position-at-issue.json endToEnd: an ATR whose option states a position, through tie, reference and status", () => {
+  const E = V.endToEnd;
+  const base = { ...E.option, extra: { name: E.option.extra.name, version: E.option.extra.version } };
+  const position = E.option.extra.legalContextPosition;
+
+  it("the option, written by withPosition, is inside H: the ATR's binding slot holds it, position and all", async () => {
+    expect(withPosition(base, position)).toEqual(E.option);
+    const request = await requestCommitment({ method: "GET", target: "/v1/quote", body: new Uint8Array() });
+    expect(request).toEqual(E.request);
+    const atr = await assemble(E.atrId, tie([E.option], request as never), [["terms", new TextEncoder().encode(E.terms)]]);
+    if (isRefusal(atr)) throw new Error(atr.code);
+    expect(toBase64(atr.bytes)).toBe(E.atr);
+    expect(atr.atrHash).toBe(E.h);
+    const held = JSON.parse(new TextDecoder().decode(atr.bytes)).x402.accepts[0];
+    expect(held.extra.legalContextPosition).toEqual(position);
+  });
+
+  it("reference takes the position from the option, and status starts its search at the block after it", async () => {
+    expect(await exactEip3009.bound(E.payment)).toBe(E.h);
+    const ref = await exactEip3009.reference(E.payment, E.option);
+    if (isRefusal(ref)) throw new Error(ref.code);
+    expect(JSON.parse(JSON.stringify(ref, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)))).toEqual(E.reference);
+    expect(ref.position).toEqual({ number: BigInt(position.number), hash: position.hash });
+    const froms: bigint[] = [];
+    const block = BigInt(E.chain.block);
+    const entries = E.chain.logs.map((l: { address: `0x${string}`; topics: `0x${string}`[]; data: `0x${string}` }, i: number) => ({
+      ...l,
+      transactionHash: E.chain.transaction,
+      blockNumber: block,
+      logIndex: i,
+    }));
+    const reader: EvmReader = {
+      network: E.option.network,
+      receipt: async (tx) => (tx === E.chain.transaction ? { transactionHash: tx, status: 1, blockNumber: block, logs: E.chain.logs } : null),
+      blockNumber: async (tag) => BigInt(tag === "finalized" ? E.chain.finalized : E.chain.latest),
+      transaction: async () => null,
+      call: async () => `0x${"0".repeat(63)}1`,
+      logs: async (f) => {
+        froms.push(f.fromBlock);
+        return entries.filter((e: { blockNumber: bigint; topics: string[] }) => e.blockNumber >= f.fromBlock && e.blockNumber <= f.toBlock);
+      },
+      block: async (at) => {
+        const n = typeof at === "bigint" ? at : BigInt(at === "finalized" ? E.chain.finalized : E.chain.latest);
+        return { number: n, timestamp: 1790000000n + n - block };
+      },
+    };
+    const status = await exactEip3009.status!({ ...ref, transaction: E.chain.transaction }, reader, { act: "payment", finality: "finalized" });
+    expect(status).toMatchObject({ state: "settled", transaction: E.chain.transaction, finality: "finalized", presented: "yes" });
+    expect(froms.length).toBeGreaterThan(0);
+    expect(froms[0]).toBe(BigInt(E.searchFrom));
   });
 });

@@ -1042,5 +1042,113 @@
    },
    "expect": "ap2/position-malformed"
   }
- ]
+ ],
+ "endToEnd": {
+  "about": "One sale end to end on x402/exact/eip155/eip3009, its option stating the position at issue: the option written by withPosition, the ATR assembled over tie([option], request) and the terms (atr, its bytes in base64; h, their SHA-256), the payment built and signed under that H by a fixed development key, the reference lcp gives it from the option (its position a block number as a decimal string and the block's hash), and the read through a constructed chain whose one transaction lands after the position, the search starting at the block after it (searchFrom).",
+  "option": {
+   "scheme": "exact",
+   "network": "eip155:84532",
+   "amount": "10000",
+   "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+   "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+   "maxTimeoutSeconds": 60,
+   "extra": {
+    "name": "USDC",
+    "version": "2",
+    "legalContextPosition": {
+     "number": "39270100",
+     "hash": "0x8f3c1a5e7b9d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a"
+    }
+   }
+  },
+  "request": {
+   "method": "GET",
+   "path": "/v1/quote",
+   "query": "",
+   "bodyDigest": "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "atrId": "7b0d5c2e-4f1a-4c3b-9e8d-2a6f1b3c5d7e",
+  "terms": "{\"text\":\"One quote for 10000 base units of USDC.\"}",
+  "atr": "eyJhdHJWZXJzaW9uIjoiMSIsImlkIjoiN2IwZDVjMmUtNGYxYS00YzNiLTllOGQtMmE2ZjFiM2M1ZDdlIiwieDQwMiI6eyJhY2NlcHRzIjpbeyJzY2hlbWUiOiJleGFjdCIsIm5ldHdvcmsiOiJlaXAxNTU6ODQ1MzIiLCJhbW91bnQiOiIxMDAwMCIsImFzc2V0IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwicGF5VG8iOiIweDIwOTY5M0JjNmFmYzBDNTMyOGJBMzZGYUYwM0M1MTRFRjMxMjI4N0MiLCJtYXhUaW1lb3V0U2Vjb25kcyI6NjAsImV4dHJhIjp7Im5hbWUiOiJVU0RDIiwidmVyc2lvbiI6IjIiLCJsZWdhbENvbnRleHRQb3NpdGlvbiI6eyJudW1iZXIiOiIzOTI3MDEwMCIsImhhc2giOiIweDhmM2MxYTVlN2I5ZDJmNGE2YzhlMGIxZDNmNWE3YzllMWIzZDVmN2E5YzBlMmI0ZDZmOGExYzNlNWI3ZDlmMGEifX19XSwicmVxdWVzdCI6eyJtZXRob2QiOiJHRVQiLCJwYXRoIjoiL3YxL3F1b3RlIiwicXVlcnkiOiIiLCJib2R5RGlnZXN0IjoiMHhlM2IwYzQ0Mjk4ZmMxYzE0OWFmYmY0Yzg5OTZmYjkyNDI3YWU0MWU0NjQ5YjkzNGNhNDk1OTkxYjc4NTJiODU1In19LCJ0ZXJtcyI6eyJ0ZXh0IjoiT25lIHF1b3RlIGZvciAxMDAwMCBiYXNlIHVuaXRzIG9mIFVTREMuIn19",
+  "h": "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557",
+  "payment": {
+   "x402Version": 2,
+   "resource": {
+    "url": "https://api.seller.example/v1/quote"
+   },
+   "accepted": {
+    "scheme": "exact",
+    "network": "eip155:84532",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "name": "USDC",
+     "version": "2",
+     "legalContextPosition": {
+      "number": "39270100",
+      "hash": "0x8f3c1a5e7b9d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a"
+     }
+    }
+   },
+   "payload": {
+    "signature": "0xdf096ecb78dff1bddd1586d08bf0c9d06e6ef86c10b4eb15915d19360b32fa956e13fe41dd52e91063151d3ca087fdb118ca6e83222e2fe2a8bc4ab89fa288501b",
+    "authorization": {
+     "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+     "to": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+     "value": "10000",
+     "validAfter": "0",
+     "validBefore": "1790000060",
+     "nonce": "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557"
+    }
+   }
+  },
+  "reference": {
+   "network": "eip155:84532",
+   "asset": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+   "payer": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+   "validBefore": "1790000060",
+   "h": "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557",
+   "presented": {
+    "token": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+    "from": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+    "to": "0x209693bc6afc0c5328ba36faf03c514ef312287c",
+    "value": "10000",
+    "nonce": "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557"
+   },
+   "payee": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+   "position": {
+    "number": "39270100",
+    "hash": "0x8f3c1a5e7b9d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a"
+   }
+  },
+  "chain": {
+   "finalized": "39270120",
+   "latest": "39270124",
+   "transaction": "0x4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e",
+   "block": "39270108",
+   "logs": [
+    {
+     "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+     "topics": [
+      "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
+      "0x00000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8",
+      "0x30c7b89ae06b246e72aaae203ce292b8280c3789f75922b131cfc09ba5356557"
+     ],
+     "data": "0x"
+    },
+    {
+     "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+     "topics": [
+      "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+      "0x00000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8",
+      "0x000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000002710"
+    }
+   ]
+  },
+  "searchFrom": "39270101"
+ }
 }
