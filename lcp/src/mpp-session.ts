@@ -806,7 +806,8 @@ function partyOf(signer: string | undefined, payer: string, payee: string): "pay
  * empty) is read so too, its type and what it signed not shown (`tempo` unknown); a `0x76` or `0x78` transaction that
  * does not decode is an item the read cannot decode. A transaction the node does not return from
  * `eth_getTransactionByHash`, though it returned its receipt, is the node not holding what its own receipt names,
- * `history-gap`, and one out of the reader's form, one that names another transaction among them, `unparseable`.
+ * `history-gap`, and one out of the reader's form, one that names another transaction among them, `unparseable`, as are
+ * signed bytes whose keccak256 is not the hash asked, another transaction's.
  */
 async function tempoTxOf(
   hash: Hex,
@@ -824,6 +825,8 @@ async function tempoTxOf(
   if (raw !== null && read === undefined) return { unreadable: "unparseable" };
   // No signed bytes, `null` or empty, is the endpoint holding none, never bytes of another type.
   const bytes = read === undefined || read.length === 0 ? undefined : read;
+  // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
+  if (bytes !== undefined && !sameBytes(keccakHex(bytes), hash)) return { unreadable: "unparseable" };
   if (bytes !== undefined && (bytes[0] === 0x76 || bytes[0] === 0x78)) {
     const tx = decodeTempoTx(bytes);
     const sender = tempoSender(bytes);
@@ -1442,6 +1445,8 @@ async function activationFacts(
     const bytes = typeof raw === "string" ? bytesOf(raw) : undefined;
     if (raw !== null && bytes === undefined) return hold("unparseable", at);
     if (bytes === undefined || bytes.length === 0) return hold("history-gap", at);
+    // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
+    if (!sameBytes(keccakHex(bytes), hash)) return hold("unparseable", at);
     const carried = carriedKeyAuthorization(bytes);
     const landed = typeof carried === "string" ? readKeyAuthorization(carried) : undefined;
     if (isRefusal(carried) || isRefusal(landed)) return undecodable(item, receipt.blockNumber);

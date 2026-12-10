@@ -264,8 +264,8 @@ export async function scanBlock(
  * bytes take the value (`sameValue`), or, on the protocol nonce, a transaction of another type that takes it
  * (`takesProtocolNonce`), being the one found. A transaction of the block whose signed bytes the node does not return,
  * `null` or empty, or whose body it does not return where the read needs its sender, is unread, `history-gap`, the node
- * not holding what its own block lists, and one it answers out of the reader's form `unparseable`: never a transaction
- * that does not take the value (read-status rule 19). A read of the value that fails is unreadable by the reason the
+ * not holding what its own block lists, and one it answers out of the reader's form, signed bytes whose keccak256 is
+ * not its hash among them, `unparseable`: never a transaction that does not take the value (read-status rule 19). A read of the value that fails is unreadable by the reason the
  * reader names (`rejected`), and `history-gap` where it names none, since the endpoint then does not hold that block's
  * state; a read of the block's transactions by the reason the reader names. A read keeps it for a value no transaction it
  * met took: the protocol nonce, which logs nothing, a use of a 2D lane whose log the search did not meet, and an expiring
@@ -292,6 +292,8 @@ export async function consumerOf(v: TempoValue, reader: TempoSearchReader, hi: b
     const wire = typeof raw === "string" ? bytesOf(raw) : undefined;
     if (raw !== null && wire === undefined) return { unreadable: "unparseable" };
     if (wire === undefined || wire.length === 0) return { unreadable: "history-gap" };
+    // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
+    if (!sameBytes(keccakHex(wire), hash)) return { unreadable: "unparseable" };
     const other = tempoValueOf(wire);
     if (other !== undefined) return sameValue(v, other);
     return takesProtocolNonce(v, wire, hash, reader);

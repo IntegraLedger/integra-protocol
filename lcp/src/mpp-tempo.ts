@@ -699,7 +699,8 @@ function recipientOf(input: Uint8Array): Hex | undefined {
 /**
  * One transaction read whole and classed against the reference: `missing` where the endpoint holds no receipt for it,
  * `undecodable` where what it holds does not decode, and `failed` where the endpoint failed a read of it, answered out
- * of the reader's form, or, having returned its receipt, does not return the transaction (`history-gap`). Signed bytes
+ * of the reader's form, signed bytes whose keccak256 is not the transaction's hash among them (`unparseable`), or,
+ * having returned its receipt, does not return the transaction (`history-gap`). Signed bytes
  * the endpoint does not hold, `null` or empty, leave the transaction read by its receipt and its sender, what it signed
  * unshown.
  */
@@ -736,6 +737,8 @@ async function classed(
   if (raw !== null && bytes === undefined) return { failed: "unparseable" };
   // No signed bytes, `null` or empty, is the endpoint holding none, never bytes that do not decode.
   const wire = bytes === undefined || bytes.length === 0 ? undefined : bytes;
+  // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
+  if (wire !== undefined && !sameBytes(keccakHex(wire), transaction)) return { failed: "unparseable" };
   const moved = movedFrom(receipt.logs, ref.payer, transaction);
   if (moved === undefined) return "undecodable";
   const succeeded = receipt.status === 1;

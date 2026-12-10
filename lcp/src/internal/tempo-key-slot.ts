@@ -221,17 +221,19 @@ function authorizes(to: Hex | null, input: Uint8Array, keyId: Hex): boolean {
 
 /**
  * Whether the transaction `hash` is the account's and registers the slot's key: a `0x76` or `0x78` transaction by its
- * sender, its key authorization (item 13) and its calls, from its signed bytes; a transaction of another type whose
- * signed bytes hash to its name by the sender, recipient and input the node reads for it. A keychain call counts only
- * where the transaction succeeded. `undecodable` where its bytes do not decode; `unreadable` where the node does not
- * return its bytes (`null` or empty), its body or its receipt, `history-gap`, the node not holding a transaction its
- * own block's list names, or answers one out of the reader's form, `unparseable`.
+ * sender, its key authorization (item 13) and its calls, from its signed bytes; a transaction of another type by the
+ * sender, recipient and input the node reads for it. A keychain call counts only where the transaction succeeded.
+ * `undecodable` where its bytes do not decode; `unreadable` where the node does not return its bytes (`null` or empty),
+ * its body or its receipt, `history-gap`, the node not holding a transaction its own block's list names, or answers one
+ * out of the reader's form, signed bytes whose keccak256 is not `hash` among them, `unparseable`.
  */
 async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): Promise<boolean | "undecodable" | { readonly unreadable: UnreadableReason }> {
   const raw = await reader.raw(hash);
   const wire = typeof raw === "string" ? bytesOf(raw) : undefined;
   if (raw !== null && wire === undefined) return { unreadable: "unparseable" };
   if (wire === undefined || wire.length === 0) return { unreadable: "history-gap" };
+  // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
+  if (!sameBytes(keccakHex(wire), hash)) return { unreadable: "unparseable" };
   if (wire[0] === 0x76 || wire[0] === 0x78) {
     const tx = decodeTempoTx(wire);
     const sender = tempoSender(wire);
@@ -245,7 +247,7 @@ async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): P
     }
     return tx.calls.some((c) => authorizes(c.to, c.input, slot.keyId)) ? succeeded(hash, reader) : false;
   }
-  if (protocolNonceOf(wire) === undefined || !sameBytes(keccakHex(wire), hash)) return "undecodable";
+  if (protocolNonceOf(wire) === undefined) return "undecodable";
   const t = await reader.transaction(hash);
   if (t === null) return { unreadable: "history-gap" };
   const input = isObject(t) && namesAsked(t.hash, hash) ? bytesOf(t.input) : undefined;
