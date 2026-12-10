@@ -1,5 +1,5 @@
 // The lcp MPP method's challenge, filter, credential and receipt (mpp-method-lcp.json). Every expected value is the
-// file's; mppx 0.17.6 and canonicalize 5.1.0 are its oracles, run again here.
+// file's; mppx 0.22.10 and canonicalize 5.1.0 are its oracles, run again here.
 import { readFileSync } from "node:fs";
 import canonicalize from "canonicalize";
 import { Challenge, Credential, Receipt } from "mppx";
@@ -43,12 +43,24 @@ describe("mpp-method-lcp.json: the challenges", () => {
   }
 
   // A challenge's `header`, "When present, the value MUST be `Payment-Authorization`" (draft-httpauth-payment-01 at
-  // 08e7dd87, lines 332-333): encodeChallenge writes that value and refuses any other.
-  it("encodeChallenge writes the one header value MPP allows, Payment-Authorization, and refuses another", () => {
+  // 08e7dd87, lines 332-333). mppx 0.22.10, the oracle, takes it in any ASCII case and keeps the spelling, since a client
+  // echoes it and a server's id may bind it, and refuses any other value it reads or writes (src/Challenge.ts:66-73,
+  // :470-477, :1028-1053): encodeChallenge writes what it writes, and pairingsOf refuses the challenge it refuses.
+  it("encodeChallenge and pairingsOf take Payment-Authorization in any ASCII case, as written, and refuse any other header", () => {
     const wire = (V.challenges.hedera as { wire: MppChallenge }).wire;
-    const written = encodeChallenge({ ...wire, header: "Payment-Authorization" }) as string;
-    expect(parseChallenges([written])).toEqual([{ ...wire, header: "Payment-Authorization" }]);
-    expect(encodeChallenge({ ...wire, header: "Authorization" })).toEqual({ refused: true, code: "mpp/challenge-malformed" });
+    const malformed = { refused: true, code: "mpp/challenge-malformed" };
+    for (const header of ["Payment-Authorization", "payment-authorization", "PAYMENT-AUTHORIZATION"]) {
+      const written = encodeChallenge({ ...wire, header }) as string;
+      expect([header, written]).toEqual([header, Challenge.serialize(Challenge.deserialize(written))]);
+      expect(parseChallenges([written])).toEqual([{ ...wire, header }]);
+      expect([header, pairingsOf({ ...wire, header })]).toEqual([header, pairingsOf(wire)]);
+    }
+    for (const header of ["Authorization", "authorization", "X-Payment", "Payment-Authorization2", "Payment-Authorizat\u0131on"]) {
+      const sent = `${encodeChallenge(wire) as string}, header="${header}"`;
+      expect(() => Challenge.deserialize(sent)).toThrow("Unsupported credential header");
+      expect([header, encodeChallenge({ ...wire, header })]).toEqual([header, malformed]);
+      expect([header, pairingsOf({ ...wire, header })]).toEqual([header, malformed]);
+    }
   });
 });
 
