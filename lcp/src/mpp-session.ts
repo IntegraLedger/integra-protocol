@@ -821,8 +821,6 @@ async function tempoTxOf(
   if (raw !== null && read === undefined) return { unreadable: "unparseable" };
   // No signed bytes, `null` or empty, is the endpoint holding none, never bytes of another type.
   const bytes = read === undefined || read.length === 0 ? undefined : read;
-  // Signed bytes that hash to another transaction than the one asked are out of the reader's form.
-  if (bytes !== undefined && !sameBytes(keccakHex(bytes), hash)) return { unreadable: "unparseable" };
   if (bytes !== undefined && (bytes[0] === 0x76 || bytes[0] === 0x78)) {
     const tx = decodeTempoTx(bytes);
     const sender = tempoSender(bytes);
@@ -1441,8 +1439,6 @@ async function activationFacts(
     const bytes = typeof raw === "string" ? bytesOf(raw) : undefined;
     if (raw !== null && bytes === undefined) return hold("unparseable", at);
     if (bytes === undefined || bytes.length === 0) return hold("history-gap", at);
-    // Signed bytes that hash to another transaction than the one asked are out of the reader's form.
-    if (!sameBytes(keccakHex(bytes), hash)) return hold("unparseable", at);
     const carried = carriedKeyAuthorization(bytes);
     const landed = typeof carried === "string" ? readKeyAuthorization(carried) : undefined;
     if (isRefusal(carried) || isRefusal(landed)) return undecodable(item, receipt.blockNumber);

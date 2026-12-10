@@ -232,8 +232,6 @@ async function registers(slot: KeySlot, hash: Hex, reader: TempoSearchReader): P
   const wire = typeof raw === "string" ? bytesOf(raw) : undefined;
   if (raw !== null && wire === undefined) return { unreadable: "unparseable" };
   if (wire === undefined || wire.length === 0) return { unreadable: "history-gap" };
-  // Signed bytes that hash to another transaction than the one asked are out of the reader's form.
-  if (!sameBytes(keccakHex(wire), hash)) return { unreadable: "unparseable" };
   if (wire[0] === 0x76 || wire[0] === 0x78) {
     const tx = decodeTempoTx(wire);
     const sender = tempoSender(wire);
