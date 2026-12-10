@@ -25,7 +25,7 @@ import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exa
 import { checkoutMandateX402 } from "../../../src/ap2.js";
 import { spendPermissionsEip155 } from "../../../src/spend-permissions.js";
 import { abiStringOf, readerOf, topicOf, wordOf, type Chain, type ChainTx } from "../../evm-chain.js";
-import { blockMembers } from "../../evm-blocks.js";
+import { signedTx, walkingReader } from "../../evm-blocks.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, giving, READ_STATUS } from "../harness.js";
 
@@ -61,10 +61,15 @@ const KEYS = { payer: payerAccount, payee: payeeAccount, other: otherAccount } a
 const ADDRESS = { payer: PAYER, payee: PAYEE, other: OTHER } as const;
 const ACCOUNT_OF = { payee: PAYEE, other: ELSEWHERE } as const;
 
-/** A case's transaction names as 32-byte hashes, and back. */
+/**
+ * A case's transaction names as 32-byte hashes, and back: each the hash a node names it by, keccak-256 of signed bytes
+ * standing for its own (`signedTx`), which the reader serves by that hash.
+ */
 const NAMES = ["t1", "t2", "a1", "c1", "u1", "u2"] as const;
-const HASH: Record<string, Hex> = Object.fromEntries(NAMES.map((n, i) => [n, `0x${(i + 1).toString(16).padStart(2, "0").repeat(32)}` as Hex]));
+const SIGNED = Object.fromEntries(NAMES.map((n) => [n, signedTx(`x402 eip155 case transaction ${n}`)]));
+const HASH: Record<string, Hex> = Object.fromEntries(NAMES.map((n) => [n, SIGNED[n]!.hash]));
 const NAME_OF: Record<string, string> = Object.fromEntries(Object.entries(HASH).map(([n, h]) => [h, n]));
+const RAW_OF: Record<string, Hex> = Object.fromEntries(NAMES.map((n) => [SIGNED[n]!.hash, SIGNED[n]!.raw]));
 const ASSET_NAME: Record<string, string> = { [ASSET]: "A", [TOKEN_B]: "B" };
 const ACCOUNT_NAME: Record<string, string> = { [PAYEE]: "payee", [ELSEWHERE]: "elsewhere" };
 
@@ -374,10 +379,10 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
         validBefore: (vb).toString(),
         presented: { token: ASSET, from: PAYER, to: PAYEE, value: presentedAmount.toString(), nonce: values.v.toLowerCase() },
       };
-      // The reader serves the ledger's headers and receipts, so that the read walks the blocks where its listing proves
-      // no absence (the profile eip155-block-walk; NETWORK is one it lists).
-      const blocks = blockMembers({ txs: chain.txs, latest: chain.heads.latest });
-      const reader = { ...readerOf(chain), headers: blocks.headers, blockReceipts: blocks.blockReceipts };
+      // The reader serves the ledger's headers, receipts and signed bytes, so that the read walks the blocks where its
+      // listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
+      const signed = chain.txs.map((t) => ({ ...t, raw: RAW_OF[t.hash.toLowerCase()]! }));
+      const reader = walkingReader(readerOf(chain), { txs: signed, latest: chain.heads.latest });
       return back(await read.status(ref as never, reader as never, queryOf(c, act, l)), l);
     },
   };
@@ -1106,7 +1111,7 @@ const EACH_TRANSFER = opening(
  */
 const WALK_PROVES = giving(
   "a search read whole that proves no absence",
-  `${MARKS}: on x402/exact/eip155/eip3009, the cases whose search, read whole, proves no absence, since on a network the profile eip155-block-walk lists, through a reader with headers and blockReceipts, as the read kit's is, the search read whole is the block walk, which proves absence (its profile's rules 13 and 22; eip155-block-walk; read-status rule 25)`,
+  `${MARKS}: on x402/exact/eip155/eip3009, the cases whose search, read whole, proves no absence, since on a network the profile eip155-block-walk lists, through a reader with headers, blockReceipts and raw, as the read kit's is, the search read whole is the block walk, which proves absence (its profile's rules 13 and 22; eip155-block-walk; read-status rule 25)`,
 );
 
 /** The declarations of `x402/exact/eip155/eip3009`. */

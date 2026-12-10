@@ -176,13 +176,18 @@ export interface EvmLog {
 /**
  * A receipt as `eth_getTransactionReceipt` gives it: `transactionHash`, the hash it names its transaction by, which is
  * the transaction asked; `status`, 1 where the transaction succeeded and 0 where it reverted; the block that holds it;
- * and its logs. A receipt that names another transaction than the one asked is out of the reader's form.
+ * its logs; and, where the reader gives them, the hash of that block (`blockHash`) and the transaction's index in it
+ * (`transactionIndex`). A receipt that names another transaction than the one asked is out of the reader's form. The
+ * block walk of the profile `eip155-block-walk` reads `blockHash` and `transactionIndex`, and a receipt it reads by hash
+ * without them is out of the form it needs.
  */
 export interface EvmReceipt {
   transactionHash: Hex;
   status: 0 | 1;
   blockNumber: bigint;
   logs: readonly EvmLog[];
+  blockHash?: Hex;
+  transactionIndex?: number;
 }
 
 /** Hedera's CAIP-2 networks, read through their JSON-RPC relay with the same reader shape. */
@@ -233,9 +238,9 @@ export interface EvmReader {
   /**
    * The headers of blocks `from` to `to`, in order from `from`: as many as the reader serves in one call and at least
    * one, `null` in place of a block the endpoint does not hold (`eth_getHeaderByNumber`, or `eth_getBlockByNumber(n,
-   * false)`). With `blockReceipts`, it lets a read make the block walk of the profile `eip155-block-walk` on a network
-   * that profile lists, whose search proves absence. Absent where the reader reads no headers: the read makes no walk,
-   * and its log search proves no absence.
+   * false)`). With `blockReceipts` and `raw`, it lets a read make the block walk of the profile `eip155-block-walk` on a
+   * network that profile lists, whose search proves absence. Absent where the reader reads no headers: the read makes no
+   * walk, and its log search proves no absence.
    */
   headers?(from: bigint, to: bigint): Promise<readonly (EvmHeader | null)[]>;
   /**
@@ -246,6 +251,12 @@ export interface EvmReader {
    * block's receipts: the read makes no walk.
    */
   blockReceipts?(header: EvmHeader): Promise<readonly EvmBlockReceipt[] | null>;
+  /**
+   * `eth_getRawTransactionByHash`: the signed transaction's bytes, whose keccak-256 is its hash; `null`, or `0x`, where
+   * the endpoint holds none. The block walk reads it for each receipt it keeps, to hold the hash the endpoint names the
+   * receipt by to the transaction's own bytes. Absent where the reader reads no signed bytes: the read makes no walk.
+   */
+  raw?(tx: Hex): Promise<Hex | null>;
 }
 
 /** A log as `eth_getLogs` gives it: the log, the transaction that emitted it, its block and its index in the block. */

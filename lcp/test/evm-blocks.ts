@@ -1,12 +1,13 @@
 // Blocks for the block walk's tests (the profile eip155-block-walk): the blocks recorded from public endpoints, read as a
-// reader gives them to lcp; and, for a constructed ledger, the two reader members the walk reads (`headers`,
-// `blockReceipts`), each block's bloom computed from its logs and its receipts root from its receipts, by an encoder of
-// this file's own (the yellow paper's bloom and RLP, and go-ethereum's DeriveSha), so that no test holds lcp's encoding
-// to itself. Nothing here imports lcp's walk.
+// reader gives them to lcp; and, for a constructed ledger, the reader members the walk reads (`headers`,
+// `blockReceipts`, and a receipt by hash with its block's hash and its index in it), each block's bloom computed from its
+// logs and its receipts root from its receipts, by an encoder of this file's own (the yellow paper's bloom and RLP, and
+// go-ethereum's DeriveSha), so that no test holds lcp's encoding to itself. A constructed transaction is named, as a
+// node names one, by keccak-256 of its signed bytes (`signedTx`). Nothing here imports lcp's walk.
 import { keccak_256 } from "@noble/hashes/sha3.js";
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import type { EvmLog, Hex } from "../src/evm.js";
+import type { EvmLog, EvmReceipt, Hex } from "../src/evm.js";
 
 /** A header as the walk takes it. */
 export interface Header {
@@ -115,7 +116,10 @@ export function rootOf(receipts: readonly BlockReceipt[]): Hex {
 
 // ── The recorded blocks.
 
-/** One recorded block: its network, the endpoint and time it was recorded from, its header, receipts and next header. */
+/**
+ * One recorded block: its network, the endpoint and time it was recorded from, its header, receipts and next header,
+ * `next` absent where the endpoint held no next block yet (its latest block was the finalized one recorded).
+ */
 export interface RecordedBlock {
   readonly network: `eip155:${string}`;
   readonly endpoint: string;
@@ -124,7 +128,7 @@ export interface RecordedBlock {
   /** The block's transaction hashes, in order, as `eth_getBlockByNumber(n, false)` gave them. */
   readonly transactions: readonly Hex[];
   readonly receipts: readonly BlockReceipt[];
-  readonly next: { readonly number: bigint; readonly hash: Hex; readonly parentHash: Hex };
+  readonly next?: { readonly number: bigint; readonly hash: Hex; readonly parentHash: Hex };
   /** The receipts as the endpoint answered them. */
   readonly raw: readonly Record<string, unknown>[];
 }
@@ -159,11 +163,14 @@ export function receiptOf(r: Json): BlockReceipt {
   };
 }
 
+const FIXTURE = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/evm-blocks.json.gz", import.meta.url))).toString("utf8")) as {
+  blocks: Json[];
+  transactions: Json[];
+};
+
 /** The blocks recorded from public endpoints (test/fixtures/evm-blocks.json.gz), in their file's order. */
-export const RECORDED: readonly RecordedBlock[] = (
-  JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/evm-blocks.json.gz", import.meta.url))).toString("utf8")) as { blocks: Json[] }
-).blocks.map((b) => {
-  const next = b["next"] as Json;
+export const RECORDED: readonly RecordedBlock[] = FIXTURE.blocks.map((b) => {
+  const next = b["next"] as Json | null;
   return {
     network: b["network"] as `eip155:${string}`,
     endpoint: b["endpoint"] as string,
@@ -171,10 +178,55 @@ export const RECORDED: readonly RecordedBlock[] = (
     header: headerOf(b["header"] as Json),
     transactions: (b["header"] as Json)["transactions"] as Hex[],
     receipts: (b["receipts"] as Json[]).map(receiptOf),
-    next: { number: big(next["number"]), hash: next["hash"] as Hex, parentHash: next["parentHash"] as Hex },
+    ...(next === null ? {} : { next: { number: big(next["number"]), hash: next["hash"] as Hex, parentHash: next["parentHash"] as Hex } }),
     raw: b["receipts"] as Json[],
   };
 });
+
+/**
+ * A transaction read by its hash from a public endpoint: its signed bytes (`eth_getRawTransactionByHash`), `null` with
+ * the endpoint's error where it refused the method, and, where recorded, its receipt (`eth_getTransactionReceipt`) as a
+ * reader gives it to lcp, with its block's hash and its index in it.
+ */
+export interface RecordedTx {
+  readonly endpoint: string;
+  readonly at: string;
+  readonly hash: Hex;
+  readonly raw: Hex | null;
+  readonly rawError?: unknown;
+  readonly receipt?: EvmReceipt;
+}
+
+/** The transactions recorded by hash, in their file's order. */
+export const RECORDED_TXS: readonly RecordedTx[] = FIXTURE.transactions.map((t) => {
+  const r = t["receipt"] as Json | undefined;
+  return {
+    endpoint: t["endpoint"] as string,
+    at: t["at"] as string,
+    hash: t["hash"] as Hex,
+    raw: (t["raw"] ?? null) as Hex | null,
+    ...(t["rawError"] === undefined ? {} : { rawError: t["rawError"] }),
+    ...(r === undefined
+      ? {}
+      : {
+          receipt: {
+            transactionHash: r["transactionHash"] as Hex,
+            status: Number(big(r["status"])) as 0 | 1,
+            blockNumber: big(r["blockNumber"]),
+            blockHash: r["blockHash"] as Hex,
+            transactionIndex: Number(big(r["transactionIndex"])),
+            logs: (r["logs"] as Json[]).map((l) => ({ address: l["address"] as Hex, topics: l["topics"] as Hex[], data: l["data"] as Hex })),
+          },
+        }),
+  };
+});
+
+/** The transaction recorded by `hash`. */
+export function recordedTx(hash: string): RecordedTx {
+  const t = RECORDED_TXS.find((x) => x.hash.toLowerCase() === hash.toLowerCase());
+  if (t === undefined) throw new Error(`no recorded transaction ${hash}`);
+  return t;
+}
 
 /** The recorded block of `network` and `number`. */
 export function recorded(network: string, number: bigint): RecordedBlock {
@@ -185,18 +237,34 @@ export function recorded(network: string, number: bigint): RecordedBlock {
 
 // ── A constructed ledger's blocks.
 
-/** A transaction of a constructed ledger, as both test ledgers give one. */
+/** A transaction of a constructed ledger, as both test ledgers give one: where it gives its signed bytes, `raw`. */
 export interface LedgerTx {
   readonly hash: Hex;
   readonly block: bigint;
   readonly status: 0 | 1;
   readonly logs: readonly EvmLog[];
+  readonly raw?: Hex;
 }
 
-/** The two members a walk reads, with the calls each answered. */
+/**
+ * Signed bytes standing for a constructed transaction's, fixed by `tag`, and the hash a node names it by, their
+ * keccak-256 (`eth_getRawTransactionByHash` answers the bytes, and the walk holds a receipt's hash to them).
+ */
+export function signedTx(tag: string): { readonly raw: Hex; readonly hash: Hex } {
+  const raw = hex(cat([Uint8Array.of(0x02), new TextEncoder().encode(`constructed ${tag}`)]));
+  return { raw, hash: hex(keccak_256(bytes(raw))) };
+}
+
+/**
+ * The members a walk reads, with the calls each answered: `headers` and `blockReceipts`; `placed`, a receipt read by
+ * hash given its block's hash and its index in that block, as `eth_getTransactionReceipt` gives them; and `raw`, the
+ * signed bytes of a transaction that gives them.
+ */
 export interface BlockMembers {
   headers(from: bigint, to: bigint): Promise<readonly (Header | null)[]>;
   blockReceipts(header: Header): Promise<readonly BlockReceipt[] | null>;
+  placed(r: EvmReceipt | null): EvmReceipt | null;
+  raw(tx: Hex): Promise<Hex | null>;
   readonly asked: string[];
 }
 
@@ -257,6 +325,15 @@ export function blockMembers(b: Blocks): BlockMembers {
       for (let n = from; n <= to && out.length < (b.page ?? 4096); n++) out.push(n > b.latest || n === b.missing ? null : headerOfBlock(n));
       return out;
     },
+    placed(r) {
+      if (r === null) return null;
+      const index = (byBlock.get(r.blockNumber) ?? []).findIndex((t) => t.hash.toLowerCase() === r.transactionHash.toLowerCase());
+      return { ...r, blockHash: blockHash(b, r.blockNumber), ...(index < 0 ? {} : { transactionIndex: index }) };
+    },
+    async raw(tx) {
+      asked.push(`raw ${tx}`);
+      return b.txs.find((t) => t.hash.toLowerCase() === tx.toLowerCase())?.raw ?? null;
+    },
     async blockReceipts(header) {
       asked.push(`receipts ${header.number}`);
       const f = b.receiptsFault;
@@ -268,5 +345,24 @@ export function blockMembers(b: Blocks): BlockMembers {
       if (header.hash !== blockHash(b, header.number)) return null;
       return receiptsOf(header.number);
     },
+  };
+}
+
+/**
+ * A constructed ledger's reader with the walk's members over its blocks: `headers` and `blockReceipts`; its receipt by
+ * hash, given its block's hash and its index; and its signed bytes, the reader's own `raw` where it has one.
+ */
+export function walkingReader<R extends { receipt(tx: Hex): Promise<EvmReceipt | null>; raw?(tx: Hex): Promise<Hex | null> }>(
+  base: R,
+  b: Blocks,
+): R & Pick<BlockMembers, "headers" | "blockReceipts"> & { raw(tx: Hex): Promise<Hex | null>; readonly members: BlockMembers } {
+  const members = blockMembers(b);
+  return {
+    ...base,
+    members,
+    headers: members.headers,
+    blockReceipts: members.blockReceipts,
+    receipt: async (tx: Hex) => members.placed(await base.receipt(tx)),
+    raw: base.raw === undefined ? members.raw : (tx: Hex) => base.raw!(tx),
   };
 }

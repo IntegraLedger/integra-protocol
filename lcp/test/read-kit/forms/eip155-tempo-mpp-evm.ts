@@ -41,10 +41,26 @@ import {
   type MppPermit2Ref,
 } from "../../../src/internal/mpp-evm-read.js";
 import type { Act, StatusAnswer } from "../../../src/internal/read.js";
-import { CASE_MARK_OF, ledgerReader, txHashOf, txNameOf, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
+import { CASE_MARK_OF, ledgerReader, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, READ_STATUS, answering, giving } from "../harness.js";
-import { blockMembers } from "../../evm-blocks.js";
+import { signedTx, walkingReader } from "../../evm-blocks.js";
+
+/**
+ * A case's transaction name as the hash a node names it by, keccak-256 of signed bytes standing for its own
+ * (`signedTx`), which the ledger serves by that hash; and back.
+ */
+const NAMES = new Map<string, string>();
+const RAW_OF = new Map<string, Hex>();
+function hashOf(name: string): Hex {
+  const { raw, hash } = signedTx(`mpp evm case transaction ${name}`);
+  NAMES.set(hash.toLowerCase(), name);
+  RAW_OF.set(hash.toLowerCase(), raw);
+  return hash;
+}
+function nameOf(hash: string): string {
+  return NAMES.get(hash.toLowerCase()) ?? hash;
+}
 
 const NETWORK = "eip155:84532" as const;
 const CHAIN = 84532n;
@@ -196,20 +212,20 @@ function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", Evm
       ...x,
       asset: nameOfAsset(x.asset),
       to: nameOfAccount(x.to),
-      ...(x.transaction === undefined ? {} : { transaction: txNameOf(x.transaction) }),
+      ...(x.transaction === undefined ? {} : { transaction: nameOf(x.transaction) }),
     }));
   const out: Record<string, unknown> = { ...a };
-  if ("transaction" in a && a.transaction !== undefined) out["transaction"] = txNameOf(a.transaction);
+  if ("transaction" in a && a.transaction !== undefined) out["transaction"] = nameOf(a.transaction);
   if ("position" in a && a.position !== undefined) out["position"] = Number(a.position);
   if ("finality" in a && a.finality !== undefined) out["finality"] = CASE_MARK_OF[a.finality];
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
   if ("search" in a && a.search !== undefined) {
     out["search"] = a.search.block === plan.start + PAGE_END ? c.facts.search.at : Number(a.search.block);
   }
-  if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(txNameOf);
+  if ("undecoded" in a && a.undecoded !== undefined) out["undecoded"] = a.undecoded.map(nameOf);
   out["foreign"] = a.foreign.map((f) => ({
     ...f,
-    transaction: txNameOf(f.transaction),
+    transaction: nameOf(f.transaction),
     ...(f.position === undefined ? {} : { position: Number(f.position) }),
     ...(f.moved === undefined ? {} : { moved: moved(f.moved) }),
   }));
@@ -225,7 +241,7 @@ function queryOf(c: ReadCase, act: Act) {
     ...(c.query.search === undefined ? {} : { search: { block: BigInt(c.query.search) } }),
     ...(c.query.others === undefined
       ? {}
-      : { others: c.query.others.map((o) => ("transaction" in o ? { transaction: txHashOf(o.transaction) } : o)) }),
+      : { others: c.query.others.map((o) => ("transaction" in o ? { transaction: hashOf(o.transaction) } : o)) }),
   };
 }
 
@@ -257,7 +273,7 @@ function eip3009Ref(c: ReadCase, plan: Plan): MppEip3009Ref {
 /** One seen item of a case as a transaction of the EIP-3009 ledger, or none where it cannot be placed. */
 function eip3009Tx(s: CaseSeen, c: ReadCase, plan: Plan): LedgerTx | undefined {
   if (s.position === undefined) return undefined;
-  const hash = txHashOf(s.transaction);
+  const hash = hashOf(s.transaction);
   const block = BigInt(s.position);
   if (s.result === "failed") return { hash, block, status: 0, from: SETTLER, to: CURRENCY, input: "0x", logs: [] };
   // Another account's transaction consumes the payer's nonce only as the payer's own cancellation, which it carries.
@@ -293,7 +309,7 @@ function eip3009Ledger(c: ReadCase, plan: Plan): LedgerSpec {
   for (const u of c.facts.undecoded ?? []) {
     if (u.at === undefined) continue;
     const used: EvmLog = { address: UNDECODED, topics: [AUTHORIZATION_USED_TOPIC, topic(PAYER), NONCE], data: "0x" };
-    txs.push({ hash: txHashOf(u.transaction), block: BigInt(u.at), status: 1, from: SETTLER, to: UNDECODED, input: "0x", logs: [used] });
+    txs.push({ hash: hashOf(u.transaction), block: BigInt(u.at), status: 1, from: SETTLER, to: UNDECODED, input: "0x", logs: [used] });
   }
   const value = valueOf(c);
   const below = belowConsumer(c);
@@ -467,7 +483,7 @@ function permit2Cannot(c: ReadCase): string | undefined {
 /** One seen item of a case as a transaction of the Permit2 ledger, or none where it cannot be placed. */
 function permit2Tx(s: CaseSeen, deadline: bigint): LedgerTx | undefined {
   if (s.position === undefined) return undefined;
-  const hash = txHashOf(s.transaction);
+  const hash = hashOf(s.transaction);
   const block = BigInt(s.position);
   const to = s.account === "payee" ? PAYEE : ELSEWHERE;
   const transfers = (s.moved ?? [{ asset: "A", amount: "1", to: s.account }]).map((m) => ({
@@ -514,7 +530,7 @@ function permit2Ledger(c: ReadCase, plan: Plan): LedgerSpec {
     if (u.at === undefined) continue;
     // A transfer from the payer whose transaction carries the nonce in no call the read decodes.
     const paid: EvmLog = { address: OTHER, topics: [TRANSFER_TOPIC, topic(PAYER), topic(ELSEWHERE)], data: word(1n) };
-    txs.push({ hash: txHashOf(u.transaction), block: BigInt(u.at), status: 1, from: SETTLER, to: UNDECODED, input: NONCE, logs: [paid] });
+    txs.push({ hash: hashOf(u.transaction), block: BigInt(u.at), status: 1, from: SETTLER, to: UNDECODED, input: NONCE, logs: [paid] });
   }
   const value = valueOf(c);
   const consumers = c.facts.seen.filter((s) => s.position !== undefined && s.result === "succeeded" && s.consumed).map((s) => BigInt(s.position!));
@@ -674,7 +690,7 @@ function sessionCannot(c: ReadCase): string | undefined {
 /** One seen item of a case as a transaction of the session's ledger. */
 function sessionTx(s: CaseSeen, deadline: bigint): LedgerTx | undefined {
   if (s.position === undefined) return undefined;
-  const hash = txHashOf(s.transaction);
+  const hash = hashOf(s.transaction);
   const block = BigInt(s.position);
   // A transaction another account signed that consumed the payer's value: the payer's own (rule 16 decides first).
   const by = s.consumed ? PAYER : PARTY[s.party];
@@ -712,7 +728,7 @@ function sessionLedger(c: ReadCase, plan: Plan): LedgerSpec {
     if (u.at === undefined) continue;
     // The payer's deposit to the escrow in a transaction whose input carries H in no open call the read decodes.
     const deposit: EvmLog = { address: CURRENCY, topics: [TRANSFER_TOPIC, topic(PAYER), topic(SESSION_ESCROW)], data: word(1n) };
-    txs.push({ hash: txHashOf(u.transaction), block: BigInt(u.at), status: 1, from: SETTLER, to: UNDECODED, input: SESSION_H, logs: [deposit] });
+    txs.push({ hash: hashOf(u.transaction), block: BigInt(u.at), status: 1, from: SETTLER, to: UNDECODED, input: SESSION_H, logs: [deposit] });
   }
   const value = valueOf(c);
   const consumers = c.facts.seen.filter((s) => s.position !== undefined && s.result === "succeeded" && s.consumed).map((s) => BigInt(s.position!));
@@ -765,7 +781,7 @@ const NAMED_REF = (c: ReadCase): MppNamedRef => ({
   network: NETWORK,
   payee: PAYEE,
   payer: PAYER,
-  transaction: txHashOf(c.facts.seen[0]?.transaction ?? "t1"),
+  transaction: hashOf(c.facts.seen[0]?.transaction ?? "t1"),
 });
 
 function namedForm(entry: typeof evmTransaction | typeof evmHash): DeclaredForm {
@@ -786,7 +802,7 @@ function namedForm(entry: typeof evmTransaction | typeof evmHash): DeclaredForm 
             s.account === "none" || !succeeded ? [] : [{ address: CURRENCY, topics: [TRANSFER_TOPIC, topic(by), topic(to)], data: word(1n) }];
           // The transaction's own call: `transfer(to, 1)` on the asset where the act names an account, else none.
           const input = s.account === "none" ? "0x" : hexOf(concat([bytesOf("0xa9059cbb")!, addressWord(to), uintWord(1n)]));
-          return [{ hash: txHashOf(s.transaction), block: BigInt(s.position), status: succeeded ? 1 : 0, from: by, to: CURRENCY, input, logs }];
+          return [{ hash: hashOf(s.transaction), block: BigInt(s.position), status: succeeded ? 1 : 0, from: by, to: CURRENCY, input, logs }];
         });
         const fault = faultOf(c);
         const reader = {
@@ -861,12 +877,15 @@ const CHARGE_DECLARED: readonly Inapplicable[] = [
 ];
 
 /**
- * A ledger's reader with the headers and receipts of its blocks, so that the read walks the blocks where its log
- * listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
+ * A ledger's reader with the headers and receipts of its blocks and its transactions' signed bytes, so that the read
+ * walks the blocks where its log listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
  */
 function walking(spec: LedgerSpec): ReturnType<typeof ledgerReader> {
-  const blocks = blockMembers({ txs: spec.txs, latest: spec.heads.latest });
-  return { ...ledgerReader(spec), headers: blocks.headers, blockReceipts: blocks.blockReceipts } as ReturnType<typeof ledgerReader>;
+  const txs = spec.txs.map((t): LedgerTx => {
+    const raw = t.raw ?? RAW_OF.get(t.hash.toLowerCase());
+    return raw === undefined ? t : { ...t, raw };
+  });
+  return walkingReader(ledgerReader({ ...spec, txs }), { txs, latest: spec.heads.latest }) as ReturnType<typeof ledgerReader>;
 }
 
 /**
@@ -877,7 +896,7 @@ function walking(spec: LedgerSpec): ReturnType<typeof ledgerReader> {
 const WALK_PROVES_DECLARED: readonly Inapplicable[] = giving(
   "a search read whole that proves no absence",
   `${DECLARED}: on evm/authorization, usdc/evm and evm/permit2, the cases whose search, read whole, proves no absence, ` +
-    "since on a network the profile eip155-block-walk lists, through a reader with headers and blockReceipts, as the read " +
+    "since on a network the profile eip155-block-walk lists, through a reader with headers, blockReceipts and raw, as the read " +
     "kit's is, the search read whole is the block walk, which proves absence (mpp-charge.md rule 15; eip155-block-walk; " +
     "read-status rules 25 and 28)",
 );

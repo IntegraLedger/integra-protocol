@@ -147,7 +147,7 @@ export interface ReadSpec<R> {
   /**
    * Set where the search's filters reach every act carrying H that the pairing reads, on every contract, so that the
    * block walk of the profile `eip155-block-walk`, read whole, proves absence (read-status rule 25) on a network that
-   * profile lists, through a reader with `headers` and `blockReceipts`: the walk begins where the read would otherwise
+   * profile lists, through a reader with `headers`, `blockReceipts` and `raw`: the walk begins where the read would otherwise
    * answer `absence-unproven`, and is the search from then on. Absent where an index narrows the search to one contract,
    * channel or permission, which no walk of its filters widens.
    */
@@ -409,8 +409,8 @@ async function factsOf<R extends EvmReadRefBase>(
   const from = query.after !== undefined ? query.after + 1n : 0n;
   const floor = spec.walks === true ? walkFloor(ref.network) : undefined;
   const walker: EvmBlockReader | undefined =
-    floor !== undefined && from >= floor && heads.latest !== undefined && filters.length > 0 && reader.headers !== undefined && reader.blockReceipts !== undefined
-      ? { headers: (a, b) => reader.headers!(a, b), blockReceipts: (h) => reader.blockReceipts!(h) }
+    floor !== undefined && from >= floor && heads.latest !== undefined && filters.length > 0 && reader.headers !== undefined && reader.blockReceipts !== undefined && reader.raw !== undefined
+      ? { headers: (a, b) => reader.headers!(a, b), blockReceipts: (h) => reader.blockReceipts!(h), receipt: (t) => reader.receipt(t), raw: (t) => reader.raw!(t) }
       : undefined;
   const carriedProof = walker === undefined ? undefined : query.search?.proof;
   const walkFrom = { start: from, final: heads.final.number, latest: heads.latest?.number ?? heads.final.number, entry: (e: EvmLogEntry) => spec.entry?.(ref, values, e) ?? true };

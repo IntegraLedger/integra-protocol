@@ -6,13 +6,15 @@
  * header's `receiptsRoot`, so that an answer short of the block, or another block's, shows itself. The logs of those
  * receipts that a filter matches are the search's entries. Its position carries across calls (`EvmProof`), so that a
  * reader that serves few reads a call still moves it on, and a reorganisation above the final mark shows itself as a
- * broken link. Nothing here knows a pairing: a read gives its filters, and the reader's two members, `headers` and
- * `blockReceipts`, which `EvmReader` and every reader that extends it take.
+ * broken link. A receipt that holds an entry is kept only once the transaction hash the endpoint names it by, which
+ * the receipts root does not commit to, is held to its transaction. Nothing here knows a pairing: a read gives its
+ * filters, and the reader's members, `headers`, `blockReceipts`, `receipt` and `raw`, which `EvmReader` and every reader
+ * that extends it take.
  */
 import { bytesOf, hexOf, keccak, type Hex } from "../evm-abi.js";
 import { isObject } from "../fields.js";
 import { rlpBytes, rlpList, rlpUintBytes } from "../rlp.js";
-import { rejected, type EvmLog, type EvmLogEntry, type EvmReceipt } from "./evm.js";
+import { isLog, isReceipt, namesAsked, rejected, type EvmLog, type EvmLogEntry, type EvmReceipt } from "./evm.js";
 import type { UnreadableReason } from "./read.js";
 
 /**
@@ -63,16 +65,22 @@ export interface EvmProof {
  * The reader members the walk reads through. `headers(from, to)` answers the headers from `from` towards `to`, in order,
  * as many as the reader serves in one call and at least one, `null` in place of a block the endpoint does not hold.
  * `blockReceipts(header)` answers `eth_getBlockReceipts(header.hash)`: the block's receipts in order, `null` where the
- * endpoint holds none. Each rejects as every reader member does (`ReaderError`).
+ * endpoint holds none. `receipt(tx)` answers `eth_getTransactionReceipt(tx)`, with the hash of its block and its index in
+ * it, and `raw(tx)` `eth_getRawTransactionByHash(tx)`, each `null` where the endpoint holds none: the walk reads both for
+ * each receipt it keeps (`walkBlocks`). Each rejects as every reader member does (`ReaderError`).
  */
 export interface EvmBlockReader {
   headers(from: bigint, to: bigint): Promise<readonly (EvmHeader | null)[]>;
   blockReceipts(header: EvmHeader): Promise<readonly EvmBlockReceipt[] | null>;
+  receipt(tx: Hex): Promise<EvmReceipt | null>;
+  raw(tx: Hex): Promise<Hex | null>;
 }
 
 /**
  * The most reader calls the walk makes in one `status` call: header pages and receipts reads together. It only paces
- * the walk: every call that reads moves it on by at least one block, and its position carries it to the next call.
+ * the walk: every call that reads moves it on by at least one block, and its position carries it to the next call. The
+ * two reads that hold a kept receipt's transaction hash (`walkBlocks`) are made for every receipt a block read keeps,
+ * outside this count, so that no block whose receipts were read is left half held.
  */
 export const MAX_WALK_CALLS = 64;
 
@@ -310,6 +318,63 @@ function heldWhole(h: EvmHeader, rs: unknown): readonly EvmBlockReceipt[] | Unre
   return "unparseable";
 }
 
+/** Whether two lists of logs are the same logs in the same order: each emitter, topic and data equal but for case. */
+function sameLogs(a: readonly EvmLog[], b: readonly EvmLog[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((l, i) => {
+      const m = b[i]!;
+      return (
+        sameHex(l.address, m.address) &&
+        sameHex(l.data, m.data) &&
+        l.topics.length === m.topics.length &&
+        l.topics.every((t, j) => sameHex(t, m.topics[j]!))
+      );
+    })
+  );
+}
+
+/**
+ * Holds the transaction hash an endpoint names a kept receipt by (`transactionHash`), which the receipts root does not
+ * commit to, before anything reads it: the receipt read again by that hash names the same block, by its number and
+ * hash, the same index in it (`transactionIndex`, the receipt's place in the block's receipts) and the same logs, in
+ * order; and the transaction's signed bytes read by that hash hash to it (keccak-256). Undefined where both hold. A read
+ * the reader rejects is unread by its reason; a receipt or signed bytes the endpoint does not hold by that hash (`null`,
+ * or `0x`) is `history-gap`; any other answer, one that names another block, index, logs or transaction, or bytes that
+ * hash to another, is `unparseable`.
+ */
+async function labelHeld(reader: EvmBlockReader, h: EvmHeader, index: number, r: EvmBlockReceipt): Promise<UnreadableReason | undefined> {
+  let byHash: unknown;
+  try {
+    byHash = await reader.receipt(r.transactionHash);
+  } catch (e) {
+    return rejected(e);
+  }
+  if (byHash === null) return "history-gap";
+  if (
+    !isReceipt(byHash) ||
+    !namesAsked(byHash.transactionHash, r.transactionHash) ||
+    byHash.blockNumber !== h.number ||
+    typeof byHash.blockHash !== "string" ||
+    !sameHex(byHash.blockHash, h.hash) ||
+    byHash.transactionIndex !== index ||
+    !byHash.logs.every(isLog) ||
+    !sameLogs(byHash.logs, r.logs)
+  ) {
+    return "unparseable";
+  }
+  let raw: unknown;
+  try {
+    raw = await reader.raw(r.transactionHash);
+  } catch (e) {
+    return rejected(e);
+  }
+  if (raw === null || raw === "0x") return "history-gap";
+  const signed = bytesOf(raw);
+  if (signed === undefined || !sameHex(hexOf(keccak(signed)), r.transactionHash)) return "unparseable";
+  return undefined;
+}
+
 /** Where a walk starts in a call, and what it reads. */
 export interface WalkAt {
   /** The search's start: the block after the position the caller gives, or block 0 where it gives none. */
@@ -341,7 +406,7 @@ export interface Walked {
   readonly restarted: boolean;
   /** The reason of the read that ended the walk, where a read the reader rejected, or answered short or out of form, did. */
   readonly failed?: UnreadableReason;
-  /** The calls the walk made. */
+  /** The header pages and receipts reads the walk made. */
   readonly calls: number;
   /**
    * The position the walk answers: where it stopped, or `hold` where that is earlier, a block it read whose
@@ -356,9 +421,11 @@ export interface Walked {
  * and where that hash no longer stands, a reorganisation having replaced the block, it reads on from the block after
  * `settled`, its hash checked the same way, or from the start. A header whose `parentHash` is not the hash read for the
  * block before it ends the walk there, read whole no further: the next call checks it again. A block the header does not
- * skip has its receipts read and held whole to the header; the logs a filter matches in them are the entries. A read the
- * reader rejects, a header or receipts answer out of form, a header the endpoint does not hold, or receipts it answers
- * short, ends the walk at that block, by its reason, the blocks before it read.
+ * skip has its receipts read and held whole to the header; the logs a filter matches in them are the entries, and each
+ * receipt that holds one is kept only once the hash the endpoint names it by is held to its transaction (`labelHeld`),
+ * since the receipts root does not commit to that hash. A read the reader rejects, a header or receipts answer out of
+ * form, a header the endpoint does not hold, receipts it answers short, or a kept receipt whose hash does not hold, ends
+ * the walk at that block, by its reason, the blocks before it read.
  */
 export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkFilter[], at: WalkAt): Promise<Walked> {
   const most = at.calls ?? MAX_WALK_CALLS;
@@ -447,18 +514,31 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
           failed = rs;
           break walk;
         }
+        // The receipts that hold a log a filter matches, each with its entries; every one held to its transaction's hash
+        // before any entry of the block is kept, so that the block's entries are kept whole or not at all.
+        const kept: { readonly r: EvmBlockReceipt; readonly index: number; readonly entries: readonly EvmLogEntry[] }[] = [];
         let logIndex = 0;
-        for (const r of rs) {
-          let kept = false;
+        rs.forEach((r, index) => {
+          const own: EvmLogEntry[] = [];
           for (const l of r.logs) {
             const e: EvmLogEntry = { address: l.address, topics: l.topics, data: l.data, transactionHash: r.transactionHash, blockNumber: b, logIndex };
             logIndex++;
             if (!filters.some((f) => filterMatches(f, l)) || !(at.entry?.(e) ?? true)) continue;
-            entries.push(e);
-            kept = true;
+            own.push(e);
           }
+          if (own.length > 0) kept.push({ r, index, entries: own });
+        });
+        for (const k of kept) {
+          const why = await labelHeld(reader, h, k.index, k.r);
+          if (why !== undefined) {
+            failed = why;
+            break walk;
+          }
+        }
+        for (const { r, entries: own } of kept) {
+          entries.push(...own);
           // A receipt holds a log only where its transaction succeeded, before Byzantium as after.
-          if (kept) receipts.set(r.transactionHash.toLowerCase(), { transactionHash: r.transactionHash, status: r.status ?? 1, blockNumber: b, logs: r.logs });
+          receipts.set(r.transactionHash.toLowerCase(), { transactionHash: r.transactionHash, status: r.status ?? 1, blockNumber: b, logs: r.logs });
         }
       }
       hashes.set(b, h.hash);

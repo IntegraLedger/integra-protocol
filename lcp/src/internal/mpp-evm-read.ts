@@ -237,7 +237,7 @@ interface ChargeSpec<R extends ChargeRefBase> {
   /**
    * Set where the filters reach every act carrying H that the charge reads, on every contract, so that the block walk
    * of the profile `eip155-block-walk`, read whole, proves absence (read-status rule 25) on a network that profile lists,
-   * through a reader with `headers` and `blockReceipts`: the walk begins where the read would otherwise answer
+   * through a reader with `headers`, `blockReceipts` and `raw`: the walk begins where the read would otherwise answer
    * `absence-unproven`, and is the search from then on. Absent where an index narrows the search to one token, payee
    * or channel, which no walk of its filters widens.
    */
@@ -481,8 +481,8 @@ async function chargeFacts<R extends ChargeRefBase>(
   const from = query.after !== undefined ? query.after + 1n : 0n;
   const floor = spec.walks === true ? walkFloor(ref.network) : undefined;
   const walker: EvmBlockReader | undefined =
-    floor !== undefined && from >= floor && filters.length > 0 && reader.headers !== undefined && reader.blockReceipts !== undefined
-      ? { headers: (a, b) => reader.headers!(a, b), blockReceipts: (h) => reader.blockReceipts!(h) }
+    floor !== undefined && from >= floor && filters.length > 0 && reader.headers !== undefined && reader.blockReceipts !== undefined && reader.raw !== undefined
+      ? { headers: (a, b) => reader.headers!(a, b), blockReceipts: (h) => reader.blockReceipts!(h), receipt: (t) => reader.receipt(t), raw: (t) => reader.raw!(t) }
       : undefined;
   const carriedProof = walker === undefined ? undefined : query.search?.proof;
   const walkFrom = { start: from, final: heads.final.number, latest: heads.latest.number };
@@ -757,7 +757,7 @@ function isEip3009Ref(r: unknown): r is MppEip3009Ref {
  * the search `[AuthorizationUsed, payer, nonce]` on every contract and `[AuthorizationCanceled, null, nonce]` on
  * `currency`; where the value reads used and no transaction the search read to the latest head took it, `currency`'s use
  * or cancellation of the payer's nonce, read downward from the position given; `presented` on `settled`, from the token's two
- * paired logs. The search, a listing of logs, proves no absence; through a reader with `headers` and `blockReceipts`, on
+ * paired logs. The search, a listing of logs, proves no absence; through a reader with `headers`, `blockReceipts` and `raw`, on
  * a network the profile `eip155-block-walk` lists, the read walks the blocks where it would otherwise answer
  * `absence-unproven`, and the walk, read whole, proves absence.
  */
@@ -1088,7 +1088,7 @@ const PERMIT2_SPEC: ChargeSpec<MppPermit2Ref> = {
  * `Transfer` from the payer and Permit2's `UnorderedNonceInvalidation` of the payer; each transaction met classified as
  * `permit2Classify` states; `presented` on `settled`, from the decoded call where it is the transaction's own. The search
  * is a log listing and proves no absence (read-status rule 25), so where the read would answer `failed` for any reason
- * but `before-position` it answers `pending`, `absence-unproven`; through a reader with `headers` and `blockReceipts`, on
+ * but `before-position` it answers `pending`, `absence-unproven`; through a reader with `headers`, `blockReceipts` and `raw`, on
  * a network the profile `eip155-block-walk` lists, the read then walks the blocks, and the walk, read whole, proves
  * absence, but of an invalidation shown to have taken the bit only within its block. The transaction the position
  * carries is read by its hash before the pages; a read below the position given is judged by its own position (`below`);

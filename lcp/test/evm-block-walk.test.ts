@@ -3,7 +3,8 @@
 // bloom, the walk finds the two real EIP-3009 uses in their blocks, and each control, a one-field edit of a real answer,
 // fails the one rule it edits.
 import { describe, expect, it } from "vitest";
-import { AUTHORIZATION_USED_TOPIC, ReaderError, type Hex } from "../src/evm.js";
+import { keccak_256 } from "@noble/hashes/sha3.js";
+import { AUTHORIZATION_USED_TOPIC, ReaderError, type EvmReceipt, type Hex } from "../src/evm.js";
 import {
   EMPTY_TRIE_ROOT,
   logsBloom,
@@ -14,13 +15,22 @@ import {
   type EvmHeader,
   type WalkFilter,
 } from "../src/internal/evm-block-walk.js";
-import { RECORDED, bloomOf, recorded, rootOf, type RecordedBlock } from "./evm-blocks.js";
+import { RECORDED, RECORDED_TXS, bloomOf, recorded, recordedTx, rootOf, type RecordedBlock } from "./evm-blocks.js";
 
 const hex = (b: Uint8Array): string => `0x${Buffer.from(b).toString("hex")}`;
 const lastNibble = (h: Hex): Hex => `${h.slice(0, -1)}${h.at(-1) === "0" ? "1" : "0"}` as Hex;
 
-/** A reader that serves one recorded block, its header and receipts as given, or as a control edits them. */
-function oneBlock(header: EvmHeader, receipts: readonly EvmBlockReceipt[] | null, next?: EvmHeader): EvmBlockReader & { asked: string[] } {
+/** What a reader answers for a transaction by its hash: its receipt and its signed bytes, each `null` where not held. */
+type ByHash = Readonly<Record<string, { readonly receipt: EvmReceipt | null; readonly raw: Hex | null }>>;
+
+/** The transactions recorded by hash, as an endpoint answered them. */
+const RECORDED_BY_HASH: ByHash = Object.fromEntries(RECORDED_TXS.map((t) => [t.hash.toLowerCase(), { receipt: t.receipt ?? null, raw: t.raw }]));
+
+/**
+ * A reader that serves one recorded block, its header and receipts as given, or as a control edits them; and each
+ * transaction by its hash as recorded, or as a control gives it.
+ */
+function oneBlock(header: EvmHeader, receipts: readonly EvmBlockReceipt[] | null, next?: EvmHeader, byHash: ByHash = RECORDED_BY_HASH): EvmBlockReader & { asked: string[] } {
   const asked: string[] = [];
   return {
     asked,
@@ -31,6 +41,14 @@ function oneBlock(header: EvmHeader, receipts: readonly EvmBlockReceipt[] | null
     async blockReceipts(h) {
       asked.push(`receipts ${h.number}`);
       return receipts;
+    },
+    async receipt(tx) {
+      asked.push(`receipt ${tx}`);
+      return byHash[tx.toLowerCase()]?.receipt ?? null;
+    },
+    async raw(tx) {
+      asked.push(`raw ${tx}`);
+      return byHash[tx.toLowerCase()]?.raw ?? null;
     },
   };
 }
@@ -117,7 +135,7 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
     expect(w.whole).toBe(true);
     expect(w.entries.map((e) => [e.transactionHash, e.topics[2]])).toEqual([[u.tx, u.nonce]]);
     expect(w.receipts.get(u.tx)).toMatchObject({ transactionHash: u.tx, status: 1, blockNumber: b.header.number });
-    expect(reader.asked).toEqual([`headers ${b.header.number}-${b.header.number}`, `receipts ${b.header.number}`]);
+    expect(reader.asked).toEqual([`headers ${b.header.number}-${b.header.number}`, `receipts ${b.header.number}`, `receipt ${u.tx}`, `raw ${u.tx}`]);
     expect(w.at()).toEqual({ next: b.header.number + 1n, parent: b.header.hash, settled: { block: b.header.number, hash: b.header.hash } });
   });
 
@@ -181,22 +199,23 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
   });
 
   it("control, the next header's parentHash edited: the link fails, the walk ends at the next block, read whole no further", async () => {
+    const recordedNext = b.next!;
     const next: EvmHeader = {
-      number: b.next.number,
-      hash: b.next.hash,
-      parentHash: b.next.parentHash,
+      number: recordedNext.number,
+      hash: recordedNext.hash,
+      parentHash: recordedNext.parentHash,
       logsBloom: `0x${"00".repeat(256)}` as Hex,
       receiptsRoot: EMPTY_TRIE_ROOT,
       gasUsed: 0n,
     };
-    expect(b.next.parentHash).toBe(b.header.hash);
-    const at = { start: b.header.number, final: b.header.number, latest: b.next.number };
+    expect(recordedNext.parentHash).toBe(b.header.hash);
+    const at = { start: b.header.number, final: b.header.number, latest: recordedNext.number };
     const linked = await walkBlocks(oneBlock(b.header, b.receipts, next), [filterOf(u)], at);
     expect(linked).toMatchObject({ whole: true });
     const broken = await walkBlocks(oneBlock(b.header, b.receipts, { ...next, parentHash: lastNibble(next.parentHash) }), [filterOf(u)], at);
     expect(broken.whole).toBe(false);
     expect(broken.failed).toBeUndefined();
-    expect(broken.at()).toMatchObject({ next: b.next.number, parent: b.header.hash });
+    expect(broken.at()).toMatchObject({ next: recordedNext.number, parent: b.header.hash });
   });
 
   it("control, a header read the reader rejects: the walk ends where it began, transport", async () => {
@@ -205,9 +224,84 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
         throw new ReaderError("transport", "rate limited");
       },
       blockReceipts: async () => b.receipts,
+      receipt: async () => null,
+      raw: async () => null,
     };
     const w = await walkOne(b, reader, [filterOf(u)]);
     expect(w).toMatchObject({ whole: false, failed: "transport", entries: [] });
     expect(w.at()).toEqual({ next: b.header.number });
+  });
+});
+
+describe("the transaction hash a receipt is named by, which the receipts root does not commit to", () => {
+  it("is the keccak-256 of the transaction's signed bytes, as public endpoints answered them, for types 2, 0x7e before and after Canyon, 0x76 and 0x7f", () => {
+    const held = RECORDED_TXS.filter((t) => t.raw !== null);
+    expect(held.map((t) => t.raw!.slice(0, 4)).sort()).toEqual(["0x02", "0x02", "0x76", "0x7e", "0x7e", "0x7f"]);
+    for (const t of held) expect(hex(keccak_256(Buffer.from(t.raw!.slice(2), "hex"))), t.hash).toBe(t.hash.toLowerCase());
+    // Arbitrum One's public endpoint serves no eth_getRawTransactionByHash: a walk through it ends at a block that keeps a receipt.
+    expect(RECORDED_TXS.filter((t) => t.raw === null).map((t) => t.endpoint)).toEqual(["https://arb1.arbitrum.io/rpc"]);
+  });
+
+  describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number}`, u] as const))("in %s", (_, u) => {
+    const b = u.block;
+    const own = recordedTx(u.tx);
+    const index = b.receipts.findIndex((r) => r.transactionHash === u.tx);
+    const asRecorded = (edit: { receipt?: EvmReceipt | null; raw?: Hex | null }): ByHash => ({
+      ...RECORDED_BY_HASH,
+      [u.tx]: { receipt: edit.receipt === undefined ? own.receipt! : edit.receipt, raw: edit.raw === undefined ? own.raw : edit.raw },
+    });
+
+    it("the receipt read by its hash names the block, by number and hash, its index in it and its logs, as the endpoint recorded them", () => {
+      expect(own.receipt).toMatchObject({ transactionHash: u.tx, blockNumber: b.header.number, blockHash: b.header.hash, transactionIndex: index });
+      expect(own.receipt!.logs).toEqual(b.receipts[index]!.logs);
+    });
+
+    it("control, the use's receipt labelled with another transaction of the block: that hash's receipt names another index, unparseable, nothing kept", async () => {
+      const other = b.receipts[0]!;
+      expect(index).not.toBe(0);
+      const relabelled = b.receipts.map((r, k) => (k === index ? { ...r, transactionHash: other.transactionHash } : r));
+      // The root commits to no hash: the relabelled answer reproduces it.
+      expect(receiptsRoot(relabelled)).toBe(b.header.receiptsRoot);
+      const otherByHash: EvmReceipt = { transactionHash: other.transactionHash, status: 1, blockNumber: b.header.number, blockHash: b.header.hash, transactionIndex: 0, logs: other.logs };
+      const byHash = { ...RECORDED_BY_HASH, [other.transactionHash.toLowerCase()]: { receipt: otherByHash, raw: null } };
+      const w = await walkOne(b, oneBlock(b.header, relabelled, undefined, byHash), [filterOf(u)]);
+      expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
+      expect(w.receipts.size).toBe(0);
+      expect(w.at()).toEqual({ next: b.header.number });
+    });
+
+    it("control, the receipt read by hash naming another block's hash: unparseable", async () => {
+      const w = await walkOne(b, oneBlock(b.header, b.receipts, undefined, asRecorded({ receipt: { ...own.receipt!, blockHash: lastNibble(b.header.hash) } })), [filterOf(u)]);
+      expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
+    });
+
+    it("control, the receipt read by hash naming the next index: unparseable", async () => {
+      const w = await walkOne(b, oneBlock(b.header, b.receipts, undefined, asRecorded({ receipt: { ...own.receipt!, transactionIndex: index + 1 } })), [filterOf(u)]);
+      expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
+    });
+
+    it("control, the receipt read by hash with its use's log removed: unparseable", async () => {
+      const logs = own.receipt!.logs.filter((l) => l.topics[2] !== u.nonce);
+      const w = await walkOne(b, oneBlock(b.header, b.receipts, undefined, asRecorded({ receipt: { ...own.receipt!, logs } })), [filterOf(u)]);
+      expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
+    });
+
+    it("control, the signed bytes' last byte changed: they hash to another transaction, unparseable", async () => {
+      const w = await walkOne(b, oneBlock(b.header, b.receipts, undefined, asRecorded({ raw: lastNibble(own.raw!) })), [filterOf(u)]);
+      expect(w).toMatchObject({ whole: false, failed: "unparseable", entries: [] });
+    });
+
+    it("control, no receipt by that hash, and no signed bytes (null, or 0x): history-gap", async () => {
+      for (const edit of [{ receipt: null }, { raw: null }, { raw: "0x" as Hex }]) {
+        const w = await walkOne(b, oneBlock(b.header, b.receipts, undefined, asRecorded(edit)), [filterOf(u)]);
+        expect(w, JSON.stringify(edit)).toMatchObject({ whole: false, failed: "history-gap", entries: [] });
+      }
+    });
+
+    it("control, a reader that refuses the signed bytes, as Arbitrum One's endpoint refuses the method: the walk ends at the block, transport", async () => {
+      const reader = { ...oneBlock(b.header, b.receipts), raw: async () => Promise.reject(new ReaderError("transport", "the method eth_getRawTransactionByHash does not exist/is not available")) };
+      const w = await walkOne(b, reader, [filterOf(u)]);
+      expect(w).toMatchObject({ whole: false, failed: "transport", entries: [] });
+    });
   });
 });

@@ -6,7 +6,7 @@ import { freeze } from "./freeze.js";
  * listing, read whole, would answer `absence-unproven`.
  */
 const BLOCK_WALK_TEXT =
-  " On a network the profile `eip155-block-walk` lists, through a reader with `headers` and `blockReceipts`, where the " +
+  " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, where the " +
   "search read whole would answer `absence-unproven`, the read walks the blocks from the block after the position to " +
   "the latest head: every header, linked, and the receipts of each block whose bloom may hold a log of the search, held " +
   "whole to its receipts root; read whole, the walk proves absence.";
