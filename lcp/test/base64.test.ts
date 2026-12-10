@@ -328,7 +328,7 @@ describe("what a node answers, with a pad bit set", () => {
       return ledgerReader(ledger, ref.payer, ref.publicKey);
     };
     const q = { act: "payment", finality: "final" } as const;
-    const held = { state: "pending", reason: "search-incomplete", search: { height: 200000050n, undecoded: ["T1"] }, undecoded: ["T1"], foreign: [] };
+    const held = { state: "pending", reason: "search-incomplete", search: { height: 200000050n, undecoded: ["T1"] }, rangeLeft: false, undecoded: ["T1"], foreign: [] };
     expect(settled.ledger.txs["T1"]!.delegate!.actions[0]!.argsBase64.endsWith("=")).toBe(true);
     expect((await exactNear.status(ref, withArgs((s) => s), q)).state).toBe("settled");
     expect(await exactNear.status(ref, withArgs(() => NOT_BASE64), q)).toEqual(held);
