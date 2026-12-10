@@ -41,8 +41,8 @@
 //   case whose search, read whole, proves no absence is read with no position, through the listing alone, where the
 //   value is no durable nonce, and with one through the walk, which proves none under a durable nonce;
 // - at coverage `none`, a reader that does not show its history answers a first available block above the position
-//   (above 0 where none is given), and at coverage `full` the case cannot arise, the search read whole showing the
-//   history; the unreadable cases are the read's first call, `getSlot` at coverage `full` and `getFirstAvailableBlock` at
+//   (above 0 where none is given), and at coverage `full` the case is read with no position, a payment presented as a
+//   transaction alone, whose listing, read to its end as the node lists it, shows no history; the unreadable cases are the read's first call, `getSlot` at coverage `full` and `getFirstAvailableBlock` at
 //   `none`, rejected, answered out of its documented form or rejected as too large, and a reader for another network.
 import { base58 } from "@scure/base";
 import { BINDINGS, type AtrHash, type PairingId } from "../../../src/index.js";
@@ -379,26 +379,10 @@ const NAMES_PAYEE: readonly Inapplicable[] = READ_STATUS.cases
     stated: `${ENTRY}, on the channel openings: an act of the pairing's kind that names no account, since every open names its payee, its third account`,
   }));
 
-/**
- * At coverage `full`: absence without the history shown. The search reads whole only where its listing lists a signature
- * at or below the position given, a read at the position that shows the history the act would be in (read-status rule
- * 18), and a search not read whole states no absence: it answers `search-incomplete` first, or, where a read ended it
- * at the handle the call began from, `unreadable` by that read's reason (read-status rule 19). The read never answers
- * `history-gap` for absence.
- */
-const HISTORY_SHOWN: Inapplicable = {
-  case: "absence without the history shown is history-gap",
-  stated:
-    `${ENTRY}, at coverage full: absence without the history shown, since the search reads whole only where its listing ` +
-    "lists a signature at or below the position given, a read at the position that shows the history the act would be " +
-    "in (read-status rule 18), and a search not read whole states no absence, answering pending, search-incomplete, or, " +
-    "where a read ended it at the handle the call began from, unreadable by that read's reason (read-status rule 19)",
-};
-
 /** The declared cases of a pairing at coverage `full`, every Solana read holding the signed message it was presented. */
-const FULL: readonly Inapplicable[] = once([BELOW, HISTORY_SHOWN, ...HELD_MESSAGE, ...NONCE_UNPROVEN, ...NONCE_BEFORE]);
+const FULL: readonly Inapplicable[] = once([BELOW, ...HELD_MESSAGE, ...NONCE_UNPROVEN, ...NONCE_BEFORE]);
 /** The same, on the channel openings that carry H. */
-const OPENING: readonly Inapplicable[] = once([BELOW, HISTORY_SHOWN, ...HELD_MESSAGE, ONE_TRANSFER, ...NAMES_PAYEE, ...NONCE_UNPROVEN, ...NONCE_BEFORE]);
+const OPENING: readonly Inapplicable[] = once([BELOW, ...HELD_MESSAGE, ONE_TRANSFER, ...NAMES_PAYEE, ...NONCE_UNPROVEN, ...NONCE_BEFORE]);
 /** At coverage `none` the read makes no search; its act is an opening. */
 const NONE: readonly Inapplicable[] = [BELOW, ...HELD_MESSAGE, ...NAMES_PAYEE];
 /** The cases whose search, read whole, proves no absence, read through the listing alone where the value is no durable nonce. */
@@ -501,7 +485,9 @@ function arrange(id: PairingId, kind: "transfer" | "channel", coverage: "full" |
   // value lapsed at the final mark.
   const finalSlot = value?.lapsed === true && value.mark === "final" ? 1200n : 1100n;
   const unproven = UNPROVEN_LISTING.has(c.case) && !nonce;
-  const after = c.query.after !== undefined ? SLOT(c.query.after) : coverage === "full" && !unproven ? SLOT(0) : undefined;
+  // At coverage `full`, a case whose reader does not show the history is read with no position: the listing, read to its
+  // end as the node lists it, shows none (x402-exact-solana rule 6; read-status rule 18).
+  const after = c.query.after !== undefined ? SLOT(c.query.after) : coverage === "full" && !unproven && f.history ? SLOT(0) : undefined;
   // The chain: each final transaction that gives a position in the block at its slot.
   const inBlocks = new Map<bigint, SvmLanded[]>();
   f.seen.forEach((s, i) => {

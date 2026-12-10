@@ -27,9 +27,12 @@ const SEARCH =
   "answer `failed` for any reason but `before-position`.";
 
 const HISTORY =
-  "shown by the search read whole, whose listing lists a signature at or below the issue slot, so that the node that " +
-  "listed it holds every slot after it; a search not read whole is `pending`, `search-incomplete`, and the read never " +
-  "answers `history-gap`";
+  "shown, where the issue slot is given, by the search read whole, whose listing lists a signature at or below the " +
+  "issue slot, so that the node that listed it holds every slot after it; a search not read whole is `pending`, " +
+  "`search-incomplete`, and the read answers `history-gap` for no absence there, only where a read ends the search at " +
+  "the position the call began from. With no issue slot given, the listing read to its end shows no history, and no " +
+  "statement shows it: a payment presented as a transaction alone, whose value the read cannot read, that the read " +
+  "finds nowhere is `unreadable`, `history-gap`";
 
 /** At coverage `none`, with no search, the node's first available block shows the history. */
 const HISTORY_NAMED = "the node holds history from the issue slot (`getFirstAvailableBlock` at or below it); otherwise `unreadable`, `history-gap`";
