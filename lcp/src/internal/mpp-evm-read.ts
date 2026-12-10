@@ -632,8 +632,10 @@ async function chargeFacts<R extends ChargeRefBase>(
     // back.) A search read to the latest head, with nothing it met unread, answers the block after the final head, so
     // that the next call reads on from there and reads again whatever lies above the final mark, which can still change;
     // never before the block it started from. The walk holds its own position instead: where it stopped, or, where
-    // earlier, the block of a transaction it met that the read could not read, or of an act above the final mark it
-    // met, which the next call must meet again, the walk reading no block twice but after a reorganisation.
+    // earlier, the block of a transaction it met that the read could not read, or of an act above the final mark that
+    // this call's search met, the transaction the reference names among them, which the next call must meet again, the
+    // walk reading no block twice but after a reorganisation: a lookup by hash that missed it in this call can miss it in
+    // the next.
     let at = walked === undefined && unread !== undefined && (s.at === undefined || unread < s.at) ? unread : s.at;
     if (at === undefined) at = heads.final.number + 1n > start ? heads.final.number + 1n : start;
     let proof: EvmProof | undefined;
@@ -641,7 +643,7 @@ async function chargeFacts<R extends ChargeRefBase>(
       let holdAt = unread;
       for (const a of seen) {
         const p = a.position!;
-        if (hashes.has(lower(a.transaction)) && p > heads.final.number && (holdAt === undefined || p < holdAt)) holdAt = p;
+        if (metAt.has(lower(a.transaction)) && p > heads.final.number && (holdAt === undefined || p < holdAt)) holdAt = p;
       }
       proof = walked.at(holdAt);
     }

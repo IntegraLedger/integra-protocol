@@ -335,3 +335,31 @@ describe("the walk under a reader that refuses the twentieth call of every statu
     nexts.forEach((n, i) => i === 0 || expect(n).toBeGreaterThan(nexts[i - 1]!));
   });
 });
+
+describe("the transaction the reference names, met by the walk above the final head after its lookup by hash missed", () => {
+  // An endpoint behind a load balancer: its index leaves the transaction out of the log listing, and the first read of
+  // its receipt by hash in each status call reaches a node that does not hold it yet; the walk meets it in its block.
+  // The walk holds its position at that block, so the next call meets it again and settles on it once it is final.
+  it.each([PAIRINGS[0], PAIRINGS[4]].map((p) => [p.id, p] as const))("%s: held at its block, met again, and settled once final", async (id, p) => {
+    const status = statusOf(id);
+    const retry = await p.retry(45n, 84532);
+    const heads = { finalized: 40n, safe: 45n, latest: 50n };
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [retry], call: p.calls(undefined, 45n) };
+    const blocks: Omit<Blocks, "txs" | "latest"> = {};
+    const { reader } = walking(spec, blocks, retry.hash);
+    let reads = 0;
+    const lagging = { ...reader, receipt: async (h: Hex) => (h.toLowerCase() === retry.hash && reads++ === 0 ? null : reader.receipt(h)) };
+    const ref = { ...p.ref(NETWORK), transaction: retry.hash };
+    const first = await status(ref, lagging, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "below-mark", transaction: retry.hash });
+    // The chain moves on: block 45 is final.
+    heads.finalized = 50n;
+    heads.safe = 55n;
+    heads.latest = 60n;
+    (blocks as { latest?: bigint }).latest = 60n;
+    reads = 0;
+    expect(await status(ref, lagging, query(10n, first.search))).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized" });
+    // The walk's position held at the transaction's block, 45, above the final head, 40.
+    expect(first.search?.proof?.next).toBe(45n);
+  });
+});

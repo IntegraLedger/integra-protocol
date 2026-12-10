@@ -628,14 +628,15 @@ async function factsOf<R extends EvmReadRefBase>(
       }
     }
     // The walk's position: where it stopped, or, where earlier, the block of a transaction it met that the read could
-    // not read, or of an act above the final mark it met, which the next call must meet again, the walk reading no block
-    // twice but after a reorganisation.
+    // not read, or of an act above the final mark that this call's search met, the transaction the reference names
+    // among them, which the next call must meet again, the walk reading no block twice but after a reorganisation: a
+    // lookup by hash that missed it in this call can miss it in the next.
     let proof: EvmProof | undefined;
     if (walked !== undefined) {
       let holdAt = unread;
       for (const s of seen) {
         const p = s.position!;
-        if (hashes.has(s.transaction.toLowerCase()) && p > heads.final.number && (holdAt === undefined || p < holdAt)) holdAt = p;
+        if (metAt.has(s.transaction.toLowerCase()) && p > heads.final.number && (holdAt === undefined || p < holdAt)) holdAt = p;
       }
       proof = walked.at(holdAt);
     }
