@@ -162,6 +162,10 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  ws@>=8.0.0 <8.23.0: 8.23.1
+  protobufjs@>=8.0.0 <8.8.0: 8.8.1
+
 importers:
 
   .:
@@ -322,7 +326,7 @@ importers:
         version: 2.31.0(typescript@7.0.2)
       '@x402/hedera':
         specifier: 2.31.0
-        version: 2.31.0(protobufjs@8.6.6)
+        version: 2.31.0(protobufjs@8.8.1)
       '@x402/near':
         specifier: 2.31.0
         version: 2.31.0(@near-js/keystores@2.5.1(@near-js/crypto@2.5.1(@near-js/types@2.5.1)(@near-js/utils@2.5.1(@near-js/types@2.5.1)))(@near-js/types@2.5.1))(@near-js/types@2.5.1)
@@ -692,7 +696,7 @@ packages:
     resolution: {integrity: sha512-tyA4kcRhPM5lvLnpb1n3SDoyTfgnbwCEWk6U5rReWE20+Gjw+Cgx84gy2+FgZe9PPrp1gC791tD1tribxEf64g==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
-      protobufjs: ^8.6.6
+      protobufjs: 8.8.1
 
   '@hiero-ledger/sdk@2.90.1':
     resolution: {integrity: sha512-BLBGDoTkRutkgbHteSVjWL8NebP6QUbcruwelzJK9OUDw1PKmaoB3dt6Q7q55Npw9m+qG7asHKNWgUlBl6t1LA==}
@@ -2641,7 +2645,7 @@ packages:
   isows@1.0.7:
     resolution: {integrity: sha512-I1fSfDCZL5P0v33sVqeTDSpcstAg/N+wF5HS033mogOVIp4B+oHC7oOCsA3axAbBSGTJ8QubbNmnIRN/h8U7hg==}
     peerDependencies:
-      ws: '*'
+      ws: 8.23.1
 
   joycon@3.1.1:
     resolution: {integrity: sha512-34wB/Y7MW7bzjKRjUKTa46I2Z7eV62Rkhva+KkopW7Qvv/OSWBqvkSY7vusOPrNuZcUG3tApvdVgNB8POj3SPw==}
@@ -3153,8 +3157,8 @@ packages:
     resolution: {integrity: sha512-dYDWdjSl5RNb7SgPxGQcRU+GtvP7s2fpkrY0r432PcOIaZ0/rBcxEZnQN67iJhFuQiVw754JDoPruPCNdGsbjg==}
     engines: {node: '>=12.0.0'}
 
-  protobufjs@8.6.6:
-    resolution: {integrity: sha512-RkLIhE+Tdc2Kpq1F4Uw6OnpAXPca7B+GSDov/GqGCqNBpVyDskQ9yReZfgM+C7xw9AAix873iQZXbBWXj6NzYQ==}
+  protobufjs@8.8.1:
+    resolution: {integrity: sha512-d9e9179bjXSJdpJ3+R9fP8hzXsnKLyxTjHLG1dUzje8a27pPyXCe6PrcRtgx2rjoM3IZzHd2vAs+6J/BsO1k7Q==}
     engines: {node: '>=12.0.0'}
 
   proxy-from-env@2.1.0:
@@ -3536,32 +3540,8 @@ packages:
   wrappy@1.0.2:
     resolution: {integrity: sha512-l4Sp/DRseor9wL6EvV2+TuQn63dMkPjZ/sp9XkghTEbV9KlPS1xUsZ3u7/IQO4wxtcFB4bgpQPRcR3QCvezPcQ==}
 
-  ws@8.17.1:
-    resolution: {integrity: sha512-6XQFvXTkbfUOZOKKILFG1PDK2NDQs4azKQl26T0YS5CxqWLgXajbPZ+h4gZekJyRqFU8pvnbAbbs/3TgRPy+GQ==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.21.0:
-    resolution: {integrity: sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==}
-    engines: {node: '>=10.0.0'}
-    peerDependencies:
-      bufferutil: ^4.0.1
-      utf-8-validate: '>=5.0.2'
-    peerDependenciesMeta:
-      bufferutil:
-        optional: true
-      utf-8-validate:
-        optional: true
-
-  ws@8.21.3:
-    resolution: {integrity: sha512-201TZ/kPWxoPr/OKWjquZR1SWKXcvxdH+e1xrx89b3YbmzLMFCLfnaG1HFIgWzJOEWZ7MvpK++odZufgYR50Rw==}
+  ws@8.23.1:
+    resolution: {integrity: sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==}
     engines: {node: '>=10.0.0'}
     peerDependencies:
       bufferutil: ^4.0.1
@@ -3891,16 +3871,16 @@ snapshots:
       bignumber.js: 11.1.2
       forge-light: 1.1.4
 
-  '@hiero-ledger/proto@2.32.0(protobufjs@8.6.6)':
+  '@hiero-ledger/proto@2.32.0(protobufjs@8.8.1)':
     dependencies:
       long: 5.3.2
-      protobufjs: 8.6.6
+      protobufjs: 8.8.1
 
   '@hiero-ledger/sdk@2.90.1':
     dependencies:
       '@grpc/grpc-js': 1.13.6
       '@hiero-ledger/cryptography': 1.23.0
-      '@hiero-ledger/proto': 2.32.0(protobufjs@8.6.6)
+      '@hiero-ledger/proto': 2.32.0(protobufjs@8.8.1)
       bignumber.js: 11.1.2
       crypto-js: 4.2.0
       ethers: 6.16.0
@@ -3908,7 +3888,7 @@ snapshots:
       long: 5.3.2
       pino: 10.1.0
       pino-pretty: 13.0.0
-      protobufjs: 8.6.6
+      protobufjs: 8.8.1
       rfc4648: 1.5.3
       utf8: 3.0.0
     transitivePeerDependencies:
@@ -4421,7 +4401,7 @@ snapshots:
     dependencies:
       '@polkadot/x-global': 14.0.3
       tslib: 2.9.1
-      ws: 8.21.3
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -4900,7 +4880,7 @@ snapshots:
       '@solana/functional': 8.4.0(typescript@7.0.2)
       '@solana/rpc-subscriptions-spec': 8.4.0(typescript@7.0.2)
       '@solana/subscribable': 8.4.0(typescript@7.0.2)
-      ws: 8.21.3
+      ws: 8.23.1
     optionalDependencies:
       typescript: 7.0.2
     transitivePeerDependencies:
@@ -5409,9 +5389,9 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  '@x402/hedera@2.31.0(protobufjs@8.6.6)':
+  '@x402/hedera@2.31.0(protobufjs@8.8.1)':
     dependencies:
-      '@hiero-ledger/proto': 2.32.0(protobufjs@8.6.6)
+      '@hiero-ledger/proto': 2.32.0(protobufjs@8.8.1)
       '@hiero-ledger/sdk': 2.90.1
       '@x402/core': 2.31.0
     transitivePeerDependencies:
@@ -5474,7 +5454,7 @@ snapshots:
     dependencies:
       '@noble/hashes': 2.4.0
       eventemitter3: 5.0.1
-      ws: 8.21.3
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -5949,7 +5929,7 @@ snapshots:
       '@types/node': 22.7.5
       aes-js: 4.0.0-beta.5
       tslib: 2.7.0
-      ws: 8.17.1
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -6205,9 +6185,9 @@ snapshots:
 
   iso-3166-1@2.1.1: {}
 
-  isows@1.0.7(ws@8.21.0):
+  isows@1.0.7(ws@8.23.1):
     dependencies:
-      ws: 8.21.0
+      ws: 8.23.1
 
   joycon@3.1.1: {}
 
@@ -6755,7 +6735,7 @@ snapshots:
       '@types/node': 26.6.5
       long: 5.3.2
 
-  protobufjs@8.6.6:
+  protobufjs@8.8.1:
     dependencies:
       long: 5.3.2
 
@@ -6915,7 +6895,7 @@ snapshots:
 
   smoldot@2.0.26:
     dependencies:
-      ws: 8.21.3
+      ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
@@ -7070,9 +7050,9 @@ snapshots:
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
       abitype: 1.2.3(typescript@7.0.2)(zod@4.6.7)
-      isows: 1.0.7(ws@8.21.0)
+      isows: 1.0.7(ws@8.23.1)
       ox: 0.14.54(typescript@7.0.2)(zod@4.6.7)
-      ws: 8.21.0
+      ws: 8.23.1
     optionalDependencies:
       typescript: 7.0.2
     transitivePeerDependencies:
@@ -7144,11 +7124,7 @@ snapshots:
 
   wrappy@1.0.2: {}
 
-  ws@8.17.1: {}
-
-  ws@8.21.0: {}
-
-  ws@8.21.3: {}
+  ws@8.23.1: {}
 
   xrpl@4.7.0:
     dependencies:
