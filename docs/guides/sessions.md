@@ -401,7 +401,7 @@ contract's `refund` takes it, a `uint128` that is not 0: one that is not a posit
 that consumed the deposit authorization's nonce (the token's `AuthorizationUsed(payer, nonce)` on ERC-3009, or the
 payer's Permit2 bit for the nonce set at its block and unset at the block before), where the channel's `receiver` is
 the option's payee. Any other deposit into the channel is a later payment of it, not the opening. The read defines no
-search for H: its search is never whole, and the answer is never `failed` but `before-position`.
+search for H: its search is never whole, and the answer is never `failed`.
 
 On `x402/batch-settlement/solana`, `bound`, `reference`, `channel.ref` and `buildWithin` read the channel
 configuration's `withdrawDelay` as the payment-channels program's `grace_period`, a `u32` that its `open` refuses as 0:
@@ -417,7 +417,7 @@ by a named transaction: it reads the funding's single-use value at the final and
 funding's own logs, the currency's `AuthorizationUsed` of the payer and the nonce, or the payer's `Transfer` to the
 escrow. An `authorization`'s nonce is a digest over the recipient and the token as well as H, and a `permit2` signs any
 unused nonce, so an index narrows each search to one token and payee, and neither proves absence: read to the latest
-head it is read whole, and where the read would answer `failed` for any reason but `before-position` it answers pending
+head it is read whole, and where the read would answer `failed`, `before-position` included, it answers pending
 `absence-unproven`. A reference whose `opens` is not of that form is `unreadable`, `unparseable`, and nothing is read.
 
 ## Next

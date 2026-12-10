@@ -297,7 +297,7 @@ nonce under the five checks of the profile
 another, with `presented` `no` where it is another. The value is read lapsed where the latest closed ledger is above
 the entry's expiration ledger. `getEvents` is a listing an RPC can answer short without saying so, and no run has yet
 shown that an event search with no contract named holds every act of the buyer, so the search proves no absence: read
-through to the latest closed ledger, every answer the read would decide as `failed`, but `before-position`, is
+through to the latest closed ledger, every answer the read would decide as `failed`, `before-position` included, is
 `pending`, `absence-unproven`, at its position, from which the next call reads on. The reader's `events` takes `fromLedger` through `toLedger`, both
 inclusive. Stellar RPC's `getEvents` treats `endLedger` as exclusive and takes a cursor or a ledger range but not both,
 so a reader over it sends `startLedger: fromLedger` and `endLedger: toLedger + 1` on the first page and only the cursor
@@ -325,9 +325,9 @@ reads the body's TTL as passed only when the block that many blocks below the ti
 rollback above that depth leaves a payment that landed pending, never failed. The ledger takes a transaction only in a
 slot below its TTL (`invalid_hereafter`), so the TTL slot is the first in which it cannot land. The search for H lists
 the transactions of the payer's payment credential through the indexer, a listing that can answer short without saying
-so, so it proves no absence: read to the tip, every answer the read would decide as `failed`, but `before-position`, is
-`pending`, `absence-unproven`, and an indexer behind the range it is asked for ends the search, `history-gap`
-([`x402-exact-cardano`](../../lcp/profiles/x402-exact-cardano.md), rules 19 and 20).
+so, so it proves no absence: read to the tip, every answer the read would decide as `failed`, `before-position`
+included, is `pending`, `absence-unproven`, and an indexer behind the range it is asked for ends the search,
+`history-gap` ([`x402-exact-cardano`](../../lcp/profiles/x402-exact-cardano.md), rules 19 and 20).
 
 On Aptos, the ledger takes a transaction only while its time, in whole seconds, is below the transaction's
 `expiration_timestamp_secs` (the prologue's `timestamp::now_seconds() < txn_expiration_time`), so that second is the
@@ -336,8 +336,10 @@ number; where there is none, it reads the sender's account, whose sequence numbe
 answer. A number the account has passed was consumed by a transaction the lookup did not return (`pending`,
 `search-incomplete`); one it has not passed
 is lapsed (`instrument-unused`) once that answer's ledger timestamp, in whole seconds, is at or past the reference's
-`expiresAt`, and live (`instrument-live`) before. Either verdict needs the history: where the endpoint's oldest version
-is above the position given in `query.after`, or no position is given, the answer is `unreadable`, `history-gap`.
+`expiresAt`, and live (`instrument-live`) before. With a position given, either verdict needs the history: where the
+endpoint's oldest version is above the position given in `query.after`, the answer is `unreadable`, `history-gap`, and
+where the position is above the latest version, `pending`, `search-incomplete`, with range left. With no position
+given, the account's state decides, as a read of state.
 
 On NEAR, `status` reads the payer's access-key nonce at the final block and at the latest head, and searches the changes
 of every access key of the payer's account, each read through the transaction that carried it: one a
@@ -350,7 +352,7 @@ is H, whatever other actions it holds; an `ft_transfer_call` moved what its chai
 from its receipt's result where it is that receipt's last action and otherwise from its own callback's, which the
 receipts the token's receipt made name. `recover` reads H back from that act by the same rule. No
 run has yet shown that the changes of every key show every act of the account, so the search proves no absence: read
-to the latest head, every answer the read would decide as `failed`, but `before-position`, is `pending`,
+to the latest head, every answer the read would decide as `failed`, `before-position` included, is `pending`,
 `absence-unproven` ([`x402-exact-near-memo`](../../lcp/profiles/x402-exact-near-memo.md), rules 5, 7 to 9).
 
 On the rails in the table below, a verdict that a payment will never land rests on a reference point: a head time, a
@@ -404,7 +406,7 @@ transactions linked back to the position, and the index's statement of the block
 missing a member the read takes, or a link that does not hold, ends the search, `unreadable` at the call that begins
 there, never `pending` for ever. A search read to its end gives the position it reached, from which the next call reads
 what landed since and the transactions it carries. That an index lists whole is not yet shown by a run, so the search
-proves no absence: read to its end, every answer the read would decide as `failed`, but `before-position`, is
+proves no absence: read to its end, every answer the read would decide as `failed`, `before-position` included, is
 `pending`, `absence-unproven`.
 
 | Rail | Reader | Its calls | Marks (a settled answer carries the one it reached) |
@@ -459,15 +461,16 @@ the position is never read whole. A read given no position reads the listing to 
 history, and makes no walk. A search read whole is so the read
 at the position that shows the history, and with a position given the read never answers `history-gap` for absence; with
 none, a payment presented as a transaction alone, whose value the read cannot read, that the read finds nowhere answers
-`unreadable`, `history-gap`, since the listing's end shows no history. A pass not read whole answers
-`pending`, `search-incomplete`, with the handle (`search`) the next call takes. Each call reads the range its handle has
-left first, then the range from the head down to the newest signature an earlier call read, so a node that serves fewer
+`pending`, `absence-unproven`, since with no position a read proves absence only by reads of state. A pass not read
+whole answers `pending`, `search-incomplete`, with the handle (`search`) the next call takes. Each call reads the
+range its handle has left first, then the range from the head down to the newest signature an earlier call read, so a
+node that serves fewer
 pages a call than the search needs, as a rate limit makes it, still moves the search on at each call. A page or a lookup the node fails, or one
 out of your reader's form, ends the pass there, keeping what it read. Where the pass moved the search on, resuming below
 a signature it listed that the handle you gave did not already resume below, the answer is `pending` at that read.
 Where it did not, the next call would make the same reads and fail where this one did, so the answer is `unreadable` by
 the failed read's reason, `history-gap` where the node does not hold a signature a listing named, unless what was read
-settles the act, finds it below the mark or answers `before-position`. The lookup of the transaction the reference
+settles the act or finds it below the mark. The lookup of the transaction the reference
 names, made before the search, moves it nowhere, and where it finds nothing it reads no value. A search read
 whole proves no absence. The buyer's signatures list every transaction the buyer signs, whoever pays the fee, succeeded
 or failed, each with its top-level Memo instructions rendered, as a recorded devnet run shows, but a node that has
@@ -482,9 +485,9 @@ that writes the nonce account. A block is served whole or refused and the walk a
 it proves absence, and the read answers `failed` where the ledger gives it: a blockhash message is unused once the walk
 has read the 151 blocks after its blockhash's own block with no landing. Under a durable nonce, no run having shown the
 rule by which a transaction consumes a nonce, the walk proves none, and the read answers `pending`, `absence-unproven`,
-where it would answer `failed` for any reason but `before-position`; so does a read given no position. A transaction
-that the nonce rule alone names as the consumer, placed at or before the position, is read as no consumer: the nonce read
-spent answers `pending`, `search-incomplete`, never `failed`, `before-position`. The walk reads one `getBlock` for each
+where it would answer `failed`, `before-position` included; so does a read given no position. A transaction that the
+nonce rule alone names as the consumer, at or before the position, so answers `pending`, `absence-unproven`, never
+`failed`, `before-position`. The walk reads one `getBlock` for each
 block of the whole chain from the position to the head, at most 32 reader calls a call, each moving the search on: on
 mainnet about 0.35 GB for the earliest `failed` and about 37 GB for each hour between the position and the read. The
 search position that carries the walk is bound to the read it was made for, its position and its reference, and one that
