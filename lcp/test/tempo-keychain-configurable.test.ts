@@ -115,6 +115,12 @@ describe.skipIf(WRITE)("a configurable access key's keychain V2 signature (the s
     expect(tempoSender(encode(items)), "the approvals as a configurable account's own signature").toEqual(malformed);
   });
 
+  it("the stock client signs no fee token for an access key, as the split-memo profile's rule 5 states", () => {
+    expect(s().facts.feeToken).toBeNull();
+    const profile = readFileSync(new URL("../profiles/mpp-charge-tempo-split-memo.md", import.meta.url), "utf8");
+    expect(profile).toContain("for an access key, whose spending limits may not cover another token");
+  });
+
   it("an authorization list entry signed so is tempo/tx-malformed: the node refuses one signed or wrapped by a configurable account", () => {
     const { signed } = s();
     const items = itemsOf(signed);
