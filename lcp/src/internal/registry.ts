@@ -34,6 +34,7 @@ export interface Life {
 
 /** A kind of endpoint a read goes through, as the pairing's chain names it. */
 export type EndpointKind =
+  | "algod-rest"
   | "fullnode-http"
   | "fullnode-rest"
   | "graphql"

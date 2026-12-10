@@ -397,6 +397,7 @@ const CONFIRMED: { readonly [v in PairingData["confirmed"]]: true } = { yes: tru
 const LINK: { readonly [v in NonNullable<PairingData["link"]>]: true } = { h: true, pointer: true, none: true };
 const FEE_PARTY: { readonly [v in FeeParty]: true } = { buyer: true, settler: true, paymaster: true, none: true };
 const ENDPOINT: { readonly [v in EndpointKind]: true } = {
+  "algod-rest": true,
   "fullnode-http": true,
   "fullnode-rest": true,
   graphql: true,

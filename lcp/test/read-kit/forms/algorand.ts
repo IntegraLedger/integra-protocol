@@ -1,22 +1,28 @@
-// The read kit's form for x402/exact/algorand: each case of read-status.json made on Indexer fixtures and run through
-// the pairing's own read. The claimed transaction id lands where the case's value is consumed; otherwise it is absent,
-// lapsed where the case needs the search for H, and every other transaction the case names is a page of the payer's
-// transactions. Positions are rounds above a base; the search's positions are the cursors the fixtures give, each
-// mapped to the case's number whatever items it carries that the search could not decode.
+// The read kit's form for x402/exact/algorand: each case of read-status.json made on a ledger and run through the
+// pairing's own read. A case whose search, read whole, proves absence runs through the walk of algod's blocks, which
+// the read makes where the caller gives a position: the form gives the case's position, or a round below every
+// transaction where the case gives none, and writes each transaction the case names into the block of its round, each
+// block's `txn` its payset's Merkle root. A case whose search, read whole, proves no absence runs through the Indexer's
+// listing, which the read makes where the caller gives no position. The claimed transaction id is the one the case's
+// value consumed, where it lands; otherwise it is absent. Positions are rounds above a base; the search's positions are
+// the cursors the ledger gives, each mapped to the case's number whatever items it carries that the search could not
+// decode.
 import { sha512_256 } from "@noble/hashes/sha2.js";
 import { base32 } from "@scure/base";
 import { encodeAddress } from "algosdk";
-import { avmStatus, type AvmIndexed, type AvmPage, type AvmReader, type AvmRef, type AvmSearch } from "../../../src/avm.js";
+import { avmStatus, type AvmCursor, type AvmIndexed, type AvmPage, type AvmReader, type AvmRef } from "../../../src/avm.js";
 import { toLcpString, type AtrHash } from "../../../src/core.js";
 import type { Act, Moved } from "../../../src/internal/read.js";
-import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, answering, READ_STATUS } from "../harness.js";
+import { testnetBlock, txidOf, type Msgpack } from "../../avm-blocks.js";
+import type { CaseAnswer, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
+import { ACTS, answering, giving, READ_STATUS } from "../harness.js";
 
 const NETWORK = "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe" as const;
 const H = "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" as AtrHash;
 const CARRIER = new TextEncoder().encode(toLcpString(H));
 const OTHER_NOTE = new TextEncoder().encode("another note");
-const account = (label: string) => encodeAddress(sha512_256(new TextEncoder().encode(label)));
+const keyOf = (label: string) => sha512_256(new TextEncoder().encode(label));
+const account = (label: string) => encodeAddress(keyOf(label));
 const PAYER = account("read kit payer");
 const PAYEE = account("read kit payee");
 const STRANGER = account("read kit another signer");
@@ -25,37 +31,27 @@ const NO_ACCOUNT = encodeAddress(new Uint8Array(32));
 const txid = (name: string) => base32.encode(sha512_256(new TextEncoder().encode(`read kit ${name}`))).replace(/=+$/, "");
 const CLAIMED_ABSENT = txid("the claimed id, absent");
 const BASE = 1000n;
-const LAST_VALID = BASE + 100n;
 
 // --- The cases this read cannot meet, as the profile's rule 18 states them: by a reason, every case whose answer on the
-// act carries it; and by the opening words of a case's text, every case that opens so; then, by their reasons, the
-// cases it answers otherwise by rules of its own, since its search proves no absence. Each case and act is stated
-// once, under the first statement that takes it.
+// act carries it; by the opening words of a case's text, every case that opens so; and by the fact its facts give.
+// Each case and act is stated once, under the first statement that takes it.
 const RULE = "x402-exact-algorand-note.md, rule 18, cases this read cannot meet";
-const ONE_ROUND = "since the Indexer's one round is the final mark and the latest head";
+const ONE_ROUND = "since the read's one round is the final mark and the latest head";
 const NO_FAILED = "since no failed transaction is included";
-const ONE_READ = "since the id is read consumed only by finding its transaction, at that one round";
+const BY_TXID =
+  "since the walk computes every entry's transaction id, so that the id is read consumed only in the entry that " +
+  "consumed it, which the read names, or names as an entry it cannot read; and a walk read whole reads the id at the " +
+  "head it reached";
 const PLACED = "since every transaction is in a round";
 /**
- * The cases the read answers otherwise by rules of its own (read-status.md rule 28): its search proves no absence, so
- * where such a case's search is read whole it answers `pending`, `absence-unproven`.
- */
-const UNPROVEN =
-  "x402-exact-algorand-note.md, rules 14, 16 and 18: the search pages the payer's transactions, an index's listing an " +
-  "Indexer can answer short without saying so, and proves no absence, so a case answering `instrument-unused` or " +
-  "`instrument-consumed` on its search read whole is answered `pending`, `absence-unproven`";
-
-/**
- * The cases whose answer is `instrument-live`, which the read answers otherwise by a rule of its own (read-status.md rule
- * 28): it counts the transaction id unconsumed only by its lookup and its search, which prove no absence, so it never
- * reads the id unconsumed, and answers `pending`, `absence-unproven` where the search is read whole, and `pending`,
- * `search-incomplete` where it is not or an item it could not decode stands (read-status rule 22).
+ * The cases the read answers otherwise by a rule of its own (read-status.md rule 28): it counts the transaction id
+ * unconsumed only by its walk, so where the walk is not read whole, or an item it could not decode stands, it answers
+ * `pending`, `search-incomplete` (read-status rule 22).
  */
 const COUNTED =
-  "x402-exact-algorand-note.md, rules 14, 16 and 18: the read counts the transaction id unconsumed only by its lookup " +
-  "and the search for H, which an Indexer can answer short without saying so and which prove no absence, so a case " +
-  "answering `instrument-live` is answered `pending`, `absence-unproven` where its search is read whole, and `pending`, " +
-  "`search-incomplete` where it is not or an item it could not decode stands";
+  "x402-exact-algorand-note.md, rules 14 and 18: the read counts the transaction id unconsumed only by its walk, so " +
+  "where the walk is not read whole, or an entry it could not read stands, a case answering `instrument-live` is " +
+  "answered `pending`, `search-incomplete` (read-status rule 22)";
 
 /** Every case whose expected answer on an act carries `reason`, on those acts. */
 const byReason = (reason: string, why: string): Inapplicable[] =>
@@ -83,11 +79,11 @@ function once(statements: readonly Inapplicable[]): Inapplicable[] {
 }
 
 const inapplicable: Inapplicable[] = once([
-  ...byReason("below-mark", "since the Indexer serves confirmed rounds alone"),
+  ...byReason("below-mark", "since the read reads confirmed rounds alone"),
   ...byReason(
     "not-found",
     "since the read holds the single-use value, the transaction id within its validity rounds, and answers its absence " +
-      "`pending`, `absence-unproven` or `search-incomplete`, never `not-found`, or `unreadable`, `history-gap`",
+      "`failed`, `pending` or `unreadable`, `history-gap`, never `not-found`",
   ),
   ...byReason("transaction-failed", "since Algorand includes no failed transaction"),
   ...byWords("an act read at the finality asked for, below the final mark", ONE_ROUND),
@@ -98,133 +94,32 @@ const inapplicable: Inapplicable[] = once([
   ...byWords("a failed result that consumed the value", NO_FAILED),
   ...byWords("the payer's own transaction with a failed result", NO_FAILED),
   ...byWords("a read with no means to read the single-use value", NO_FAILED),
-  ...byWords("a value read consumed whose transaction the search has not found", ONE_READ),
-  ...byWords("a read that did not read the value at the latest head", ONE_READ),
+  ...byWords("a value read consumed whose transaction the search has not found", BY_TXID),
+  ...byWords("a read that did not read the value at the latest head", BY_TXID),
   ...byWords("an act the read cannot place against the position given", PLACED),
   ...byWords("an item the search could not decode that gives no position", PLACED),
-  ...answering("instrument-unused", UNPROVEN),
-  ...answering("instrument-consumed", UNPROVEN),
   ...answering("instrument-live", COUNTED),
 ]);
 const declared = (c: ReadCase, act: Act): Inapplicable | undefined =>
   inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
+/** The cases whose search, read whole, proves no absence: the read makes such a search where no position is given. */
+const LISTING = new Set(giving("a search read whole that proves no absence", "the Indexer's listing").map((d) => d.case));
 
-type Named = { name: string; seen?: CaseSeen };
-
-/** The case's ledger: the fixtures, the reader over them, and the maps back to the case's names and numbers. */
-function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
+/** A case's names, assets, accounts and rounds on this ledger, and the maps back. */
+function namesOf(c: ReadCase) {
   const f = c.facts;
-  const toId = new Map<string, string>();
   const toName = new Map<string, string>();
-  const id = (name: string) => {
-    if (!toId.has(name)) {
-      toId.set(name, txid(name));
-      toName.set(txid(name), name);
-    }
-    return toId.get(name)!;
-  };
   const assets = new Map<string, bigint>();
   const tos = new Map<string, string>([["payee", PAYEE]]);
   for (const m of f.seen.flatMap((s) => s.moved ?? [])) {
     if (!assets.has(m.asset)) assets.set(m.asset, 1001n + BigInt(assets.size));
     if (!tos.has(m.to)) tos.set(m.to, ELSEWHERE[tos.size - 1]!);
   }
-  const round = (p: number) => BASE + BigInt(p);
   // Each transfer's place in the case's spelling, by the member it is read from: the first `arcv`, the second `aclose`.
   const places = new Map<string, number | string>();
-  const fixture = (s: CaseSeen): AvmIndexed => {
-    s.moved?.forEach((m, i) => {
-      if (m.place !== undefined) places.set(`${id(s.transaction)}\u0000${i === 0 ? "arcv" : "aclose"}`, m.place);
-    });
-    const m = s.moved?.[0];
-    const receiver = s.account === "payee" ? PAYEE : s.account === "none" ? NO_ACCOUNT : m !== undefined ? tos.get(m.to)! : ELSEWHERE[0]!;
-    return {
-      id: id(s.transaction),
-      confirmedRound: round(s.position!),
-      type: s.kind === "same" ? "axfer" : "pay",
-      sender: s.party === "other" ? STRANGER : PAYER,
-      authAddr: s.party === "payee" ? PAYEE : null,
-      signature: "sig",
-      note: s.carries ? CARRIER : OTHER_NOTE,
-      transfer:
-        s.kind === "same"
-          ? {
-              assetId: m === undefined ? 1001n : assets.get(m.asset)!,
-              receiver,
-              amount: m === undefined ? 1n : BigInt(m.amount),
-              // A second transfer of the case is the close of the holding to its account.
-              closeTo: s.moved?.[1] === undefined ? null : tos.get(s.moved[1].to)!,
-              closeAmount: s.moved?.[1] === undefined ? 0n : BigInt(s.moved[1].amount),
-              assetSender: null,
-            }
-          : null,
-      inner: [],
-    };
-  };
-
-  // The claimed id: the transaction that consumed the value, where the case reads it consumed, or where it names no
-  // other transaction beside it and is the payment presented; otherwise absent, and the transaction the search finds,
-  // which is another transaction than the one presented.
-  const consumer = f.seen.find((s) => s.consumed && s.result === "succeeded");
-  const others = f.seen.filter((s) => s !== consumer && s.carries);
-  const lands = consumer !== undefined && (f.value?.consumed === true || (others.length === 0 && consumer.presented !== "no"));
-  const claimed = lands ? id(consumer.transaction) : CLAIMED_ABSENT;
-  const hits = f.seen.filter((s) => !(lands && s === consumer));
-  const needsSearch = hits.length > 0 || !f.search.whole || (f.undecoded ?? []).length > 0;
-  const lapsed = f.value !== undefined ? f.value.lapsed : !lands && needsSearch;
-  const current = lands || !lapsed ? BASE + 60n : LAST_VALID + 1n;
-
-  // The search's pages, from one past the position given, in one sub-range topped at the lookup's round: the
-  // transactions the case names, then each item it could not decode on a page of its own, which the search reads on
-  // past, then, where the case's search is not whole, a page that answers a round below the top.
-  const cursors = new Map<string, number>();
-  const key = (cursor: AvmSearch) =>
-    JSON.stringify({ ...cursor, undecoded: undefined }, (_, v) => (typeof v === "bigint" ? v.toString() : v));
-  const after = c.query.after === undefined ? undefined : round(c.query.after);
-  const through = after ?? -1n;
-  const pages: AvmPage[] = [];
-  const tail = (f.undecoded ?? []).length + (f.search.whole ? 0 : 1);
-  const first = hits.map(fixture);
-  if (tail > 0 && first.length === 0) first.push({ ...fixture({ ...f.seen[0]!, transaction: "filler", position: 1, carries: false } as never) });
-  pages.push({ currentRound: current, transactions: first, ...(tail > 0 || first.length > 0 ? { next: "p1" } : {}) });
-  let k = 1;
-  for (const u of f.undecoded ?? []) {
-    pages.push({ currentRound: current, transactions: [{ unparseable: true, id: id(u.transaction) }], next: `p${k + 1}` });
-    k++;
-  }
-  if (!f.search.whole) {
-    cursors.set(key({ through, top: current, next: `p${k}` }), f.search.at as number);
-    pages.push({ currentRound: current - 1n, transactions: [], next: `p${k + 1}` });
-  } else if (pages[pages.length - 1]!.next !== undefined) {
-    pages.push({ currentRound: current, transactions: [] });
-  }
-  const reader: AvmReader = {
-    network: f.unreadable === "chain-mismatch" ? "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k" : NETWORK,
-    ...(f.history ? { archival: true } : {}),
-    transaction: async () => {
-      if (f.unreadable === "transport") throw new Error("transport");
-      if (f.unreadable === "too-large") throw Object.assign(new Error("too large"), { name: "ReaderError", kind: "too-large" });
-      if (f.unreadable === "unparseable") return { currentRound: current, found: { ...fixture(f.seen[0] ?? ({ transaction: "x", position: 1, mark: "final", result: "succeeded", consumed: true, carries: true, party: "payer", kind: "same", account: "payee" } as never)), id: txid("another id") } };
-      return { currentRound: current, found: lands ? fixture(consumer) : null };
-    },
-    header: async () => false,
-    accountPage: async () => {
-      const p = pages.shift();
-      if (p === undefined) throw new Error("the form gives no more pages");
-      return p;
-    },
-  };
-  const ref: AvmRef = { network: NETWORK, txid: claimed, lastValid: LAST_VALID.toString(), h: H, sender: PAYER, signer: PAYER, payee: PAYEE };
-  const othersGiven = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: id(o.transaction) } : o));
-  const query = {
-    act,
-    finality: "final" as const,
-    ...(after === undefined ? {} : { after }),
-    ...(othersGiven.length === 0 ? {} : { others: othersGiven }),
-  };
-
   const assetName = new Map([...assets].map(([n, i]) => [i.toString(), n]));
   const toNameOf = new Map([...tos].map(([n, a]) => [a, n]));
+  const nameOf = (t: string) => toName.get(t) ?? t;
   const movedBack = (ms: readonly Moved[]) =>
     ms.map((m) => ({
       asset: assetName.get(m.asset) ?? m.asset,
@@ -233,18 +128,228 @@ function arrange(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
       ...(m.transaction === undefined ? {} : { transaction: nameOf(m.transaction) }),
       ...(m.place === undefined ? {} : { place: places.get(`${m.transaction}\u0000${m.place}`) ?? m.place }),
     }));
-  const nameOf = (t: string) => toName.get(t) ?? t;
-  const back = (a: Record<string, unknown>): CaseAnswer => {
+  const cursors = new Map<string, number>();
+  /** An answer put back in the case's terms, its search position mapped by `cursorKey`. */
+  const back = (a: Record<string, unknown>, cursorKey: (c: AvmCursor) => string): CaseAnswer => {
     const out: Record<string, unknown> = { ...a };
     if (typeof a["transaction"] === "string") out["transaction"] = nameOf(a["transaction"]);
     if (typeof a["position"] === "bigint") out["position"] = Number(a["position"] - BASE);
     if (Array.isArray(a["moved"])) out["moved"] = movedBack(a["moved"] as Moved[]);
-    if (a["search"] !== undefined) out["search"] = cursors.get(key(a["search"] as AvmSearch)) ?? a["search"];
+    if (a["search"] !== undefined) out["search"] = cursors.get(cursorKey(a["search"] as AvmCursor)) ?? a["search"];
     if (Array.isArray(a["undecoded"])) out["undecoded"] = (a["undecoded"] as string[]).map(nameOf);
-    out["foreign"] = (a["foreign"] as Record<string, unknown>[]).map((i) => back({ ...i, foreign: [] })).map(({ foreign: _, ...i }) => i);
+    out["foreign"] = (a["foreign"] as Record<string, unknown>[])
+      .map((i) => back({ ...i, foreign: [] }, cursorKey))
+      .map(({ foreign: _, ...i }) => i);
     return out as unknown as CaseAnswer;
   };
-  return { run: async () => back((await avmStatus(ref, reader, query as never)) as unknown as Record<string, unknown>) };
+  return { toName, assets, tos, places, cursors, back };
+}
+
+/** The reference and query of a case, the claimed id given. */
+function refOf(claimed: string, firstValid: bigint, lastValid: bigint): AvmRef {
+  return {
+    network: NETWORK,
+    txid: claimed,
+    firstValid: firstValid.toString(),
+    lastValid: lastValid.toString(),
+    h: H,
+    sender: PAYER,
+    signer: PAYER,
+    payee: PAYEE,
+  };
+}
+
+/** The reader's failure the case's facts name, where they name one. */
+/**
+ * Where the case's read established nothing, by the reason it gives: the walk's first read, algod's status, rejected,
+ * or answered out of the reader's form. The Indexer's lookup that precedes it decides nothing there, failed or not:
+ * with a position given, a lookup that fails is unread and the walk decides alone.
+ */
+function failing(c: ReadCase): (() => Promise<bigint>) | undefined {
+  switch (c.facts.unreadable) {
+    case "transport":
+      return async () => {
+        throw new Error("transport");
+      };
+    case "too-large":
+      return async () => {
+        throw Object.assign(new Error("too large"), { name: "ReaderError", kind: "too-large" });
+      };
+    case "unparseable":
+      return async () => "not a round" as never;
+    default:
+      return undefined;
+  }
+}
+const readerNetwork = (c: ReadCase) => (c.facts.unreadable === "chain-mismatch" ? "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k" : NETWORK);
+
+/** The case's transaction, as the Indexer reports it, with the id it was given. */
+function indexedOf(s: CaseSeen, id: string, n: ReturnType<typeof namesOf>): AvmIndexed {
+  const m = s.moved?.[0];
+  const receiver = s.account === "payee" ? PAYEE : s.account === "none" ? NO_ACCOUNT : m !== undefined ? n.tos.get(m.to)! : ELSEWHERE[0]!;
+  return {
+    id,
+    confirmedRound: BASE + BigInt(s.position!),
+    type: s.kind === "same" ? "axfer" : "pay",
+    sender: s.party === "other" ? STRANGER : PAYER,
+    authAddr: s.party === "payee" ? PAYEE : null,
+    signature: "sig",
+    note: s.carries ? CARRIER : OTHER_NOTE,
+    transfer:
+      s.kind === "same"
+        ? {
+            assetId: m === undefined ? 1001n : n.assets.get(m.asset)!,
+            receiver,
+            amount: m === undefined ? 1n : BigInt(m.amount),
+            // A second transfer of the case is the close of the holding to its account.
+            closeTo: s.moved?.[1] === undefined ? null : n.tos.get(s.moved[1].to)!,
+            closeAmount: s.moved?.[1] === undefined ? 0n : BigInt(s.moved[1].amount),
+            assetSender: null,
+          }
+        : null,
+    inner: [],
+  };
+}
+
+/** The payset entry of an Indexer transaction, as a block holds it, its lease `lx` the label's hash so each id differs. */
+function entryOf(t: AvmIndexed, label: string): { readonly [key: string]: Msgpack | undefined } {
+  const key = (address: string) => Uint8Array.from(Buffer.from(base32.decode(address + "======").slice(0, 32)));
+  const nonZero = (address: string | null) => (address === null || address === NO_ACCOUNT ? undefined : key(address));
+  const tr = t.transfer;
+  const txn = {
+    type: t.type,
+    snd: key(t.sender),
+    lx: keyOf(label),
+    note: t.note.length === 0 ? undefined : t.note,
+    ...(tr === null
+      ? { rcv: key(ELSEWHERE[0]!), amt: 1n }
+      : { xaid: tr.assetId, aamt: tr.amount === 0n ? undefined : tr.amount, arcv: nonZero(tr.receiver), aclose: nonZero(tr.closeTo) }),
+  };
+  return {
+    txn,
+    sig: new Uint8Array(64).fill(1),
+    ...(t.authAddr === null ? {} : { sgnr: key(t.authAddr) }),
+    ...(tr !== null && tr.closeAmount > 0n ? { aca: tr.closeAmount } : {}),
+  };
+}
+
+/**
+ * A case whose search, read whole, proves absence, on algod's blocks, with the position the case gives, or the base: the
+ * first valid round one past the base, the last valid round past the head unless the case's value lapsed, and the
+ * head past every round the case names. The claimed id is the transaction that consumed the value, where the case reads
+ * it consumed, or where it names no other transaction beside it and is the payment presented; the Indexer's lookup
+ * finds it, and its block holds it. Every other transaction the case names is an entry of its round's block; each item
+ * the case's search could not decode is an entry the walk cannot read (its `snd` 31 bytes), in the round it gives; and
+ * where the case's search is not read whole, algod holds no block past the last round the case names.
+ */
+function arrangeWalk(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
+  const f = c.facts;
+  const n = namesOf(c);
+  const entries = new Map<bigint, { readonly [key: string]: Msgpack | undefined }[]>();
+  const put = (round: bigint, entry: { readonly [key: string]: Msgpack | undefined }) => entries.set(round, [...(entries.get(round) ?? []), entry]);
+  const named = (name: string, entry: { readonly [key: string]: Msgpack | undefined }) => {
+    const id = txidOf(entry["txn"] as { readonly [key: string]: Msgpack | undefined });
+    n.toName.set(id, name);
+    return id;
+  };
+
+  const consumer = f.seen.find((s) => s.consumed && s.result === "succeeded");
+  const others = f.seen.filter((s) => s !== consumer && s.carries);
+  const lands = consumer !== undefined && (f.value?.consumed === true || (others.length === 0 && consumer.presented !== "no"));
+  const after = BASE + BigInt(c.query.after ?? 0);
+  const rounds = [...f.seen.map((s) => s.position!), ...(f.undecoded ?? []).map((u) => u.at ?? 1), 1];
+  const named_ = BASE + BigInt(Math.max(...rounds));
+  // The last round algod holds: past every round the case names, and past the position.
+  const last = named_ > after ? named_ : after + 1n;
+  const head = f.search.whole ? last : last + 1n;
+  const needsSearch = f.seen.some((s) => !(lands && s === consumer)) || !f.search.whole || (f.undecoded ?? []).length > 0;
+  const lapsed = f.value !== undefined ? f.value.lapsed : !lands && needsSearch;
+
+  let found: AvmIndexed | null = null;
+  for (const [i, s] of f.seen.entries()) {
+    const t = indexedOf(s, "", n);
+    const entry = entryOf(t, `${s.transaction} ${i}`);
+    const id = named(s.transaction, entry);
+    s.moved?.forEach((m, k) => m.place !== undefined && n.places.set(`${id}\u0000${k === 0 ? "arcv" : "aclose"}`, m.place));
+    put(t.confirmedRound, entry);
+    if (lands && s === consumer) found = { ...t, id };
+  }
+  for (const u of f.undecoded ?? []) {
+    const entry = { txn: { type: "axfer", snd: new Uint8Array(31), lx: keyOf(u.transaction) }, sig: new Uint8Array(64).fill(1) };
+    put(BASE + BigInt(u.at ?? 1), entry);
+    named(u.transaction, entry);
+  }
+  const claimed = found === null ? CLAIMED_ABSENT : (found as AvmIndexed).id;
+  const firstValid = BASE + 1n;
+  const lastValid = lapsed ? after + 1n : head + 100n;
+  const idOfName = new Map([...n.toName].map(([id, name]) => [name, id]));
+  const fail = failing(c);
+  // The walk ends past the last round the case names, where its search is not read whole; it is held there.
+  if (!f.search.whole) n.cursors.set((last).toString(), f.search.at as number);
+  const reader: AvmReader = {
+    network: readerNetwork(c),
+    transaction: async () => ({ currentRound: head, found }),
+    accountPage: async () => {
+      throw new Error("the walk reads no account page");
+    },
+    head: fail ?? (async () => head),
+    block: async (round) => {
+      // A ledger whose history the case does not show holds no block the walk asks.
+      if (!f.history || round > last) return null;
+      return testnetBlock(round, entries.get(round) ?? []);
+    },
+  };
+  const ref = refOf(claimed, firstValid, lastValid);
+  const othersGiven = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: idOfName.get(o.transaction) ?? txid(o.transaction) } : o));
+  const query = { act, finality: "final" as const, after, ...(othersGiven.length === 0 ? {} : { others: othersGiven }) };
+  const key = (cursor: AvmCursor) => ("walked" in cursor ? cursor.walked.toString() : JSON.stringify(cursor));
+  return { run: async () => n.back((await avmStatus(ref, reader, query as never)) as unknown as Record<string, unknown>, key) };
+}
+
+/**
+ * A case whose search, read whole, proves no absence, on the Indexer's listing, with no position given: its
+ * transactions on the payer's first page, each item it could not decode on a page of its own, then, where its search is
+ * not whole, a page that answers a round below the top.
+ */
+function arrangeListing(c: ReadCase, act: Act): { run: () => Promise<CaseAnswer> } {
+  const f = c.facts;
+  const n = namesOf(c);
+  const id = (name: string) => {
+    n.toName.set(txid(name), name);
+    return txid(name);
+  };
+  const consumer = f.seen.find((s) => s.consumed && s.result === "succeeded");
+  const others = f.seen.filter((s) => s !== consumer && s.carries);
+  const lands = consumer !== undefined && (f.value?.consumed === true || (others.length === 0 && consumer.presented !== "no"));
+  const claimed = lands ? id(consumer.transaction) : CLAIMED_ABSENT;
+  const hits = f.seen.filter((s) => !(lands && s === consumer)).map((s) => indexedOf(s, id(s.transaction), n));
+  const lastValid = BASE + 100n;
+  const lapsed = f.value !== undefined ? f.value.lapsed : !lands;
+  const current = lands || !lapsed ? BASE + 60n : lastValid + 1n;
+  const pages: AvmPage[] = [{ currentRound: current, transactions: hits, ...(hits.length > 0 || !f.search.whole ? { next: "p1" } : {}) }];
+  if (!f.search.whole) {
+    n.cursors.set(JSON.stringify({ through: "-1", top: current.toString(), next: "p1" }), f.search.at as number);
+    pages.push({ currentRound: current - 1n, transactions: [], next: "p2" });
+  } else if (hits.length > 0) pages.push({ currentRound: current, transactions: [] });
+  const reader: AvmReader = {
+    network: readerNetwork(c),
+    transaction: async () => ({ currentRound: current, found: lands ? indexedOf(consumer, claimed, n) : null }),
+    accountPage: async () => {
+      const p = pages.shift();
+      if (p === undefined) throw new Error("the form gives no more pages");
+      return p;
+    },
+    head: async () => {
+      throw new Error("the listing reads no algod");
+    },
+    block: async () => {
+      throw new Error("the listing reads no algod");
+    },
+  };
+  const ref = refOf(claimed, BASE + 1n, lastValid);
+  const query = { act, finality: "final" as const };
+  const key = (cursor: AvmCursor) => JSON.stringify(cursor, (_, v) => (typeof v === "bigint" ? v.toString() : v), 0).replace(/,"undecoded":\[[^\]]*\]/, "");
+  return { run: async () => n.back((await avmStatus(ref, reader, query as never)) as unknown as Record<string, unknown>, key) };
 }
 
 export const forms: readonly DeclaredForm[] = [
@@ -255,10 +360,14 @@ export const forms: readonly DeclaredForm[] = [
       reached: true,
       arrange: (c, act) => {
         const stated = declared(c, act);
-        return stated !== undefined ? { inapplicable: stated.stated } : arrange(c, act);
+        if (stated !== undefined) return { inapplicable: stated.stated };
+        if (LISTING.has(c.case)) {
+          if (c.query.after !== undefined) throw new Error(`${c.case}: a case of the listing gives a position`);
+          return arrangeListing(c, act);
+        }
+        return arrangeWalk(c, act);
       },
     },
     inapplicable,
   },
 ];
-

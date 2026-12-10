@@ -6,7 +6,15 @@
  * it reaches the module as the `FacilitatorAvmSigner` the class takes, and its address is in `signers` and the class's
  * `extra.feePayer`. A payer the class cannot settle, a rekeyed account signing with its one key (`sig` with `sgnr`) or
  * a Falcon key (`pqsig`), is claimed by the payment entry's own members and settled by the module's own path
- * (`./own.ts`). The read searches by the payment's own id and its validity, so the module gives the core no position.
+ * (`./own.ts`).
+ *
+ * The module gives the core no position, so lcp's read searches the Indexer's listing of the payer's transactions, which
+ * proves no absence: it answers `pending`, `absence-unproven`, where the walk would answer `failed`, and never `failed`
+ * but `before-position`. A position that lets the read prove absence is one from when H was made, before any body the
+ * payer signed under it can land; no x402 call carries that round to the settler. A position read at the claim is later:
+ * a client's retry whose first body landed before the claim would be read `before-position`, or not at all, and the sale
+ * answered `failed` for a payment that landed. The reader's `head` and `block` read the module's algod (`./algod.ts`)
+ * for lcp's walk, which runs once a position from H's issue reaches the module.
  */
 import { isRefusal, type Refusal } from "@integraledger/lcp";
 import { exactAvm, type AlgorandNetwork, type AvmIndexed, type AvmPage, type AvmReader, type AvmRef } from "@integraledger/lcp/avm";
@@ -26,6 +34,7 @@ import {
   type Refused,
   type Registration,
 } from "../../module.js";
+import { algodReads } from "./algod.js";
 import { feePayerFee, keyEntries, ownAuthority, ownFacilitator } from "./own.js";
 
 export interface AlgorandConfig {
@@ -35,8 +44,14 @@ export interface AlgorandConfig {
   readonly signer: FacilitatorAvmSigner;
   /** The seller's Indexer, following the network's consensus, which lcp's read uses. */
   readonly indexer: string;
-  /** Whether that Indexer is archival, holding every round; lcp's read then needs no header read for its history. */
-  readonly archival?: boolean;
+  /**
+   * The seller's archival algod, whose blocks lcp's walk reads (`GET /v2/status`, `GET /v2/blocks/{round}?format=msgpack`)
+   * where a read is given a position. The module gives none yet, so the walk does not run; without it, the reader's
+   * `head` and `block` reject. The settler trusts it for an answer's size, and caps none.
+   */
+  readonly algod?: string;
+  /** That algod's API token, sent as `X-Algo-API-Token`: a secret, which no log and no error names. */
+  readonly algodToken?: string;
 }
 
 type Failure = { reason: string; code?: string };
@@ -127,13 +142,27 @@ function indexed(t: Record<string, unknown>): AvmIndexed {
   };
 }
 
-/** lcp's reader over the Indexer at `url`, its calls ending by `deadline`. */
+/** A reader with no algod: its `head` and `block` reject. */
+const NO_ALGOD: Pick<AvmReader, "head" | "block"> = {
+  head: async () => {
+    throw new NodeError("transport", false, "the module's configuration names no algod");
+  },
+  block: async () => {
+    throw new NodeError("transport", false, "the module's configuration names no algod");
+  },
+};
+
+/**
+ * lcp's reader: the Indexer at `c.indexer`, its calls ending by `deadline`; and the algod at `c.algod`, whose reads the
+ * deadline bounds only until algod begins its answer, and then only a gap of the node timeout with no byte ends
+ * (`./algod.ts`).
+ */
 export function avmReader(c: AlgorandConfig, deadline: number): AvmReader {
   const base = c.indexer.replace(/\/+$/, "");
   const get = (path: string) => getJson(`${base}${path}`, deadline);
   return {
     network: c.network,
-    ...(c.archival ? { archival: true } : {}),
+    ...(c.algod === undefined ? NO_ALGOD : algodReads(c.algod, { deadline, ...(c.algodToken === undefined ? {} : { token: c.algodToken }) })),
     async transaction(txid) {
       const a = await get(`/v2/transactions/${encodeURIComponent(txid)}`);
       if (a === null) {
@@ -142,9 +171,6 @@ export function avmReader(c: AlgorandConfig, deadline: number): AvmReader {
       }
       if (!isObject(a) || !isObject(a["transaction"])) throw new NodeError("malformed", true, "a transaction lookup");
       return { currentRound: round(a["current-round"]), found: indexed(a["transaction"]) };
-    },
-    async header(r) {
-      return (await get(`/v2/blocks/${r}?header-only=true`)) !== null;
     },
     async accountPage(account, q): Promise<AvmPage> {
       const query = new URLSearchParams({ "min-round": String(q.minRound) });
@@ -205,6 +231,8 @@ function recordOf(c: AlgorandConfig): Module["record"] {
       const r = await pure(c, p.payload, p.requirements);
       if (!isRef(r)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
       const search = at.search as Parameters<typeof exactAvm.status>[2]["search"];
+      // No position: the module has none from when H was made, and one read at the claim could read a payment that
+      // landed as `failed` (the module's own documentation). The read searches the Indexer's listing.
       return outcomeOf(await exactAvm.status(r, avmReader(c, at.deadline), { act: "payment", finality: "final", ...(search ? { search } : {}) }));
     },
     /**

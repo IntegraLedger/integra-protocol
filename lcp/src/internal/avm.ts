@@ -783,6 +783,9 @@ export interface AvmEntry {
   /** The transaction id algod computes: base32 of SHA-512/256 of "TX" and the transaction's canonical encoding. */
   txid: string;
   note: Uint8Array;
+  /** `fv`, the first round the transaction can land in. */
+  firstValid: bigint;
+  /** `lv`, the last round the transaction can land in. */
   lastValid: bigint;
   /** The transaction's sender, `snd`, as an address's text. */
   sender: string;
@@ -826,6 +829,7 @@ export function readEntry(b: Uint8Array, maxDepth: number): AvmEntry | "malforme
     return {
       txid: base32.encode(hash).replace(/=+$/, ""),
       note: (txn["note"] as Uint8Array | null) ?? new Uint8Array(0),
+      firstValid: txn["fv"] as bigint,
       lastValid: txn["lv"] as bigint,
       sender: addressOf(txn["snd"] as Uint8Array),
       authAddr: sgnr.every((x) => x === 0) ? null : addressOf(sgnr),

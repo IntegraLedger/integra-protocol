@@ -40,7 +40,7 @@ type Fx = {
 };
 type Lookup = { currentRound: string; found: Fx | null } | "reader-error";
 type PageFx = { asks: { minRound: string; maxRound?: string; next?: string }; answer: "reader-error" | "out-of-form" | { currentRound: string; transactions: (Fx | { unparseable: true; id: string })[]; next?: string } };
-type V4Row = { case: string; query?: QueryFx; archival?: boolean; header?: Record<string, boolean> | "reader-error"; lookup: Lookup; pages?: PageFx[]; expect: unknown };
+type V4Row = { case: string; query?: QueryFx; lookup: Lookup; pages?: PageFx[]; expect: unknown };
 const H_NOTE = Buffer.from(`lcp:sha256:${V.fixed.H}`, "ascii");
 function indexed(t: Fx): AvmIndexed {
   return {
@@ -58,23 +58,28 @@ function indexed(t: Fx): AvmIndexed {
     inner: t.inner.map(indexed),
   };
 }
+/** algod's calls, which no row of V4 makes: the walk runs only with a position, where the lookup decides V4's rows. */
+const noWalk = {
+  head: async (): Promise<bigint> => {
+    throw new Error("V4 walks no block");
+  },
+  block: async (): Promise<Uint8Array | null> => {
+    throw new Error("V4 walks no block");
+  },
+};
 /**
- * A reader over one row's fixtures: the lookup for any id, the header by round, and the account's pages in the order
- * listed, each call held to the parameters the page says the read asks. `left` counts the pages not asked.
+ * A reader over one row's fixtures: the lookup for any id, and the account's pages in the order listed, each call held
+ * to the parameters the page says the read asks. `left` counts the pages not asked.
  */
-function readerOf(row: Pick<V4Row, "archival" | "header" | "lookup" | "pages">, network = V.V4.readerNetwork): AvmReader & { left(): number } {
+function readerOf(row: Pick<V4Row, "lookup" | "pages">, network = V.V4.readerNetwork): AvmReader & { left(): number } {
   const pages = [...(row.pages ?? [])];
   return {
     network,
-    ...(row.archival === true ? { archival: true } : {}),
+    ...noWalk,
     transaction: async () => {
       const a = row.lookup;
       if (a === "reader-error") throw new Error("transport");
       return { currentRound: BigInt(a.currentRound), found: a.found === null ? null : indexed(a.found) };
-    },
-    header: async (round) => {
-      if (row.header === "reader-error") throw new Error("transport");
-      return row.header?.[round.toString()] === true;
     },
     accountPage: async (account, q) => {
       expect(account).toBe(V.fixed.payer);
@@ -362,7 +367,7 @@ describe("x402-exact-algorand.json", () => {
     // nothing until the search is read whole, so the search runs; its first page failing held the search at its start,
     // `pending`, on every call, the fault never surfacing. The lookup moves the search nowhere (read-status rule 19).
     const row = (V.V4.rows as V4Row[]).find((r) => r.case.startsWith("the claimed id landed under a logic signature, the search read to its end"))!;
-    const failing: PageFx[] = [{ asks: { minRound: "67634701" }, answer: "reader-error" }];
+    const failing: PageFx[] = [{ asks: { minRound: "0" }, answer: "reader-error" }];
     const transport = { state: "unreadable", reason: "transport", foreign: [] };
     expect(await avmStatus(V.V4.reference, readerOf({ ...row, pages: failing }), queryOf(row.query) as never)).toEqual(transport);
     // A claimed id the lookup does not find, past its last valid round, is nothing read: the same.
@@ -383,16 +388,16 @@ describe("x402-exact-algorand.json", () => {
     const lookup = row.lookup as Exclude<Lookup, "reader-error">;
     const reader: AvmReader = {
       network: V.V4.readerNetwork,
+      ...noWalk,
       transaction: async () => ({ currentRound: BigInt(lookup.currentRound), found: indexed(lookup.found!) }),
-      header: async (round) => round === 67634700n,
       accountPage: async (_account, q) => {
         if (q.next !== undefined) throw new Error("transport");
         return { currentRound: 67634800n, transactions: [indexed(filler)], next: "p1" };
       },
     };
-    const query = { act: "payment", finality: "final", after: 67634700n } as const;
+    const query = { act: "payment", finality: "final" } as const;
     const first = await avmStatus(V.V4.reference, reader, query);
-    expect(withStrings(first)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { through: "67634700", top: "67634800", next: "p1" } });
+    expect(withStrings(first)).toMatchObject({ state: "pending", reason: "search-incomplete", search: { through: "-1", top: "67634800", next: "p1" } });
     const search = (first as { search: AvmSearch }).search;
     expect(await avmStatus(V.V4.reference, reader, { ...query, search })).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
@@ -413,8 +418,8 @@ describe("x402-exact-algorand.json", () => {
         let served = false;
         const reader: AvmReader = {
           network: V.V4.readerNetwork,
+          ...noWalk,
           transaction: async () => ({ currentRound: 67634797n, found: null }),
-          header: async (round) => round === 67634700n,
           accountPage: async (_account, q) => {
             if (served) throw new Error("rate limited");
             served = true;
@@ -427,13 +432,13 @@ describe("x402-exact-algorand.json", () => {
             };
           },
         };
-        const a = await avmStatus(V.V4.reference, reader, { act: "payment", finality: "final", after: 67634700n, ...(search === undefined ? {} : { search }) });
+        const a = await avmStatus(V.V4.reference, reader, { act: "payment", finality: "final", ...(search === undefined ? {} : { search }) });
         answers.push(withStrings(a));
-        search = a.state === "pending" ? a.search : undefined;
+        search = a.state === "pending" ? (a.search as AvmSearch) : undefined;
       }
       return answers;
     };
-    const held = (next: string) => ({ through: "67634700", top: "67634800", next, undecoded: [item.id] });
+    const held = (next: string) => ({ through: "-1", top: "67634800", next, undecoded: [item.id] });
     // The act a page past the item settles the second call, the first answering a position past the item, carrying it.
     const found = await calls([[item], [act], []], 2);
     expect(found[0]).toEqual({ state: "pending", reason: "search-incomplete", search: held("p1"), undecoded: [item.id], foreign: [] });
@@ -458,8 +463,8 @@ describe("x402-exact-algorand.json", () => {
     /** An Indexer holding the filler, then the act, which it answers as `second` gives it. */
     const indexer = (second: unknown): AvmReader => ({
       network: V.V4.readerNetwork,
+      ...noWalk,
       transaction: async () => ({ currentRound: 67634797n, found: null }),
-      header: async (round) => round === 67634700n,
       accountPage: async (_account, q) =>
         q.next === undefined
           ? { currentRound: 67634800n, transactions: [indexed(filler)], next: "p1" }
@@ -467,9 +472,9 @@ describe("x402-exact-algorand.json", () => {
             ? { currentRound: 67634800n, transactions: [second as AvmIndexed], next: "p2" }
             : { currentRound: 67634800n, transactions: [] },
     });
-    const query = { act: "payment", finality: "final", after: 67634700n } as const;
+    const query = { act: "payment", finality: "final" } as const;
     const first = await avmStatus(V.V4.reference, indexer({ id: act.id }), query);
-    expect(withStrings(first)).toEqual({ state: "pending", reason: "search-incomplete", search: { through: "67634700", top: "67634800", next: "p1" }, foreign: [] });
+    expect(withStrings(first)).toEqual({ state: "pending", reason: "search-incomplete", search: { through: "-1", top: "67634800", next: "p1" }, foreign: [] });
     const search = (first as { search: AvmSearch }).search;
     expect(await avmStatus(V.V4.reference, indexer(indexed(act)), { ...query, search })).toMatchObject({ state: "settled", transaction: act.id });
   });
@@ -512,8 +517,9 @@ describe("x402-exact-algorand.json", () => {
     for (const txid of txids) {
       expect(await avmStatus({ ...ref, txid }, reader, paymentAct)).toEqual(unparseable);
     }
-    for (const lastValid of ["18446744073709551616", "99999999999999999999", "067634796", "-1", 67634796, null]) {
-      expect(await avmStatus({ ...ref, lastValid }, reader, paymentAct)).toEqual(unparseable);
+    for (const round of ["18446744073709551616", "99999999999999999999", "067634796", "-1", 67634796, null]) {
+      expect(await avmStatus({ ...ref, lastValid: round }, reader, paymentAct)).toEqual(unparseable);
+      expect(await avmStatus({ ...ref, firstValid: round }, reader, paymentAct)).toEqual(unparseable);
     }
     for (const member of ["h", "sender", "signer", "payee"]) {
       expect(await avmStatus({ ...ref, [member]: null }, reader, paymentAct)).toEqual(unparseable);

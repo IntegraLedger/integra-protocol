@@ -1,28 +1,41 @@
 /**
  * The read of `x402/exact/algorand`, as the profiles `read-status` and `x402/exact/algorand/note` state it: the lookup of
- * the transaction id, the history, and the search for H over the payer's transactions. `../avm.ts` exports it as
- * `avmStatus`; no entry point exports this module.
+ * the transaction id on an Indexer; with a position given, the walk of algod's blocks from it to the head, each held to
+ * its header's transaction commitment, which proves absence; and with none, the search for H over the payer's
+ * transactions on the Indexer, which proves none. `../avm.ts` exports it as `avmStatus`; no entry point exports this
+ * module.
  */
 import type { AtrHash } from "../core.js";
 import { toLcpString } from "../core.js";
 import { isObject, normalHash } from "../fields.js";
-import type { AvmAssetTransfer, AvmIndexed, AvmPage, AvmReader, AvmRef, AvmSearch, AvmStatus } from "../avm.js";
+import type { AvmAssetTransfer, AvmCursor, AvmIndexed, AvmPage, AvmReader, AvmRef, AvmSearch, AvmStatus, AvmWalk } from "../avm.js";
 import { ALGORAND } from "./data/algorand.js";
-import { isAlgorandAddress } from "./avm.js";
+import { addressOf, isAlgorandAddress } from "./avm.js";
+import { blockOf, membersOf, type BlockEntry, type Item } from "./avm-block.js";
 import { decide, type Facts, type Ledger, type Moved, type StatusQuery, type Undecoded, type UnreadableReason } from "./read.js";
 
 /**
- * lcp's own resource bound on one read: the search for H reads at most 32 pages of the payer's transactions in one
- * call, and an answer that stops there carries the search's position, from which the next call resumes.
+ * lcp's own resource bound on one read without a position: the search for H reads at most 32 pages of the payer's
+ * transactions in one call, and an answer that stops there carries the search's position, from which the next call
+ * resumes.
  */
 export const AVM_SEARCH_PAGES = 32;
+/**
+ * lcp's own resource bound on one read with a position: the walk reads at most 64 of algod's blocks in one call, and an
+ * answer that stops there carries the walk's position, from which the next call resumes. It paces the walk and fails
+ * nothing: every call that reads a block moves the walk on.
+ */
+export const AVM_WALK_BLOCKS = 64;
 /** The deepest nesting of inner transactions the read takes in an Indexer answer, as `MSGPACK_MAX_DEPTH` bounds an entry. */
 const MAX_INNER_DEPTH = 32;
 const ID = "x402/exact/algorand" as const;
 const ENCODER = new TextEncoder();
+const UTF8 = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
 /** A transaction id as `reference` writes it: 52 base32 characters, the last holding one bit and four zero bits. */
 const TXID = /^[A-Z2-7]{51}[AQ]$/;
 const DECIMAL = /^(0|[1-9][0-9]{0,19})$/;
+/** CAIP-2: `algorand:` and the first 32 characters of the URL-safe base64 genesis hash. */
+const NETWORK = /^algorand:[-_a-zA-Z0-9]{32}$/;
 const isTxid = (t: unknown): t is string => typeof t === "string" && TXID.test(t);
 const isRound = (s: unknown): boolean => typeof s === "string" && DECIMAL.test(s) && BigInt(s) < 1n << 64n;
 
@@ -32,7 +45,7 @@ function rejected(e: unknown): UnreadableReason {
   return kind === "too-large" ? "too-large" : kind === "malformed" ? "unparseable" : "transport";
 }
 
-/** The Indexer's ledger: one mark, and positions ordered by round. */
+/** Algorand's ledger: one mark, and positions ordered by round. */
 const AVM_LEDGER: Ledger<bigint, "final"> = {
   coverage: ALGORAND[ID].coverage,
   final: "final",
@@ -40,26 +53,37 @@ const AVM_LEDGER: Ledger<bigint, "final"> = {
   positionOrder: (a, b) => (a < b ? -1 : a > b ? 1 : 0),
 };
 
-type Seen = Facts<bigint, "final", AvmSearch>["seen"][number];
-type Query = StatusQuery<AvmRef, bigint, "final", AvmSearch>;
+type Seen = Facts<bigint, "final", AvmCursor>["seen"][number];
+type Query = StatusQuery<AvmRef, bigint, "final", AvmCursor>;
 const unreadable = (reason: UnreadableReason): AvmStatus => ({ state: "unreadable", reason, foreign: [] });
 
 /**
  * The read of the payment, as the profiles `read-status` and `x402/exact/algorand/note` answer it. The transaction id
- * is the single-use value: a transaction confirmed under it is the act asked about, or consumed it as another. An id
- * the Indexer holds none of is counted unconsumed only by that lookup and by the search for H, which an Indexer behind
- * the round the id landed in, or one that left it out, answers alike (`fromSearch`): so wherever the id is not found,
- * before `lastValid` as past it, and wherever it landed as another act, the search for H decides, and the read never
- * answers `instrument-live`, which `decide` answers `absence-unproven` where the search is read whole and
- * `search-incomplete` where it is not (read-status rule 22; the profile's rule 14). Absence is read only where the Indexer is declared archival or answers the header at the
- * position the caller gives, and `history-gap` otherwise. A page that ends the search keeps what was read: `pending`,
- * `search-incomplete`, at that page where the search moved on from the position the call began from, and otherwise
- * `unreadable` by the read's reason unless what was read decides, `history-gap` for a page the Indexer answers from
- * behind the round it asks; the lookup of the id, made before the search, moves it nowhere, and the transaction it
- * finds answers through `decide` (read-status rule 19). A search read whole proves no absence: the account's pages are
- * an index's listing, which an Indexer can answer short without saying so, one that prunes old transactions and keeps
- * their block headers among them, and which no witness shows whole; so where it would answer `failed`,
- * `instrument-unused` or `instrument-consumed`, `decide` answers `pending`, `absence-unproven` (the profile's rule 16).
+ * is the single-use value: a transaction confirmed under it is the act asked about, or consumed it as another. The
+ * Indexer's lookup of the id is made first, and is no part of the search (read-status rule 19); where it finds the act,
+ * or a transaction at or before the position given that the block of its round shows committed, it decides, and
+ * nothing else is read; a find at or before the position that its round's block does not show decides nothing. Otherwise the search for H
+ * decides. With a position given, a lookup the reader rejects, or answers out of its form, is unread, and the walk
+ * decides alone; with none, it ends the read, `unreadable` by its reason. Where the lookup finds the id as a transaction that is not the act asked about and a position is given, its
+ * reading of that transaction decides nothing: the Indexer's answer, or the reader's mapping of it, can leave out or
+ * alter a member the act test reads, and the walk reads the same entry under its block's commitment, which binds every
+ * member. The lookup's find stands only as the id consumed, so an id it finds that the walk does not meet, in a round
+ * above algod's head, answers `pending`, `search-incomplete` (read-status rule 23).
+ *
+ * With a position given, the search is the walk of algod's blocks (`walkFor`), which proves absence (read-status rule
+ * 25): it reads every block from the position to the head the call reads, and every block of the id's validity at or
+ * below the position, each held to its round, its network and its transaction commitment, and computes every entry's
+ * transaction id. The id is counted unconsumed only by that walk (`fromSearch`), so it is read unconsumed only where the
+ * walk is read whole (read-status rule 22): `pending`, `instrument-live`, before `lastValid`; `failed`,
+ * `instrument-unused`, once block `lastValid` is read without it and no act is found; `failed`, `instrument-consumed`,
+ * where it landed as a transaction that is not the act asked about and no act is found.
+ *
+ * With no position, the search is the payer's transactions on the Indexer (`searchFor`), an index's listing that an
+ * Indexer can answer short without saying so, so a search read whole proves no absence: where the read would answer
+ * `failed` or `instrument-live`, it answers `pending`, `absence-unproven`, and `search-incomplete` before (the profile's
+ * rules 14 and 16). A read that ends the search keeps what was read: `pending`, `search-incomplete`, where the search
+ * moved on from the position the call began from, and otherwise `unreadable` by the read's reason unless what was read
+ * decides.
  */
 export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Promise<AvmStatus> {
   if (!isRef(ref)) return unreadable("unparseable");
@@ -67,8 +91,9 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   if (!isObject(query)) return unreadable("unparseable");
   const after = query.after;
   if (after !== undefined && (typeof after !== "bigint" || after < 0n)) return unreadable("unparseable");
+  const span = after === undefined ? undefined : spanOf(BigInt(ref.firstValid), lastValid, after);
   const cursor = query.search;
-  if (cursor !== undefined && !isCursor(cursor)) return unreadable("unparseable");
+  if (cursor !== undefined && (span === undefined ? !isListing(cursor) : !isWalk(cursor, span, ref, after!))) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
   const others = Array.isArray(query.others) ? query.others : [];
   const givenIds = new Set(
@@ -79,62 +104,66 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
     }),
   );
   const carrier = ENCODER.encode(toLcpString(ref.h));
-  const seenOf = (t: AvmIndexed): Seen => classify(t, ref, givenIds);
 
-  let look: Awaited<ReturnType<AvmReader["transaction"]>>;
-  try {
-    look = await reader.transaction(ref.txid);
-  } catch (e) {
-    return unreadable(rejected(e));
+  // The lookup: with a position given, one the reader rejects or answers out of its form is unread, and the walk alone
+  // decides, since the lookup only finds sooner what the walk reads; with none, it ends the read by its reason.
+  const lookup = await lookupOf(ref, reader);
+  const look = typeof lookup === "string" ? undefined : lookup;
+  if (typeof lookup === "string" && span === undefined) return unreadable(lookup);
+  let found = look?.found ?? null;
+  // A find at or before the position given is an index's round: it answers `before-position` only once the block of
+  // that round, held to its header, shows the presented entry committed in it, read from the block. Where it does not,
+  // or cannot be read, the lookup decides nothing, and the walk, which reads the id's validity below the position,
+  // decides.
+  let confirmed: Seen | undefined;
+  if (found !== null && after !== undefined && found.confirmedRound <= after) {
+    confirmed = await committedIn(ref, reader, found.confirmedRound, carrier, givenIds);
+    if (confirmed === undefined) found = null;
   }
-  if (!isObject(look) || typeof look.currentRound !== "bigint") return unreadable("unparseable");
-  const found = look.found;
-  if (found !== null && (!isIndexed(found) || found.id !== ref.txid)) return unreadable("unparseable");
-  const seen: Seen[] = [];
-  if (found !== null) seen.push({ ...seenOf(found), carries: sameBytes(found.note, carrier) });
-  // The Indexer serves confirmed rounds alone, so its round is both the final mark and the latest head: one read gives
-  // the value at both. No read shows the id's state: an id not found is counted unconsumed only by that lookup and the
-  // search for H, which an Indexer behind the round it landed in, or one that left it out, answers alike, so the value
-  // is counted from the search (`fromSearch`), and is read unconsumed only where that search proves absence, which it
-  // never does here (read-status rules 22 and 25).
-  const consumed = found !== null;
-  const value = { consumed, lapsed: !consumed && look.currentRound > lastValid, mark: "final", head: { consumed }, fromSearch: true } as const;
+  const looked: Seen | undefined = confirmed ?? (found === null ? undefined : { ...classify(found, ref, givenIds), carries: sameBytes(found.note, carrier) });
   const asked = query.act === "agreement" ? "agreement" : "payment";
   const isAct = (x: Seen): boolean =>
     x.carries && x.party === "payer" && x.kind === "same" && x.given !== true && (asked === "agreement" || x.account === "payee");
-  const before = found !== null && after !== undefined && found.confirmedRound <= after;
+  const before = confirmed !== undefined;
   // The search runs wherever the id is not found, its validity passed or not, since nothing else reads the id
   // unconsumed; and where it landed as a transaction that is not the act asked about.
-  const needSearch = found === null || (!before && !isAct(seen[0]!));
-
-  if (needSearch) {
-    let history = reader.archival === true;
-    if (!history && after !== undefined) {
-      try {
-        history = (await reader.header(after)) === true;
-      } catch (e) {
-        return unreadable(rejected(e));
-      }
-    }
-    if (!history) return unreadable("history-gap");
-  }
+  const needSearch = looked === undefined || (!before && !isAct(looked));
+  // The lookup's reading of the id stands where it decides, and where the listing, which reads no commitment, is the
+  // search; on the walk, the entry the walk reads under its block's commitment stands in its place.
+  const seen: Seen[] = looked === undefined || (needSearch && span !== undefined) ? [] : [looked];
 
   // Where no search runs, a position the caller gave is carried back unchanged, for the next call to take.
-  let search: { whole: boolean; at?: AvmSearch } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
+  let search: { whole: boolean; at?: AvmCursor; proven?: true } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
   let undecoded: Undecoded[] = [];
   let ended: UnreadableReason | undefined;
-  if (needSearch) {
-    const from: AvmSearch = cursor ?? { through: after ?? -1n };
-    const read = await searchFor(ref, reader, carrier, from, look.currentRound);
+  let consumed = found !== null;
+  let lapsed = look !== undefined && !consumed && look.currentRound > lastValid;
+  if (needSearch && span !== undefined) {
+    const walk = await walkFor(ref, reader, carrier, givenIds, span, after!, cursor as AvmWalk | undefined, isAct);
+    for (const s of walk.seen) seen.push(s);
+    undecoded = walk.undecoded;
+    search = { whole: walk.whole, at: walk.at, proven: true };
+    ended = walk.ended;
+    consumed ||= walk.consumed;
+    // Block `lastValid` read without the id: it can land in no later round (go-algorand `block.go` `Alive`).
+    lapsed = !consumed && walk.through >= lastValid;
+  } else if (needSearch) {
+    // With no position, the lookup was read, or the read has ended.
+    const read = await searchFor(ref, reader, carrier, (cursor as AvmSearch | undefined) ?? { through: -1n }, look!.currentRound);
     for (const t of read.hits) {
       if (t.root.id === ref.txid && found !== null && t.inner === undefined) continue;
-      if (t.inner === undefined) seen.push({ ...seenOf(t.root), consumed: t.root.id === ref.txid });
+      if (t.inner === undefined) seen.push({ ...classify(t.root, ref, givenIds), consumed: t.root.id === ref.txid });
       else seen.push(innerSeen(t.root, t.inner, t.path!, ref, givenIds));
     }
     undecoded = read.undecoded;
     search = { whole: read.whole, at: read.at };
     ended = read.ended;
   }
+  // No read shows the id's state: it is counted unconsumed only because the lookup and the search found no transaction
+  // under it (`fromSearch`), and is read unconsumed only where the search, read whole, proves absence: the walk, never
+  // the Indexer's listing (read-status rules 22 and 25). The one mark is final, and the walk, read whole, reads the id
+  // at the head its call read.
+  const value = { consumed, lapsed, mark: "final", head: { consumed }, fromSearch: true } as const;
   const facts = {
     seen,
     value,
@@ -144,6 +173,35 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
     ...(ended === undefined ? {} : { ended }),
   };
   return decide(facts, query, AVM_LEDGER) as AvmStatus;
+}
+
+/**
+ * The presented entry as the block of `round` commits it, read from the block: held to its round, its network and its
+ * transaction commitment (`blockOf`), and holding an entry under the reference's id. Undefined where the block's read
+ * fails or it holds no such entry. An entry whose members the walk cannot read is named by its id alone.
+ */
+async function committedIn(ref: AvmRef, reader: AvmReader, round: bigint, carrier: Uint8Array, given: ReadonlySet<string>): Promise<Seen | undefined> {
+  const read = await blockAt(reader, round, ref.network.slice("algorand:".length));
+  if (typeof read === "string") return undefined;
+  const entry = read.entries.find((e) => e.txid === ref.txid);
+  if (entry === undefined) return undefined;
+  const t = indexedOf(entry, round);
+  if (t !== null) return { ...classify(t, ref, given), carries: sameBytes(t.note, carrier) };
+  return { transaction: ref.txid, position: round, mark: "final", result: "succeeded", consumed: true, carries: false, party: "other", kind: "other", account: "none", presented: "yes" };
+}
+
+/** The Indexer's lookup of the reference's id, as `AvmReader` states it, or why it is unread. */
+async function lookupOf(ref: AvmRef, reader: AvmReader): Promise<{ currentRound: bigint; found: AvmIndexed | null } | UnreadableReason> {
+  let look: Awaited<ReturnType<AvmReader["transaction"]>>;
+  try {
+    look = await reader.transaction(ref.txid);
+  } catch (e) {
+    return rejected(e);
+  }
+  if (!isObject(look) || typeof look.currentRound !== "bigint") return "unparseable";
+  const found = look.found;
+  if (found !== null && (!isIndexed(found) || found.id !== ref.txid)) return "unparseable";
+  return { currentRound: look.currentRound, found };
 }
 
 /**
@@ -218,6 +276,317 @@ function movedOf(tr: AvmAssetTransfer, transaction: string, path: string): Moved
 
 /** A transaction the search found carrying H: a top-level one, or an inner one under its root, with its path there. */
 type Hit = { root: AvmIndexed; inner?: AvmIndexed; path?: string };
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The walk of algod's blocks, with a position given.
+
+/**
+ * The rounds the walk reads, for the id's validity `[firstValid, lastValid]` and the position `after`: every round after
+ * the position, and, below it, the rounds of the validity at or below the position, from round 1 (round 0 is the
+ * genesis block, which holds no transaction). The walk starts at `start`, the round before the first it reads, and
+ * `next` gives the round after `r` that it reads; `holds` is whether the walk writes a position at `r`: `start`, a
+ * round it reads, never one of the rounds above `lastValid` and at or below the position that it skips.
+ */
+interface Span {
+  readonly start: bigint;
+  readonly next: (r: bigint) => bigint;
+  readonly holds: (r: bigint) => boolean;
+}
+
+function spanOf(firstValid: bigint, lastValid: bigint, after: bigint): Span {
+  const from = firstValid > 1n ? firstValid : 1n;
+  const to = lastValid < after ? lastValid : after;
+  if (from > to) return { start: after, next: (r) => r + 1n, holds: (r) => r >= after };
+  return {
+    start: from - 1n,
+    next: (r) => (r >= to && r < after ? after + 1n : r + 1n),
+    holds: (r) => r >= from - 1n && (r <= to || r > after),
+  };
+}
+
+/** What the walk read in one call. */
+interface Walked {
+  readonly seen: Seen[];
+  readonly undecoded: Undecoded[];
+  readonly whole: boolean;
+  readonly at: AvmWalk;
+  readonly ended?: UnreadableReason;
+  /** Whether the walk met the id: in this call, or in the round its position carries. */
+  readonly consumed: boolean;
+  /** The round through which the walk is read. */
+  readonly through: bigint;
+}
+
+/**
+ * The walk of algod's blocks (the profile's rule 15), from the position given, or from `start`, to the head that
+ * `reader.head()` answers in this call, at most `AVM_WALK_BLOCKS` blocks. Each block is held to its round, its network
+ * and its transaction commitment (`blockOf`): a block algod does not hold (`null`) ends the walk at that round,
+ * `history-gap`; one that fails a check ends it `unparseable`, or `chain-mismatch` for another network's; a rejected read
+ * ends it by its reason. Each entry's transaction id is computed for the commitment, so the walk meets the id wherever
+ * it landed, carrying H or not; and each entry, and each of its inner transactions at any depth, whose note is H's
+ * carrier is read as `classify` and `innerSeen` read the Indexer's. An entry whose members the walk cannot read is
+ * named by its id, and the walk reads on (read-status rule 19). The walk stops early at the block that holds the act
+ * asked about under the id presented, which nothing it could read later outranks (read-status rule 15).
+ *
+ * The position is the round through which the walk is read, and, where the walk met the id as a transaction that is
+ * not the act asked about, `consumer`, its round, so that what consumed it is never lost, whatever the lookup finds;
+ * and, where the call that wrote it read the range whole with `consumer` carried, `wholeAt`, the head it was whole at.
+ * A call that begins with `wholeAt` reads the `consumer` block first, then the rounds since; a failed read of that block
+ * ends the walk where the call began. A call that begins without it reads the range on, and never that block. A walk
+ * read through the head is whole, and its position is that round, from which the next call reads on. A read that ends the walk keeps what was read: where the walk moved on, the
+ * position is that of the last block read; where it did not, `ended` gives the read's reason. A position past the head,
+ * or a position given past it, is `history-gap`.
+ */
+async function walkFor(
+  ref: AvmRef,
+  reader: AvmReader,
+  carrier: Uint8Array,
+  given: ReadonlySet<string>,
+  span: Span,
+  after: bigint,
+  cursor: AvmWalk | undefined,
+  isAct: (s: Seen) => boolean,
+): Promise<Walked> {
+  const network = ref.network.slice("algorand:".length);
+  const begun = cursor?.walked ?? span.start;
+  const carried = cursor?.consumer;
+  const at = (through: bigint, consumer: bigint | undefined, wholeAt: bigint | undefined): AvmWalk => ({
+    walked: through,
+    after,
+    ...(consumer === undefined ? {} : { consumer }),
+    ...(wholeAt === undefined ? {} : { wholeAt }),
+  });
+  const endedAt = (why: UnreadableReason): Walked => ({
+    seen: [],
+    undecoded: [],
+    whole: false,
+    at: at(begun, carried, cursor?.wholeAt),
+    ended: why,
+    consumed: carried !== undefined,
+    through: begun,
+  });
+  let head: bigint;
+  try {
+    head = await reader.head();
+  } catch (e) {
+    return endedAt(rejected(e));
+  }
+  if (typeof head !== "bigint" || head < 0n) return endedAt("unparseable");
+  // A node behind the position given, or behind the walk's, does not hold the rounds the walk asks.
+  if (after > head || begun > head) return endedAt("history-gap");
+
+  const seen: Seen[] = [];
+  const undecoded: Undecoded[] = [];
+  const presentedSeen = (t: AvmIndexed, carries: boolean): Seen => ({ ...classify(t, ref, given), carries });
+  // The id's block, carried from an earlier call, read again first in a call whose position says the call that wrote it
+  // read the range whole (`wholeAt`): a failed read of it ends the walk where the call began, as the next call would
+  // make the same read (read-status rule 19), and once read it names the consumer while the call reads on through the
+  // rounds since. A call that begins without `wholeAt` spends its reads on the range, which moves the walk on, so that a
+  // reader serving fewer reads a call than the walk needs still moves it, and once whole the next call names the
+  // consumer. Unread, the id counts consumed and names no transaction: `pending`, `search-incomplete` (rule 23).
+  if (carried !== undefined && cursor?.wholeAt !== undefined) {
+    const read = await blockAt(reader, carried, network);
+    if (typeof read === "string") return endedAt(read);
+    const entry = read.entries.find((e) => e.txid === ref.txid);
+    if (entry === undefined) return endedAt("unparseable");
+    const t = indexedOf(entry, carried);
+    // An entry the walk could not read is named in the position's `undecoded`, which carries it.
+    if (t !== null) seen.push(presentedSeen(t, sameBytes(t.note, carrier)));
+  }
+
+  let through = begun;
+  let consumer = carried;
+  let stop: UnreadableReason | undefined;
+  for (let reads = 0; reads < AVM_WALK_BLOCKS; reads++) {
+    const r = span.next(through);
+    if (r > head) break;
+    const read = await blockAt(reader, r, network);
+    if (typeof read === "string") {
+      stop = read;
+      break;
+    }
+    let settles = false;
+    for (const entry of read.entries) {
+      const presented = entry.txid === ref.txid;
+      if (presented) consumer = r;
+      const t = indexedOf(entry, r);
+      if (t === null) {
+        undecoded.push({ transaction: entry.txid });
+        continue;
+      }
+      for (const hit of hitsIn(t, carrier)) {
+        if (hit.inner !== undefined) seen.push(innerSeen(t, hit.inner, hit.path!, ref, given));
+        else if (!presented) seen.push(classify(t, ref, given));
+      }
+      // The id's own transaction is met whether or not it carries H, and read from the block whatever the lookup found.
+      if (presented) {
+        const s = presentedSeen(t, sameBytes(t.note, carrier));
+        seen.push(s);
+        settles ||= isAct(s);
+      }
+    }
+    through = r;
+    if (settles) break;
+  }
+  const moved = through > begun;
+  const whole = stop === undefined && span.next(through) > head;
+  // The id met as the act asked about settles, and its round need not be carried. A walk read whole with a consumer
+  // carried records the head it was whole at, so that the next call reads the consumer's block first.
+  const keep = consumer !== undefined && !seen.some((s) => s.transaction === ref.txid && isAct(s)) ? consumer : undefined;
+  return {
+    seen,
+    undecoded,
+    whole,
+    at: at(through, keep, whole && keep !== undefined ? through : undefined),
+    ...(stop !== undefined && !moved ? { ended: stop } : {}),
+    consumed: consumer !== undefined,
+    through,
+  };
+}
+
+/** algod's block at `round`, held to its header (`blockOf`), or why the walk ends there. */
+async function blockAt(reader: AvmReader, round: bigint, network: string): Promise<{ entries: BlockEntry[] } | UnreadableReason> {
+  let bytes: Uint8Array | null;
+  try {
+    bytes = await reader.block(round);
+  } catch (e) {
+    return rejected(e);
+  }
+  // algod answers 404 for a round it does not hold: above its head, below what it keeps, or stored without its
+  // certificate.
+  if (bytes === null) return "history-gap";
+  if (!(bytes instanceof Uint8Array)) return "unparseable";
+  return blockOf(bytes, round, network);
+}
+
+const SIGNATURE_MEMBERS = [
+  ["lsig", "logicsig"],
+  ["msig", "multisig"],
+  ["pqsig", "pqsig"],
+  ["sig", "sig"],
+] as const;
+
+/**
+ * A payset entry as the Indexer would report it (`AvmIndexed`), from the block's own members: `type`, `snd`, `note`,
+ * and of an asset transfer `xaid`, `aamt`, `arcv`, `aclose` and `asnd`, from its transaction; `sgnr`, the signature member
+ * that is set (a logic signature read first, so that no entry it authorises is read as a key's), and the asset closing
+ * amount `aca`, from the entry; and its inner transactions, `dt.itx`, at any depth, each with its own `aca`, read with
+ * a stack of their own, an inner transaction carrying its root's id and the authority `none`. A member absent is at its
+ * zero value, as go-algorand writes none. Null where a member is not of its type, or a map repeats a key or has a key
+ * that is not a string: the entry is one the walk cannot read.
+ */
+export function indexedOf(entry: BlockEntry, round: bigint): AvmIndexed | null {
+  type Building = { -readonly [K in keyof AvmIndexed]: AvmIndexed[K] } & { inner: AvmIndexed[] };
+  const one = (item: Item, top: boolean): { t: Building; itx: Item[] } | null => {
+    const m = membersOf(item);
+    if (m === null) return null;
+    const txnItem = m.get("txn");
+    const txn = txnItem === undefined ? new Map<string, Item>() : membersOf(txnItem);
+    if (txn === null) return null;
+    const type = textOf(txn.get("type"));
+    const sender = addressMember(txn.get("snd"));
+    const note = bytesOf(txn.get("note"));
+    if (type === null || sender === null || note === null) return null;
+    let authAddr: string | null = null;
+    let signature: AvmIndexed["signature"] = "none";
+    if (top) {
+      const sgnr = addressMember(m.get("sgnr"));
+      if (sgnr === null) return null;
+      authAddr = sgnr === ZERO_ADDRESS ? null : sgnr;
+      for (const [member, name] of SIGNATURE_MEMBERS) {
+        const s = m.get(member);
+        if (s === undefined) continue;
+        if (member === "sig" ? s.k !== "bin" : s.k !== "map") return null;
+        signature = name;
+        break;
+      }
+    }
+    let transfer: AvmAssetTransfer | null = null;
+    if (type === "axfer") {
+      const assetId = uintOf(txn.get("xaid"));
+      const amount = uintOf(txn.get("aamt"));
+      const receiver = addressMember(txn.get("arcv"));
+      const closeTo = addressMember(txn.get("aclose"));
+      const assetSender = addressMember(txn.get("asnd"));
+      const closeAmount = uintOf(m.get("aca"));
+      if (assetId === null || amount === null || receiver === null || closeTo === null || assetSender === null || closeAmount === null) {
+        return null;
+      }
+      transfer = {
+        assetId,
+        receiver,
+        amount,
+        closeTo: closeTo === ZERO_ADDRESS ? null : closeTo,
+        closeAmount,
+        assetSender: assetSender === ZERO_ADDRESS ? null : assetSender,
+      };
+    }
+    let itx: Item[] = [];
+    const dtItem = m.get("dt");
+    if (dtItem !== undefined) {
+      const dt = membersOf(dtItem);
+      const list = dt?.get("itx");
+      if (dt === null || (list !== undefined && list.k !== "array")) return null;
+      itx = list?.k === "array" ? list.items : [];
+    }
+    return { t: { id: entry.txid, confirmedRound: round, type, sender, authAddr, signature, note, transfer, inner: [] }, itx };
+  };
+  const root = one(entry.stib, true);
+  if (root === null) return null;
+  const todo = [root];
+  while (todo.length > 0) {
+    const { t, itx } = todo.pop()!;
+    for (const item of itx) {
+      const child = one(item, false);
+      if (child === null) return null;
+      t.inner.push(child.t);
+      todo.push(child);
+    }
+  }
+  return root.t;
+}
+
+/** The transaction and each of its inner transactions, at any depth, in order, whose note is exactly H's carrier. */
+function hitsIn(root: AvmIndexed, carrier: Uint8Array): { inner?: AvmIndexed; path?: string }[] {
+  const hits: { inner?: AvmIndexed; path?: string }[] = [];
+  const todo: { t: AvmIndexed; path: string }[] = [{ t: root, path: "" }];
+  while (todo.length > 0) {
+    const { t, path } = todo.pop()!;
+    if (sameBytes(t.note, carrier)) hits.push(t === root ? {} : { inner: t, path });
+    for (let n = t.inner.length - 1; n >= 0; n--) todo.push({ t: t.inner[n]!, path: `${path}inner-txns/${n}/` });
+  }
+  return hits;
+}
+
+const ZERO_ADDRESS = addressOf(new Uint8Array(32));
+/** A member that is a uint64, absent being 0; null otherwise. */
+function uintOf(item: Item | undefined): bigint | null {
+  if (item === undefined) return 0n;
+  return item.k === "int" && item.v >= 0n && item.v < 1n << 64n ? item.v : null;
+}
+/** A member that is a byte string, absent being empty; null otherwise. */
+function bytesOf(item: Item | undefined): Uint8Array | null {
+  if (item === undefined) return new Uint8Array(0);
+  return item.k === "bin" ? item.b.slice() : null;
+}
+/** A member that is a string of UTF-8 text, absent being empty; null otherwise. */
+function textOf(item: Item | undefined): string | null {
+  if (item === undefined) return "";
+  if (item.k !== "str") return null;
+  try {
+    return UTF8.decode(item.b);
+  } catch {
+    return null;
+  }
+}
+/** A member that is a 32-byte address, as its text, absent being the zero address; null otherwise. */
+function addressMember(item: Item | undefined): string | null {
+  if (item === undefined) return ZERO_ADDRESS;
+  return item.k === "bin" && item.b.length === 32 ? addressOf(item.b) : null;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The Indexer's listing, with no position given.
 
 /**
  * The search for H over the payer's transactions, from one past `from.through`, in sub-ranges topped by the Indexer's
@@ -356,7 +725,10 @@ function isTransfer(tr: unknown): tr is AvmAssetTransfer {
 function isRef(ref: unknown): ref is AvmRef {
   return (
     isObject(ref) &&
+    typeof ref["network"] === "string" &&
+    NETWORK.test(ref["network"]) &&
     isTxid(ref["txid"]) &&
+    isRound(ref["firstValid"]) &&
     isRound(ref["lastValid"]) &&
     normalHash(ref["h"] as AtrHash) !== null &&
     isAlgorandAddress(ref["sender"]) &&
@@ -365,20 +737,52 @@ function isRef(ref: unknown): ref is AvmRef {
   );
 }
 
+/** The items a position carries that the search could not decode, where it carries any: each a non-empty id. */
+function undecodedForm(c: Record<string, unknown>): boolean {
+  const u = c["undecoded"];
+  return u === undefined || (Array.isArray(u) && u.every((t) => typeof t === "string" && t !== ""));
+}
+
 /**
- * A search position of the form `AvmSearch` states: the round it is read through; a sub-range's top and `next` token
- * where given, the top past that round, as the search writes it, so that a position given never moves the search back;
- * and, where it carries them, the items the search could not decode, each a non-empty id.
+ * A position of the listing, with no position given, in the form `AvmSearch` states: the round it is read through; a
+ * sub-range's top and `next` token where given, the top past that round, as the search writes it, so that a position
+ * given never moves the search back; no `walked`, which only the walk writes; and the items it could not decode.
  */
-function isCursor(c: unknown): c is AvmSearch {
-  const u = isObject(c) ? c["undecoded"] : undefined;
+function isListing(c: unknown): c is AvmSearch {
   return (
     isObject(c) &&
+    c["walked"] === undefined &&
     typeof c["through"] === "bigint" &&
     c["through"] >= -1n &&
     (c["top"] === undefined || (typeof c["top"] === "bigint" && c["top"] > c["through"])) &&
     (c["next"] === undefined || typeof c["next"] === "string") &&
-    (u === undefined || (Array.isArray(u) && u.every((t) => typeof t === "string" && t !== "")))
+    undecodedForm(c)
   );
 }
 
+/**
+ * A position of the walk, with a position given, in the form `AvmWalk` states and as the walk writes it for this
+ * reference and position: `after`, the position given, so that a walk's position carried to a read from another
+ * position, whose rounds below and after it differ, is refused; a round the walk writes a position at (`Span.holds`),
+ * so that a position given never moves the walk back or into rounds it skips; `consumer`, where given, a round of the
+ * id's validity at or before it, where the walk can have read; `wholeAt`, where given, the round the walk is read
+ * through, with a `consumer`, as the walk writes it once read whole; no `through`, which only the listing writes; and
+ * the items it could not decode. A position forged in that form, a round the walk never read among them, is not told from
+ * the walk's own: the read trusts the position the caller carries back.
+ */
+function isWalk(c: unknown, span: Span, ref: AvmRef, after: bigint): c is AvmWalk {
+  if (!isObject(c) || c["through"] !== undefined || c["after"] !== after || typeof c["walked"] !== "bigint" || !span.holds(c["walked"])) return false;
+  const consumer = c["consumer"];
+  const wholeAt = c["wholeAt"];
+  if (wholeAt !== undefined && (wholeAt !== c["walked"] || consumer === undefined)) return false;
+  return (
+    (consumer === undefined ||
+      (typeof consumer === "bigint" &&
+        consumer >= 1n &&
+        consumer >= BigInt(ref.firstValid) &&
+        consumer <= BigInt(ref.lastValid) &&
+        consumer <= c["walked"] &&
+        span.holds(consumer))) &&
+    undecodedForm(c)
+  );
+}

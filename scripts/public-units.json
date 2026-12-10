@@ -432,10 +432,10 @@
     {
       "unit": "Algorand",
       "exports": {
-        "./avm": ["AVM_MAX_ENTRY", "AVM_MAX_GROUP", "AVM_MAX_LIFE", "AVM_MAX_NOTE", "AVM_SEARCH_PAGES", "AlgorandNetwork", "AvmAssetTransfer", "AvmIndexed", "AvmPage", "AvmParams", "AvmPresented", "AvmReader", "AvmRef", "AvmSearch", "AvmStatus", "AvmUnsigned", "MSGPACK_MAX_DEPTH", "avmCarrier", "avmRecover", "avmStatus", "exactAvm", "AvmPaymentPayload", "X402Payment", "X402Read"]
+        "./avm": ["AVM_MAX_ENTRY", "AVM_MAX_GROUP", "AVM_MAX_LIFE", "AVM_MAX_NOTE", "AVM_SEARCH_PAGES", "AVM_WALK_BLOCKS", "AlgorandNetwork", "AvmAssetTransfer", "AvmCursor", "AvmIndexed", "AvmPage", "AvmParams", "AvmPresented", "AvmReader", "AvmRef", "AvmSearch", "AvmStatus", "AvmUnsigned", "AvmWalk", "MSGPACK_MAX_DEPTH", "avmCarrier", "avmRecover", "avmStatus", "exactAvm", "AvmPaymentPayload", "X402Payment", "X402Read"]
       },
       "use": "Any Algorand buyer's client builds an asset transfer whose note is H, any server checks it before it is relayed, and anyone holding the transaction id reads H back.",
-      "fixedBy": "x402-exact-algorand-note.md; the Algorand Indexer API."
+      "fixedBy": "x402-exact-algorand-note.md; the Algorand Indexer API and algod's REST API."
     },
     {
       "unit": "Cardano",

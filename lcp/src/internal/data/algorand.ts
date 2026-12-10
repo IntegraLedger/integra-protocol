@@ -11,19 +11,23 @@ export const ALGORAND = /* @__PURE__ */ freeze({
     nonce: "single-use",
     broadcasts: "payee",
     read: {
-      endpoint: ["indexer-rest"],
+      endpoint: ["indexer-rest", "algod-rest"],
       search:
-        "Found by the transaction id. Wherever the id is not found, and at an id consumed by another transaction, the " +
-        "search for H over the payer's (`snd`) transactions " +
-        "from one past the issue position to the Indexer's latest round, each note compared with H, bounded and resumed at " +
-        "the position its answer carries.",
-      history: "from the position recorded at issue (the Indexer's last round; every round is final)",
+        "Found by the transaction id, on the Indexer. Wherever the id is not found, and at an id consumed by another " +
+        "transaction: with a position given, the walk of algod's msgpack blocks from it to the head, and of the id's " +
+        "validity at or below it, each block held to its round, its genesis hash and its recomputed transaction " +
+        "commitment, every entry's id computed and each note, inner ones included, compared with H; with none, the " +
+        "payer's (`snd`) transactions on the Indexer from round 0, each note compared with H. Each bounded a call and " +
+        "resumed at the position its answer carries.",
+      history:
+        "the blocks from the position given, which the caller records at issue: a round algod does not hold is " +
+        "`history-gap`; none given, the Indexer's listing, which proves no absence",
       contracts: [],
       lapse:
-        "the transaction id absent past `lastValid` at a round the Indexer holds, with the search for H read whole and no " +
-        "payer act for H found; the id is counted unconsumed only by its lookup and that search, which prove no absence, " +
-        "so before `lastValid` the read answers `pending`, `absence-unproven`, the search read whole, and never " +
-        "`instrument-live`",
+        "the transaction id absent from every block of its validity through `lastValid`, read by the walk; read whole " +
+        "to the head with no payer act for H found, `failed`, `instrument-unused`, and before `lastValid`, `pending`, " +
+        "`instrument-live`. With no position, the id is counted unconsumed only by the lookup and the Indexer's " +
+        "listing, which prove no absence, so the read answers `pending`, `absence-unproven`, the listing read whole",
       life: {
         value: 1000,
         unit: "rounds",
