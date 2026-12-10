@@ -122,6 +122,12 @@ export interface TonTx {
   outMsgs: readonly TonOutMsg[];
   /** The inbound message's source, raw (`in_msg.source`); null for an external message. */
   inSource?: string | null;
+  /**
+   * The inbound message's hash as the index names it (`in_msg.hash`), in its spelling: hex or base64. Each transaction
+   * `byInMessage` answers carries the hash asked, which commits to the message's destination and body; elsewhere it may
+   * be absent.
+   */
+  inMsgHash?: string;
   /** The masterchain block that holds it (`mc_block_seqno`); null while none does. */
   mcSeqno?: bigint | null;
   /** Its logical time, in decimal (`lt`). */
@@ -172,9 +178,13 @@ export interface TvmReader {
    * transaction whose `inBody` is absent, or has another representation hash, is out of the reader's form.
    */
   byInBody(bodyHash: Hex): Promise<readonly TonTx[]>;
-  /** GET /api/v3/transactionsByMessage?msg_hash=…&direction=in */
+  /**
+   * GET /api/v3/transactionsByMessage?msg_hash=…&direction=in: the transactions that took the message with this hash,
+   * each with `inMsgHash`, its inbound message's hash (`in_msg.hash`). An answer listing a transaction whose `inMsgHash`
+   * is absent, or names another message, is out of the reader's form.
+   */
   byInMessage(msgHash: string): Promise<readonly TonTx[]>;
-  /** GET /api/v3/transactions?hash=… */
+  /** GET /api/v3/transactions?hash=…: the transaction with this hash; one with another hash is out of the reader's form. */
   byHash(txHash: string): Promise<TonTx | null>;
   /** GET /api/v3/masterchainInfo: the latest masterchain block's gen_utime, the latest head the endpoint serves. */
   headUtime(): Promise<number>;
@@ -1468,7 +1478,7 @@ async function factsOf(
     let account: TvmSeen["account"] = query.act === "payment" ? "other" : "none";
     let failure = false;
     for (const msg of msgs) {
-      const taken = onLedger(await call(() => reader.byInMessage(msg.hash), isTxList))[0];
+      const taken = onLedger(await byMessage(reader, msg.hash))[0];
       if (taken === undefined) return "in-flight";
       txs.push(taken);
       const internal = taken.outMsgs.find((m) => m.opcode === OP.internalTransfer);
@@ -1476,7 +1486,7 @@ async function factsOf(
         failure = true;
         continue;
       }
-      const delivered = onLedger(await call(() => reader.byInMessage(internal.hash), isTxList))[0];
+      const delivered = onLedger(await byMessage(reader, internal.hash))[0];
       if (delivered === undefined) return "in-flight";
       txs.push(delivered);
       if (delivered.aborted) {
@@ -2005,6 +2015,37 @@ function listFault(t: TonTx, at: TonLink, wallet: string): UnreadableReason | un
   return undefined;
 }
 
+/**
+ * The transactions that took the message `hash`, by `byInMessage`: each held to the hash asked by its `inMsgHash`, which
+ * commits to the message's destination and body, so that an answer matched to another message, as another delivery of
+ * the same transfer from a stale backend or a proxy, is out of the reader's form (`unparseable`), never the message's
+ * taker. A lookup the index fails throws its `Unread`.
+ */
+async function byMessage(reader: TvmReader, hash: string): Promise<readonly TonTx[]> {
+  const txs = await call(() => reader.byInMessage(hash), isTxList);
+  if (txs.some((t) => t.inMsgHash === undefined || !sameTonHash(t.inMsgHash, hash))) throw new Unread("unparseable");
+  return txs;
+}
+
+/**
+ * The 32 bytes a TON hash names, from the spellings TON Center takes and writes: 64 hex digits, with or without `0x`, or
+ * base64 or base64url of 32 bytes; undefined for any other string.
+ */
+function tonHashBytes(h: string): string | undefined {
+  const hex = /^(?:0x)?([0-9a-fA-F]{64})$/.exec(h);
+  if (hex !== null) return hex[1]!.toLowerCase();
+  if (!/^[A-Za-z0-9+/_-]{43}=?$/.test(h)) return undefined;
+  const b = Buffer.from(h.replace(/-/g, "+").replace(/_/g, "/"), "base64");
+  return b.length === 32 ? b.toString("hex") : undefined;
+}
+
+/** Whether two TON hashes name the same 32 bytes, whatever their spelling; strings of no such spelling, where equal. */
+function sameTonHash(a: string, b: string): boolean {
+  const x = tonHashBytes(a);
+  const y = tonHashBytes(b);
+  return x !== undefined && y !== undefined ? x === y : a === b;
+}
+
 /** A transaction of the wallet's list read again by its link, as one page of one: it, or the reason the read of it fails. */
 async function readAt(reader: TvmReader, wallet: string, at: TonLink): Promise<TonTx | UnreadableReason> {
   let page: readonly TonTx[];
@@ -2351,7 +2392,8 @@ function toHex(b: Uint8Array): string {
 /**
  * Recovers the hash from the payer Jetton wallet's transaction: the comment in its inbound Jetton transfer. A
  * transaction with no inbound message body, or whose body is not a Jetton `transfer`, is `tvm/not-jetton-transfer`. A
- * body that is not a bag of cells with one root is an answer out of the reader's documented form, `tvm/unreadable`. A
+ * transaction whose hash is not the one asked, whatever its spelling (hex or base64), or a body that is not a bag of
+ * cells with one root, is an answer out of the reader's documented form, `tvm/unreadable`. A
  * ref that names no `transaction` string is `tvm/wrong-reader`, with nothing read. Without @ton/core the body's cells
  * cannot be read: a transaction with an inbound message body is `tvm/peer-missing`, after the ref, the reader, the read
  * and the body's size, bag-of-cells layout and CRC32C are checked, which need no peer, so an empty body is
@@ -2374,7 +2416,9 @@ export async function tvmRecover(
     return refusal("tvm/unreadable");
   }
   if (tx === null) return refusal("tvm/not-found");
-  if (!isTonTx(tx)) return refusal("tvm/unreadable");
+  // The transaction the index gives by a hash is the one with that hash: another, as a proxy or an answer matched to
+  // another request can give, is an answer out of the reader's form, never the transaction asked.
+  if (!isTonTx(tx) || !sameTonHash(tx.hash, input.tx)) return refusal("tvm/unreadable");
   if (tx.inBody === null) return refusal("tvm/not-jetton-transfer");
   // The body is a message TON carried, read to TON's own bound on a message, never to the bounds on a payment presented.
   const body = rootOf(Buffer.from(tx.inBody).toString("base64"), MESSAGE);
@@ -2387,7 +2431,7 @@ export async function tvmRecover(
 
 function isTonTx(t: unknown): t is TonTx {
   if (!isObject(t)) return false;
-  const { hash, account, aborted, finality, inBody, outMsgs, inSource, mcSeqno, lt, prev, before, after } = t;
+  const { hash, account, aborted, finality, inBody, outMsgs, inSource, inMsgHash, mcSeqno, lt, prev, before, after } = t;
   const bytes = (b: unknown) => b === undefined || b === null || b instanceof Uint8Array;
   return (
     typeof hash === "string" &&
@@ -2400,6 +2444,7 @@ function isTonTx(t: unknown): t is TonTx {
       (m) => isObject(m) && typeof m["hash"] === "string" && (m["opcode"] === null || typeof m["opcode"] === "number") && bytes(m["body"]),
     ) &&
     (inSource === undefined || inSource === null || typeof inSource === "string") &&
+    (inMsgHash === undefined || typeof inMsgHash === "string") &&
     (mcSeqno === undefined || mcSeqno === null || isPosition(mcSeqno)) &&
     (lt === undefined || (typeof lt === "string" && LT.test(lt))) &&
     (prev === undefined || prev === null || isLink(prev)) &&

@@ -65,7 +65,8 @@ describe("a run whose Jetton transfer the index never records as taken", () => {
     const fourth = reading([{ ...run, delivery: "payee" }]);
     expect(await exactTvm.status(REF, fourth.reader, { ...Q, search: searchOf(met) })).toMatchObject({ state: "settled", transaction: "r", presented: "no" });
     expect(fourth.pages).toEqual(["r"]);
-    expect(fourth.lookups).toEqual(["r:t0", "r:i0"]);
+    // The internal transfer's hash names the Jetton wallet it goes to, as a TON message's hash commits to its destination.
+    expect(fourth.lookups).toEqual(["r:t0", expect.stringMatching(/^r:i0@/)]);
   });
 
   it("the request found by its body hash: history-gap at the call that begins at it, the lookup being no part of the search", async () => {

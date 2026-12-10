@@ -904,8 +904,8 @@ function tonStatusReader(row: TonRow): Counted {
         return w5;
       case "byInMessage":
         if (run === undefined || run.delivery === "untaken") return [];
-        if (args[0] === "w5:t") return [{ hash: "w5-j", account: ref.jettonWallet, aborted: false, finality: run.finality, inBody: null, outMsgs: [{ hash: "w5:i", opcode: 0x178d4519 }] }];
-        return [{ hash: "w5-d", account: payeeJw, aborted: false, finality: run.finality, inBody: TON_INTERNAL, outMsgs: [] }];
+        if (args[0] === "w5:t") return [{ hash: "w5-j", account: ref.jettonWallet, aborted: false, finality: run.finality, inBody: null, outMsgs: [{ hash: "w5:i", opcode: 0x178d4519 }], inMsgHash: "w5:t" }];
+        return [{ hash: "w5-d", account: payeeJw, aborted: false, finality: run.finality, inBody: TON_INTERNAL, outMsgs: [], inMsgHash: "w5:i" }];
       case "jettonMaster":
         return `0:${"aa".repeat(32)}`;
       case "jettonWallet":
