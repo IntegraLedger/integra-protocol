@@ -440,7 +440,9 @@ export interface Walked {
  * it may make (`MAX_WALK_CALLS`). It first reads the block before the position again, where the position names its hash,
  * and where that hash no longer stands, a reorganisation having replaced the block, it reads on from the block after
  * `settled`, its hash checked the same way, or from the start. A header whose `parentHash` is not the hash read for the
- * block before it ends the walk there, read whole no further: the next call checks it again. A block the header does not
+ * block before it ends the walk there, read whole no further: the next call checks it again; where that header is the
+ * one at the position the call began from, the block before it read again with the hash the position carries, the
+ * answer is one no chain gives, and the walk ends there `unparseable`. A block the header does not
  * skip has its receipts read and held whole to the header; the logs a filter matches in them are the entries, and each
  * receipt that holds one is kept only once the hash the endpoint names it by is held to its transaction (`labelHeld`),
  * since the receipts root does not commit to that hash. A read the reader rejects, a header or receipts answer out of
@@ -517,8 +519,14 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
         check = undefined;
         continue;
       }
-      // A broken link: the chain changed below this block since the walk read the one before it.
-      if (parent !== undefined && !sameHex(h.parentHash, parent)) break walk;
+      if (parent !== undefined && !sameHex(h.parentHash, parent)) {
+        // A broken link at the walk's position as the call began, the block before it read again in this call with the
+        // hash the position carries: no chain answers both, since a reorganisation shows at that read and restarts the
+        // walk. It is a fault no call passes, out of the reader's form. A break further on is a chain that changed below
+        // the block since the walk read the one before it: the walk ends there, and the next call's read decides.
+        if (!restarted && at.proof?.parent !== undefined && b === at.proof.next && hashes.has(b - 1n)) failed = "unparseable";
+        break walk;
+      }
       if (!skips(h, filters)) {
         if (calls >= most) break walk;
         calls++;

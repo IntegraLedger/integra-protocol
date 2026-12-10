@@ -225,6 +225,17 @@ describe.each(USES.map((u) => [`${u.block.network} block ${u.block.header.number
     expect(broken.at()).toMatchObject({ next: recordedNext.number, parent: b.header.hash });
   });
 
+  it("control, the next header's parentHash edited where the walk's position begins, the block before read again with the hash it carries: unparseable", async () => {
+    const recordedNext = b.next!;
+    const next: EvmHeader = { number: recordedNext.number, hash: recordedNext.hash, parentHash: lastNibble(recordedNext.parentHash), logsBloom: `0x${"00".repeat(256)}` as Hex, receiptsRoot: EMPTY_TRIE_ROOT, gasUsed: 0n };
+    const filters = [filterOf(u)];
+    const digest = searchDigest(b.network, filters);
+    const proof = { from: b.header.number, filters: digest, next: recordedNext.number, parent: b.header.hash };
+    const w = await walkBlocks(oneBlock(b.header, b.receipts, next), filters, { start: b.header.number, digest, proof, final: b.header.number, latest: recordedNext.number });
+    expect(w).toMatchObject({ whole: false, failed: "unparseable", restarted: false });
+    expect(w.at()).toMatchObject({ next: recordedNext.number, parent: b.header.hash });
+  });
+
   it("control, a header read the reader rejects: the walk ends where it began, transport", async () => {
     const reader: EvmBlockReader = {
       headers: async () => {

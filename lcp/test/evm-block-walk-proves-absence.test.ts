@@ -469,3 +469,36 @@ describe("x402/exact/eip155/eip3009: a walk position that is not this search's",
     expect(await toEnd(p.ref(NETWORK), reader, 5n, a.search)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
+
+describe("x402/exact/eip155/eip3009: a header at the walk's position that never links to the block before it", () => {
+  // No chain answers block 29 with the hash the position carries and block 30 with a parent that is not it: a
+  // reorganisation shows at the read of block 29 and restarts the walk. The first call ends at the break, having moved on;
+  // the call that begins there meets it again and answers unreadable, unparseable, where it answered pending for ever.
+  it("ends the walk at the break, pending, and the call that begins there answers unreadable, unparseable", async () => {
+    const p = EXACT;
+    const status = statusOf(p.id);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    const { reader } = walking(spec);
+    const broken = {
+      ...reader,
+      headers: async (from: bigint, to: bigint) =>
+        (await reader.headers(from, to)).map((h) => (h !== null && h.number === 30n ? { ...h, parentHash: `0x${"ee".repeat(32)}` as Hex } : h)),
+    };
+    const first = await status(p.ref(NETWORK), broken, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 30n } } });
+    expect(await status(p.ref(NETWORK), broken, query(10n, first.search))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
+
+  it("a reorganisation that replaced the block before the position still restarts the walk, pending", async () => {
+    const p = EXACT;
+    const status = statusOf(p.id);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
+    const { reader } = walking(spec, blocks);
+    const first = await status(p.ref(NETWORK), rateLimited(reader, 25).reader, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    const next = first.search!.proof!.next;
+    blocks.fork = { from: next - 1n, tag: 1 };
+    expect(await status(p.ref(NETWORK), reader, query(10n, first.search))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+  });
+});
