@@ -179,24 +179,33 @@ closed list the [read-status profile](../../lcp/profiles/read-status.md) states 
 |---|---|
 | `pending` | `below-mark`, `instrument-live`, `search-incomplete`, `absence-unproven`, `not-found` |
 | `failed` | `instrument-unused`, `instrument-consumed`, `transaction-failed`, `before-position` |
-| `unreadable` | `history-gap`, `transport`, `unparseable`, `too-large`, `chain-mismatch` |
+| `unreadable` | `history-gap`, `transport`, `unparseable`, `too-large`, `chain-mismatch`, `position-mismatch` |
 
 With it the answer gives the transaction it names, with its ledger position and the mark it read, and the foreign items
-it met: transactions that carry H and are not the act asked about, each with its reason. Match on these names: no other
-reason is answered. The profile's rules choose the answer from what the rail's read observes, which the paragraphs
-below describe rail by rail. Three of them shape every rail's answers. `failed`, for any reason but `before-position`,
-comes only from a read at the rail's final mark; below it, the same facts answer `pending`, `below-mark`. Where the
-payer's own signed act carries H, `failed` also needs the search for H read whole, and proving absence (rule 25): a
-search proves it only where no read of it can come back with less than the ledger holds, as a read of state or of a
-block cannot, and never through a listing that a node behind the head, or an index that leaves an entry out, can answer
-short without saying so. Each rail's paragraph below says which of its searches prove absence. On a rail whose search
-proves none, where the paragraphs below say a read finds the single-use value lapsed (`instrument-unused`), consumed by
-another act (`instrument-consumed`) or consumed by a failed transaction (`transaction-failed`), `status` answers
-`pending`, `absence-unproven` once the search is read whole, and `pending`, `search-incomplete` before, with the search
-position where the next call resumes. An act of the payer that carries H and pays the option's payee is the act under
+it met: transactions that carry H and are not the act asked about, each with its reason. A `failed` answer also gives
+`through`, the head the read reached, to which its absence is proven; a `pending` answer gives `rangeLeft`, `true` while
+its search has range below the head it reads to that it has not read, and `false` once it is read to that head, so a
+caller tells a search catching up from one that waits at the head. Match on these names: no other reason is answered.
+The profile's rules choose the answer from what the rail's read observes, which the paragraphs below describe rail by
+rail. Four of them shape every rail's answers. An act the read finds decides first: where the payer's own signed act
+carries H, it is the act wherever it lies, before the position given included, and no reason of `failed` is answered
+beside it (rule 16). `failed` comes only from a read at the rail's final mark; below it, the same facts answer
+`pending`, `below-mark`. Where the payer's own signed act carries H, `failed`, `before-position` included, also needs
+the search for H read whole, and proving absence (rule 25): a search proves it only where no read of it can come back
+with less than the ledger holds, as a read of state or of a block cannot, and never through a listing that a node
+behind the head, or an index that leaves an entry out, can answer short without saying so. Each rail's paragraph below
+says which of its searches prove absence. On a rail whose search proves none, where the paragraphs below say a read
+finds the single-use value lapsed (`instrument-unused`), consumed by another act (`instrument-consumed`) or consumed by
+a failed transaction (`transaction-failed`), or consumed at or before the position given (`before-position`),
+`status` answers `pending`, `absence-unproven` once the search is read whole, and `pending`, `search-incomplete`
+before, with the search position where the next call resumes. An act of the payer that carries H and pays the option's payee is the act under
 whatever single-use value it spends, a retry under another one among them, and settles with `presented` `no` (rule 7).
 And an absence is `not-found` only where the reader shows it holds the history the payment would be in; otherwise it is
-`unreadable`, `history-gap`.
+`unreadable`, `history-gap`. Given no position, a read finds the act where it can but proves absence only by reads of
+state, so an absence nothing else proves is `pending`, `absence-unproven`; a position above the reader's final head is
+`pending`, `search-incomplete`, with range left; and a position whose block the reader serves under another hash, where
+the read holds the position to the ledger, is `unreadable`, `position-mismatch`, unless the act is found (rules 18
+and 19).
 
 A reader that throws or times out never makes a payment failed: a rejected read of the transaction makes `status` answer
 `unreadable`, with the reason `transport`, or, where the reader rejects with lcp's `ReaderError`, `too-large` for its

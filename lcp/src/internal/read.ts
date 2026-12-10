@@ -282,8 +282,15 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * shown: such a search, read whole, proves no absence, and answers `pending`, `absence-unproven`, where it would
    * answer `failed` at coverage `full`, `before-position` included. With no position at issue (`start` `none`), only a
    * search whose reads are all reads of state (read-status rule 26) proves absence.
+   *
+   * `rangeLeft`: false where the search is read to the head it reads to, though the read states it not `whole` because
+   * something it met there holds every answer of absence until a later head resolves it, as a transaction still in
+   * flight at that head, or a value the read can read at neither of its heads: the answer is then `search-incomplete`
+   * with no range left (read-status rules 13 and 19), so that a caller does not read again at once a search that waits
+   * at the head. Absent where it is `!whole`, as on every search that does not set it; `true` is never given where the
+   * search is read whole.
    */
-  readonly search: { readonly whole: boolean; readonly at?: Cursor; readonly proven?: boolean };
+  readonly search: { readonly whole: boolean; readonly at?: Cursor; readonly proven?: boolean; readonly rangeLeft?: false };
   /**
    * The items the search met in this call and could not decode, however it found them, in the order it met them. With
    * those the search position given carries (`CarriesUndecoded`), each one the caller did not give by its transaction
@@ -380,7 +387,8 @@ const PENDING_ORDER: readonly PendingReason[] = [
  *
  * A `settled` answer states `presented` as the read compared the act with what was presented; it never changes which
  * state is answered. Every `pending` answer states `rangeLeft`, whether the search has range left below the head it
- * reads to (`!Facts.search.whole`, and `true` where the position is above the final head). Every transaction that
+ * reads to (`Facts.search.rangeLeft`, where the read gives it, and otherwise `!Facts.search.whole`; `true` where the
+ * position is above the final head). Every transaction that
  * carries H, succeeded, is not the act and is not named as the consumer of the value is a foreign item where a reason
  * holds, named with the first; and an item the caller gave by its transaction that the read could not decode is named
  * `given`.
@@ -616,7 +624,11 @@ function answerOf<Ref, Position, Mark, Cursor>(
   if (facts.value === undefined && !facts.history) return { state: "unreadable", reason: "history-gap", foreign: foreignOf(undefined) };
   return pending("not-found", undefined);
 
-  function pending(reason: PendingReason, by: Seen<Position, Mark> | undefined, rangeLeft = !facts.search.whole): StatusAnswer<Position, Mark, Cursor> {
+  function pending(
+    reason: PendingReason,
+    by: Seen<Position, Mark> | undefined,
+    rangeLeft = facts.search.rangeLeft ?? !facts.search.whole,
+  ): StatusAnswer<Position, Mark, Cursor> {
     return {
       state: "pending",
       reason,
