@@ -98,6 +98,18 @@ const NETWORKS = [...new Set(OPTIONS.map(([, o]) => o.network))];
 const SCHEMES = [...new Set(OPTIONS.map(([, o]) => o.scheme))];
 const METHODS = [...new Set(OPTIONS.map(([, o]) => (o.extra as Record<string, unknown> | undefined)?.["assetTransferMethod"]))];
 
+/**
+ * Whether an option is a Masumi lock's that names no seller: its payee is the seller its `extra.terms.sellerAddress`
+ * names, which the lock's `reference` takes as it takes `payTo` elsewhere, and refuses as `x402/option-malformed` where
+ * there is none (`src/cardano.ts`, the lock's `reference`).
+ */
+function sellerless(o: PaymentRequirements): boolean {
+  const extra = o.extra as Record<string, unknown> | undefined;
+  if (extra?.["assetTransferMethod"] !== "masumi") return false;
+  const terms = extra["terms"];
+  return typeof (typeof terms === "object" && terms !== null ? (terms as Record<string, unknown>)["sellerAddress"] : undefined) !== "string";
+}
+
 /** The payment's own option, then that option with one thing changed. */
 function presentedOptions(where: string, o: PaymentRequirements): [string, PaymentRequirements][] {
   const method = (o.extra as Record<string, unknown> | undefined)?.["assetTransferMethod"];
@@ -213,7 +225,7 @@ describe("each x402 pairing's bound holds accepted to the filter its read applie
           bound: await pairing.bound({ ...payment, accepted }),
           own: own.get(payment)!.get(pairing.id),
           ...(keyed ? { reference: await referenceOf(pairing, { ...payment, accepted }, accepted) } : {}),
-          payeeless: isRefusal(x402Payee(accepted)),
+          payeeless: isRefusal(x402Payee(accepted)) || sellerless(accepted),
           modeChanged: pairing.id === "x402/batch-settlement/eip155" && batchModeOf(accepted) !== batchModeOf(payment.accepted),
           advertised: isOffered ? undefined : pairing.advertise(doc, H, LINK, accepted),
         });
