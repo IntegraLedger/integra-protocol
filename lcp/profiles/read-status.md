@@ -40,7 +40,7 @@ A pairing whose payment or agreement lands on a public ledger has a read, `statu
 | `failed` | `instrument-unused` | the validity passed with the single-use value unconsumed |
 | | `instrument-consumed` | another transaction consumed the single-use value |
 | | `transaction-failed` | the act was included with a failed result that consumed the single-use value |
-| | `before-position` | no act asked about is found, and a transaction that consumed the instrument presented, or that answers `transaction-failed`, is at or before the position the caller gave (rule 16); at coverage `none`, the transaction the reference names is at or before it |
+| | `before-position` | no act asked about is found, and a transaction that consumed the instrument presented, or that answers `transaction-failed`, is at or before the position the caller gave (rule 16); at coverage `none`, the transaction the reference names, or one that consumed the value, is at or before it |
 | `unreadable` | `history-gap` | the reader did not show that it holds the history the act would be in |
 | | `transport` | a read did not complete, where it ended the search at the position the call began from (rule 19) |
 | | `unparseable` | an answer, or an item the read names by its id, its digest or its number, could not be decoded, where it ended the search at the position the call began from (rule 19) |
