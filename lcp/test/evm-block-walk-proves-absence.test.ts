@@ -105,28 +105,41 @@ function eip3009Calls(usedFrom?: bigint): NonNullable<LedgerSpec["call"]> {
   };
 }
 
+/** The payer's Permit2 witness transfer call of 1,000 to `to` under `nonce`, carrying the challenge's witness. */
+function permit2Call(nonce: Hex, to: Hex = PAYEE): Hex {
+  return encodeFunctionData({
+    abi: ABI,
+    functionName: "permitWitnessTransferFrom",
+    args: [
+      { permitted: { token: ASSET, amount: 1000n }, nonce: BigInt(nonce), deadline: BigInt(BOUND) },
+      { to, requestedAmount: 1000n },
+      PAYER,
+      WITNESS,
+      "PaymentWitness witness)PaymentWitness(bytes32 challengeHash,string externalId)TokenPermissions(address token,uint256 amount)",
+      "0x",
+    ],
+  }) as Hex;
+}
+
+/** The asset's `Transfer` of `amount` from the payer to `to`. */
+function paid(to: Hex, amount = 1000n): LedgerTx["logs"][number] {
+  return { address: ASSET, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: PAYER, to } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [amount]) };
+}
+
+/** Permit2's `UnorderedNonceInvalidation` by the payer of the word holding `nonce`'s bit, that bit alone in its mask. */
+function invalidation(nonce: Hex): LedgerTx["logs"][number] {
+  const n = BigInt(nonce);
+  const w = (x: bigint): string => x.toString(16).padStart(64, "0");
+  return {
+    address: PERMIT2,
+    topics: [encodeEventTopics({ abi: parseAbi(["event UnorderedNonceInvalidation(address indexed owner, uint256 word, uint256 mask)"]), eventName: "UnorderedNonceInvalidation" })[0] as Hex, `0x${"00".repeat(12)}${PAYER.slice(2)}` as Hex],
+    data: `0x${w(n >> 8n)}${w(1n << (n & 0xffn))}` as Hex,
+  };
+}
+
 /** The payer's Permit2 witness transfer of 1,000 to the payee under `nonce`, carrying the challenge's witness. */
 function permit2Transfer(tag: string, block: bigint, nonce: Hex): LedgerTx {
-  return {
-    ...signedTx(tag),
-    block,
-    status: 1,
-    from: `0x${"fa".repeat(20)}` as Hex,
-    to: PERMIT2,
-    input: encodeFunctionData({
-      abi: ABI,
-      functionName: "permitWitnessTransferFrom",
-      args: [
-        { permitted: { token: ASSET, amount: 1000n }, nonce: BigInt(nonce), deadline: BigInt(BOUND) },
-        { to: PAYEE, requestedAmount: 1000n },
-        PAYER,
-        WITNESS,
-        "PaymentWitness witness)PaymentWitness(bytes32 challengeHash,string externalId)TokenPermissions(address token,uint256 amount)",
-        "0x",
-      ],
-    }) as Hex,
-    logs: [{ address: ASSET, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: PAYER, to: PAYEE } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [1000n]) }],
-  };
+  return { ...signedTx(tag), block, status: 1, from: `0x${"fa".repeat(20)}` as Hex, to: PERMIT2, input: permit2Call(nonce), logs: [paid(PAYEE)] };
 }
 
 /** `nonceBitmap(payer, word)`, each nonce's bit set from the block given for it. */
@@ -500,5 +513,41 @@ describe("x402/exact/eip155/eip3009: a header at the walk's position that never 
     const next = first.search!.proof!.next;
     blocks.fork = { from: next - 1n, tag: 1 };
     expect(await status(p.ref(NETWORK), reader, query(10n, first.search))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+  });
+});
+
+describe("mpp/charge/evm/permit2: an invalidation of the nonce's bit, shown to take it only within its block", () => {
+  // invalidateUnorderedNonces does not revert on a bit already set, so an invalidation over a bit unset at the block
+  // before shows only that the bit was taken within its block (SeenEvm.takenIn): alone, it proves no absence; where
+  // another transaction of that block is shown to have taken the bit itself, the value admits one consumer, and that one
+  // is named. 0.8.0 named the invalidation in both cases below.
+  const p = PERMIT2_CHARGE;
+  const status = statusOf(p.id);
+
+  it("alone in its block: no absence proven, absence-unproven, through the walk read whole", async () => {
+    const tx: LedgerTx = { ...signedTx("the payer's lone invalidation"), block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] };
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [tx], call: bitmap([[NONCE, 20n]]) };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+  });
+
+  it("in the transaction that holds the payer's witness transfer under the nonce, after it: the transfer is named, failed, instrument-consumed, other-account", async () => {
+    const tx: LedgerTx = { ...signedTx("transfer elsewhere, then invalidation"), block: 20n, status: 1, from: PAYER, to: PERMIT2, input: permit2Call(NONCE, OTHER), logs: [paid(OTHER), invalidation(NONCE)] };
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [tx], call: bitmap([[NONCE, 20n]]) };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: tx.hash, carries: "other-account" });
+  });
+
+  it("after it in its block, a wrapped witness transfer that swallowed Permit2's revert and moved the tokens itself: the wrapped call is named, failed, instrument-consumed, other-account", async () => {
+    const inv: LedgerTx = { ...signedTx("the invalidation that took the bit"), block: 20n, status: 1, from: PAYER, to: PERMIT2, input: "0x", logs: [invalidation(NONCE)] };
+    const wrapped: LedgerTx = {
+      ...signedTx("a wrapper's call holding the witness transfer"),
+      block: 20n,
+      status: 1,
+      from: `0x${"fa".repeat(20)}` as Hex,
+      to: OTHER,
+      input: `0x12345678${permit2Call(NONCE, OTHER).slice(2)}` as Hex,
+      logs: [paid(OTHER)],
+    };
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [inv, wrapped], call: bitmap([[NONCE, 20n]]) };
+    expect(await status(p.ref(NETWORK), walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: wrapped.hash, carries: "other-account" });
   });
 });
