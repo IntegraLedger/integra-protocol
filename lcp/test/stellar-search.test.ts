@@ -71,7 +71,7 @@ describe("x402/exact/stellar/precondition: a failure after the search read a pag
       transaction: async () => ({ status: "NOT_FOUND", oldestLedger: BASE, latestLedger: LATEST }),
     };
     const first = await read(lagging);
-    expect(first).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { position: stellarPosition(110, 1) }, foreign: [] });
+    expect(first).toStrictEqual({ state: "pending", reason: "search-incomplete", search: { position: stellarPosition(110, 1) }, rangeLeft: true, foreign: [] });
     expect(await read(readerOf([ACT]), first["search"])).toMatchObject({ state: "settled", transaction: hashOf(ACT) });
   });
 });
@@ -109,14 +109,25 @@ describe("x402/exact/stellar/precondition: a read that ends the search where the
 describe("x402/exact/stellar/precondition: a search read through answers its position at the latest closed ledger", () => {
   it("the next call resumes there, past an RPC's retention above the search's start, and a node behind it is history-gap", async () => {
     const first = await read(readerOf([], { latest: LATEST - 10 }));
-    expect(first).toStrictEqual({ state: "pending", reason: "instrument-live", search: { position: lastPositionOf(LATEST - 10) }, foreign: [] });
+    expect(first).toStrictEqual({ state: "pending", reason: "instrument-live", search: { position: lastPositionOf(LATEST - 10) }, rangeLeft: false, foreign: [] });
     // Its retention now starts above the ledger the sale was issued at: read from there, the search reads no history.
     const resumed = await read(readerOf([], { latest: LATEST, oldest: LATEST - 10 }), first["search"]);
-    expect(resumed).toStrictEqual({ state: "pending", reason: "instrument-live", search: { position: lastPositionOf(LATEST) }, foreign: [] });
+    expect(resumed).toStrictEqual({ state: "pending", reason: "instrument-live", search: { position: lastPositionOf(LATEST) }, rangeLeft: false, foreign: [] });
     // A node of the RPC's pool that has not closed the ledger the search resumes from reads nothing past it.
     // It does not hold what the read asks: history-gap at the position the call began from (read-status rule 19).
     const behind = await read(readerOf([], { latest: LATEST - 11, oldest: LATEST - 20 }), first["search"]);
     expect(behind).toStrictEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  });
+
+  // A node of the RPC's pool that has not closed the ledger the sale was issued at, the search's start, answered
+  // `unreadable`, `history-gap`, as though it lacked history. It has not reached the range the search reads: it reads
+  // nothing, and the answer is pending with range left (read-status rules 18 and 19).
+  it("a node whose latest closed ledger is below the ledger the sale was issued at: pending, with range left, never history-gap", async () => {
+    const reader = readerOf([ACT], { latest: BASE - 1 });
+    const events: unknown[] = [];
+    const answer = await read({ ...reader, events: async (q) => (events.push(q), reader.events(q)) });
+    expect(answer).toStrictEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
+    expect(events).toStrictEqual([]);
   });
 
   it("an RPC whose events index answers below the ledger the search resumes from is history-gap there", async () => {

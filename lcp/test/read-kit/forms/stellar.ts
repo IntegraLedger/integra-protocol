@@ -7,7 +7,8 @@
 // differs from the one presented has another expiration ledger. A transaction that succeeded emits one `transfer`
 // event from the buyer for each transfer of what moved, its place the event's index; one included with a failed result
 // emits none, as on Stellar, so the search does not meet it. A search held at a position is an events index that
-// answers below the latest ledger; an item it could not decode is an event whose topics do not decode. Positions are
+// answers below the latest ledger; an item it could not decode is an event whose topics do not decode. A case that gives
+// the position above the head the RPC serves has its latest closed ledger at the case's head (`through`). Positions are
 // ledger 100 + the case's number, at application order 1, and come back as the case's number; the mark `finalized`
 // comes back as `final`. Each transaction's memo is the SHA-256 of its name, and the RPC names it, as a node does, by the
 // hash of its envelope.
@@ -35,7 +36,7 @@ const BY_SEARCH = `${PROFILE}: the nonce is read only by the search read through
 const UNPROVEN = `${PROFILE}: the search rests on the event listing and proves no absence; such a case is pending absence-unproven`;
 
 /** The cases at coverage full whose answer on the act is a `failed` the search, proving no absence, never gives. */
-const UNPROVEN_REASONS = new Set(["instrument-unused", "instrument-consumed", "transaction-failed"]);
+const UNPROVEN_REASONS = new Set(["instrument-unused", "instrument-consumed", "transaction-failed", "before-position"]);
 const unproven: Inapplicable[] = READ_STATUS.cases.flatMap((c): Inapplicable[] => {
   if (c.coverage !== "full") return [];
   const acts = ACTS.filter((a) => c.expect[a].state === "failed" && "reason" in c.expect[a] && UNPROVEN_REASONS.has(c.expect[a].reason));
@@ -185,7 +186,8 @@ function arrange(c: ReadCase, act: Act): Arranged | { inapplicable: string } {
   }
   events.sort((a, b) => a.id.localeCompare(b.id));
   const lapsed = f.value?.lapsed === true;
-  const latest = lapsed ? REF.expiration + 1 : REF.expiration - 1;
+  // The latest closed ledger: the case's head where it gives the position above it, so that the RPC has not reached it.
+  const latest = f.start === "above-head" && f.through !== undefined ? ledgerOf(f.through) : lapsed ? REF.expiration + 1 : REF.expiration - 1;
   // A search held at a position: the events index answers through the ledger below it.
   const indexed = f.search.whole || f.search.at === undefined ? latest : ledgerOf(f.search.at) - 1;
   const oldest = !f.history && f.value === undefined ? BASE + 1 : BASE;
