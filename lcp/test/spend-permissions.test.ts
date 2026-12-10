@@ -324,6 +324,7 @@ describe("spend-permissions-eip155.json: the read of the approval by the permiss
     expect(await pairing.status(V.expectReference, readerWith([]), query)).toEqual({
       state: "pending",
       reason: "instrument-live",
+      rangeLeft: false,
       search: { block: 1501n },
       foreign: [],
     });
@@ -342,6 +343,7 @@ describe("spend-permissions-eip155.json: the read of the approval by the permiss
       expect(await pairing.status(V.expectReference, readerWith([tx]), query), name).toEqual({
         state: "pending",
         reason: "absence-unproven",
+        rangeLeft: false,
         search: { block: 1501n, found: T1 },
         foreign: [{ transaction: T1, position: 1000n, signer, reason }],
       });

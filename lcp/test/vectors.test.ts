@@ -168,7 +168,7 @@ describe("x402-exact-eip155-eip3009.json", () => {
     }
   });
 
-  it("V6: the settled row's transaction is no agreement, which carries the agreement's own value, and failed before-position at its own block", async () => {
+  it("V6: the settled row's transaction is no agreement, which carries the agreement's own value, and is settled at or before the position given, at its own block", async () => {
     const row = rowsOf(P.V6.status, "x402-exact-eip155-eip3009.json V6.status").find(
       (r: { expect: { state: string; finality?: string } }) => r.expect.state === "settled" && r.expect.finality === "finalized",
     );
@@ -179,13 +179,10 @@ describe("x402-exact-eip155-eip3009.json", () => {
     const asAgreement = withBigints(await exactEip3009.status(P.V6.ref, reader, agreement));
     expect(asAgreement).toMatchObject({ state: "pending", reason: "search-incomplete" });
     expect(asAgreement.foreign.map((f: { transaction: string; reason: string }) => [f.transaction, f.reason])).toEqual([[row.expect.transaction, "other-kind"]]);
+    // The act carrying H decides first, wherever it lies, at or before the position given included (read-status rule 16):
+    // the position given at its own block bounds the search, never the act, which is answered as the row answers it.
     const at = BigInt(row.expect.position);
-    const { state: _, presented: _p, ...named } = row.expect;
-    expect(withBigints(await exactEip3009.status(P.V6.ref, reader, { ...agreement, act: "payment", after: at }))).toEqual({
-      ...named,
-      state: "failed",
-      reason: "before-position",
-    });
+    expect(withBigints(await exactEip3009.status(P.V6.ref, reader, { ...agreement, act: "payment", after: at }))).toEqual(row.expect);
   });
 
   it("V6: a named transaction that is not this payment is no act", async () => {

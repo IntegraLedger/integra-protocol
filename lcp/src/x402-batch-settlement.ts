@@ -1050,7 +1050,7 @@ async function consumedIn(ref: BatchEvmRef, view: TxView, reader: EvmReader): Pr
  * its salt, with the `Deposited` logs of the reference's channel, so every opening carrying H the contract recorded is
  * named. That listing is narrowed to the one channel contract and proves no absence (read-status rules 25 and 26): read
  * to the latest head, with every transaction it met read, it is read whole, never `proven`, and where the read would
- * answer `failed` but `before-position` it answers `pending`, `absence-unproven`.
+ * answer `failed`, `before-position` included, it answers `pending`, `absence-unproven`.
  */
 const BATCH_EVM_READ: ReadSpec<BatchEvmRef> = {
   coverage: EIP155_X402[EVM_ID].coverage,

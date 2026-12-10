@@ -109,6 +109,6 @@ describe("x402/exact/eip155/eip3009: the payer's use of H on another token, left
     // The exercise: the read asked the listing for the range, and read the presented nonce unused at both heads.
     expect(ranges).toBeGreaterThan(0);
     expect(stateReads).toEqual([HEADS.finalized, HEADS.latest]);
-    expect(a).toEqual({ state: "pending", reason: "absence-unproven", search: { block: HEADS.finalized + 1n }, foreign: [] });
+    expect(a).toEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, search: { block: HEADS.finalized + 1n }, foreign: [] });
   });
 });

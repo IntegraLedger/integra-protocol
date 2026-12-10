@@ -4,8 +4,8 @@
 // the caller asked. A search read to the latest head is read whole (read-status rules 25 and 26), and the answer is
 // what the rules give a read with no single-use value whose listing proves no absence: `pending`, `not-found`, where the
 // reader showed its history at the position given (rule 18), from the block after the final head on, so that the next
-// call reads on from there; and `unreadable`, `history-gap`, where the caller gives no position. The ledger is
-// constructed.
+// call reads on from there; and, where the caller gives no position, `pending`, `absence-unproven`: the read has no
+// start for a search to prove absence from, and its listing proves none (rule 18). The ledger is constructed.
 import { describe, expect, it } from "vitest";
 import type { EvmCursor, EvmReader } from "../src/evm.js";
 import { exactErc7710Salt } from "../src/x402.js";
@@ -47,21 +47,24 @@ describe("x402/exact/eip155/erc7710-salt: a search read to the latest head that 
   it("at a position given whose block the reader holds: not-found, read on from the block after the final head", async () => {
     const { reader, ranges } = chainOf();
     const first = await exactErc7710Salt.status!(REF as never, reader, { act: "payment", finality: "finalized", after: AFTER });
-    expect(first).toStrictEqual({ state: "pending", reason: "not-found", search: { block: 1001n }, foreign: [] });
+    expect(first).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, search: { block: 1001n }, foreign: [] });
     expect(ranges.at(-1)).toStrictEqual([AFTER + 1n, 1050n]);
     const search = (first as { search: EvmCursor }).search;
     const next = await exactErc7710Salt.status!(REF as never, reader, { act: "payment", finality: "finalized", after: AFTER, search });
-    expect(next).toStrictEqual({ state: "pending", reason: "not-found", search: { block: 1001n }, foreign: [] });
+    expect(next).toStrictEqual({ state: "pending", reason: "not-found", rangeLeft: false, search: { block: 1001n }, foreign: [] });
     expect(ranges.at(-1)).toStrictEqual([1001n, 1050n]);
   });
 
-  it("with no position given: unreadable, history-gap, the reader having shown no history", async () => {
+  it("with no position given: absence-unproven, never history-gap, its listing read from block 0 to the latest head", async () => {
     const { reader, ranges } = chainOf();
     expect(await exactErc7710Salt.status!(REF as never, reader, { act: "payment", finality: "finalized" })).toStrictEqual({
-      state: "unreadable",
-      reason: "history-gap",
+      state: "pending",
+      reason: "absence-unproven",
+      rangeLeft: false,
+      search: { block: 1001n },
       foreign: [],
     });
-    expect(ranges.length).toBeGreaterThan(0);
+    expect(ranges[0]?.[0]).toBe(0n);
+    expect(ranges.at(-1)?.[1]).toBe(1050n);
   });
 });
