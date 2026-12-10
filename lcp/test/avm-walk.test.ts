@@ -166,10 +166,10 @@ describe("the read walks the recorded blocks", () => {
       search = a.state === "pending" ? (a.search as AvmWalk) : undefined;
     }
     expect(answers).toEqual([
-      ["search-incomplete", { walked: "70043016" }],
-      ["search-incomplete", { walked: "70043017" }],
-      ["search-incomplete", { walked: "70043018" }],
-      ["search-incomplete", { walked: "70043019" }],
+      ["search-incomplete", { walked: "70043016", after: "70043019" }],
+      ["search-incomplete", { walked: "70043017", after: "70043019" }],
+      ["search-incomplete", { walked: "70043018", after: "70043019" }],
+      ["search-incomplete", { walked: "70043019", after: "70043019" }],
       ["settled", "yes"],
     ]);
   });
@@ -181,7 +181,7 @@ describe("the read walks the recorded blocks", () => {
       ...testnetReader({ head: 1n, network: MAINNET }),
       block: async (round) => (asked.push(round), round === 1n ? mainnetAnswer(1n) : null),
     };
-    expect(show(await avmStatus(ref, r, query(0n)))).toEqual({ state: "pending", reason: "instrument-live", search: { walked: "1" }, foreign: [] });
+    expect(show(await avmStatus(ref, r, query(0n)))).toEqual({ state: "pending", reason: "instrument-live", search: { walked: "1", after: "0" }, foreign: [] });
     expect(asked).toEqual([1n]);
   });
 
@@ -190,7 +190,7 @@ describe("the read walks the recorded blocks", () => {
     expect(show(await avmStatus(PAYMENT, r, query(70043015n)))).toEqual({
       state: "pending",
       reason: "instrument-live",
-      search: { walked: "70043019" },
+      search: { walked: "70043019", after: "70043015" },
       foreign: [],
     });
   });
@@ -230,12 +230,12 @@ describe("the read walks the recorded blocks", () => {
       if (search === undefined) break;
     }
     expect(answers).toEqual([
-      ["search-incomplete", { walked: "70043017" }],
-      ["search-incomplete", { walked: "70043019" }],
-      ["search-incomplete", { walked: "70043021", consumer: "70043020" }],
+      ["search-incomplete", { walked: "70043017", after: "70043019" }],
+      ["search-incomplete", { walked: "70043019", after: "70043019" }],
+      ["search-incomplete", { walked: "70043021", after: "70043019", consumer: "70043020" }],
       // The range read whole in a call that began short of it: the carried block is not read, and the id, read consumed,
       // names no transaction (read-status rule 23).
-      ["search-incomplete", { walked: "70043023", consumer: "70043020" }],
+      ["search-incomplete", { walked: "70043023", after: "70043019", consumer: "70043020" }],
       // The call that begins with the range read whole reads the carried block.
       ["failed", "instrument-consumed", PAYMENT.txid],
     ]);
@@ -244,7 +244,7 @@ describe("the read walks the recorded blocks", () => {
   it("C10, A5: algod answering 404 for round 70043018: the walk ends there, moving on or, where it begins there, history-gap", async () => {
     const r = testnetReader({ head: 70043023n, blocks: { "70043018": null } });
     const first = await avmStatus({ ...PAYMENT, h: OTHER_H }, r, query(70043019n));
-    expect(show(first)).toEqual({ state: "pending", reason: "search-incomplete", search: { walked: "70043017" }, foreign: [] });
+    expect(show(first)).toEqual({ state: "pending", reason: "search-incomplete", search: { walked: "70043017", after: "70043019" }, foreign: [] });
     const next = await avmStatus({ ...PAYMENT, h: OTHER_H }, r, query(70043019n, (first as { search: AvmWalk }).search));
     expect(next).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
   });
@@ -271,10 +271,16 @@ describe("the read walks the recorded blocks", () => {
     const r = testnetReader({ head: 70043023n });
     const unparseable = { state: "unreadable", reason: "unparseable", foreign: [] };
     // The walk's span from 70043019: rounds 70043016 to 70043019, the id's validity below the position, then on.
-    for (const search of [{ through: 70043019n }, { walked: 70043014n }, { walked: 70043019n, consumer: 70043020n }, { walked: 70043021n, consumer: 70043015n }]) {
+    for (const search of [
+      { through: 70043019n },
+      { walked: 70043019n },
+      { walked: 70043014n, after: 70043019n },
+      { walked: 70043019n, after: 70043019n, consumer: 70043020n },
+      { walked: 70043021n, after: 70043019n, consumer: 70043015n },
+    ]) {
       expect(await avmStatus(PAYMENT, r, query(70043019n, search as never))).toEqual(unparseable);
     }
-    expect(await avmStatus(PAYMENT, r, { act: "payment", finality: "final", search: { walked: 70043019n } } as never)).toEqual(unparseable);
+    expect(await avmStatus(PAYMENT, r, { act: "payment", finality: "final", search: { walked: 70043019n, after: 70043019n } } as never)).toEqual(unparseable);
     expect(r.asked).toEqual([]);
   });
 });

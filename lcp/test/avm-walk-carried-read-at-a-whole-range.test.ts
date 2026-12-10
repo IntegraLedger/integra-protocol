@@ -35,15 +35,15 @@ it("a reader that serves one block a call moves the walk on to the head, then na
     else if (a.state !== "unreadable") break;
   }
   expect(answers).toEqual([
-    ["search-incomplete", { walked: "70043016" }],
-    ["search-incomplete", { walked: "70043017" }],
-    ["search-incomplete", { walked: "70043018" }],
-    ["search-incomplete", { walked: "70043019" }],
-    ["search-incomplete", { walked: "70043020", consumer: "70043020" }],
-    ["search-incomplete", { walked: "70043021", consumer: "70043020" }],
-    ["search-incomplete", { walked: "70043022", consumer: "70043020" }],
+    ["search-incomplete", { walked: "70043016", after: "70043019" }],
+    ["search-incomplete", { walked: "70043017", after: "70043019" }],
+    ["search-incomplete", { walked: "70043018", after: "70043019" }],
+    ["search-incomplete", { walked: "70043019", after: "70043019" }],
+    ["search-incomplete", { walked: "70043020", after: "70043019", consumer: "70043020" }],
+    ["search-incomplete", { walked: "70043021", after: "70043019", consumer: "70043020" }],
+    ["search-incomplete", { walked: "70043022", after: "70043019", consumer: "70043020" }],
     // The range read whole in this call, which began short of it: the consumer is not read, and names no transaction.
-    ["search-incomplete", { walked: "70043023", consumer: "70043020" }],
+    ["search-incomplete", { walked: "70043023", after: "70043019", consumer: "70043020" }],
     // A call that begins with the range read whole spends its one block on the carried round.
     ["failed", "instrument-consumed"],
   ]);
@@ -51,7 +51,7 @@ it("a reader that serves one block a call moves the walk on to the head, then na
 
 it("a call that begins with the range read whole and fails to read the carried block: unreadable by its reason, that block alone asked", async () => {
   const r = testnetReader({ head: 70043023n, blocks: { "70043020": "reject" } });
-  const a = await avmStatus({ ...PAYMENT, h: OTHER_H }, r, query({ walked: 70043023n, consumer: 70043020n }));
+  const a = await avmStatus({ ...PAYMENT, h: OTHER_H }, r, query({ walked: 70043023n, after: 70043019n, consumer: 70043020n }));
   expect(a).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   expect(r.asked).toEqual([70043020n]);
 });

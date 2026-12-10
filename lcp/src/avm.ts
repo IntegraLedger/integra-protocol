@@ -173,15 +173,19 @@ export interface AvmSearch extends CarriesUndecoded {
 
 /**
  * The position of the walk of algod's blocks, made where the caller gives a position: `walked`, the round through which
- * the walk has read every block it reads; and `consumer`, the round of the block in which it met the transaction id
- * presented as a transaction that is not the act asked about, which a later call that begins with the range read whole
- * reads again before any other block, whatever the Indexer's lookup finds. A position given in any other form, with no
- * position, or at a round the walk does not stand at for the reference and position given, is `unreadable`,
- * `unparseable`, with nothing read. A call moves the walk on where `walked` is past the one it began from (read-status
- * rule 19). `undecoded` holds the entries the walk could not read, by their ids, as `AvmSearch`'s does.
+ * the walk has read every block it reads; `after`, the position the caller gave, from which the walk's rounds follow;
+ * and `consumer`, the round of the block in which it met the transaction id presented as a transaction that is not the
+ * act asked about, which a later call that begins with the range read whole reads again before any other block,
+ * whatever the Indexer's lookup finds. A position the walk does not write for the reference and the position given is
+ * `unreadable`, `unparseable`, with nothing read: one in any other form, one given with no position, one whose `after`
+ * is not the position given, and one at a round the walk writes no position at, such as a round above `lastValid` and at
+ * or below the position given, which the walk skips. A position forged in the form the walk writes is not told from its
+ * own. A call moves the walk on where `walked` is past the one it began from (read-status rule 19). `undecoded` holds
+ * the entries the walk could not read, by their ids, as `AvmSearch`'s does.
  */
 export interface AvmWalk extends CarriesUndecoded {
   walked: bigint;
+  after: bigint;
   consumer?: bigint;
 }
 

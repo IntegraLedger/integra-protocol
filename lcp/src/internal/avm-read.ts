@@ -92,7 +92,7 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   if (after !== undefined && (typeof after !== "bigint" || after < 0n)) return unreadable("unparseable");
   const span = after === undefined ? undefined : spanOf(BigInt(ref.firstValid), lastValid, after);
   const cursor = query.search;
-  if (cursor !== undefined && (span === undefined ? !isListing(cursor) : !isWalk(cursor, span, ref))) return unreadable("unparseable");
+  if (cursor !== undefined && (span === undefined ? !isListing(cursor) : !isWalk(cursor, span, ref, after!))) return unreadable("unparseable");
   if (!isObject(reader) || reader.network !== ref.network) return unreadable("chain-mismatch");
   const others = Array.isArray(query.others) ? query.others : [];
   const givenIds = new Set(
@@ -259,7 +259,8 @@ type Hit = { root: AvmIndexed; inner?: AvmIndexed; path?: string };
  * The rounds the walk reads, for the id's validity `[firstValid, lastValid]` and the position `after`: every round after
  * the position, and, below it, the rounds of the validity at or below the position, from round 1 (round 0 is the
  * genesis block, which holds no transaction). The walk starts at `start`, the round before the first it reads, and
- * `next` gives the round after `r` that it reads; `holds` is whether a walk can stand at `r`.
+ * `next` gives the round after `r` that it reads; `holds` is whether the walk writes a position at `r`: `start`, a
+ * round it reads, never one of the rounds above `lastValid` and at or below the position that it skips.
  */
 interface Span {
   readonly start: bigint;
@@ -274,7 +275,7 @@ function spanOf(firstValid: bigint, lastValid: bigint, after: bigint): Span {
   return {
     start: from - 1n,
     next: (r) => (r >= to && r < after ? after + 1n : r + 1n),
-    holds: (r) => r >= from - 1n && (r <= to || r >= after),
+    holds: (r) => r >= from - 1n && (r <= to || r > after),
   };
 }
 
@@ -325,6 +326,7 @@ async function walkFor(
   const carried = cursor?.consumer;
   const at = (through: bigint, consumer: bigint | undefined): AvmWalk => ({
     walked: through,
+    after,
     ...(consumer === undefined ? {} : { consumer }),
   });
   const endedAt = (why: UnreadableReason): Walked => ({
@@ -729,13 +731,16 @@ function isListing(c: unknown): c is AvmSearch {
 }
 
 /**
- * A position of the walk, with a position given, in the form `AvmWalk` states: a round the walk can stand at for this
- * reference and position (`Span.holds`), so that a position given never moves the walk back or into rounds it skips;
- * `consumer`, where given, a round of the id's validity at or before it, where the walk can have read; no `through`,
- * which only the listing writes; and the items it could not decode.
+ * A position of the walk, with a position given, in the form `AvmWalk` states and as the walk writes it for this
+ * reference and position: `after`, the position given, so that a walk's position carried to a read from another
+ * position, whose rounds below and after it differ, is refused; a round the walk writes a position at (`Span.holds`),
+ * so that a position given never moves the walk back or into rounds it skips; `consumer`, where given, a round of the
+ * id's validity at or before it, where the walk can have read; no `through`, which only the listing writes; and the
+ * items it could not decode. A position forged in that form, a round the walk never read among them, is not told from
+ * the walk's own: the read trusts the position the caller carries back.
  */
-function isWalk(c: unknown, span: Span, ref: AvmRef): c is AvmWalk {
-  if (!isObject(c) || c["through"] !== undefined || typeof c["walked"] !== "bigint" || !span.holds(c["walked"])) return false;
+function isWalk(c: unknown, span: Span, ref: AvmRef, after: bigint): c is AvmWalk {
+  if (!isObject(c) || c["through"] !== undefined || c["after"] !== after || typeof c["walked"] !== "bigint" || !span.holds(c["walked"])) return false;
   const consumer = c["consumer"];
   return (
     (consumer === undefined ||
