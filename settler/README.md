@@ -1337,8 +1337,9 @@ CREATE TABLE IF NOT EXISTS module_state (
   Polkadot's block reads, bounded by the runtime's `System.BlockLength` (at most 4 of them at once in a process),
   Stellar's `getEvents`, bounded by the read's deadline (or `eventsTimeoutMs`); and the reads of what the chain sizes,
   each one request of the settler's transport (`requestWhileActive`): the EVM reader's reads for lcp's block walk
-  (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`) and its receipt by hash, whose logs the walk's
-  label check reads; Solana's `getBlock`; and Algorand's algod reads (`/v2/status` and `/v2/blocks`), by which lcp
+  (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`), its receipt by hash, whose logs the walk's
+  label check reads, and its transaction by hash, whose call data any contract can make as large as a block takes;
+  Solana's `getBlock`; and Algorand's algod reads (`/v2/status` and `/v2/blocks`), by which lcp
   walks the chain's blocks where a read is given a position. These reads take no total deadline and no bound on an
   answer's size, and fail only where the node sends nothing for 5 seconds, before its answer begins or within it: a
   block's answer, or a receipt's, is as large and as slow as the chain and the node make it, and a fixed bound would

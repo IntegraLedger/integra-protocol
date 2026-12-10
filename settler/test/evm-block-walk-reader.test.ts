@@ -1,6 +1,7 @@
 // The EVM reader's members for lcp's block walk (the profile eip155-block-walk): `headers`, one JSON-RPC batch of
 // `eth_getBlockByNumber` a call; `blockReceipts`, `eth_getBlockReceipts`; `raw`, `eth_getRawTransactionByHash`; and the
-// receipt by hash, whose logs the walk's label check reads. A block's receipts, and a receipt, are as large as the chain
+// receipt by hash, whose logs the walk's label check reads; and the transaction by hash, whose call data a read
+// classifies a transaction by. A block's receipts, a receipt and a transaction's call data are as large as the chain
 // makes them, so these reads take no bound on an answer's size or on its whole time: each fails only where the node
 // sends nothing for the reader's idle timeout, and none starts once the reader's deadline has passed. Each endpoint here
 // is a small constructed model of a JSON-RPC node; nothing reaches a network.
@@ -226,7 +227,14 @@ describe("the deadline, the point after which no read starts", () => {
     open = await node(chain(1_000n));
     const header: EvmHeader = { number: 7n, hash: word(0xb1, 7n), parentHash: word(0xb1, 6n), logsBloom: BLOOM, receiptsRoot: word(0x5e, 7n), gasUsed: 1n };
     const reader = lapsed(open);
-    for (const read of [() => reader.headers!(1n, 5n), () => reader.blockReceipts!(header), () => reader.raw!(word(0x7a, 3n)), () => reader.receipt(word(0x7a, 3n))]) {
+    const reads = [
+      () => reader.headers!(1n, 5n),
+      () => reader.blockReceipts!(header),
+      () => reader.raw!(word(0x7a, 3n)),
+      () => reader.receipt(word(0x7a, 3n)),
+      () => reader.transaction(word(0x7a, 3n)),
+    ];
+    for (const read of reads) {
       const e = await read().catch((x: unknown) => x);
       expect(e).toBeInstanceOf(ReaderError);
       expect((e as ReaderError).kind).toBe("transport");
@@ -254,5 +262,31 @@ describe("the deadline, the point after which no read starts", () => {
     const got = await evmReader("eip155:8453", open.url, performance.now() + 100, 300).receipt(TX);
     expect(got).toMatchObject({ transactionHash: TX, status: 1, blockNumber: 7n, transactionIndex: 3 });
     expect(got!.logs[0]!.data.length).toBe(2 + 2 * NODE_MAX_BYTES);
+  });
+
+  // Any contract can emit the payer's `Transfer` from a transaction whose call data is larger than half of NODE_MAX_BYTES,
+  // which an L2 without a gas cap per transaction includes: the Permit2 read reads its body. Before lcp 0.9.0's fix the
+  // read was capped at NODE_MAX_BYTES and at the deadline, and failed too-large at that transaction on every call.
+  it("the transaction by hash reads an answer larger than NODE_MAX_BYTES, sent in parts past the reader's deadline, whole", async () => {
+    const TX = word(0x7a, 3n);
+    const body = { hash: TX, from: `0x${"0f".repeat(20)}`, to: `0x${"0b".repeat(20)}`, input: `0x${"ab".repeat(NODE_MAX_BYTES)}` };
+    open = await node((call, res) => {
+      const text = JSON.stringify({ jsonrpc: "2.0", id: (call as Call).id, result: body });
+      res.writeHead(200, { "content-type": "application/json" });
+      const size = Math.ceil(text.length / 6);
+      let at = 0;
+      const next = (): void => {
+        res.write(text.slice(at, at + size));
+        at += size;
+        if (at >= text.length) res.end();
+        else setTimeout(next, 100);
+      };
+      next();
+      return undefined;
+    });
+    const got = await evmReader("eip155:8453", open.url, performance.now() + 100, 300).transaction(TX);
+    expect(got).toMatchObject({ hash: TX, to: `0x${"0b".repeat(20)}` });
+    expect(got!.input.length).toBe(2 + 2 * NODE_MAX_BYTES);
+    expect(open.bodies.map((b) => (b as Call).method)).toEqual(["eth_getTransactionByHash"]);
   });
 });

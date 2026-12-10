@@ -270,7 +270,7 @@ CREATE TABLE IF NOT EXISTS module_state (
 - Each node call the settler makes itself has a timeout of at most 5 seconds and an answer of at most 4 MiB, except
   Polkadot's block reads, bounded by the runtime's `System.BlockLength` (at most 4 of them at once in a process), and
   the reads of what the chain sizes, each one request of the settler's transport: the EVM reader's reads for lcp's
-  block walk (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`) and its receipt by hash, Solana's
+  block walk (`headers`, 100 blocks a JSON-RPC batch, `blockReceipts` and `raw`) and its receipt and body by hash, Solana's
   `getBlock`, and Algorand's algod reads. These take no total deadline and no bound on an answer's size and fail only
   where the node sends nothing for 5 seconds, before its answer begins or within it: a block's receipts are as large as
   the chain makes them, and a fixed bound would fail every read at a busier block. None starts once the read's deadline

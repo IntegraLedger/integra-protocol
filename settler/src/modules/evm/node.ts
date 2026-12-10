@@ -1,9 +1,9 @@
 /**
  * The seller's EVM node, read over JSON-RPC: lcp's `EvmReader` for the pairings' reads, and the fee of a transaction
  * the module's key sent. Every call is bounded by the node call's own bounds and by the deadline the caller gives, but
- * the block walk's reads (`headers`, `blockReceipts`, `raw`), whose answers the chain sizes: each takes no deadline and
- * no bound on its answer's size, and fails only where the node sends nothing for the node call's timeout, the settler
- * trusting its configured node for the size of what it answers.
+ * the reads whose answers the chain sizes, the block walk's (`headers`, `blockReceipts`, `raw`) and a transaction's
+ * receipt and body by its hash: each takes no deadline and no bound on its answer's size, and fails only where the node
+ * sends nothing for the node call's timeout, the settler trusting its configured node for the size of what it answers.
  */
 import {
   ReaderError,
@@ -296,8 +296,8 @@ function tag(at: "latest" | "safe" | "finalized" | bigint): string {
 
 /**
  * lcp's reader of `network` over the JSON-RPC endpoint `rpc`, each call ending by `deadline`, but those that read what
- * the chain sizes, the block walk's and the receipt by hash, which end only where the node sends nothing for `idleMs`
- * (5 s unless given) and start none once `deadline` has passed (`postJsonWhileActive`).
+ * the chain sizes, the block walk's and a transaction's receipt and body by its hash, which end only where the node
+ * sends nothing for `idleMs` (5 s unless given) and start none once `deadline` has passed (`postJsonWhileActive`).
  */
 export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs = NODE_TIMEOUT_MS): EvmReader {
   // A read the endpoint refuses for its rate is asked again after the pause it names, or a short one that doubles; one
@@ -317,9 +317,10 @@ export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs
     }
   };
   const call = (method: string, params: readonly unknown[]): Promise<unknown> => again(() => rpcCall(rpc, method, params, deadline), deadline);
-  // The reads of what the chain sizes, a block's header page, its receipts, a transaction's signed bytes and its
-  // receipt, whose logs the walk's label check reads: no bound on the answer's size or on its whole time, a node that
-  // keeps sending never cut off, and none started, nor asked again, once the deadline has passed.
+  // The reads of what the chain sizes, a block's header page, its receipts, a transaction's signed bytes, its receipt,
+  // whose logs the walk's label check reads, and its body, whose call data any contract can make as large as a block
+  // takes: no bound on the answer's size or on its whole time, a node that keeps sending never cut off, and none
+  // started, nor asked again, once the deadline has passed.
   const active: Post = (body) => postJsonWhileActive(rpc, body, { deadline, idleMs });
   const activeCall = (method: string, params: readonly unknown[]): Promise<unknown> =>
     again(() => rpcCall(rpc, method, params, deadline, active), deadline);
@@ -351,7 +352,7 @@ export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs
       return (await block(mark)).number;
     },
     async transaction(tx: Hex): Promise<EvmTransaction | null> {
-      const t = await call("eth_getTransactionByHash", [tx]);
+      const t = await activeCall("eth_getTransactionByHash", [tx]);
       if (t === null) return null;
       if (!isObject(t) || typeof t["from"] !== "string" || !ADDRESS.test(t["from"])) malformed("transaction");
       const to = t["to"];
