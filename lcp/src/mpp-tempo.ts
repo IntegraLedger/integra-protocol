@@ -89,7 +89,11 @@ export interface TempoSplitRef {
   named?: Hex;
 }
 
-/** What the caller adds to the reference: the act's own transaction where it knows it, on pull the one it broadcast. */
+/**
+ * What the caller adds to the reference: the act's own transaction where it knows it, on pull the one it broadcast. Its
+ * hash also reads an expiring nonce that Tempo may have marked before T1B, under the transaction's hash: without it,
+ * such a value is not read (`expiringMarks`).
+ */
 export interface TempoSplitLanded {
   transaction?: Hex;
 }
@@ -489,8 +493,9 @@ async function splitFacts(
       if (raw !== null) {
         const wire = bytesOf(raw);
         if (wire === undefined || !sameBytes(keccakHex(wire), ref.named)) return nothing("unparseable");
-        v = tempoValueOf(wire);
-        if (v === undefined) return nothing("unparseable");
+        const value = tempoValueOf(wire);
+        if (value === undefined) return nothing("unparseable");
+        v = { ...value, transaction: normalHash(ref.named)! as Hex };
       }
     } else {
       v = {
@@ -499,6 +504,7 @@ async function splitFacts(
         nonce: BigInt(ref.nonce.value),
         signed: ref.signed,
         validBefore: ref.validBefore === undefined ? null : BigInt(ref.validBefore),
+        ...(ref.transaction === undefined ? {} : { transaction: normalHash(ref.transaction)! as Hex }),
       };
     }
     // A value read below the latest head needs the endpoint to hold that block's state, which a header it serves does

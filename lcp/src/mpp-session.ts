@@ -1002,6 +1002,7 @@ async function tempoOpeningFacts(
           nonce: BigInt(ref.nonce.value),
           signed,
           validBefore: ref.validBefore === undefined ? null : BigInt(ref.validBefore),
+          ...(ref.transaction === undefined ? {} : { transaction: normalHash(ref.transaction)! as Hex }),
         };
   let read: Awaited<ReturnType<typeof readValue>> | undefined;
   if (value !== undefined) {

@@ -3235,6 +3235,197 @@
    }
   }
  ],
+ "byHardfork": {
+  "about": "Real Tempo expiring-nonce transactions on either side of hardforks T1 and T1B, read from the same public endpoints at 2026-12-10T10:11:50Z, both answering tempo/v1.19.3-3728018/x86_64-unknown-linux-gnu, which serve the state of those blocks. Each row is a transaction under nonce key 2^256 - 1: `raw` its signed bytes (eth_getRawTransactionByHash), `from` the node's sender, `block` and `blockTimestamp` its block, and `state` the marks at the block before (`before`) and at its block (`at`): `transactionSlot` and `replaySlot`, eth_getStorageAt of the nonce precompile 0x4e4F4E4345000000000000000000000000000000 at keccak256(the transaction hash ‖ uint256(1)) and at keccak256(the replay hash, keccak256 over what the sender signed and the sender, ‖ uint256(1)); `laneNonce`, eth_call of its getNonce(from, 2^256 - 1). Before T1B (2026-02-23 15:00 UTC on both chains) Tempo marked the transaction hash, from T1B the replay hash (tempoxyz/tempo tempo/v1.19.3 crates/evm/src/handler.rs:1173-1192); before T1 the key was a 2D lane (chain 42431's T1 is 2026-02-05 15:00 UTC). The rows: a mainnet transaction before T1B; two sponsored Moderato ones before T1B, one with a P256 signature; two Moderato ones whose validBefore is 25 seconds past T1B, the first included in the last block before T1B and marked under its hash, the second in T1B's first block and marked under its replay hash; two mainnet ones after T1B, one sponsored; and two Moderato uses of that key before T1, as a lane, one sponsored. A read-only search found 3 expiring transactions on mainnet between T1 and T1B (the nonce precompile's ring pointer read 0 at block 6,194,790 and 3 through block 6,290,169), and no use of that key before T1 on mainnet (blocks 0 to 4,494,229); on Moderato, 20 uses before T1, every one signing validBefore 24 to 30 seconds after its block and before T1.",
+  "rows": [
+   {
+    "network": "eip155:4217",
+    "hash": "0x476b0421b3fcd1494721ff7d74cdc0bffed69e34f56922077c009a712edd66ec",
+    "raw": "0x76f8dd8210798085059682f0008308a474f85ef85c9420c000000000000000000000b9537d11c60e8b5080b844a9059cbb000000000000000000000000d8da6bf26964af9d7eed9e03e53415d37aa9604500000000000000000000000000000000000000000000000000000000000186a0c0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8084699bef19808080c0b8414da0cf0d6ef5f912d5e518d339561e1ba27359b0b0ba30f4abee1ad0accf3f3a249bf3803ff409fdfb3c9eadbfb4d30ec467021a4976bd1578a5845380cb86011b",
+    "from": "0x26cc7611f35d08202deb387e636f3f34b4f0416d",
+    "block": "6194791",
+    "blockTimestamp": "1771826948",
+    "validBefore": "1771826969",
+    "feePayerSigned": false,
+    "state": {
+     "transactionSlot": {
+      "slot": "0x3426349647c84dcb8742578e1615c7598a54bb762d992e5cc873a6aa84c35e36",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x00000000000000000000000000000000000000000000000000000000699bef19"
+     },
+     "replaySlot": {
+      "slot": "0xda630dd4ef437cecf95024cf463062357c58815e968de699db8f0e8d36521457",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x0000000000000000000000000000000000000000000000000000000000000000"
+     }
+    }
+   },
+   {
+    "network": "eip155:42431",
+    "hash": "0xdff180dee4569b380b01c3c5f30392de2d343a6ad5b58417afe4104dcd2565cb",
+    "raw": "0x76f8dd82a5bf0285059682f002828676dcdb94cafebabecafebabecafebabecafebabecafebabe8084deadbeefc0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8084699bf1a88080f84380a0cccabd41d4ad5cafc0fafb6744f11c93f5d4e48e6584078e2e7b88bae0120b27a002f355176ce0579f588fbf4887c7163f664d0892b46ca375a37322455557cfb7c0b84122f57974ba52a2077f2ffd5ec922a5b1ae921ebb86011bdd28501c4343e5eafc040452a46cac84127932942da1368348ab5e0a0a5d8bb5bee8ade8fb93c5813a1b",
+    "from": "0x740474977e01d056f04a314b5537e4dd88f35952",
+    "block": "5988790",
+    "blockTimestamp": "1771827598",
+    "validBefore": "1771827624",
+    "feePayerSigned": true,
+    "state": {
+     "transactionSlot": {
+      "slot": "0x076d4793cdf205b5e16f29d5ff672bd6ce61c298b2af96aeadb7c6c5cb797407",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x00000000000000000000000000000000000000000000000000000000699bf1a8"
+     },
+     "replaySlot": {
+      "slot": "0x2c7a5cfc85b4def316f8de722b60995187ad6ae4fe8737dda1121aaa482a3726",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x0000000000000000000000000000000000000000000000000000000000000000"
+     }
+    }
+   },
+   {
+    "network": "eip155:42431",
+    "hash": "0x0473a2bd73329a3ed887e1d84793f7688527d8763106c99528ae8a40e238d428",
+    "raw": "0x76f9011d82a5bf8264b58505968368d98304766dd8d79400000000000000000000000000000000000000008080c0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80846984d7198080f84380a0bb9b7d99351fd9dec0266703b6295080285695d72282d974c41c05a974f5a314a039211a64ba9747c76ef322163014b38f6753732b029c2fc78ae9aebc5a233424c0b88201026a355926187bb9a1a8fffd4075f5673750834c96a9beb231eafc87dfdcba9205767462e91c2c37a2f08b8fd0f2ddde9a844ea210e5262b180ec32c156c1bb3127680841066fdcb0f1e7f902e9c9eec04d61e4785907b4ed1ad3a8a44588df8d7d15b26ea519262cc4b7f2db4de99a21a3621de55360e9b7247e50311ca596201",
+    "from": "0x6f516514bf91b6e8ac3faf94a6fdb7145bd2e70a",
+    "block": "3778546",
+    "blockTimestamp": "1770313473",
+    "validBefore": "1770313497",
+    "feePayerSigned": true,
+    "state": {
+     "transactionSlot": {
+      "slot": "0xc5b6efb83c17c9f18a80b6ab73d0fa4adaab571fd2b7e14f0805f7647e1614d0",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x000000000000000000000000000000000000000000000000000000006984d719"
+     },
+     "replaySlot": {
+      "slot": "0x52f55dde79ffd3e5b1744ba01f334d3616c05aaa98f0a737baa5a1947c7deffa",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x0000000000000000000000000000000000000000000000000000000000000000"
+     }
+    }
+   },
+   {
+    "network": "eip155:42431",
+    "hash": "0x014967344e9562aa89a532a45a98f798ba255a0346921e90467c306d2d25f48e",
+    "raw": "0x76f8dc82a5bf028509502f900282f7a2f85ef85c9420c000000000000000000000000000000000000080b84440c10f19000000000000000000000000576e710102ea5f84213daab7357e77cef6a55b3f000000000000000000000000000000000000000000000000000000e8d4a51000c0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8084699c6b89808080c0b8413e48d19a6e3b90bb79be14d15f93a53b3f546f1abcb5deb89dc66eb691a8a43552066869b496f535eb362291028f2e192d5ee0c6ee0ab06a964bb25ab7c213e11c",
+    "from": "0x5bc1473610754a5ca10749552b119df90c1a1877",
+    "block": "6033586",
+    "blockTimestamp": "1771858799",
+    "validBefore": "1771858825",
+    "feePayerSigned": false,
+    "state": {
+     "transactionSlot": {
+      "slot": "0x61940ca49440e7f7b3c1073e2bbae08898794670ac3301faa09c4d07c135df65",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x00000000000000000000000000000000000000000000000000000000699c6b89"
+     },
+     "replaySlot": {
+      "slot": "0x8c7706e6ff2ae3d9b904e147884b9fbf148b781ea259736d503e3cd5fd56d44a",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x0000000000000000000000000000000000000000000000000000000000000000"
+     }
+    }
+   },
+   {
+    "network": "eip155:42431",
+    "hash": "0x076ed78a26eeb688403075386dcc2c4424ecdf37ea18cc568e4be89e1edb255e",
+    "raw": "0x76f8dd82a5bf028509502f90028301042ff85ef85c9420c000000000000000000000000000000000000180b84440c10f1900000000000000000000000042dc4319cae4d14c4b3060c0fad581775510f9d2000000000000000000000000000000000000000000000000000000e8d4a51000c0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8084699c6b89808080c0b8419ea985d9c099299dcda0f4a6c8285ae32ab034872b1883ae39a914878e9b005e3c1cedb21b26e484ac5928902a93fa8ef34700c85de278cfbfcc590fc2c3eb331c",
+    "from": "0x5bc1473610754a5ca10749552b119df90c1a1877",
+    "block": "6033587",
+    "blockTimestamp": "1771858800",
+    "validBefore": "1771858825",
+    "feePayerSigned": false,
+    "state": {
+     "transactionSlot": {
+      "slot": "0x1fef63818452e946baff716ef4ac0fd7a10bd979346d659c514c0798314e9e74",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "replaySlot": {
+      "slot": "0x7aa34a1a1aae609d807312c8efbaa90abbf0df75a3f89b09f97fda71ae3c1d55",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x00000000000000000000000000000000000000000000000000000000699c6b89"
+     }
+    }
+   },
+   {
+    "network": "eip155:4217",
+    "hash": "0x618eae6a0012d6a6a78b72f293cab9d6f1bbc46354c8a58bd5b3c48a4957bd8a",
+    "raw": "0x76f8fd8210798085059682f0008304f49bf87ef87c9420c000000000000000000000b9537d11c60e8b5080b86495777d59000000000000000000000000b48141c3da5030def992bdc686f0e9a8729206b60000000000000000000000000000000000000000000000000000000000000bb8ef1ed71201546a07b8cebd18e742dc0000000000000000000057c3bc833ce4bac0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8084699cb7be808080c0b841ae07e6567e323f4640453fdfc42c0cc064922c91d094ed1dc652da077694d3be768644bc605f08ffe3997aa1a1c18ae82b8a1e65073b30f30cc639cb80bee4711b",
+    "from": "0x2447592e16e565f316eb61bf68f215bd13e679be",
+    "block": "6290170",
+    "blockTimestamp": "1771878311",
+    "validBefore": "1771878334",
+    "feePayerSigned": false,
+    "state": {
+     "transactionSlot": {
+      "slot": "0xc38b5ef681f1f19a22d3063ae14c9b2cafffc7bc5db1a8eeb70ce78d1bfd4ae1",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "replaySlot": {
+      "slot": "0x1791bddf59de4a261be7886ef5bb5bd7651bc4db7fd0b7c06d9d81bf680bcf9a",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x00000000000000000000000000000000000000000000000000000000699cb7be"
+     }
+    }
+   },
+   {
+    "network": "eip155:4217",
+    "hash": "0x50fc0038dbf780a3e0bf96910db156c4720e96ad8bdf108c54939079a06be94f",
+    "raw": "0x76f901d58210798085059682f0008309621cf8fef8fc940901aed692c755b870f9605e56baa66c35beff6980b8e40d65c51d7c95f45b190e6f6857d0b70b4b210f4a3db8a759917015c545f0ddf8f714669200000000000000000000000000000000000000000000000000000000000003e80000000000000000000000000000000000000000000000000000000000000060000000000000000000000000000000000000000000000000000000000000004188fb5e8ced85046597725218c9ca98a2d210aef2c9034feb5c8b87de8aea7b6e1c00849b0ab58be6866a91bfe959f527353d75dac1a1303c65b89556ebb7556e1b00000000000000000000000000000000000000000000000000000000000000c0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff8084699f8d4d809420c000000000000000000000b9537d11c60e8b50f84380a0c1e0671bd9b2b7deaa6fa790b5939d8c2d3ff55e751f6d0beef573fcecd5f6a1a025471c3b84fefc352062bdfd0ebaf2397c67781287a96a7175d28d8cc8cb7db1c0b841d0352d2bfbe6b8711d6f732c52afaada570f888476f932a1896cbc79f2dc8b0311dfb9beef582e7654cd39b1b019616352949a1c3c538965bfe16ba72ebf2a691c",
+    "from": "0xb48141c3da5030def992bdc686f0e9a8729206b6",
+    "block": "6635110",
+    "blockTimestamp": "1772064052",
+    "validBefore": "1772064077",
+    "feePayerSigned": true,
+    "state": {
+     "transactionSlot": {
+      "slot": "0x60d6cc7ccdbf9abadab617414e64c55f4dc9a1326497cd03dff0857f7c70e4f8",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x0000000000000000000000000000000000000000000000000000000000000000"
+     },
+     "replaySlot": {
+      "slot": "0x1ee2aac23577792220ab89a2ef3112e25592d727fbc9bbab2bf52fa16cbcb70c",
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x00000000000000000000000000000000000000000000000000000000699f8d4d"
+     }
+    }
+   },
+   {
+    "network": "eip155:42431",
+    "hash": "0x6955b00c58ffe46e8b43e9a27079e39bcab2d390eec772de18d46078b3446d3f",
+    "raw": "0x76f89582a5bf028502cb41780282a9d4d8d79400000000000000000000000000000000000000008080c0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80846979189a808080c0b841208a9b011552ed105e638ca42a85e749dd6c4b83cb5e8ccd5a27f18888dd48ec267d1a8fd3e1151e2b11c8d4ddc89f4a2fc110465b927262d57e414bfb9f86a31b",
+    "from": "0x7618f503b3cdef9393c7add553efc14322363e38",
+    "block": "2786847",
+    "blockTimestamp": "1769543805",
+    "validBefore": "1769543834",
+    "feePayerSigned": false,
+    "state": {
+     "laneNonce": {
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x0000000000000000000000000000000000000000000000000000000000000001"
+     }
+    }
+   },
+   {
+    "network": "eip155:42431",
+    "hash": "0x3e692ca56b2dcfa3f796c5599f615183d5d873f362a30419dde5a023952ebbd0",
+    "raw": "0x76f9013682a5bf8264b58502cb41dcb582bb77f85ef85c9420c000000000000000000000000000000000000080b844095ea7b300000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000064c0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff808469815dc6809420c0000000000000000000000000000000000000f84380a0abb795bf98d6e610d0b0e60c6e87d9fb2f6921693dccb2706858195cd35a45d9a042a62526ae7aa24f1e51aaf0f457dad73d9e001ef1e2de2b23a00046f71c6f1ec0b841a868a4b0f8af12bf01c723770724f1e5dabd99fff1097e02848a9194d00f15e0316d59d48d3a2e544712b39971bab0cad55ed18edbb892bba270874bbed9d2ca1b",
+    "from": "0x740474977e01d056f04a314b5537e4dd88f35952",
+    "block": "3422707",
+    "blockTimestamp": "1770085802",
+    "validBefore": "1770085830",
+    "feePayerSigned": true,
+    "state": {
+     "laneNonce": {
+      "before": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "at": "0x0000000000000000000000000000000000000000000000000000000000000001"
+     }
+    }
+   }
+  ]
+ },
  "stock": {
   "about": "Constructed, never on chain: what stock mppx 0.22.10's Tempo charge client, on viem 2.58.10, signs offline, in pull mode, for the split-memo challenge the profile mpp/charge/tempo/split-memo places (feePayer false), from an account whose access key is a configurable account (TIP-1111, Tempo T14): the parent, the sender, is the published Anvil development key #0's account; the delegate, the configurable account the access key names, has development keys #1 and #2 as owners of weight 1 at threshold 2, version 0, salt 0x…111101. Its oracle is test/tempo-keychain-configurable-oracle.ts, which fixes the clock at 1790000000 and every random byte at 0x11 and answers the client's JSON-RPC calls with fixed values. `signed` is the 0x76 transaction the credential carries, signed with a keychain V2 signature whose approval is the delegate's 0x05 signature; `facts` is what viem 2.58.10's own Tempo reader reads of it. No node has included it: the parent's grant of the access key is taken as registered.",
   "keychainConfigurable": {
