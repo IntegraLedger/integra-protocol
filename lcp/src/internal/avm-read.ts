@@ -62,7 +62,11 @@ const unreadable = (reason: UnreadableReason): AvmStatus => ({ state: "unreadabl
  * is the single-use value: a transaction confirmed under it is the act asked about, or consumed it as another. The
  * Indexer's lookup of the id is made first, and is no part of the search (read-status rule 19); where it finds the act,
  * or a transaction at or before the position given, it decides, and nothing else is read. Otherwise the search for H
- * decides.
+ * decides. Where the lookup finds the id as a transaction that is not the act asked about and a position is given, its
+ * reading of that transaction decides nothing: the Indexer's answer, or the reader's mapping of it, can leave out or
+ * alter a member the act test reads, and the walk reads the same entry under its block's commitment, which binds every
+ * member. The lookup's find stands only as the id consumed, so an id it finds that the walk does not meet, in a round
+ * above algod's head, answers `pending`, `search-incomplete` (read-status rule 23).
  *
  * With a position given, the search is the walk of algod's blocks (`walkFor`), which proves absence (read-status rule
  * 25): it reads every block from the position to the head the call reads, and every block of the id's validity at or
@@ -108,15 +112,17 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   if (!isObject(look) || typeof look.currentRound !== "bigint") return unreadable("unparseable");
   const found = look.found;
   if (found !== null && (!isIndexed(found) || found.id !== ref.txid)) return unreadable("unparseable");
-  const seen: Seen[] = [];
-  if (found !== null) seen.push({ ...classify(found, ref, givenIds), carries: sameBytes(found.note, carrier) });
+  const looked: Seen | undefined = found === null ? undefined : { ...classify(found, ref, givenIds), carries: sameBytes(found.note, carrier) };
   const asked = query.act === "agreement" ? "agreement" : "payment";
   const isAct = (x: Seen): boolean =>
     x.carries && x.party === "payer" && x.kind === "same" && x.given !== true && (asked === "agreement" || x.account === "payee");
   const before = found !== null && after !== undefined && found.confirmedRound <= after;
   // The search runs wherever the id is not found, its validity passed or not, since nothing else reads the id
   // unconsumed; and where it landed as a transaction that is not the act asked about.
-  const needSearch = found === null || (!before && !isAct(seen[0]!));
+  const needSearch = looked === undefined || (!before && !isAct(looked));
+  // The lookup's reading of the id stands where it decides, and where the listing, which reads no commitment, is the
+  // search; on the walk, the entry the walk reads under its block's commitment stands in its place.
+  const seen: Seen[] = looked === undefined || (needSearch && span !== undefined) ? [] : [looked];
 
   // Where no search runs, a position the caller gave is carried back unchanged, for the next call to take.
   let search: { whole: boolean; at?: AvmCursor; proven?: true } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
@@ -125,7 +131,7 @@ export async function avmRead(ref: AvmRef, reader: AvmReader, query: Query): Pro
   let consumed = found !== null;
   let lapsed = !consumed && look.currentRound > lastValid;
   if (needSearch && span !== undefined) {
-    const walk = await walkFor(ref, reader, carrier, givenIds, span, after!, cursor as AvmWalk | undefined, found !== null, isAct);
+    const walk = await walkFor(ref, reader, carrier, givenIds, span, after!, cursor as AvmWalk | undefined, isAct);
     for (const s of walk.seen) seen.push(s);
     undecoded = walk.undecoded;
     search = { whole: walk.whole, at: walk.at, proven: true };
@@ -284,8 +290,8 @@ interface Walked {
  * asked about under the id presented, which nothing it could read later outranks (read-status rule 15).
  *
  * The position is the round through which the walk is read, and, where the walk met the id as a transaction that is
- * not the act asked about, `consumer`, its round, which each later call reads again where the lookup does not find the
- * id, so that what consumed it is never lost; a failed read of it ends the walk where the call began. A walk read
+ * not the act asked about, `consumer`, its round, which each later call reads again, so that what consumed it is never
+ * lost, whatever the lookup finds; a failed read of it ends the walk where the call began. A walk read
  * through the head is whole, and its position is that round, from which the next call reads on. A read that ends the
  * walk keeps what was read: where the walk moved on, the position is that of the last block read; where it did not,
  * `ended` gives the read's reason. A position past the head, or a position given past it, is `history-gap`.
@@ -298,7 +304,6 @@ async function walkFor(
   span: Span,
   after: bigint,
   cursor: AvmWalk | undefined,
-  foundByLookup: boolean,
   isAct: (s: Seen) => boolean,
 ): Promise<Walked> {
   const network = ref.network.slice("algorand:".length);
@@ -330,8 +335,8 @@ async function walkFor(
   const seen: Seen[] = [];
   const undecoded: Undecoded[] = [];
   const presentedSeen = (t: AvmIndexed, carries: boolean): Seen => ({ ...classify(t, ref, given), carries });
-  // The id's block, carried from an earlier call, read again where the lookup does not find the id.
-  if (carried !== undefined && !foundByLookup) {
+  // The id's block, carried from an earlier call, read again.
+  if (carried !== undefined) {
     const read = await blockAt(reader, carried, network);
     if (typeof read === "string") return endedAt(read);
     const entry = read.entries.find((e) => e.txid === ref.txid);
@@ -365,8 +370,8 @@ async function walkFor(
         if (hit.inner !== undefined) seen.push(innerSeen(t, hit.inner, hit.path!, ref, given));
         else if (!presented) seen.push(classify(t, ref, given));
       }
-      // The id's own transaction is met whether or not it carries H; the lookup's find of it stands where it found it.
-      if (presented && !foundByLookup) {
+      // The id's own transaction is met whether or not it carries H, and read from the block whatever the lookup found.
+      if (presented) {
         const s = presentedSeen(t, sameBytes(t.note, carrier));
         seen.push(s);
         settles ||= isAct(s);
