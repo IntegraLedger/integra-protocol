@@ -157,7 +157,7 @@ describe("mpp/subscription/tempo: the activation read whole", () => {
     // The search ends at the transaction, which the next call reads again; the key slot unregistered at both heads is
     // answered first (instrument-live), and the call that resumes there ends where it began, unparseable.
     const first = await subscriptionTempo.status(ref as never, serving(spec, keccak256(other), unsent) as never, FINAL as never);
-    expect(first).toEqual({ state: "pending", reason: "instrument-live", search: { block: 20n }, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "instrument-live", rangeLeft: true, search: { block: 20n }, foreign: [] });
     expect(await subscriptionTempo.status(ref as never, serving(spec, keccak256(other), unsent) as never, { ...FINAL, search: { block: 20n } } as never)).toEqual({
       state: "unreadable",
       reason: "unparseable",
@@ -198,7 +198,7 @@ describe("mpp/session/tempo: the opening read whole", () => {
     // The search ends at the transaction, which the next call reads again, and the call that resumes there ends where it
     // began, unparseable.
     const first = await sessionTempo.status(ref as never, serving(spec, keccak256(other), presented) as never, FINAL as never);
-    expect(first).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 20n }, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, search: { block: 20n }, foreign: [] });
     expect(await sessionTempo.status(ref as never, serving(spec, keccak256(other), presented) as never, { ...FINAL, search: { block: 20n } } as never)).toEqual({
       state: "unreadable",
       reason: "unparseable",
@@ -250,7 +250,7 @@ describe("mpp/charge/tempo/split-memo: a transaction read whole", () => {
     // The search ends at the transaction, which the next call reads again; the value unconsumed at both heads is answered
     // first (instrument-live), and the call that resumes there ends where it began, unparseable.
     const first = await tempoSplitMemo.status(ref as TempoSplitRef, serving(spec, keccak256(other), presented), FINAL);
-    expect(first).toEqual({ state: "pending", reason: "instrument-live", search: { block: 20n }, foreign: [] });
+    expect(first).toEqual({ state: "pending", reason: "instrument-live", rangeLeft: true, search: { block: 20n }, foreign: [] });
     expect(await tempoSplitMemo.status(ref as TempoSplitRef, serving(spec, keccak256(other), presented), { ...FINAL, search: { block: 20n } })).toEqual({
       state: "unreadable",
       reason: "unparseable",

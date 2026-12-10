@@ -2,7 +2,7 @@
 // a fault that no call passes by moving the search on with the head is answered `unreadable` at the call that begins at
 // it, never `pending` for ever (read-status rule 19): a read below the position given that fails where the read below
 // began, a transaction the search position carries that the endpoint never serves, and an endpoint whose head is below
-// the block the position given has reached. On a constructed ledger (eip155-tempo-mpp-ledger.ts), the head moving on by
+// the block the search position given has reached. On a constructed ledger (eip155-tempo-mpp-ledger.ts), the head moving on by
 // ten blocks between calls, as a live chain's does.
 import { encodeAbiParameters, encodeEventTopics, parseAbi } from "viem";
 import { describe, expect, it } from "vitest";
@@ -95,7 +95,7 @@ describe.each(READS)("$id: a read below the position given that fails where it b
     // its position marking the read below begun at the block after the position given. Every later call begins there,
     // and the read below fails where it began: unreadable by its reason, though the head moved on.
     expect(answers).toEqual([
-      { state: "pending", reason: "search-incomplete", search: { block: 41n, below: AFTER + 1n }, foreign: [] },
+      { state: "pending", reason: "search-incomplete", search: { block: 41n, below: AFTER + 1n }, rangeLeft: false, foreign: [] },
       { state: "unreadable", reason: "transport", foreign: [] },
       { state: "unreadable", reason: "transport", foreign: [] },
     ]);
@@ -145,13 +145,14 @@ describe("mpp/charge/evm/permit2: a transaction the search position carries that
   });
 });
 
-describe.each(READS)("$id: an endpoint whose head is below the block the position given has reached", (r) => {
+describe.each(READS)("$id: an endpoint whose head is below the block the search position given has reached", (r) => {
   it("is unreadable, history-gap: it does not hold the range the search asks, which it never reads as read whole", async () => {
     // An earlier call reached block 70 through a node at the head; this node's latest head is block 50.
     const reader = ledgerReader({ network: NETWORK, heads: headsAt(0), txs: [], call: bitmap(30n) });
     expect(await r.status(reader, { ...query, search: { block: 71n } })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
-    // And the position the caller gives above its head.
-    expect(await r.status(reader, { ...query, after: 60n })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    // The position the caller gives above its final head is another fault: a range the reader has not reached, no search
+    // made from it, pending, search-incomplete, its range left whole (read-status rules 18 and 19).
+    expect(await r.status(reader, { ...query, after: 60n })).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] });
     // Its head and the value were read; no page was asked.
     expect(reader.calls).toContain("block");
     expect(reader.calls).not.toContain("logs");

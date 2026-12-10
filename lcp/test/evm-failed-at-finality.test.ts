@@ -232,7 +232,8 @@ const statusOf = (id: string) =>
     status: (ref: object, reader: EvmReader, query: { act: "payment"; finality: "finalized" }) => Promise<unknown>;
   }).status;
 const FINAL = { act: "payment", finality: "finalized" } as const;
-const SEARCHING = { state: "pending", reason: "search-incomplete", foreign: [] };
+/** A read of the named transaction alone, which makes no search for H: its range left whole (read-status rules 13 and 19). */
+const SEARCHING = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
 
 describe("an EVM failed read answers pending search-incomplete, at or below the finalized mark and above it", () => {
   for (const [id, what, network, ref, failures] of ROWS) {

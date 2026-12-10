@@ -2,7 +2,9 @@
 // cannot answer ends the search, never is skipped, and a fault that no call passes by moving the search on with the head
 // is answered `unreadable` at the call that begins at it, never `pending` for ever (read-status rule 19): a transaction
 // of the block that consumed the value whose signed bytes the node does not return, a transaction the search position
-// carries that the node never serves, and a node whose head is below the block the position given has reached. On a
+// carries that the node never serves, and a node whose head is below the block the search position given has reached.
+// A position given above the node's final head is no such fault: it is a range the node has not reached, `pending`,
+// `search-incomplete`, with range left, never `unreadable` (read-status rules 18 and 19). On a
 // constructed Tempo ledger (test/eip155-tempo-mpp-tempo-ledger.ts), one block a second, the head moving on ten blocks
 // between calls as a live chain's does; the split-memo transactions are stock `mppx` 0.17.6's, signed through the
 // vectors' oracle (test/eip155-tempo-mpp-split-oracle.ts) with Anvil's published development key #0 as the payer.
@@ -84,7 +86,7 @@ describe("mpp/charge/tempo/split-memo: the block that consumed the value holds a
     // The first call closes the walk on block 20 and stops at its first transaction, `pending` at that position; every
     // later call resumes it there and stops where it began.
     expect(answers).toEqual([
-      { state: "pending", reason: "search-incomplete", search: { block: 31n, walk: { of: "nonce", consumed: 20n, unconsumed: 19n } }, foreign: [] },
+      { state: "pending", reason: "search-incomplete", rangeLeft: true, search: { block: 31n, walk: { of: "nonce", consumed: 20n, unconsumed: 19n } }, foreign: [] },
       { state: "unreadable", reason: "history-gap", foreign: [] },
       { state: "unreadable", reason: "history-gap", foreign: [] },
     ]);
@@ -103,6 +105,7 @@ describe("mpp/charge/tempo/split-memo: the block that consumed the value holds a
     expect(await tempoSplitMemo.status(ref, reader, { act: "payment", finality: "finalized" })).toEqual({
       state: "pending",
       reason: "absence-unproven",
+      rangeLeft: false,
       search: { block: 31n, found: keccak256(raw) },
       foreign: [],
     });
@@ -137,14 +140,17 @@ describe("mpp/charge/tempo/split-memo: a transaction the search position carries
 });
 
 describe("the Tempo reads on a node whose head is below the block the position given has reached", () => {
-  // An earlier call reached block 70 through a node at the head; this node's latest head is block 30.
+  // An earlier call reached block 70 through a node at the head; this node's latest head is block 30, its final head too.
+  // The search position given (block 71) is above it: unreadable, history-gap. A position given (block 60) above its
+  // final head is a range it has not reached: pending, search-incomplete, with range left.
+  const notReached = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
   const behind = (spec: Partial<TempoLedgerSpec> = {}) => tempoLedgerReader({ network: "eip155:42431", heads: headsAt(0), txs: [], ...spec });
 
-  it("mpp/charge/tempo/split-memo: unreadable, history-gap, its pages never read as read whole", async () => {
+  it("mpp/charge/tempo/split-memo: unreadable, history-gap, or above its final head search-incomplete, its pages never read as read whole", async () => {
     const { ref } = await presented();
     const reader = behind();
     expect(await tempoSplitMemo.status(ref, reader, { act: "payment", finality: "finalized", search: { block: 71n } })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
-    expect(await tempoSplitMemo.status(ref, reader, { act: "payment", finality: "finalized", after: 60n })).toEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+    expect(await tempoSplitMemo.status(ref, reader, { act: "payment", finality: "finalized", after: 60n })).toEqual(notReached);
     expect(reader.calls).toContain("block");
     expect(reader.calls).not.toContain("logs");
   });
@@ -173,7 +179,7 @@ describe("the Tempo reads on a node whose head is below the block the position g
     expect(reader.calls).not.toContain("logs");
   });
 
-  it("mpp/subscription/tempo: unreadable, history-gap, its pages never read as read whole", async () => {
+  it("mpp/subscription/tempo: unreadable, history-gap, or above its final head search-incomplete, its pages never read as read whole", async () => {
     const V = JSON.parse(readFileSync(new URL("../vectors/mpp-subscription-tempo.json", import.meta.url), "utf8"));
     const LIVE = V["L2"] as { raw: Hex; receipt: { logs: EvmLog[] }; transferTo: Hex; transferToken: Hex };
     const carried = carriedKeyAuthorization(new Uint8Array(Buffer.from(LIVE.raw.slice(2), "hex"))) as Hex;
@@ -192,11 +198,7 @@ describe("the Tempo reads on a node whose head is below the block the position g
       reason: "history-gap",
       foreign: [],
     });
-    expect(await subscriptionTempo.status(ref as never, reader as never, { act: "payment", finality: "finalized", after: 60n } as never)).toEqual({
-      state: "unreadable",
-      reason: "history-gap",
-      foreign: [],
-    });
+    expect(await subscriptionTempo.status(ref as never, reader as never, { act: "payment", finality: "finalized", after: 60n } as never)).toEqual(notReached);
     expect(reader.calls).not.toContain("logs");
   });
 });

@@ -292,11 +292,13 @@ const PAYMENT_WITNESS = [
  * its result, the payer's account nonce consumed by its inclusion. So a reverted one whose call pays the `recipient` is
  * `failed`, `transaction-failed`, any other reverted one `failed`, `instrument-consumed`, and one that succeeded with no
  * transfer to the `recipient` `failed`, `instrument-consumed`, `other-account`, each at the final mark, and `pending`,
- * `below-mark`, under it. Not
- * found, it is `pending`, `not-found`, where the reader shows it holds the history the transaction would be in: an
- * endpoint the seller declares archival (`archival`), or one that answers a read at the position the caller gives;
- * otherwise `unreadable`, `history-gap`. `settled` states `presented: "yes"`, the act being the transaction the
- * credential names.
+ * `below-mark`, under it, each `failed` answer stating as `through` the latest block at the read. Not found, it is
+ * `pending`, `not-found`, where the reader shows it holds the history the transaction would be in: an endpoint the
+ * seller declares archival (`archival`), or one that answers a read at the position the caller gives; otherwise
+ * `unreadable`, `history-gap`. With no position given, a transaction not found is `pending`, `absence-unproven`, never
+ * `not-found` or `history-gap`; and a position given above the reader's `finalized` block, one the reader has not
+ * reached, places nothing: `pending`, `search-incomplete`, with range left. `settled` states `presented: "yes"`, the
+ * act being the transaction the credential names.
  */
 export async function transferPresent(ref: MppNamedRef, reader: MppEvmReader, query: EvmQuery<unknown>): Promise<MppEvmStatus> {
   return mppNamedStatus(ref, reader, query);

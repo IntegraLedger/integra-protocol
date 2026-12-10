@@ -186,7 +186,7 @@ describe("mpp/charge/usdc/evm (M3)", () => {
   });
 
   // A receipt at block 100, finalized 100, holding the authorization's AuthorizationUsed and the Transfer it produced.
-  it("status settles on the authorization's use and transfer, on the act payment and on the act agreement, and is before a position at its own block", async () => {
+  it("status settles on the authorization's use and transfer, on the act payment and on the act agreement, and with a position given at its own block", async () => {
     const cred = await signed();
     const ref = (await chargeUsdcEvm.reference(cred, cred.challenge)) as Exclude<Awaited<ReturnType<typeof chargeUsdcEvm.reference>>, { refused: true }>;
     const p = cred.payload as { from: string; to: string; value: string };
@@ -208,14 +208,8 @@ describe("mpp/charge/usdc/evm (M3)", () => {
     expect(await status({ act: "payment", finality: "finalized" })).toMatchObject(settled);
     expect(chargeUsdcEvm.data.agreement).toBeDefined();
     expect(await status({ act: "agreement", finality: "finalized" })).toMatchObject(settled);
-    expect(await status({ act: "payment", finality: "finalized", after: 100n })).toMatchObject({
-      state: "failed",
-      reason: "before-position",
-      transaction: tx,
-      position: "100",
-      finality: "finalized",
-      foreign: [],
-    });
+    // An act decides wherever it lies, at or before the position given included (read-status rule 16).
+    expect(await status({ act: "payment", finality: "finalized", after: 100n })).toMatchObject(settled);
     expect(await status({ act: "payment", finality: "finalized", after: 99n })).toMatchObject(settled);
   });
 

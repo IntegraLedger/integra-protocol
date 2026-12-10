@@ -153,11 +153,25 @@ function planOf(c: ReadCase): Plan {
   const min = (xs: bigint[]) => xs.reduce((a, b) => (a < b ? a : b));
   const fin = at("final");
   const above = [...at("safe"), ...at("included")];
-  const finalized = fin.length > 0 ? max(fin) + 1n : above.length > 0 ? min(above) - 1n : 50n;
-  const safe = at("safe").length > 0 ? max(at("safe")) : at("included").length > 0 ? min(at("included")) - 1n : finalized + 10n;
-  const start = c.query.after !== undefined ? BigInt(c.query.after) + 1n : 0n;
+  const given = c.query.after !== undefined ? BigInt(c.query.after) : undefined;
+  let finalized = fin.length > 0 ? max(fin) + 1n : above.length > 0 ? min(above) - 1n : 50n;
+  // The final head the reader serves is at or above the position given, which the reader has reached, but where the
+  // case gives the position above it (`start` `above-head`), where it is the block below that position (read-status
+  // rules 19 and 28).
+  if (given !== undefined && c.facts.start === "above-head" && finalized >= given) finalized = given - 1n;
+  else if (given !== undefined && c.facts.start !== "above-head" && finalized < given) finalized = given;
+  let safe = at("safe").length > 0 ? max(at("safe")) : at("included").length > 0 ? min(at("included")) - 1n : finalized + 10n;
+  const start = given !== undefined ? given + 1n : 0n;
   const all = [...seen.map((s) => BigInt(s.position!)), ...(c.facts.undecoded ?? []).flatMap((u) => (u.at === undefined ? [] : [BigInt(u.at)])), safe];
-  const latest = c.facts.search.whole ? max(all) + 10n : start + PAGE_END + 10n;
+  // A case whose expected answer states `through` gives it as the latest head the read reaches: the ledger's latest
+  // head is there, and the final and `safe` heads at or below it.
+  const stated = ACTS.flatMap((act) => {
+    const a = c.expect[act];
+    return a.state === "failed" && "through" in a ? [BigInt(a.through)] : [];
+  })[0];
+  const latest = stated ?? (c.facts.search.whole ? max(all) + 10n : start + PAGE_END + 10n);
+  if (finalized > latest) finalized = latest;
+  if (safe > latest) safe = latest;
   const v = c.facts.value;
   const validBefore = lapsedForSearch(c)
     ? timeOf(finalized)
@@ -217,6 +231,7 @@ function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", Evm
   const out: Record<string, unknown> = { ...a };
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = nameOf(a.transaction);
   if ("position" in a && a.position !== undefined) out["position"] = Number(a.position);
+  if ("through" in a && a.through !== undefined) out["through"] = Number(a.through);
   if ("finality" in a && a.finality !== undefined) out["finality"] = CASE_MARK_OF[a.finality];
   if ("moved" in a && a.moved !== undefined) out["moved"] = moved(a.moved);
   if ("search" in a && a.search !== undefined) {
@@ -232,16 +247,27 @@ function caseAnswer(a: StatusAnswer<bigint, "latest" | "safe" | "finalized", Evm
   return out as unknown as CaseAnswer;
 }
 
-/** The query of a case on this ledger: its block numbers, and the other acts it gives by their hashes. */
 /**
- * The query of a case. The EIP-3009 and Permit2 charges' reads walk the blocks (the profile eip155-block-walk) only from
- * a position the caller gives, as MPP records the `finalized` block at issue: a case whose search, read whole, proves
- * absence is read with the position it gives, or, where it gives none, block 0, below every block a case places (no
- * case places a position below 10), the chain as it stood when H was made; every other case as it is given, a case that
- * gives no position read through the listing alone, which proves no absence.
+ * The query of a case on this ledger: its block numbers, and the other acts it gives by their hashes. A case whose facts
+ * give no position (`start` `none`) is read with none (read-status rule 28). The EIP-3009 and Permit2 charges' reads
+ * walk the blocks (the profile eip155-block-walk) only from a position the caller gives, as MPP records the `finalized`
+ * block at issue: a case whose search, read whole, proves absence is read with the position it gives, or, where it gives
+ * none, block 0, below every block a case places (no case places a position below 3), the chain as it stood when H was
+ * made; every other case at coverage `full` as it is given, a case that gives no position read through the listing
+ * alone, which proves no absence. The `transaction` and `hash` charges' read, at coverage `none`, is given the position
+ * recorded when the agreement settled: a case that gives none, but has a position at issue, is read at block 1.
  */
 function queryOf(c: ReadCase, act: Act, rename: (h: Hex) => Hex = (h) => h) {
-  const after = c.query.after !== undefined ? BigInt(c.query.after) : c.coverage === "full" && c.facts.search.proven === true ? 0n : undefined;
+  const after =
+    c.query.after !== undefined
+      ? BigInt(c.query.after)
+      : c.facts.start === "none"
+        ? undefined
+        : c.coverage === "none"
+          ? 1n
+          : c.facts.search.proven === true
+            ? 0n
+            : undefined;
   return {
     act,
     finality: ({ included: "latest", safe: "safe", final: "finalized" } as const)[c.query.finality],
@@ -372,7 +398,7 @@ function chargeCannot(c: ReadCase, act: Act): string | undefined {
 
 /** An EIP-3009 form: the case on the ledger, through the pairing's own `status`. */
 function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): DeclaredForm {
-  const inapplicable = declarations([...CHARGE_DECLARED, ...HELD_DECLARED, ...ONE_TRANSFER_DECLARED]);
+  const inapplicable = declarations([...CHARGE_DECLARED, ...HELD_DECLARED, ...ONE_TRANSFER_DECLARED, ...OWN_CONSUMER_DECLARED]);
   return {
     form: {
       subject: entry.id,
@@ -581,7 +607,7 @@ function permit2Ledger(c: ReadCase, plan: Plan): LedgerSpec {
 
 /** The Permit2 form: the case on the ledger, through the pairing's own `status`. */
 function permit2Form(): DeclaredForm {
-  const inapplicable = declarations([...CHARGE_DECLARED, ...HELD_DECLARED, ...PERMIT2_DECLARED]);
+  const inapplicable = declarations([...CHARGE_DECLARED, ...HELD_DECLARED, ...PERMIT2_DECLARED, ...OWN_CONSUMER_DECLARED]);
   return {
     form: {
       subject: evmPermit2.id,
@@ -769,7 +795,7 @@ function sessionLedger(c: ReadCase, plan: Plan): LedgerSpec {
 
 /** The session's form: the case on the ledger, through the pairing's own `status`. */
 function sessionForm(): DeclaredForm {
-  const inapplicable = declarations(SESSION_DECLARED);
+  const inapplicable = declarations([...SESSION_DECLARED, ...OWN_CONSUMER_DECLARED]);
   return {
     form: {
       subject: sessionEvm.id,
@@ -822,9 +848,19 @@ function namedForm(entry: typeof evmTransaction | typeof evmHash): DeclaredForm 
           return [{ hash: hashOf(s.transaction), block: BigInt(s.position), status: succeeded ? 1 : 0, from: by, to: CURRENCY, input, logs }];
         });
         const fault = faultOf(c);
+        const ledger = ledgerReader({ network: NETWORK, heads: plan.heads, txs, ...(fault === undefined ? {} : { fault }) });
+        // The history shown by an endpoint the seller declares archival; and not shown by one that does not hold the
+        // block at the position given, which it refuses as missing history, as a pruned node does.
         const reader = {
-          ...ledgerReader({ network: NETWORK, heads: plan.heads, txs, ...(fault === undefined ? {} : { fault }) }),
-          ...(c.facts.history ? { archival: true } : {}),
+          ...ledger,
+          ...(c.facts.history
+            ? { archival: true }
+            : {
+                block: async (at: bigint | "latest" | "safe" | "finalized") => {
+                  if (typeof at === "bigint") throw new ReaderError("history", "the block at the position given is pruned");
+                  return ledger.block(at);
+                },
+              }),
         };
         return { run: async () => caseAnswer(await entry.status(NAMED_REF(c), reader, queryOf(c, act) as never), plan, c) };
       },
@@ -954,6 +990,22 @@ const PERMIT2_DECLARED: readonly Inapplicable[] = [
   ...opening("the settled act's answer names every foreign item", PERMIT2_TEXT),
 ];
 
+/**
+ * On `evm/authorization`, `usdc/evm`, `evm/permit2` and `session/evm`: the cases whose transaction that consumed the
+ * value carries H under another account's signature and is named so in the answer, as a foreign item, which no
+ * transaction can be on these reads: the single-use value is the payer's own, an EIP-3009 nonce its authorizer's and a
+ * Permit2 bit its owner's, so only an act the payer signed consumes it. Where the answer decides by where that
+ * transaction lies alone, `before-position`, the read kit makes it the payer's own cancellation (read-status rule 28).
+ */
+const OWN_CONSUMER_TEXT =
+  `${DECLARED}: on evm/authorization, usdc/evm, evm/permit2 and session/evm, the cases opening "a transaction that consumed ` +
+  `the value at or before the position given, the search for H", since each gives that transaction as one carrying H ` +
+  `that another account signed, which its answer names so, and only an act the payer signed consumes the payer's ` +
+  `single-use value, an EIP-3009 nonce being its authorizer's and a Permit2 bit its owner's`;
+const OWN_CONSUMER_DECLARED: readonly Inapplicable[] = [
+  ...opening("a transaction that consumed the value at or before the position given, the search for H", OWN_CONSUMER_TEXT),
+];
+
 /** On `mpp/session/evm`. */
 const SESSION_HOLDS = `${DECLARED}: on session/evm, since the read holds what the payer signed, its opening's authorization or permit, and reads that value`;
 const SESSION_DECLARED: readonly Inapplicable[] = [
@@ -965,9 +1017,10 @@ const SESSION_DECLARED: readonly Inapplicable[] = [
     `${DECLARED}: on session/evm, since it reads its value at a finalized block and at the latest block`,
   ),
   // The failed cases at coverage full: the session's search, narrowed by its index, the channel id, to one token and
-  // payee, proves no absence, so its read answers each pending, absence-unproven; the cases whose search, read whole,
-  // proves no absence run through it (mpp-session-evm-tempo.md rule 6; read-status rules 25 and 28).
-  ...["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) =>
+  // payee, proves no absence, so its read answers each pending, absence-unproven, before-position among them; the cases
+  // whose search, read whole, proves no absence run through it (mpp-session-evm-tempo.md rule 6; read-status rules 16,
+  // 25 and 28).
+  ...["instrument-unused", "instrument-consumed", "transaction-failed", "before-position"].flatMap((r) =>
     answering(
       r,
       `${DECLARED}: on session/evm, since its search, narrowed by the channel id to one token and payee, proves no absence, and its read answers the case pending, absence-unproven (mpp-session-evm-tempo.md rule 6; read-status rule 25)`,

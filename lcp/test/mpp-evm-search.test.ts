@@ -94,6 +94,7 @@ describe.each(READS)("$id: the shared paging and look-back", (r) => {
       state: "pending",
       reason: "search-incomplete",
       search: { block: HEADS.finalized + 1n, below: 0n },
+      rangeLeft: false,
       foreign: [],
     });
   });
@@ -146,16 +147,16 @@ describe("mpp/charge/evm/permit2: the look-back below the position", () => {
       if (block < HEADS.finalized) throw new ReaderError("history", "state pruned");
       return held(to, data, block);
     };
+    // The search above the position, a log listing, proves no absence, so the invalidation at or before the position
+    // answers no before-position (read-status rules 16 and 25): absence-unproven, the position carrying it, and it is
+    // named as the foreign item it is, carrying H; the use in its block, which took no bit, is not in the answer.
     const answer: MppEvmStatus = await READS[0].status({ network: NETWORK, heads: HEADS, txs: [invalidation, use], call }, query);
     expect(answer).toEqual({
-      state: "failed",
-      reason: "before-position",
-      transaction: invalidation.hash,
-      position: USED_AT,
-      finality: "finalized",
-      signer: PAYER,
-      moved: [],
-      foreign: [],
+      state: "pending",
+      reason: "absence-unproven",
+      search: { block: HEADS.finalized + 1n, below: 0n, found: invalidation.hash },
+      rangeLeft: false,
+      foreign: [{ transaction: invalidation.hash, position: USED_AT, signer: PAYER, moved: [], reason: "other-kind" }],
     });
   });
 });
@@ -252,6 +253,7 @@ describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt t
       state: "pending",
       reason: "search-incomplete",
       search: { block: 20n },
+      rangeLeft: true,
       foreign: [],
     });
     expect(await mppPermit2Status(permit2Ref as never, ledgerReader(spec), { ...query, search: { block: 20n } })).toMatchObject({
@@ -266,7 +268,7 @@ describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt t
     // every later call would. The search was held there, pending, on every call.
     const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [invalidationAt(20n)], call: bitmap(20n) };
     const failing = { ...ledgerReader(spec), receipt: async () => Promise.reject(new ReaderError("transport", "rate limited")) };
-    expect(await mppPermit2Status(permit2Ref as never, failing, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 20n }, foreign: [] });
+    expect(await mppPermit2Status(permit2Ref as never, failing, query)).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 20n }, rangeLeft: true, foreign: [] });
     expect(await mppPermit2Status(permit2Ref as never, failing, { ...query, search: { block: 20n } })).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 
@@ -299,13 +301,14 @@ describe("mpp/charge/evm/permit2: a search resumed across calls, and a receipt t
     const r = ledgerReader(spec);
     expect(await mppPermit2Status({ ...permit2Ref, transaction: use.hash } as never, r, query)).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
     expect(r.calls).toContain("receipt");
-    // A lookup that finds what decides the answer still answers it: the invalidation below the position given.
+    // Nor does a lookup that finds the invalidation below the position given decide it: before-position comes only from
+    // a search for H read whole that proves absence (read-status rules 16 and 24), which the failed page left unread.
     const below = invalidationAt(USED_AT);
     const found: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [below], call: bitmap(USED_AT), fault };
-    expect(await mppPermit2Status({ ...permit2Ref, transaction: below.hash } as never, ledgerReader(found), query)).toMatchObject({
-      state: "failed",
-      reason: "before-position",
-      transaction: below.hash,
+    expect(await mppPermit2Status({ ...permit2Ref, transaction: below.hash } as never, ledgerReader(found), query)).toEqual({
+      state: "unreadable",
+      reason: "transport",
+      foreign: [],
     });
   });
 

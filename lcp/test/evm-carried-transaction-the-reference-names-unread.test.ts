@@ -168,7 +168,7 @@ describe("mpp/charge/evm/permit2: the transaction the reference names, which too
     // The first call moves the read below on from the position given to the block above the invalidation, and holds it
     // there; every later call begins there and lists it again: a fault no call passes.
     expect(answers).toEqual([
-      { state: "pending", reason: "search-incomplete", search: { block: 41n, below: 6n }, foreign: [] },
+      { state: "pending", reason: "search-incomplete", rangeLeft: false, search: { block: 41n, below: 6n }, foreign: [] },
       { state: "unreadable", reason: "history-gap", foreign: [] },
       { state: "unreadable", reason: "history-gap", foreign: [] },
     ]);

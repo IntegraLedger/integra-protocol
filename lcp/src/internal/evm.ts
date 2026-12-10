@@ -532,41 +532,55 @@ export function evmLedger(coverage: Coverage): Ledger<bigint, EvmMark> {
 }
 
 /**
- * The facts of an EVM read of the transaction `ref` names. Settled at a mark: that transaction, at its block and mark,
- * succeeded, carrying H, signed by the payer, of the pairing's kind and naming the payee, which consumed the single-use
- * value. Reverted: that transaction included with a failed result, which consumes no single-use value, at `finalized`
- * where the read reached that mark and at `latest` below it. Not found: nothing seen, the lookup read whole at
- * coverage `none`. Any other reason: the transaction is not an act that carries H, and nothing is seen. No read here
- * reads the single-use value or a search, and none shows the history. The read reads the logs the reference names and
- * no member of the message the payer signed, so `presented` is `unshown`.
+ * The facts of an EVM read of the transaction `ref` names, `after` the position the caller gives, where it gives one.
+ * Settled at a mark: that transaction, at its block and mark, succeeded, carrying H, signed by the payer, of the
+ * pairing's kind and naming the payee, which consumed the single-use value. Reverted: that transaction included with a
+ * failed result, which consumes no single-use value, at `finalized` where the read reached that mark and at `latest`
+ * below it. Not found: nothing seen, the lookup read whole at coverage `none`. Any other reason: the transaction is not
+ * an act that carries H, and nothing is seen. No read here reads the single-use value or a search, and none shows the
+ * history. At coverage `full` the search for H is not made: its range is unread (`search.whole` false), so no answer is
+ * `failed`. No read here reads the latest head, so the facts give no `through`: at coverage `none`, where `decide` would
+ * answer `failed`, `before-position`, for the transaction it names at or before the position given, it answers `pending`,
+ * `absence-unproven` (read-status rule 25). With no position given the read has none (`start` `none`), and a lookup that
+ * does not find the transaction states no absence (read-status rule 18). The read reads the logs the reference names
+ * and no member of the message the payer signed, so `presented` is `unshown`.
  */
-export function evmFacts(read: EvmRead<string>, ref: { transaction: Hex }, coverage: Coverage): Facts<bigint, EvmMark, EvmCursor> {
+export function evmFacts(
+  read: EvmRead<string>,
+  ref: { transaction: Hex },
+  coverage: Coverage,
+  after: bigint | undefined,
+): Facts<bigint, EvmMark, EvmCursor> {
+  const start = after === undefined ? { start: "none" as const } : {};
   if (read.state === "unreadable") return { unreadable: read.reason, seen: [], search: { whole: false }, history: false };
   const row = { transaction: ref.transaction, carries: true, party: "payer", kind: "same", account: "payee", presented: "unshown" } as const;
   if (read.state === "settled") {
     const seen = { ...row, position: read.blockNumber, mark: read.finality, result: "succeeded", consumed: true } as const;
-    return { seen: [seen], search: { whole: false }, history: false };
+    return { seen: [seen], search: { whole: false }, history: false, ...start };
   }
   if (read.why === "reverted") {
     const mark: EvmMark = read.state === "failed" ? "finalized" : "latest";
-    return { seen: [{ ...row, mark, result: "failed", consumed: false }], search: { whole: false }, history: false };
+    return { seen: [{ ...row, mark, result: "failed", consumed: false }], search: { whole: false }, history: false, ...start };
   }
-  return { seen: [], search: { whole: read.why === "not-found" && coverage === "none" }, history: false };
+  return { seen: [], search: { whole: read.why === "not-found" && coverage === "none" }, history: false, ...start };
 }
 
-/** The answer the profile `read-status` gives for an EVM read at `coverage`, or the query's own fault. */
+/**
+ * The answer the profile `read-status` gives for an EVM read at `coverage` (`evmFacts`), or the query's own fault: a
+ * query that is not an object naming the act is `unreadable`, `unparseable`, as `decide` answers it.
+ */
 export function evmAnswer(
   read: EvmRead<string>,
   ref: { transaction: Hex },
   query: EvmQuery<unknown>,
   coverage: Coverage,
 ): EvmStatus {
-  return decide(evmFacts(read, ref, coverage), query, evmLedger(coverage));
+  return decide(evmFacts(read, ref, coverage, isObject(query) ? query.after : undefined), query, evmLedger(coverage));
 }
 
 /**
  * A status read through `read` at `coverage`: a query that is not one `status` takes is unreadable `unparseable`, with
- * nothing read; otherwise the profile's answer for what `read` observed.
+ * nothing read; otherwise the profile's answer for what `read` observed (`evmAnswer`, from `evmFacts`).
  */
 export function evmStatusOf<Ref extends { transaction: Hex }>(
   read: (ref: Ref, reader: EvmReader) => Promise<EvmRead<string>>,
@@ -938,7 +952,8 @@ export interface EvmRef {
  * counts for either. Settled carries the highest finality mark reached and the receipt's block as the position: the act
  * at that mark, `settled` at or above the finality asked for and `below-mark` under it. A receipt the reader does not
  * hold, a reverted one, a missing log, and a transfer a Tempo receive policy sent to `RECEIVE_POLICY_GUARD` are no act,
- * and with no search for H yet answer `pending` `search-incomplete`. A reader that rejects is unreadable by its error
+ * and with no search for H yet answer `pending` `search-incomplete`, the search's range left unread (`rangeLeft`): no
+ * answer is `failed`, with a position given or with none. A reader that rejects is unreadable by its error
  * (`rejected`), a reader for another network `chain-mismatch`, and a ref whose `transaction` is not a 32-byte hash, or
  * whose `bindingLog` or `transferLog` is present and not of the form a reference writes, a malformed reader answer, a
  * receipt that names another transaction than the ref's among them, or a query that is not one `status` takes,
@@ -957,7 +972,8 @@ const evmAnswerFull = evmStatusOf(readEvm, "full");
 /**
  * What `evmStatus` reads of the named transaction: settled at the highest mark reached where the logs the ref names are
  * there, and otherwise the reason, failed where the receipt's block is at or below the reader's `finalized` mark and
- * pending above it or where that mark cannot be read.
+ * pending above it or where that mark cannot be read. A failed read is no `failed` answer: `evmStatus` answers it
+ * `pending`, `search-incomplete`, as it answers every read that finds no act.
  */
 export async function readEvm(ref: EvmRef & { transaction: Hex }, reader: EvmReader): Promise<EvmRead> {
   const read = await matchedTransfers(ref, reader);

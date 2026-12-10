@@ -45,7 +45,8 @@ const recorded: SessionRef = {
 };
 /** The query of a payment read at the final mark. */
 const FINAL = { act: "payment", finality: "finalized" } as const;
-const pending = { state: "pending", reason: "search-incomplete", foreign: [] };
+/** A read of the named transaction alone, which makes no search for H: its range left whole (read-status rules 13 and 19). */
+const pending = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
 
 describe("the keychain's constants", () => {
   it("AccessKeySpend and KeyAuthorized are the keccak256 of their signatures, and the live logs carry them", () => {
@@ -126,14 +127,16 @@ describe("sessionStatus on the key's read keys", () => {
     });
   });
 
-  it("the charge is before a position at its own block", async () => {
+  it("the charge at a position given at its own block is settled: an act decides wherever it lies", async () => {
+    // The act carries H, bound in what the payer signed: at coverage full it is answered as found at or before the
+    // position given included, the position bounding the search, never the act (read-status rule 16).
     const r = F.chargeUnderKey.receipt;
     expect(await sessionStatus({ ...key, transaction: r.transactionHash }, reader(r), { ...FINAL, after: BigInt(r.blockNumber) })).toEqual({
-      state: "failed",
-      reason: "before-position",
+      state: "settled",
       transaction: r.transactionHash,
       position: BigInt(r.blockNumber),
       finality: "finalized",
+      presented: "unshown",
       foreign: [],
     });
   });
@@ -153,6 +156,7 @@ describe("sessionStatus on the key's read keys", () => {
     expect(await sessionStatus({ ...key, transaction: r.transactionHash }, below, FINAL)).toEqual({
       state: "pending",
       reason: "below-mark",
+      rangeLeft: true,
       transaction: r.transactionHash,
       position: BigInt(r.blockNumber),
       finality: "latest",

@@ -110,7 +110,8 @@ const echoedRef =
     reference(c, c.challenge as MppChallenge);
 /** The query of a payment read at the final mark. */
 const FINAL = { act: "payment", finality: "finalized" } as const;
-const PENDING = { state: "pending", reason: "search-incomplete", foreign: [] };
+/** A read of the named transaction alone, which makes no search for H: its range left whole (read-status rules 13 and 19). */
+const PENDING = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
 /** A 65-byte secp256k1 signature, r ‖ s ‖ v with v 27 or 28. */
 async function sig65(hash: ViemHex): Promise<ViemHex> {
   const s = await sign({ hash, privateKey: E.fixed.payerKey });
@@ -679,12 +680,11 @@ describe("mpp-session-tempo.json", () => {
     // The v1 event's salt word is read: the channel's own id with another salt there is not the opening.
     const v1OtherSalt = { ...v1, data: concat([topicOf(f.pathUSD), wordOf(0n), H2 as ViemHex, wordOf(deposit)]) };
     expect(await run(refV1, [v1OtherSalt])).toEqual(T.TS6.expectNotFound);
-    // The opening is before a position at its own block, through sessionStatus and through the pairing's status.
-    const { presented: _, ...named } = T.TS6.expectSettled;
-    const before = { ...named, state: "failed", reason: "before-position" };
-    expect(await run(ref, [opened(f.escrowV2, H)], { ...FINAL, after: 100n })).toEqual(before);
+    // The opening at a position given at its own block is settled, through sessionStatus and through the pairing's
+    // status: an act decides wherever it lies, at or before the position given included (read-status rule 16).
+    expect(await run(ref, [opened(f.escrowV2, H)], { ...FINAL, after: 100n })).toEqual(T.TS6.expectSettled);
     const own = await sessionTempo.status(ref, readerFor("eip155:42431", { status: 1, blockNumber: "100", logs: [opened(f.escrowV2, H)] }), { ...FINAL, after: 100n });
-    expect(withBigints(own)).toEqual(before);
+    expect(withBigints(own)).toEqual(T.TS6.expectSettled);
   });
 
   it("L2: a live v1 open on fixed.escrowV1, its calls as build writes them and its read", async () => {
@@ -1839,14 +1839,15 @@ describe("mpp-subscription-tempo.json", () => {
     const statusOf = (...logs: EvmLog[]) =>
       sessionStatus({ ...close, transaction: `0x${"77".repeat(32)}` }, readerFor("eip155:42431", { status: 1, blockNumber: "90", logs }), FINAL);
     expect(await statusOf(log(KEY_REVOKED_TOPIC, topicOf(f.payer), topicOf(f.accessKey)))).toMatchObject({ state: "settled" });
-    // Through the pairing's own status, the close is before a position at its own block.
+    // Through the pairing's own status, the close at a position given at its own block is settled: an act decides
+    // wherever it lies, at or before the position given included (read-status rule 16).
     const revoked = readerFor("eip155:42431", { status: 1, blockNumber: "90", logs: [log(KEY_REVOKED_TOPIC, topicOf(f.payer), topicOf(f.accessKey))] });
     expect(await subscriptionTempo.status({ ...close, transaction: `0x${"77".repeat(32)}` }, revoked, { ...FINAL, after: 90n })).toEqual({
-      state: "failed",
-      reason: "before-position",
+      state: "settled",
       transaction: `0x${"77".repeat(32)}`,
       position: 90n,
       finality: "finalized",
+      presented: "unshown",
       foreign: [],
     });
     for (const logs of [

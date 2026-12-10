@@ -65,7 +65,8 @@ describe("the EVM session's close read", () => {
       { act: "payment", finality: "finalized", ...(after === undefined ? {} : { after }) },
     );
   const escrow = f.escrow as Hex;
-  const pending = { state: "pending", reason: "search-incomplete", foreign: [] };
+  // No search for H is made: its range is unread, so the answer has range left (read-status rule 13).
+  const pending = { state: "pending", reason: "search-incomplete", rangeLeft: true, foreign: [] };
 
   it("the three selectors are the draft's function signatures", () => {
     expect([...EVM_CLOSE_SELECTORS]).toEqual(SIGNATURES.map((s) => toFunctionSelector(s)));
@@ -84,14 +85,15 @@ describe("the EVM session's close read", () => {
     }
   });
 
-  it("the close names the challenge's recipient as the payee, and is before a position at its own block", async () => {
+  it("the close names the challenge's recipient as the payee, and stands with a position given at its own block", async () => {
     expect(ref.payee).toBe(JSON.parse(f.request).recipient);
+    // An act decides wherever it lies, at or before the position given included (read-status rule 16).
     expect(await read({ to: escrow, input: call.close(CHANNEL) }, 1, 90n)).toEqual({
-      state: "failed",
-      reason: "before-position",
+      state: "settled",
       transaction: TX,
       position: 90n,
       finality: "finalized",
+      presented: "unshown",
       foreign: [],
     });
   });
