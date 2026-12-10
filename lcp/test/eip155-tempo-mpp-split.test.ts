@@ -9,7 +9,7 @@ import { FETCHED, issuedDigest, pairingsOf, pairingsOfPlaced, placeSplit, tie } 
 import { tempoSplitMemo, tempoSplitMemoPush } from "../src/mpp-tempo.js";
 import type { TempoSearchReader as EvmSearchReader } from "../src/tempo.js";
 import { heldOf } from "./mpp-fixtures.js";
-import { DEV_KEY, H, splitVectors, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
+import { DEV_KEY, H, NOW, mppxPays, splitVectors, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
 import T14 from "./fixtures/tempo-t14-configurable.json" with { type: "json" };
 
 const FILE = new URL("../vectors/mpp-charge-tempo-split-memo.json", import.meta.url);
@@ -193,5 +193,19 @@ describe("the push form", () => {
     expect(pairingsOfPlaced(pullOnly as never)).toEqual([tempoSplitMemo.id]);
     expect(await tempoSplitMemoPush.bound(c)).toBe(H);
     expect(await tempoSplitMemo.bound(c)).toEqual({ refused: true, code: "mpp/credential-type" });
+  });
+
+  it("the stock client pays a sponsored charge by no push, and a push that moved under one is read as the chain took it", async () => {
+    const sponsored = (o: WireChallenge): WireChallenge => {
+      const r = JSON.parse(Buffer.from(o.request, "base64url").toString("utf8"));
+      return { ...o, request: Buffer.from(JSON.stringify({ ...r, methodDetails: { ...r.methodDetails, feePayer: true } })).toString("base64url") };
+    };
+    const pushOnly = sponsored(f.placed);
+    await expect(mppxPays(pushOnly, "push", NOW)).rejects.toThrow("Push mode is not supported for a challenge with a fee payer.");
+    expect(pairingsOfPlaced(pushOnly as never)).toEqual([]);
+    const c = heldOf({ presented: { ...structuredClone(f.credential), challenge: pushOnly }, fetched: f.fetched });
+    expect(await tempoSplitMemoPush.bound(c)).toBe(H);
+    const own = heldOf({ presented: structuredClone(f.credential), fetched: f.fetched });
+    expect(await tempoSplitMemoPush.reference(c, pushOnly as never)).toEqual(await tempoSplitMemoPush.reference(own, f.placed as never));
   });
 });

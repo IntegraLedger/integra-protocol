@@ -197,7 +197,7 @@
    ]
   },
   {
-   "case": "supportedModes absent names both forms; feePayer true takes nothing away",
+   "case": "supportedModes absent with feePayer true names the pull form alone: a sponsored charge is never pushed",
    "offer": {
     "realm": "api.seller.example",
     "method": "tempo",
@@ -206,9 +206,33 @@
     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo0MjQzMSwiZmVlUGF5ZXIiOnRydWV9fQ"
    },
    "expect": [
+    "mpp/charge/tempo/split-memo"
+   ]
+  },
+  {
+   "case": "supportedModes absent with feePayer false names both forms",
+   "offer": {
+    "realm": "api.seller.example",
+    "method": "tempo",
+    "intent": "charge",
+    "expires": "2026-09-21T14:18:20Z",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo0MjQzMSwiZmVlUGF5ZXIiOmZhbHNlfX0"
+   },
+   "expect": [
     "mpp/charge/tempo/split-memo",
     "mpp/charge/tempo/split-memo/push"
    ]
+  },
+  {
+   "case": "supportedModes [\"push\"] with feePayer true names no pairing: the stock client pays it neither way",
+   "offer": {
+    "realm": "api.seller.example",
+    "method": "tempo",
+    "intent": "charge",
+    "expires": "2026-09-21T14:18:20Z",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo0MjQzMSwiZmVlUGF5ZXIiOnRydWUsInN1cHBvcnRlZE1vZGVzIjpbInB1c2giXX19"
+   },
+   "expect": []
   },
   {
    "case": "methodDetails.zones is refused",

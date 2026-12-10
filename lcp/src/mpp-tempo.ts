@@ -165,17 +165,13 @@ function chainOf(e: Echoed): number {
 }
 
 /**
- * The echoed challenge of a credential for `pairing`, held to its filter (`echoedFor`). On push the challenge may also
- * be one that names pull alone, held to the pull form's filter: a payment that already moved under it is the push
- * form's (profile `mpp/charge/tempo/split-memo`, rule 3).
+ * The echoed challenge of a credential for `pairing`, held to its filter (`echoedFor`). On push it is held to the
+ * filter as a payment that already moved reads it (`landed`): the challenge may also be one that offers no push form,
+ * naming pull alone or having the fee paid for the payer, since a payment that already moved by push under it is read
+ * as the chain took it (profile `mpp/charge/tempo/split-memo`, rule 3).
  */
 function echoedSplit(presented: unknown, pairing: SplitId): ReturnType<typeof echoedFor> {
-  const e = echoedFor(presented, pairing);
-  if (pairing === PUSH && isRefusal(e) && e.code === "mpp/not-this-pairing") {
-    const pull = echoedFor(presented, PULL);
-    if (!isRefusal(pull)) return pull;
-  }
-  return e;
+  return echoedFor(presented, pairing, pairing === PUSH);
 }
 
 /** A `source` the credential carries names `sender`; one that names another account is `tempo/source-not-sender`. */

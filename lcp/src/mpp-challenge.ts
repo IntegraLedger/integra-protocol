@@ -584,11 +584,13 @@ export function expiresOf(checked: Checked): number | Refusal {
  * Checks a challenge as issued (no LCP member in `opaque`) and names its pairings, in the order they are offered. An
  * `expires` that is present must be an RFC 3339 date-time, else `mpp/expires-required`. Without `expires`, the pairings
  * whose `build` writes it into what the payer signs, and the NEAR Intents and XRP Ledger charges, whose drafts require
- * it, are left out, and a challenge left with no pairing is `mpp/expires-required`; a `charge` on the `lcp` method whose
- * `rail` is `hedera` or `stellar` is `mpp/expires-required` without it, by the method's own filter. These checks are
- * each pairing's one filter: they include every check its `build`, `bound` and `reference` make on the challenge alone,
- * and those take only a challenge `pairingsOfPlaced` names for the pairing, refusing any other with the code these
- * checks give it (`mpp/not-this-pairing` where they name only other pairings).
+ * it, are left out, and a challenge left with no pairing is `mpp/expires-required`; a `charge` on the `lcp` method
+ * whose `rail` is `hedera` or `stellar` is `mpp/expires-required` without it, by the method's own filter. These checks
+ * are each pairing's one filter: they include every check its `build`, `bound` and `reference` make on the challenge
+ * alone, and those take only a challenge `pairingsOfPlaced` names for the pairing, refusing any other with the code
+ * these checks give it (`mpp/not-this-pairing` where they name only other pairings), save that the Tempo charge's push
+ * form also reads a payment that already moved by push under a challenge offering no push form (profile
+ * `mpp/charge/tempo/split-memo`, rule 3).
  */
 export function pairingsOf(c: MppChallenge): readonly MppPairingId[] | Refusal {
   const checked = checkChallenge(c, false);
@@ -609,9 +611,11 @@ export function pairingsOfPlaced(c: MppChallenge): readonly MppPairingId[] {
 
 /**
  * The checks of `pairingsOf`. With `placed`, `opaque` may carry the LCP members `place` writes. With `carried`, the
- * carrier the seller writes after `place`, which `pairingsOf` takes absent (the Lightning invoice), is required.
+ * carrier the seller writes after `place`, which `pairingsOf` takes absent (the Lightning invoice), is required. With
+ * `landed`, a filter names, beside what the challenge offers, the forms by which a payment that already moved under it
+ * is read: the Tempo charge's push form under every challenge it takes whose amount is above zero.
  */
-export function checkChallenge(c: unknown, placed: boolean, carried = false): Checked | Refusal {
+export function checkChallenge(c: unknown, placed: boolean, carried = false, landed = false): Checked | Refusal {
   if (!isChallengeShape(c) || !hasHashableRealm(c)) return refusal("mpp/challenge-malformed");
   const key = `${c.intent}/${c.method}`;
   const check = Object.hasOwn(PAIRING_CHECKS, key) ? PAIRING_CHECKS[key] : undefined;
@@ -628,7 +632,7 @@ export function checkChallenge(c: unknown, placed: boolean, carried = false): Ch
   const md = request["methodDetails"];
   const details = md === undefined ? {} : isObject(md) ? (md as { [k: string]: Json }) : undefined;
   if (details === undefined) return refusal("mpp/request-malformed");
-  const named = check(request, details, c, carried);
+  const named = check(request, details, c, carried, landed);
   if (isRefusal(named)) return named;
   const pairings = expires === undefined ? named.filter((p) => !NEEDS_EXPIRES.has(p)) : named;
   if (pairings.length === 0 && named.length > 0) return refusal("mpp/expires-required");
@@ -640,6 +644,7 @@ export type PairingCheck = (
   details: { [k: string]: Json },
   challenge: MppChallenge,
   carried: boolean,
+  landed: boolean,
 ) => readonly MppPairingId[] | Refusal;
 
 /**
@@ -695,20 +700,24 @@ function evmChargePairings(r: { [k: string]: Json }, d: { [k: string]: Json }, c
  * `mpp/chain-id-required`, since the draft reads an absent one as Moderato; `methodDetails.zones` present is
  * `mpp/zones-not-served`, and `machineTokenEnabled` other than absent or `false` is `mpp/machine-token-enabled`; a zero
  * `amount` names no pairing, its payment being an off-chain proof that moves nothing; `methodDetails.memo` present is
- * `mpp/carrier-taken`. The forms are read from `supportedModes` alone, absent being pull and push: pull names
- * `mpp/charge/tempo/split-memo`, push `mpp/charge/tempo/split-memo/push`; a list that is not of those two, or is empty,
- * is `mpp/request-malformed`, as is a `feePayer` that is not a boolean. `splits` reads as `tempoSplits` reads them. The
- * split carrying H is the one whose `memo` is the H the challenge's id carries: there is at most one, and it is
- * `{recipient, amount: 1, memo: H}` with the request's own `recipient`, else `mpp/split-not-placed`; with `carried` (a
- * challenge as placed, or echoed) it is required. Beside it the seller's own splits number at most nine, else
- * `mpp/splits-malformed`, and the primary transfer, `amount` less every split and the one that carries H, must be above
- * zero, else `mpp/input-malformed`.
+ * `mpp/carrier-taken`. The forms are read from `supportedModes`, absent being pull and push, and `feePayer`: pull names
+ * `mpp/charge/tempo/split-memo`, and push `mpp/charge/tempo/split-memo/push` unless `feePayer` is `true`, since a
+ * sponsored charge is paid only by the transaction the server co-signs; a list that is not of those two, or is empty,
+ * is `mpp/request-malformed`, as is a `feePayer` that is not a boolean. With `landed` (`checkChallenge`), push is named
+ * under every challenge these checks take whose amount is above zero: a payment that already moved by push is read as
+ * the chain took it, under a challenge naming pull alone or a sponsored one (profile rule 3). `splits` reads as
+ * `tempoSplits` reads them. The split carrying H is the one whose `memo` is the H the challenge's id carries: there is
+ * at most one, and it is `{recipient, amount: 1, memo: H}` with the request's own `recipient`, else
+ * `mpp/split-not-placed`; with `carried` (a challenge as placed, or echoed) it is required. Beside it the seller's own
+ * splits number at most nine, else `mpp/splits-malformed`, and the primary transfer, `amount` less every split and the
+ * one that carries H, must be above zero, else `mpp/input-malformed`.
  */
 function tempoChargePairings(
   r: { [k: string]: Json },
   d: { [k: string]: Json },
   c: MppChallenge,
   carried: boolean,
+  landed: boolean,
 ): readonly MppPairingId[] | Refusal {
   if (!isAddress(r["currency"]) || !isAddress(r["recipient"]) || !isDecimal(r["amount"])) {
     return refusal("mpp/request-malformed");
@@ -737,7 +746,10 @@ function tempoChargePairings(
   if (BigInt(r["amount"] as string) - total <= 0n) return refusal("mpp/input-malformed");
   const out: MppPairingId[] = [];
   if (modes === undefined || modes.includes("pull")) out.push("mpp/charge/tempo/split-memo");
-  if (modes === undefined || modes.includes("push")) out.push("mpp/charge/tempo/split-memo/push");
+  // Stock mppx 0.22.10's client never pushes a sponsored charge and its server refuses the `hash` credential for one
+  // (src/tempo/client/Charge.ts:414-441, src/tempo/server/Charge.ts:338-343; draft-tempo-charge-00 req-tempo-charge-031).
+  const offered = (modes === undefined || modes.includes("push")) && d["feePayer"] !== true;
+  if (offered || landed) out.push("mpp/charge/tempo/split-memo/push");
   return out;
 }
 
@@ -1553,10 +1565,12 @@ export interface Echoed {
  * credential type, mode or `usdc` profile, or no `expires` where `pairing` needs it) is `mpp/not-this-pairing`, as
  * `advertise` and `build` answer for the same challenge. Each pairing's `build` takes the chosen challenge through this
  * one step (`chosenHeld`), its `bound` and `reference` the echoed one (`echoedFor`), and a session's `closeRef` the issued one
- * (`issuedFor`), so none of them takes a challenge `pairingsOf` would not name for that pairing.
+ * (`issuedFor`), so none of them takes a challenge `pairingsOf` would not name for that pairing, save the one `landed`
+ * admits: with it, the filter names the forms by which a payment that already moved under the challenge is read
+ * (`checkChallenge`), which the Tempo charge's push form reads.
  */
-export function checkedFor(c: unknown, pairing: MppPairingId): Checked | Refusal {
-  const checked = checkChallenge(c, true, true);
+export function checkedFor(c: unknown, pairing: MppPairingId, landed = false): Checked | Refusal {
+  const checked = checkChallenge(c, true, true, landed);
   if (isRefusal(checked)) return checked;
   return checked.pairings.includes(pairing) ? checked : refusal("mpp/not-this-pairing");
 }
@@ -1574,14 +1588,15 @@ export function offeredFor(offer: unknown, pairing: MppPairingId): Checked | Ref
 /**
  * The echoed challenge of a credential for `pairing`: H from `echoedRead`'s checks, the ones `challengeBound` makes save
  * the recorded id, which this function is not given (the id derives from H and `opaque` names it); the challenge's
- * intent and method, which must be `pairing`'s; and the challenge held to `pairing`'s filter (`checkedFor`), whose
- * refusal it gives.
+ * intent and method, which must be `pairing`'s; and the challenge held to `pairing`'s filter (`checkedFor`, with
+ * `landed`), whose refusal it gives.
  */
 export function echoedFor(
   c: unknown,
   pairing: MppPairingId,
+  landed = false,
 ): { h: AtrHash; checked: Echoed; payload: { [k: string]: Json } } | Refusal {
-  const held = heldFor(c, pairing, true);
+  const held = heldFor(c, pairing, true, landed);
   if (isRefusal(held)) return held;
   const credential = c as MppCredential;
   const echoed = echoedOf(asWire(credential.challenge) as MppChallenge & { id: string }, held.request);
@@ -1604,19 +1619,20 @@ export function issuedFor(challenge: unknown, pairing: MppPairingId): Checked | 
 
 /**
  * `echoedRead`'s checks, then the challenge's intent and method, which must be `pairing`'s, and the challenge held to
- * `pairing`'s filter (`checkedFor`), whose refusal it gives.
+ * `pairing`'s filter (`checkedFor`, with `landed`), whose refusal it gives.
  */
 function heldFor(
   c: unknown,
   pairing: MppPairingId,
   bound: boolean,
+  landed = false,
 ): { h: AtrHash | undefined; request: { [k: string]: Json }; checked: Checked } | Refusal {
   const read = echoedRead(c, bound);
   if (isRefusal(read)) return read;
   const challenge = asWire((c as MppCredential).challenge);
   const [, intent, method] = pairing.split("/");
   if (challenge.intent !== intent || challenge.method !== method) return refusal("mpp/not-this-pairing");
-  const checked = checkedFor(challenge, pairing);
+  const checked = checkedFor(challenge, pairing, landed);
   if (isRefusal(checked)) return checked;
   return { h: read.h, request: read.request, checked };
 }

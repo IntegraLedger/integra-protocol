@@ -234,7 +234,9 @@ export async function splitVectors(): Promise<Record<string, unknown>> {
   const challenges = [
     { case: "supportedModes [\"pull\"] names the pull form alone", offer: offer(true, ["pull"]), expect: [PULL] },
     { case: "supportedModes [\"push\"] names the push form alone", offer: offer(false, ["push"]), expect: [PUSH] },
-    { case: "supportedModes absent names both forms; feePayer true takes nothing away", offer: withDetails({ supportedModes: undefined }), expect: both },
+    { case: "supportedModes absent with feePayer true names the pull form alone: a sponsored charge is never pushed", offer: withDetails({ supportedModes: undefined }), expect: [PULL] },
+    { case: "supportedModes absent with feePayer false names both forms", offer: withDetails({ supportedModes: undefined, feePayer: false }), expect: both },
+    { case: "supportedModes [\"push\"] with feePayer true names no pairing: the stock client pays it neither way", offer: withDetails({ supportedModes: ["push"] }), expect: [] },
     { case: "methodDetails.zones is refused", offer: withDetails({ zones: [{ zoneId: 1 }] }), expect: { refused: true, code: "mpp/zones-not-served" } },
     { case: "machineTokenEnabled true is refused", offer: withDetails({ machineTokenEnabled: true }), expect: { refused: true, code: "mpp/machine-token-enabled" } },
     { case: "methodDetails.memo is the carrier taken", offer: withDetails({ memo: `0x${"00".repeat(32)}` }), expect: { refused: true, code: "mpp/carrier-taken" } },
