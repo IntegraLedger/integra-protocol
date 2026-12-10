@@ -43,7 +43,8 @@ import {
 import type { Act, StatusAnswer } from "../../../src/internal/read.js";
 import { CASE_MARK_OF, ledgerReader, txHashOf, txNameOf, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { ACTS, READ_STATUS, answering } from "../harness.js";
+import { ACTS, READ_STATUS, answering, giving } from "../harness.js";
+import { blockMembers } from "../../evm-blocks.js";
 
 const NETWORK = "eip155:84532" as const;
 const CHAIN = 84532n;
@@ -340,7 +341,7 @@ function chargeCannot(c: ReadCase, act: Act): string | undefined {
 
 /** An EIP-3009 form: the case on the ledger, through the pairing's own `status`. */
 function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): DeclaredForm {
-  const inapplicable = declarations([...CHARGE_DECLARED, ...UNPROVEN_DECLARED, ...HELD_DECLARED, ...ONE_TRANSFER_DECLARED]);
+  const inapplicable = declarations([...CHARGE_DECLARED, ...WALK_PROVES_DECLARED, ...HELD_DECLARED, ...ONE_TRANSFER_DECLARED]);
   return {
     form: {
       subject: entry.id,
@@ -354,7 +355,7 @@ function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): Dec
         if (c.facts.seen.some((x) => (x.moved?.length ?? 0) > 1)) return { inapplicable: "an EIP-3009 use moves one transfer" };
         const plan = planOf(c);
         const spec = eip3009Ledger(c, plan);
-        const reader = { ...ledgerReader(spec), ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}) };
+        const reader = { ...walking(spec), ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}) };
         return {
           run: async () =>
             caseAnswer(await entry.status(eip3009Ref(c, plan), reader, queryOf(c, act) as never), plan, c),
@@ -548,7 +549,7 @@ function permit2Ledger(c: ReadCase, plan: Plan): LedgerSpec {
 
 /** The Permit2 form: the case on the ledger, through the pairing's own `status`. */
 function permit2Form(): DeclaredForm {
-  const inapplicable = declarations([...CHARGE_DECLARED, ...UNPROVEN_DECLARED, ...HELD_DECLARED, ...PERMIT2_DECLARED]);
+  const inapplicable = declarations([...CHARGE_DECLARED, ...WALK_PROVES_DECLARED, ...HELD_DECLARED, ...PERMIT2_DECLARED]);
   return {
     form: {
       subject: evmPermit2.id,
@@ -561,7 +562,7 @@ function permit2Form(): DeclaredForm {
         if (cannot !== undefined) return { inapplicable: cannot };
         const plan = planOf(c);
         const reader = {
-          ...ledgerReader(permit2Ledger(c, plan)),
+          ...walking(permit2Ledger(c, plan)),
           ...(c.facts.unreadable === "chain-mismatch" ? { network: "eip155:1" as const } : {}),
         };
         return { run: async () => caseAnswer(await evmPermit2.status(permit2Ref(c, plan), reader, queryOf(c, act) as never), plan, c) };
@@ -860,18 +861,25 @@ const CHARGE_DECLARED: readonly Inapplicable[] = [
 ];
 
 /**
- * On `evm/authorization`, `usdc/evm` and `evm/permit2`: each search is a log listing, which proves no absence, so every
- * case at coverage `full` answering `instrument-unused`, `instrument-consumed` or `transaction-failed` is answered
- * `pending`, `absence-unproven`, as the cases whose search, read whole, proves none are (read-status rules 25 and 28).
+ * A ledger's reader with the headers and receipts of its blocks, so that the read walks the blocks where its log
+ * listing proves no absence (the profile eip155-block-walk; NETWORK is one it lists).
  */
-const UNPROVEN_TEXT =
-  `${DECLARED}: on evm/authorization, usdc/evm and evm/permit2, the cases answering instrument-unused, instrument-consumed ` +
-  "or transaction-failed, since each search is a log listing (eth_getLogs), which an endpoint behind the head or an index " +
-  "that leaves an entry out answers short without saying so: it proves no absence, and the read answers pending, " +
-  "absence-unproven, where it would answer failed for any reason but before-position (mpp-charge.md rule 15; " +
-  "read-status rules 25 and 28)";
-const UNPROVEN_DECLARED: readonly Inapplicable[] = ["instrument-unused", "instrument-consumed", "transaction-failed"].flatMap((r) =>
-  answering(r, UNPROVEN_TEXT),
+function walking(spec: LedgerSpec): ReturnType<typeof ledgerReader> {
+  const blocks = blockMembers({ txs: spec.txs, latest: spec.heads.latest });
+  return { ...ledgerReader(spec), headers: blocks.headers, blockReceipts: blocks.blockReceipts } as ReturnType<typeof ledgerReader>;
+}
+
+/**
+ * On `evm/authorization`, `usdc/evm` and `evm/permit2`: through a reader that walks the blocks, on a network the profile
+ * eip155-block-walk lists, as the read kit's is, the search read whole is the walk, which proves absence, so the cases
+ * whose search, read whole, proves none cannot arise (read-status rules 25 and 28).
+ */
+const WALK_PROVES_DECLARED: readonly Inapplicable[] = giving(
+  "a search read whole that proves no absence",
+  `${DECLARED}: on evm/authorization, usdc/evm and evm/permit2, the cases whose search, read whole, proves no absence, ` +
+    "since on a network the profile eip155-block-walk lists, through a reader with headers and blockReceipts, as the read " +
+    "kit's is, the search read whole is the block walk, which proves absence (mpp-charge.md rule 15; eip155-block-walk; " +
+    "read-status rules 25 and 28)",
 );
 
 /** On `evm/authorization`, `usdc/evm` and `evm/permit2`: the reads hold their value and read it at both heads. */

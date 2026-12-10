@@ -37,6 +37,7 @@ import {
   type UnreadableReason,
 } from "./read.js";
 import type { Coverage } from "./registry.js";
+import type { EvmBlockReceipt, EvmHeader, EvmProof } from "./evm-block-walk.js";
 
 export type { Hex } from "../evm-abi.js";
 /** CAIP-2 for EVM chains; the reference is the decimal chain id. */
@@ -229,6 +230,22 @@ export interface EvmReader {
    * reads no lapse.
    */
   block?(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint }>;
+  /**
+   * The headers of blocks `from` to `to`, in order from `from`: as many as the reader serves in one call and at least
+   * one, `null` in place of a block the endpoint does not hold (`eth_getHeaderByNumber`, or `eth_getBlockByNumber(n,
+   * false)`). With `blockReceipts`, it lets a read make the block walk of the profile `eip155-block-walk` on a network
+   * that profile lists, whose search proves absence. Absent where the reader reads no headers: the read makes no walk,
+   * and its log search proves no absence.
+   */
+  headers?(from: bigint, to: bigint): Promise<readonly (EvmHeader | null)[]>;
+  /**
+   * `eth_getBlockReceipts(header.hash)`: the receipts of the block `header` names, in order; `null` where the endpoint
+   * holds none. The walk holds the answer whole to the header's `receiptsRoot`. A bound the reader sets on the answer is
+   * derived from the header it is given, by the chain's own rules for that block, never a constant a busier block
+   * outgrows: an answer over it rejects `too-large` and ends the walk at that block. Absent where the reader reads no
+   * block's receipts: the read makes no walk.
+   */
+  blockReceipts?(header: EvmHeader): Promise<readonly EvmBlockReceipt[] | null>;
 }
 
 /** A log as `eth_getLogs` gives it: the log, the transaction that emitted it, its block and its index in the block. */
@@ -285,12 +302,16 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
  * writes (read-status rule 19): the search reads on past each, and the next call names each again without reading it
  * again; and `walk`, on a Tempo read whose value reads consumed and whose search met no transaction that consumed it,
  * how far the walk down from the head to the block that consumed it, and through that block's transactions, has read
- * (`EvmWalk`), so that the next call resumes it there. `found` is absent where no call met such a transaction, and on a
- * read that carries none; `span` where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read
- * has not begun to read below the position given; `undecoded` where the search met no transaction it could not decode;
- * `walk` where no walk has begun, or where one found the transaction that consumed the value and read it. Only `block`,
- * `below` and `walk` move the search: a position is past another where its `block` is later, or, at the same block, its
- * `below` lower, or, at the same block and `below`, its `walk` further on (`movedOn`).
+ * (`EvmWalk`), so that the next call resumes it there; and `proof`, where the read has begun the block walk of the
+ * profile `eip155-block-walk`, which then is the search for H from the block after the position given to the latest
+ * head, the log listing no longer read, how far it has read (`EvmProof`), the transaction `found` carries then lying
+ * below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
+ * where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below
+ * the position given; `undecoded` where the search met no transaction it could not decode; `walk` where no walk has
+ * begun, or where one found the transaction that consumed the value and read it; `proof` where no block walk has begun.
+ * Only `block`, `below`, `walk` and `proof` move the search: a position is past another where its `block` is later, or,
+ * at the same block, its `below` lower, or, at the same block and `below`, its `walk` further on, or, at the same block,
+ * `below` and `walk`, its `proof` further on (`movedOn`).
  */
 export interface EvmCursor extends CarriesUndecoded {
   readonly block: bigint;
@@ -298,6 +319,7 @@ export interface EvmCursor extends CarriesUndecoded {
   readonly span?: bigint;
   readonly below?: bigint;
   readonly walk?: EvmWalk;
+  readonly proof?: EvmProof;
 }
 
 /**
@@ -348,6 +370,29 @@ export function walkMovedOn(answered: EvmWalk | undefined, began: EvmWalk | unde
 }
 
 /**
+ * Whether a walk position is past another (read-status rule 19): it has begun where the other had not; its `settled`
+ * is later; or, at the same `settled`, its `next` is later. A restart after a reorganisation keeps `settled` and moves
+ * `next` back, and moves the walk on only once it passes the `next` it began from.
+ */
+export function proofMovedOn(answered: EvmProof | undefined, began: EvmProof | undefined): boolean {
+  if (answered === undefined) return false;
+  if (began === undefined) return true;
+  const a = answered.settled?.block ?? -1n;
+  const b = began.settled?.block ?? -1n;
+  if (a !== b) return a > b;
+  return answered.next > began.next;
+}
+
+/** A walk position of the form `EvmProof` states. */
+export function isEvmProof(p: unknown): p is EvmProof {
+  if (!isObject(p) || typeof p["next"] !== "bigint" || p["next"] < 0n) return false;
+  if (p["parent"] !== undefined && (!isTxHash(p["parent"]) || p["next"] === 0n)) return false;
+  const s = p["settled"];
+  if (s === undefined) return true;
+  return isObject(s) && typeof s["block"] === "bigint" && s["block"] >= 0n && s["block"] < p["next"] && isTxHash(s["hash"]);
+}
+
+/**
  * What an EVM `status` answers: its positions are block numbers, its search position an `EvmCursor`, its marks
  * `EvmMark`.
  */
@@ -359,8 +404,8 @@ export type EvmQuery<Ref> = StatusQuery<Ref, bigint, EvmMark, EvmCursor>;
 
 /**
  * A search position of the form `EvmCursor` states: a block; where it names one, a transaction's hash; where it gives
- * them, a span of at least one block, a block below the position given, and a list of transactions' hashes the search
- * could not decode.
+ * them, a span of at least one block, a block below the position given, a list of transactions' hashes the search
+ * could not decode, a Tempo walk of the form `EvmWalk` states, and a block walk of the form `EvmProof` states.
  */
 export function isEvmCursor(c: unknown): c is EvmCursor {
   if (!isObject(c) || typeof c["block"] !== "bigint" || c["block"] < 0n) return false;
@@ -369,6 +414,7 @@ export function isEvmCursor(c: unknown): c is EvmCursor {
   const u = c["undecoded"];
   if (u !== undefined && !(Array.isArray(u) && u.every(isTxHash))) return false;
   if (c["walk"] !== undefined && !isEvmWalk(c["walk"])) return false;
+  if (c["proof"] !== undefined && !isEvmProof(c["proof"])) return false;
   return c["found"] === undefined || isTxHash(c["found"]);
 }
 
@@ -376,16 +422,18 @@ export function isEvmCursor(c: unknown): c is EvmCursor {
  * Whether a call moved the search on (read-status rule 19): whether the position it answers is past the one it began
  * from, its `block` later, or, at the same block, its `below` lower than the one it began from, or set where that one
  * read nothing below the position given (`began.below` absent), or, at the same block and `below`, its `walk` further on
- * (`walkMovedOn`). `span`, `found` and `undecoded` move the search nowhere. No position answered is past none.
+ * (`walkMovedOn`), or, at the same block, `below` and `walk`, its `proof` further on (`proofMovedOn`). `span`, `found`
+ * and `undecoded` move the search nowhere. No position answered is past none.
  */
 export function movedOn(
   answered: EvmCursor | undefined,
-  began: { readonly block: bigint; readonly below?: bigint; readonly walk?: EvmWalk },
+  began: { readonly block: bigint; readonly below?: bigint; readonly walk?: EvmWalk; readonly proof?: EvmProof },
 ): boolean {
   if (answered === undefined) return false;
   if (answered.block !== began.block) return answered.block > began.block;
   if (answered.below !== began.below) return answered.below !== undefined && (began.below === undefined || answered.below < began.below);
-  return walkMovedOn(answered.walk, began.walk);
+  if (walkMovedOn(answered.walk, began.walk) || walkMovedOn(began.walk, answered.walk)) return walkMovedOn(answered.walk, began.walk);
+  return proofMovedOn(answered.proof, began.proof);
 }
 
 /** A transaction's hash: 32 bytes in hex. */

@@ -1,12 +1,23 @@
 /** The data of the MPP pairings on EVM chains and Tempo, and of `usdc` on EVM chains and Circle Gateway. */
 import { freeze } from "./freeze.js";
 
+/**
+ * The block walk of the profile `eip155-block-walk`, which the searches that reach every act carrying H make where their
+ * listing, read whole, would answer `absence-unproven`.
+ */
+const BLOCK_WALK_TEXT =
+  " On a network the profile `eip155-block-walk` lists, through a reader with `headers` and `blockReceipts`, where the " +
+  "search read whole would answer `absence-unproven`, the read walks the blocks from the block after the position to " +
+  "the latest head: every header, linked, and the receipts of each block whose bloom may hold a log of the search, held " +
+  "whole to its receipts root; read whole, the walk proves absence.";
+
 const AUTHORIZATION_SEARCH =
   "`[AuthorizationUsed, payer, nonce]` on every contract, a hit on another contract counted only where the payer's " +
   "signature verifies in that contract's own domain, one the read cannot decode or verify holding the search at it; a " +
   "cancellation by `[AuthorizationCanceled, null, nonce]` on the asset. From the position the caller gives to the latest " +
   "head, in pages of at most 10,000 blocks halved where the endpoint refuses one or times out on it, the position reached " +
-  "returned.";
+  "returned." +
+  BLOCK_WALK_TEXT;
 
 const NAMED_TRANSACTION =
   "No search: the transaction the seller names, read after the position recorded when the agreement settled, and never " +
@@ -103,7 +114,8 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "caller gives `reference` as `issue`, in the Permit2 witness transfer whose owner is the payer, naming the hit's token, " +
         "recipient and amount, the bit of the call's own nonce set at its block and unset before; a cancellation by Permit2's `UnorderedNonceInvalidation` with the payer as owner; an " +
         "EIP-3009 use of the same nonce the token logged, the `authorization` charge of the same challenge, an act of " +
-        "another kind. From the position the caller gives to the latest head, in pages of at most 10,000 blocks.",
+        "another kind. From the position the caller gives to the latest head, in pages of at most 10,000 blocks." +
+        BLOCK_WALK_TEXT,
       history: "an archive JSON-RPC endpoint for Permit2 state the node no longer holds",
       contracts: ["Permit2"],
       lapse: "`deadline` (the challenge's `expires`): the Permit2 bit unset at a `finalized` block past it, and at the latest block",

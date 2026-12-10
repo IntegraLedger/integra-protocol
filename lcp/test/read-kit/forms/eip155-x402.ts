@@ -25,6 +25,7 @@ import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exa
 import { checkoutMandateX402 } from "../../../src/ap2.js";
 import { spendPermissionsEip155 } from "../../../src/spend-permissions.js";
 import { abiStringOf, readerOf, topicOf, wordOf, type Chain, type ChainTx } from "../../evm-chain.js";
+import { blockMembers } from "../../evm-blocks.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, giving, READ_STATUS } from "../harness.js";
 
@@ -373,7 +374,11 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
         validBefore: (vb).toString(),
         presented: { token: ASSET, from: PAYER, to: PAYEE, value: presentedAmount.toString(), nonce: values.v.toLowerCase() },
       };
-      return back(await read.status(ref as never, readerOf(chain) as never, queryOf(c, act, l)), l);
+      // The reader serves the ledger's headers and receipts, so that the read walks the blocks where its listing proves
+      // no absence (the profile eip155-block-walk; NETWORK is one it lists).
+      const blocks = blockMembers({ txs: chain.txs, latest: chain.heads.latest });
+      const reader = { ...readerOf(chain), headers: blocks.headers, blockReceipts: blocks.blockReceipts };
+      return back(await read.status(ref as never, reader as never, queryOf(c, act, l)), l);
     },
   };
 }
@@ -1094,12 +1099,18 @@ const EACH_TRANSFER = opening(
   `${MARKS}: on eip3009 and both Permit2 pairings, each transfer of what moved is named by its transaction and its place, since a use moves one transfer and the scheme's proxy one`,
 );
 
-const LISTING_3009 = `${MARKS}: on x402/exact/eip155/eip3009, instrument-unused and instrument-consumed, since its search for H is a listing of logs, which an endpoint behind the range or an index that leaves an entry out answers short without saying so, so that it proves no absence (its profile's rule 13; read-status rule 25): read whole, it answers pending, absence-unproven, where it would answer either`;
-/** The cases whose search, read whole, rests on the EIP-3009 read's listing, which proves no absence. */
-const UNPROVEN_3009 = [...answering("instrument-unused", LISTING_3009), ...answering("instrument-consumed", LISTING_3009)];
+/**
+ * The cases whose search, read whole, proves no absence: on x402/exact/eip155/eip3009 through a reader that walks the
+ * blocks, on a network the profile eip155-block-walk lists, as the read kit's reader does, the search read whole is the
+ * walk, which proves absence.
+ */
+const WALK_PROVES = giving(
+  "a search read whole that proves no absence",
+  `${MARKS}: on x402/exact/eip155/eip3009, the cases whose search, read whole, proves no absence, since on a network the profile eip155-block-walk lists, through a reader with headers and blockReceipts, as the read kit's is, the search read whole is the block walk, which proves absence (its profile's rules 13 and 22; eip155-block-walk; read-status rule 25)`,
+);
 
 /** The declarations of `x402/exact/eip155/eip3009`. */
-export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, UNPROVEN_3009), [
+export const EIP3009_DECLARED: readonly Inapplicable[] = meeting(once(TX_FAILED, NOT_FOUND, NOPOS, HELD_HEAD, EACH_TRANSFER, WALK_PROVES), [
   ["search-incomplete is answered before not-found", BOTH],
 ]);
 

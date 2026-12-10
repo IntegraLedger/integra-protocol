@@ -1,0 +1,288 @@
+// The five pairings whose search the block walk proves (the profile eip155-block-walk): x402/exact/eip155/eip3009,
+// ap2/checkout-mandate/x402, mpp/charge/evm/authorization, mpp/charge/usdc/evm and mpp/charge/evm/permit2. Through a
+// reader with `headers` and `blockReceipts`, on a network the profile lists, each read walks its range where it would
+// otherwise answer `absence-unproven`: the walk finds the act a log listing leaves out, and, finding none, proves the
+// absence that lets the read answer `failed`. Without the two members, on another network, or from below the network's
+// first block, the read answers as before. The walk moves on in every call and carries its position; a reorganisation
+// above the final mark restarts it from there, never `unreadable`; a read that fails where the walk began is.
+// Constructed ledger (eip155-tempo-mpp-ledger.ts) with its blocks (evm-blocks.ts); signatures and calls come from viem
+// 2.57.4 over EIP-3009 as FiatTokenV2_2 publishes it and Permit2 as Uniswap/permit2 publishes it.
+import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, parseAbi, parseSignature } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { describe, expect, it } from "vitest";
+import { ReaderError, type Hex } from "../src/evm.js";
+import { BINDINGS } from "../src/index.js";
+import type { EvmCursor, EvmQuery, EvmReader } from "../src/internal/evm.js";
+import { ledgerReader, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import { blockMembers, type Blocks } from "./evm-blocks.js";
+
+const ABI = parseAbi([
+  "function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, uint8 v, bytes32 r, bytes32 s)",
+  "function permitWitnessTransferFrom(((address token, uint256 amount) permitted, uint256 nonce, uint256 deadline) permit, (address to, uint256 requestedAmount) transferDetails, address owner, bytes32 witness, string witnessTypeString, bytes signature)",
+  "event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)",
+  "event AuthorizationCanceled(address indexed authorizer, bytes32 indexed nonce)",
+  "event Transfer(address indexed from, address indexed to, uint256 value)",
+]);
+type Status = (ref: unknown, reader: EvmReader, query: EvmQuery<unknown>) => Promise<{ state: string; reason?: string; search?: EvmCursor }>;
+const statusOf = (id: string): Status => {
+  const e = BINDINGS.find((b) => b.id === id) as { status?: Status } | undefined;
+  if (e?.status === undefined) throw new Error(`${id} has no status`);
+  return e.status;
+};
+
+const ASSET = "0x036cbd53842c5426634e7929541ec2318f3dcf7e" as Hex;
+const OTHER = `0x${"0b".repeat(20)}` as Hex;
+const PAYEE = "0x209693bc6afc0c5328ba36faf03c514ef312287c" as Hex;
+const PERMIT2 = "0x000000000022d473030f116ddee9f6b43ac78ba3" as Hex;
+// Hardhat's first development key: a published test key that holds nothing.
+const account = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80");
+const PAYER = account.address.toLowerCase() as Hex;
+/** H, the single-use value of every EIP-3009 read here: H itself, the AP2 mandate's nonce, or the MPP challenge's digest. */
+const V = `0x${"e1".repeat(32)}` as Hex;
+const WITNESS = `0x${"77".repeat(32)}` as Hex;
+const NONCE = `0x${"ab".repeat(31)}05` as Hex;
+const RETRY_NONCE = `0x${"ab".repeat(31)}06` as Hex;
+/** Blocks are 1,000 + 12 s apart (the ledger's time), so every final head here is past the bound, 1,400. */
+const BOUND = "1400";
+const word = (s: string): Hex => encodeAbiParameters([{ type: "string" }], [s]);
+const query = (after: bigint, search?: EvmCursor): EvmQuery<unknown> => ({ act: "payment", finality: "finalized", after, ...(search === undefined ? {} : { search }) });
+
+/** The payer's EIP-3009 use of V on the other token, to the payee, at `block`, its signature in that token's domain. */
+async function useOnOther(block: bigint, chainId: number): Promise<LedgerTx> {
+  const message = { from: account.address, to: PAYEE, value: 1000n, validAfter: 0n, validBefore: 1400n, nonce: V };
+  const sig = parseSignature(
+    await account.signTypedData({
+      domain: { name: "USD Coin", version: "2", chainId, verifyingContract: OTHER },
+      types: {
+        TransferWithAuthorization: [
+          { name: "from", type: "address" },
+          { name: "to", type: "address" },
+          { name: "value", type: "uint256" },
+          { name: "validAfter", type: "uint256" },
+          { name: "validBefore", type: "uint256" },
+          { name: "nonce", type: "bytes32" },
+        ],
+      },
+      primaryType: "TransferWithAuthorization",
+      message,
+    }),
+  );
+  return {
+    hash: `0x${"3a".repeat(32)}` as Hex,
+    block,
+    status: 1,
+    from: `0x${"fa".repeat(20)}` as Hex,
+    to: OTHER,
+    input: encodeFunctionData({ abi: ABI, functionName: "transferWithAuthorization", args: [account.address, PAYEE, 1000n, 0n, 1400n, V, Number(sig.v ?? 27n + BigInt(sig.yParity)), sig.r, sig.s] }) as Hex,
+    logs: [
+      { address: OTHER, topics: encodeEventTopics({ abi: ABI, eventName: "AuthorizationUsed", args: { authorizer: account.address, nonce: V } }) as Hex[], data: "0x" as Hex },
+      { address: OTHER, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: account.address, to: PAYEE } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [1000n]) },
+    ],
+  };
+}
+
+/** The payer's cancellation of V on the asset, at `block`. */
+function cancellation(block: bigint): LedgerTx {
+  return {
+    hash: `0x${"c4".repeat(32)}` as Hex,
+    block,
+    status: 1,
+    from: PAYER,
+    to: ASSET,
+    input: "0x",
+    logs: [{ address: ASSET, topics: encodeEventTopics({ abi: ABI, eventName: "AuthorizationCanceled", args: { authorizer: account.address, nonce: V } }) as Hex[], data: "0x" as Hex }],
+  };
+}
+
+/** `authorizationState(payer, V)` on the asset, used from `usedFrom`; the other token's `name()` and `version()`. */
+function eip3009Calls(usedFrom?: bigint): NonNullable<LedgerSpec["call"]> {
+  return (to, data, block) => {
+    if (to.toLowerCase() === ASSET && data.startsWith("0xe94a0102")) return `0x${(usedFrom !== undefined && block >= usedFrom ? 1n : 0n).toString(16).padStart(64, "0")}` as Hex;
+    if (to.toLowerCase() === OTHER && data === "0x06fdde03") return word("USD Coin");
+    if (to.toLowerCase() === OTHER && data === "0x54fd4d50") return word("2");
+    throw new Error("execution reverted");
+  };
+}
+
+/** The payer's Permit2 witness transfer of 1,000 to the payee under `nonce`, carrying the challenge's witness. */
+function permit2Transfer(hash: Hex, block: bigint, nonce: Hex): LedgerTx {
+  return {
+    hash,
+    block,
+    status: 1,
+    from: `0x${"fa".repeat(20)}` as Hex,
+    to: PERMIT2,
+    input: encodeFunctionData({
+      abi: ABI,
+      functionName: "permitWitnessTransferFrom",
+      args: [
+        { permitted: { token: ASSET, amount: 1000n }, nonce: BigInt(nonce), deadline: BigInt(BOUND) },
+        { to: PAYEE, requestedAmount: 1000n },
+        PAYER,
+        WITNESS,
+        "PaymentWitness witness)PaymentWitness(bytes32 challengeHash,string externalId)TokenPermissions(address token,uint256 amount)",
+        "0x",
+      ],
+    }) as Hex,
+    logs: [{ address: ASSET, topics: encodeEventTopics({ abi: ABI, eventName: "Transfer", args: { from: PAYER, to: PAYEE } }) as Hex[], data: encodeAbiParameters([{ type: "uint256" }], [1000n]) }],
+  };
+}
+
+/** `nonceBitmap(payer, word)`, each nonce's bit set from the block given for it. */
+function bitmap(from: readonly (readonly [Hex, bigint])[]): NonNullable<LedgerSpec["call"]> {
+  return (_to, data, block) => {
+    if (!data.startsWith("0x4fe02b44")) throw new ReaderError("transport", "no such call");
+    const bits = from.reduce((w, [n, at]) => (block >= at ? w | (1n << (BigInt(n) & 0xffn)) : w), 0n);
+    return `0x${bits.toString(16).padStart(64, "0")}` as Hex;
+  };
+}
+
+/** A ledger's reader with the walk's two members, its log listing leaving out `holed`'s logs where named. */
+function walking(spec: LedgerSpec, blocks: Omit<Blocks, "txs" | "latest"> = {}, holed?: Hex) {
+  const base = ledgerReader(spec);
+  // The blocks object itself, so that a test that changes its fork changes the chain the members serve.
+  const members = blockMembers(Object.assign(blocks, { txs: spec.txs, latest: spec.heads.latest }) as Blocks);
+  const reader = {
+    ...base,
+    ...(holed === undefined ? {} : { logs: async (f: Parameters<typeof base.logs>[0]) => (await base.logs(f)).filter((e) => e.transactionHash.toLowerCase() !== holed) }),
+    headers: members.headers,
+    blockReceipts: members.blockReceipts,
+  };
+  return { reader, members, base };
+}
+
+/** Each pairing: its reference, the payer's act under another single-use value, the call answers, and whether it cancels. */
+const PAIRINGS = [
+  {
+    id: "x402/exact/eip155/eip3009",
+    ref: (network: string) => ({ network, payee: PAYEE, h: V, asset: ASSET, payer: PAYER, validBefore: BOUND, presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: V } }),
+    retry: (block: bigint, chainId: number) => useOnOther(block, chainId),
+    calls: (usedFrom?: bigint) => eip3009Calls(usedFrom),
+  },
+  {
+    id: "ap2/checkout-mandate/x402",
+    ref: (network: string) => ({ network, payee: PAYEE, h: V, asset: ASSET, payer: PAYER, validBefore: BOUND, presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: V } }),
+    retry: (block: bigint, chainId: number) => useOnOther(block, chainId),
+    calls: (usedFrom?: bigint) => eip3009Calls(usedFrom),
+  },
+  ...["mpp/charge/evm/authorization", "mpp/charge/usdc/evm"].map((id) => ({
+    id,
+    ref: (network: string) => ({ network, payee: PAYEE, payer: PAYER, authorization: { at: ASSET, nonce: V, deadline: BOUND }, presented: { token: ASSET, from: PAYER, to: PAYEE, value: "1000", nonce: V } }),
+    retry: (block: bigint, chainId: number) => useOnOther(block, chainId),
+    calls: (usedFrom?: bigint) => eip3009Calls(usedFrom),
+  })),
+  {
+    id: "mpp/charge/evm/permit2",
+    ref: (network: string) => ({
+      network,
+      payee: PAYEE,
+      payer: PAYER,
+      authorization: { at: PERMIT2, nonce: NONCE, deadline: BOUND },
+      presented: { permitted: `${ASSET}:1000`, nonce: NONCE, deadline: BOUND, owner: PAYER, transfers: `${PAYEE}:1000`, witness: WITNESS },
+    }),
+    retry: async (block: bigint) => permit2Transfer(`0x${"5e".repeat(32)}` as Hex, block, RETRY_NONCE),
+    calls: (_usedFrom?: bigint, retryAt?: bigint) => bitmap(retryAt === undefined ? [] : [[RETRY_NONCE, retryAt]]),
+  },
+] as const;
+
+const NETWORK = "eip155:84532";
+const HEADS = { finalized: 40n, safe: 45n, latest: 50n };
+
+describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s, through a reader that walks the blocks, on a listed network", (id, p) => {
+  const status = statusOf(id);
+
+  it("settles on the payer's act under another single-use value that the log listing leaves out, which the walk finds", async () => {
+    const retry = await p.retry(20n, 84532);
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [retry], call: p.calls(undefined, 20n) };
+    // Without the walk's members, as in 0.8.0: the listing leaves the act out, and its absence is unproven.
+    const holedOnly = { ...ledgerReader(spec), logs: walking(spec, {}, retry.hash).reader.logs };
+    expect(await status(p.ref(NETWORK), holedOnly, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { reader, members } = walking(spec, {}, retry.hash);
+    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "settled", transaction: retry.hash, finality: "finalized", presented: "no" });
+    // The exercise: the walk read the headers from the block after the position, and the act's block's receipts alone.
+    expect(members.asked).toEqual(["headers 11-50", "receipts 20"]);
+  });
+
+  it("answers failed, instrument-unused, where nothing landed and the bound passed: the walk, read whole, proves the absence", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: p.calls() };
+    expect(await status(p.ref(NETWORK), ledgerReader(spec), query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    const { reader, members } = walking(spec);
+    expect(await status(p.ref(NETWORK), reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-unused", finality: "finalized" });
+    expect(members.asked).toEqual(["headers 11-50"]);
+  });
+
+  it("answers as 0.8.0 did, absence-unproven, on a network the profile does not list, and through a reader without the members", async () => {
+    const spec: LedgerSpec = { network: "eip155:56", heads: HEADS, txs: [], call: p.calls() };
+    const { reader, members } = walking(spec);
+    expect(await status(p.ref("eip155:56"), reader, query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(members.asked).toEqual([]);
+  });
+});
+
+describe("x402/exact/eip155/eip3009, the walk's position across calls", () => {
+  const status = statusOf("x402/exact/eip155/eip3009");
+  const ref = PAIRINGS[0].ref(NETWORK);
+
+  it("answers failed, instrument-consumed, where the payer cancelled H on the asset: the walk proves no act asked about landed", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [cancellation(20n)], call: eip3009Calls(20n) };
+    expect(await status(ref, ledgerReader(spec), query(10n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await status(ref, walking(spec).reader, query(10n))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: `0x${"c4".repeat(32)}` });
+  });
+
+  it("moves on in every call through a reader that serves one header a call, carries its position, and ends failed", async () => {
+    const heads = { finalized: 190n, safe: 195n, latest: 200n };
+    const spec: LedgerSpec = { network: NETWORK, heads, txs: [], call: eip3009Calls() };
+    const { reader, members } = walking(spec, { page: 1 });
+    let search: EvmCursor | undefined;
+    const nexts: bigint[] = [];
+    for (let call = 0; call < 10; call++) {
+      const a = await status(ref, reader, query(10n, search));
+      if (a.state !== "pending") {
+        expect(a).toMatchObject({ state: "failed", reason: "instrument-unused" });
+        break;
+      }
+      expect(a).toMatchObject({ reason: "search-incomplete" });
+      nexts.push(a.search!.proof!.next);
+      search = a.search;
+    }
+    // Sixty-four header calls a call, the first block of each later call the one before it read again to check its hash.
+    expect(nexts).toEqual([75n, 138n]);
+    expect(members.asked.length).toBe(64 + 64 + (200 - 137 + 1));
+  });
+
+  it("restarts after a reorganisation above the final mark from the block after its settled one, and answers pending, never unreadable", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: { finalized: 40n, safe: 45n, latest: 200n }, txs: [], call: eip3009Calls() };
+    const blocks: Omit<Blocks, "txs" | "latest"> = { page: 1 };
+    const { reader } = walking(spec, blocks);
+    const first = await status(ref, reader, query(10n));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    expect(first.search!.proof).toMatchObject({ next: 75n, settled: { block: 40n } });
+    // Blocks 50 on are replaced: the block before the position, 74, no longer has the hash the walk read.
+    blocks.fork = { from: 50n, tag: 1 };
+    const second = await status(ref, reader, query(10n, first.search));
+    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete" });
+    // The block before the position, 74, read and found replaced (one call); block 40, the settled one, read and found
+    // standing (one call); and on from 41, one block a call, to 102.
+    expect(second.search!.proof).toMatchObject({ next: 103n, settled: { block: 40n } });
+  });
+
+  it("answers unreadable where the read at the walk's position fails, and pending where the call that begins the walk fails there", async () => {
+    const spec: LedgerSpec = { network: NETWORK, heads: HEADS, txs: [], call: eip3009Calls() };
+    const failing: Omit<Blocks, "txs" | "latest"> = { headersFault: { from: 11n, error: () => new ReaderError("transport", "rate limited") } };
+    const { reader } = walking(spec, failing);
+    const begun = await status(ref, reader, query(10n));
+    expect(begun).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 11n } } });
+    expect(await status(ref, reader, query(10n, begun.search))).toEqual({ state: "unreadable", reason: "transport", foreign: [] });
+  });
+
+  it("makes no walk from below the network's first block: Polygon PoS from Madhugiri, 80,084,800", async () => {
+    const heads = { finalized: 80_084_840n, safe: 80_084_845n, latest: 80_084_850n };
+    const spec: LedgerSpec = { network: "eip155:137", heads, txs: [], call: eip3009Calls() };
+    const below = walking(spec);
+    expect(await status(PAIRINGS[0].ref("eip155:137"), below.reader, query(80_084_798n))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(below.members.asked).toEqual([]);
+    const from = walking(spec);
+    expect(await status(PAIRINGS[0].ref("eip155:137"), from.reader, query(80_084_799n))).toMatchObject({ state: "failed", reason: "instrument-unused" });
+    expect(from.members.asked).toEqual(["headers 80084800-80084850"]);
+  });
+});

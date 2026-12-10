@@ -4,7 +4,9 @@
  * proxy addresses.
  *
  * The settlement read is from the token's `AuthorizationUsed` event and the transfer it produced, and a pull
- * authorization's use is read before any transaction is named. It also holds the identity digest of a transfer; the
+ * authorization's use is read before any transaction is named. A reader that serves block headers and a block's
+ * receipts lets the reads whose search reaches every act carrying H walk the blocks on the networks the profile
+ * `eip155-block-walk` lists (`BLOCK_WALK_NETWORKS`), which proves absence. It also holds the identity digest of a transfer; the
  * ERC-7710 permission-context decoder and MetaMask's DelegationManager address; and the commerce-payments escrow's
  * payment hash and the salt commitment to a receiver authorizer and policy.
  *
@@ -39,6 +41,7 @@ import {
   transferDigest,
 } from "./internal/evm.js";
 import { eip3009Read as eip3009Status } from "./internal/evm-x402-reads.js";
+import { BLOCK_WALK_NETWORKS, MAX_WALK_CALLS } from "./internal/evm-block-walk.js";
 import {
   AUTHORIZATION_CANCELED_TOPIC,
   MAX_SEARCH_PAGES,
@@ -48,7 +51,9 @@ import {
 
 export {
   AUTHORIZATION_CANCELED_TOPIC,
+  BLOCK_WALK_NETWORKS,
   MAX_SEARCH_PAGES,
+  MAX_WALK_CALLS,
   SEARCH_PAGE_BLOCKS,
   UNORDERED_NONCE_INVALIDATION_TOPIC,
   AUTHORIZATION_STATE_SELECTOR,
@@ -106,4 +111,5 @@ export type {
   TransferLog,
 } from "./internal/evm.js";
 export type { AuthCaptureRef, BatchEvmRef, Eip3009Ref, Erc7710Ref, Permit2Ref } from "./internal/evm-x402-reads.js";
+export type { EvmBlockReceipt, EvmHeader, EvmProof } from "./internal/evm-block-walk.js";
 export type { EvmReadRefBase, Signed, X402EvmRefBase } from "./internal/evm-x402.js";

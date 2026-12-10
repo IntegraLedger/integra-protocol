@@ -103,7 +103,11 @@ export const EIP3009_READ: ReadSpec<Eip3009Ref> = eip3009Spec({
   validBefore: (ref) => BigInt(ref.validBefore),
 });
 
-/** `status` of `x402/exact/eip155/eip3009`. */
+/**
+ * `status` of `x402/exact/eip155/eip3009`. Its search is a listing of logs, which proves no absence; through a reader
+ * with `headers` and `blockReceipts`, on a network the profile `eip155-block-walk` lists, the read walks the blocks
+ * where it would otherwise answer `absence-unproven`, and the walk, read whole, proves absence.
+ */
 export const eip3009Read = statusOf(EIP3009_READ);
 
 /**
@@ -111,8 +115,9 @@ export const eip3009Read = statusOf(EIP3009_READ);
  * carries no H: `x402/exact/eip155/eip3009`'s read, the authorization's own nonce standing in the reference where that
  * pairing has H. Every act it counts is a use of that nonce, on whatever token, so the read answers as one at coverage
  * `full`, the nonce standing where H stands: a `failed` but `before-position` comes only once its search for the nonce's
- * uses is read whole and proves absence (read-status rules 24 and 25), and that search is a listing of logs, which
- * proves none; with range left the answer is `pending`, `search-incomplete`.
+ * uses is read whole and proves absence (read-status rules 24 and 25). A listing of logs proves none; the block walk of
+ * the profile `eip155-block-walk` does, on a network it lists, through a reader with `headers` and `blockReceipts`. With
+ * range left the answer is `pending`, `search-incomplete`.
  */
 export const CARRIED_EIP3009_READ: ReadSpec<Eip3009Ref> = { ...EIP3009_READ, agreementValue: false };
 
