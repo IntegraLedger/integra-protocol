@@ -1,5 +1,5 @@
-// A page the Indexer answers from behind the round the Algorand search asks ends the search at that page, by
-// `history-gap` (the profile x402-exact-algorand-note.md, rule 15; read-status rule 19). An endpoint that sends each call
+// A page the Indexer answers from behind the round the Algorand search asks, where the caller gives no position, ends
+// the search at that page, by `history-gap` (the profile x402-exact-algorand-note.md, rule 15; read-status rule 19). An endpoint that sends each call
 // to one of several Indexers can answer a page from one behind another. A sub-range's first page from an Indexer whose
 // `current-round` was not past the round the search was read through set `through` back to that round: the read asked
 // the same page again until its 32-page bound and answered `pending`, `search-incomplete`, with no reason, at a
@@ -36,14 +36,18 @@ function endpoint(page: (n: number) => AvmPage): AvmReader & { asked: unknown[];
   const asked: unknown[] = [];
   const r = {
     network: V.V4.readerNetwork,
-    archival: true,
     asked,
     looked: 0,
     transaction: async () => {
       r.looked++;
       return { currentRound: 67634900n, found: null };
     },
-    header: async () => true,
+    head: async (): Promise<bigint> => {
+      throw new Error("the listing reads no algod");
+    },
+    block: async (): Promise<Uint8Array | null> => {
+      throw new Error("the listing reads no algod");
+    },
     accountPage: async (_account: string, q: { minRound: bigint; maxRound?: bigint; next?: string }) => {
       asked.push(show(q));
       return page(asked.length);
@@ -52,7 +56,8 @@ function endpoint(page: (n: number) => AvmPage): AvmReader & { asked: unknown[];
   return r;
 }
 
-const query = (search?: AvmSearch) => ({ act: "payment", finality: "final", after: 67634700n, ...(search === undefined ? {} : { search }) }) as const;
+// The search through the Indexer's listing, which the read makes where the caller gives no position.
+const query = (search?: AvmSearch) => ({ act: "payment", finality: "final", ...(search === undefined ? {} : { search }) }) as const;
 
 it("a sub-range's first page from an Indexer behind the round the search was read through, where the call began: unreadable, history-gap, the page asked once", async () => {
   // Read through 67634800 by an earlier call; the page's Indexer is at 67634750 and lists nothing past it.
@@ -74,11 +79,7 @@ it("the same page after the search moved on in the call: pending, search-incompl
   );
   const a = await avmStatus(REF, reader, query());
   expect(show(a)).toEqual({ state: "pending", reason: "search-incomplete", search: { through: "67634800" }, foreign: [] });
-  expect(reader.asked).toEqual([
-    { minRound: "67634701" },
-    { minRound: "67634701", maxRound: "67634800", next: "p1" },
-    { minRound: "67634801" },
-  ]);
+  expect(reader.asked).toEqual([{ minRound: "0" }, { minRound: "0", maxRound: "67634800", next: "p1" }, { minRound: "67634801" }]);
 });
 
 it("a later page below its sub-range's top, where the call began: unreadable, history-gap", async () => {

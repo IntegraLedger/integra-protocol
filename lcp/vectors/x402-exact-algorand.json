@@ -60,6 +60,7 @@
   "expectReference": {
    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
    "txid": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
+   "firstValid": "67634736",
    "lastValid": "67634796",
    "payee": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
    "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -531,6 +532,7 @@
      "expectReference": {
       "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
       "txid": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
+      "firstValid": "67634736",
       "lastValid": "67634796",
       "payee": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
       "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -550,6 +552,7 @@
      "expectReference": {
       "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
       "txid": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
+      "firstValid": "67634736",
       "lastValid": "67634796",
       "payee": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
       "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -569,6 +572,7 @@
      "expectReference": {
       "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
       "txid": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
+      "firstValid": "67634736",
       "lastValid": "67634796",
       "payee": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
       "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -640,11 +644,12 @@
   }
  },
  "V4": {
-  "case": "status and recover on Indexer fixtures",
-  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the recorded answers the profile's rule 16 cites are lcp/test/fixtures/avm-search-testnet.json. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; header is GET /v2/blocks/{round}?header-only=true, true where the Indexer answers the header; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask; a page answered \"reader-error\" is one the reader rejects, and one answered \"out-of-form\" one the reader answers out of its form, an object holding none of a page's members. The query asks the act payment at the one mark, final, unless the row says otherwise. expect is status's answer as the read gives it: a search read to its end proves no absence, and answers pending, absence-unproven, where the ledger would give failed, or where an id not found before lastValid, which the read counts unconsumed only by its lookup and that search, would give instrument-live (the profile's rules 14 and 16). Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
+  "case": "status and recover on Indexer fixtures, where the caller gives no position",
+  "about": "Constructed fixtures, marked so: each is an answer of the Algorand Indexer's API (api/indexer.oas2.json at algorand/indexer 748ac404), written by hand, not recorded from a running Indexer; the recorded answers the profile's rule 16 cites are lcp/test/fixtures/avm-search-testnet.json and lcp/test/fixtures/avm-blocks.json.gz. A transaction is written with its id, confirmed round, tx-type, sender, auth-addr, the one member of its signature that is set, its note (\"H\" for H's LCP string, else base64), its asset transfer and its inner transactions. lookup is GET /v2/transactions?txid=; pages are GET /v2/accounts/{account}/transactions in the order asked, each with the parameters the read must ask; a page answered \"reader-error\" is one the reader rejects, and one answered \"out-of-form\" one the reader answers out of its form, an object holding none of a page's members. The query asks the act payment at the one mark, final, unless the row says otherwise. A row that gives a position is decided by the lookup, with no search; every other row gives none, so the search is the payer's pages, from round 0. expect is status's answer as the read gives it: that search, read to its end, proves no absence, and answers pending, absence-unproven, where the ledger would give failed, or where an id not found before lastValid, which the read counts unconsumed only by its lookup and that search, would give instrument-live (the profile's rules 14 and 16). Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md. The other transaction ids are base32 of SHA-512/256 of a label (Python hashlib).",
   "reference": {
    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
    "txid": "ZBMB34JLQ3R57S5NSFP4WEAJF5V6DX43VWZJWO7RB4NPN67FQTUA",
+   "firstValid": "67634736",
    "lastValid": "67634796",
    "payee": "5VESRRRI2HBMN2XJAM4JAWMVMEUVSJZ2LRR7SNRWYFDBJLEHG7I2572N4M",
    "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
@@ -1011,8 +1016,7 @@
     }
    },
    {
-    "case": "the id not found before lastValid, the Indexer declared archival: counted unconsumed only by the lookup and the search for H, read whole, which prove no absence, so absence-unproven, never instrument-live",
-    "archival": true,
+    "case": "the id not found before lastValid: counted unconsumed only by the lookup and the search for H, read whole, which prove no absence, so absence-unproven, never instrument-live",
     "lookup": {
      "currentRound": "67634741",
      "found": null
@@ -1038,91 +1042,7 @@
     }
    },
    {
-    "case": "the id not found before lastValid, the header answered at the position given: counted unconsumed only by the lookup and the search for H, read whole, which prove no absence, so absence-unproven, never instrument-live",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
-    "lookup": {
-     "currentRound": "67634741",
-     "found": null
-    },
-    "pages": [
-     {
-      "asks": {
-       "minRound": "67634701"
-      },
-      "answer": {
-       "currentRound": "67634741",
-       "transactions": []
-      }
-     }
-    ],
-    "expect": {
-     "state": "pending",
-     "reason": "absence-unproven",
-     "foreign": [],
-     "search": {
-      "through": "67634741"
-     }
-    }
-   },
-   {
-    "case": "the id not found, no position given and no archival declaration: history-gap",
-    "lookup": {
-     "currentRound": "67634741",
-     "found": null
-    },
-    "expect": {
-     "state": "unreadable",
-     "reason": "history-gap",
-     "foreign": []
-    }
-   },
-   {
-    "case": "the id not found past lastValid, the header not held at the position given: history-gap",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": false
-    },
-    "lookup": {
-     "currentRound": "67634797",
-     "found": null
-    },
-    "expect": {
-     "state": "unreadable",
-     "reason": "history-gap",
-     "foreign": []
-    }
-   },
-   {
-    "case": "the header read fails: transport",
-    "query": {
-     "after": "67634700"
-    },
-    "header": "reader-error",
-    "lookup": {
-     "currentRound": "67634797",
-     "found": null
-    },
-    "expect": {
-     "state": "unreadable",
-     "reason": "transport",
-     "foreign": []
-    }
-   },
-   {
     "case": "a lapse whose search reads one sub-range, a short page with a token then the empty page, and finds no note H: absence-unproven, never instrument-unused, the search read whole proving no absence",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -1130,7 +1050,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -1159,7 +1079,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -1180,12 +1100,6 @@
    },
    {
     "case": "a lapse whose search reads two sub-ranges, the first topped below the lookup's round, and finds no note H: absence-unproven, never instrument-unused",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -1193,7 +1107,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634795",
@@ -1221,12 +1135,6 @@
    },
    {
     "case": "a lapse whose search finds the payer's act signed again under another id: settled on it, presented no",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -1234,7 +1142,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -1263,7 +1171,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -1296,15 +1204,11 @@
    {
     "case": "that act given by the caller as another act under the same H: never settled, a foreign item given, and absence-unproven",
     "query": {
-     "after": "67634700",
      "others": [
       {
        "transaction": "6U5D5VFUXM4TYJUJHYEUVY4DYYBWSGSXTSQ2LARBHZ3N2W2L6CGA"
       }
      ]
-    },
-    "header": {
-     "67634700": true
     },
     "lookup": {
      "currentRound": "67634797",
@@ -1313,7 +1217,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -1342,7 +1246,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -1381,7 +1285,6 @@
    {
     "case": "that act given by its reference: the same",
     "query": {
-     "after": "67634700",
      "others": [
       {
        "ref": {
@@ -1390,9 +1293,6 @@
       }
      ]
     },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -1400,7 +1300,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -1429,7 +1329,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -1467,12 +1367,6 @@
    },
    {
     "case": "on a charge, the search finds the payer's act carrying H that moved another asset, and one of zero, to the payee: settled on the first that landed, by round, the listing's newest-first order deciding nothing (read-status rule 15)",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -1480,7 +1374,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -1527,7 +1421,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -1559,12 +1453,6 @@
    },
    {
     "case": "on a charge, the payer's act carrying H to another receiver is a foreign item, other-account, and the search reads on",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -1572,7 +1460,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -1619,7 +1507,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -1669,11 +1557,7 @@
    {
     "case": "on an agreement, the payer's act carrying H to another receiver is the act: an agreement is held to no account",
     "query": {
-     "after": "67634700",
      "act": "agreement"
-    },
-    "header": {
-     "67634700": true
     },
     "lookup": {
      "currentRound": "67634797",
@@ -1682,7 +1566,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -1711,7 +1595,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -1743,12 +1627,6 @@
    },
    {
     "case": "the search meets a transaction carrying H that the payee signed, one under a logic signature, one that names asnd, an inner transaction and the payer's payment of ALGO: each a foreign item, named with its signer and its authority, the logic signature's logicsig and the inner transaction's none",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -1756,7 +1634,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -1862,7 +1740,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -1955,12 +1833,6 @@
    },
    {
     "case": "the claimed id landed with arcv another account, on a charge, the search read to its end and finding none: absence-unproven, never instrument-consumed, the claimed id a foreign item, other-account",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634741",
      "found": {
@@ -1985,7 +1857,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634745",
@@ -2068,12 +1940,6 @@
    },
    {
     "case": "the claimed id landed under a logic signature, the search finding the payer's act signed again: settled on it, the claimed id named as a foreign item, other-signer",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634795",
      "found": {
@@ -2098,7 +1964,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -2127,7 +1993,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -2176,12 +2042,6 @@
    },
    {
     "case": "the claimed id landed under a logic signature, the search read to its end and finding none: absence-unproven, never instrument-consumed, the claimed id a foreign item, other-signer",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634795",
      "found": {
@@ -2206,7 +2066,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -2242,12 +2102,6 @@
    },
    {
     "case": "the claimed id landed signed by the payee's key, sgnr the payee, the search read to its end and finding none: absence-unproven, never instrument-consumed, the claimed id a foreign item, payee-signed",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634795",
      "found": {
@@ -2272,7 +2126,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -2308,12 +2162,6 @@
    },
    {
     "case": "the claimed id landed under a logic signature, the search meeting an item the reader cannot parse: search-incomplete, read on past that item, which its position carries and it names",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634795",
      "found": {
@@ -2338,7 +2186,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -2353,7 +2201,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -2397,12 +2245,6 @@
    },
    {
     "case": "a page that answers a current-round below its sub-range's top: search-incomplete, its position held at that page",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -2410,7 +2252,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -2439,7 +2281,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -2454,7 +2296,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "through": "67634700",
+      "through": "-1",
       "top": "67634800",
       "next": "p1"
      }
@@ -2462,12 +2304,6 @@
    },
    {
     "case": "a page with an item the reader cannot parse and the payer's act after it: settled",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -2475,7 +2311,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -2504,7 +2340,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -2539,7 +2375,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p2"
       },
@@ -2571,12 +2407,6 @@
    },
    {
     "case": "a page with an item the reader cannot parse and nothing of the act asked about: the rest of the range read, search-incomplete at the round the search reached, its position carrying the item, which it names",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -2584,7 +2414,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -2613,7 +2443,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -2648,7 +2478,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p2"
       },
@@ -2676,15 +2506,11 @@
    {
     "case": "the search's next call, given the position the last answer carried, reads the page again and settles on the act",
     "query": {
-     "after": "67634700",
      "search": {
-      "through": "67634700",
+      "through": "-1",
       "top": "67634800",
       "next": "p1"
      }
-    },
-    "header": {
-     "67634700": true
     },
     "lookup": {
      "currentRound": "67634797",
@@ -2693,7 +2519,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -2724,7 +2550,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p2"
       },
@@ -2756,12 +2582,6 @@
    },
    {
     "case": "the read's bound reached with a token left: search-incomplete, with the position",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -2769,7 +2589,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -2798,7 +2618,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -2829,7 +2649,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p2"
       },
@@ -2860,7 +2680,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p3"
       },
@@ -2891,7 +2711,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p4"
       },
@@ -2922,7 +2742,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p5"
       },
@@ -2953,7 +2773,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p6"
       },
@@ -2984,7 +2804,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p7"
       },
@@ -3015,7 +2835,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p8"
       },
@@ -3046,7 +2866,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p9"
       },
@@ -3077,7 +2897,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p10"
       },
@@ -3108,7 +2928,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p11"
       },
@@ -3139,7 +2959,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p12"
       },
@@ -3170,7 +2990,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p13"
       },
@@ -3201,7 +3021,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p14"
       },
@@ -3232,7 +3052,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p15"
       },
@@ -3263,7 +3083,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p16"
       },
@@ -3294,7 +3114,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p17"
       },
@@ -3325,7 +3145,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p18"
       },
@@ -3356,7 +3176,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p19"
       },
@@ -3387,7 +3207,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p20"
       },
@@ -3418,7 +3238,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p21"
       },
@@ -3449,7 +3269,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p22"
       },
@@ -3480,7 +3300,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p23"
       },
@@ -3511,7 +3331,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p24"
       },
@@ -3542,7 +3362,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p25"
       },
@@ -3573,7 +3393,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p26"
       },
@@ -3604,7 +3424,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p27"
       },
@@ -3635,7 +3455,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p28"
       },
@@ -3666,7 +3486,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p29"
       },
@@ -3697,7 +3517,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p30"
       },
@@ -3728,7 +3548,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p31"
       },
@@ -3763,7 +3583,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "through": "67634700",
+      "through": "-1",
       "top": "67634800",
       "next": "p32"
      }
@@ -3772,15 +3592,11 @@
    {
     "case": "the next call, given that position, reads to the end and finds no note H: absence-unproven, never instrument-unused",
     "query": {
-     "after": "67634700",
      "search": {
-      "through": "67634700",
+      "through": "-1",
       "top": "67634800",
       "next": "p32"
      }
-    },
-    "header": {
-     "67634700": true
     },
     "lookup": {
      "currentRound": "67634797",
@@ -3789,7 +3605,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p32"
       },
@@ -3810,12 +3626,6 @@
    },
    {
     "case": "a page refused, as an Indexer answers 400 for a disabled call or 503 on a timeout: transport",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -3823,7 +3633,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": "reader-error"
      }
@@ -3836,12 +3646,6 @@
    },
    {
     "case": "a page refused after a page before it was read: the pages read stand, and the search is held at the refused page, which the next call reads again",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -3849,7 +3653,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -3878,7 +3682,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -3890,7 +3694,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "through": "67634700",
+      "through": "-1",
       "top": "67634800",
       "next": "p1"
      }
@@ -3898,12 +3702,6 @@
    },
    {
     "case": "the payer's act on a page, then a page the reader answers out of its form: the pages read stand, and the act found settles",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -3911,7 +3709,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -3940,7 +3738,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -3969,12 +3767,6 @@
    },
    {
     "case": "a page the reader answers out of its form after a page before it was read: the pages read stand, and the search is held at that page, which the next call reads again",
-    "query": {
-     "after": "67634700"
-    },
-    "header": {
-     "67634700": true
-    },
     "lookup": {
      "currentRound": "67634797",
      "found": null
@@ -3982,7 +3774,7 @@
     "pages": [
      {
       "asks": {
-       "minRound": "67634701"
+       "minRound": "0"
       },
       "answer": {
        "currentRound": "67634800",
@@ -4011,7 +3803,7 @@
      },
      {
       "asks": {
-       "minRound": "67634701",
+       "minRound": "0",
        "maxRound": "67634800",
        "next": "p1"
       },
@@ -4023,7 +3815,7 @@
      "reason": "search-incomplete",
      "foreign": [],
      "search": {
-      "through": "67634700",
+      "through": "-1",
       "top": "67634800",
       "next": "p1"
      }

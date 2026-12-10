@@ -9,17 +9,19 @@
 // pages under algod's own id; and an account that only inner transactions name, whose pages each hold one root, under
 // a `limit` of 3, and a token, before the page that holds none. That shows how this Indexer pages, and that it held
 // those rounds whole when it answered; it shows no witness that every answer is whole, so the search proves no absence
-// (the profile's rule 16). A landed payment whose note is its H is read twice through `avmStatus`: by its id, as the
-// act asked about, and given by the caller as another act under that H, which sends the read through the search, read
-// whole and finding no other act, so it answers `pending`, `absence-unproven`, where the ledger would give `failed`,
-// `instrument-consumed`, naming the payment as a foreign item, `given` (read-status rules 14, 21 and 24). The reader
-// answers as `AvmReader` documents from the recorded answers alone, refusing a request not recorded, and the last case
-// checks that every recorded request of the read was asked.
+// (the profile's rule 16): the read makes it only where the caller gives no position. A landed payment whose note is
+// its H is read twice through `avmStatus`, from the recorded position: by its id, as the act asked about; and given by
+// the caller as another act under that H, which sends the read through its search, which with a position is the walk
+// of algod's blocks (fixtures/avm-blocks.json.gz), read whole to the recorded window's last round and finding no other
+// act, so it answers `failed`, `instrument-consumed`, naming the payment the caller gave, `given` (read-status rules 14,
+// 21 and 24). The reader answers as `AvmReader` documents from the recorded answers alone, refusing a request not
+// recorded, and the last case checks which recorded requests the reads asked.
 import { readFileSync } from "node:fs";
 import { getApplicationAddress } from "algosdk";
 import { expect, it } from "vitest";
 import { fromLcpString } from "../src/core.js";
 import { avmStatus, type AlgorandNetwork, type AvmIndexed, type AvmReader, type AvmRef } from "../src/avm.js";
+import { WINDOW, testnetAnswer } from "./avm-blocks.js";
 
 interface Call<T = unknown> {
   request: string;
@@ -30,6 +32,7 @@ interface Indexed {
   id?: string;
   "confirmed-round": number;
   "intra-round-offset"?: number;
+  "first-valid"?: number;
   "last-valid"?: number;
   "tx-type": string;
   sender: string;
@@ -135,8 +138,12 @@ const reader: AvmReader = {
     const a = answer<Page>(`/v2/transactions?txid=${txid}`);
     return { currentRound: BigInt(a["current-round"]), found: a.transactions.length === 0 ? null : indexed(a.transactions[0]!) };
   },
-  async header(round) {
-    return answer<Header>(`/v2/blocks/${round}?header-only=true`).round === Number(round);
+  // algod at the recorded window's last round, holding every block of the window.
+  async head() {
+    return WINDOW.last;
+  },
+  async block(round) {
+    return round > WINDOW.last ? null : (testnetAnswer(round) ?? null);
   },
   async accountPage(account, q) {
     const p = new URLSearchParams({ "min-round": String(q.minRound) });
@@ -161,6 +168,7 @@ if (H === null) throw new Error("the payment's note is not an LCP string");
 const REF: AvmRef = {
   network: F.network,
   txid: LANDED.id!,
+  firstValid: String(LANDED["first-valid"]),
   lastValid: String(LANDED["last-valid"]),
   h: H,
   sender: LANDED.sender,
@@ -199,30 +207,32 @@ it("read by its id, the payment is the act asked about: settled, presented yes, 
   expect(log).toEqual([`/v2/transactions?txid=${F.payment}`]);
 });
 
-it("given as another act under its H, the payment sends the read through the search, read whole past the lookup's round", async () => {
+it("given as another act under its H, the payment sends the read through the walk, read whole to the head: failed, instrument-consumed, given", async () => {
   log.length = 0;
-  const a = await avmStatus(REF, reader, { act: "payment", finality: "final", after: AFTER, others: [{ transaction: F.payment }] });
-  // The search read the pages to the one that holds none, and its sub-range's top is at or past the lookup's round, so
-  // it is read whole, to that top, and found no act asked about, the id consumed by the payment the caller gave. The
-  // pages are the Indexer's listing, which proves no absence (the profile's rule 16): `pending`, `absence-unproven`,
-  // the payment named as a foreign item, `given`, since no `instrument-consumed` answer names it.
-  expect(TOP).toBeGreaterThanOrEqual(BigInt(LOOKUP["current-round"]));
+  const query = { act: "payment", finality: "final", after: AFTER, others: [{ transaction: F.payment }] } as const;
+  // The walk reads every block from the payment's first valid round, below the position, to algod's head, at most 64 a
+  // call, each call from the position the one before answered.
+  let a = await avmStatus(REF, reader, query);
+  let calls = 1;
+  while (a.state === "pending" && a.reason === "search-incomplete") {
+    a = await avmStatus(REF, reader, { ...query, search: a.search! });
+    calls++;
+  }
+  // It found no act asked about, the id consumed by the payment the caller gave, never settled on (read-status rule 21).
+  expect(calls).toBe(Math.ceil(Number(WINDOW.last - WINDOW.first + 1n) / 64));
   expect(a).toEqual({
-    state: "pending",
-    reason: "absence-unproven",
-    search: { through: TOP },
-    foreign: [
-      {
-        transaction: F.payment,
-        position: BigInt(LANDED["confirmed-round"]),
-        moved: MOVED,
-        signer: F.payer,
-        authority: "sig",
-        reason: "given",
-      },
-    ],
+    state: "failed",
+    reason: "instrument-consumed",
+    transaction: F.payment,
+    position: BigInt(LANDED["confirmed-round"]),
+    finality: "final",
+    moved: MOVED,
+    signer: F.payer,
+    authority: "sig",
+    carries: "given",
+    foreign: [],
   });
-  expect(log).toEqual([`/v2/transactions?txid=${F.payment}`, `/v2/blocks/${F.after}?header-only=true`, ...PAGES.map((p) => p.request)]);
+  expect(log).toEqual(Array(calls).fill(`/v2/transactions?txid=${F.payment}`));
 });
 
 it("the Indexer pages the payer's transactions as the read reads them: newest first, by the token, at or past the top, to the page that holds none", () => {
@@ -312,6 +322,7 @@ it("a short page is not the end: each page of an account that only inner transac
   rounds.slice(1).forEach((r, i) => expect(r).toBeLessThan(rounds[i]!));
 });
 
-it("every recorded request of the read was asked", () => {
-  expect([...asked].sort((a, b) => a - b)).toEqual(F.calls.map((_, i) => i));
+it("the reads asked the Indexer for the lookup alone: with a position, the read reads no page and no header", () => {
+  const lookup = F.calls.findIndex((c) => c.request === `/v2/transactions?txid=${F.payment}`);
+  expect([...asked]).toEqual([lookup]);
 });

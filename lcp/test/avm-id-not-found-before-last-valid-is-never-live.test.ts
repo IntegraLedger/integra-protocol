@@ -1,20 +1,23 @@
 // An Algorand payment whose id the Indexer's lookup does not find before its last valid round, and whose account pages
-// leave it out, is never answered `instrument-live` (the profile x402-exact-algorand-note.md, rules 14 and 16;
-// read-status rules 22 and 25). No read shows the id's state: an id not found is counted unconsumed only by that lookup
-// and by the search for H, which an Indexer that left the payment out answers alike, and which prove no absence. The
-// read answered `instrument-live` from the lookup alone, making no search, so a payment that landed and is final read as
-// one that can still land. Replays fixtures/avm-search-testnet.json, the recorded TestNet Indexer's answers: its one
-// payment, OBNAVMFO…, confirmed in round 70043020 with last valid round 70043316; here the lookup answers no
-// transaction at that last valid round, not past it, and the page that holds the payment answers without it. The test
-// asserts that the read asked the Indexer for the payer's pages, and that the page holding the payment was served.
+// leave it out, is never answered `instrument-live` (the profile x402-exact-algorand-note.md, rules 14 to 16;
+// read-status rules 22 and 25). The read once answered `instrument-live` from the lookup alone, making no search, so a
+// payment that landed and is final read as one that can still land; lcp 0.8.0 then searched the payer's pages, which
+// prove no absence, and answered `pending`, `absence-unproven`. Where the caller gives a position, the read now walks
+// algod's blocks, which hold the payment whatever the Indexer answers, and reads no page. Replays
+// fixtures/avm-search-testnet.json, the recorded TestNet Indexer's answers, and fixtures/avm-blocks.json.gz, algod's
+// recorded blocks: the one payment, OBNAVMFO…, confirmed in round 70043020 with last valid round 70043316; here the
+// lookup answers no transaction at that last valid round, not past it, and the page that holds the payment answers
+// without it. The test asserts that the read asked the Indexer for none of the payer's pages.
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { fromLcpString } from "../src/core.js";
 import { avmStatus, type AlgorandNetwork, type AvmIndexed, type AvmPage, type AvmReader, type AvmRef } from "../src/avm.js";
+import { testnetAnswer } from "./avm-blocks.js";
 
 interface Indexed {
   id?: string;
   "confirmed-round": number;
+  "first-valid"?: number;
   "last-valid"?: number;
   "tx-type": string;
   sender: string;
@@ -80,6 +83,7 @@ if (H === null) throw new Error("the payment's note is not an LCP string");
 const REF: AvmRef = {
   network: F.network,
   txid: LANDED.id!,
+  firstValid: String(LANDED["first-valid"]),
   lastValid: LAST_VALID.toString(),
   h: H,
   sender: LANDED.sender,
@@ -103,8 +107,12 @@ function reader(omit: boolean, asked: string[], served: string[]): AvmReader {
       const a = answer<Page>(`/v2/transactions?txid=${txid}`);
       return { currentRound: BigInt(a["current-round"]), found: a.transactions.length === 0 ? null : indexed(a.transactions[0]!) };
     },
-    async header(round) {
-      return answer<{ round: number }>(`/v2/blocks/${round}?header-only=true`).round === Number(round);
+    // algod at the payment's last valid round, holding every block to it.
+    async head() {
+      return LAST_VALID;
+    },
+    async block(round) {
+      return round > LAST_VALID ? null : (testnetAnswer(round) ?? null);
     },
     async accountPage(account, q) {
       const p = new URLSearchParams({ "min-round": String(q.minRound) });
@@ -125,22 +133,18 @@ function reader(omit: boolean, asked: string[], served: string[]): AvmReader {
   };
 }
 
-it("control: the lookup answers no transaction before the last valid round, and the search finds the payment: settled", async () => {
+it("control: the lookup answers no transaction before the last valid round, and the walk finds the payment: settled", async () => {
   const asked: string[] = [];
   const served: string[] = [];
   const a = await avmStatus(REF, reader(false, asked, served), QUERY);
   expect(show(a)).toMatchObject({ state: "settled", transaction: F.payment, presented: "yes" });
-  expect(served).toHaveLength(1);
+  expect(asked).toEqual([]);
 });
 
-it("the lookup answers no transaction before the last valid round, and the page holding the payment leaves it out: absence-unproven, never instrument-live", async () => {
+it("the lookup answers no transaction before the last valid round, and the page holding the payment leaves it out: the walk reads it, settled, never instrument-live", async () => {
   const asked: string[] = [];
   const served: string[] = [];
   const a = await avmStatus(REF, reader(true, asked, served), QUERY);
-  expect(show(a).reason).not.toBe("instrument-live");
-  expect(show(a)).toMatchObject({ state: "pending", reason: "absence-unproven", foreign: [] });
-  // The read asked for the payer's pages from one past the position given, and the page holding the payment left it out.
-  expect(asked.length).toBeGreaterThan(0);
-  expect(asked[0]).toContain(`${F.payer} min-round=${BigInt(F.after) + 1n}`);
-  expect(served).toHaveLength(1);
+  expect(show(a)).toMatchObject({ state: "settled", transaction: F.payment, position: "70043020", presented: "yes", foreign: [] });
+  expect([asked, served]).toEqual([[], []]);
 });

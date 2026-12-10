@@ -107,9 +107,14 @@ const readerHolding = (txid: string): AvmReader => ({
           }
         : null,
   }),
-  header: async () => false,
   accountPage: async () => {
     throw new Error("no search");
+  },
+  head: async () => {
+    throw new Error("no walk");
+  },
+  block: async () => {
+    throw new Error("no walk");
   },
 });
 

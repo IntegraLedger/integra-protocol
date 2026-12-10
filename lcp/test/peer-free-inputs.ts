@@ -278,6 +278,7 @@ export function avmCarrierRows(): { case: string; presented: unknown; expect: un
       expect: {
         h: AVM.V3.expectBound,
         txid: AVM.V3.expectReference.txid,
+        firstValid: BigInt(AVM.V3.expectReference.firstValid),
         lastValid: BigInt(AVM.V3.expectReference.lastValid),
         sender: AVM.V3.expectReference.sender,
         signer: AVM.V3.expectReference.signer,

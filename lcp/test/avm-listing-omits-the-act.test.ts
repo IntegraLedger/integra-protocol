@@ -1,18 +1,18 @@
-// An Algorand search read whole through an Indexer whose account pages leave out an act that landed answers `pending`,
-// `absence-unproven`, never `failed` (the profile x402-exact-algorand-note.md, rules 14 and 16; read-status rules 24
-// and 25). Replays fixtures/avm-search-testnet.json, the recorded TestNet Indexer's answers, through the reader of
-// avm-search-testnet.test.ts. Its one payment, OBNAVMFO…, confirmed in round 70043020 with last valid round 70043316;
-// the recorded lookup answers `current-round` 70046693, past it, so where the lookup answers no transaction the value
-// reads lapsed and the search for H decides. The search answered `failed`, `instrument-unused`, for that payment, which
-// landed and is final, wherever the pages left it out: the page holding it answered without it, the paging ended before
-// it, the listing answered empty, or the payment listed without its note. So did a retry of the payment's: a payment
-// presented under an id that never landed, the payer's act carrying H to the payee landed under another id, which
-// only the account pages reach (read-status rule 7), the pages leaving it out. Each case asserts that the reader
-// served the pages that left the act out.
+// An Algorand Indexer whose account pages leave out an act that landed cannot hide it where the caller gives a position:
+// the read then reads no listing, and walks algod's blocks from the position, each held to its transaction commitment,
+// so the act is read in its block (the profile x402-exact-algorand-note.md, rules 15 and 16; read-status rule 25). In
+// lcp 0.8.0 the search was the payer's pages, read whole through a listing that proves no absence: where the pages
+// left the payment out, the read answered `pending`, `absence-unproven`, at every read, for a payment that landed and
+// is final; and before that, `failed`, `instrument-unused`. Replays fixtures/avm-search-testnet.json, the recorded
+// TestNet Indexer's answers, and fixtures/avm-blocks.json.gz, algod's recorded blocks: the one payment, OBNAVMFO…,
+// confirmed in round 70043020 with last valid round 70043316; the lookup answers no transaction, past that round. Each
+// case asserts that the read asked for none of the payer's pages. So does a retry of the payment's: a payment presented
+// under an id that never landed, the payer's act carrying H to the payee landed under another id (read-status rule 7).
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
 import { fromLcpString } from "../src/core.js";
 import { avmStatus, type AlgorandNetwork, type AvmIndexed, type AvmPage, type AvmReader, type AvmRef } from "../src/avm.js";
+import { testnetAnswer } from "./avm-blocks.js";
 
 interface Call<T = unknown> {
   request: string;
@@ -21,6 +21,7 @@ interface Call<T = unknown> {
 interface Indexed {
   id?: string;
   "confirmed-round": number;
+  "first-valid"?: number;
   "last-valid"?: number;
   "tx-type": string;
   sender: string;
@@ -85,8 +86,11 @@ const whole: AvmReader = {
     const a = answer<Page>(`/v2/transactions?txid=${txid}`);
     return { currentRound: BigInt(a["current-round"]), found: a.transactions.length === 0 ? null : indexed(a.transactions[0]!) };
   },
-  async header(round) {
-    return answer<{ round: number }>(`/v2/blocks/${round}?header-only=true`).round === Number(round);
+  async head() {
+    return 70043316n;
+  },
+  async block(round) {
+    return testnetAnswer(round) ?? null;
   },
   async accountPage(account, q) {
     const p = new URLSearchParams({ "min-round": String(q.minRound) });
@@ -109,6 +113,7 @@ if (H === null) throw new Error("the payment's note is not an LCP string");
 const REF: AvmRef = {
   network: F.network,
   txid: LANDED.id!,
+  firstValid: String(LANDED["first-valid"]),
   lastValid: String(LANDED["last-valid"]),
   h: H,
   sender: LANDED.sender,
@@ -117,11 +122,7 @@ const REF: AvmRef = {
 };
 const QUERY = { act: "payment" as const, finality: "final" as const, after: BigInt(F.after) };
 const LOOKUP_ROUND = BigInt(LOOKUP["current-round"]);
-const PAGES = F.calls.filter((c) => c.request.startsWith(`/v2/accounts/${F.payer}/transactions?`)) as Call<Page>[];
-/** The round the recorded search is read through: its one sub-range's top, the first page's `current-round`. */
-const TOP = String(PAGES[0]!.answer["current-round"]);
 const isPayment = (t: AvmPage["transactions"][number]) => "id" in t && t.id === F.payment;
-const unproven = { state: "pending", reason: "absence-unproven", search: { through: TOP }, foreign: [] };
 const show = (x: unknown) => JSON.parse(JSON.stringify(x, (_k, v) => (typeof v === "bigint" ? v.toString() : v)));
 
 /** `r` with the lookup of `txid` answering no transaction, at the recorded lookup's round, past the last valid round. */
@@ -146,9 +147,9 @@ function changing(r: AvmReader, f: (p: AvmPage) => AvmPage): AvmReader & { serve
   };
 }
 
-it("control: through the recorded pages, the payment its lookup does not answer is found by the search and settled", async () => {
+it("control: the payment its lookup does not answer is found by the walk and settled", async () => {
   const a = await avmStatus(REF, notFound(whole, F.payment), QUERY);
-  expect(show(a)).toMatchObject({ state: "settled", transaction: F.payment, presented: "yes" });
+  expect(show(a)).toMatchObject({ state: "settled", transaction: F.payment, position: "70043020", presented: "yes" });
 });
 
 const OMITTING: [string, (p: AvmPage) => AvmPage][] = [
@@ -160,14 +161,14 @@ const OMITTING: [string, (p: AvmPage) => AvmPage][] = [
   ],
 ];
 
-it.each(OMITTING)("the lookup answers no transaction and %s: absence-unproven, never instrument-unused", async (_how, f) => {
+it.each(OMITTING)("the lookup answers no transaction and %s: the walk reads the payment in its block, settled", async (_how, f) => {
   const reader = changing(notFound(whole, F.payment), f);
   const a = await avmStatus(REF, reader, QUERY);
-  expect(reader.served()).toBe(1);
-  expect(show(a)).toEqual(unproven);
+  expect(reader.served()).toBe(0);
+  expect(show(a)).toMatchObject({ state: "settled", transaction: F.payment, position: "70043020", presented: "yes" });
 });
 
-it("the lookup answers no transaction and the listing answers empty, at the recorded round: absence-unproven, never instrument-unused", async () => {
+it("the lookup answers no transaction and the listing answers empty, at the recorded round: the walk reads the payment, settled", async () => {
   let pages = 0;
   const reader: AvmReader = {
     ...notFound(whole, F.payment),
@@ -178,12 +179,12 @@ it("the lookup answers no transaction and the listing answers empty, at the reco
     },
   };
   const a = await avmStatus(REF, reader, QUERY);
-  expect(pages).toBe(1);
-  expect(show(a)).toEqual(unproven);
+  expect(pages).toBe(0);
+  expect(show(a)).toMatchObject({ state: "settled", transaction: F.payment, presented: "yes" });
 });
 
 // A payment presented under an id that never landed, the lookup answering so honestly; the payer's act carrying H to
-// the payee landed as OBNAVMFO…, which only the account pages reach.
+// the payee landed as OBNAVMFO…, which the walk reads in its block, and which no lookup by the id presented reaches.
 const PRESENTED = "A".repeat(51) + "Q";
 const RETRY: AvmRef = { ...REF, txid: PRESENTED };
 
@@ -192,9 +193,9 @@ it("a retry under another id, listed: settled on it, presented no", async () => 
   expect(show(a)).toMatchObject({ state: "settled", transaction: F.payment, presented: "no" });
 });
 
-it("a retry under another id that the page holding it answers without: absence-unproven, never instrument-unused", async () => {
+it("a retry under another id that the page holding it answers without: the walk reads it, settled on it, presented no", async () => {
   const reader = changing(notFound(whole, PRESENTED), (p) => ({ ...p, transactions: p.transactions.filter((t) => !isPayment(t)) }));
   const a = await avmStatus(RETRY, reader, QUERY);
-  expect(reader.served()).toBe(1);
-  expect(show(a)).toEqual(unproven);
+  expect(reader.served()).toBe(0);
+  expect(show(a)).toMatchObject({ state: "settled", transaction: F.payment, position: "70043020", presented: "no" });
 });
