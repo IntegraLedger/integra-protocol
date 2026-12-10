@@ -325,6 +325,20 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
     expect(await sessionTempo.status(o.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
   });
 
+  it("the payer's opening of another sale's channel, its salt not H, in a transaction lcp cannot decode, holds no absence of this sale: the walk failed, instrument-unused", async () => {
+    const o = await openingV2(11n, T0 + 30n);
+    const foreign = await openingV2(30n, T0 + 50n, H2);
+    // A 0x76 transaction whose envelope lcp cannot decode, its hash its bytes' keccak-256, holding the payer's opening of
+    // another sale's channel, salt H2: no act of this sale and no foreign item, which carries H.
+    const raw = "0x76c0ffee" as Hex;
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: foreign.logs, raw };
+    const { listing, walking } = readers(ledger([t]));
+    expect(await sessionTempo.status(o.ref as never, listing as never, session({ after: 10n }))).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(await sessionTempo.status(o.ref as never, walking as never, session({ after: 10n }))).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+    // The search read no receipt or signed bytes of it.
+    expect(walking.members.asked.some((a) => a.includes(t.hash))).toBe(false);
+  });
+
   it("a v1 opening that never landed, its validBefore passed: the walk failed, instrument-unused", async () => {
     const o = await openingV1(T0 + 30n);
     const { listing, walking } = readers(ledger([]));

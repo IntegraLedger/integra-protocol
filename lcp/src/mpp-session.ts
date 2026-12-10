@@ -920,7 +920,9 @@ async function tempoTxOf(
  * channel id commits to the payee, the token, the authorized signer and, on v2, the opening transaction's expiring nonce
  * hash, so a search by it would not meet the payer's opening under H through another of them, the payer's retry in
  * another transaction among them; the escrow logs as the payer the account that called it, and the search by the
- * payer's topic meets every opening of the payer's. Its pages, a log listing, prove no absence (read-status rule 25):
+ * payer's topic meets every opening of the payer's, keeping those whose salt is H, or whose data holds no salt word: an
+ * opening under another salt is no act and no foreign item, and takes the value only as its transaction does, which the
+ * search meets otherwise where it must. Its pages, a log listing, prove no absence (read-status rule 25):
  * where the read, its pages read whole, would answer `pending`, `absence-unproven`, and the caller gave a position, it
  * walks the blocks from the block after it to the latest head, as the split-memo charge's read does (`walkBlocks`), and
  * the walk, read whole, proves absence (`proven`); with no position given, or a reader without `headers`,
@@ -1214,11 +1216,24 @@ async function tempoOpeningFacts(
       },
     };
   }
+  // What the search keeps of a log it meets: an opening of the payer's whose salt is H, or whose data holds no salt word,
+  // which the read then classes; and, on a 2D nonce lane, the use of the payer's lane that took the value. An opening of
+  // the payer's whose salt is another is neither the act asked about nor a foreign item, each of which carries H, and
+  // takes the value only as the transaction it rides in does: on the expiring nonce only the presented transaction,
+  // whose opening carries H, takes it; on a 2D lane the use that takes it is met by the lane's log; and the protocol
+  // nonce's is found by the value's read (`consumerOf`). So no such opening is read, and one the read could not decode
+  // holds no absence of this sale.
+  const ofSale = (e: EvmLogEntry): boolean => {
+    if (sameBytes(e.address, NONCE_PRECOMPILE)) return value !== undefined && takesLane(value, e);
+    const data = bytesOf(e.data);
+    const salt = data === undefined ? undefined : wordAt(data, v2 ? 3 : 2);
+    return salt === undefined || sameBytes(hexOf(salt), o.h);
+  };
   // Each transaction the search met, at the lowest block it met it in; `walked`, met by the block walk.
   const met = new Map<string, Item & { walked?: true; read?: true }>();
   const meet = (entries: readonly EvmLogEntry[], walked: boolean): void => {
     for (const e of entries) {
-      if (sameBytes(e.address, NONCE_PRECOMPILE) && (value === undefined || !takesLane(value, e))) continue;
+      if (!ofSale(e)) continue;
       const key = e.transactionHash.toLowerCase();
       const m = met.get(key);
       if (m === undefined || e.blockNumber < m.at!) met.set(key, { hash: e.transactionHash, at: e.blockNumber, ...(walked || m?.walked === true ? { walked: true as const } : {}) });
@@ -1231,8 +1246,7 @@ async function tempoOpeningFacts(
   };
   // The search: the block walk the position given carries, which is then the search from its start to the latest head;
   // or the pages the EVM reads share (`search`).
-  const entry = (e: EvmLogEntry): boolean => !sameBytes(e.address, NONCE_PRECOMPILE) || (value !== undefined && takesLane(value, e));
-  const walkAt = { start: plan.start, digest: plan.digest, final: heads.final, latest: heads.latest, entry };
+  const walkAt = { start: plan.start, digest: plan.digest, final: heads.final, latest: heads.latest, entry: ofSale };
   let walked: BlocksWalked | undefined;
   let listed: { whole: boolean; at?: bigint; span: bigint } = { whole: false, span: BigInt(SEARCH_PAGE_BLOCKS) };
   if (plan.carried !== undefined) {
