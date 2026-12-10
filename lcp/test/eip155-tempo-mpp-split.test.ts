@@ -1,6 +1,6 @@
 // The Tempo split-memo charge's codecs against vectors/mpp-charge-tempo-split-memo.json, whose oracle is stock mppx
-// 0.17.6 paying the challenges the profile places (test/eip155-tempo-mpp-split-oracle.ts). With WRITE_SPLIT_VECTORS=1
-// the first test writes the file from the oracle instead of comparing it.
+// 0.22.10 on viem 2.58.10 paying the challenges the profile places (test/eip155-tempo-mpp-split-oracle.ts). With
+// WRITE_SPLIT_VECTORS=1 the first test writes the file from the oracle instead of comparing it, byte for byte.
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { concat, fromRlp, keccak256, toHex, toRlp, type Hex as ViemHex } from "viem";
@@ -31,9 +31,9 @@ const LINK = "https://seller.example/atr";
 
 describe("mpp-charge-tempo-split-memo.json", () => {
   it("is the oracle's output, whole", { timeout: 60_000 }, async () => {
-    const built = JSON.parse(JSON.stringify(await splitVectors()));
-    if (process.env["WRITE_SPLIT_VECTORS"] === "1") writeFileSync(FILE, `${JSON.stringify(built, null, 1)}\n`);
-    else expect(V).toEqual(built);
+    const built = `${JSON.stringify(await splitVectors(), null, 1)}\n`;
+    if (process.env["WRITE_SPLIT_VECTORS"] === "1") writeFileSync(FILE, built);
+    else expect(readFileSync(FILE, "utf8")).toBe(built);
   });
 
   for (const [name, f] of FORMS) {
