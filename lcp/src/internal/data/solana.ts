@@ -14,8 +14,16 @@ const SEARCH =
   "at a node's first available block or the account's first transaction, is not read whole, so an account whose first " +
   "transaction is after the issue slot is never proven absent. Every transaction the buyer signs is listed there, its " +
   "top-level Memo instructions rendered; but the listing is an index, which a node can answer with less than the " +
-  "ledger holds and say nothing of it, so a search read whole proves no absence, and answers `pending`, " +
-  "`absence-unproven`, where the read would answer `failed` for any reason but `before-position`.";
+  "ledger holds and say nothing of it, so the listing read whole proves no absence. Where the issue slot is given and " +
+  "what the listing found leaves absence to state, the read walks the chain's blocks, `getBlock` at `finalized`, from " +
+  "the first block above the issue slot to a block at or past the latest head named when the walk's pass began, each " +
+  "block's parent read by the slot and blockhash the block names, every transaction the buyer signed examined, and " +
+  "under a durable nonce every one that writes the nonce account; a block is served whole or refused and the walk asks " +
+  "only for slots the chain names, so the walk, read whole, proves absence, at most 32 reader calls a call, each block " +
+  "read moving the search on. Its cost is one `getBlock` for each block of the whole chain from the issue slot to the " +
+  "head: on mainnet about 0.35 GB for the earliest `failed` and about 37 GB for each hour between the issue slot and the " +
+  "read. With no issue slot given the read makes no walk and answers `pending`, `absence-unproven`, where it would " +
+  "answer `failed` for any reason but `before-position`.";
 
 const HISTORY =
   "shown by the search read whole, whose listing lists a signature at or below the issue slot, so that the node that " +
@@ -26,23 +34,22 @@ const HISTORY =
 const HISTORY_NAMED = "the node holds history from the issue slot (`getFirstAvailableBlock` at or below it); otherwise `unreadable`, `history-gap`";
 
 const LIFE = {
-  value: 150,
+  value: 151,
   unit: "blocks",
-  rule: "the blockhash's validity, which the chain ends 150 blocks after the blockhash's own block; none for a durable-nonce message",
+  rule: "the blockhash's validity: a message can land only in the 151 blocks after its blockhash's own block, a skipped slot adding none; none for a durable-nonce message",
 };
 
 const lapse = (what: string, consumed: string): string =>
-  `the signed ${what}: unused where its blockhash has lapsed, \`isBlockhashValid\` answering false at \`finalized\` at a ` +
-  "`finalized` slot at least 150 past the context slot of the first answer of true at `confirmed`, which bounds the " +
-  "blockhash's own slot from above (no such answer, no bound; a slot count alone decides nothing, since a skipped slot " +
-  `adds no block); consumed where a transaction carrying H that the search lists advanced its durable nonce${consumed}; ` +
-  "each only once the search for H, read whole at or past the slots the value was read at, holds no payer act for H; a " +
-  "durable nonce advanced by a transaction that carries no H, which the search never meets, is read consumed with no act " +
-  "found, `pending`, `search-incomplete`; a durable-nonce message never lapses. A blockhash message is counted " +
-  "unconsumed only because the search found no transaction that consumed it, and the search proves no absence, so it " +
-  "is never read unconsumed: where the read would answer `pending`, `instrument-live`, it answers `pending`, " +
-  "`absence-unproven`, once the search is read whole, and `pending`, `search-incomplete`, before; only a durable-nonce " +
-  "message its nonce account still holds, at `finalized` and at `confirmed`, is `pending`, `instrument-live`";
+  `the signed ${what}: for a blockhash message, unused once the walk of the chain's blocks has read the 151 blocks after ` +
+  "its blockhash's own block and found it in none, and unconsumed while it has read fewer, at the latest head only where " +
+  "the walk's pass began in that call; never by `isBlockhashValid`, a slot count or `lastValidBlockHeight`; consumed " +
+  `where a transaction the search or the walk meets advanced its durable nonce${consumed}; each only once the search ` +
+  "for H, read whole, holds no payer act for H, and `failed` only where the walk, read whole, proves absence, which it " +
+  "does not under a durable nonce, no run having shown the rule by which a transaction consumes a nonce: there " +
+  "`pending`, `absence-unproven`; a durable nonce read consumed whose consumer neither the listing nor the walk meets is " +
+  "`pending`, `search-incomplete`; a durable-nonce message never lapses. With no position given the read makes no walk, " +
+  "and a blockhash message, counted unconsumed only from the listing, which proves no absence, is never read " +
+  "unconsumed: where the read would answer `pending`, `instrument-live`, it answers `pending`, `absence-unproven`";
 
 const PAID =
   "The payer's own signed act carries this ATR's hash: a Solana transaction the buyer's account signed, whose one " +

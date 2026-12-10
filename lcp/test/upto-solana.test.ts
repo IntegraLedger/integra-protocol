@@ -20,6 +20,7 @@ import { uptoSvm } from "../src/x402-upto-solana.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { DURABLE, durableWire } from "./fixtures/svm-durable-nonce.js";
 import { rowsOf } from "./rows.js";
+import { noBlocks } from "./svm-chain.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-upto-solana.json", import.meta.url), "utf8"));
 const H: AtrHash = V.fixed.H;
@@ -42,7 +43,7 @@ function readerFor(at: "finalized" | "confirmed" | null | "reader-error", l: Svm
       return l;
     },
     signatures: async () => [],
-    blockhashValid: async () => ({ valid: true, slot: 0n }),
+    block: noBlocks,
     slot: async () => 0n,
     firstAvailableBlock: async () => 0n,
     account: async () => {

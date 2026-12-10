@@ -39,6 +39,7 @@ import { REFUSAL_CODES } from "../src/internal/codes.js";
 import { C_E, C_T, H, V, b64u, challenge, fromB64u, link, load, realm } from "./mpp-fixtures.js";
 import { READS_TO_REPEAT } from "./refusal-classes.js";
 import { rowsOf } from "./rows.js";
+import { noBlocks } from "./svm-chain.js";
 
 const sha256 = (s: string) => "0x" + createHash("sha256").update(s).digest("hex");
 
@@ -386,7 +387,7 @@ describe("problem", () => {
     network,
     transaction,
     signatures: async () => [],
-    blockhashValid: async () => ({ valid: true, slot: 0n }),
+    block: noBlocks,
     slot: async () => 0n,
     firstAvailableBlock: async () => 0n,
     account: failing,

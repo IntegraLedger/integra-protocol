@@ -6,6 +6,7 @@ import type { AtrHash } from "../src/index.js";
 import { FETCHED, pairingsOf, sessionResume, sessionSolanaMemo, sessionSolanaStock, type MppChallenge, type MppCredential } from "../src/mpp.js";
 import type { SvmReader } from "../src/svm.js";
 import { rowsOf } from "./rows.js";
+import { noBlocks } from "./svm-chain.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/mpp-session-solana.json", import.meta.url), "utf8"));
 const H: AtrHash = V.fixed.H;
@@ -93,7 +94,7 @@ describe("mpp-session-solana.json", () => {
           : { notFound: true },
       signatures: async () => [],
       slot: async () => 200n,
-      blockhashValid: async () => ({ valid: false, slot: 200n }),
+      block: noBlocks,
       firstAvailableBlock: async () => 0n,
     }) as unknown as SvmReader;
   const Q = { act: "payment", finality: "finalized", after: 100n } as const;

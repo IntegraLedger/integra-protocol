@@ -4,7 +4,7 @@
  * rejects, an error answer of the node among them, so lcp reads it as `unreadable`; a `getSignaturesForAddress` the
  * node refuses as not yet at its `minContextSlot` is first asked again, a few times within the deadline.
  */
-import type { SolanaNetwork, SvmCommitment, SvmInner, SvmLanded, SvmReader, SvmSignature, SvmTokenBalance } from "@integraledger/lcp/svm";
+import type { SolanaNetwork, SvmBlock, SvmCommitment, SvmInner, SvmLanded, SvmReader, SvmSignature, SvmTokenBalance } from "@integraledger/lcp/svm";
 import { getBase58Encoder, getCompiledTransactionMessageDecoder, getTransactionDecoder } from "@solana/kit";
 import { isObject } from "../../answers.js";
 import { NodeError, postJson, sleep } from "../../http.js";
@@ -19,15 +19,33 @@ class RpcRefusal extends NodeError {
   }
 }
 
+/**
+ * The JSON-RPC errors by which a node answers `getBlock` that it holds no block at the slot: cleaned up (-32001), not
+ * available (-32004), skipped or missing after a ledger jump (-32007), skipped or missing in long-term storage (-32009),
+ * and its status not yet available (-32014) (agave `rpc-client-api/src/custom_error.rs`).
+ */
+const NO_BLOCK = new Set([-32001, -32004, -32007, -32009, -32014]);
+
 /** Solana's JSON-RPC error for a request whose `minContextSlot` the node has not reached. */
 const MIN_CONTEXT_SLOT_NOT_REACHED = -32016;
 /** The tries of a call the node answers with that error, and the wait before each next one: about a slot. */
 const BEHIND_TRIES = 5;
 const BEHIND_WAIT_MS = 400;
 
-/** One JSON-RPC call: its `result`, or a rejection where the node answers an error or no result. */
-export async function solanaRpc(url: string, method: string, params: unknown[], deadline: number): Promise<unknown> {
-  const answer = await postJson(url, { jsonrpc: "2.0", id: 1, method, params }, deadline - performance.now());
+/**
+ * One JSON-RPC call: its `result`, or a rejection where the node answers an error or no result. `bounds` replaces the
+ * node bounds, a byte bound and a cap on the call's time beside the deadline, where a call's answer has none of its own.
+ */
+export async function solanaRpc(
+  url: string,
+  method: string,
+  params: unknown[],
+  deadline: number,
+  bounds?: { maxBytes: number; capMs: number },
+): Promise<unknown> {
+  const body = { jsonrpc: "2.0", id: 1, method, params };
+  const left = deadline - performance.now();
+  const answer = await (bounds === undefined ? postJson(url, body, left) : postJson(url, body, left, bounds.maxBytes, bounds.capMs));
   if (!isObject(answer)) throw new NodeError("malformed", true, `${method}: the answer is not an object`);
   const error = answer["error"];
   if (error !== undefined) {
@@ -120,10 +138,39 @@ export function landedOf(result: unknown): SvmLanded {
   };
 }
 
+/**
+ * A block as `getBlock` gives it with `transactionDetails: "full"` and encoding `base64`: each transaction as `landedOf`
+ * reads one, a transaction with no `meta` having `err` undefined and nothing loaded.
+ */
+export function blockOf(slot: bigint, result: unknown): SvmBlock {
+  if (!isObject(result) || !Array.isArray(result["transactions"])) return malformed("a block without transactions");
+  const { blockhash, previousBlockhash } = result;
+  if (typeof blockhash !== "string" || typeof previousBlockhash !== "string") return malformed("a block's blockhashes");
+  return {
+    slot,
+    parent: int(result["parentSlot"], "the parent slot"),
+    previousBlockhash,
+    blockhash,
+    transactions: result["transactions"].map((t): SvmLanded => {
+      if (!isObject(t)) return malformed("a block's transaction");
+      if (t["meta"] === null || t["meta"] === undefined) {
+        return { wire: base64Of(t["transaction"], "the transaction"), err: undefined, slot, loaded: { writable: [], readonly: [] }, inner: [] };
+      }
+      return { ...landedOf(t), slot };
+    }),
+  };
+}
+
 /** lcp's reader for `network` over the JSON-RPC endpoint at `url`, its calls ending by `deadline`. */
 export function svmReader(network: SolanaNetwork, url: string, deadline: number): SvmReader {
   const call = (method: string, params: unknown[]) => solanaRpc(url, method, params, deadline);
-  const slot = async (commitment: SvmCommitment) => int(await call("getSlot", [{ commitment }]), "getSlot");
+  const slot = async (commitment: SvmCommitment, minContextSlot?: bigint) => {
+    if (minContextSlot !== undefined && (minContextSlot < 0n || minContextSlot > BigInt(Number.MAX_SAFE_INTEGER))) {
+      return malformed("getSlot's minContextSlot is not a slot");
+    }
+    const config = minContextSlot === undefined ? { commitment } : { commitment, minContextSlot: Number(minContextSlot) };
+    return int(await call("getSlot", [config]), "getSlot");
+  };
   return {
     network,
     slot,
@@ -163,12 +210,19 @@ export function svmReader(network: SolanaNetwork, url: string, deadline: number)
         return { signature: s["signature"], slot: int(s["slot"], "a signature's slot"), memo: typeof memo === "string" ? memo : null };
       });
     },
-    async blockhashValid(blockhash, commitment) {
-      const result = await call("isBlockhashValid", [blockhash, { commitment }]);
-      if (!isObject(result) || !isObject(result["context"]) || typeof result["value"] !== "boolean") {
-        return malformed("isBlockhashValid");
+    // A block's size is the chain's, and no constant of the reader's bounds it: the answer is read whole within the
+    // read's deadline. A node that holds no block at the slot answers one of `NO_BLOCK`, or null.
+    async block(at) {
+      if (at > BigInt(Number.MAX_SAFE_INTEGER)) return malformed("getBlock's slot is not a slot");
+      const config = { commitment: "finalized", transactionDetails: "full", encoding: "base64", rewards: false, maxSupportedTransactionVersion: 255 };
+      let result: unknown;
+      try {
+        result = await solanaRpc(url, "getBlock", [Number(at), config], deadline, { maxBytes: Number.POSITIVE_INFINITY, capMs: Number.POSITIVE_INFINITY });
+      } catch (e) {
+        if (e instanceof RpcRefusal && e.rpcCode !== undefined && NO_BLOCK.has(e.rpcCode)) return { noBlock: true };
+        throw e;
       }
-      return { valid: result["value"], slot: int(result["context"]["slot"], "the context slot") };
+      return result === null ? { noBlock: true } : blockOf(at, result);
     },
     async firstAvailableBlock() {
       return int(await call("getFirstAvailableBlock", []), "getFirstAvailableBlock");

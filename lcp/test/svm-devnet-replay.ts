@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { base58 } from "@scure/base";
 import { svmCarrier } from "../src/svm.js";
 import { svmReference, type SvmLanded, type SvmReader, type SvmRef } from "../src/internal/svm-read.js";
+import { recordedBlock } from "./svm-devnet-blocks.js";
 import { decodeSvmTx, keyString, memoData, type SolanaNetwork, type SvmTx } from "../src/internal/svm.js";
 
 export interface Call {
@@ -123,10 +124,8 @@ export function readerFor(looked: string[]): SvmReader {
     async slot(commitment) {
       return BigInt(answer<number>("getSlot", [{ commitment }]));
     },
-    async blockhashValid(blockhash, commitment) {
-      const r = answer<{ value: boolean; context: { slot: number } }>("isBlockhashValid", [blockhash, { commitment }]);
-      return { valid: r.value, slot: BigInt(r.context.slot) };
-    },
+    // The blocks recorded in fixtures/svm-walk-devnet.json; a slot it does not hold is refused.
+    block: recordedBlock,
     // The recording holds no getFirstAvailableBlock: the read at coverage `full` asks none, and a call would be refused.
     async firstAvailableBlock() {
       return BigInt(answer<number>("getFirstAvailableBlock", []));
@@ -154,23 +153,20 @@ export async function unnamed(tx: SvmTx, payee: string): Promise<SvmRef> {
 export const MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
 
 /**
- * The recorded node read later: its head `LATER` slots past the recording's, and every blockhash answered invalid there,
- * so that a read holding a bound reads the blockhash's lapse; the listing, which the recording answers at its own head,
- * is the same at the later one.
+ * The recorded node read at an earlier head, `at`, within the blocks fixtures/svm-walk-devnet.json holds: `getSlot`
+ * answers `at` at both commitments, and the listing, which the recording answers at its own later head, lists only the
+ * signatures at or below `at`, as a node at that head lists them.
  */
-export const LATER = 100_000n;
-export function later(inner: SvmReader): SvmReader {
+export function at(inner: SvmReader, slot: bigint): SvmReader {
   const recordedHead = BigInt(head());
   return {
     ...inner,
-    async slot(commitment) {
-      return (await inner.slot(commitment)) + LATER;
-    },
-    async blockhashValid() {
-      return { valid: false, slot: recordedHead + LATER };
+    async slot() {
+      return slot;
     },
     async signatures(address, page) {
-      return inner.signatures(address, { ...page, ...(page.minContextSlot === undefined ? {} : { minContextSlot: recordedHead }) });
+      const all = await inner.signatures(address, { ...page, ...(page.minContextSlot === undefined ? {} : { minContextSlot: recordedHead }) });
+      return all.filter((e) => e.slot <= slot);
     },
   };
 }

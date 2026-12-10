@@ -48,6 +48,7 @@ import * as batchSettlement from "../src/x402-batch-settlement.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
 import { DURABLE, durableWire } from "./fixtures/svm-durable-nonce.js";
 import { rowsOf } from "./rows.js";
+import { noBlocks } from "./svm-chain.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-batch-settlement.json", import.meta.url), "utf8"));
 const E = V.fixed.evm;
@@ -547,7 +548,7 @@ function svmReaderFor(at: "finalized" | null, l: SvmLanded, txid: string): SvmRe
     network: V.ES5.network,
     transaction: async (sig) => (sig === txid && at !== null ? l : { notFound: true as const }),
     signatures: async () => [],
-    blockhashValid: async () => ({ valid: true, slot: 0n }),
+    block: noBlocks,
     slot: async () => 0n,
     firstAvailableBlock: async () => 0n,
     account: async () => {

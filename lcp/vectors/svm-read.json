@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the listing ending only at a signature at or below the position given, the blockhash's bound from the first isBlockhashValid answer of true, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; isBlockhashValid with its context slot; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and isBlockhashValid's answer and context slot at confirmed until one answers true, and in lapse its answers once that bound is held, at finalized and at confirmed; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; and floor, the first slot the node that lists the signatures holds, with no long-term storage, below which it lists none; a row whose search reads whole gives a position and lists a transaction of the buyer's below it (o0, with no memo); asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. Each expect is status's answer in those names, slots as decimal strings. A search read whole proves no absence (read-status rule 25): a node that has reached the minContextSlot a page is asked with can still list less than the ledger holds, and says nothing of it (profiles/x402-exact-solana.md, 6), so where the read would answer failed for any reason but before-position after a search read whole, it answers pending, absence-unproven, and a lookup of the reference's transaction that finds nothing reads no value.",
+ "about": "Vectors for the Solana read (lcp/src/internal/svm-read.ts) as the profile read-status and the Solana profiles' read (profiles/x402-exact-solana.md, 6) state it: the search for H by the buyer's own account, its handle and bounds, its pages asked at or past the slots the single-use value was read at, each page after a range's first listing again the last signature the page before it listed, the listing ending only at a signature at or below the position given, the walk of the chain's blocks and the blockhash's window of 151 blocks, the one mark, the party facts from the landed data, presented, a failed result, a durable nonce, the history, and coverage none. Every row's ledger is constructed, not recorded: test/svm-read.test.ts encodes each transaction as a legacy wire (Solana's documented message layout) and answers each call as the JSON-RPC method documents it (solana.com/docs/rpc: getSignaturesForAddress, newest first, before and until exclusive, its memo field the transaction's memos rendered [length] text; getTransaction with meta.err, meta.postTokenBalances and meta.innerInstructions; getBlock at finalized with parentSlot, previousBlockhash and blockhash; getFirstAvailableBlock; getAccountInfo of a nonce account, @solana/rpc-api 8.4.0). Keys are named by role: the fee payer, the buyer (payer), the option's payee, another account, the mint and the token accounts, each a 32-byte key of one repeated byte. A ref holds the message (its digest, its id and its blockhash), the message unsigned in its fee payer's slot (unsigned: its digest and its blockhash, no id, as a buyer presents an x402 Solana payment its settler signs as fee payer), a transaction alone, or a durable nonce; txs list each transaction with its signer, where its transfer goes, the commitment the node holds it at and its slot; reader holds the node's first available block, its finalized and confirmed slots, and in chain the chain of finalized blocks the walk reads: one block at each slot from its from to the finalized slot but those skipped, each naming the one below it as its parent, its blockhash SHA-256 of the slot's decimal digits in base58 but at base, the block whose blockhash is the presented message's, each transaction the node holds at finalized in the block at its slot, and no block where a row gives no chain; filler, that many signatures of the buyer's with no memo, newer than every transaction; and an endpoint's faults: failFrom, the page of getSignaturesForAddress, counted from 1, from which the node fails it, and lookupFailFrom, the getTransaction call from which it fails it, as a rate limit does; emptyFrom, the page from which a page asked with before lists nothing, as a node that does not hold that signature answers below Agave 4.0.0 (ledger/src/blockstore.rs, get_confirmed_signatures_for_address2); behind, the confirmed slot of a node of a load-balanced pool that answers each page asked with a minContextSlot at or below it, listing no signature above it, a node that has reached a higher one answering the rest; and floor, the first slot the node that lists the signatures holds, with no long-term storage, below which it lists none; a row whose search reads whole gives a position and lists a transaction of the buyer's below it (o0, with no memo); asks, the calls the read must or must never make; rules, the read-status rules and the part of the Solana read the row holds. Each expect is status's answer in those names, slots as decimal strings, after the read is called again with the position each answer gives while the walk's pass is in progress. The listing read whole proves no absence (read-status rule 25): a node that has reached the minContextSlot a page is asked with can still list less than the ledger holds, and says nothing of it (profiles/x402-exact-solana.md, 6). Where a position is given and what the listing found leaves absence to state, the read walks the chain's finalized blocks from the first above the position, each linked to its child by the parent's slot and blockhash the child names, and that walk read whole proves absence; a lookup of the reference's transaction that finds nothing reads no value.",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "network": "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
@@ -27,11 +27,7 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "asks": {
     "signaturesOf": [
@@ -58,8 +54,8 @@
    }
   },
   {
-   "case": "an act listed only under the fee payer's account is never met: the search pages the buyer's own account, never the fee payer's, which hosted settlers share; the read holding no message answers not-found",
-   "rules": "the Solana read's search; read-status 18",
+   "case": "an act listed only under the fee payer's account is never met by the search, which pages the buyer's own account, never the fee payer's, which hosted settlers share; the walk of the chain's blocks meets it in its block and settles it (the Solana read's search and its walk; read-status 7, 15)",
+   "rules": "read-status 7, 15; the Solana read's search and its walk",
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "transaction",
@@ -88,11 +84,10 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1100,
+    "chain": {
+     "from": 990
+    }
    },
    "asks": {
     "signaturesOf": [
@@ -100,8 +95,21 @@
     ]
    },
    "expect": {
-    "state": "pending",
-    "reason": "not-found",
+    "state": "settled",
+    "transaction": "t1",
+    "position": "1010",
+    "finality": "finalized",
+    "presented": "no",
+    "moved": [
+     {
+      "asset": "mint",
+      "amount": "5",
+      "to": "payee",
+      "transaction": "t1",
+      "place": 0
+     }
+    ],
+    "signer": "payer",
     "foreign": []
    }
   },
@@ -133,16 +141,12 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "asks": {
     "never": [
      "getTransaction n1",
-     "isBlockhashValid"
+     "getBlock"
     ]
    },
    "expect": {
@@ -186,11 +190,7 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "expect": {
     "state": "pending",
@@ -207,9 +207,6 @@
      }
     ],
     "signer": "payer",
-    "search": {
-     "validAt": "1000"
-    },
     "foreign": []
    }
   },
@@ -235,17 +232,13 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "asks": {
     "never": [
      "getSignaturesForAddress",
      "getTransaction",
-     "isBlockhashValid"
+     "getBlock"
     ]
    },
    "expect": {
@@ -282,11 +275,7 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "expect": {
     "state": "settled",
@@ -354,11 +343,10 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1100,
+    "chain": {
+     "from": 990
+    }
    },
    "expect": {
     "state": "pending",
@@ -379,7 +367,17 @@
       ],
       "reason": "other-account"
      }
-    ]
+    ],
+    "search": {
+     "head": "t1",
+     "met": [
+      "t1"
+     ],
+     "top": {
+      "slot": "1100",
+      "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
+     }
+    }
    }
   },
   {
@@ -405,20 +403,11 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "expect": {
     "state": "pending",
     "reason": "search-incomplete",
-    "search": {
-     "undecoded": [
-      "t1"
-     ]
-    },
     "undecoded": [
      "t1"
     ],
@@ -458,11 +447,10 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1100,
+    "chain": {
+     "from": 990
+    }
    },
    "expect": {
     "state": "pending",
@@ -482,7 +470,17 @@
        }
       ]
      }
-    ]
+    ],
+    "search": {
+     "head": "t1",
+     "met": [
+      "t1"
+     ],
+     "top": {
+      "slot": "1100",
+      "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
+     }
+    }
    }
   },
   {
@@ -508,11 +506,7 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "expect": {
     "state": "settled",
@@ -556,11 +550,7 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "expect": {
     "state": "settled",
@@ -612,11 +602,7 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "expect": {
     "state": "failed",
@@ -630,292 +616,371 @@
    }
   },
   {
-   "case": "a blockhash the endpoint never answers valid gives no bound: however far the slots, no lapse; the message, counted unconsumed only from the search read whole, which proves no absence, is not read unconsumed: absence-unproven, never instrument-live",
-   "rules": "the Solana read's lapse; read-status 22, 25",
+   "case": "a blockhash no block of the chain has: the walk, read whole from the position to the head, meets neither its block nor it among the 150 ancestors below the first block above the position, so the window is not placed and the value is unread: pending, not-found, never failed (the Solana read's window; read-status 18, 23)",
+   "rules": "read-status 18, 23; the Solana read's window",
    "pairing": "x402/exact/solana",
    "ref": {
     "holds": "message",
-    "tx": "p0"
-   },
-   "query": {
-    "act": "payment",
-    "finality": "finalized",
-    "after": 1000
-   },
-   "txs": [
-    {
-     "id": "o0",
-     "memo": "none",
-     "to": "none",
-     "at": "finalized",
-     "slot": 900
-    }
-   ],
-   "reader": {
-    "firstAvailableBlock": 0,
-    "finalized": 5000,
-    "confirmed": 5020,
-    "valid": [
-     false,
-     1000
-    ]
-   },
-   "expect": {
-    "state": "pending",
-    "reason": "absence-unproven",
-    "foreign": []
-   }
-  },
-  {
-   "case": "a blockhash answered valid at context slot 1,000, then invalid at finalized at a finalized slot 150 past it, has lapsed, and the search read whole finds no act: absence-unproven, never instrument-unused, the listing proving no absence",
-   "rules": "the Solana read's lapse, and its search read whole; read-status 24, 25",
-   "pairing": "x402/exact/solana",
-   "ref": {
-    "holds": "message",
-    "tx": "p0"
-   },
-   "query": {
-    "act": "payment",
-    "finality": "finalized",
-    "after": 1000
-   },
-   "txs": [
-    {
-     "id": "o0",
-     "memo": "none",
-     "to": "none",
-     "at": "finalized",
-     "slot": 900
-    }
-   ],
-   "reader": {
-    "firstAvailableBlock": 0,
-    "finalized": 1150,
-    "confirmed": 1170,
-    "valid": [
-     true,
-     1000
-    ],
-    "lapse": {
-     "finalized": [
-      false,
-      1150
-     ]
-    }
-   },
-   "expect": {
-    "state": "pending",
-    "reason": "absence-unproven",
-    "search": {
-     "validAt": "1000"
-    },
-    "foreign": []
-   }
-  },
-  {
-   "case": "a blockhash answered invalid at confirmed alone, the latest head, at a slot 150 past its bound: below-mark, naming nothing",
-   "rules": "the Solana read's lapse; read-status 17",
-   "pairing": "x402/exact/solana",
-   "ref": {
-    "holds": "message",
-    "tx": "p0"
-   },
-   "query": {
-    "act": "payment",
-    "finality": "finalized",
-    "after": 1000
-   },
-   "txs": [
-    {
-     "id": "o0",
-     "memo": "none",
-     "to": "none",
-     "at": "finalized",
-     "slot": 900
-    }
-   ],
-   "reader": {
-    "firstAvailableBlock": 0,
-    "finalized": 1100,
-    "confirmed": 1150,
-    "valid": [
-     true,
-     1000
-    ],
-    "lapse": {
-     "confirmed": [
-      false,
-      1150
-     ]
-    }
-   },
-   "expect": {
-    "state": "pending",
-    "reason": "below-mark",
-    "search": {
-     "validAt": "1000"
-    },
-    "foreign": []
-   }
-  },
-  {
-   "case": "the bound the handle keeps is read from it, with no isBlockhashValid call at confirmed, and past it the blockhash answered invalid at finalized has lapsed: absence-unproven, never instrument-unused, the search read whole proving no absence",
-   "rules": "the Solana read's lapse; read-status 24, 25",
-   "pairing": "x402/exact/solana",
-   "ref": {
-    "holds": "message",
-    "tx": "p0"
-   },
-   "query": {
-    "act": "payment",
-    "finality": "finalized",
-    "search": {
-     "validAt": "1000"
-    },
-    "after": 1000
-   },
-   "txs": [
-    {
-     "id": "o0",
-     "memo": "none",
-     "to": "none",
-     "at": "finalized",
-     "slot": 900
-    }
-   ],
-   "reader": {
-    "firstAvailableBlock": 0,
-    "finalized": 1150,
-    "confirmed": 1170,
-    "valid": [
-     false,
-     0
-    ],
-    "lapse": {
-     "finalized": [
-      false,
-      1150
-     ]
-    }
-   },
-   "asks": {
-    "never": [
-     "isBlockhashValid bound"
-    ]
-   },
-   "expect": {
-    "state": "pending",
-    "reason": "absence-unproven",
-    "search": {
-     "validAt": "1000"
-    },
-    "foreign": []
-   }
-  },
-  {
-   "case": "a finalized slot 150 past the bound, the blockhash still valid there and at confirmed, since a skipped slot adds no block: no lapse, the bound kept in the handle; the message, counted unconsumed only from the search read whole, which proves no absence, is not read unconsumed: absence-unproven, never instrument-live",
-   "rules": "the Solana read's lapse; read-status 22, 24, 25",
-   "pairing": "x402/exact/solana",
-   "ref": {
-    "holds": "message",
-    "tx": "p0"
-   },
-   "query": {
-    "act": "payment",
-    "finality": "finalized",
-    "after": 1000
-   },
-   "txs": [
-    {
-     "id": "o0",
-     "memo": "none",
-     "to": "none",
-     "at": "finalized",
-     "slot": 900
-    }
-   ],
-   "reader": {
-    "firstAvailableBlock": 0,
-    "finalized": 1150,
-    "confirmed": 1170,
-    "valid": [
-     true,
-     1000
-    ],
-    "lapse": {
-     "finalized": [
-      true,
-      1150
-     ],
-     "confirmed": [
-      true,
-      1170
-     ]
-    }
-   },
-   "expect": {
-    "state": "pending",
-    "reason": "absence-unproven",
-    "search": {
-     "validAt": "1000"
-    },
-    "foreign": []
-   }
-  },
-  {
-   "case": "a blockhash read lapsed at finalized at context slot 300, above the confirmed slot 262 of the node behind that answered getSlot: the pages are asked at or past 300, so the node behind, which lists nothing above 262, answers none, and the payment presented, landed at 280, settles, never failed, instrument-unused",
-   "rules": "the Solana read's lapse and its search read whole; read-status 24, 25",
-   "pairing": "x402/exact/solana",
-   "ref": {
-    "holds": "unsigned",
     "tx": "t1"
    },
    "query": {
     "act": "payment",
     "finality": "finalized",
-    "search": {
-     "validAt": "100"
-    }
+    "after": 1000
    },
    "txs": [
     {
-     "id": "t1",
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
      "at": "finalized",
-     "slot": 280
+     "slot": 900
+    },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
     }
    ],
    "reader": {
     "firstAvailableBlock": 0,
-    "finalized": 260,
-    "confirmed": 262,
-    "valid": [
-     false,
-     0
-    ],
-    "lapse": {
-     "finalized": [
-      false,
-      300
-     ]
-    },
-    "behind": 262
+    "finalized": 1100,
+    "confirmed": 1100,
+    "chain": {
+     "from": 800
+    }
    },
    "expect": {
-    "state": "settled",
-    "transaction": "t1",
-    "position": "280",
-    "finality": "finalized",
-    "presented": "yes",
-    "moved": [
-     {
-      "asset": "mint",
-      "amount": "5",
-      "to": "payee",
-      "transaction": "t1",
-      "place": 0
+    "state": "pending",
+    "reason": "not-found",
+    "search": {
+     "head": "o0",
+     "top": {
+      "slot": "1100",
+      "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
      }
-    ],
-    "signer": "payer",
+    },
+    "foreign": []
+   }
+  },
+  {
+   "case": "the walk has read the 151 blocks above the blockhash's own block, linked by their parents, and the message presented is in none: failed, instrument-unused, the walk read whole proving absence (the Solana read's window and its walk; read-status 24, 25)",
+   "rules": "read-status 24, 25; the Solana read's window and its walk",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1151,
+    "confirmed": 1151,
+    "chain": {
+     "from": 990,
+     "base": 1000
+    }
+   },
+   "expect": {
+    "state": "failed",
+    "reason": "instrument-unused",
+    "finality": "finalized",
+    "foreign": []
+   }
+  },
+  {
+   "case": "150 blocks read above the blockhash's own block, the window's last not yet: the value unconsumed at the head this call read, pending, instrument-live, never failed one block early, as lastValidBlockHeight, the blockhash's height plus 150, would have it (the Solana read's window; read-status 22)",
+   "rules": "read-status 22; the Solana read's window",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000,
+    "search": {
+     "top": {
+      "slot": "1150",
+      "blockhash": "zFRT75qypGd5zMu7TfppXFXFTPzBVYmJmMGvquJMrZA"
+     },
+     "base": {
+      "slot": "1000",
+      "above": 150
+     }
+    }
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1150,
+    "confirmed": 1150,
+    "chain": {
+     "from": 990,
+     "base": 1000
+    }
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "instrument-live",
+    "search": {
+     "head": "o0",
+     "top": {
+      "slot": "1150",
+      "blockhash": "zFRT75qypGd5zMu7TfppXFXFTPzBVYmJmMGvquJMrZA"
+     },
+     "base": {
+      "slot": "1000",
+      "above": 150
+     }
+    },
+    "foreign": []
+   },
+   "asks": {
+    "never": [
+     "getBlock"
+    ]
+   }
+  },
+  {
+   "case": "a walk the handle carries reads on from its next block, by the slot and blockhash its child named, and reads no block above it again: the window placed below it, 151 blocks above the blockhash's own, failed, instrument-unused (the Solana read's walk; read-status 19)",
+   "rules": "read-status 19; the Solana read's walk",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000,
+    "search": {
+     "walk": {
+      "until": "1151",
+      "from": {
+       "slot": "1151",
+       "blockhash": "C1u7hPUAevYnPntg89233Ur9BPoGtsiscZrsBsBoVSfD"
+      },
+      "next": {
+       "slot": "1100",
+       "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
+      },
+      "read": 51
+     }
+    }
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1151,
+    "confirmed": 1151,
+    "chain": {
+     "from": 990,
+     "base": 1000
+    }
+   },
+   "expect": {
+    "state": "failed",
+    "reason": "instrument-unused",
+    "finality": "finalized",
+    "foreign": []
+   },
+   "asks": {
+    "never": [
+     "getBlock 1151",
+     "getBlock 1101"
+    ]
+   }
+  },
+  {
+   "case": "skipped slots add no block: with the 40 slots 1,010 to 1,049 skipped, the 151 blocks above the blockhash's own end at slot 1,191, not 1,151, which the walk reads by its parent links and never by a slot count: failed, instrument-unused (the Solana read's window; read-status 24, 25)",
+   "rules": "read-status 24, 25; the Solana read's window",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1191,
+    "confirmed": 1191,
+    "chain": {
+     "from": 990,
+     "base": 1000,
+     "skipped": [
+      1010,
+      1011,
+      1012,
+      1013,
+      1014,
+      1015,
+      1016,
+      1017,
+      1018,
+      1019,
+      1020,
+      1021,
+      1022,
+      1023,
+      1024,
+      1025,
+      1026,
+      1027,
+      1028,
+      1029,
+      1030,
+      1031,
+      1032,
+      1033,
+      1034,
+      1035,
+      1036,
+      1037,
+      1038,
+      1039,
+      1040,
+      1041,
+      1042,
+      1043,
+      1044,
+      1045,
+      1046,
+      1047,
+      1048,
+      1049
+     ]
+    }
+   },
+   "expect": {
+    "state": "failed",
+    "reason": "instrument-unused",
+    "finality": "finalized",
+    "foreign": []
+   },
+   "asks": {
+    "never": [
+     "getBlock 1010",
+     "getBlock 1049"
+    ]
+   }
+  },
+  {
+   "case": "a node whose finalized slot stays below the confirmed slot the pass began at: the walk reads what is finalized, and the pass, not read whole, holds: pending, search-incomplete, never failed, the window's lapse read all the same (the Solana read's walk; read-status 19, 24)",
+   "rules": "read-status 19, 24; the Solana read's walk",
+   "pairing": "x402/exact/solana",
+   "ref": {
+    "holds": "message",
+    "tx": "t1"
+   },
+   "query": {
+    "act": "payment",
+    "finality": "finalized",
+    "after": 1000
+   },
+   "txs": [
+    {
+     "id": "o0",
+     "memo": "none",
+     "to": "none",
+     "at": "finalized",
+     "slot": 900
+    },
+    {
+     "id": "t1",
+     "at": "missing",
+     "slot": 1010
+    }
+   ],
+   "reader": {
+    "firstAvailableBlock": 0,
+    "finalized": 1160,
+    "confirmed": 1170,
+    "chain": {
+     "from": 990,
+     "base": 1000
+    }
+   },
+   "expect": {
+    "state": "pending",
+    "reason": "search-incomplete",
+    "search": {
+     "head": "o0",
+     "top": {
+      "slot": "1160",
+      "blockhash": "92nEudqXVgX9xzEr8AogqeHDLeKBp1Dt9y32rhysT7UE"
+     },
+     "base": {
+      "slot": "1000",
+      "above": 151
+     },
+     "walk": {
+      "until": "1170"
+     }
+    },
     "foreign": []
    }
   },
@@ -937,10 +1002,6 @@
     "firstAvailableBlock": 0,
     "finalized": 1100,
     "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ],
     "filler": 10000
    },
    "expect": {
@@ -971,10 +1032,6 @@
     "firstAvailableBlock": 0,
     "finalized": 1100,
     "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ],
     "filler": 10000,
     "failFrom": 3
    },
@@ -1006,10 +1063,6 @@
     "firstAvailableBlock": 0,
     "finalized": 1100,
     "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ],
     "filler": 10000,
     "malformedFrom": 3
    },
@@ -1047,10 +1100,6 @@
     "firstAvailableBlock": 0,
     "finalized": 1100,
     "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ],
     "filler": 999,
     "malformedFrom": 2
    },
@@ -1111,10 +1160,6 @@
     "firstAvailableBlock": 0,
     "finalized": 1100,
     "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ],
     "lookupFailFrom": 4
    },
    "expect": {
@@ -1159,16 +1204,6 @@
     "firstAvailableBlock": 0,
     "finalized": 1150,
     "confirmed": 1170,
-    "valid": [
-     true,
-     1000
-    ],
-    "lapse": {
-     "finalized": [
-      false,
-      1150
-     ]
-    },
     "filler": 1000,
     "emptyFrom": 2
    },
@@ -1177,8 +1212,7 @@
     "reason": "search-incomplete",
     "search": {
      "head": "f0",
-     "before": "f998",
-     "validAt": "1000"
+     "before": "f998"
     },
     "foreign": []
    }
@@ -1206,10 +1240,6 @@
     "firstAvailableBlock": 0,
     "finalized": 1100,
     "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ],
     "filler": 5,
     "lookupFailFrom": 1
    },
@@ -1218,8 +1248,7 @@
     "reason": "search-incomplete",
     "search": {
      "head": "f0",
-     "before": "f4",
-     "validAt": "1000"
+     "before": "f4"
     },
     "foreign": []
    }
@@ -1255,16 +1284,6 @@
     "firstAvailableBlock": 0,
     "finalized": 1150,
     "confirmed": 1170,
-    "valid": [
-     true,
-     1000
-    ],
-    "lapse": {
-     "finalized": [
-      false,
-      1150
-     ]
-    },
     "filler": 3,
     "floor": 1050
    },
@@ -1273,8 +1292,7 @@
     "reason": "search-incomplete",
     "search": {
      "head": "f0",
-     "before": "f1",
-     "validAt": "1000"
+     "before": "f1"
     },
     "foreign": []
    }
@@ -2010,11 +2028,7 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "expect": {
     "state": "pending",
@@ -2053,10 +2067,6 @@
     "firstAvailableBlock": 0,
     "finalized": 1100,
     "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ],
     "filler": 10000
    },
    "expect": {
@@ -2064,8 +2074,7 @@
     "reason": "search-incomplete",
     "search": {
      "head": "a1",
-     "before": "f9988",
-     "validAt": "1000"
+     "before": "f9988"
     },
     "foreign": [
      {
@@ -2093,8 +2102,7 @@
     "search": {
      "met": [
       "t1"
-     ],
-     "validAt": "1000"
+     ]
     },
     "after": 1000
    },
@@ -2116,11 +2124,7 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "expect": {
     "state": "pending",
@@ -2137,9 +2141,6 @@
      }
     ],
     "signer": "payer",
-    "search": {
-     "validAt": "1000"
-    },
     "foreign": []
    }
   },
@@ -2168,16 +2169,22 @@
    "reader": {
     "firstAvailableBlock": 1006,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1100,
+    "chain": {
+     "from": 990
+    }
    },
    "expect": {
     "state": "pending",
     "reason": "not-found",
-    "foreign": []
+    "foreign": [],
+    "search": {
+     "head": "o0",
+     "top": {
+      "slot": "1100",
+      "blockhash": "CYqHdp6bxoQTQFZ1PL76GWBBYX1BbuRSAZFM52uZs29Y"
+     }
+    }
    }
   },
   {
@@ -2204,15 +2211,11 @@
     "firstAvailableBlock": 0,
     "finalized": 1100,
     "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ],
     "nonceMoved": true
    },
    "asks": {
     "never": [
-     "isBlockhashValid"
+     "getBlock"
     ]
    },
    "expect": {
@@ -2259,16 +2262,12 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "asks": {
     "never": [
      "getSignaturesForAddress",
-     "isBlockhashValid"
+     "getBlock"
     ]
    },
    "expect": {
@@ -2308,11 +2307,7 @@
    "reader": {
     "firstAvailableBlock": 0,
     "finalized": 1100,
-    "confirmed": 1120,
-    "valid": [
-     true,
-     1000
-    ]
+    "confirmed": 1120
    },
    "asks": {
     "never": [

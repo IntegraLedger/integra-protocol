@@ -16,6 +16,7 @@ import { BINDINGS, type AtrHash } from "../src/index.js";
 import type { SvmLanded, SvmReader, SvmRef, SvmSignature, SvmStatus } from "../src/internal/svm-read.js";
 import { decodeSvmTx, svmDigest } from "../src/internal/svm.js";
 import { rowsOf } from "./rows.js";
+import { chainOf, slotsFrom, untilWalked } from "./svm-chain.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/svm-read.json", import.meta.url), "utf8"));
 
@@ -55,16 +56,18 @@ interface Row {
    * transaction; `transaction`: a transaction alone; `nonce`: a durable-nonce message.
    */
   ref: { holds: "message" | "unsigned" | "transaction" | "nonce"; tx: string; digestOf?: string };
-  query: { act: "payment" | "agreement"; finality: string; after?: number; search?: Record<string, string | string[]>; others?: string[] };
+  query: { act: "payment" | "agreement"; finality: string; after?: number; search?: Record<string, unknown>; others?: string[] };
   txs: Tx[];
   reader: {
     firstAvailableBlock: number;
     finalized: number;
     confirmed: number;
-    /** isBlockhashValid's answer at `confirmed` while the read holds no bound. */
-    valid: [boolean, number];
-    /** Its answers once the read holds a bound, at `finalized` and at `confirmed`. */
-    lapse?: { finalized?: [boolean, number]; confirmed?: [boolean, number] };
+    /**
+     * The chain of finalized blocks the walk reads: one block at each slot from `from` to `finalized` but those
+     * `skipped`, each transaction the node holds at `finalized` in the block at its slot; `base`, the slot of the block
+     * whose blockhash is the presented message's, absent where no block's is. Absent, the row's read walks no block.
+     */
+    chain?: { from: number; base?: number; skipped?: number[] };
     nonceMoved?: boolean;
     filler?: number;
     /** The page of `getSignaturesForAddress`, counted from 1, from which the node fails the call. */
@@ -251,14 +254,23 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
   }
   for (const l of Object.values(listings)) l.sort((x, y) => (x.slot > y.slot ? -1 : x.slot < y.slot ? 1 : 0));
   const r = row.reader;
-  // Whether the read holds the blockhash's bound: from the handle, or from an answer of true at `confirmed`.
-  let bounded = row.query.search?.["validAt"] !== undefined;
   const nonceData = (moved: boolean) => {
     const data = new Uint8Array(80);
     data.set([1, 0, 0, 0, 1, 0, 0, 0]);
     data.set(base58.decode(moved ? OTHER_BLOCKHASH : NONCE_VALUE), 40);
     return data;
   };
+  const inBlocks = new Map<bigint, SvmLanded[]>();
+  for (const t of row.txs) {
+    const h = held.get(sigOf(t.id));
+    if (h?.at === "finalized" && typeof h.landed === "object") inBlocks.set(BigInt(t.slot), [...(inBlocks.get(BigInt(t.slot)) ?? []), h.landed]);
+  }
+  const c = r.chain;
+  const blocks = chainOf(
+    c === undefined ? [] : slotsFrom(BigInt(c.from), BigInt(r.finalized)).filter((s) => !(c.skipped ?? []).includes(Number(s))),
+    inBlocks,
+    new Map(c?.base === undefined ? [] : [[BigInt(c.base), BLOCKHASH]]),
+  );
   const reader: SvmReader = {
     network: V.fixed.network,
     transaction: async (sig, commitment) => {
@@ -288,15 +300,10 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
       return list;
     },
     slot: async (commitment) => BigInt(commitment === "finalized" ? r.finalized : r.confirmed),
-    blockhashValid: async (_blockhash, commitment) => {
-      asked.push(`isBlockhashValid ${bounded ? "lapse" : "bound"} ${commitment}`);
-      if (commitment === "confirmed" && !bounded) {
-        bounded = r.valid[0];
-        return { valid: r.valid[0], slot: BigInt(r.valid[1]) };
-      }
-      const answer = r.lapse?.[commitment];
-      if (answer === undefined) throw new Error(`the row gives no isBlockhashValid answer at ${commitment} once a bound is held`);
-      return { valid: answer[0], slot: BigInt(answer[1]) };
+    block: async (slot) => {
+      asked.push(`getBlock ${slot}`);
+      if (r.chain === undefined) throw new Error("the row's chain holds no block");
+      return blocks(slot);
     },
     firstAvailableBlock: async () => BigInt(r.firstAvailableBlock),
     account: async (_a, commitment) => ({
@@ -325,7 +332,10 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
     row.query.search === undefined
       ? undefined
       : Object.fromEntries(
-          Object.entries(row.query.search).map(([k, v]) => [k, k === "validAt" ? v : Array.isArray(v) ? v.map(sigOf) : sigOf(v)]),
+          Object.entries(row.query.search).map(([k, v]) => [
+            k,
+            k === "before" || k === "to" || k === "head" ? sigOf(v as string) : k === "met" ? (v as string[]).map(sigOf) : v,
+          ]),
         );
   const query = {
     ...row.query,
@@ -333,7 +343,9 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
     ...(search === undefined ? {} : { search }),
     ...(row.query.others === undefined ? {} : { others: row.query.others.map((id) => ({ transaction: sigOf(id) })) }),
   };
-  return { answer: named(await status(ref, reader, query), ids), asked };
+  // Read again with the position each answer gives while the walk's pass is in progress, as a caller does.
+  const answers = await untilWalked((at) => status(ref, reader, at === undefined ? query : { ...query, search: at }), search);
+  return { answer: named(answers.at(-1)!, ids), asked };
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {
@@ -363,7 +375,7 @@ describe("the Solana read: a candidate's lookup answered out of the reader's for
       { id: "o0", memo: "none", to: "none", at: "finalized", slot: 900 },
       ...(newer ? [{ id: "o2", memo: "none" as const, to: "none" as const, at: "finalized" as const, slot: 1050 }] : []),
     ],
-    reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, valid: [true, 1000] },
+    reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120 },
     expect: undefined,
   });
 
@@ -400,7 +412,7 @@ describe("the Solana read: the named transaction's lookup, made before the searc
     ref: { holds: "transaction", tx },
     query: { act: "payment", finality: "finalized", after: 1000 },
     txs,
-    reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, valid: [true, 1000], failFrom: 1 },
+    reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, failFrom: 1 },
     expect: undefined,
   });
 
@@ -444,7 +456,7 @@ describe("the Solana read: a node that does not hold what a listing named (read-
       { id: "t1", at: "dropped", slot: 1010 },
       { id: "o0", memo: "none", to: "none", at: "finalized", slot: 900 },
     ],
-    reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120, valid: [true, 1000] },
+    reader: { firstAvailableBlock: 0, finalized: 1100, confirmed: 1120 },
     expect: undefined,
   });
 

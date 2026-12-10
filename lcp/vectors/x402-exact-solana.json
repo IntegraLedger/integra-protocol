@@ -242,9 +242,6 @@
    "expect": {
     "state": "pending",
     "reason": "absence-unproven",
-    "search": {
-     "validAt": "1000"
-    },
     "foreign": [
      {
       "transaction": "5hjywESsZ2CrHvk5stWs1UzTnxmtFPXpGY6YY5TDZwukwBP6noK2vwGV7dsXFXQiio4vsJ7iUwqaGt36iNZzD9yG",
@@ -261,9 +258,6 @@
    "expect": {
     "state": "pending",
     "reason": "absence-unproven",
-    "search": {
-     "validAt": "1000"
-    },
     "foreign": [
      {
       "transaction": "5hjywESsZ2CrHvk5stWs1UzTnxmtFPXpGY6YY5TDZwukwBP6noK2vwGV7dsXFXQiio4vsJ7iUwqaGt36iNZzD9yG",
@@ -369,14 +363,11 @@
       }
      ],
      "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
-     "search": {
-      "validAt": "1000"
-     },
      "foreign": []
     }
    },
    {
-    "case": "the landed wire at finalized with an error, the payer's own failed transaction, the search read whole through a listing that proves no absence: pending, absence-unproven, never transaction-failed",
+    "case": "the landed wire at finalized with an error, the payer's own failed transaction, the listing read whole and the walk of the blocks above the position proving no other act: failed, transaction-failed",
     "at": "finalized",
     "err": {
      "InstructionError": [
@@ -392,11 +383,13 @@
      "after": 1000
     },
     "expect": {
-     "state": "pending",
-     "reason": "absence-unproven",
-     "search": {
-      "validAt": "1000"
-     },
+     "state": "failed",
+     "reason": "transaction-failed",
+     "transaction": "DpjyYi7c6w3zzh6caNLqk3C1wdrgefRApYPLia8QDFPe5a9CnaVqBySDjuZasZrbjhKHniBCsGCkAqgsvA7dKon",
+     "position": "1050",
+     "finality": "finalized",
+     "moved": [],
+     "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
      "foreign": []
     }
    }
@@ -633,14 +626,12 @@
    }
   ],
   "landedChanged": {
-   "case": "the landed wire with its memo changed, under the same txid: no act carrying H and not the message presented, so the search finds nothing that consumed the message presented, which the read counts unconsumed only from that search read whole, which proves no absence: pending, absence-unproven, never instrument-live",
+   "case": "the landed wire with its memo changed, under the same txid: no act carrying H and not the message presented, so nothing found consumed the message presented, and the walk reads the 151 blocks after its blockhash's own with no landing: failed, instrument-unused",
    "landedWireBase64": "gQIBAw8AAADJXb27mzm1v3LFdrEvEiM8H+9y/4GEiPc4NNLxgtiW6wIHgTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5SKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXIcptbEkdSEoG6XJS/McBJGjkezFFLbYsACg1kr5ioAF7cY24EAeKcCZ6icDgGWR5uQL7sEJFQcCXbv+bWN2H+I7RCyzkSFX8TqTPQE0KC0DK1/+zQGi2/G3eQYI3wAupwVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNBt324ddloZPZy+FGzut5rBy0he1fWzeROoz1hX7/AKkBAAAAAAAAACBOAAAAAEAABgQKAAUATQADBAIBDOgDAAAAAAAABmxjcDpzaGEyNTY6MHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFlCw7kV/lU1S2rQjclzsAEK1j9uBOSqbjmbEU3oxTyJPFi9yFgEXW/JZZi9jl+gpFmjetoM9Sovq4CstfJIsBBAWgIYO6wjo/AUBGHwgsZQQrfui7Lkk9TCLdwvdVXQucWZUryO1GEFdxo8LLbSjewbRI6kX9Vg1sU8O79C6Ozpgw=",
    "expect": {
-    "state": "pending",
-    "reason": "absence-unproven",
-    "search": {
-     "validAt": "1000"
-    },
+    "state": "failed",
+    "reason": "instrument-unused",
+    "finality": "finalized",
     "foreign": []
    },
    "query": {

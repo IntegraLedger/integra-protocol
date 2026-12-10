@@ -421,7 +421,7 @@ function moduleOf(
         const reader = svmReader(c.network, c.node, at.deadline);
         if (r.nonce !== undefined) return nonceHolds(await reader.account(r.nonce.account, "confirmed"), r.nonce.value) ? "open" : "passed";
         if (r.blockhash === undefined) return "passed";
-        return (await reader.blockhashValid(r.blockhash, "confirmed")).valid ? "open" : "passed";
+        return (await blockhashValid(c.node, r.blockhash, "confirmed", at.deadline))?.valid === true ? "open" : "passed";
       },
       async position(_p, at): Promise<Position> {
         return { slot: await svmReader(c.network, c.node, at.deadline).slot("finalized") };

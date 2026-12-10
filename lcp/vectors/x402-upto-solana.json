@@ -391,14 +391,11 @@
       }
      ],
      "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
-     "search": {
-      "validAt": "1000"
-     },
      "foreign": []
     }
    },
    {
-    "case": "the landed wire at finalized with an error, the payer's own failed transaction, the search read whole through a listing that proves no absence: pending, absence-unproven, never transaction-failed",
+    "case": "the landed wire at finalized with an error, the payer's own failed transaction, the listing read whole and the walk of the blocks above the position proving no other act: failed, transaction-failed",
     "at": "finalized",
     "err": {
      "InstructionError": [
@@ -414,11 +411,13 @@
      "after": 1000
     },
     "expect": {
-     "state": "pending",
-     "reason": "absence-unproven",
-     "search": {
-      "validAt": "1000"
-     },
+     "state": "failed",
+     "reason": "transaction-failed",
+     "transaction": "4fKgq1suJkQtuVSLXNzEqHoShn5iTPiq1nUPyUuiechbYn7oVbzDx7mevPnKZvaCdFAXP4yzD5K5KT3EWvec8duA",
+     "position": "1050",
+     "finality": "finalized",
+     "moved": [],
+     "signer": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9",
      "foreign": []
     }
    }
@@ -451,14 +450,12 @@
    }
   ],
   "landedChanged": {
-   "case": "the landed wire with its memo changed, under the same txid: no act carrying H and not the message presented, so the search finds nothing that consumed the message presented, which the read counts unconsumed only from that search read whole, which proves no absence: pending, absence-unproven, never instrument-live",
+   "case": "the landed wire with its memo changed, under the same txid: no act carrying H and not the message presented, so nothing found consumed the message presented, and the walk reads the 151 blocks after its blockhash's own with no landing: failed, instrument-unused",
    "landedWireBase64": "gQIACQ8AAADJXb27mzm1v3LFdrEvEiM8H+9y/4GEiPc4NNLxgtiW6wIOgTl3Dqh9F19Wo1Rmw0x+zMuNipG07jeiXfYPW4/Js5SKiOPddAnxlf1S2y08ul1yymcJvx2UEhvzdIgBtA9vXCv+A70GPzoNDatlmPQ22hp6D27TubQQuzRvEhIv4Hcj7cY24EAeKcCZ6icDgGWR5uQL7sEJFQcCXbv+bWN2H+IGgNBm1hO9sCC1PB1Sd/ultsuKgzCL5AdN0sufY6+bmgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAO0Qss5EhV/E6kz0BNCgtAytf/s0Botvxt3kGCN8ALqdaVA17ax4rK7UXUhnJo/BgEJJByoxPFwzByi1I7ur50IyXJY9OJInxuz0QKRSODYMLWhOZ2v8QhASOe9jb6fhZp6H7pOsrCQmT99Lf1iuJ4rhyB3pjn9fXR6jpn2PUFa7tSSjGKNHCxurpAziQWZVhKVknOlxj+TY2wUYUrIc30QVKU1qZKSEGTSTocWDaOHx8NbXdvJK7geQfqEBBBUSNBqfVFxksXFEhjMlMPUrxf1ja7gibof1E49vZigAAAAAG3fbh12Whk9nL4UbO63msHLSF7V9bN5E6jPWFfv8AqQEAAAAAAAAAQA0DAAAAQAAJDkMACwBNAAEAAAYKBAMCDQUMCAcJAQcAAAAAAAAAECcAAAAAAAAQDgAAQD9TFAAAAAABAAAAHMZu1DdREVpCtZBRMsT2aDKGEeXo3rfYYlhdKjVR0AEQJ2xjcDpzaGEyNTY6MHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFltxk9Vm7n60YRXMEV6YpjM0LFxMIAIhoFkegeqiyJb1aVquJ65qJBWFiBkri4b6IkYr54szrXTFDm8K91EjJ6CSlbPXaBFbfg2FSJpfbeoewSUPzHVxHTs6ThkrzLaG/aS9fOLnmr7ixnFTVCKKWEFVVw1S3KVdViqIn5okgMFwQ=",
    "expect": {
-    "state": "pending",
-    "reason": "absence-unproven",
-    "search": {
-     "validAt": "1000"
-    },
+    "state": "failed",
+    "reason": "instrument-unused",
+    "finality": "finalized",
     "foreign": []
    },
    "query": {

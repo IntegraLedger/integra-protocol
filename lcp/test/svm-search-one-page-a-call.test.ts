@@ -18,6 +18,7 @@ import { describe, expect, it } from "vitest";
 import type { AtrHash } from "../src/core.js";
 import { svmStatus, type SvmCursor, type SvmLanded, type SvmReader, type SvmRef, type SvmSignature, type SvmStatus } from "../src/internal/svm-read.js";
 import { decodeSvmTx, svmDigest } from "../src/internal/svm.js";
+import { chainOf, slotsFrom } from "./svm-chain.js";
 
 const NETWORK = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
 const H = `0x${"5a".repeat(32)}` as AtrHash;
@@ -87,9 +88,12 @@ interface Asked {
 
 /**
  * The node: a fresh reader for each call, which serves the first page of getSignaturesForAddress the call asks and
- * refuses every later one; every other read it answers. `asked` records each page asked, and `looked` each lookup.
+ * refuses every later one; every other read it answers, its blocks one at each slot from 990 to its finalized slot, the
+ * block at 1,000 having the payment's blockhash, so that the payment's window has lapsed at 1,151. `asked` records each
+ * page asked, and `looked` each lookup.
  */
-function node(listing: SvmSignature[], ledger: { finalized: bigint; confirmed: bigint; lapsed: boolean }, landed: Map<string, SvmLanded>) {
+function node(listing: SvmSignature[], ledger: { finalized: bigint; confirmed: bigint }, landed: Map<string, SvmLanded>) {
+  const block = chainOf(slotsFrom(990n, ledger.finalized), new Map(), new Map([[1000n, BLOCKHASH]]));
   const asked: Asked[] = [];
   const looked: string[] = [];
   let calls = 0;
@@ -113,10 +117,7 @@ function node(listing: SvmSignature[], ledger: { finalized: bigint; confirmed: b
       async slot(commitment) {
         return commitment === "finalized" ? ledger.finalized : ledger.confirmed;
       },
-      async blockhashValid(_blockhash, commitment) {
-        if (commitment === "confirmed" && ledger.confirmed < 1150n) return { valid: true, slot: POSITION };
-        return { valid: !ledger.lapsed, slot: commitment === "finalized" ? ledger.finalized : ledger.confirmed };
-      },
+      block,
       async firstAvailableBlock() {
         return 0n;
       },
@@ -135,7 +136,7 @@ function node(listing: SvmSignature[], ledger: { finalized: bigint; confirmed: b
 async function across(ref: SvmRef, n: ReturnType<typeof node>, first: SvmCursor | undefined, between?: (call: number) => void): Promise<SvmStatus[]> {
   const answers: SvmStatus[] = [];
   let search = first;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < 24; i++) {
     const a = await svmStatus(ref, n.reader(), { act: "payment", finality: "finalized", after: POSITION, ...(search === undefined ? {} : { search }) });
     answers.push(a);
     if (a.state !== "pending" || a.reason !== "search-incomplete") break;
@@ -162,7 +163,7 @@ describe("the Solana search through a node that serves one page a call", () => {
     ]);
     // The message presented, unsigned in its fee payer's slot, so that only the search reaches the payment.
     const ref: SvmRef = { network: NETWORK, digest: await svmDigest(tx), payer: BUYER, payee: PAYEE, h: H, feePayer: FEE_PAYER, blockhash: BLOCKHASH };
-    const n = node(listing, { finalized: 1100n, confirmed: 1120n, lapsed: false }, landed);
+    const n = node(listing, { finalized: 1100n, confirmed: 1120n }, landed);
     const answers = await across(ref, n, undefined);
     expect(states(answers)).toEqual(["pending, search-incomplete", "pending, search-incomplete", "settled"]);
     expect(answers[2]).toMatchObject({ state: "settled", transaction: sig(9000), finality: "finalized", presented: "yes" });
@@ -175,9 +176,9 @@ describe("the Solana search through a node that serves one page a call", () => {
     expect(n.looked).toContain(sig(9000));
   });
 
-  it("reads to the position across calls, then the head range, and answers absence-unproven, the listing proving no absence", async () => {
+  it("reads to the position across calls, then, each call, the head range down to the head it kept and the walk of the blocks, which proves the window lapsed: failed, instrument-unused", async () => {
     const listing = listingOf();
-    // A message that never landed, its blockhash lapsed: the read would answer instrument-unused were the search proven.
+    // A message that never landed, its window of 151 blocks read with no landing.
     const ref: SvmRef = {
       network: NETWORK,
       digest: `0x${"66".repeat(32)}`,
@@ -187,18 +188,15 @@ describe("the Solana search through a node that serves one page a call", () => {
       feePayer: FEE_PAYER,
       blockhash: BLOCKHASH,
     };
-    const n = node(listing, { finalized: 1200n, confirmed: 1210n, lapsed: true }, new Map());
-    const answers = await across(ref, n, { validAt: POSITION.toString() });
-    expect(states(answers)).toEqual([
-      "pending, search-incomplete",
-      "pending, search-incomplete",
-      "pending, search-incomplete",
-      "pending, absence-unproven",
-    ]);
+    const n = node(listing, { finalized: 1200n, confirmed: 1200n }, new Map());
+    const answers = await across(ref, n, undefined);
+    expect(states(answers).slice(0, -1).every((a) => a === "pending, search-incomplete")).toBe(true);
+    expect(states(answers).at(-1)).toBe("failed, instrument-unused");
     const served = n.asked.filter((a) => a.served);
-    // The third call's page reached the position; the fourth read the head range, which listed the newest signature first.
-    expect(served.map((a) => a.before)).toEqual([undefined, sig(998), sig(1997), undefined]);
-    expect(served.map((a) => a.call)).toEqual([1, 2, 3, 4]);
+    // The third call's page reached the position; each later call read the head range alone, one page, which lists the
+    // head it kept, and walked on.
+    expect(served.map((a) => a.before)).toEqual([undefined, sig(998), sig(1997), ...answers.slice(3).map(() => undefined)]);
+    expect(served.map((a) => a.call)).toEqual(answers.map((_, i) => i + 1));
   });
 
   it("where 1,200 signatures land at the head after the first call, reads the head range on below where it stopped, down to the head it kept, and never again below it", async () => {
@@ -212,23 +210,18 @@ describe("the Solana search through a node that serves one page a call", () => {
       feePayer: FEE_PAYER,
       blockhash: BLOCKHASH,
     };
-    const n = node(listing, { finalized: 1200n, confirmed: 1210n, lapsed: true }, new Map());
+    const n = node(listing, { finalized: 1200n, confirmed: 1200n }, new Map());
     const landed = Array.from({ length: 1200 }, (_, i): SvmSignature => ({ signature: sig(5000 + i), slot: 1101n + BigInt(Math.floor((1199 - i) / 25)), memo: null }));
-    const answers = await across(ref, n, { validAt: POSITION.toString() }, (call) => {
+    const answers = await across(ref, n, undefined, (call) => {
       if (call === 1) listing.unshift(...landed);
     });
-    expect(states(answers)).toEqual([
-      "pending, search-incomplete",
-      "pending, search-incomplete",
-      "pending, search-incomplete",
-      "pending, search-incomplete",
-      "pending, search-incomplete",
-      "pending, absence-unproven",
-    ]);
+    expect(states(answers).slice(0, -1).every((a) => a === "pending, search-incomplete")).toBe(true);
+    expect(states(answers).at(-1)).toBe("failed, instrument-unused");
     // The range below the first call's stop, to the position; the head range's first page; the rest of the head range,
-    // below where that page stopped, which ends where it lists the head the first call kept; and the head range again.
+    // below where that page stopped, which ends where it lists the head the first call kept; and then, each call, the
+    // head range down to the head the listing read whole kept, one page, as the walk goes on.
     const served = n.asked.filter((a) => a.served);
-    expect(served.map((a) => a.before)).toEqual([undefined, sig(998), sig(1997), undefined, sig(5998), undefined]);
+    expect(served.map((a) => a.before)).toEqual([undefined, sig(998), sig(1997), undefined, sig(5998), ...answers.slice(5).map(() => undefined)]);
     // No page was asked below a signature of the range the first three calls read to the position, after they read it.
     const old = new Set(Array.from({ length: 2500 }, (_, i) => sig(i)));
     expect(n.asked.filter((a) => a.call > 3 && a.before !== undefined && old.has(a.before))).toEqual([]);

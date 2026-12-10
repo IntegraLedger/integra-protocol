@@ -44,6 +44,7 @@ import { resigned } from "./fixtures/xrpl-resign.js";
 import { readsOnlyFetched } from "./mpp-fixtures.js";
 import { rowsOf } from "./rows.js";
 import { MPP_SOURCE_TAG } from "../src/mpp-xrpl.js";
+import { noBlocks } from "./svm-chain.js";
 
 const load = (n: string) => JSON.parse(readFileSync(new URL(`../vectors/${n}`, import.meta.url), "utf8"));
 const SO = load("mpp-charge-solana.json");
@@ -245,7 +246,7 @@ describe("mpp-charge-solana.json", () => {
       network: V.push.network,
       transaction: async (sig) => (sig === V.push.txid ? landed : { notFound: true as const }),
       signatures: async () => [],
-      blockhashValid: async () => ({ valid: true, slot: 0n }),
+      block: noBlocks,
       slot: async () => 0n,
       firstAvailableBlock: async () => 0n,
       account: async () => {
@@ -318,7 +319,7 @@ describe("mpp-charge-solana.json", () => {
       network: V.push.network,
       transaction: async (sig) => (sig === V.push.txid ? landed : { notFound: true as const }),
       signatures: async () => [],
-      blockhashValid: async () => ({ valid: true, slot: 0n }),
+      block: noBlocks,
       slot: async () => 0n,
       firstAvailableBlock: async () => 0n,
       account: async () => {
@@ -697,7 +698,7 @@ describe("mpp-charge-solana.json agreedRefusals: every row runs", () => {
     network: V.push.network,
     transaction: answer,
     signatures: async () => [],
-    blockhashValid: async () => ({ valid: true, slot: 0n }),
+    block: noBlocks,
     slot: async () => 0n,
     firstAvailableBlock: async () => 0n,
     account: async () => {

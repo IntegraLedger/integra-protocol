@@ -5,17 +5,18 @@
 // that listing names each transaction the buyer signs, whoever pays its fee, whether the buyer signs it writable or
 // read-only, whatever its message version and its result, and where that rendering names each top-level instruction of
 // both Memo programs the read takes, v3 and v4. The recording shows each on the transactions it holds, which is what the
-// search needs to meet every act of the buyer's that carries H. It proves no absence: a node can list less than the
-// ledger holds and say nothing of it (read-status rule 25), so the buyer's failed payment read here answers `pending`,
-// `absence-unproven`, where the read would answer `failed`, `transaction-failed`. The reader answers as `SvmReader`
-// documents (getTransaction's base64 wire, its loaded addresses, inner instructions and token balances;
-// getSignaturesForAddress's entries; isBlockhashValid's value and context slot) from the recorded answers alone, refusing
-// a request not recorded, and the last case checks that every recorded request was asked.
+// search needs to meet every act of the buyer's that carries H. The listing proves no absence: a node can list less than
+// the ledger holds and say nothing of it (read-status rule 25). The walk of the chain's blocks proves it: the buyer's
+// failed payment, read at a head where fixtures/svm-walk-devnet.json holds the blocks above the position given, answers
+// `failed`, `transaction-failed`. The reader answers as `SvmReader` documents (getTransaction's base64 wire, its loaded
+// addresses, inner instructions and token balances; getSignaturesForAddress's entries; getBlock's blocks) from the
+// recorded answers alone, refusing a request not recorded, and the last case checks that every recorded request was
+// asked.
 import { expect, it } from "vitest";
 import { toLcpString } from "../src/index.js";
 import { MEMO_V3, MEMO_V4, svmStatus } from "../src/svm.js";
 import { keyString } from "../src/internal/svm.js";
-import { F, MINT, answer, asked, decoded, landedAt, listing, readerFor, rendering, roles, unnamed, type Block } from "./svm-devnet-replay.js";
+import { F, at, MINT, answer, asked, decoded, landedAt, listing, readerFor, rendering, roles, unnamed, type Block } from "./svm-devnet-replay.js";
 
 it("the recording is Solana devnet's, served by solana-core 4.5.0-rc.1", () => {
   expect(F.network.startsWith("solana:")).toBe(true);
@@ -61,7 +62,7 @@ it.each(F.reads.filter((r) => r.name === "sponsored"))(
   },
 );
 
-it("the buyer's failed payment is listed under its account with its memo, and the search read whole meets it: absence-unproven, never transaction-failed, the listing proving no absence", async () => {
+it("the buyer's failed payment is listed under its account with its memo, and the walk of the blocks above the position proves no other act: failed, transaction-failed", async () => {
   const r = F.reads.find((x) => x.name === "failed")!;
   const landed = landedAt(r.transaction);
   const tx = decoded(landed);
@@ -78,14 +79,13 @@ it("the buyer's failed payment is listed under its account with its memo, and th
     signature: r.transaction,
     slot: landed.slot,
   });
+  // Read at the head 530,741,893, the payment's own block, with the position its parent, 530,741,892: the listing meets
+  // the failed payment, the one candidate it names, and the walk reads the block above the position, which holds it and
+  // no other act of the buyer's carrying H, a retry under another blockhash among them (read-status rules 7, 24, 25).
   const looked: string[] = [];
-  const status = await svmStatus(ref, readerFor(looked), { act: "payment", finality: "finalized", after: BigInt(r.after) });
-  // The read met the failed payment, the one candidate the listing named. The payment presented landed with an error,
-  // but the search read whole proves no other act of the buyer's carrying H absent, a retry under another blockhash
-  // among them, since the listing can leave one out (read-status rules 7 and 25): pending, absence-unproven. The
-  // blockhash is answered invalid at confirmed, so the read holds no bound and the answer gives no handle.
+  const status = await svmStatus(ref, at(readerFor(looked), 530_741_893n), { act: "payment", finality: "finalized", after: 530_741_892n });
   expect(looked).toEqual([r.transaction]);
-  expect(status).toEqual({ state: "pending", reason: "absence-unproven", foreign: [] });
+  expect(status).toMatchObject({ state: "failed", reason: "transaction-failed", transaction: r.transaction, position: 530_741_893n, moved: [], foreign: [] });
 });
 
 it.each([...F.reads.map((r) => r.transaction), ...F.rendered])(

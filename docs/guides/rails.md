@@ -378,7 +378,7 @@ durable nonce read moved with no transaction found is `pending`, `search-incompl
 | Stellar | `getLatestLedger`, read before the events search | each events page's `latestLedger` |
 | NEAR | the final block height | the key read's `blockHeight`, `view_access_key`'s `block_height` |
 | Cardano | the chain tip's slot | `{ notFound: true, slot }`: the slot of the latest block the indexer that answered held |
-| Solana | the highest of the latest head's slot and the context slots of the single-use value's reads, made before the search: `isBlockhashValid` at `finalized`, then at `confirmed`, once a slot is 150 past the blockhash's bound, or the durable nonce account's `getAccountInfo` | nothing: each `getSignaturesForAddress` page of the search is asked with `minContextSlot` the reference point, which a node below it refuses |
+| Solana | the highest of the latest head's slot and the context slots of the single-use value's reads, made before the search: the durable nonce account's `getAccountInfo` | nothing: each `getSignaturesForAddress` page of the search is asked with `minContextSlot` the reference point, which a node below it refuses |
 
 On TON, `status` counts only a Jetton transfer that a run of the payer's W5 wallet sent, since W5 checks the
 signature before it sends anything; an equal transfer body executed any other way never settles: an installed
@@ -400,7 +400,7 @@ proves no absence: read to its end, every answer the read would decide as `faile
 | Rail | Reader | Its calls | Marks (a settled answer carries the one it reached) |
 |---|---|---|---|
 | EVM chains, Tempo | `EvmReader` | `eth_getTransactionReceipt`, `eth_getBlockByNumber` for the `safe` and `finalized` marks, `eth_getTransactionByHash`, `eth_call` at a block number; and, where the reader gives them, `eth_getLogs` over a block range (without it a read that needs a search answers no `failed` that rests on one) and `eth_getBlockByNumber` for a block's timestamp (without it no lapse is read) | `latest`, `safe` or `finalized` |
-| Solana | `SvmReader` | `getTransaction` at a commitment, with encoding `base64` and `maxSupportedTransactionVersion: 1` (asked with 0, a node answers a version-1 transaction with an error, and a version-1 payment never reads settled), `{ notFound: true }` where the node answers null, `getSignaturesForAddress`, with the `minContextSlot` the search names on each page, `getFirstAvailableBlock` (read only by the stock session's read, at coverage `none`), `getAccountInfo` at `finalized` and at `confirmed` for a durable nonce account; and `isBlockhashValid` at a commitment, with its context slot, by which the read finds a blockhash message lapsed | `finalized`, the one mark |
+| Solana | `SvmReader` | `getTransaction` at a commitment, with encoding `base64` and `maxSupportedTransactionVersion: 1` (asked with 0, a node answers a version-1 transaction with an error, and a version-1 payment never reads settled), `{ notFound: true }` where the node answers null, `getSignaturesForAddress`, with the `minContextSlot` the search names on each page, `getFirstAvailableBlock` (read only by the stock session's read, at coverage `none`), `getAccountInfo` at `finalized` and at `confirmed` for a durable nonce account; `getSlot` at a commitment, with `minContextSlot` where given; and `getBlock` at `finalized` with `transactionDetails: "full"`, encoding `base64` and `maxSupportedTransactionVersion: 255`, `{ noBlock: true }` where the node answers it holds no block at the slot, by which the read walks the chain's blocks | `finalized`, the one mark |
 | Stellar | `StellarReader` | `getNetwork` (the passphrase), `getLatestLedger`, `getTransaction`, `getEvents` on every contract for the buyer's SEP-41 `transfer` events, with each page's `oldestLedger` and `latestLedger`, and optionally `getLedgerEntries` of an account (its sequence number) | `finalized`, the one mark |
 | XRP Ledger | `XrplReader` | `server_info`; `tx` by hash, within a ledger range where one is given; `account_tx` of the payer, forward and binary, a page at a time; `account_info` and `ledger_entry` (a `Ticket`, a `PayChannel`) at a named ledger | `validated`, with the ledger index |
 | Hedera | `HederaReader` | the Mirror Node's transaction by id, where a rejected duplicate or a node due-diligence failure (`INVALID_NODE_ACCOUNT`, `INVALID_PAYER_SIGNATURE`) leaves the id free for the transaction itself; its latest and oldest consensus timestamps (`/api/v1/blocks`); an account's transactions, a page at a time, each page naming as well the account of a witness; the account creations at or before a consensus timestamp (`created`) and the newest transaction at or before one (`newest`), from which the search takes its witnesses, a creation and then the transaction at the latest timestamp: a page that lists a witness's transaction shows that the replica answering it reached that transaction, which is how far the search's position moves, and nothing of a row the replica left out, so the search proves no absence | `consensus`, with the consensus timestamp |
@@ -424,7 +424,7 @@ call for ledgers it does not hold: rippled on API version 2 answers `account_tx`
 `lgrIdxMalformed`, and the read answers `unreadable`, `history-gap`, so you read again through a server that holds them.
 The [seller guide](./seller.md#the-whole-flow) builds an `EvmReader` from one receipt and reads a settlement through it.
 
-A Solana message lives until its recent blockhash's validity ends, 150 blocks after the blockhash's own block, unless it
+A Solana message lives until its recent blockhash's validity ends: it can land only in the 151 blocks after the blockhash's own block, unless it
 uses a durable nonce: its first instruction is the System program's `AdvanceNonceAccount`, naming a writable nonce
 account as a static key, the `RecentBlockhashes` sysvar and the nonce authority as a signer, and its blockhash field
 holds the nonce value. Such a message lands only while the nonce account holds that value. Its reference records
@@ -434,11 +434,8 @@ durable message names its nonce account as a static key (SIMD-0242), so `bound` 
 `AdvanceNonceAccount` takes its nonce account from a lookup table with `svm/nonce-account-not-static`.
 
 A Solana `status` (`svmStatus`, `svmChannelStatus`, and each Solana pairing's `status`) reads one mark, `finalized`. It
-reads the single-use value first. It reads a durable nonce's account at `finalized` and at the latest head. For a
-blockhash message it takes the first `isBlockhashValid` answer of `true` at `confirmed`, whose context slot bounds the
-blockhash's own slot from above and which the handle keeps; it reads the blockhash lapsed only where `isBlockhashValid`
-answers `false` at `finalized` at a slot at least 150 past that bound, since a slot count alone decides nothing: a
-skipped slot adds no block. It then searches for H in the memo-carrying signatures of the buyer's own account, which
+reads a durable nonce's account at `finalized` and at the latest head first; a blockhash message's value it reads from
+the blocks it walks (below), never from `isBlockhashValid` or a slot count: a skipped slot adds no block. It then searches for H in the memo-carrying signatures of the buyer's own account, which
 every transaction the buyer signs loads, never the fee payer's, from the position given to the latest head
 (`confirmed`, which is no mark), 10 pages of 1,000 and 50 candidates a pass, each page asked with `minContextSlot` at or
 past every slot the value was read at, so a node that has not reached each slot at which a blockhash message can still
@@ -448,7 +445,8 @@ node that does not hold the signature a page is asked below answers an error fro
 it, and neither ends the search. A listing ends only where it lists a signature at or below the position given, which
 shows that the listing reached the position, since a node with no long-term storage lists nothing below its first
 available block; one that stops short of it is not read whole, so an account whose first transaction is after
-the position is never read whole, and a read given no position is never read whole either. A search read whole is so the read
+the position is never read whole. A read given no position reads the listing to the end the node lists, which shows no
+history, and makes no walk. A search read whole is so the read
 at the position that shows the history, and the read never answers `history-gap` for absence. A pass not read whole answers
 `pending`, `search-incomplete`, with the handle (`search`) the next call takes. Each call reads the range its handle has
 left first, then the range from the head down to the newest signature an earlier call read, so a node that serves fewer
@@ -464,10 +462,18 @@ or failed, each with its top-level Memo instructions rendered, as a recorded dev
 reached the `minContextSlot` asked can still list less than the ledger holds and say nothing of it: Agave lists the
 address index its transaction-status service writes behind replay, through 4.4 with no check that the index holds each
 slot it lists; it passes over the slots a ledger that jumped to a newer snapshot lacks; and below its own ledger an
-endpoint lists from long-term storage that its upload fills behind it. So where the ledger gives `instrument-unused`,
-`instrument-consumed` or `transaction-failed`, the read answers `pending`, `absence-unproven`, once the search is read
-whole, and its only `failed` is `before-position`. A durable nonce that a
-transaction carrying no H advanced, which the search never meets, stays `pending`, `search-incomplete`. The profiles
+endpoint lists from long-term storage that its upload fills behind it. So where a position is given and what the
+listing found leaves absence to state, the read walks the chain's blocks: `getBlock` at `finalized` from the first block
+above the position to a block at or past the latest head named when the walk's pass began, each block's parent read by
+the slot and blockhash the block names, every transaction the buyer signed examined, and under a durable nonce every one
+that writes the nonce account. A block is served whole or refused and the walk asks only for slots the chain names, so
+it proves absence, and the read answers `failed` where the ledger gives it: a blockhash message is unused once the walk
+has read the 151 blocks after its blockhash's own block with no landing. Under a durable nonce, no run having shown the
+rule by which a transaction consumes a nonce, the walk proves none, and the read answers `pending`, `absence-unproven`,
+where it would answer `failed` for any reason but `before-position`; so does a read given no position. The walk reads
+one `getBlock` for each block of the whole chain from the position to the head, at most 32 reader calls a call, each
+moving the search on: on mainnet about 0.35 GB for the earliest `failed` and about 37 GB for each hour between the
+position and the read. The profiles
 `x402-exact-solana` and `read-status` state the read
 whole.
 
