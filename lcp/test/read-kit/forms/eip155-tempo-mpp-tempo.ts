@@ -4,7 +4,8 @@
 // second apart, the nonce precompile's state derived from the ledger's own signed transactions) and run through the
 // pairing's own `status`, its answer put back in the case's terms. The transactions are `0x76` transactions signed here
 // with Anvil's published development keys under one 2D nonce lane, so that the payer's transactions over one value can
-// differ in what they pay. Only the cases the pairings' profiles state cannot arise, with the reason, are
+// differ in what they pay; each is named, as a node names it, by keccak256 of its signed bytes, and the case's name for it
+// is a label the case's answer is put back in (`TxNames`). Only the cases the pairings' profiles state cannot arise, with the reason, are
 // skipped (mpp-charge-tempo-split-memo.md rule 14, mpp-session-evm-tempo.md rule 8).
 import { concat, keccak256, toHex, toRlp, type Hex as ViemHex } from "viem";
 import { privateKeyToAccount, sign } from "viem/accounts";
@@ -16,7 +17,7 @@ import { tempoValueOf } from "../../../src/internal/tempo-nonce.js";
 import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitRef } from "../../../src/mpp-tempo.js";
 import { evmChannelId, sessionTempo, subscriptionTempo, type SessionRef } from "../../../src/mpp.js";
 import { CHANNEL_OPENED_V1_TOPIC, KEY_AUTHORIZATION_WITNESS_TOPIC, OPEN_V1_SELECTOR, TRANSFER_WITH_MEMO_SELECTOR, TRANSFER_WITH_MEMO_TOPIC } from "../../../src/tempo.js";
-import { txHashOf, txNameOf, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
+import { TxNames, txHashOf, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "../../eip155-tempo-mpp-tempo-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { answering, READ_STATUS } from "../harness.js";
@@ -68,6 +69,14 @@ async function signed(key: Hex, calls: readonly [Hex, Hex][], lane: bigint, nonc
   return concat(["0x76", toRlp([...fields, concat([s.r, s.s, toHex(Number(s.v), { size: 1 })])] as never)]) as Hex;
 }
 
+/**
+ * The bytes a node holds for a transaction of another kind than the case's (`0x02`), or for one the read cannot decode
+ * (`0x76`), each the case's own: its name follows the form's fixed bytes, so that two such transactions of one case are
+ * two transactions, each named by the hash of its own bytes.
+ */
+const standIn = (type: "0x02" | "0x76", name: string): Hex =>
+  `${type}${(type === "0x02" ? "ab".repeat(40) : "c1".repeat(8))}${Buffer.from(name, "utf8").toString("hex")}` as Hex;
+
 const memoCall = (to: Hex, amount: bigint, memo: Hex): Hex =>
   `${TRANSFER_WITH_MEMO_SELECTOR}${word(to).slice(2)}${uint(amount).slice(2)}${memo.slice(2)}` as Hex;
 
@@ -77,10 +86,10 @@ type CaseSeen = ReadCase["facts"]["seen"][number];
 class Mapping {
   readonly blocks = new Map<bigint, number>();
   readonly marks = new Map<string, CaseMark>();
-  readonly names = new Map<string, string>();
+  readonly names = new TxNames();
   constructor(readonly c: ReadCase) {}
   name(hash: string): string {
-    return this.names.get(hash.toLowerCase()) ?? txNameOf(hash);
+    return this.names.nameOf(hash);
   }
   back(a: CaseAnswer): CaseAnswer {
     const out: Record<string, unknown> = { ...a };
@@ -157,19 +166,18 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     // A transaction that does not take the value is signed on a lane of its own: a lane's nonces are taken in order.
     const lane = s.consumed ? LANE : LANE + 1n + BigInt(i);
     const gas = s.presented === "yes" ? 300_000n : 200_000n + BigInt(i);
-    const raw = s.kind === "same" ? await signed(KEYS[party], calls, lane, 0n, validBefore, gas) : (`0x02${"ab".repeat(40)}` as Hex);
+    const raw = s.kind === "same" ? await signed(KEYS[party], calls, lane, 0n, validBefore, gas) : standIn("0x02", s.transaction);
     // On push the credential names the payer's transaction over the value: its hash is its signed bytes' own.
     // Not one the case states is another payment than the one presented, nor one the caller gives as another act.
     const givenAsOther = (c.query.others ?? []).some((o) => "transaction" in o && o.transaction === s.transaction);
     const isNamed =
       push && (s.presented === "yes" || (s.consumed && s.presented === undefined && !givenAsOther && !f.seen.some((x) => x.presented === "yes")));
     const served = !(isNamed && s.result === "failed" && f.value === undefined);
-    const hash = isNamed && served ? (keccak256(raw) as Hex) : txHashOf(s.transaction);
+    const hash = m.names.add(s.transaction, served ? raw : undefined);
     // The credential names one transaction: the first the case gives that is the payer's over the value, the act a read
     // finding more than one settles on (read-status rule 15).
     if (isNamed) namedHash ??= hash;
     if (s.presented === "yes") presented = { hash, raw };
-    m.names.set(hash.toLowerCase(), s.transaction);
     // The receipt's logs: each transfer from the payer at its place, and the transfer that carries H.
     const logs: EvmLog[] = [];
     if (s.result === "succeeded") {
@@ -202,7 +210,8 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
     const log = { address: TOKENS.A!, topics: [TRANSFER_WITH_MEMO_TOPIC, word(ADDRESS.other), word(ADDRESS.payee), H] as Hex[], data: uint(1n) };
-    txs.push({ hash: txHashOf(u.transaction), block, status: 1, from: ADDRESS.other, to: TOKENS.A!, input: "0x", logs: [{ ...log, topics: [log.topics[0]!, word(ADDRESS.payer), log.topics[2]!, H] }], raw: `0x76${"c1".repeat(8)}` });
+    const raw = standIn("0x76", u.transaction);
+    txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: TOKENS.A!, input: "0x", logs: [{ ...log, topics: [log.topics[0]!, word(ADDRESS.payer), log.topics[2]!, H] }], raw });
   }
   if (!whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
   // On push the read holds the value only where the endpoint returns the named transaction's bytes: a value the case
@@ -249,7 +258,7 @@ async function splitLedger(c: ReadCase, act: Act, push: boolean) {
     signed: value.signed,
     ...(named === undefined ? {} : { named }),
   };
-  const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: txHashOf(o.transaction) } : o));
+  const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: m.names.hashOf(o.transaction) } : o));
   const query = {
     act,
     finality: "finalized" as const,
@@ -391,7 +400,6 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     const block = blockOf(s.position, s.mark);
     m.blocks.set(block, s.position);
     m.marks.set(s.transaction, s.mark);
-    const hash = txHashOf(s.transaction);
     const party = s.consumed ? "payer" : s.party;
     const moved = s.moved?.[0];
     const token = TOKENS[moved?.asset ?? "A"]!;
@@ -400,13 +408,14 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     const deposit = BigInt(moved?.amount ?? "10000000");
     const lane = s.consumed ? LANE : LANE + 1n + BigInt(i);
     const gas = s.presented === "yes" ? 300_000n : 200_000n + BigInt(i);
-    const raw = s.kind === "same" ? await signed(KEYS[party], [[ESCROW, openCall(payee, token, deposit, salt)]], lane, 0n, validBefore, gas) : (`0x02${"ab".repeat(40)}` as Hex);
+    const raw = s.kind === "same" ? await signed(KEYS[party], [[ESCROW, openCall(payee, token, deposit, salt)]], lane, 0n, validBefore, gas) : standIn("0x02", s.transaction);
     if (s.presented === "yes") presented = raw;
     // A reverted opening emits no event: the read meets it where it took the value, by the value's read.
     const data = concat([word(token), word(ZERO), salt, uint(deposit)]) as Hex;
     const log = { address: ESCROW, topics: [CHANNEL_OPENED_V1_TOPIC, CHANNEL, word(ADDRESS[party]), word(payee)] as Hex[], data };
     // `presented` unshown: the node holds no signed bytes for the transaction.
     const shown = s.presented !== "unshown";
+    const hash = m.names.add(s.transaction, shown ? raw : undefined);
     txs.push({ hash, block, status: s.result === "succeeded" ? 1 : 0, from: ADDRESS[party], to: ESCROW, input: "0x", logs: s.result === "succeeded" ? [log] : [], ...(shown ? { raw } : {}) });
   }
   presented ??= await signed(KEYS.payer, [[ESCROW, openCall(ADDRESS.payee, TOKENS.A!, 10_000_000n, H)]], LANE, 0n, validBefore, 400_000n);
@@ -421,14 +430,15 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
     const log = { address: ESCROW, topics: [CHANNEL_OPENED_V1_TOPIC, CHANNEL, word(ADDRESS.other), word(ADDRESS.payee)] as Hex[], data: "0x" as Hex };
-    txs.push({ hash: txHashOf(u.transaction), block, status: 1, from: ADDRESS.other, to: ESCROW, input: "0x", logs: [log], raw: `0x76${"c1".repeat(8)}` });
+    const raw = standIn("0x76", u.transaction);
+    txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: ESCROW, input: "0x", logs: [log], raw });
   }
   if (!f.search.whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
   // A case that gives no value and meets a failed result of the payer's is made with a reference that holds no nonce, so
   // that the read has no means to read the value, and that names the failed transaction: a reverted opening emits no
   // event, so a read without its value meets one only as the transaction its reference names.
   const failedUnread = f.value === undefined ? f.seen.find((s) => s.result === "failed" && s.party === "payer") : undefined;
-  if (failedUnread !== undefined) named ??= txHashOf(failedUnread.transaction);
+  if (failedUnread !== undefined) named ??= m.names.hashOf(failedUnread.transaction);
   let network: string = NETWORK;
   if (f.unreadable === "too-large" || f.unreadable === "unparseable") named = txHashOf("t-named");
   if (f.unreadable === "chain-mismatch") network = "eip155:1";
@@ -469,7 +479,7 @@ async function sessionTempoLedger(c: ReadCase, act: Act) {
     validBefore: validBefore.toString(),
     ...(named === undefined ? {} : { transaction: named }),
   };
-  const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: txHashOf(o.transaction) } : o));
+  const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: m.names.hashOf(o.transaction) } : o));
   const query = {
     act,
     finality: "finalized" as const,
@@ -626,7 +636,7 @@ async function activationLedger(c: ReadCase, act: Act) {
     // A reverted activation's receipt holds its witness log, as the recorded Moderato receipt in
     // test/fixtures/tempo-access-key.json does; the ledger's log search returns no reverted receipt's logs, so the read
     // meets a reverted activation by the key slot alone.
-    txs.push({ hash: txHashOf(s.transaction), block, status: s.result === "succeeded" ? 1 : 0, from: ADDRESS[party], to: null, input: "0x", logs, raw });
+    txs.push({ hash: m.names.add(s.transaction, raw), block, status: s.result === "succeeded" ? 1 : 0, from: ADDRESS[party], to: null, input: "0x", logs, raw });
   }
   // The slot's state where no transaction of the case registers it: registered by a transaction the read cannot find.
   if (v !== undefined && !f.seen.some((s) => s.consumed)) {
@@ -641,7 +651,8 @@ async function activationLedger(c: ReadCase, act: Act) {
     if (u.at === undefined) throw new Cannot("every item the search meets is in a block, which places it");
     const block = BigInt(u.at);
     m.blocks.set(block, u.at);
-    txs.push({ hash: txHashOf(u.transaction), block, status: 1, from: ADDRESS.other, to: null, input: "0x", logs: [witness(ADDRESS.other)], raw: `0x76${"c1".repeat(8)}` });
+    const raw = standIn("0x76", u.transaction);
+    txs.push({ hash: m.names.add(u.transaction, raw), block, status: 1, from: ADDRESS.other, to: null, input: "0x", logs: [witness(ADDRESS.other)], raw });
   }
   if (!f.search.whole && f.search.at === undefined) throw new Cannot("a search with range left gives its position");
   let named: Hex | undefined;
@@ -679,7 +690,7 @@ async function activationLedger(c: ReadCase, act: Act) {
     signed,
     ...(named === undefined ? {} : { transaction: named }),
   };
-  const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: txHashOf(o.transaction) } : o));
+  const others = (c.query.others ?? []).map((o) => ("transaction" in o ? { transaction: m.names.hashOf(o.transaction) } : o));
   const query = {
     act,
     finality: "finalized" as const,

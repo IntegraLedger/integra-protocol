@@ -1,7 +1,10 @@
 // A constructed EVM ledger for the MPP pairings on EVM chains and on Tempo: blocks, the three heads, transactions with
 // their receipts, logs and signed bytes, and the contract calls a read makes, answered through `EvmSearchReader`.
 // The read kit's forms of this family arrange each case of read-status.json on such a ledger; a constructed ledger is
-// marked as one, so that it is never taken for a recorded answer of an endpoint.
+// marked as one, so that it is never taken for a recorded answer of an endpoint. As a node does, it names a transaction
+// whose signed bytes it holds by keccak256 of those bytes, and holds only forms that land on a chain: a Tempo sponsored
+// payment as the `0x76` transaction its fee payer co-signed, never the `0x78` envelope its sender hands a fee payer.
+import { keccak256 } from "viem";
 import type { Hex } from "../src/evm-abi.js";
 import type { EvmLog, EvmReceipt, EvmTransaction } from "../src/evm.js";
 import { ReaderError } from "../src/evm.js";
@@ -11,7 +14,10 @@ import type { CaseMark } from "./read-kit/form.js";
 /** This ledger is constructed, not recorded from an endpoint. */
 export const CONSTRUCTED = true;
 
-/** One transaction on the ledger: its hash, block, result, sender, call, logs and, where given, its signed bytes. */
+/**
+ * One transaction on the ledger: its hash, block, result, sender, call, logs and, where given, its signed bytes, whose
+ * keccak256 is its hash (`ledgerHash`). One without signed bytes stands for a body the node does not hold.
+ */
 export interface LedgerTx {
   readonly hash: Hex;
   readonly block: bigint;
@@ -47,8 +53,17 @@ const timestampOf = (spec: LedgerSpec, n: bigint): bigint => (spec.timestamp ?? 
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
-/** The reader of a constructed ledger: every member answers from `spec`, and `spec.fault` rejects its method. */
+/**
+ * The reader of a constructed ledger: every member answers from `spec`, and `spec.fault` rejects its method. A ledger
+ * holding signed bytes under another hash than their own, or a `0x78` envelope, which no chain holds, is refused: a test
+ * that serves such bytes does so by its own reader, as the case it states.
+ */
 export function ledgerReader(spec: LedgerSpec): EvmSearchReader & { readonly calls: string[] } {
+  for (const t of spec.txs) {
+    if (t.raw === undefined) continue;
+    if (t.raw.slice(0, 4).toLowerCase() === "0x78") throw new Error(`the ledger holds a 0x78 envelope, which no chain holds, as ${t.hash}`);
+    if (!same(keccak256(t.raw), t.hash)) throw new Error(`the ledger holds signed bytes under ${t.hash}, which is not their hash`);
+  }
   const calls: string[] = [];
   const guard = (method: LedgerFault["method"]): void => {
     calls.push(method);
@@ -123,6 +138,41 @@ export const CASE_MARK_OF: Readonly<Record<"latest" | "safe" | "finalized", Case
   safe: "safe",
   finalized: "final",
 };
+
+/**
+ * The hash a node names a transaction by: keccak256 of its signed bytes `raw`, or, for one the ledger holds no bytes for,
+ * a stand-in for a body the node does not hold, the hash `txHashOf` makes from its case name.
+ */
+export function ledgerHash(name: string, raw?: Hex): Hex {
+  return raw === undefined ? txHashOf(name) : (keccak256(raw) as Hex);
+}
+
+/**
+ * The case names of one ledger's transactions and the hashes the ledger names them by (`ledgerHash`), so that a case's
+ * names and a test's expectations resolve to the hash of each transaction's own bytes. A name not recorded resolves as
+ * `txHashOf` and `txNameOf` resolve it.
+ */
+export class TxNames {
+  private readonly hashes = new Map<string, Hex>();
+  private readonly names = new Map<string, string>();
+  /** Records `name` for the transaction whose signed bytes are `raw` (none: a stand-in) and gives its hash. */
+  add(name: string, raw?: Hex): Hex {
+    const hash = ledgerHash(name, raw);
+    const known = this.hashes.get(name);
+    if (known !== undefined && known !== hash) throw new Error(`the name ${name} is already another transaction's`);
+    this.hashes.set(name, hash);
+    this.names.set(hash.toLowerCase(), name);
+    return hash;
+  }
+  /** The hash of the transaction recorded as `name`. */
+  hashOf(name: string): Hex {
+    return this.hashes.get(name) ?? txHashOf(name);
+  }
+  /** The name recorded for `hash`. */
+  nameOf(hash: string): string {
+    return this.names.get(hash.toLowerCase()) ?? txNameOf(hash);
+  }
+}
 
 /** A 32-byte transaction hash for a case's transaction name, fixed by the name. */
 export function txHashOf(name: string): Hex {

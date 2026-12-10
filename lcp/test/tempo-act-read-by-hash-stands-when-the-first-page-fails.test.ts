@@ -2,7 +2,7 @@
 // search's first page then fails: the act already read is never hidden by a failure after it, so the answer is the act,
 // `settled`, which no read left unread changes (read-status rule 19), never `unreadable` by the page's reason. On the
 // session, the live Moderato v2 opening, row "L1" of vectors/mpp-session-tempo.json; on the split-memo charge, the
-// stock `mppx` 0.17.6 client's transaction signed through the vectors' oracle (eip155-tempo-mpp-split-oracle.ts) with
+// stock `mppx` 0.22.10 client's transaction signed through the vectors' oracle (eip155-tempo-mpp-split-oracle.ts) with
 // Anvil's published development key #0, its receipt's logs those a TIP-20 `transferWithMemo` call emits, written here.
 import { readFileSync } from "node:fs";
 import { keccak256 } from "viem";
@@ -14,7 +14,7 @@ import { TRANSFER_TOPIC } from "../src/internal/evm.js";
 import { sessionTempo, type SessionRef } from "../src/mpp.js";
 import { tempoSplitMemo, type TempoSplitRef } from "../src/mpp-tempo.js";
 import { TRANSFER_WITH_MEMO_TOPIC } from "../src/tempo.js";
-import { ledgerReader, txHashOf } from "./eip155-tempo-mpp-ledger.js";
+import { ledgerReader } from "./eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
 import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
 
@@ -93,11 +93,11 @@ describe("mpp/charge/tempo/split-memo: the named charge read by its hash, the fi
     const raw = paid.credential.payload["signature"] as Hex;
     const made = await tempoSplitMemo.reference(paid.credential as never, placed() as never);
     if ("refused" in made) throw new Error(`reference refused: ${made.code}`);
-    const ref = { ...(made as TempoSplitRef), transaction: txHashOf("pay") };
+    const ref = { ...(made as TempoSplitRef), transaction: keccak256(raw) };
     const base = tempoLedgerReader({
       network: "eip155:42431",
       heads: { latest: 30n, safe: 30n, finalized: 30n },
-      txs: [{ hash: txHashOf("pay"), block: 20n, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: paidLogs(raw), raw }],
+      txs: [{ hash: keccak256(raw), block: 20n, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: paidLogs(raw), raw }],
     });
     let pages = 0;
     const reader = {
@@ -109,6 +109,6 @@ describe("mpp/charge/tempo/split-memo: the named charge read by its hash, the fi
     };
     const answer = await tempoSplitMemo.status(ref, reader as never, { act: "payment", finality: "finalized" });
     expect(pages).toBeGreaterThan(0);
-    expect(answer).toMatchObject({ state: "settled", transaction: txHashOf("pay"), presented: "yes" });
+    expect(answer).toMatchObject({ state: "settled", transaction: keccak256(raw), presented: "yes" });
   });
 });

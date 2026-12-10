@@ -1,5 +1,5 @@
 // The Tempo split-memo charge's `status` (profile `mpp/charge/tempo/split-memo`, rules 9 to 12; `read-status`) on a
-// constructed ledger (test/eip155-tempo-mpp-ledger.ts). The transactions on it are stock `mppx` 0.17.6's, signed through
+// constructed ledger (test/eip155-tempo-mpp-ledger.ts). The transactions on it are stock `mppx` 0.22.10's, signed through
 // the vectors' oracle (test/eip155-tempo-mpp-split-oracle.ts) with Anvil's published development keys: #0 the payer, #1
 // another account, #2 the payee, under a challenge lcp's `advertise` placed. Their receipts carry the logs a TIP-20
 // `transferWithMemo` call emits, `Transfer` and `TransferWithMemo`, written here. One test for each rule of the read as
@@ -13,10 +13,10 @@ import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitQuery, type TempoSpl
 import { RECEIVE_POLICY_GUARD, TRANSFER_WITH_MEMO_TOPIC } from "../src/tempo.js";
 import { NONCE_PRECOMPILE, TRANSFER_BLOCKED_TOPIC } from "../src/internal/tempo-nonce.js";
 import { TRANSFER_TOPIC } from "../src/internal/evm.js";
-import { concat, keccak256, toHex, toRlp } from "viem";
+import { concat, fromRlp, keccak256, recoverAddress, toHex, toRlp } from "viem";
 import { privateKeyToAccount, sign } from "viem/accounts";
-import { txHashOf, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
-import { tempoLedgerReader as ledgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
+import { ledgerHash, txHashOf, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import { coSigned, FEE_PAYER_KEY, tempoLedgerReader as ledgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
 import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
 
 /** Anvil's development keys #1 and #2, published by Foundry, beside #0 (`DEV_KEY`). */
@@ -36,14 +36,14 @@ const b64 = (o: unknown): string => Buffer.from(JSON.stringify(o)).toString("bas
 const word = (a: string): Hex => `0x${a.slice(2).toLowerCase().padStart(64, "0")}`;
 const uint = (n: bigint): Hex => `0x${n.toString(16).padStart(64, "0")}`;
 
-/** A Tempo charge challenge to the payee, as lcp's `advertise` places it for the form `mode` names. */
-function placed(mode: "pull" | "push"): { offer: WireChallenge; placed: WireChallenge } {
+/** A Tempo charge challenge to the payee, as lcp's `advertise` places it for the form `mode` names, sponsored or not. */
+function placed(mode: "pull" | "push", feePayer = false): { offer: WireChallenge; placed: WireChallenge } {
   const offer = {
     realm: "api.seller.example",
     method: "tempo",
     intent: "charge",
     expires: "2026-09-21T14:18:20Z",
-    request: b64({ amount: "10000", currency: CURRENCY, recipient: PAYEE, methodDetails: { chainId: 42431, feePayer: false, supportedModes: [mode] } }),
+    request: b64({ amount: "10000", currency: CURRENCY, recipient: PAYEE, methodDetails: { chainId: 42431, feePayer, supportedModes: [mode] } }),
   } as WireChallenge;
   const codec = mode === "pull" ? tempoSplitMemo : tempoSplitMemoPush;
   const out = codec.advertise([offer] as never, H as never, LINK, offer as never, 0);
@@ -71,8 +71,9 @@ function paidLogs(raw: Hex, to: string = PAYEE): EvmLog[] {
   return [...transferLogs(CURRENCY, PAYER, to, 9999n, attribution), ...transferLogs(CURRENCY, PAYER, to, 1n, H)];
 }
 
+/** A transaction on the ledger, named, as a node names it, by keccak256 of its signed bytes `raw`. */
 function tx(name: string, block: bigint, raw: Hex, logs: readonly EvmLog[], from: Hex = PAYER, status: 0 | 1 = 1): LedgerTx {
-  return { hash: txHashOf(name), block, status, from, to: CURRENCY, input: "0x", logs, raw };
+  return { hash: ledgerHash(name, raw), block, status, from, to: CURRENCY, input: "0x", logs, raw };
 }
 
 function ledger(txs: readonly LedgerTx[], heads = { latest: 30n, safe: 30n, finalized: 30n }, logRange?: bigint): LedgerSpec {
@@ -115,7 +116,7 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     // The search finds the payment from the position given.
     const spec = ledger([tx("pay", 170_000n, pay.raw, paidLogs(pay.raw))], heads, 6_000n);
     const settled = await tempoSplitMemo.status(ref, ledgerReader(spec), query({ search: { block: 160_000n } }));
-    expect(settled).toMatchObject({ state: "settled", transaction: txHashOf("pay"), position: 170_000n, finality: "finalized", presented: "yes", foreign: [] });
+    expect(settled).toMatchObject({ state: "settled", transaction: keccak256(pay.raw), position: 170_000n, finality: "finalized", presented: "yes", foreign: [] });
 
     // A range the endpoint refuses at one block is unreadable, transport; with nothing landed, the search read whole is
     // not-found where the read holds no value (a push whose transaction the endpoint does not return), and the value
@@ -149,21 +150,21 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
 
     // The landed transaction whose sender-signed fields are the presented ones is the payment presented.
     const own = ledger([tx("pay", 20n, pay.raw, paidLogs(pay.raw))]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(own), query())).toMatchObject({ state: "settled", transaction: txHashOf("pay"), presented: "yes" });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(own), query())).toMatchObject({ state: "settled", transaction: keccak256(pay.raw), presented: "yes" });
 
     // An act of the payer that meets every test under another nonce is the act all the same (read-status rules 7 and 15):
     // where the payment presented never landed, the read settles on it, presented no.
     const retry = ledger([tx("again", 10n, again.raw, paidLogs(again.raw))]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(retry), query())).toMatchObject({ state: "settled", transaction: txHashOf("again"), presented: "no", foreign: [] });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(retry), query())).toMatchObject({ state: "settled", transaction: keccak256(again.raw), presented: "no", foreign: [] });
     // Beside the payment presented, though it landed first, the read settles on the payment presented by rule 15's one
     // order, and names the other in no answer.
     const both = ledger([tx("again", 10n, again.raw, paidLogs(again.raw)), tx("pay", 20n, pay.raw, paidLogs(pay.raw))]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("pay"), presented: "yes", foreign: [] });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: keccak256(pay.raw), presented: "yes", foreign: [] });
 
     // Given by its reference, that act is never settled on, and is a foreign item, given.
     const given = await tempoSplitMemo.status(ref, ledgerReader(both), query({ others: [{ ref: againRef }] }));
-    expect(given).toMatchObject({ state: "settled", transaction: txHashOf("pay"), presented: "yes" });
-    expect(given.foreign.map((f) => [f.transaction, f.reason])).toEqual([[txHashOf("again"), "given"]]);
+    expect(given).toMatchObject({ state: "settled", transaction: keccak256(pay.raw), presented: "yes" });
+    expect(given.foreign.map((f) => [f.transaction, f.reason])).toEqual([[keccak256(again.raw), "given"]]);
 
     // On push, the transaction the credential names, read by fetchPresented from the same ledger.
     const push = placed("push");
@@ -191,6 +192,33 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     });
   });
 
+  it("rule 2, a sponsored pull lands as the 0x76 its fee payer co-signed, never as the 0x78 envelope the credential carries: read by that transaction's own hash, the payment presented", async () => {
+    const challenge = placed("pull", true).placed;
+    const paid = await mppxPays(challenge, "pull", NOW);
+    const envelope = paid.credential.payload["signature"] as Hex;
+    expect(envelope.slice(0, 4)).toBe("0x78");
+    const ref = await tempoSplitMemo.reference(paid.credential as never, challenge as never);
+    if ("refused" in ref) throw new Error(`reference refused: ${ref.code}`);
+    // What a chain holds: the 0x76 envelope whose item 11 is the fee payer's [v, r, s] over Tempo's
+    // fee_payer_signature_hash, keccak256 of 0x78 and the fields with the fee token and the sender's address in item 11
+    // (tempoxyz/tempo tempo/v1.19.3 crates/primitives/src/transaction/tempo_transaction.rs:409-432), recovered here from
+    // that encoding, written with viem's RLP alone.
+    const landed = await coSigned(envelope, CURRENCY);
+    expect(landed.slice(0, 4)).toBe("0x76");
+    const items = fromRlp(`0x${landed.slice(4)}` as Hex) as unknown as (Hex | Hex[])[];
+    const [v, r, s] = items[11] as Hex[];
+    const signedByFeePayer = keccak256(concat(["0x78", toRlp([...items.slice(0, 11), lower(PAYER), items[12]!] as never)]));
+    expect(items[10]).toBe(CURRENCY);
+    expect(await recoverAddress({ hash: signedByFeePayer, signature: { r: r!, s: s!, yParity: v === "0x" ? 0 : Number(v) } })).toBe(privateKeyToAccount(FEE_PAYER_KEY).address);
+    // The read settles on it by its own hash, which the payer never saw: what the payer signed, the expiring nonce's
+    // value among it, is the envelope's.
+    expect(keccak256(landed)).not.toBe(keccak256(envelope));
+    const answer = await tempoSplitMemo.status(ref, ledgerReader(ledger([tx("pay", 20n, landed, paidLogs(landed))])), query());
+    expect(answer).toMatchObject({ state: "settled", transaction: keccak256(landed), position: 20n, presented: "yes", foreign: [] });
+    // A ledger holding the envelope, which no chain holds, is refused.
+    expect(() => ledgerReader(ledger([tx("pay", 20n, envelope, paidLogs(envelope))]))).toThrow(/0x78 envelope/);
+  });
+
   it("rule 3, what moved and who signed: every transfer from the payer with its place, the payee's account, and the foreign items", async () => {
     const pay = await pulled();
     const elsewhere = await pulled(DEV_KEY, NOW + 30);
@@ -204,20 +232,20 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
       tx("pay", 20n, pay.raw, paidLogs(pay.raw)),
     ]);
     const answer = await tempoSplitMemo.status(ref, ledgerReader(spec), query());
-    const moved = (name: string, to: string, places: readonly [number, string][]) =>
-      places.map(([place, amount]) => ({ asset: CURRENCY, to: lower(to), amount, transaction: txHashOf(name), place }));
+    const moved = (raw: Hex, to: string, places: readonly [number, string][]) =>
+      places.map(([place, amount]) => ({ asset: CURRENCY, to: lower(to), amount, transaction: keccak256(raw), place }));
     expect(answer).toEqual({
       state: "settled",
-      transaction: txHashOf("pay"),
+      transaction: keccak256(pay.raw),
       position: 20n,
       finality: "finalized",
-      moved: moved("pay", PAYEE, [[0, "9999"], [2, "1"]]),
+      moved: moved(pay.raw, PAYEE, [[0, "9999"], [2, "1"]]),
       signer: lower(PAYER),
       presented: "yes",
       foreign: [
-        { transaction: txHashOf("elsewhere"), position: 12n, signer: lower(PAYER), moved: moved("elsewhere", OTHER, [[0, "9999"], [2, "1"]]), reason: "other-account" },
-        { transaction: txHashOf("spender"), position: 14n, signer: lower(OTHER), moved: moved("spender", OTHER, [[0, "1"]]), reason: "other-signer" },
-        { transaction: txHashOf("payee"), position: 16n, signer: lower(PAYEE), moved: moved("payee", PAYEE, [[0, "1"]]), reason: "payee-signed" },
+        { transaction: keccak256(elsewhere.raw), position: 12n, signer: lower(PAYER), moved: moved(elsewhere.raw, OTHER, [[0, "9999"], [2, "1"]]), reason: "other-account" },
+        { transaction: keccak256(spender.raw), position: 14n, signer: lower(OTHER), moved: moved(spender.raw, OTHER, [[0, "1"]]), reason: "other-signer" },
+        { transaction: keccak256(payee.raw), position: 16n, signer: lower(PAYEE), moved: moved(payee.raw, PAYEE, [[0, "1"]]), reason: "payee-signed" },
       ],
     });
 
@@ -235,14 +263,14 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
   it("rule 4, a reverted transaction of the payer's own: at the final mark, its search proving no absence, absence-unproven; below it pending, below-mark", async () => {
     const pay = await pulled();
     const ref = await pullRef(pay.credential);
-    const landed = { ...ref, transaction: txHashOf("pay") };
+    const landed = { ...ref, transaction: keccak256(pay.raw) };
     const reverted = [tx("pay", 20n, pay.raw, [], PAYER, 0)];
     // The search for H is a log listing, which proves no absence (rule 10; read-status rule 25): where the reverted act
     // would answer transaction-failed, the read answers absence-unproven, from the position its search reached.
     expect(await tempoSplitMemo.status(landed, ledgerReader(ledger(reverted)), query())).toEqual({
       state: "pending",
       reason: "absence-unproven",
-      search: { block: 31n, found: txHashOf("pay") },
+      search: { block: 31n, found: keccak256(pay.raw) },
       foreign: [],
     });
     // Above the finalized block, the same facts answer pending, below-mark, naming it at the latest head; the next call
@@ -250,7 +278,7 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     expect(await tempoSplitMemo.status(landed, ledgerReader(ledger(reverted, { latest: 30n, safe: 15n, finalized: 15n })), query())).toEqual({
       state: "pending",
       reason: "below-mark",
-      transaction: txHashOf("pay"),
+      transaction: keccak256(pay.raw),
       position: 20n,
       finality: "latest",
       moved: [],
@@ -279,12 +307,12 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     const reader = ledgerReader(ledger([tx("pay", 170_000n, pay.raw, paidLogs(pay.raw))], heads, 6_000n));
     expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 40_000n, span: 5_000n }, foreign: [] });
     expect(reader.calls).not.toContain("blockTransactions");
-    expect(await tempoSplitMemo.status(ref, reader, query({ search: { block: 160_000n, span: 5_000n } }))).toMatchObject({ state: "settled", transaction: txHashOf("pay"), position: 170_000n });
+    expect(await tempoSplitMemo.status(ref, reader, query({ search: { block: 160_000n, span: 5_000n } }))).toMatchObject({ state: "settled", transaction: keccak256(pay.raw), position: 170_000n });
     // A reverted payment logs nothing the search meets: read whole to the head, the block that consumed the value is found
     // from the head down, and its transaction read whole is the act's own, failed; the search proving no absence, the
     // answer is absence-unproven where it would be transaction-failed (rule 10; read-status rule 25).
     const reverted = ledgerReader(ledger([tx("pay", 20n, pay.raw, [], PAYER, 0)]));
-    expect(await tempoSplitMemo.status(ref, reverted, query())).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 31n, found: txHashOf("pay") }, foreign: [] });
+    expect(await tempoSplitMemo.status(ref, reverted, query())).toEqual({ state: "pending", reason: "absence-unproven", search: { block: 31n, found: keccak256(pay.raw) }, foreign: [] });
     expect(reverted.calls).toContain("blockTransactions");
     // A value read consumed whose transaction no block lists is never failed and never not-found.
     const value = { sender: lower(PAYER), key: BigInt(ref.nonce.key), nonce: BigInt(ref.nonce.value), signed: ref.signed, validBefore: BigInt(ref.validBefore!) };
@@ -326,7 +354,7 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     const logs = [...transferLogs(CURRENCY, PAYER, PAYEE, 9999n), ...transferLogs(CURRENCY, PAYER, RECEIVE_POLICY_GUARD, 1n), blocked(PAYER, H)];
     const spec = ledger([tx("pay", 20n, pay.raw, logs)]);
     // The held split carries H by its receipt; the primary still reached the payee, so the act pays.
-    expect(await tempoSplitMemo.status(ref, ledgerReader(spec), query())).toMatchObject({ state: "settled", transaction: txHashOf("pay") });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(spec), query())).toMatchObject({ state: "settled", transaction: keccak256(pay.raw) });
     // Every transfer held: the payer's own transaction moved its value to the guard, another account, and consumed the
     // value: instrument-consumed, but for the search, which proves no absence (rule 10; read-status rule 25), so the read
     // answers absence-unproven and names that transaction a foreign item, other-account.
@@ -334,10 +362,10 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     const heldAnswer = await tempoSplitMemo.status(ref, ledgerReader(held), query());
     expect(heldAnswer).toMatchObject({ state: "pending", reason: "absence-unproven", search: { block: 31n } });
     expect(heldAnswer.foreign).toMatchObject([
-      { transaction: txHashOf("pay"), reason: "other-account", moved: [{ asset: CURRENCY, to: RECEIVE_POLICY_GUARD, amount: "10000", place: 0 }] },
+      { transaction: keccak256(pay.raw), reason: "other-account", moved: [{ asset: CURRENCY, to: RECEIVE_POLICY_GUARD, amount: "10000", place: 0 }] },
     ]);
     // An agreement so held is the payer's signed act carrying H, held to no account.
-    expect(await tempoSplitMemo.status(ref, ledgerReader(held), query({ act: "agreement" }))).toMatchObject({ state: "settled", transaction: txHashOf("pay") });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(held), query({ act: "agreement" }))).toMatchObject({ state: "settled", transaction: keccak256(pay.raw) });
     // A receipt the read cannot decode is named, and the search reads on past it: its position carries it.
     const odd = { ...blocked(OTHER, H), data: uint(1n) };
     const other = await pulled(OTHER_KEY);
@@ -345,7 +373,7 @@ describe("mpp/charge/tempo/split-memo status on a constructed ledger", () => {
     expect(await tempoSplitMemo.status(ref, ledgerReader(undecodable), query())).toEqual({
       state: "pending",
       reason: "instrument-live",
-      search: { block: 31n, undecoded: [txHashOf("odd")] },
+      search: { block: 31n, undecoded: [keccak256(other.raw)] },
       foreign: [],
     });
   });
@@ -383,9 +411,9 @@ describe("mpp/charge/tempo/split-memo status: whatever ends the search keeps wha
     const inner = ledgerReader(spec);
     const reader: TempoSearchReader = {
       ...inner,
-      receipt: async (h: Hex) => (h === txHashOf("copy") ? Promise.reject(new ReaderError("transport", "rate limited")) : inner.receipt(h)),
+      receipt: async (h: Hex) => (h === keccak256(other.raw) ? Promise.reject(new ReaderError("transport", "rate limited")) : inner.receipt(h)),
     };
-    expect(await tempoSplitMemo.status(ref, reader, query())).toMatchObject({ state: "settled", transaction: txHashOf("pay"), position: 20n });
+    expect(await tempoSplitMemo.status(ref, reader, query())).toMatchObject({ state: "settled", transaction: keccak256(pay.raw), position: 20n });
   });
 
   it("a receipt refused after the search read its pages holds the search at that transaction's block", async () => {
@@ -398,7 +426,7 @@ describe("mpp/charge/tempo/split-memo status: whatever ends the search keeps wha
     const inner = ledgerReader({ ...ledger([tx("copy", 25n, other.raw, copyLogs, OTHER)]), consumed: [{ value, from: 10n }] });
     const reader: TempoSearchReader = {
       ...inner,
-      receipt: async (h: Hex) => (h === txHashOf("copy") ? Promise.reject(new ReaderError("transport", "rate limited")) : inner.receipt(h)),
+      receipt: async (h: Hex) => (h === keccak256(other.raw) ? Promise.reject(new ReaderError("transport", "rate limited")) : inner.receipt(h)),
     };
     expect(await tempoSplitMemo.status(ref, reader, query())).toEqual({ state: "pending", reason: "search-incomplete", search: { block: 25n }, foreign: [] });
   });
@@ -421,8 +449,8 @@ describe("mpp/charge/tempo/split-memo status: whatever ends the search keeps wha
     // event's form. The read skipped it, naming nothing, and with the value lapsed unconsumed and the search read whole
     // answered failed, instrument-unused, on every call. Its lookup, by the hash the reference names, is made before the
     // search and moves it nowhere (read-status rule 19).
-    const ref = { ...(await pullRef((await pulled()).credential)), transaction: txHashOf("odd") };
     const other = await pulled(OTHER_KEY);
+    const ref = { ...(await pullRef((await pulled()).credential)), transaction: keccak256(other.raw) };
     const odd: EvmLog = { address: CURRENCY, topics: [TRANSFER_TOPIC, word(PAYER), word(PAYEE)], data: "0x01" };
     const heads = { latest: 100n, safe: 100n, finalized: 100n };
     const reader = ledgerReader({ ...ledger([tx("odd", 12n, other.raw, [odd], OTHER)], heads), timestamp: (b) => BigInt(NOW) + b });
@@ -455,8 +483,8 @@ describe("mpp/charge/tempo/split-memo status: whatever ends the search keeps wha
     // another account, which would answer instrument-consumed; its search proving no absence (rule 10; read-status rule
     // 25), absence-unproven, naming it a foreign item, other-account, and carrying it in the position.
     const next = await tempoSplitMemo.status(ref, reader, query({ search: position as never }));
-    expect(next).toMatchObject({ state: "pending", reason: "absence-unproven", search: { block: 60_001n, found: txHashOf("pay") } });
-    expect(next.foreign.map((f) => [f.transaction, f.reason])).toEqual([[txHashOf("pay"), "other-account"]]);
+    expect(next).toMatchObject({ state: "pending", reason: "absence-unproven", search: { block: 60_001n, found: keccak256(pay.raw) } });
+    expect(next.foreign.map((f) => [f.transaction, f.reason])).toEqual([[keccak256(pay.raw), "other-account"]]);
   });
 
   it("a use of the payer's 2D nonce lane the search meets by its NonceIncremented log answers instrument-consumed, with no state read below the head", async () => {
