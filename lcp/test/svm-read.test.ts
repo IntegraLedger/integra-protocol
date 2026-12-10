@@ -5,15 +5,17 @@
 // exclusive, its memo rendered `[length] text`; getTransaction with `meta.err`, the token balances and the inner
 // instructions; isBlockhashValid with its context slot; getFirstAvailableBlock; getAccountInfo of a nonce account).
 // A row names its transactions by id and its keys by role; the answer is put back in those names, slots as decimal
-// strings. A row's `asks` holds what the read must and must not call. A row's reader may stand for a load-balanced
-// endpoint whose nodes differ (`behind`), for a node that does not hold the signature a page is asked below
-// (`emptyFrom`), for a node whose history begins at a slot (`floor`), for a rate limit (`failFrom`, `lookupFailFrom`),
-// or for a reader whose page is out of its form (`malformedFrom`).
+// strings. A position that carries the walk writes its `for` as `ref` and its `check` as `sealed`: this file puts in
+// the reference's digest and the position's check for a position a row gives, and writes an answer's back so only where
+// each is the reference's and the position's own. A row's `asks` holds what the read must and must not call. A row's
+// reader may stand for a load-balanced endpoint whose nodes differ (`behind`), for a node that does not hold the
+// signature a page is asked below (`emptyFrom`), for a node whose history begins at a slot (`floor`), for a rate limit
+// (`failFrom`, `lookupFailFrom`), or for a reader whose page is out of its form (`malformedFrom`).
 import { readFileSync } from "node:fs";
 import { base58 } from "@scure/base";
 import { describe, expect, it } from "vitest";
 import { BINDINGS, type AtrHash } from "../src/index.js";
-import type { SvmLanded, SvmReader, SvmRef, SvmSignature, SvmStatus } from "../src/internal/svm-read.js";
+import { checkOf, forOf, type SvmCursor, type SvmLanded, type SvmReader, type SvmRef, type SvmSignature, type SvmStatus } from "../src/internal/svm-read.js";
 import { decodeSvmTx, svmDigest } from "../src/internal/svm.js";
 import { rowsOf } from "./rows.js";
 import { chainOf, slotsFrom, untilWalked } from "./svm-chain.js";
@@ -224,6 +226,21 @@ function landedOf(t: Tx): { landed: SvmLanded; memo: string | null } {
   };
 }
 
+/**
+ * An answer whose position carries the walk, in the row's terms: its `for`, where it is the reference's, written `ref`,
+ * and its `check`, where it is the check of the position's members, written `sealed`; any other value stays as it is.
+ */
+function sealedAs(a: SvmStatus, ref: SvmRef): SvmStatus {
+  if (a.state !== "pending" || a.search === undefined) return a;
+  const s = a.search as SvmCursor;
+  const search = {
+    ...s,
+    ...(s.for === forOf(ref) ? { for: "ref" } : {}),
+    ...(s.check !== undefined && s.check === checkOf(s) ? { check: "sealed" } : {}),
+  };
+  return { ...a, search };
+}
+
 /** The answer in the row's names: transaction ids, key roles, slots as decimal strings. */
 function named(a: unknown, ids: Map<string, string>): unknown {
   const roles = new Map<string, string>(Object.entries(KEYS).map(([r, k]) => [k, r]));
@@ -328,15 +345,17 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
           : { ...base, transaction: sigOf(row.ref.tx), digest: await digestOf(own), blockhash: BLOCKHASH };
   const entry = BINDINGS.find((e) => e.id === row.pairing)!;
   const status = (entry as unknown as { status: (r: SvmRef, rd: SvmReader, q: unknown) => Promise<SvmStatus> }).status;
-  const search =
+  const given =
     row.query.search === undefined
       ? undefined
       : Object.fromEntries(
           Object.entries(row.query.search).map(([k, v]) => [
             k,
-            k === "before" || k === "to" || k === "head" ? sigOf(v as string) : k === "met" ? (v as string[]).map(sigOf) : v,
+            k === "before" || k === "to" || k === "head" ? sigOf(v as string) : k === "met" ? (v as string[]).map(sigOf) : k === "for" && v === "ref" ? forOf(ref) : v,
           ]),
         );
+  // A position the row gives sealed: its check written over its members as the read writes it.
+  const search = given !== undefined && given["check"] === "sealed" ? { ...given, check: checkOf(given as SvmCursor) } : given;
   const query = {
     ...row.query,
     ...(row.query.after === undefined ? {} : { after: BigInt(row.query.after) }),
@@ -345,7 +364,7 @@ async function run(row: Row): Promise<{ answer: unknown; asked: string[] }> {
   };
   // Read again with the position each answer gives while the walk's pass is in progress, as a caller does.
   const answers = await untilWalked((at) => status(ref, reader, at === undefined ? query : { ...query, search: at }), search);
-  return { answer: named(answers.at(-1)!, ids), asked };
+  return { answer: named(sealedAs(answers.at(-1)!, ref), ids), asked };
 }
 
 describe("svm-read.json: the Solana read's own rules", () => {

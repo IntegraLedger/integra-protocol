@@ -20,7 +20,8 @@ const SEARCH =
   "block's parent read by the slot and blockhash the block names, every transaction the buyer signed examined, and " +
   "under a durable nonce every one that writes the nonce account; a block is served whole or refused and the walk asks " +
   "only for slots the chain names, so the walk, read whole, proves absence, at most 32 reader calls a call, each block " +
-  "read moving the search on. Its cost is one `getBlock` for each block of the whole chain from the issue slot to the " +
+  "read moving the search on; a position that carries the walk is bound to the read it was made for, its issue slot, " +
+  "its reference and its own members, and one that is not is `unreadable`, `unparseable`. Its cost is one `getBlock` for each block of the whole chain from the issue slot to the " +
   "head: on mainnet about 0.35 GB for the earliest `failed` and about 37 GB for each hour between the issue slot and the " +
   "read. With no issue slot given the read makes no walk and answers `pending`, `absence-unproven`, where it would " +
   "answer `failed` for any reason but `before-position`.";

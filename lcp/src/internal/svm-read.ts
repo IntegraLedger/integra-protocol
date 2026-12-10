@@ -11,6 +11,8 @@ import { isObject } from "../fields.js";
 import { echoesOption, type MppChallenge } from "../mpp-challenge.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import { mppPayee, x402Payee } from "./payee.js";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { hexOf } from "../rail-bytes.js";
 import type { PaymentRequirements } from "../x402.js";
 import {
   decode,
@@ -228,17 +230,43 @@ export interface SvmRef {
  * which the next pass looks up by signature, since the ranges it resumes no longer list them, and the transactions the
  * walk met that the answer rests on; `undecoded`, the items the search could not decode, by their signatures, which
  * `decide` writes (read-status rule 19): the search reads on past each, and the next call names it again; and the walk
- * of the chain's blocks (`top`, `base`, `walk`). Of the listing, only `before` moves the search on (read-status rule
- * 19): a pass moves it where the handle it answers resumes below a signature that pass listed other than the `before`
+ * of the chain's blocks (`anchor`, `top`, `base`, `walk`). Of the listing, only `before` moves the search on
+ * (read-status rule 19): a pass moves it where the handle it answers resumes below a signature that pass listed other than the `before`
  * the handle given resumes below (a handle with no `head` resumes below none, its pass reading from the head), or where
  * it read to its end the range below that `before`, or from a handle with no `head` the whole listing; `to`, `head`,
  * `met` and `undecoded` move it nowhere. Of the walk, each block it reads moves the search on.
+ *
+ * A handle that carries the walk is bound to the read it was made for: `after`, the position given; `for`, the search's
+ * keys; the walk's `anchor`; and `check`, over every member but `undecoded`. The read refuses, `unreadable`,
+ * `unparseable`, a handle given that carries any member of the walk, any of these four among them, where `after` is not
+ * the position the query gives, `for` is not the reference's, the anchor does not lie above that position with its parent
+ * at or below it, `top` lies below the anchor, or `check` is not the handle's own. So a handle made for another payment,
+ * another position, or edited in one member, never moves the walk. The handle is the read's own state, and the check is
+ * no secret: one a writer edits and checks again is read as given, and can turn absence into a wrong `failed`.
  */
 export interface SvmCursor extends CarriesUndecoded {
   readonly before?: string;
   readonly to?: string;
   readonly head?: string;
   readonly met?: readonly string[];
+  /** The position the query gave when the walk began, as a decimal string, wherever the handle carries the walk. */
+  readonly after?: string;
+  /**
+   * The search the walk is for: `0x` and the SHA-256, as lowercase hex, of the reference's search keys written as
+   * canonical JSON: `network`, `payer`, `h`, and where the reference holds them `digest`, `transaction`, `blockhash` and
+   * `nonce` (`account`, `value`), `h` and `digest` in lowercase.
+   */
+  readonly for?: string;
+  /**
+   * The first block above the position given: its slot, its blockhash, and `parent`, its parent's slot, at or below the
+   * position, each slot as a decimal string: the block the walk's range begins at, once the first descent reads it.
+   */
+  readonly anchor?: { readonly slot: string; readonly blockhash: string; readonly parent: string };
+  /**
+   * `0x` and the SHA-256, as lowercase hex, of the handle written as canonical JSON (members in name order, a member
+   * absent where undefined), every member but `check` and `undecoded`, which `decide` writes after the read.
+   */
+  readonly check?: string;
   /**
    * The walk's top: the highest block of the range the walk has read whole, every block linked to its child by the
    * parent's slot and blockhash the child names, from the first block above the position given; the slot as a decimal
@@ -1081,6 +1109,7 @@ interface Walked {
   seen: Classified[];
   /** The transactions of the blocks read that the read must examine and could not decode. */
   undecoded: Undecoded[];
+  anchor?: NonNullable<SvmCursor["anchor"]>;
   top?: NonNullable<SvmCursor["top"]>;
   base?: NonNullable<SvmCursor["base"]>;
   /** The pass in progress, absent where the pass is read whole. */
@@ -1102,8 +1131,9 @@ interface Walked {
  * `blockhash` is not the one its child named, or whose parent lies below the walk's `top` it should link to, is
  * `unparseable`. A pass is a series of descents: each from a slot `getSlot` names at `finalized` above the walk's `top`
  * (above the position, on the first), down to the block that names `top` as its parent (on the first, down to the first
- * block whose parent is at or below the position), after which `top` is the block it began at; the pass is read whole
- * once `top` is at or past `until`. Where `getSlot` names no slot above `top`, the pass waits for the next call.
+ * block whose parent is at or below the position, the walk's `anchor`), after which `top` is the block it began at; the
+ * pass is read whole once `top` is at or past `until`. Where `getSlot` names no slot above `top`, the pass waits for the
+ * next call.
  *
  * In each block it examines every transaction the buyer signed and, under a durable nonce, every one that writes the
  * nonce account, static or loaded: each is classified as a looked-up one is (`classify`), and kept where it carries H or
@@ -1133,6 +1163,7 @@ async function walkBlocks(
   const landed = () => found || seen.some((c) => c.consumed);
   const seen: Classified[] = [];
   const undecoded: Undecoded[] = [];
+  let anchor = handle.anchor;
   let top = handle.top;
   let base = handle.base;
   let walk = handle.walk;
@@ -1144,6 +1175,7 @@ async function walkBlocks(
   const result = (): Walked => ({
     seen,
     undecoded,
+    ...(anchor === undefined ? {} : { anchor }),
     ...(top === undefined ? {} : { top }),
     ...(base === undefined ? {} : { base }),
     ...(walk === undefined ? {} : { walk }),
@@ -1229,6 +1261,7 @@ async function walkBlocks(
       // The first block above the position: its parent is at or below it. A blockhash not yet placed is looked for
       // below it, among the window's blocks.
       const first = b.parent <= position;
+      if (first) anchor = { slot: b.slot.toString(), blockhash: b.blockhash, parent: b.parent.toString() };
       const looks = first && message !== undefined && base === undefined && !landed();
       done = first && !looks;
       if (!done) walk = { until: walk.until, from, next: parent, read, ...(looks ? { below: 0 } : {}) };
@@ -1338,12 +1371,71 @@ function isWalk(w: unknown): boolean {
   );
 }
 
+const DIGEST = /^0x[0-9a-f]{64}$/;
+
+/** `0x` and the SHA-256, as lowercase hex, of a value written as canonical JSON (`canonical`). */
+function digestOf(v: unknown): string {
+  return hexOf(sha256(new TextEncoder().encode(canonical(v))));
+}
+
+/**
+ * The search a handle's walk is for (`SvmCursor.for`): the digest of the reference's search keys, its network, payer and
+ * H, and the message digest, transaction, recent blockhash and durable nonce it holds, H and the digest in lowercase.
+ */
+export function forOf(ref: SvmRef): string {
+  return digestOf({
+    network: ref.network,
+    payer: ref.payer,
+    h: ref.h.toLowerCase(),
+    digest: ref.digest?.toLowerCase(),
+    transaction: ref.transaction,
+    blockhash: ref.blockhash,
+    nonce: ref.nonce === undefined ? undefined : { account: ref.nonce.account, value: ref.nonce.value },
+  });
+}
+
+/** A handle's `check` (`SvmCursor.check`): the digest of every member but `check` and `undecoded`. */
+export function checkOf(c: SvmCursor): string {
+  const { check: _check, undecoded: _undecoded, ...rest } = c;
+  return digestOf(rest);
+}
+
+/** Whether a handle carries any member of the walk, or of its binding to the read. */
+function walking(c: SvmCursor): boolean {
+  return [c.after, c.for, c.anchor, c.top, c.base, c.walk, c.check].some((m) => m !== undefined);
+}
+
+/**
+ * A handle the read answers, bound to the read where it carries the walk: `after` the position given, `for` the
+ * reference's search, and its `check`; a handle that carries no walk as it is.
+ */
+function bound(c: SvmCursor, ref: SvmRef, after: bigint): SvmCursor {
+  if (!walking(c)) return c;
+  const { check: _check, ...rest } = c;
+  const unsealed: SvmCursor = { ...rest, after: after.toString(), for: forOf(ref) };
+  return { ...unsealed, check: checkOf(unsealed) };
+}
+
+/**
+ * Whether a handle given that carries the walk was made for this read (`SvmCursor`): its `after` the position the query
+ * gives, its `for` the reference's, its anchor above that position with its parent at or below it, its `top` at or above
+ * its anchor, and its `check` its own. A handle that carries no walk is no handle of the walk.
+ */
+function madeFor(c: SvmCursor, ref: SvmRef, after: bigint | undefined): boolean {
+  if (!walking(c)) return true;
+  if (after === undefined || c.after !== after.toString() || c.for !== forOf(ref) || c.check !== checkOf(c)) return false;
+  const anchor = c.anchor;
+  if (anchor !== undefined && !(BigInt(anchor.parent) <= after && after < BigInt(anchor.slot))) return false;
+  return c.top === undefined || (anchor !== undefined && BigInt(c.top.slot) >= BigInt(anchor.slot));
+}
+
 /**
  * Whether a handle given is an `SvmCursor`: each member in its form, `undecoded` a list of non-empty strings, the
  * signatures a listing named or the names the walk gave, however many the search met.
  */
 function isCursor(c: unknown): c is SvmCursor {
   const base = isObject(c) ? c["base"] : undefined;
+  const anchor = isObject(c) ? c["anchor"] : undefined;
   return (
     isObject(c) &&
     (c["before"] === undefined || isSignature(c["before"])) &&
@@ -1351,6 +1443,10 @@ function isCursor(c: unknown): c is SvmCursor {
     (c["head"] === undefined || isSignature(c["head"])) &&
     (c["met"] === undefined ||
       (Array.isArray(c["met"]) && c["met"].length <= SVM_MAX_CANDIDATES && c["met"].every((m: unknown) => isSignature(m)))) &&
+    (c["after"] === undefined || (typeof c["after"] === "string" && SLOT.test(c["after"]))) &&
+    (c["for"] === undefined || (typeof c["for"] === "string" && DIGEST.test(c["for"]))) &&
+    (c["check"] === undefined || (typeof c["check"] === "string" && DIGEST.test(c["check"]))) &&
+    (anchor === undefined || (isPlace(anchor) && isObject(anchor) && typeof anchor["parent"] === "string" && SLOT.test(anchor["parent"]))) &&
     (c["top"] === undefined || isPlace(c["top"])) &&
     (base === undefined || (isObject(base) && typeof base["slot"] === "string" && SLOT.test(base["slot"]) && isCount(base["above"], WINDOW))) &&
     (c["walk"] === undefined || isWalk(c["walk"])) &&
@@ -1423,9 +1519,10 @@ function metOf(seen: readonly Classified[], ref: SvmRef, query: SvmQuery): strin
     .map((s) => s.transaction);
 }
 
-/** The walk's members of a handle: its `top`, `base` and pass in progress. */
-function walkOf(c: SvmCursor): Pick<SvmCursor, "top" | "base" | "walk"> {
+/** The walk's members of a handle: its `anchor`, `top`, `base` and pass in progress. */
+function walkOf(c: SvmCursor): Pick<SvmCursor, "anchor" | "top" | "base" | "walk"> {
   return {
+    ...(c.anchor === undefined ? {} : { anchor: c.anchor }),
     ...(c.top === undefined ? {} : { top: c.top }),
     ...(c.base === undefined ? {} : { base: c.base }),
     ...(c.walk === undefined ? {} : { walk: c.walk }),
@@ -1461,6 +1558,8 @@ async function observe(
   query: SvmQuery,
 ): Promise<Facts<bigint, Reached, SvmCursor> | Unread> {
   const handle: SvmCursor = query.search ?? {};
+  // A handle of the walk made for another payment, another position, or edited, never moves the walk (`SvmCursor`).
+  if (!madeFor(handle, ref, query.after)) return { unreadable: "unparseable" };
   const headSlot = await call(() => reader.slot("confirmed"));
   if (isUnread(headSlot)) return headSlot;
   if (typeof headSlot !== "bigint") return { unreadable: "unparseable" };
@@ -1498,11 +1597,13 @@ async function observe(
   // A listing read whole is carried by its newest signature, so that the next call lists only what landed since, and a
   // node that serves a call fewer pages than the whole listing needs still lets the walk go on.
   const newest = found.newest === undefined ? {} : { head: found.newest };
+  // Each handle answered that carries the walk is bound to this read; one given with a walk had a position (`madeFor`).
+  const answered = (c: SvmCursor): SvmCursor => (position === undefined ? c : bound(c, ref, position));
   const listingAt: SvmCursor | undefined = !found.whole
-    ? { ...found.cursor, ...carried }
+    ? answered({ ...found.cursor, ...carried })
     : Object.keys(carried).length === 0
       ? undefined
-      : { ...newest, ...(kept.length === 0 ? {} : { met: kept }), ...carried };
+      : answered({ ...newest, ...(kept.length === 0 ? {} : { met: kept }), ...carried });
   const listingValue = holdsValue ? valueOf(listed, found.whole, spent) : undefined;
   const listing: Facts<bigint, Reached, SvmCursor> = {
     seen: ordered(listed, ref),
@@ -1558,13 +1659,18 @@ async function observe(
     }
   }
   const met = metOf(seen, ref, query);
-  const at: SvmCursor = {
-    ...newest,
-    ...(met.length === 0 ? {} : { met }),
-    ...(walked.top === undefined ? {} : { top: walked.top }),
-    ...(walked.base === undefined ? {} : { base: walked.base }),
-    ...(walked.walk === undefined ? {} : { walk: walked.walk }),
-  };
+  const at: SvmCursor = bound(
+    {
+      ...newest,
+      ...(met.length === 0 ? {} : { met }),
+      ...(walked.anchor === undefined ? {} : { anchor: walked.anchor }),
+      ...(walked.top === undefined ? {} : { top: walked.top }),
+      ...(walked.base === undefined ? {} : { base: walked.base }),
+      ...(walked.walk === undefined ? {} : { walk: walked.walk }),
+    },
+    ref,
+    position,
+  );
   const undecoded = [...found.undecoded, ...walked.undecoded];
   return {
     seen: ordered(seen, ref),
@@ -1619,8 +1725,9 @@ function atMark(answer: StatusAnswer<bigint, Reached, SvmCursor>): SvmStatus {
 
 /**
  * The read of a Solana pairing's act, by the profile `read-status`, at the one mark `finalized`. A ref, reader or query
- * of the wrong form (a finality other than `finalized` among them) is `unreadable`, `unparseable`, and a reader for
- * another network `chain-mismatch`, each with nothing read; a call rejected before the search is unreadable by
+ * of the wrong form (a finality other than `finalized` among them), and, at coverage `full`, a search position that
+ * carries the walk but was not made for this reference and position (`SvmCursor`), are `unreadable`, `unparseable`, and a
+ * reader for another network `chain-mismatch`, each with nothing read; a call rejected before the search is unreadable by
  * `rejectedAs`, and one answered out of the reader's form `unparseable`. A page or a lookup of the search that fails,
  * answers out of the reader's form, or shows that the node does not hold what a listing named ends the search there:
  * where the search moved on from the handle the call began from (`SvmCursor`), `pending`, `search-incomplete`, at that
