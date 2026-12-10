@@ -16,6 +16,7 @@ import type { Hex } from "./evm.js";
 import { deepFreeze, isObject, normalHash } from "./fields.js";
 import type { PolkadotPaymentPayload } from "./internal/polkadot.js";
 import {
+  CALL_DEPTH,
   compact,
   compactAt as compactOf,
   eraAt,
@@ -1068,14 +1069,14 @@ async function readPolkadot(
     return got.layout;
   };
   // D10: the reference reads the signer, era and nonce from the presented bytes with no metadata. They must be those
-  // of the presented extrinsic as the runtime that executed the finalized block decodes it, where its preamble decodes
-  // by that runtime's metadata and its call ends where it does: one signed under an earlier layout may not decode by
-  // this one, and is then held to nothing here.
+  // of the presented extrinsic as the runtime that executed the finalized block decodes it, where it decodes whole by
+  // that runtime's metadata: one signed under an earlier layout may not decode by this one, and is then held to
+  // nothing here.
   const current = await layoutAt(finalized);
   const presentedXt = fromHex(ref.extrinsic);
   if (current !== "none") {
     const p = preambleOf(presentedXt, current);
-    const decodes = p !== null && p.format === "signed" && callAt(presentedXt, p.call, current)?.next === presentedXt.length;
+    const decodes = p !== null && p.format === "signed";
     if (decodes && (p.signer === null || p.signer === undefined || !equalBytes(p.signer, signer) || p.nonce !== signedNonce || !sameEra(p.era, ref.era))) {
       throw new Stop("unparseable");
     }
@@ -1375,14 +1376,6 @@ type Call =
   | { kind: "remark" };
 
 const BATCH_KINDS = { "utility.batch": "batch", "utility.batch_all": "batch_all", "utility.force_batch": "force_batch" } as const;
-
-/**
- * `MAX_EXTRINSIC_DEPTH`, 256: the depth to which a runtime decodes an extrinsic it applies or validates (polkadot-sdk at
- * 23b84ba4, `substrate/frame/support/src/lib.rs:39`, `substrate/frame/executive/src/lib.rs:873-877`, `:972-976`), each
- * batch's `Vec` of calls and each `Box` of a wrapper's call one level deeper (parity-scale-codec's `Vec` and `Box`
- * decodes each descend one level). No extrinsic in a block nests its calls deeper.
- */
-const CALL_DEPTH = 256;
 
 /**
  * The `MultiAddress::Id` at `i`, the variant the layout checks is a 32-byte account (D8): the account it names and the

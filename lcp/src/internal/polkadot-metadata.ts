@@ -2,12 +2,15 @@
  * A runtime's metadata, as lcp reads it to decode the extrinsics that runtime executed: the SCALE
  * `RuntimeMetadataPrefixed` of frame-metadata v23.0.1 (`frame-metadata/src/lib.rs:83-170`), at versions 14, 15 and 16
  * (`v14.rs`, `v15.rs`, `v16.rs`), over scale-info 2.11.6's portable registry (`src/portable.rs`, `src/ty/`), parsed
- * once and kept as the layout below; and the generic SCALE decoder that skips every explicit type before an
- * extrinsic's call by that layout.
+ * once and kept as the layout below; and the generic SCALE decoder that skips, by that layout, every explicit type
+ * before an extrinsic's call and the call itself, by the runtime's call type.
  *
  * Every length is checked against the bytes that remain before it is used, and nothing here recurses on input: the
- * parse is linear in the bytes, the type graph walked with an explicit stack, so no metadata, however made, can
- * exhaust the stack or the time a call takes beyond its size.
+ * parse is linear in the bytes, and every walk of the type graph and of an item keeps an explicit stack. Each type is
+ * resolved once per metadata to the shape the skipper takes (`Shape`), its fields that take no byte dropped and a type
+ * that holds one field taking bytes made that field, so that every value the skipper visits takes a byte or holds two
+ * that do: skipping an item takes work linear in its bytes, however deep the registry, and no metadata, however made,
+ * can exhaust the stack.
  *
  * @module
  */
@@ -62,7 +65,8 @@ export type TypeDef =
   | { readonly k: "compact"; readonly ty: number }
   | { readonly k: "bits"; readonly store: number; readonly order: number };
 
-interface RegistryType {
+/** A type of the portable registry: its type parameters by name, and its definition. */
+export interface RegistryType {
   readonly params: ReadonlyMap<string, number | undefined>;
   readonly def: TypeDef;
 }
@@ -494,99 +498,210 @@ function compactOf(types: readonly RegistryType[], ty: number): number | undefin
   return d.k === "compact" ? compactWidth(types, d.ty) : undefined;
 }
 
-/** A type as the decoder skips it: its definition, a compact's width, and the fewest bytes it can take (G3). */
-interface Kept {
-  readonly def: TypeDef;
-  readonly width?: number;
-  readonly min: number;
-}
+/**
+ * A type as the skipper takes it, resolved once per metadata (G1, G3, G4), its fields and elements named by their type
+ * ids, each of which `Shapes` resolves in turn; `min`, the fewest bytes a value of it takes, at least one. `bytes`, a
+ * value of `n` bytes that holds nothing to check: an integer, or a composite, tuple or array of them. `all`, a composite
+ * or tuple of two or more fields that take bytes, in order. `variant`, one index byte, which must be one it lists, then
+ * that variant's fields that take bytes. `seq`, a `Compact<u32>` length, then that many values of `of`, or none where its
+ * element takes no byte; `array`, `len` values of `of`, two or more. `bool`, one byte, 0 or 1; `char`, four bytes of a
+ * Unicode scalar value; `str`, a `Compact<u32>` length and that many bytes of UTF-8; `compact`, a canonical `Compact` of
+ * a value of `width` bytes; `bits`, a `Compact<u32>` count of bits, then whole store units of `width` bytes.
+ */
+export type Shape =
+  | { readonly k: "bytes"; readonly n: number; readonly min: number }
+  | { readonly k: "all"; readonly of: readonly number[]; readonly min: number }
+  | { readonly k: "variant"; readonly by: readonly (readonly number[] | undefined)[]; readonly min: number }
+  | { readonly k: "seq"; readonly of: number | undefined; readonly ofMin: number; readonly min: number }
+  | { readonly k: "array"; readonly len: number; readonly of: number; readonly ofMin: number; readonly min: number }
+  | { readonly k: "bool"; readonly min: number }
+  | { readonly k: "char"; readonly min: number }
+  | { readonly k: "str"; readonly min: number }
+  | { readonly k: "compact"; readonly width: number; readonly min: number }
+  | { readonly k: "bits"; readonly width: number; readonly min: number };
 
 /**
- * The types reachable from `roots`, each with the fewest bytes it can take; null where they reach a cycle (G2) or a kind
- * the decoder does not take (G1: a compact over anything but `u8` to `u128`, `()` or a composite of one such field; a
- * bit sequence whose store is not `u8` to `u64`). The walk keeps an explicit stack, so no registry can exhaust the
- * call stack.
+ * The shape of each type a layout keeps, by its type id: null for a type that takes no byte, which the skipper passes
+ * without reading; and a type that holds one field taking bytes, or an array of one element, given its field's shape.
  */
-function keep(types: readonly RegistryType[], roots: readonly number[], into: Map<number, Kept>): boolean {
-  const state = new Map<number, "open" | "done">();
-  const edges = (d: TypeDef): number[] => {
+export type Shapes = ReadonlyMap<number, Shape | null>;
+
+/** At most `Number.MAX_SAFE_INTEGER`: a size past every item, which the skipper refuses against the bytes. */
+const capped = (n: number): number => (n > Number.MAX_SAFE_INTEGER ? Number.MAX_SAFE_INTEGER : n);
+
+/**
+ * Resolves the types reachable from `roots` to their shapes, into `into`, which may hold those of other roots already;
+ * false, adding none, where they reach a kind the decoder does not take (G1: a compact over anything but `u8` to `u128`,
+ * `()` or a composite of one such field; a bit sequence whose store is not `u8` to `u64`), or a cycle that takes no byte
+ * (G2): one through composites, tuples and arrays alone, which a value could follow for ever. A cycle through a variant
+ * or a sequence takes a byte each time round, as the runtime's call does through a batch's `Vec` of calls and a
+ * wrapper's call; the bytes bound it. Each type is resolved once: a type that takes no byte, a field of none and every
+ * composite, tuple or array of such, to null; a fixed run of integers to `bytes`; a composite or tuple holding one field
+ * that takes bytes, and an array of one element, to its field's shape; so that every value the skipper visits takes a
+ * byte or holds two values that do. Every walk keeps an explicit stack.
+ */
+function shapesOf(types: readonly RegistryType[], roots: readonly number[], into: Map<number, Shape | null>): boolean {
+  // The types reachable from the roots that `into` does not hold, through every field, variant and element.
+  const fresh: number[] = [];
+  const reached = new Set<number>();
+  const todo: number[] = [...roots];
+  while (todo.length > 0) {
+    const t = todo.pop()!;
+    if (into.has(t) || reached.has(t)) continue;
+    reached.add(t);
+    fresh.push(t);
+    const d = types[t]!.def;
     switch (d.k) {
       case "composite":
-        return d.fields.map((f) => f.ty);
+        for (const f of d.fields) todo.push(f.ty);
+        break;
       case "variant":
-        return d.variants.flatMap((v) => v.fields.map((f) => f.ty));
+        for (const v of d.variants) for (const f of v.fields) todo.push(f.ty);
+        break;
+      case "tuple":
+        for (const x of d.tys) todo.push(x);
+        break;
       case "sequence":
       case "array":
+        todo.push(d.ty);
+        break;
       case "compact":
-        return [d.ty];
-      case "tuple":
-        return [...d.tys];
-      case "bits":
-        return [d.store, d.order];
+        if (compactWidth(types, d.ty) === undefined) return false;
+        break;
+      case "bits": {
+        const s = types[d.store]!.def;
+        if (s.k !== "primitive" || (s.p !== "u8" && s.p !== "u16" && s.p !== "u32" && s.p !== "u64")) return false;
+        break;
+      }
       case "primitive":
-        return [];
+        break;
     }
+  }
+
+  // The fresh types in an order in which each comes after the fields it holds whatever the bytes say: a composite's and
+  // a tuple's fields, and an array's element where it has one. A cycle through these edges alone takes no byte (G2).
+  const inner = (d: TypeDef): readonly number[] => {
+    if (d.k === "composite") return d.fields.map((f) => f.ty);
+    if (d.k === "tuple") return d.tys;
+    if (d.k === "array" && d.len > 0) return [d.ty];
+    return [];
   };
-  for (const root of roots) {
-    if (into.has(root)) continue;
-    const stack: { ty: number; next: number; edges: number[] }[] = [];
-    const push = (ty: number): boolean => {
-      const s = state.get(ty);
-      if (s === "open") return false;
-      if (s === "done") return true;
-      state.set(ty, "open");
-      stack.push({ ty, next: 0, edges: edges(types[ty]!.def) });
-      return true;
-    };
-    if (!push(root)) return false;
+  const order: number[] = [];
+  const state = new Map<number, "open" | "done">();
+  for (const root of fresh) {
+    if (state.has(root)) continue;
+    state.set(root, "open");
+    const stack: { t: number; i: number; tys: readonly number[] }[] = [{ t: root, i: 0, tys: inner(types[root]!.def) }];
     while (stack.length > 0) {
       const top = stack[stack.length - 1]!;
-      if (top.next < top.edges.length) {
-        if (!push(top.edges[top.next++]!)) return false;
+      if (top.i < top.tys.length) {
+        const c = top.tys[top.i++]!;
+        if (into.has(c)) continue;
+        const at = state.get(c);
+        if (at === "open") return false;
+        if (at === undefined) {
+          state.set(c, "open");
+          stack.push({ t: c, i: 0, tys: inner(types[c]!.def) });
+        }
         continue;
       }
       stack.pop();
-      state.set(top.ty, "done");
-      const d = types[top.ty]!.def;
-      const min = (ty: number): number => into.get(ty)!.min;
-      const sum = (tys: readonly number[]): number => tys.reduce((n, t) => n + min(t), 0);
-      let kept: Kept;
+      state.set(top.t, "done");
+      order.push(top.t);
+    }
+  }
+
+  // First, of each fresh type: whether it takes no byte, the bytes of a fixed run of integers, and the fewest bytes.
+  const info = new Map<number, { none: boolean; fixed: number | undefined; min: number }>();
+  const none = (t: number): boolean => (into.has(t) ? into.get(t) === null : info.get(t)!.none);
+  const sizeOf = (t: number): number | undefined => {
+    if (!into.has(t)) return info.get(t)!.fixed;
+    const k = into.get(t)!;
+    return k === null ? 0 : k.k === "bytes" ? k.n : undefined;
+  };
+  const least = (t: number): number => (into.has(t) ? (into.get(t)?.min ?? 0) : info.get(t)!.min);
+  for (const t of order) {
+    const d = types[t]!.def;
+    switch (d.k) {
+      case "primitive": {
+        const checked = d.p === "bool" || d.p === "char" || d.p === "str";
+        info.set(t, { none: false, fixed: checked ? undefined : WIDTH[d.p], min: d.p === "str" ? 1 : WIDTH[d.p] });
+        break;
+      }
+      case "compact": {
+        const width = compactWidth(types, d.ty)!;
+        info.set(t, { none: width === 0, fixed: width === 0 ? 0 : undefined, min: width === 0 ? 0 : 1 });
+        break;
+      }
+      case "variant":
+      case "sequence":
+      case "bits":
+        info.set(t, { none: false, fixed: undefined, min: 1 });
+        break;
+      case "composite":
+      case "tuple":
+      case "array": {
+        const tys = inner(d);
+        const sizes = tys.map(sizeOf);
+        const times = d.k === "array" ? d.len : 1;
+        const fixed = sizes.every((n) => n !== undefined) ? capped(times * sizes.reduce((a, n) => a! + n!, 0)!) : undefined;
+        const min = capped(times * tys.reduce((a, x) => a + least(x), 0));
+        info.set(t, { none: fixed === 0, fixed, min });
+        break;
+      }
+    }
+  }
+
+  // Then the shape of each, in the same order, so that a type given its one field's shape finds it made.
+  const made = new Map<number, Shape | null>();
+  const shape = (t: number): Shape | null => (made.has(t) ? made.get(t)! : into.get(t)!);
+  for (const t of order) {
+    const d = types[t]!.def;
+    const { none: takesNone, fixed, min } = info.get(t)!;
+    let s: Shape | null;
+    if (takesNone) s = null;
+    else if (fixed !== undefined) s = { k: "bytes", n: fixed, min: fixed };
+    else {
       switch (d.k) {
-        case "composite":
-          kept = { def: d, min: sum(d.fields.map((f) => f.ty)) };
-          break;
-        case "variant":
-          kept = { def: d, min: 1 + (d.variants.length === 0 ? 0 : Math.min(...d.variants.map((v) => sum(v.fields.map((f) => f.ty))))) };
-          break;
-        case "sequence":
-          kept = { def: d, min: 1 };
-          break;
-        case "array":
-          kept = { def: d, min: Math.min(d.len * min(d.ty), Number.MAX_SAFE_INTEGER) };
-          break;
-        case "tuple":
-          kept = { def: d, min: sum(d.tys) };
-          break;
         case "primitive":
-          kept = { def: d, min: d.p === "str" ? 1 : WIDTH[d.p] };
+          s = { k: d.p as "bool" | "char" | "str", min };
           break;
-        case "compact": {
-          const width = compactWidth(types, d.ty);
-          if (width === undefined) return false;
-          kept = { def: d, width, min: width === 0 ? 0 : 1 };
+        case "compact":
+          s = { k: "compact", width: compactWidth(types, d.ty)!, min };
+          break;
+        case "bits":
+          s = { k: "bits", width: WIDTH[(types[d.store]!.def as { p: Primitive }).p], min };
+          break;
+        case "variant": {
+          const by: (readonly number[] | undefined)[] = [];
+          for (const v of d.variants) by[v.index] = v.fields.map((f) => f.ty).filter((x) => !none(x));
+          s = { k: "variant", by, min };
           break;
         }
-        case "bits": {
-          const s = types[d.store]!.def;
-          if (s.k !== "primitive" || (s.p !== "u8" && s.p !== "u16" && s.p !== "u32" && s.p !== "u64")) return false;
-          kept = { def: d, width: WIDTH[s.p], min: 1 };
+        case "sequence":
+          s = none(d.ty) ? { k: "seq", of: undefined, ofMin: 0, min } : { k: "seq", of: d.ty, ofMin: least(d.ty), min };
+          break;
+        case "array":
+          s = d.len === 1 ? shape(d.ty) : { k: "array", len: d.len, of: d.ty, ofMin: least(d.ty), min };
+          break;
+        case "composite":
+        case "tuple": {
+          const taking = inner(d).filter((x) => !none(x));
+          s = taking.length === 1 ? shape(taking[0]!) : { k: "all", of: taking, min };
           break;
         }
       }
-      into.set(top.ty, kept);
     }
+    made.set(t, s);
   }
+  for (const [t, s] of made) into.set(t, s);
   return true;
+}
+
+/** The shapes of the types `roots` reach in the registry `types` (`shapesOf`); null where they fail G1 or G2. */
+export function shapesFor(types: readonly RegistryType[], roots: readonly number[]): Shapes | null {
+  const into = new Map<number, Shape | null>();
+  return shapesOf(types, roots, into) ? into : null;
 }
 
 /**
@@ -596,12 +711,16 @@ function keep(types: readonly RegistryType[], roots: readonly number[], into: Ma
  */
 type Slot = number | "absent" | "none";
 
-/** The decoding of one extension version: its extensions in order, and the slots of the era, nonce and v5 signer. */
+/**
+ * The decoding of one extension version: its extensions in order, and the slots of the era, nonce and v5 signer; with
+ * the signer's slot, the type of the signature its `Signed` variant holds before the account.
+ */
 interface VersionLayout {
   readonly extensions: readonly Extension[];
   readonly era: Slot;
   readonly nonce: Slot;
   readonly verify: Slot;
+  readonly verifySignature?: number;
 }
 
 /** The calls lcp reads (D8), by name, each found only where its pallet and its arguments have the shape lcp reads. */
@@ -648,8 +767,8 @@ export interface CallEntry {
 
 /**
  * What lcp keeps of a runtime's metadata: its own `System.Version` (`specName`, `specVersion`), `System.BlockHashCount`,
- * the extrinsic formats it declares, the decoding of each extension version, and the calls lcp reads by their indices.
- * The bytes are dropped once it is made.
+ * the extrinsic formats it declares, the decoding of each extension version, its call type, the shape of each type
+ * these reach, and the calls lcp reads by their indices. The bytes are dropped once it is made.
  */
 export interface Layout {
   readonly specName: string;
@@ -660,9 +779,15 @@ export interface Layout {
   readonly formats: ReadonlySet<number>;
   /** The decoding of a signed v4 item, extension version 0's; null where its types fail G1 or G2. */
   readonly signed: (VersionLayout & { readonly address: number; readonly signature: number; readonly signer: "address" | "absent" }) | null;
-  /** The decoding of a v5 general item of each extension version, null where its types fail G1 or G2. */
+  /**
+   * The decoding of a v5 general item of each extension version, null where its types fail G1 or G2: under V16 each
+   * version its by-version map lists; under V14 and V15, which describe extension version 0 alone, that version.
+   */
   readonly general: ReadonlyMap<number, VersionLayout | null>;
-  readonly types: ReadonlyMap<number, Kept>;
+  /** The runtime's call type (`RuntimeCall`), by which every item's call is skipped; null where its types fail G1 or G2. */
+  readonly call: number | null;
+  /** The shape of each type the address, the signature, each extension version and the call type reach. */
+  readonly shapes: Shapes;
   /** The calls lcp reads, by `pallet << 8 | call`. */
   readonly calls: ReadonlyMap<number, CallEntry>;
   /** The indices of each call lcp reads, by its kind. */
@@ -718,8 +843,9 @@ function versionOf(types: readonly RegistryType[], k: { ty: number; value: Uint8
 /**
  * The layout of a parsed metadata with a body (P5, D6, D8, G1, G2): `System.Version` read from its constant, and
  * `System.BlockHashCount`; the decoding of each extension version, a version whose address, signature or extension
- * types reach a cycle or a kind the decoder does not take having none; the slots; and the calls lcp reads by name.
- * Throws `Unparseable` where `System.Version` is not a `RuntimeVersion`.
+ * types reach a cycle that takes no byte or a kind the decoder does not take having none; the call type, which none
+ * where its types do; the slots; and the calls lcp reads by name. Throws `Unparseable` where `System.Version` is not a
+ * `RuntimeVersion`.
  */
 export function layoutOf(parsed: Parsed & { body: object }): Layout {
   const { types, pallets, extrinsic } = parsed.body;
@@ -737,14 +863,17 @@ export function layoutOf(parsed: Parsed & { body: object }): Layout {
       ? BigInt(new Cursor(count.value).u32())
       : undefined;
 
-  const kept = new Map<number, Kept>();
+  const kept = new Map<number, Shape | null>();
   const versionLayout = (extensions: readonly Extension[], roots: readonly number[]): VersionLayout | null => {
-    if (!keep(types, [...roots, ...extensions.map((e) => e.ty)], kept)) return null;
+    if (!shapesOf(types, [...roots, ...extensions.map((e) => e.ty)], kept)) return null;
+    const verify = slotOf(extensions, "VerifyMultiSignature", (ty) => isVerify(types, ty));
+    const verifyTy = typeof verify === "number" ? types[extensions[verify]!.ty]!.def : undefined;
     return {
       extensions,
       era: slotOf(extensions, "CheckMortality", (ty) => wraps(types, ty, (t) => isEra(types, t))),
       nonce: slotOf(extensions, "CheckNonce", (ty) => wraps(types, ty, (t) => [4, 8].includes(compactOf(types, t) ?? -1))),
-      verify: slotOf(extensions, "VerifyMultiSignature", (ty) => isVerify(types, ty)),
+      verify,
+      ...(verifyTy?.k === "variant" ? { verifySignature: verifyTy.variants.find((v) => v.index === 1)!.fields[0]!.ty } : {}),
     };
   };
   const zero = extrinsic.byVersion.get(0);
@@ -754,10 +883,10 @@ export function layoutOf(parsed: Parsed & { body: object }): Layout {
       ? null
       : { ...signedVersion, address: extrinsic.address, signature: extrinsic.signature, signer: isAddress(types, extrinsic.address) ? ("address" as const) : ("absent" as const) };
   const general = new Map<number, VersionLayout | null>();
-  for (const [e, list] of extrinsic.byVersion) {
-    if (parsed.version !== 16 && e !== 0) continue;
-    general.set(e, versionLayout(list, []));
-  }
+  for (const [e, list] of extrinsic.byVersion) general.set(e, versionLayout(list, []));
+  // D7: every item's call is skipped by the runtime's call type, which holds itself through a batch's calls and a
+  // wrapper's call, each time round past a byte.
+  const call = shapesOf(types, [extrinsic.call], kept) ? extrinsic.call : null;
 
   // D8: each pallet by its name and `index`, which the runtime's call must name as the variant of that name, holding
   // the pallet's call type; each call by its name in it, with the arguments lcp reads.
@@ -811,7 +940,8 @@ export function layoutOf(parsed: Parsed & { body: object }): Layout {
     formats: new Set(extrinsic.formats),
     signed,
     general,
-    types: kept,
+    call,
+    shapes: kept,
     calls,
     callIndex,
   };
@@ -883,77 +1013,111 @@ export function compactAt(b: Uint8Array, at: number, width: number): { value: bi
 }
 
 /**
- * Skips one value of type `ty` at `at`, as SCALE encodes it (G1, G3, G4): the index after it, or null where the bytes do
- * not hold one. A variant's index must be one it lists; a sequence's length and an array's, times the fewest bytes an
- * element can take, must fit in the bytes that remain before any element is read, and elements that take no byte are
- * not iterated; `bool` is 0 or 1, `char` a Unicode scalar value, `str` UTF-8, each compact canonical and within its
- * width. An explicit stack holds the work, each frame a type to skip a number of times.
+ * `MAX_EXTRINSIC_DEPTH`, 256: the depth to which a runtime decodes an extrinsic it applies or validates (polkadot-sdk at
+ * polkadot-stable2611, `substrate/frame/support/src/lib.rs:39`, `substrate/frame/executive/src/lib.rs:873-877`,
+ * `:972-976`), parity-scale-codec counting a level at each `Vec` of other than bytes and each `Box` it decodes (3.7.3,
+ * `src/codec.rs:533`, `:547`, `:1179`). A call held in a call is held through one or the other, so no extrinsic a
+ * runtime executed nests its calls deeper than this.
  */
-export function skip(b: Uint8Array, at: number, ty: number, types: ReadonlyMap<number, Kept>): number | null {
-  const stack: { ty: number; n: number }[] = [{ ty, n: 1 }];
-  const pushAll = (tys: readonly number[]): void => {
-    for (let i = tys.length - 1; i >= 0; i--) stack.push({ ty: tys[i]!, n: 1 });
-  };
-  while (stack.length > 0) {
-    const top = stack.pop()!;
-    if (top.n > 1) stack.push({ ty: top.ty, n: top.n - 1 });
-    const kept = types.get(top.ty)!;
-    if (kept.min === 0) continue;
-    const d = kept.def;
-    switch (d.k) {
-      case "composite":
-        pushAll(d.fields.map((f) => f.ty));
+export const CALL_DEPTH = 256;
+
+/**
+ * Skips one value of type `ty` at `at`, as SCALE encodes it, by `shapes` (G1, G3, G4): the index after it, or null where
+ * the bytes do not hold one. A variant's index must be one it lists; a sequence's length and an array's, times the
+ * fewest bytes an element takes, must fit in the bytes that remain before any element is read, and an element that
+ * takes no byte is not read; `bool` is 0 or 1, `char` a Unicode scalar value, `str` UTF-8, each compact canonical and
+ * within its width. Where `call` is given, the shape of the runtime's call, a call within the value is one level deeper
+ * than the call that holds it, the value's own call level 0, and a call deeper than `CALL_DEPTH` is no value the
+ * runtime decodes. An explicit stack holds the work, each frame a type to skip a number of times; every value it visits
+ * takes a byte or holds two that do, so the work is linear in the bytes skipped.
+ */
+export function skip(b: Uint8Array, at: number, ty: number, shapes: Shapes, call?: Shape): number | null {
+  /** A frame that ends a call, the level it opened closing. */
+  const CLOSE = -1;
+  const ids: number[] = [ty];
+  const times: number[] = [1];
+  let depth = -1;
+  while (ids.length > 0) {
+    const id = ids.pop()!;
+    const n = times.pop()!;
+    if (id === CLOSE) {
+      depth--;
+      continue;
+    }
+    if (n > 1) {
+      ids.push(id);
+      times.push(n - 1);
+    }
+    const s = shapes.get(id);
+    if (s === undefined) return null;
+    if (s === null) continue;
+    if (s === call) {
+      if (++depth > CALL_DEPTH) return null;
+      ids.push(CLOSE);
+      times.push(1);
+    }
+    switch (s.k) {
+      case "bytes":
+        if (s.n > b.length - at) return null;
+        at += s.n;
         break;
-      case "tuple":
-        pushAll(d.tys);
+      case "all":
+        for (let i = s.of.length - 1; i >= 0; i--) {
+          ids.push(s.of[i]!);
+          times.push(1);
+        }
         break;
       case "variant": {
         const index = b[at];
-        const v = index === undefined ? undefined : d.variants.find((x) => x.index === index);
-        if (v === undefined) return null;
+        const fields = index === undefined ? undefined : s.by[index];
+        if (fields === undefined) return null;
         at++;
-        pushAll(v.fields.map((f) => f.ty));
+        for (let i = fields.length - 1; i >= 0; i--) {
+          ids.push(fields[i]!);
+          times.push(1);
+        }
         break;
       }
-      case "sequence":
+      case "seq":
       case "array": {
-        let n: number;
-        if (d.k === "sequence") {
+        let count: number;
+        if (s.k === "seq") {
           const length = compactAt(b, at, 4);
           if (length === null) return null;
           at = length.next;
-          n = Number(length.value);
-        } else n = d.len;
-        const min = types.get(d.ty)!.min;
-        if (min === 0 || n === 0) break;
-        if (n * min > b.length - at) return null;
-        stack.push({ ty: d.ty, n });
+          count = Number(length.value);
+        } else count = s.len;
+        // Elements that take no byte are not read, whatever their count (G3).
+        if (s.of === undefined || count === 0) break;
+        if (count * s.ofMin > b.length - at) return null;
+        ids.push(s.of);
+        times.push(count);
         break;
       }
-      case "primitive": {
-        if (d.p === "str") {
-          const length = compactAt(b, at, 4);
-          if (length === null || Number(length.value) > b.length - length.next) return null;
-          try {
-            UTF8.decode(b.subarray(length.next, length.next + Number(length.value)));
-          } catch {
-            return null;
-          }
-          at = length.next + Number(length.value);
-          break;
+      case "bool":
+        if (at >= b.length || b[at]! > 1) return null;
+        at++;
+        break;
+      case "char": {
+        if (at + 4 > b.length) return null;
+        const c = (b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16)) + b[at + 3]! * 2 ** 24;
+        if (c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return null;
+        at += 4;
+        break;
+      }
+      case "str": {
+        const length = compactAt(b, at, 4);
+        if (length === null || Number(length.value) > b.length - length.next) return null;
+        try {
+          UTF8.decode(b.subarray(length.next, length.next + Number(length.value)));
+        } catch {
+          return null;
         }
-        const w = WIDTH[d.p];
-        if (at + w > b.length) return null;
-        if (d.p === "bool" && b[at]! > 1) return null;
-        if (d.p === "char") {
-          const c = (b[at]! | (b[at + 1]! << 8) | (b[at + 2]! << 16)) + b[at + 3]! * 2 ** 24;
-          if (c > 0x10ffff || (c >= 0xd800 && c <= 0xdfff)) return null;
-        }
-        at += w;
+        at = length.next + Number(length.value);
         break;
       }
       case "compact": {
-        const c = compactAt(b, at, kept.width!);
+        const c = compactAt(b, at, s.width);
         if (c === null) return null;
         at = c.next;
         break;
@@ -961,8 +1125,7 @@ export function skip(b: Uint8Array, at: number, ty: number, types: ReadonlyMap<n
       case "bits": {
         const length = compactAt(b, at, 4);
         if (length === null) return null;
-        const store = kept.width! * 8;
-        const bytes = Math.ceil(Number(length.value) / store) * kept.width!;
+        const bytes = Math.ceil(Number(length.value) / (s.width * 8)) * s.width;
         if (bytes > b.length - length.next) return null;
         at = length.next + bytes;
         break;
@@ -994,9 +1157,10 @@ export function eraAt(xt: Uint8Array, at: number): { era: Era; next: number } | 
 }
 
 /**
- * A signed v4 or v5 general item's preamble, decoded by its runtime's layout. `signer` is the 32-byte account it is
- * signed by, null where it names none, and undefined where the layout cannot tell (D6). `era` and `nonce` are those of
- * its `CheckMortality` and `CheckNonce`, undefined where the version has no such slot. The signature, where the item
+ * A signed v4 or v5 general item, decoded whole by its runtime's layout: its preamble, and where its call begins, the
+ * call ending where the item ends. `signer` is the 32-byte account it is signed by, null where it names none, and
+ * undefined where the layout cannot tell (D6). `era` and `nonce` are those of its `CheckMortality` and `CheckNonce`,
+ * undefined where the version has no such slot or its bytes hold no valid value there. The signature, where the item
  * carries one, is `sigStart` to `sigEnd`; they are equal where it carries none. `call` is where its call begins.
  */
 export interface Preamble {
@@ -1010,14 +1174,20 @@ export interface Preamble {
 }
 
 /**
- * The preamble of the item `xt`, its length prefix included, under `layout` (D1 to D7): the length prefix equal to the
- * bytes that follow; `0x84`, a signed v4 item, whose format 4 the runtime declares, its address and signature, then
- * extension version 0's extensions; or `0x45`, a v5 general item, whose format 5 the runtime declares, its extension
- * version a key of the layout's, then that version's extensions; each extension skipped by its type, whatever its
- * identifier, the slots read where the layout found them. Null for any other byte, a version with no decoding, or bytes
- * that do not hold the preamble.
+ * The item `xt`, its length prefix included, decoded whole under `layout` (D1 to D7), or null: the length prefix equal
+ * to the bytes that follow; `0x84`, a signed v4 item, whose format 4 the runtime declares, its address and signature,
+ * then extension version 0's extensions; or `0x45`, a v5 general item, whose format 5 a V16 metadata declares (a V14 or
+ * V15 one, which declares only the runtime's lowest format and describes extension version 0 alone, takes version 0),
+ * its extension version a key of the layout's, then that version's extensions; each extension skipped by its type,
+ * whatever its identifier, the slots read where the layout found them; then the call, skipped by the runtime's call
+ * type, the calls it holds as deep as the runtime decodes them (`CALL_DEPTH`), which must end exactly where the item
+ * ends. Only that exact end shows the layout to be the one the item was encoded by, against a wrong type in the
+ * metadata, an extension the runtime's metadata builder listed under another's identifier, and metadata of another
+ * runtime: so no value of an item is given unless the whole item decodes. Null for any other byte, a version or call
+ * type with no decoding, or bytes that do not hold the item exactly.
  */
 export function preambleOf(xt: Uint8Array, layout: Layout): Preamble | null {
+  if (layout.call === null) return null;
   const length = compactAt(xt, 0, 4);
   if (length === null || length.value !== BigInt(xt.length - length.next)) return null;
   let at = length.next;
@@ -1030,16 +1200,16 @@ export function preambleOf(xt: Uint8Array, layout: Layout): Preamble | null {
     const signed = layout.signed;
     if (!layout.formats.has(4) || signed === null) return null;
     version = signed;
-    const end = skip(xt, at, signed.address, layout.types);
+    const end = skip(xt, at, signed.address, layout.shapes);
     if (end === null) return null;
     signer = signed.signer === "absent" ? undefined : xt[at] === 0 ? xt.subarray(at + 1, at + 33) : null;
     sigStart = end;
-    const sig = skip(xt, end, signed.signature, layout.types);
+    const sig = skip(xt, end, signed.signature, layout.shapes);
     if (sig === null) return null;
     sigEnd = at = sig;
   } else if (format === 0x45) {
     const e = xt[at++];
-    if (!layout.formats.has(5) || e === undefined) return null;
+    if (e === undefined || (layout.metadataVersion === 16 && !layout.formats.has(5))) return null;
     version = layout.general.get(e);
     if (version === undefined || version === null) return null;
     sigStart = sigEnd = at;
@@ -1049,17 +1219,18 @@ export function preambleOf(xt: Uint8Array, layout: Layout): Preamble | null {
   let nonce: bigint | undefined;
   for (const [i, e] of version.extensions.entries()) {
     const start = at;
-    const end = skip(xt, at, e.ty, layout.types);
+    const end = skip(xt, at, e.ty, layout.shapes);
     if (end === null) return null;
     if (i === version.era) era = eraAt(xt, start)?.era;
     else if (i === version.nonce) nonce = compactAt(xt, start, 8)?.value;
     else if (i === version.verify && format === 0x45 && xt[start] === 1) {
-      const signed = layout.types.get(e.ty)!.def;
-      const signatureTy = signed.k === "variant" ? signed.variants.find((v) => v.index === 1)!.fields[0]!.ty : -1;
-      const sig = skip(xt, start + 1, signatureTy, layout.types)!;
+      const sig = skip(xt, start + 1, version.verifySignature!, layout.shapes)!;
       [sigStart, sigEnd, signer] = [start + 1, sig, xt.subarray(sig, sig + 32)];
     }
     at = end;
   }
+  // D7: the call, by the runtime's call type, must end where the item ends.
+  const call = layout.shapes.get(layout.call);
+  if (skip(xt, at, layout.call, layout.shapes, call ?? undefined) !== xt.length) return null;
   return { format: format === 0x84 ? "signed" : "general", signer, era, nonce, sigStart, sigEnd, call: at };
 }

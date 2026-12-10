@@ -140,7 +140,7 @@ function decodedBy(xt: Uint8Array, l: Layout) {
   let at = p.format === "signed" ? p.sigEnd : prefix + 2;
   const explicit: [string, `0x${string}`][] = [];
   for (const e of version.extensions) {
-    const end = skip(xt, at, e.ty, l.types)!;
+    const end = skip(xt, at, e.ty, l.shapes)!;
     if (end > at) explicit.push([e.identifier, hexOf(xt.subarray(at, end))]);
     at = end;
   }
@@ -215,11 +215,17 @@ describe("the real items of the rows, each by the metadata of the runtime in its
     ]);
     // B1 by 1002005's metadata: its call's pallet index 50 is read as CheckMetadataHash's mode, which has no variant 50.
     expect(preambleOf(bytesOf(rowOf("B1")), layout("statemint-1002005-v14"))).toBeNull();
-    // B2 by 1002004's metadata, which has no mode: its call begins a byte early, at the mode, and names the pallet of
-    // index 0, System, and its call 50, which 1002004's call type does not hold.
+    // B2 by 1002004's metadata, which has no mode: its extensions end a byte early, at the mode, where its call would
+    // begin and names the pallet of index 0, System, and its call 50, which 1002004's call type does not hold; so it
+    // does not decode whole, and lcp reads none of its values, its signer, era and nonce among them.
     const b2 = bytesOf(rowOf("B2"));
-    const p = preambleOf(b2, layout("statemint-1002004-v14"))!;
-    expect([p.call, b2[p.call], b2[p.call + 1]]).toEqual([rowOf("B2").expect.call.at - 1, 0x00, 50]);
+    const old = layout("statemint-1002004-v14");
+    // After the length prefix and 0x84: the address, the signature and each extension of version 0.
+    let end = compactAt(b2, 0, 4)!.next + 1;
+    for (const ty of [old.signed!.address, old.signed!.signature, ...old.signed!.extensions.map((e) => e.ty)]) end = skip(b2, end, ty, old.shapes)!;
+    expect([end, b2[end], b2[end + 1]]).toEqual([rowOf("B2").expect.call.at - 1, 0x00, 50]);
+    expect(preambleOf(b2, old)).toBeNull();
+    const p = { call: end };
     const { types, extrinsic } = parseMetadata(metadataOf("statemint-1002004-v14")).body!;
     const runtimeCall = types[extrinsic.call]!.def;
     if (runtimeCall.k !== "variant") throw new Error("a RuntimeCall that is no variant");
@@ -235,7 +241,7 @@ describe("the V15 of statemint 2007000, a real answer", () => {
     expect([v15.metadataVersion, v15.specName, v15.specVersion, v15.blockHashCount]).toEqual([15, v16.specName, v16.specVersion, v16.blockHashCount]);
     expect(v15.signed).toEqual(v16.signed);
     expect(v15.general.get(0)).toEqual(v16.general.get(0));
-    for (const [id, t] of v15.types) expect(t, `type ${id}`).toEqual(v16.types.get(id));
+    for (const [id, t] of v15.shapes) expect(t, `type ${id}`).toEqual(v16.shapes.get(id));
     expect([v15.calls, v15.callIndex]).toEqual([v16.calls, v16.callIndex]);
     // V14 and V15 are built from the runtime's version-0 pipeline and declare its lowest format alone.
     expect([[...v15.formats], [...v15.general.keys()], [...v16.formats], [...v16.general.keys()]]).toEqual([[4], [0], [4, 5], [0, 1]]);
