@@ -1,8 +1,10 @@
 // The Algorand module's reader of algod, lcp's `AvmReader` `head` and `block`, against a local algod stub: lcp's
 // reader conformance rows (vectors/algorand-blocks.json), algod's recorded answers for TestNet round 70043020 and for a
 // MainNet round above the node's head; an answer larger than any fixed cap the settler sets elsewhere, and one slower to
-// arrive than its node timeout, each labelled constructed. And the module's read, which gives lcp no position: it reads
-// the Indexer's listing and answers `absence-unproven`, never asking algod.
+// arrive than its node timeout, each labelled constructed; the core's deadline, which bounds a read only until algod
+// begins its answer; and the algod's API token, sent as its header and named in no error, a placeholder, no real token.
+// And the module's read, which gives lcp no position: it reads the Indexer's listing and answers `absence-unproven`,
+// never asking algod.
 import { readFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { brotliDecompressSync } from "node:zlib";
@@ -26,12 +28,16 @@ const answer70043020 = (): Uint8Array => {
 interface Algod {
   readonly url: string;
   readonly paths: string[];
+  readonly tokens: (string | undefined)[];
   close(): Promise<void>;
 }
 async function algod(serve: (path: string, res: ServerResponse) => void | Promise<void>): Promise<Algod> {
   const paths: string[] = [];
+  const tokens: (string | undefined)[] = [];
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     paths.push(req.url ?? "");
+    const token = req.headers["x-algo-api-token"];
+    tokens.push(Array.isArray(token) ? token.join(",") : token);
     void serve(req.url ?? "", res);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -39,6 +45,7 @@ async function algod(serve: (path: string, res: ServerResponse) => void | Promis
   return {
     url: `http://127.0.0.1:${port}`,
     paths,
+    tokens,
     async close() {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -120,7 +127,7 @@ describe("the module's algod reader", () => {
       res.end();
     });
     const started = performance.now();
-    expect((await algodReads(node.url, 300).block(1n))?.length).toBe(1000);
+    expect((await algodReads(node.url, { idleMs: 300 }).block(1n))?.length).toBe(1000);
     expect(performance.now() - started).toBeGreaterThan(900);
   });
 
@@ -131,7 +138,7 @@ describe("the module's algod reader", () => {
       await wait(1_000);
       res.end();
     });
-    const e = await algodReads(node.url, 200).block(1n).catch((x: unknown) => x);
+    const e = await algodReads(node.url, { idleMs: 200 }).block(1n).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(NodeError);
     expect((e as NodeError).code).toBe("timeout");
   });
@@ -142,8 +149,89 @@ describe("the module's algod reader", () => {
       res.writeHead(200);
       res.end();
     });
-    const e = await algodReads(node.url, 200).head().catch((x: unknown) => x);
+    const e = await algodReads(node.url, { idleMs: 200 }).head().catch((x: unknown) => x);
     expect((e as NodeError).code).toBe("timeout");
+  });
+});
+
+describe("the core's deadline, which bounds a read only until algod begins its answer", () => {
+  it("a read whose deadline has passed is not sent", async () => {
+    node = await algod((_path, res) => {
+      res.writeHead(200);
+      res.end();
+    });
+    const e = await algodReads(node.url, { deadline: performance.now() - 1 }).block(1n).catch((x: unknown) => x);
+    expect((e as NodeError).code).toBe("spent");
+    expect(node.paths).toEqual([]);
+  });
+
+  it("a wait for algod's answer ends at the deadline, before the inactivity timeout: constructed, algod answering after 1 s", async () => {
+    node = await algod(async (_path, res) => {
+      await wait(1_000);
+      res.writeHead(200);
+      res.end();
+    });
+    const started = performance.now();
+    const e = await algodReads(node.url, { deadline: performance.now() + 150, idleMs: 5_000 }).block(1n).catch((x: unknown) => x);
+    expect((e as NodeError).code).toBe("timeout");
+    expect(performance.now() - started).toBeLessThan(900);
+  });
+
+  it("an answer begun before the deadline and still arriving after it is read to its end: constructed, ten parts 100 ms apart", async () => {
+    const part = answer70043020().subarray(0, 100);
+    node = await algod(async (_path, res) => {
+      res.writeHead(200, { "content-type": "application/msgpack" });
+      for (let i = 0; i < 10; i++) {
+        res.write(part);
+        await wait(100);
+      }
+      res.end();
+    });
+    expect((await algodReads(node.url, { deadline: performance.now() + 150, idleMs: 300 }).block(1n))?.length).toBe(1000);
+  });
+});
+
+describe("the algod's API token", () => {
+  // A placeholder, which no algod issued.
+  const TOKEN = "placeholder-not-a-real-algod-token";
+
+  it("is sent as X-Algo-API-Token on each read, and never where no token is configured", async () => {
+    node = await algod((path, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(path === "/v2/status" ? JSON.stringify({ "last-round": 7 }) : "");
+    });
+    await algodReads(node.url, { token: TOKEN }).head();
+    await algodReads(node.url, { token: TOKEN }).block(7n);
+    await algodReads(node.url).head();
+    expect(node.tokens).toEqual([TOKEN, TOKEN, undefined]);
+  });
+
+  it("is named in no error: a refused read, a status other than 200, and a read that stops arriving", async () => {
+    const errors: unknown[] = [];
+    errors.push(await algodReads("http://127.0.0.1:9", { token: TOKEN }).head().catch((x: unknown) => x));
+    node = await algod(async (path, res) => {
+      if (path === "/v2/status") {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ message: "Invalid API Token" }));
+        return;
+      }
+      res.writeHead(200);
+      res.write(new Uint8Array(4));
+      await wait(1_000);
+      res.end();
+    });
+    errors.push(await algodReads(node.url, { token: TOKEN }).head().catch((x: unknown) => x));
+    errors.push(await algodReads(node.url, { token: TOKEN, idleMs: 200 }).block(1n).catch((x: unknown) => x));
+    expect(errors.map((e) => (e as NodeError).code)).toEqual(["transport", "http-status", "timeout"]);
+    for (const e of errors) {
+      const seen = new Set<unknown>();
+      const all: string[] = [];
+      for (let x: unknown = e; x instanceof Error && !seen.has(x); x = x.cause) {
+        seen.add(x);
+        all.push(x.message, String(x.stack), JSON.stringify(x));
+      }
+      expect(all.join("\n")).not.toContain(TOKEN);
+    }
   });
 });
 

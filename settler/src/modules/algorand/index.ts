@@ -50,6 +50,8 @@ export interface AlgorandConfig {
    * `head` and `block` reject. The settler trusts it for an answer's size, and caps none.
    */
   readonly algod?: string;
+  /** That algod's API token, sent as `X-Algo-API-Token`: a secret, which no log and no error names. */
+  readonly algodToken?: string;
 }
 
 type Failure = { reason: string; code?: string };
@@ -151,15 +153,16 @@ const NO_ALGOD: Pick<AvmReader, "head" | "block"> = {
 };
 
 /**
- * lcp's reader: the Indexer at `c.indexer`, its calls ending by `deadline`; and the algod at `c.algod`, whose reads end
- * only where it sends no byte for the node timeout, whatever the deadline (`./algod.ts`).
+ * lcp's reader: the Indexer at `c.indexer`, its calls ending by `deadline`; and the algod at `c.algod`, whose reads the
+ * deadline bounds only until algod begins its answer, and then only a gap of the node timeout with no byte ends
+ * (`./algod.ts`).
  */
 export function avmReader(c: AlgorandConfig, deadline: number): AvmReader {
   const base = c.indexer.replace(/\/+$/, "");
   const get = (path: string) => getJson(`${base}${path}`, deadline);
   return {
     network: c.network,
-    ...(c.algod === undefined ? NO_ALGOD : algodReads(c.algod)),
+    ...(c.algod === undefined ? NO_ALGOD : algodReads(c.algod, { deadline, ...(c.algodToken === undefined ? {} : { token: c.algodToken }) })),
     async transaction(txid) {
       const a = await get(`/v2/transactions/${encodeURIComponent(txid)}`);
       if (a === null) {

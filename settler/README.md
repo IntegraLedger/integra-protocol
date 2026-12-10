@@ -335,17 +335,20 @@ Each member, one entry per network unless it says otherwise:
 - **`algorand`**: `network`; `signer`, the seller's fee payer as `@x402/avm`'s class takes it (`FacilitatorAvmSigner`),
   with its algod node; `indexer`, the seller's Indexer, which lcp's read uses; `algod`, optional, the seller's archival
   algod, whose blocks lcp's walk reads (`GET /v2/status` and `GET /v2/blocks/{round}?format=msgpack`) where the read is
-  given a position. The module gives it none: a position that lets the read prove absence is one from when H was made,
-  which no x402 call carries to the settler, and one read at the claim would read a payer's body that landed before the
-  claim as `before-position`, or not at all. So the read searches the Indexer's listing, which proves no absence: an
-  Algorand payment that never landed reads `pending`, `absence-unproven`, never `failed`. The settler trusts its algod
-  for the size of an answer: it caps none, a block's payset alone reaching 5 MiB, and ends an algod read only where algod
-  sends no byte for 5 s, never by a total deadline. The fee payer pools the group's fee by its own zero-amount payment
-  in the same atomic group. The class signs every entry of the group that one of the key's addresses sends, so a group may hold one such
-  entry, and only where the option's `extra.feePayer` names its sender: a group with two, or with one the option's
-  `extra.feePayer` does not name, is refused `invalid_exact_avm_invalid_fee_payer`; with no `extra.feePayer` the buyer
-  pays its own fee. An entry a logic signature authorises, and one that names `asnd`, are refused before anything
-  moves.
+  given a position; `algodToken`, optional, that algod's API token, sent as `X-Algo-API-Token`, a secret that no log and
+  no error names. The module gives the read no position: a position that lets the read prove absence is one from when H
+  was made, which no x402 call carries to the settler, and one read at the claim would read a payer's body that landed
+  before the claim as `before-position`, or not at all. So the read searches the Indexer's listing, which proves no
+  absence: an Algorand payment that never landed reads `pending`, `absence-unproven`, never `failed`. The settler trusts
+  its algod for the size of an answer: it caps none, a block's payset alone reaching 5 MiB. An algod read ends only on
+  inactivity: before algod begins its answer, at the call's deadline or after 5 s, whichever is first, and none is sent
+  once the deadline has passed; once algod has begun, only after 5 s with no byte, whatever the deadline, so that a
+  block that keeps arriving is read to its end. The fee payer pools the group's fee by its own zero-amount payment in
+  the same atomic group. The class signs every entry of the group that one of the key's addresses sends, so a group may
+  hold one such entry, and only where the option's `extra.feePayer` names its sender: a group with two, or with one the
+  option's `extra.feePayer` does not name, is refused `invalid_exact_avm_invalid_fee_payer`; with no `extra.feePayer`
+  the buyer pays its own fee. An entry a logic signature authorises, and one that names `asnd`, are refused before
+  anything moves.
 - **`aptos`**: `network`; `signer`, the seller's account (`FacilitatorAptosSigner`); `sponsor`, optional, whether the
   key pays the payer's gas as its fee payer (default true, the class's own default); `node`, the seller's REST endpoint,
   its base without `/v1`. With `sponsor: false` the payer pays its own gas and the key signs nothing: the kind states
