@@ -580,7 +580,7 @@ and the search's position is the last entry a page lists, a point the view that 
 read to the newest account creation at or before the head that credits the account it creates, and then to the
 transaction at the head, and is read whole where a page lists that transaction. The search reads the mirror's
 listing, which a view behind the head or one that left a row out answers short without saying so, so it proves no
-absence (read-status rule 25) and the read gives no `Facts.search.proven`: where it is read whole and finds no act,
+absence (read-status rule 25): where it is read whole and finds no act,
 and the entry under the id lies at or before its position, the answer is `pending`, `absence-unproven`, at that
 position, and never `failed` but `before-position`; otherwise `pending`, `search-incomplete`, at the search's position, from
 which the next call resumes. An entry the search cannot decode is named by its transaction id, or by

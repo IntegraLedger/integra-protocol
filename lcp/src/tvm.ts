@@ -1253,7 +1253,7 @@ const TEXT_COMMENT = 0;
  * 60 seconds past `validUntil`, and read at the final mark only where the stated finalized block is too. The number is
  * the index's own record of the wallet's latest state (`walletStates`), which names no block and which an index behind
  * the head answers with an earlier state, a lower number, without saying so: it is counted unconsumed only on the
- * index's word, as the search is read (`Facts.value.fromSearch`), so the read never answers `instrument-live`, and where
+ * index's word, as the search is read, so the read never answers `instrument-live`, and where
  * it would, it answers `pending`, `absence-unproven`, the search read whole, or `search-incomplete` (`read-status` rules
  * 22 and 25). The search, read to its end, is whole, and proves no absence until a run shows that the index lists whole
  * (profile `x402-exact-tvm`, rule 6), so where the read would answer `failed`, but for `before-position`, it answers
