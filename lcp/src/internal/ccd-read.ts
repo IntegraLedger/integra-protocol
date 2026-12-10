@@ -64,7 +64,10 @@ const unreadable = (reason: UnreadableReason): CcdStatus => ({ state: "unreadabl
  * `expiry`, reads it lapsed. The last finalized height is the head the read reached (`through`). A position given above
  * it is one the node has not reached: the read reads nothing more, and the answer is `pending`, `search-incomplete`,
  * with range left, a search position given carried back; with no position given, the read has no position (`start`
- * `none`), and its bisections and its search start from the chain's first block and the sender's first number. Where
+ * `none`), and its bisections and its search start from the chain's first block and the sender's first number, a
+ * listing from the earliest history the node serves: a height whose block the node does not hold is below that history,
+ * and a number located at the earliest block the node holds, whose items do not list it, passed below it, which is no
+ * fault: at the signed number its item is not found, and elsewhere the search reads on past it. Where
  * the number was consumed by the last finalized height, the bisection of finalized heights finds the block at which it
  * passed, and that block's items the one at the number. The search for H reads the sender's items at every other
  * number from the position given, or from the number the search position carries, to the latest head, at most
@@ -83,9 +86,11 @@ const unreadable = (reason: UnreadableReason): CcdStatus => ({ state: "unreadabl
  * where the position it answers is the one it began from, it is `unreadable` by its reason, unless what was read
  * decides the answer: the act found, `settled` or `pending`, `below-mark`. So does a block, located by the bisection as
  * the one at which the sender's next number passed a number, that lists no item of the sender's at that number and none
- * the reader cannot decode: the node's own state names an item there that its block does not hold, `history-gap`. A
- * failure of a read before the search, the bisection that locates the signed number and the read of its block among
- * them, is `unreadable` by its reason.
+ * the reader cannot decode: the node's own state names an item there that its block does not hold, `history-gap`,
+ * save with no position given where the node holds no block below it. A number not passed at the last finalized height
+ * stops the search with no range left: only a later finalized height lets the bisection locate it. A failure of a read
+ * before the search, the bisection that locates the signed number and the read of its block among them, is
+ * `unreadable` by its reason.
  */
 export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: CcdReader, query: Query): Promise<CcdStatus> {
   if (!isRef(ref)) return unreadable("unparseable");
@@ -123,14 +128,18 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       const facts = { seen: [], search: { whole: false, ...at }, history: true, through: final, start: "above-head" as const };
       return decide(facts, query, LEDGER) as CcdStatus;
     }
-    // The account's next number at a height: an account the node holds no state for at a block it holds has used none.
-    const nextAt = async (height: bigint | "best"): Promise<bigint> => {
+    // The account's next number at a height: an account the node holds no state for at a block it holds has used none;
+    // null at a finalized height whose block the node does not hold.
+    const heldNextAt = async (height: bigint | "best"): Promise<bigint | null> => {
       const n = await reader.nextNonce(ref.sender, height);
-      if (n === null) {
-        if (height !== "best" && (await blockAt(height)) === null) throw new Stop("history-gap");
-        return 1n;
-      }
+      if (n === null) return height !== "best" && (await blockAt(height)) === null ? null : 1n;
       if (typeof n !== "bigint" || n < 1n) throw new Stop("unparseable");
+      return n;
+    };
+    // The same, a block the node does not hold being one it shows it does not hold the history of, `history-gap`.
+    const nextAt = async (height: bigint | "best"): Promise<bigint> => {
+      const n = await heldNextAt(height);
+      if (n === null) throw new Stop("history-gap");
       return n;
     };
     const blockAt = async (height: bigint): Promise<{ slotTime: bigint } | null> => {
@@ -149,11 +158,15 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
 
     // The first finalized height in (lo, hi] at which the next number has passed n, its passing at hi known and at lo
     // not, lo -1 for the chain's first block. Each probe narrows the range it is given, so that what a probe read
-    // stands where a later one fails.
+    // stands where a later one fails. With no position given the bisection is a listing from the earliest history the
+    // node serves (read-status rule 18): a height whose block the node does not hold is below that history, which a
+    // node holds from its earliest block on, and the bisection goes on above it, as from a height not passed; with a
+    // position given it is `history-gap`.
     const locate = async (n: bigint, range: { lo: bigint; hi: bigint }): Promise<bigint> => {
       while (range.hi - range.lo > 1n) {
         const mid = range.lo + (range.hi - range.lo) / 2n;
-        if ((await nextAt(mid)) > n) range.hi = mid;
+        const next = after === undefined ? await heldNextAt(mid) : await nextAt(mid);
+        if (next !== null && next > n) range.hi = mid;
         else range.lo = mid;
       }
       return range.hi;
@@ -182,19 +195,28 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
     const undecoded: Undecoded[] = [];
 
     // The item at a number of the sender's, located at a height: its Seen; `passed`, an item of the search's that
-    // carries no H; or `undecoded`, an item the read could not decode, which may be it: it is named, and the search reads
-    // on past it. A block that lists neither an item of the sender's at that number nor one the reader cannot decode is
+    // carries no H; `undecoded`, an item the read could not decode, which may be it: it is named, and the search reads
+    // on past it; or, with no position given, `below`, a number the bisection located at the earliest block the node
+    // holds whose block does not list its item, the node holding no block below: the number passed below the history the
+    // node serves, which with no position is no fault, and the search reads on past it. A block that lists neither an item of the sender's at that number nor one the reader cannot decode is
     // `history-gap`: the bisection located the number there by the node's own state, and the scheduler moves an
     // account's next number only by committing the sender's transaction at it to a block, success or reject
     // (concordium-node `concordium-consensus/src/Concordium/Scheduler.hs` at 57ab504c, L202-206 and L320-325), so the
     // node does not hold an item its own state names, and the next call, reading the same finalized block, would find
     // the same (read-status rule 19).
-    const readAt = async (n: bigint, height: bigint, outcomeUnknown: "unparseable" | "name"): Promise<Seen | "passed" | "undecoded"> => {
+    const readAt = async (
+      n: bigint,
+      height: bigint,
+      outcomeUnknown: "unparseable" | "name",
+    ): Promise<Seen | "passed" | "undecoded" | "below"> => {
       const items = await itemsAt(height);
       const it = items.find((i): i is Extract<CcdBlockItem, { sender: Uint8Array }> => !("undecoded" in i) && i.nonce === n && sameAccount(i.sender, sender));
       if (it === undefined) {
         const unread = items.filter((i) => "undecoded" in i);
-        if (unread.length === 0) throw new Stop("history-gap");
+        if (unread.length === 0) {
+          if (after === undefined && height > 0n && (await blockAt(height - 1n)) === null) return "below";
+          throw new Stop("history-gap");
+        }
         for (const u of unread) undecoded.push({ transaction: u.hash });
         return "undecoded";
       }
@@ -255,14 +277,14 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
     // The item at the signed number, where the last finalized height reads it consumed: a lookup before the search, whose
     // failure, a block that does not list the item the node's state names among them, is `unreadable` by its reason.
     const before = nAfter !== undefined && nAfter > nonce;
-    let atNumber: Seen | "passed" | "undecoded" | undefined;
+    let atNumber: Seen | "passed" | "undecoded" | "below" | undefined;
     if (value.consumed) {
       const height = await locate(nonce, before ? { lo: -1n, hi: after! } : { lo: after ?? -1n, hi: final });
       atNumber = await readAt(nonce, height, "unparseable");
       if (typeof atNumber === "object") seen.push(atNumber);
     }
 
-    const settles = (s: Seen | "passed" | "undecoded" | undefined): boolean =>
+    const settles = (s: Seen | "passed" | "undecoded" | "below" | undefined): boolean =>
       typeof s === "object" &&
       s.result === "succeeded" &&
       s.carries &&
@@ -280,7 +302,7 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
     const decides = typeof atNumber === "object" && settles(atNumber) && atNumber.presented === "yes";
     const needSearch = !decides;
     // Where no search runs, a position the caller gave is carried back unchanged, for the next call to take.
-    let search: { whole: boolean; at?: CcdSearch } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
+    let search: { whole: boolean; at?: CcdSearch; rangeLeft?: false } = cursor === undefined ? { whole: false } : { whole: false, at: cursor };
     // The reason of a read of the search's that ended it at the position the call began from, where one did: the next
     // call would make the reads this one made, so `decide` answers `unreadable` by it unless what was read decides.
     let ended: UnreadableReason | undefined;
@@ -290,8 +312,10 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       let located = 0;
       // Where a read ends the search inside a number's bisection, the range the probes before it narrowed.
       let within: { lo: bigint; hi: bigint } | undefined;
-      // Whether the search stopped before the number after the sender's last at the latest head.
+      // Whether the search stopped before the number after the sender's last at the latest head; and whether it stopped
+      // at a number not passed at the last finalized height, which only a later finalized height lets it locate.
       let stopped = false;
+      let waits = false;
       // A position past the number after the sender's last at the latest head the node serves: an earlier call located
       // numbers, each passed at a finalized height, that this node's state at its head does not hold, so the node is
       // behind what the search read, and its answer shows it does not hold what the read asks. The search reads nothing
@@ -304,9 +328,11 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       }
       for (; !stopped && n < nHead && located < CCD_SEARCH_NUMBERS; n++) {
         if (n === nonce) continue;
-        // A number not passed at the last finalized height has its item above it, which the bisection does not reach.
+        // A number not passed at the last finalized height has its item above it, which the bisection does not reach:
+        // the search waits there, with no range left the next call can read, until a later finalized height.
         if (nFinal <= n) {
           stopped = true;
+          waits = true;
           break;
         }
         located++;
@@ -315,7 +341,7 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
         const carried = cursor !== undefined && cursor.next === n && cursor.to !== undefined && cursor.to <= final;
         const range = carried ? { lo: cursor.from! - 1n, hi: cursor.to! } : { lo: after !== undefined && nAfter! <= n ? after : -1n, hi: final };
         const wide = range.hi - range.lo;
-        let found: Seen | "passed" | "undecoded";
+        let found: Seen | "passed" | "undecoded" | "below";
         try {
           found = await readAt(n, await locate(n, range), "name");
         } catch (e) {
@@ -339,7 +365,11 @@ export async function ccdRead(ref: CcdRef & { transaction?: string }, reader: Cc
       // the same, never `proven`, until a run shows the facts it rests on (the profile's rule 15): `decide` answers it
       // `pending`, `absence-unproven`, where it would answer `failed`, `before-position` included.
       const whole = !stopped && n >= nHead;
-      search = { whole, at: within === undefined ? { next: n } : { next: n, from: within.lo + 1n, to: within.hi } };
+      search = {
+        whole,
+        ...(waits ? { rangeLeft: false } : {}),
+        at: within === undefined ? { next: n } : { next: n, from: within.lo + 1n, to: within.hi },
+      };
     }
 
     const facts = {

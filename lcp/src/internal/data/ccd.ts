@@ -18,8 +18,13 @@ export const CCD = /* @__PURE__ */ freeze({
         "the signed number still open, or passed at or before the position, among them, reads the sender's items at " +
         "every number from its next number at that position (its first, where none is given) to the one before its next " +
         "number at the latest head the node serves, at most 16 numbers in one call, resumed at the position its answer " +
-        "carries; a position above the last finalized height is one the node has not reached, `search-incomplete`.",
-      history: "the account's state and the blocks at every finalized height in those ranges",
+        "carries; a position above the last finalized height is one the node has not reached, `search-incomplete`. With " +
+        "none given it is a listing of the sender's whole history from the earliest block the node holds, one bisection " +
+        "for each of its numbers: a number passed below that block is not found, `search-incomplete`, never `history-gap`. " +
+        "A number not yet passed at the last finalized height holds the search with no range left until a later one.",
+      history:
+        "the account's state and the blocks at every finalized height in those ranges; with no position, from the " +
+        "earliest block the node holds",
       contracts: [],
       lapse: "the sender's sequence number against the signed `expiry`",
     },
