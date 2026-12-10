@@ -7,7 +7,7 @@
  * submission: the block the search starts after, and the head at which the chain answered the extrinsic valid, which
  * proves the era's last block, so that a later read, after a restart too, can answer the lapse.
  */
-import { exactPolkadotRemark, LCP_ASSETS_REMARK, POLKADOT_BOUNDS, type PolkadotCursor } from "@integraledger/lcp/polkadot";
+import { exactPolkadotRemark, LCP_ASSETS_REMARK, type PolkadotCursor } from "@integraledger/lcp/polkadot";
 import { isRefusal } from "@integraledger/lcp/core";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator } from "@x402/core/types";
 import { failed, invalid, readRequest, type FacilitatorRequest, type OperatorLog, type SettleAnswer } from "../../answers.js";
@@ -106,9 +106,10 @@ export function polkadotModules(rail: PolkadotRail, log: OperatorLog): Module[] 
           const r = request(p);
           const k = typeof r === "string" ? r : await keyed(r);
           if (typeof k === "string") return { refused: k };
-          // The extrinsic can land no later than its era's last block, and no later than BlockHashCount + 1 blocks
-          // after its era's birth, which is at or below the head the chain validated it at before its submission.
-          const blocks = Math.min(k.era.period, POLKADOT_BOUNDS.blockHashCount + 1);
+          // The extrinsic can land no later than its era's last block, which is at or below the head the chain
+          // validated it at before its submission plus its period. The runtime's BlockHashCount can only end it
+          // sooner, so the period alone never keeps the instrument too briefly.
+          const blocks = k.era.period;
           return {
             pairing: exactPolkadotRemark.id,
             instrument: { by: "single-use", network: k.network as Network, signer: k.signer, value: k.nonce },

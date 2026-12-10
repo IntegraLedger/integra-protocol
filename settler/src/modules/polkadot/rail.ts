@@ -9,7 +9,6 @@ import type { ApiOptions } from "@polkadot/api/types";
 import { pairingOf } from "@integraledger/lcp";
 import { isRefusal } from "@integraledger/lcp/core";
 import {
-  decodeProfileCall,
   exactPolkadotRemark,
   extrinsicHash,
   ss58Decode,
@@ -157,6 +156,52 @@ function hexOf(b: Uint8Array): string {
   return Buffer.from(b).toString("hex");
 }
 
+/** The storage key of the runtime's code, `:code`. */
+const CODE_KEY = "0x3a636f6465";
+
+/**
+ * The most bytes a metadata answer may take: 16 MiB, past a node's own cap on any answer it sends, 15 MiB unless its
+ * operator raises it (polkadot-sdk at polkadot-stable2611, `substrate/client/cli/src/config.rs:56`), so no metadata a
+ * node serves is refused here; the largest measured is about 1.5 MB of hex.
+ */
+const METADATA_ANSWER_BYTES = 16 * 1024 * 1024;
+
+/** A SCALE `Compact<u32>` at the start of `b`: its value and the bytes it takes; undefined where `b` holds none. */
+function compactU32(b: Buffer): { value: number; size: number } | undefined {
+  const first = b[0];
+  if (first === undefined) return undefined;
+  const mode = first & 3;
+  if (mode === 0) return { value: first >> 2, size: 1 };
+  if (mode === 1) return b.length < 2 ? undefined : { value: b.readUInt16LE(0) >> 2, size: 2 };
+  if (mode === 2) return b.length < 4 ? undefined : { value: b.readUInt32LE(0) >>> 2, size: 4 };
+  return first === 3 && b.length >= 5 ? { value: b.readUInt32LE(1), size: 5 } : undefined;
+}
+
+/**
+ * The metadata versions `Metadata_metadata_versions` lists, a SCALE `Vec<u32>`; undefined for an answer that is not
+ * one. The unstable version, `u32::MAX`, is among them on some runtimes (polkadot-sdk at polkadot-stable2611,
+ * `substrate/primitives/metadata-ir/src/lib.rs:50`), and is never asked for.
+ */
+function versionsOf(answer: unknown): number[] | undefined {
+  if (!isLowerHex(answer)) return undefined;
+  const b = Buffer.from(answer.slice(2), "hex");
+  const count = compactU32(b);
+  if (count === undefined || b.length !== count.size + 4 * count.value) return undefined;
+  return Array.from({ length: count.value }, (_, i) => b.readUInt32LE(count.size + 4 * i));
+}
+
+/**
+ * The metadata `Metadata_metadata_at_version` answers, an `Option<OpaqueMetadata>`: `0x01`, a compact length, and that
+ * many bytes, given as hex; undefined for `None` or any answer that is not one.
+ */
+function optionalMetadata(answer: unknown): `0x${string}` | undefined {
+  if (!isLowerHex(answer) || !answer.startsWith("0x01")) return undefined;
+  const b = Buffer.from(answer.slice(4), "hex");
+  const length = compactU32(b);
+  if (length === undefined || length.value !== b.length - length.size) return undefined;
+  return `0x${b.subarray(length.size).toString("hex")}`;
+}
+
 function isLowerHex(v: unknown): v is string {
   return typeof v === "string" && /^0x(?:[0-9a-f]{2})+$/.test(v);
 }
@@ -222,6 +267,10 @@ interface Local {
   extrinsic: string;
   call: string;
   id: string;
+  /** The option's asset id, amount and `payTo` account, as hex, which the call's transfer must name exactly. */
+  asset: bigint;
+  amount: bigint;
+  dest: string;
 }
 
 export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: number, log: OperatorLog) {
@@ -330,16 +379,16 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
     if (!isLowerHex(extrinsic) || !isLowerHex(call)) return "invalid_payload";
     const bound = await exactPolkadotRemark.bound({ x402Version: 2, accepted: req as never, payload: { extrinsic, call } } as never);
     if (typeof bound !== "string") return "invalid_payload";
-    const profile = decodeProfileCall(Buffer.from(call.slice(2), "hex"));
     const dest = ss58Decode(req.payTo);
-    if (isRefusal(profile) || isRefusal(dest)) return "invalid_payload";
-    if (profile.assetId !== Number(req.asset) || profile.amount !== BigInt(req.amount)) return "invalid_payload";
-    if (hexOf(profile.dest) !== hexOf(dest)) return "invalid_payload";
+    if (isRefusal(dest)) return "invalid_payload";
     return {
       node,
       extrinsic,
       call,
       id: extrinsicHash(Buffer.from(extrinsic.slice(2), "hex")),
+      asset: BigInt(req.asset),
+      dest: hexOf(dest),
+      amount: BigInt(req.amount),
     };
   }
 
@@ -375,6 +424,14 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
       calls[1]!.section !== "system" ||
       calls[1]!.method !== "remarkWithEvent"
     ) {
+      return "invalid_payload";
+    }
+    // The transfer, as the network's metadata decodes it, for the option's asset, `payTo` and amount exactly.
+    // `@polkadot/api` gives a compact as a codec with `toBigInt`, and a `MultiAddress` as an enum: its variant's name as
+    // `type`, its value as `value`.
+    type Arg = { toBigInt?(): bigint; type?: unknown; value?: { toHex?(): string } } | undefined;
+    const [id, target, amount] = (calls[0] as unknown as { args: readonly Arg[] }).args;
+    if (id?.toBigInt?.() !== l.asset || amount?.toBigInt?.() !== l.amount || target?.type !== "Id" || target.value?.toHex?.() !== `0x${l.dest}`) {
       return "invalid_payload";
     }
     if (!xt.era.isMortalEra) return "invalid_payload";
@@ -491,9 +548,12 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
    * metadata, each argument as the codec gives it plainly (an account in SS58, an amount as an integer or its decimal,
    * a result as `{ ok }` or `{ err }`); the account nonce from `System.Account` at the finalized head or the best
    * block; the heights from the headers; the validation at the best block; and the runtime that executed a block, by
-   * `state_getRuntimeVersion` at its parent's hash, the `parentHash` of its `chain_getHeader`, a block running the
-   * runtime its parent's state holds (null where the node holds no block with that hash). A read that fails rejects, and
-   * lcp's read answers it `unreadable`.
+   * its hash or height, read in its parent's state, the `parentHash` of its `chain_getHeader`, a block running the
+   * runtime its parent's state holds: its version by `state_getRuntimeVersion` and its code hash by
+   * `state_getStorageHash` of `:code` there, and its metadata by `state_call` of `Metadata_metadata_at_version` at 16
+   * where `Metadata_metadata_versions` lists 16, else at 15, else by `state_getMetadata`, its `Option` and length
+   * stripped (null where the node holds no such block). A read that fails rejects, and lcp's read answers it
+   * `unreadable`.
    */
   function reader(c: Checked, deadline: number): PolkadotReader {
     const url = byNetwork.get(c.network)!.rpc;
@@ -520,6 +580,18 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
       const xts = isObject(inner) ? inner["extrinsics"] : undefined;
       if (!isObject(inner) || !Array.isArray(xts) || !xts.every(isLowerHex)) throw new NodeError("malformed", true, "chain_getBlock");
       return { height: heightOf(inner["header"], "chain_getBlock"), extrinsics: xts as string[] };
+    };
+    /**
+     * The parent of the block `block`, by its hash or height: the state the block was executed in, the `parentHash` of
+     * its `chain_getHeader`; null where the node holds no such block.
+     */
+    const parentOf = async (block: `0x${string}` | bigint): Promise<string | null> => {
+      const hash = await hashAt(block);
+      const header = hash === null ? null : await call("chain_getHeader", [hash]);
+      if (header === null) return null;
+      const parent = isObject(header) ? header["parentHash"] : undefined;
+      if (!isLowerHex(parent) || parent.length !== 66) throw new NodeError("malformed", true, "chain_getHeader: parentHash");
+      return parent;
     };
     const finalizedHash = async () => {
       const hash = await call("chain_getFinalizedHead", []);
@@ -581,17 +653,39 @@ export function createPolkadot(nodes: readonly PolkadotNode[], settleWaitMs: num
         return { valid: validity.startsWith("0x00"), head };
       },
       async runtime(block) {
-        const header = await call("chain_getHeader", [block]);
-        if (header === null) return null;
-        const parent = isObject(header) ? header["parentHash"] : undefined;
-        if (!isLowerHex(parent) || parent.length !== 66) throw new NodeError("malformed", true, "chain_getHeader: parentHash");
+        const parent = await parentOf(block);
+        if (parent === null) return null;
         const version = await call("state_getRuntimeVersion", [parent]);
         const specName = isObject(version) ? version["specName"] : undefined;
         const specVersion = isObject(version) ? version["specVersion"] : undefined;
         if (typeof specName !== "string" || !Number.isSafeInteger(specVersion)) {
           throw new NodeError("malformed", true, "state_getRuntimeVersion: specName, specVersion");
         }
-        return { specName, specVersion: specVersion as number };
+        const codeHash = await call("state_getStorageHash", [CODE_KEY, parent]);
+        if (!isLowerHex(codeHash) || codeHash.length !== 66) throw new NodeError("malformed", true, "state_getStorageHash: :code");
+        return { specName, specVersion: specVersion as number, codeHash: codeHash as `0x${string}` };
+      },
+      async metadata(block) {
+        const parent = await parentOf(block);
+        if (parent === null) return null;
+        // A runtime below the metadata API answers `Metadata_metadata_versions` with an error: its metadata is V14 or
+        // older, which `state_getMetadata` gives.
+        let versions: number[] | undefined = [];
+        try {
+          versions = versionsOf(await call("state_call", ["Metadata_metadata_versions", "0x", parent]));
+        } catch (e) {
+          if (!(e instanceof RpcError)) throw e;
+        }
+        if (versions === undefined) throw new NodeError("malformed", true, "state_call: Metadata_metadata_versions");
+        const version = versions.includes(16) ? "0x10000000" : versions.includes(15) ? "0x0f000000" : undefined;
+        if (version === undefined) {
+          const metadata = await call("state_getMetadata", [parent], METADATA_ANSWER_BYTES);
+          if (!isLowerHex(metadata)) throw new NodeError("malformed", true, "state_getMetadata");
+          return metadata as `0x${string}`;
+        }
+        const metadata = optionalMetadata(await call("state_call", ["Metadata_metadata_at_version", version, parent], METADATA_ANSWER_BYTES));
+        if (metadata === undefined) throw new NodeError("malformed", true, "state_call: Metadata_metadata_at_version");
+        return metadata;
       },
     };
   }

@@ -137,6 +137,18 @@ function accountInfo(nonce: number): string {
 const hex = (n: number | bigint) => `0x${n.toString(16)}`;
 /** A block's hash: V4's block at its height, and one made of the height at every other. */
 const hashAt = (n: number) => (n === Number(V.V4.extrinsicAt.at.height) ? V.V4.block : `0x${n.toString(16).padStart(64, "0")}`);
+/** The height of a block hash `hashAt` gives; undefined for any other. */
+const heightOfHash = (h: unknown): number | undefined => {
+  if (h === V.V4.block) return Number(V.V4.extrinsicAt.at.height);
+  if (typeof h !== "string" || !/^0x0{50}[0-9a-f]{14}$/.test(h)) return undefined;
+  const n = Number.parseInt(h.slice(2), 16);
+  return hashAt(n) === h ? n : undefined;
+};
+/**
+ * The code hash of the recorded runtime, constructed: none was recorded with it, and lcp keys its parse by it, never
+ * checks it.
+ */
+const CODE_HASH = `0x${"c0de".repeat(16)}`;
 /** The account of the stranger who signs the extrinsics a row's `strangers` names. */
 const STRANGER = `0x${"33".repeat(32)}`;
 /**
@@ -153,12 +165,13 @@ const strangerAt = (i: number): string => {
  * A JSON-RPC node for a status row, as lcp's own fixture reads it: V4's extrinsics at block 100 (or the row's), its
  * record's events at index 2, the block the row's `strangers` names, after its bare item each stranger's extrinsic with
  * its events, and one bare item at every other height from 90 to 120; the row's finalized height, head, nonces at each
- * and validation; and, where the row names `failFrom`, an error for every block hash asked by a height at or past it,
+ * and validation; and, where the row names `failFrom`, an error for every read of a block by a height at or past it,
  * and where it names `failRecords`, an error for every read of `System.Events`, which only the read of an extrinsic's
  * record makes, as lcp's own fixture rejects those reads, and for those after its `records`; where it names
  * `unshapedFrom`, a block at or past that height whose extrinsics are no list, which the module's reader rejects and
- * lcp's search holds as it holds lcp's own fixture's answer out of shape; and where it names `gapAt`, no block hash at
- * that height.
+ * lcp's search holds as it holds lcp's own fixture's answer out of shape; and where it names `gapAt`, no block at that
+ * height read by its height. Every block's runtime, read at its parent, is the recorded node's, with its V16 metadata
+ * and a constructed code hash.
  */
 function rowNode(row: StatusRow) {
   const height = Number(V.V4.extrinsicAt.at.height);
@@ -169,33 +182,47 @@ function rowNode(row: StatusRow) {
   const strangersAt = row.strangers === undefined ? undefined : Number(row.strangers.at);
   /** The reads of `System.Events`, which only the read of an extrinsic's record makes, served before the row's `records`. */
   let served = row.records === undefined ? Infinity : Number(row.records);
+  /** The block the last call asked the hash of by its height, which a read of that block's extrinsics follows. */
+  let byHeight: string | undefined;
   return (method: string, params: unknown[]): unknown => {
+    const asked = byHeight;
+    byHeight = undefined;
     const known = init.find((c) => c.method === method && JSON.stringify(c.params) === JSON.stringify(params));
     if (known !== undefined) return { result: known.result };
     if (row.readerError) return { error: { code: -32000, message: "unavailable" } };
     const p = JSON.stringify(params);
+    // The runtime at a block's parent, the one that executed the block: the recorded node's, Polkadot Asset Hub's at
+    // spec 2005000, its metadata the recorded V16 and its code hash constructed.
+    if (method === "state_call" && params[0] === "Metadata_metadata_versions") return { result: init.find((c) => c.method === method && c.params[0] === params[0])!.result };
+    if (method === "state_call" && params[0] === "Metadata_metadata_at_version" && params[1] === "0x10000000") {
+      return { result: init.find((c) => c.method === method && c.params[0] === params[0])!.result };
+    }
+    if (method === "state_getStorageHash" && params[0] === "0x3a636f6465") return { result: CODE_HASH };
     if (method === "chain_getFinalizedHead") return { result: FINALIZED_HASH };
     if (method === "chain_getBlockHash" && p === "[]") return { result: BEST_HASH };
     if (method === "chain_getHeader" && p === JSON.stringify([FINALIZED_HASH])) return { result: { number: hex(Number(row.finalized ?? 0)) } };
     if (method === "chain_getHeader" && p === JSON.stringify([BEST_HASH])) return { result: { number: hex(validAt ?? 0) } };
     if (method === "chain_getHeader" && p === "[]") return { result: { number: hex(Number(row.head ?? row.finalized ?? 0)) } };
     if (method === "state_call") return { result: validAt === undefined ? BAD_PROOF : VALID };
-    // A block's header, naming its parent, and the runtime at the parent, the one that executed the block: the
-    // recorded node's, Polkadot Asset Hub's at spec 2005000, whose extensions lcp decodes.
+    // A block's header, naming its parent, at every height.
     if (method === "chain_getHeader") {
-      const n = [...Array(31).keys()].map((i) => 90 + i).find((h) => hashAt(h) === params[0]);
-      return { result: n === undefined ? null : { number: hex(n), parentHash: hashAt(n - 1) } };
+      const n = heightOfHash(params[0]);
+      return { result: n === undefined || n < 1 ? null : { number: hex(n), parentHash: hashAt(n - 1) } };
     }
     if (method === "state_getRuntimeVersion") return { result: init.find((c) => c.method === "state_getRuntimeVersion")!.result };
+    // Every height has a hash; a block, by its hash, only from 90 to 120. A read of a block's extrinsics that asked its
+    // hash by its height fails at or past `failFrom`, and finds no block at `gapAt`, as lcp's own fixture answers a read
+    // of a block by its height; a read of the runtime at that height is answered.
     if (method === "chain_getBlockHash") {
       const n = params[0] as number;
-      if (row.failFrom !== undefined && n >= Number(row.failFrom)) return { error: { code: -32000, message: "rate limited" } };
-      if (row.gapAt !== undefined && n === Number(row.gapAt)) return { result: null };
-      return { result: n >= 90 && n <= 120 ? hashAt(n) : null };
+      byHeight = hashAt(n);
+      return { result: hashAt(n) };
     }
     if (method === "chain_getBlock") {
-      const n = [...Array(31).keys()].map((i) => 90 + i).find((h) => hashAt(h) === params[0]);
-      if (n === undefined) return { result: null };
+      const n = heightOfHash(params[0]);
+      if (n === undefined || n < 90 || n > 120) return { result: null };
+      if (row.gapAt !== undefined && asked === params[0] && n === Number(row.gapAt)) return { result: null };
+      if (row.failFrom !== undefined && asked === params[0] && n >= Number(row.failFrom)) return { error: { code: -32000, message: "rate limited" } };
       const extrinsics =
         n === height
           ? (row.raws ?? V.V4.raw)
