@@ -11,8 +11,8 @@
  */
 import { isObject } from "../fields.js";
 import type { Hex } from "../evm-abi.js";
-import { rejected, type EvmCursor } from "./evm.js";
-import { searchDigest, walkFloor, type EvmBlockReader, type EvmProof, type WalkFilter } from "./evm-block-walk.js";
+import { rejected, type EvmCursor, type EvmReceipt } from "./evm.js";
+import { searchDigest, walkFloor, type EvmBlockReader, type EvmProof, type WalkFilter, type WalkMet } from "./evm-block-walk.js";
 import type { EvmSearchReader } from "./evm-search.js";
 import type { StatusAnswer, UnreadableReason } from "./read.js";
 
@@ -98,6 +98,17 @@ export function contradicts(
   final: bigint,
 ): boolean {
   return value !== undefined && !value.consumed && seen.some((s) => s.consumed && s.position !== undefined && s.position <= final);
+}
+
+/**
+ * Records in `placed` where the receipt a read classed the transaction `hash` by places it, for `offChain` and
+ * `offEarlierChain`: the block hash a receipt read by the transaction's hash names, null where it names none, by the hash
+ * in lowercase. A transaction classed by what the walk met of it (`met`, `walkMet`), its receipt held whole to its
+ * block's header, is taken out of it, as its receipt by hash, where a read before the search placed it, is set aside.
+ */
+export function placeRead(placed: Map<string, string | null>, hash: string, receipt: EvmReceipt, met: WalkMet | undefined): void {
+  if (met !== undefined) placed.delete(hash.toLowerCase());
+  else placed.set(hash.toLowerCase(), typeof receipt.blockHash === "string" ? receipt.blockHash : null);
 }
 
 /**

@@ -42,7 +42,7 @@ import {
   type UnreadableReason,
 } from "./read.js";
 import type { Coverage } from "./registry.js";
-import { searchDigest, walkBlocks, walkFloor, type EvmBlockReader, type EvmProof, type Walked } from "./evm-block-walk.js";
+import { searchDigest, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type Walked, type WalkMet } from "./evm-block-walk.js";
 import { signedBody } from "./evm-transaction.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)") */
@@ -113,22 +113,6 @@ export interface TxView {
   readonly hash: Hex;
   readonly receipt: EvmReceipt;
   readonly tx: () => Promise<EvmTransaction | { readonly unreadable: UnreadableReason } | { readonly undecodable: true }>;
-}
-
-/**
- * A transaction the block walk met: the receipt the walk read, held whole to its block's header, and the signed bytes it
- * read by the transaction's hash and held to it.
- */
-interface WalkMet {
-  readonly receipt: EvmReceipt;
-  readonly signed: Uint8Array;
-}
-
-/** What the walk met of the transaction `key`, the lowercase hash, where it met it. */
-function walkMet(walked: Walked | undefined, key: string): WalkMet | undefined {
-  const receipt = walked?.receipts.get(key);
-  const signed = walked?.signed.get(key);
-  return receipt === undefined || signed === undefined ? undefined : { receipt, signed };
 }
 
 /** The body of a transaction the walk met, from its signed bytes; `undecodable` where lcp does not read them. */
@@ -785,10 +769,7 @@ async function factsOf<R extends EvmReadRefBase>(
   // wherever the listing placed it, likewise. A transaction the listing met above the blocks the walk read keeps its
   // row, classified as the listing's are.
   const over = walked;
-  for (const key of [...metAt.keys()]) {
-    const at = metAt.get(key)!;
-    if (over.receipts.has(key) || (at >= over.from && at < over.next)) forget(key);
-  }
+  for (const [key, at] of [...metAt]) if (walkCovers(over, key, at)) forget(key);
   await classify(meet(walked.entries));
   return compose();
 }

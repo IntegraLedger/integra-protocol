@@ -472,6 +472,40 @@ export interface Walked {
 }
 
 /**
+ * What the walk met of a transaction: the receipt it read in its block, held whole to the header's receipts root, and
+ * the transaction's signed bytes, read by its hash and held to that hash (`labelHeld`).
+ */
+export interface WalkMet {
+  readonly receipt: EvmReceipt;
+  readonly signed: Uint8Array;
+}
+
+/**
+ * What the walk `walked` met of the transaction `hash`, in any case; undefined where it did not meet it, or where no walk
+ * was read. A read classifies a transaction the walk met by this alone, on every pairing the walk serves (the profile
+ * `eip155-block-walk`, rule 8): the receipt stands for its receipt read by its hash, and the body the signed bytes hold
+ * for its body read by its hash, so that no answer by its hash classifies it.
+ */
+export function walkMet(walked: Walked | undefined, hash: string): WalkMet | undefined {
+  const key = hash.toLowerCase();
+  const receipt = walked?.receipts.get(key);
+  const signed = walked?.signed.get(key);
+  return receipt === undefined || signed === undefined ? undefined : { receipt, signed };
+}
+
+/**
+ * Whether the walk `walked` is the search for a transaction a log listing met at block `at` (the profile
+ * `eip155-block-walk`, rule 8): the walk met it, wherever the listing placed it, or the listing placed it in a block the
+ * walk read in the call, from `walked.from` to below `walked.next`. What the listing's read gave of such a transaction is
+ * set aside: it is classified again by what the walk met of it (`walkMet`), and, where the walk did not meet it, its row
+ * is dropped, as one a stale backend's listing names and no block holds. One the listing placed above the blocks the walk
+ * read keeps its row.
+ */
+export function walkCovers(walked: Walked, hash: string, at: bigint): boolean {
+  return walked.receipts.has(hash.toLowerCase()) || (at >= walked.from && at < walked.next);
+}
+
+/**
  * The walk of one call, from the position `at.proof` carries, or from `at.start`, to the latest head, within the calls
  * it may make (`MAX_WALK_CALLS`). It first reads the block before the position again, where the position names its hash,
  * and where that hash no longer stands, a reorganisation having replaced the block, it reads on from the block after

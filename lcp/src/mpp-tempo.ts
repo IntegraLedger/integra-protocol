@@ -44,9 +44,9 @@ import type { LcpPattern } from "./x402.js";
 import { authorizationSignatures, decodeEnvelope, EXPIRING_NONCE_KEY, expiringWithoutBound, readsByInclusion, tempoSender, type Inclusion } from "./internal/tempo-envelope.js";
 import { evmTransaction, holds } from "./internal/evm-transaction.js";
 import { SEARCH_PAGE_BLOCKS, search } from "./internal/evm-x402.js";
-import { walkBlocks, type EvmProof, type WalkFilter, type Walked as BlocksWalked } from "./internal/evm-block-walk.js";
+import { walkBlocks, walkCovers, walkMet, type EvmProof, type WalkFilter, type WalkMet, type Walked as BlocksWalked } from "./internal/evm-block-walk.js";
 import type { EvmLogEntry } from "./internal/evm-search.js";
-import { contradicts, offChain, offEarlierChain, pastLapse, tempoWalk, walkHold } from "./internal/tempo-walk.js";
+import { contradicts, offChain, offEarlierChain, pastLapse, placeRead, tempoWalk, walkHold } from "./internal/tempo-walk.js";
 import {
   consumerOf,
   heldTransferOf,
@@ -510,8 +510,10 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * answer `pending`, `absence-unproven`, and the caller gave a position, it walks the blocks (the profile
  * `eip155-block-walk`; `walkBlocks`) through a reader with `headers`, `blockReceipts` and `raw`, from the block after that
  * position to the latest head, over the pages' filters, each fixed by the reference, keeping a log as the pages keep it;
- * each transaction it keeps is read whole by the receipt the walk held whole to its block's header, one read by its hash
- * before the search read again so. A transaction its receipt read by its hash alone places is held two ways: a receipt
+ * each transaction it keeps is read whole by what the walk met of it alone (`walkMet`), the receipt the walk held whole to
+ * its block's header and the signed bytes it held to the hash, one read by its hash before the search read again so, and
+ * the pages' row of one they placed in the blocks the walk read that the walk did not meet dropped (`walkCovers`). A
+ * transaction its receipt read by its hash alone places is held two ways: a receipt
  * naming a block the walk read under another hash, or under none, is not read as it states, the search held at that
  * block, `unparseable` (`offChain`); and one classed as taking the value at or below the final head, while the value
  * reads unconsumed there, leaves the search not whole (`contradicts`), with or without the walk. Read whole, every
@@ -720,7 +722,7 @@ async function splitFacts(
         const met = hits.find((x) => sameBytes(x.transaction, tx));
         if (met === undefined) hits.push({ transaction: tx, block: l.blockNumber, ...(walked ? { walked: true as const } : {}) });
         else if (walked && met.walked !== true) {
-          // Met by the pages before the walk began in this call: read again by the receipt the walk held whole.
+          // Met by the pages before the walk began in this call: read again by what the walk met of it.
           met.walked = true;
           delete met.read;
         }
@@ -762,17 +764,17 @@ async function splitFacts(
   // Each transaction the search met, read whole. A receipt the endpoint does not hold for one the search met (as where
   // its logs and its receipts are answered by backends at different heads) is the node not holding what its own listing
   // names, and the search ends there, so that the next call reads it again (read-status rule 19); one whose signed
-  // bytes or receipt logs do not decode is named and read past. One the block walk met is read by the receipt the walk
-  // held whole to its block's header, which stands for the receipt read by its hash, and so is classed again where a
-  // read by its hash classed it before the search.
+  // bytes or receipt logs do not decode is named and read past. One the block walk met is classed by what the walk met
+  // of it alone (`walkMet`): the receipt the walk held whole to its block's header and the signed bytes it held to the
+  // hash; and so is classed again where a read by its hash classed it before the search.
   const readHits = async (): Promise<void> => {
     for (const item of hits) {
       if (item.read === true) continue;
       item.read = true;
-      const verified = item.walked === true ? walked?.receipts.get(item.transaction.toLowerCase()) : undefined;
+      const met = item.walked === true ? walkMet(walked, item.transaction) : undefined;
       const known = seen.findIndex((x) => sameBytes(x.transaction, item.transaction));
-      if (known !== -1 && verified === undefined) continue;
-      const r = await readWhole(ref, v, reader, query, item.transaction, final.number, placed, verified);
+      if (known !== -1 && met === undefined) continue;
+      const r = await readWhole(ref, v, reader, query, item.transaction, final.number, placed, met);
       if (r === "missing") hold("history-gap", item.block);
       else if (r === "undecodable") {
         if (!undecoded.some((u) => sameBytes(u.transaction, item.transaction))) undecoded.push({ transaction: item.transaction, block: item.block });
@@ -922,6 +924,24 @@ async function splitFacts(
   const answer = decide(facts, query, LEDGER);
   if (answer.state !== "pending" || answer.reason !== "absence-unproven") return facts;
   walked = await walkBlocks(plan.reader, filters, walkAt);
+  // The walk is the search for the blocks it read (the profile eip155-block-walk, rule 8): every transaction the pages
+  // met in them, or that the walk met wherever the pages placed it (`walkCovers`), is set aside, its rows and the item
+  // the pages could not decode dropped with it, and the walk's entries meet it again, classed by what the walk met of
+  // it; one the walk did not meet, as one a stale backend's listing names and no block holds, is dropped. The
+  // transactions read by their hash before the search keep what those reads gave, which the walk's classing replaces
+  // where the walk met them.
+  const over = walked;
+  const byItsHash = (t: Hex): boolean => byHash.some((b) => sameBytes(b.transaction, t));
+  for (let i = hits.length - 1; i >= 0; i--) {
+    const x = hits[i]!;
+    if (!walkCovers(over, x.transaction, x.block)) continue;
+    hits.splice(i, 1);
+    if (!byItsHash(x.transaction)) for (let j = seen.length - 1; j >= 0; j--) if (sameBytes(seen[j]!.transaction, x.transaction)) seen.splice(j, 1);
+  }
+  for (let i = undecoded.length - 1; i >= 0; i--) {
+    const u = undecoded[i]!;
+    if (walkCovers(over, u.transaction, u.block) && !byItsHash(u.transaction)) undecoded.splice(i, 1);
+  }
   meet(walked.entries, true);
   await readHits();
   return compose();
@@ -936,14 +956,29 @@ function recipientOf(input: Uint8Array): Hex | undefined {
 }
 
 /**
- * One transaction read whole and classed against the reference, by its receipt read by its hash, or by `verified`, its
- * receipt as the block walk held it whole to its block's header, where the walk met it: `missing` where the endpoint holds no receipt for it,
- * `undecodable` where what it holds does not decode, and `failed` where the endpoint failed a read of it, answered out
- * of the reader's form, signed bytes whose keccak256 is not the transaction's hash among them (`unparseable`), or,
- * having returned its receipt, does not return the transaction (`history-gap`). A Tempo transaction's signed bytes are
- * read as the block its receipt names includes them (`inclusionIn`), its header read where that block decides the read.
- * Signed bytes the endpoint does not hold, `null` or empty, leave the transaction read by its receipt and its sender,
- * what it signed unshown.
+ * The signed bytes of `transaction` read by its hash (`eth_getRawTransactionByHash`): undefined where the endpoint holds
+ * none, `null` or empty, never bytes that do not decode; `failed`, `unparseable`, for an answer that is no bytes, or bytes
+ * whose keccak256 is not the hash asked, another transaction's.
+ */
+async function signedByHash(reader: TempoSearchReader, transaction: Hex): Promise<Uint8Array | undefined | { failed: UnreadableReason }> {
+  const raw = await reader.raw(transaction);
+  const bytes = raw === null ? undefined : bytesOf(raw);
+  if (raw !== null && bytes === undefined) return { failed: "unparseable" };
+  if (bytes === undefined || bytes.length === 0) return undefined;
+  return sameBytes(keccakHex(bytes), transaction) ? bytes : { failed: "unparseable" };
+}
+
+/**
+ * One transaction read whole and classed against the reference, by its receipt and its signed bytes read by its hash,
+ * or, where the block walk met it, by what the walk met of it alone (`met`, `walkMet`): the receipt the walk held whole
+ * to its block's header and the signed bytes it held to the hash, never an answer by its hash (the profile
+ * `eip155-block-walk`, rule 8). `missing` where the endpoint holds no receipt for it, `undecodable` where what it holds
+ * does not decode, a walk-met transaction of a type whose bytes do not decode among them, and `failed` where the endpoint
+ * failed a read of it, answered out of the reader's form, signed bytes whose keccak256 is not the transaction's hash
+ * among them (`unparseable`), or, having returned its receipt, does not return the transaction (`history-gap`). A Tempo
+ * transaction's signed bytes are read as the block its receipt names includes them (`inclusionIn`), its header read
+ * where that block decides the read. Signed bytes the endpoint does not hold by the hash, `null` or empty, leave a
+ * transaction the walk did not meet read by its receipt and its sender, what it signed unshown.
  */
 async function readWhole(
   ref: TempoSplitRef,
@@ -953,10 +988,10 @@ async function readWhole(
   transaction: Hex,
   finalHead: bigint,
   placed: Map<string, string | null>,
-  verified?: EvmReceipt,
+  met?: WalkMet,
 ): Promise<Seen<bigint, EvmMark> | "missing" | "undecodable" | { failed: UnreadableReason }> {
   try {
-    return await classed(ref, v, reader, query, transaction, finalHead, placed, verified);
+    return await classed(ref, v, reader, query, transaction, finalHead, placed, met);
   } catch (e) {
     return { failed: rejected(e) };
   }
@@ -970,23 +1005,17 @@ async function classed(
   transaction: Hex,
   finalHead: bigint,
   placed: Map<string, string | null>,
-  verified?: EvmReceipt,
+  met?: WalkMet,
 ): Promise<Seen<bigint, EvmMark> | "missing" | "undecodable" | { failed: UnreadableReason }> {
-  const receipt: EvmReceipt | null = verified ?? (await reader.receipt(transaction));
+  const receipt: EvmReceipt | null = met?.receipt ?? (await reader.receipt(transaction));
   if (receipt === null) return "missing";
   if (!isObject(receipt) || !namesAsked(receipt.transactionHash, transaction) || !isBlock(receipt.blockNumber) || !Array.isArray(receipt.logs)) {
     return { failed: "unparseable" };
   }
   // The block a receipt read by the transaction's hash names it in, by its hash, held to the walk's (`offChain`).
-  if (verified !== undefined) placed.delete(transaction.toLowerCase());
-  else placed.set(transaction.toLowerCase(), typeof receipt.blockHash === "string" ? receipt.blockHash : null);
-  const raw = await reader.raw(transaction);
-  const bytes = raw === null ? undefined : bytesOf(raw);
-  if (raw !== null && bytes === undefined) return { failed: "unparseable" };
-  // No signed bytes, `null` or empty, is the endpoint holding none, never bytes that do not decode.
-  const wire = bytes === undefined || bytes.length === 0 ? undefined : bytes;
-  // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
-  if (wire !== undefined && !sameBytes(keccakHex(wire), transaction)) return { failed: "unparseable" };
+  placeRead(placed, transaction, receipt, met);
+  const wire = met?.signed ?? (await signedByHash(reader, transaction));
+  if (wire !== undefined && !(wire instanceof Uint8Array)) return wire;
   const moved = movedFrom(receipt.logs, ref.payer, transaction);
   if (moved === undefined) return "undecodable";
   const succeeded = receipt.status === 1;
@@ -1021,6 +1050,10 @@ async function classed(
     calls = tx.calls;
   } else if (landed !== undefined) {
     sender = landed.sender.toLowerCase() as Hex;
+  } else if (met !== undefined) {
+    // A transaction the walk met is classed by its signed bytes alone, never by its body by hash: another type than
+    // Tempo's whose bytes do not decode is an item the search could not decode (the profile eip155-block-walk, rule 8).
+    return "undecodable";
   } else {
     // Another type than Tempo's whose bytes do not decode, or one whose bytes the node does not hold: its sender as the
     // node reads it.
@@ -1047,7 +1080,11 @@ async function classed(
   // The account it names: what moved where it succeeded, the recipients of the transfers it signed where it failed.
   const named = succeeded ? moved.map((m) => m.to) : calls.flatMap((c) => (recipientOf(c.input) === undefined ? [] : [recipientOf(c.input)!]));
   const account = named.length === 0 ? "none" : named.some((to) => sameBytes(to, ref.payee)) ? "payee" : "other";
-  const takes = v !== undefined && value === undefined && !tempo && wire !== undefined ? await takesProtocolNonce(v, wire, transaction, reader) : false;
+  // A transaction the walk met takes its sender from its signed bytes, never from its body by hash.
+  const takes =
+    v !== undefined && value === undefined && !tempo && wire !== undefined
+      ? await takesProtocolNonce(v, wire, transaction, reader, met === undefined ? undefined : sender)
+      : false;
   if (typeof takes === "object") return { failed: takes.unreadable };
   const consumed =
     v !== undefined ? (value !== undefined ? sameValue(v, value) : takes) : ref.named !== undefined && sameBytes(transaction, ref.named);

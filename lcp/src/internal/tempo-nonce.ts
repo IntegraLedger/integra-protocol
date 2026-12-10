@@ -415,17 +415,21 @@ export function takesLane(v: TempoValue, log: { readonly topics: readonly unknow
 
 /**
  * Whether a transaction of another type than Tempo's takes `v` on the protocol nonce: its signed bytes hash to its name
- * and carry the nonce (`protocolNonceOf`), and its sender, as the node reads it, is the value's. Where the node does not
- * return the transaction, or returns it without a sender or naming another transaction, its sender is unread:
- * `unreadable`, `history-gap` or `unparseable`.
+ * and carry the nonce (`protocolNonceOf`), and its sender is the value's: `sender` where the caller gives it, the
+ * address its signed bytes recover, as for a transaction the block walk met, which is never read by its hash (the
+ * profile `eip155-block-walk`, rule 8); otherwise as the node reads it. Where the node does not return the transaction,
+ * or returns it without a sender or naming another transaction, its sender is unread: `unreadable`, `history-gap` or
+ * `unparseable`.
  */
 export async function takesProtocolNonce(
   v: TempoValue,
   wire: Uint8Array,
   hash: Hex,
   reader: Pick<EvmSearchReader, "transaction">,
+  sender?: Hex,
 ): Promise<boolean | { readonly unreadable: UnreadableReason }> {
   if (v.key !== 0n || protocolNonceOf(wire) !== v.nonce || !sameBytes(keccakHex(wire), hash)) return false;
+  if (sender !== undefined) return sameBytes(sender, v.sender);
   const t = await reader.transaction(hash);
   if (t === null) return { unreadable: "history-gap" };
   if (!isObject(t) || !namesAsked(t.hash, hash) || typeof t.from !== "string") return { unreadable: "unparseable" };

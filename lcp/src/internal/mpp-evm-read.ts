@@ -48,7 +48,7 @@ import type { EvmLogEntry, EvmSearchReader } from "./evm-search.js";
 import { decide, type Facts, type Moved, type Seen, type StatusAnswer, type UnreadableReason } from "./read.js";
 import { EIP3009_PRESENTED, eip3009CallsIn, eip3009Spec } from "./evm-eip3009.js";
 import { MAX_SEARCH_PAGES, SEARCH_PAGE_BLOCKS, search, searchDown, statusOf, walkedBody, type Filter } from "./evm-x402.js";
-import { searchDigest, walkBlocks, walkFloor, type EvmBlockReader, type EvmProof, type Walked } from "./evm-block-walk.js";
+import { searchDigest, walkBlocks, walkCovers, walkFloor, walkMet, type EvmBlockReader, type EvmProof, type Walked, type WalkMet } from "./evm-block-walk.js";
 
 /** keccak256("AuthorizationCanceled(address,bytes32)"), EIP-3009's cancellation of a nonce. */
 export const AUTHORIZATION_CANCELED_TOPIC = keccakHex("AuthorizationCanceled(address,bytes32)");
@@ -380,7 +380,7 @@ async function chargeFacts<R extends ChargeRefBase>(
     key: string,
     hash: Hex,
     below = false,
-    met?: { readonly receipt: EvmReceipt; readonly signed: Uint8Array },
+    met?: WalkMet,
   ): Promise<{ missing: true } | { failed: UnreadableReason } | undefined> => {
     let receipt: EvmReceipt | null;
     try {
@@ -582,12 +582,6 @@ async function chargeFacts<R extends ChargeRefBase>(
     unread = undefined;
     for (const x of stops) if (x.key !== undefined && (unread === undefined || x.block < unread)) unread = x.block;
   };
-  // What the walk met of the transaction `key`: its receipt and its signed bytes, each held to its block.
-  const walkMet = (key: string): { receipt: EvmReceipt; signed: Uint8Array } | undefined => {
-    const receipt = walked?.receipts.get(key);
-    const signed = walked?.signed.get(key);
-    return receipt === undefined || signed === undefined ? undefined : { receipt, signed };
-  };
   // Each transaction met and not yet read, read and classified: by the receipt the walk read where it read one. A
   // transaction the walk met is classified by that receipt, held whole to its block's header, never by an answer by its
   // hash: the transaction the reference names and the one the position given carries, each read by its hash before the
@@ -596,7 +590,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   const classify = async (met: readonly [string, Hex][]): Promise<void> => {
     const looked = [...new Set([named, carriedKey].filter((k): k is string => k !== undefined))];
     for (const key of looked) {
-      const verified = walkMet(key);
+      const verified = walkMet(walked, key);
       if (verified === undefined) {
         if (key === named && namedMissing && metAt.has(named) && !seen.some((a) => isNamed(a))) hold(named, "history-gap");
         continue;
@@ -607,7 +601,7 @@ async function chargeFacts<R extends ChargeRefBase>(
       if (r !== undefined) hold(key, "failed" in r ? r.failed : "history-gap");
     }
     for (const [key, hash] of met) {
-      const r = await read(key, hash, false, walkMet(key));
+      const r = await read(key, hash, false, walkMet(walked, key));
       if (r !== undefined) hold(key, "failed" in r ? r.failed : "history-gap");
     }
   };
@@ -774,10 +768,7 @@ async function chargeFacts<R extends ChargeRefBase>(
   // the listing placed it, likewise. A transaction the listing met above the blocks the walk read keeps its row, read as
   // the listing's are.
   const over = walked;
-  for (const key of [...metAt.keys()]) {
-    const at = metAt.get(key)!;
-    if (over.receipts.has(key) || (at >= over.from && at < over.next)) forget(key);
-  }
+  for (const [key, at] of [...metAt]) if (walkCovers(over, key, at)) forget(key);
   await classify(meet(walked.entries));
   return compose();
 }

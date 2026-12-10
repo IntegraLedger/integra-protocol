@@ -64,6 +64,20 @@ function readers(spec: TempoLedgerSpec, holed: readonly Hex[] = [], page?: numbe
   return { listing, walking };
 }
 const heads = (final: bigint, latest = final) => ({ latest, safe: final, finalized: final });
+/**
+ * `reader`, its receipt of `hash` by that hash answering status 0, its logs kept, on the calls `lies` names, counted from
+ * 0: an endpoint whose backend, or a proxy before it, states a failed result for a transaction that succeeded.
+ */
+function failedByHash<R extends { receipt(tx: Hex): Promise<EvmReceipt | null> }>(reader: R, hash: Hex, lies: (call: number) => boolean): R {
+  let calls = 0;
+  return {
+    ...reader,
+    receipt: async (tx: Hex): Promise<EvmReceipt | null> => {
+      const r = await reader.receipt(tx);
+      return r !== null && tx.toLowerCase() === hash.toLowerCase() && lies(calls++) ? { ...r, status: 0 } : r;
+    },
+  };
+}
 const searchOf = (a: unknown): EvmCursor => (a as { search: EvmCursor }).search;
 
 // ── mpp/charge/tempo/split-memo.
@@ -250,18 +264,21 @@ describe("the walk's position and what holds it", () => {
     expect(await tempoSplitMemo.status(pay.ref, two, split({ after: 10n, search: searchOf(first) }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
   });
 
-  it("a receipt read by hash that states a failed result for a transaction the walk holds whole is read by the walk's receipt: settled, never failed", async () => {
+  // The endpoint answers the transaction's receipt by its hash with a failed result and its logs; the block's receipts,
+  // held whole to the header's receipts root, give it succeeded. The walk holds the receipt it keeps to the receipt by
+  // hash, its status among the members the root covers (eip155-block-walk rule 8): where the endpoint answers so at
+  // every read, it is out of form at block 20, the walk ends there, and the call that begins there is unreadable; where
+  // it answers so at the lookup before the search alone, the walk's receipt classes the transaction. Never failed.
+  it("a receipt read by hash that states a failed result for a transaction that succeeded: at every read, the walk ends at its block, unparseable; at the lookup alone, read by the walk's receipt, settled; never failed", async () => {
     const pay = await pulled();
     const t = landed("pay", 20n, pay.raw, paidLogs(pay.raw));
-    const { walking } = readers(ledger([t]));
-    // The endpoint answers the transaction's receipt by its hash with a failed result and its logs; the block's receipts,
-    // held whole to the header's receipts root, give it succeeded.
-    const lying = { ...walking, receipt: async (tx: Hex): Promise<EvmReceipt | null> => {
-      const r = await walking.receipt(tx);
-      return r !== null && tx.toLowerCase() === t.hash.toLowerCase() ? { ...r, status: 0 } : r;
-    } };
     const ref = { ...pay.ref, transaction: t.hash };
-    expect(await tempoSplitMemo.status(ref, lying, split({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "yes" });
+    const always = failedByHash(readers(ledger([t])).walking, t.hash, () => true);
+    const first = await tempoSplitMemo.status(ref, always, split({ after: 10n }));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { from: 11n, next: 20n } } });
+    expect(await tempoSplitMemo.status(ref, always, split({ after: 10n, search: searchOf(first) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    const once = failedByHash(readers(ledger([t])).walking, t.hash, (call) => call === 0);
+    expect(await tempoSplitMemo.status(ref, once, split({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "yes" });
   });
 });
 
@@ -359,16 +376,16 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
     expect(await sessionTempo.status(presented.ref as never, walking as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
   });
 
-  it("a receipt read by hash that states a failed result for an opening the walk holds whole is read by the walk's receipt: settled", async () => {
+  it("a receipt read by hash that states a failed result for an opening that succeeded: at every read, the walk ends at its block, unparseable; at the lookup alone, read by the walk's receipt, settled; never failed", async () => {
     const o = await openingV2(11n, T0 + 60n);
     const t: LedgerTx = { hash: o.hash, block: 20n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: o.logs, raw: o.raw };
-    const { walking } = readers(ledger([t]));
-    const lying = { ...walking, receipt: async (tx: Hex): Promise<EvmReceipt | null> => {
-      const r = await walking.receipt(tx);
-      return r !== null && tx.toLowerCase() === t.hash.toLowerCase() ? { ...r, status: 0 } : r;
-    } };
     const ref = { ...(o.ref as object), transaction: t.hash } as unknown as SessionRef;
-    expect(await sessionTempo.status(ref as never, lying as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "yes" });
+    const always = failedByHash(readers(ledger([t])).walking, t.hash, () => true);
+    const first = await sessionTempo.status(ref as never, always as never, session({ after: 10n }));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { from: 11n, next: 20n } } });
+    expect(await sessionTempo.status(ref as never, always as never, session({ after: 10n, search: searchOf(first) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    const once = failedByHash(readers(ledger([t])).walking, t.hash, (call) => call === 0);
+    expect(await sessionTempo.status(ref as never, once as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "yes" });
   });
 
   it("a walk position of another sale's session of the same payer at the same escrow is refused before it is read: unreadable, unparseable", async () => {
@@ -480,17 +497,17 @@ describe("mpp/subscription/tempo: the block walk proves absence", () => {
     expect(await subscriptionTempo.status(a.ref as never, walking as never, session({ after: 10n }))).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: t.hash, carries: "other-kind" });
   });
 
-  it("a receipt read by hash that states a failed result for an activation the walk holds whole is read by the walk's receipt: settled", async () => {
+  it("a receipt read by hash that states a failed result for an activation that succeeded: at every read, the walk ends at its block, unparseable; at the lookup alone, read by the walk's receipt, settled; never failed", async () => {
     const a = await authorization(ACCESS_KEY, T0 + 500n);
     const raw = await activationTx(DEV_KEY, a.ka.item, 300_000n);
     const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 1, from: PAYER, to: null, input: "0x", logs: [witnessLog(PAYER)], raw };
-    const { walking } = readers(ledger([t]));
-    const lying = { ...walking, receipt: async (tx: Hex): Promise<EvmReceipt | null> => {
-      const r = await walking.receipt(tx);
-      return r !== null && tx.toLowerCase() === t.hash.toLowerCase() ? { ...r, status: 0 } : r;
-    } };
     const ref = { ...(a.ref as object), transaction: t.hash } as unknown as SessionRef;
-    expect(await subscriptionTempo.status(ref as never, lying as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "yes" });
+    const always = failedByHash(readers(ledger([t])).walking, t.hash, () => true);
+    const first = await subscriptionTempo.status(ref as never, always as never, session({ after: 10n }));
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { from: 11n, next: 20n } } });
+    expect(await subscriptionTempo.status(ref as never, always as never, session({ after: 10n, search: searchOf(first) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    const once = failedByHash(readers(ledger([t])).walking, t.hash, (call) => call === 0);
+    expect(await subscriptionTempo.status(ref as never, once as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "yes" });
   });
 
   it("a reverted activation of the presented key, in the recorded Moderato receipt's shape, its witness with H and its key's KeyAuthorized held to the root by the walk and the key in force at the final mark: settled, reverted, never failed", async () => {
@@ -773,5 +790,95 @@ describe("a receipt read by hash naming a block the walk read in an earlier call
     const stale = staleReceipt(walking, o.hash, { status: 1, blockNumber: 20n, blockHash: replaced(20n), logs: o.logs });
     expect(await sessionTempo.status(ref as never, stale as never, session({ after: 10n, search: searchOf(first) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     expect(walking.members.asked).toContain("headers 20-20");
+  });
+});
+
+// A transaction the walk met is classed by what the walk read alone (eip155-block-walk rule 8): the receipt held whole to
+// its block's header, and the signed bytes the walk read by its hash and held to it. Here the endpoint answers the act's
+// signed bytes by its hash (`eth_getRawTransactionByHash`) at the walk's read, and with none after it, as a load-balanced
+// endpoint whose other backend does not hold them yet; the listing leaves the act out, so the walk meets it. Before lcp
+// 0.9.0's fix the Tempo reads read the bytes again by hash and classed the act by that answer: the split-memo charge's
+// sender read from its body by hash and what it signed unshown, the session's opening of a type unshown, and the
+// activation's search ended at it, history-gap.
+describe("a transaction the walk met is classed by the signed bytes the walk held to its hash, never by a later answer by its hash", () => {
+  /** `reader`, its signed bytes of `hash` by that hash answered at the first read and `null` after it. */
+  function once<R extends { raw(tx: Hex): Promise<Hex | null> }>(reader: R, hash: Hex): R {
+    let reads = 0;
+    return { ...reader, raw: async (tx: Hex) => (tx.toLowerCase() === hash.toLowerCase() && reads++ > 0 ? null : reader.raw(tx)) };
+  }
+
+  it("split-memo pull: the payer's charge under another nonce, carrying H: settled, what it signed compared", async () => {
+    const pay = await pulled();
+    const retry = await pulled(NOW + 30);
+    const t = landed("retry", 20n, retry.raw, paidLogs(retry.raw));
+    const { walking } = readers(ledger([t]), [t.hash]);
+    expect(await tempoSplitMemo.status(pay.ref, once(walking, t.hash), split({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "no", signer: PAYER });
+  });
+
+  it("session v2: the payer's opening under another expiring nonce, carrying H: settled, what it signed compared", async () => {
+    const presented = await openingV2(11n, T0 + 30n);
+    const retry = await openingV2(12n, T0 + 60n);
+    const t: LedgerTx = { hash: retry.hash, block: 20n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: retry.logs, raw: retry.raw };
+    const { walking } = readers(ledger([t]), [t.hash]);
+    expect(await sessionTempo.status(presented.ref as never, once(walking, t.hash) as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
+  });
+
+  it("subscription: the payer's activation of another key carrying H: settled", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 50n);
+    const other = await signedKeyAuthorization(DEV_KEY, keyAuthorizationItems(CURRENCY, OTHER_KEY, [PAYEE], T0 + 90n, H));
+    const raw = await activationTx(DEV_KEY, other.item, 300_000n);
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 20n, status: 1, from: PAYER, to: null, input: "0x", logs: [witnessLog(PAYER)], raw };
+    const { walking } = readers(ledger([t]), [t.hash]);
+    expect(await subscriptionTempo.status(a.ref as never, once(walking, t.hash) as never, session({ after: 10n }))).toMatchObject({ state: "settled", transaction: t.hash, presented: "no" });
+  });
+});
+
+// A stale backend's log listing names, at block 25, a transaction no block of the range holds, as one a reorganisation
+// replaced: another account's act carrying H, a foreign item, which leaves the listing's answer at absence-unproven. The
+// walk reads every block from 11 to 100 and meets none. Once the walk has read a range it is the search there
+// (eip155-block-walk rule 8), and the listing's row is dropped. Before lcp 0.9.0's fix the row stood in the read the walk
+// proved, and the answer named, as a foreign item, a transaction no block holds.
+describe("the listing's row of a transaction no block the walk read holds is dropped: failed, instrument-unused, naming no foreign item", () => {
+  /** Anvil's published development key #3: another account than the payer and the payee. */
+  const THIRD_KEY = "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6" as const;
+  /** The walking reader over a range whose blocks hold none of `txs`, which its listing names. */
+  const phantom = (txs: readonly LedgerTx[]) => walkingReader(readers(ledger(txs)).listing, { txs: [], latest: 100n });
+  const named = (a: unknown, t: Hex): boolean => JSON.stringify(a, (_k, x) => (typeof x === "bigint" ? x.toString() : x)).toLowerCase().includes(t.slice(2).toLowerCase());
+
+  it("split-memo pull: another account's charge, its receipt naming the payer's transfer carrying H", async () => {
+    const pay = await pulled();
+    const challenge = placed("pull");
+    const raw = (await mppxPays(challenge, "pull", NOW + 30, THIRD_KEY)).credential.payload["signature"] as Hex;
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 25n, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: paidLogs(raw), raw };
+    const listed = await tempoSplitMemo.status(pay.ref, readers(ledger([t])).listing, split({ after: 10n }));
+    expect(listed).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(named(listed, t.hash)).toBe(true);
+    const a = await tempoSplitMemo.status(pay.ref, phantom([t]), split({ after: 10n }));
+    expect(a).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+  });
+
+  it("session v2: another account's opening, its log naming the payer, carrying H", async () => {
+    const o = await openingV2(11n, T0 + 30n);
+    const call = `${OPEN_V2_SELECTOR}${word(PAYEE).slice(2)}${word(ZERO).slice(2)}${word(CURRENCY).slice(2)}${uint(DEPOSIT).slice(2)}${H.slice(2)}${word(ZERO).slice(2)}` as Hex;
+    const raw = await signed(THIRD_KEY, [[RESERVE, call]], EXPIRING_NONCE_KEY, 12n, T0 + 60n);
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 25n, status: 1, from: PAYER, to: RESERVE, input: "0x", logs: o.logs, raw };
+    const listed = await sessionTempo.status(o.ref as never, readers(ledger([t])).listing as never, session({ after: 10n }));
+    expect(listed).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(named(listed, t.hash)).toBe(true);
+    const a = await sessionTempo.status(o.ref as never, phantom([t]) as never, session({ after: 10n }));
+    expect(a).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
+  });
+
+  it("subscription: another account's activation, its witness of H", async () => {
+    const a = await authorization(ACCESS_KEY, T0 + 50n);
+    const third = privateKeyToAccount(THIRD_KEY).address.toLowerCase() as Hex;
+    const ka = await signedKeyAuthorization(THIRD_KEY, keyAuthorizationItems(CURRENCY, OTHER_KEY, [PAYEE], T0 + 90n, H));
+    const raw = await activationTx(THIRD_KEY, ka.item, 300_000n);
+    const t: LedgerTx = { hash: keccak256(raw) as Hex, block: 25n, status: 1, from: third, to: null, input: "0x", logs: [witnessLog(third)], raw };
+    const listed = await subscriptionTempo.status(a.ref as never, readers(ledger([t])).listing as never, session({ after: 10n }));
+    expect(listed).toMatchObject({ state: "pending", reason: "absence-unproven" });
+    expect(named(listed, t.hash)).toBe(true);
+    const r = await subscriptionTempo.status(a.ref as never, phantom([t]) as never, session({ after: 10n }));
+    expect(r).toEqual({ state: "failed", reason: "instrument-unused", finality: "finalized", foreign: [] });
   });
 });
