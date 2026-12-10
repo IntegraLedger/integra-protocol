@@ -515,7 +515,7 @@ describe("mpp-session-tempo.json", () => {
       payer: f.payer.toLowerCase(),
       signed: (cred.payload["descriptor"] as { expiringNonceHash: string }).expiringNonceHash,
       // The opening's single-use value, its nonce key and nonce, and its validBefore, as viem's Tempo deserializer reads the wire.
-      nonce: { key: viemRead(cred.payload["transaction"] as ViemHex).nonceKey, value: "0" },
+      nonce: { key: viemRead(cred.payload["transaction"] as ViemHex).nonceKey, value: viemRead(cred.payload["transaction"] as ViemHex).nonce },
       validBefore: viemRead(cred.payload["transaction"] as ViemHex).validBefore,
     });
 
@@ -560,7 +560,7 @@ describe("mpp-session-tempo.json", () => {
   });
 
   // TS5.expectOpenCalldata is eth-abi 6.0.0's open(address payee, address token, uint128 deposit, bytes32 salt, address
-  // authorizedSigner), the v1 escrow's (draft-tempo-session-00, tempoxyz/mpp-specs 08e7dd87, L429-435); viem 2.57.4's
+  // authorizedSigner), the v1 escrow's (draft-tempo-session-00, tempoxyz/mpp-specs 79040523, L429-435); viem 2.57.4's
   // encodeFunctionData re-derives it here, and build's whole funding is held to it.
   it("an opening under the protocol nonce, which signs no validBefore, gives a reference with no bound", async () => {
     const u = unsignedOf(await sessionTempo.build({ challenge: placed(V1), from: f.payer, now: f.now, deposit }, H));
@@ -847,7 +847,7 @@ describe("mpp-session-tempo.json", () => {
     expect(await sessionTempo.bound(planted)).toEqual(T.plant1.expect);
   });
 
-  // Tempo's session draft (tempoxyz/mpp-specs 08e7dd87, draft-tempo-session-00.md :360-365 and :1227-1228): a v2
+  // Tempo's session draft (tempoxyz/mpp-specs 79040523, draft-tempo-session-00.md :360-365 and :1228-1229): a v2
   // credential's "`descriptor.operator` matches `methodDetails.operator` when present, or is the zero address when no
   // operator is advertised". The channel id is the draft's keccak256 (:339-352) over the descriptor, the escrow and the
   // chain, encoded with viem.
@@ -882,11 +882,11 @@ describe("mpp-session-tempo.json", () => {
     }
   });
 
-  // Tempo's session draft (tempoxyz/mpp-specs 08e7dd87, draft-tempo-session-00.md :366-367 and :1186-1188): a v2
-  // credential's "`descriptor.expiringNonceHash` matches the open transaction being broadcast", and (:1181-1182) the
-  // server recovers "the `payer` address from the transaction"; (:869-871) "the descriptor matches the signed open
+  // Tempo's session draft (tempoxyz/mpp-specs 79040523, draft-tempo-session-00.md :366-367 and :1187-1189): a v2
+  // credential's "`descriptor.expiringNonceHash` matches the open transaction being broadcast", and (:1182-1183) the
+  // server recovers "the `payer` address from the transaction"; (:870-872) "the descriptor matches the signed open
   // transaction", whose open call carries payee, operator, token, deposit, salt and authorizedSigner in that order
-  // (Tempo's ITIP20ChannelReserve, tempoxyz/tempo 9bb63953). TS2's opening carries TS2.expectNonceHash, ox's
+  // (Tempo's ITIP20ChannelReserve, tempoxyz/tempo tempo/v1.19.3 crates/contracts/src/precompiles/tip20_channel_reserve.rs:65). TS2's opening carries TS2.expectNonceHash, ox's
   // encodeForSigning and the sender; a row's descriptor names another hash, another payer with the hash ox's
   // encodeForSigning gives under it, or another payee, token or authorizedSigner than the call, and its channel id is the
   // draft's keccak256 (:339-352) over that descriptor, encoded with viem. A voucher carries the descriptor and no
@@ -960,11 +960,11 @@ describe("mpp-session-tempo.json", () => {
     }
   });
 
-  // The payer is the address Tempo recovers from the open transaction's signature (draft-tempo-session-00 :1181-1182).
-  // Tempo's signature forms (tempoxyz/tempo 9bb63953, crates/primitives/src/transaction/tt_signature.rs): secp256k1's
+  // The payer is the address Tempo recovers from the open transaction's signature (draft-tempo-session-00 :1182-1183).
+  // Tempo's signature forms (tempoxyz/tempo tempo/v1.19.3, crates/primitives/src/transaction/tt_signature.rs): secp256k1's
   // 65 bytes, P256 (0x01), WebAuthn (0x02), and keychain, an account and an inner signature: 0x03, whose inner
   // signature signs the hash, and 0x04, whose inner signature signs keccak256(0x04 ‖ the hash ‖ the account). Tempo
-  // refuses 0x03 once T1C is active (tempoxyz/tempo 7d4fd03, crates/revm/src/handler.rs, validate_version), as it is on
+  // refuses 0x03 once T1C is active (tempoxyz/tempo tempo/v1.19.3, crates/evm/src/handler.rs:1415-1426, validate_version), as it is on
   // chains 4217 and 42431, so the forms that give a sender are the other four, and 0x03 is among the forms refused
   // below. Each signature here is written with ox's SignatureEnvelope.serialize, P256's and WebAuthn's signed with
   // noble's p256, and its sender is ox's extractAddress with root true. An opening built for that sender gives H.
@@ -1043,7 +1043,7 @@ describe("mpp-session-tempo.json", () => {
     }
   });
 
-  // Tempo's session draft (tempoxyz/mpp-specs 08e7dd87, draft-tempo-session-00.md :865-867 and :1180-1183): for v1,
+  // Tempo's session draft (tempoxyz/mpp-specs 79040523, draft-tempo-session-00.md :866-868 and :1181-1184): for v1,
   // the server recovers the payer from the signed open transaction and computes the channelId from it, as the escrow's
   // computeChannelId (:299-312) does. A row's channelId is that keccak256 over the row's payer, encoded with viem; the
   // transaction's sender is fixed.payer.
@@ -1171,9 +1171,9 @@ describe("mpp-session-tempo.json", () => {
     }
   });
 
-  // The descriptor matches the signed open transaction (draft-tempo-session-00 :869-871 and :1180-1183): its payee,
+  // The descriptor matches the signed open transaction (draft-tempo-session-00 :870-872 and :1181-1184): its payee,
   // operator, token and authorizedSigner are words 0, 1, 2 and 5 of open(payee, operator, token, deposit, salt,
-  // authorizedSigner) (Tempo's ITIP20ChannelReserve, tempoxyz/tempo 9bb63953), each call encoded here with viem
+  // authorizedSigner) (Tempo's ITIP20ChannelReserve, tempoxyz/tempo tempo/v1.19.3 tip20_channel_reserve.rs:65), each call encoded here with viem
   // 2.57.4's tempo Abis.tip20ChannelReserve. build's descriptor names the challenge's recipient, operator and currency
   // and the buyer's authorizedSigner, so a transaction whose call names another party opens a channel other than the
   // descriptor's: build's voucher and complete refuse it with tempo/descriptor-mismatch, the code bound, reference and
@@ -1213,9 +1213,9 @@ describe("mpp-session-tempo.json", () => {
     }
   });
 
-  // Tempo's session draft (tempoxyz/mpp-specs 08e7dd87, draft-tempo-session-00.md :315-316, :356-357 and :1227-1228)
+  // Tempo's session draft (tempoxyz/mpp-specs 79040523, draft-tempo-session-00.md :315-316, :356-357 and :1228-1229)
   // binds the channel to the escrow and the chain, methodDetails.chainId, which is 4217 where a v1 challenge names none
-  // (:613), and the server broadcasts the signed open transaction (:859-862). The chain id is the first field of that
+  // (:613), and the server broadcasts the signed open transaction (:860-863). The chain id is the first field of that
   // transaction, read here with viem's fromRlp. A row's opening is build's for its protocol's challenge, both for chain
   // 42431: signed for 42431, complete gives the credential and bound gives H. Signed for the row's chain, build's voucher
   // and complete refuse that transaction, and bound, reference and buildWithin refuse the credential that carries it.
@@ -1281,7 +1281,7 @@ describe("mpp-session-tempo.json", () => {
     expect(await sessionTempo.bound(carrying(onDefault, off.wire))).toEqual({ refused: true, code: "tempo/tx-malformed" });
   });
 
-  // Tempo's session draft (tempoxyz/mpp-specs 08e7dd87, draft-tempo-session-00.md :1179-1188) orders the open
+  // Tempo's session draft (tempoxyz/mpp-specs 79040523, draft-tempo-session-00.md :1180-1189) orders the open
   // verification: "Decode the signed transaction from `transaction`, verify it calls `open()` on the expected escrow
   // contract with correct parameters. Recover the `payer` address from the transaction, infer `authorizedSigner` from
   // the calldata, and compute `channelId` deterministically", then "For v2, servers MUST also verify the payload
@@ -1380,10 +1380,10 @@ describe("mpp-session-tempo.json", () => {
   });
 
   // Tempo's transaction specification (docs.tempo.xyz, Tempo Transactions Specification, "Keychain" and "Transaction
-  // Validation", step 1): "The legacy `0x03` format is rejected from T1C onward." tempoxyz/tempo 7d4fd03 activates T1C
+  // Validation", step 1): "The legacy `0x03` format is rejected from T1C onward." tempoxyz/tempo tempo/v1.19.3 activates T1C
   // on chain 4217 at 1773327600 and on chain 42431 at 1773068400 (crates/hardfork/src/constants.rs), and its handler
   // refuses a 0x03 signature once T1C is active, the sender's and each aa_authorization_list entry's
-  // (crates/revm/src/handler.rs, validate_version). An entry is rlp([chain_id, address, nonce, signature])
+  // (crates/evm/src/handler.rs:1415-1426, validate_version). An entry is rlp([chain_id, address, nonce, signature])
   // (crates/primitives/src/transaction/tt_authorization.rs), its signature over EIP-7702's keccak256(0x05 ‖
   // rlp([chain_id, address, nonce])). A row's opening is build's from fixed.payer for its protocol's challenge, its open
   // call in a transaction of TS2's other fields whose aa_authorization_list holds the row's entries. Each signature is a
@@ -1526,7 +1526,7 @@ describe("mpp-session-tempo.json", () => {
   // build's complete returns no credential bound refuses: it gives the code bound gives the credential it would give
   // for a transaction, and voucher refuses the same transactions. A row with from is build's opening from that address,
   // its transaction signed with fixed.payerKey, so its sender, fixed.payer, is not the payer the credential names: on
-  // v2 the descriptor's (draft-tempo-session-00 :1180-1183), on v1 the payer of its channelId (:299-312). A row with
+  // v2 the descriptor's (draft-tempo-session-00 :1181-1184), on v1 the payer of its channelId (:299-312). A row with
   // padding is build's opening with a second call, to fixed.recipient, whose input is that many zero bytes, and its
   // credential is over the credential size bound. Each row's credential is the one complete would give (completedFor);
   // the same transaction without the row's change is completed, and gives H.
@@ -1784,7 +1784,7 @@ describe("mpp-subscription-tempo.json", () => {
     }
   });
 
-  // Tempo's subscription draft (tempoxyz/mpp-specs 50309c8, draft-tempo-subscription-00.md :276-285 and :470-481): the
+  // Tempo's subscription draft (tempoxyz/mpp-specs 79040523, draft-tempo-subscription-00.md :276-285 and :470-481): the
   // key authorization's selector rules are `transfer(address,uint256)` (0xa9059cbb) and optionally
   // `transferWithMemo(address,uint256,bytes32)` (0x95777d59), each restricted to the challenge's recipient, and it "MUST NOT
   // authorize `approve` or any other non-transfer selector". So only those two rules name the recipient; ERC-20's
@@ -1936,11 +1936,11 @@ describe("mpp-subscription-tempo.json", () => {
     expect(await subscriptionTempo.bound(cred)).toEqual(U.plant2.expect);
   });
 
-  // Tempo's subscription draft (tempoxyz/mpp-specs 08e7dd87, draft-tempo-subscription-00.md :261-272 and :463-466): the
+  // Tempo's subscription draft (tempoxyz/mpp-specs 79040523, draft-tempo-subscription-00.md :261-272 and :463-466): the
   // signed key authorization authorizes "the exact access key described by `methodDetails.accessKey`, including both
   // `accessKeyAddress` and `keyType`", and (:461-463) its chain ID equals `methodDetails.chainId`. Tempo numbers key
-  // types as IAccountKeychain's SignatureType (tempoxyz/tempo 9bb63953, crates/contracts/src/precompiles/account_keychain.rs
-  // :24-28): Secp256k1 0, P256 1, WebAuthn 2, and writes the chain id as the authorization's item 0
+  // types as IAccountKeychain's SignatureType (tempoxyz/tempo tempo/v1.19.3, crates/contracts/src/precompiles/account_keychain.rs
+  // :27-32): Secp256k1 0, P256 1, WebAuthn 2, ConfigurableAccount 3 from T14, and writes the chain id as the authorization's item 0
   // (crates/primitives/src/transaction/key_authorization.rs :177). Each key authorization here is SUB1's, written with
   // viem's RLP and signed by the payer key.
   it("agreedRefusals: a key authorization for a key other than the challenge's access key, or for another chain", async () => {

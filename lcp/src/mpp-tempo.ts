@@ -41,11 +41,13 @@ import { decide, type Act, type Facts, type Moved, type Seen, type StatusAnswer,
 import type { Entry } from "./internal/registry.js";
 import { deepFreeze } from "./mpp-challenge.js";
 import type { LcpPattern } from "./x402.js";
-import { authorizationSignatures, decodeEnvelope, tempoSender } from "./internal/tempo-envelope.js";
+import { authorizationSignatures, decodeEnvelope, EXPIRING_NONCE_KEY, expiringWithoutBound, readsByInclusion, tempoSender, type Inclusion } from "./internal/tempo-envelope.js";
+import { evmTransaction, holds } from "./internal/evm-transaction.js";
 import { SEARCH_PAGE_BLOCKS, search } from "./internal/evm-x402.js";
 import {
   consumerOf,
   heldTransferOf,
+  inclusionIn,
   laneFilter,
   NONCE_PRECOMPILE,
   takesLane,
@@ -72,7 +74,8 @@ const NONCE = 7;
 /**
  * The read keys of a split-memo payment: the network, the payer (the transaction's sender), the option's payee (the
  * request's `recipient`), the token the split names (`currency`), H, the signed `validBefore` in decimal Unix seconds
- * (absent where the transaction signs none), the transaction's own nonce, its key and value in decimal, and the payment
+ * (absent where the transaction signs none, which only a transaction on the protocol nonce or a 2D lane can be), the
+ * transaction's own nonce, its key and value in decimal, and the payment
  * presented: `signed`, the hash over the fields the sender signed, in the `0x76` form whatever envelope carried them,
  * as `expiringNonceHash` computes it; on push also `named`, the transaction the credential names.
  */
@@ -88,7 +91,11 @@ export interface TempoSplitRef {
   named?: Hex;
 }
 
-/** What the caller adds to the reference: the act's own transaction where it knows it, on pull the one it broadcast. */
+/**
+ * What the caller adds to the reference: the act's own transaction where it knows it, on pull the one it broadcast. Its
+ * hash also reads an expiring nonce that Tempo may have marked before T1B, under the transaction's hash: without it,
+ * such a value is not read (`expiringMarks`).
+ */
 export interface TempoSplitLanded {
   transaction?: Hex;
 }
@@ -102,9 +109,13 @@ export type TempoSplitQuery = EvmQuery<TempoSplitRef>;
 /** What `status` answers: block numbers, EVM marks, the search position an `EvmCursor`. */
 export type TempoSplitStatus = StatusAnswer<bigint, EvmMark, EvmCursor>;
 
-/** A push credential with the named transaction's receipt and signed bytes under `FETCHED`. */
+/**
+ * A push credential with the named transaction's receipt and signed bytes under `FETCHED`, and the timestamp of the
+ * block that includes it where its read depends on that block (`readsByInclusion`, a keychain signature of type
+ * `0x03`).
+ */
 export interface TempoLandedCredential extends MppCredential {
-  [FETCHED]: { transaction: Hex; blockNumber: bigint; logs: readonly EvmLog[]; raw: Hex };
+  [FETCHED]: { transaction: Hex; blockNumber: bigint; logs: readonly EvmLog[]; raw: Hex; timestamp?: bigint };
 }
 
 // ── What the payer signed.
@@ -119,28 +130,32 @@ interface SignedSplit {
 }
 
 /**
- * The signed transaction `wire` read for H: at most 65,536 bytes of a `0x76` or `0x78` envelope (`tempo/tx-too-large`,
- * `tempo/tx-malformed`), signed for `chainId` (else `tempo/tx-malformed`), whose sender is read from its signature over
- * the `0x76` form (`tempoSender`), a `0x78` envelope naming that sender in item 11; whose `aa_authorization_list` holds
- * no entry that is not a list of four items ending in a signature, and none signed with a keychain signature of type
- * `0x03` or a configurable account signature (`0x05`), each of which Tempo's node refuses there
- * (`authorizationSignatures`; else `tempo/tx-malformed`); and exactly one `transferWithMemo` call to `currency` whose
- * memo is `h`: none is `tempo/memo-not-bound`, several `tempo/ambiguous`. Nothing it pays is compared with the request.
+ * The signed transaction `wire` read for H, as included at `at`, or, with none, by the rule in force now (`Inclusion`):
+ * at most 65,536 bytes of a `0x76` or `0x78` envelope (`tempo/tx-too-large`, `tempo/tx-malformed`), signed for
+ * `chainId`, and signing a `validBefore` where it signs the expiring nonce key, since Tempo includes no expiring-nonce
+ * transaction without one (`expiringWithoutBound`) (else `tempo/tx-malformed`), whose sender is read from its signature
+ * over the `0x76` form (`tempoSender`), a `0x78` envelope naming that sender in item 11; whose `aa_authorization_list`
+ * holds no entry that is not a list of four items ending in a signature, and none signed with a keychain signature of
+ * type `0x03` but in a block before T1C, or with a configurable account signature (`0x05`), alone or as a keychain
+ * signature's approval, each of which Tempo's node refuses there (`authorizationSignatures`; else
+ * `tempo/tx-malformed`); and exactly one `transferWithMemo` call to `currency` whose memo is `h`: none is
+ * `tempo/memo-not-bound`, several `tempo/ambiguous`. Nothing it pays is compared with the request.
  */
-function signedSplit(wire: Uint8Array, chainId: number, currency: Hex, h: Hex): SignedSplit | Refusal {
+function signedSplit(wire: Uint8Array, chainId: number, currency: Hex, h: Hex, at?: Inclusion): SignedSplit | Refusal {
   const tx = decodeTempoTx(wire);
   if (isRefusal(tx)) return tx;
   if (tx.chainId !== BigInt(chainId)) return refusal("tempo/tx-malformed");
-  const sender = tempoSender(wire);
+  const items = decodeEnvelope(wire) as Exclude<ReturnType<typeof decodeEnvelope>, Refusal>;
+  if (expiringWithoutBound(items)) return refusal("tempo/tx-malformed");
+  const sender = tempoSender(wire, at);
   if (isRefusal(sender)) return sender;
-  const authorizations = authorizationSignatures(wire);
+  const authorizations = authorizationSignatures(wire, at);
   if (isRefusal(authorizations)) return authorizations;
   const calls = tx.calls.filter(
     (c) => c.to !== null && sameBytes(c.to, currency) && memoOf(c.input) !== undefined && sameBytes(memoOf(c.input), h),
   );
   if (calls.length === 0) return refusal("tempo/memo-not-bound");
   if (calls.length > 1) return refusal("tempo/ambiguous");
-  const items = decodeEnvelope(wire) as Exclude<ReturnType<typeof decodeEnvelope>, Refusal>;
   const signed = expiringNonceHash(wire, sender);
   if (isRefusal(signed)) return signed;
   return {
@@ -159,23 +174,61 @@ function memoOf(input: Uint8Array): Hex | undefined {
   return hexOf(input.subarray(68, 100));
 }
 
+/**
+ * A pushed transaction of another type than Tempo's, as it landed, read for H: a signed legacy (EIP-155), EIP-2930,
+ * EIP-1559 or EIP-7702 transaction (`evmTransaction`; else `tempo/tx-malformed`), signed for `chainId` (else
+ * `tempo/tx-malformed`), whose signed bytes hold H's 32 bytes and whose receipt `logs` hold exactly one transfer from its
+ * sender carrying H in `currency` (`landedCarriers`): none is `tempo/memo-not-bound`, several `tempo/ambiguous`. Such a
+ * transaction is the payer's own: its sender signed it, H among what it signed, and the chain moved `currency` from that
+ * sender's account with memo H as it ran, whatever contract the sender's own code or its calls reached on the way, as a
+ * wallet's batch through an EIP-7702 delegate does. Its value is the protocol nonce it signed. Nothing it pays is
+ * compared with the request.
+ */
+function landedSplit(wire: Uint8Array, logs: readonly EvmLog[], chainId: number, currency: Hex, h: Hex): SignedSplit | Refusal {
+  const tx = evmTransaction(wire);
+  if (tx === undefined || tx.chainId !== BigInt(chainId)) return refusal("tempo/tx-malformed");
+  const carriers = landedCarriers(logs, tx.sender, h).filter((t) => sameBytes(t, currency));
+  if (!holds(tx.payload, bytesOf(h)!) || carriers.length === 0) return refusal("tempo/memo-not-bound");
+  if (carriers.length > 1) return refusal("tempo/ambiguous");
+  return { sender: tx.sender.toLowerCase() as Hex, chainId: tx.chainId, nonce: { key: 0n, value: tx.nonce }, validBefore: null, signed: tx.signed };
+}
+
+/**
+ * The tokens in which a receipt's logs show a transfer from `payer` carrying `h`: each `TransferWithMemo` from the payer
+ * with memo `h`, by the token that logged it, and each transfer the receive-policy guard held whose `TransferBlocked`
+ * receipt names the payer as originator and `h` as memo, by the token it names.
+ */
+function landedCarriers(logs: readonly EvmLog[], payer: Hex, h: Hex): Hex[] {
+  return logs.flatMap((l) => {
+    if (!isObject(l) || !Array.isArray(l.topics)) return [];
+    if (sameBytes(l.topics[0], TRANSFER_WITH_MEMO_TOPIC)) {
+      return l.topics.length === 4 && sameBytes(l.topics[1], hexOf(addressWord(payer))) && sameBytes(l.topics[3], h) ? [l.address.toLowerCase() as Hex] : [];
+    }
+    if (!sameBytes(l.address, RECEIVE_POLICY_GUARD) || !sameBytes(l.topics[0], TRANSFER_BLOCKED_TOPIC)) return [];
+    const held = heldTransferOf(l.data);
+    return held !== undefined && sameBytes(held.originator, payer) && sameBytes(held.memo, h) ? [held.token.toLowerCase() as Hex] : [];
+  });
+}
+
+/** The single-use value of a signed transaction of another type than Tempo's (`evmTransaction`): its protocol nonce. */
+function landedValueOf(wire: Uint8Array): TempoValue | undefined {
+  const tx = evmTransaction(wire);
+  return tx === undefined ? undefined : { sender: tx.sender.toLowerCase() as Hex, key: 0n, nonce: tx.nonce, signed: tx.signed, validBefore: null };
+}
+
 /** The echoed challenge's chain, `methodDetails.chainId`, which the pairings' filter requires. */
 function chainOf(e: Echoed): number {
   return e.details["chainId"] as number;
 }
 
 /**
- * The echoed challenge of a credential for `pairing`, held to its filter (`echoedFor`). On push the challenge may also
- * be one that names pull alone, held to the pull form's filter: a payment that already moved under it is the push
- * form's (profile `mpp/charge/tempo/split-memo`, rule 3).
+ * The echoed challenge of a credential for `pairing`, held to its filter (`echoedFor`). On push it is held to the
+ * filter as a payment that already moved reads it (`landed`): the challenge may also be one that offers no push form,
+ * naming pull alone or having the fee paid for the payer, since a payment that already moved by push under it is read
+ * as the chain took it (profile `mpp/charge/tempo/split-memo`, rule 3).
  */
 function echoedSplit(presented: unknown, pairing: SplitId): ReturnType<typeof echoedFor> {
-  const e = echoedFor(presented, pairing);
-  if (pairing === PUSH && isRefusal(e) && e.code === "mpp/not-this-pairing") {
-    const pull = echoedFor(presented, PULL);
-    if (!isRefusal(pull)) return pull;
-  }
-  return e;
+  return echoedFor(presented, pairing, pairing === PUSH);
 }
 
 /** A `source` the credential carries names `sender`; one that names another account is `tempo/source-not-sender`. */
@@ -203,8 +256,12 @@ function pullRead(input: unknown): { h: AtrHash; checked: Echoed; split: SignedS
 }
 
 /**
- * The push credential read: H, the echoed challenge, the named transaction and its signed bytes as `fetchPresented`
- * wrote them under `FETCHED`. A credential without them is `tempo/read-first`.
+ * The push credential read: H, the echoed challenge, the named transaction and its signed bytes and receipt logs as
+ * `fetchPresented` wrote them under `FETCHED`. A credential without them is `tempo/read-first`. A Tempo transaction is
+ * read from its signed bytes as the block that includes it does (`signedSplit`), at the timestamp `FETCHED` holds for
+ * that block where its read depends on it (`readsByInclusion`), a credential without that timestamp then being
+ * `tempo/read-first`; one of another type, as a wallet's batch through an EIP-7702 delegate lands, from its signed
+ * bytes and the transfers its receipt shows (`landedSplit`).
  */
 function pushRead(input: unknown): { h: AtrHash; checked: Echoed; split: SignedSplit; transaction: Hex } | Refusal {
   const presented = credentialOf(input);
@@ -220,8 +277,14 @@ function pushRead(input: unknown): { h: AtrHash; checked: Echoed; split: SignedS
   const currency = requestAddress(e.checked, "currency");
   if (isRefusal(currency)) return currency;
   const wire = bytesOf(landed["raw"]);
-  if (wire === undefined) return refusal("tempo/read-first");
-  const split = signedSplit(wire, chainOf(e.checked), currency, normalHash(e.h)!);
+  if (wire === undefined || !Array.isArray(landed["logs"])) return refusal("tempo/read-first");
+  const h = normalHash(e.h)! as Hex;
+  const tempo = wire[0] === 0x76 || wire[0] === 0x78;
+  const network = `eip155:${chainOf(e.checked)}`;
+  const timestamp = landed["timestamp"];
+  if (tempo && readsByInclusion(wire, network) && typeof timestamp !== "bigint") return refusal("tempo/read-first");
+  const at = typeof timestamp === "bigint" ? { network, timestamp } : undefined;
+  const split = tempo ? signedSplit(wire, chainOf(e.checked), currency, h, at) : landedSplit(wire, landed["logs"], chainOf(e.checked), currency, h);
   if (isRefusal(split)) return split;
   const named = sourceNames(presented, split.sender);
   return named ?? { h: e.h, checked: e.checked, split, transaction: hash as Hex };
@@ -268,12 +331,14 @@ async function referenceOf(
 }
 
 /**
- * Reads the pushed transaction's receipt and its signed bytes and returns the credential with them under `FETCHED`.
- * The credential's payload `type` must be `hash` (`mpp/credential-type`) with a 32-byte hash (`mpp/credential-malformed`),
- * under a challenge the push form takes (`echoedSplit`). No receipt, or no signed bytes, is `tempo/not-found`, a reader
- * that throws or answers ill-formed `tempo/unreadable`: reads to repeat, not a refusal of the payment. A revert at or
- * below the reader's `finalized` mark is `tempo/reverted`, above it `tempo/not-final`. A reader for another network is
- * `tempo/wrong-reader`. At most three calls.
+ * Reads the pushed transaction's receipt and its signed bytes and returns the credential with them under `FETCHED`,
+ * and, where the read of those bytes depends on the block that includes them (`readsByInclusion`, a keychain signature
+ * of type `0x03`), that block's timestamp (`eth_getBlockByNumber`). The credential's payload `type` must be `hash`
+ * (`mpp/credential-type`) with a 32-byte hash (`mpp/credential-malformed`), under a challenge the push form takes
+ * (`echoedSplit`). No receipt, or no signed bytes, is `tempo/not-found`, a reader that throws or answers ill-formed
+ * `tempo/unreadable`: reads to repeat, not a refusal of the payment. A revert at or below the reader's `finalized` mark
+ * is `tempo/reverted`, above it `tempo/not-final`. A reader for another network is `tempo/wrong-reader`. At most four
+ * calls, the fourth the block's header.
  */
 async function pushFetchPresented(presented: unknown, reader: TempoSearchReader): Promise<TempoLandedCredential | Refusal> {
   const c = credentialOf(presented);
@@ -294,8 +359,15 @@ async function pushFetchPresented(presented: unknown, reader: TempoSearchReader)
   if (raw === null) return refusal("tempo/not-found");
   const wire = bytesOf(raw);
   if (wire === undefined || !sameBytes(keccakHex(wire), hash)) return refusal("tempo/unreadable");
+  let at: Inclusion | undefined;
+  try {
+    at = await inclusionIn(reader, receipt.blockNumber)(wire);
+  } catch {
+    return refusal("tempo/unreadable");
+  }
   const { [FETCHED]: _, ...rest } = c as MppCredential & { [FETCHED]?: unknown };
-  return { ...rest, [FETCHED]: { transaction: hash as Hex, blockNumber: receipt.blockNumber, logs: receipt.logs, raw } };
+  const fetched = { transaction: hash as Hex, blockNumber: receipt.blockNumber, logs: receipt.logs, raw, ...(at === undefined ? {} : { timestamp: at.timestamp }) };
+  return { ...rest, [FETCHED]: fetched };
 }
 
 /**
@@ -360,6 +432,8 @@ function isRef(r: unknown): r is TempoSplitRef & TempoSplitLanded {
     isObject(nonce) &&
     typeof nonce["key"] === "string" &&
     /^[0-9]{1,78}$/.test(nonce["key"]) &&
+    // An expiring nonce is bounded by its `validBefore`, which `bound` requires (`signedSplit`).
+    (r["validBefore"] !== undefined || BigInt(nonce["key"]) !== EXPIRING_NONCE_KEY) &&
     typeof nonce["value"] === "string" &&
     /^[0-9]{1,78}$/.test(nonce["value"]) &&
     (r["named"] === undefined || normalHash(r["named"]) !== null) &&
@@ -377,7 +451,9 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * each at the last block below the signed `validBefore` where the head is at or past it. On pull the reference holds
  * it; on push it is read from the signed bytes the endpoint returns for the named transaction
  * (`eth_getRawTransactionByHash`), which must hash to that name (else `unparseable`), and where the endpoint returns
- * none the read holds no value.
+ * none, `null` or empty, the read holds no value. Signed bytes whose read depends on the block that includes them
+ * (`readsByInclusion`, a keychain signature of type `0x03`) are read at the timestamp of the block their receipt names
+ * (`inclusionIn`), and by the rule in force now where the endpoint holds no receipt for them.
  *
  * The search for H reads, from the caller's search position, else the position it must come after, else block 0, to the
  * latest head, in pages of at most 10,000 blocks halved for a range the endpoint refuses or times out on, each kept as
@@ -419,8 +495,10 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * each by its `Transfer` log with its token, recipient, amount and the log's place, read from every log of the receipt
  * whatever contract logged it, a held transfer recorded as moved to the guard; the account it names (a failed one's by
  * the recipients of the transfers it signed, since it moved nothing); whether it took the act's value; whether it is
- * the payment presented; whether it is an act the caller gave by its reference. A transaction of another type than
- * Tempo's is of another kind, and so is one that carries H in no transfer of `currency`, which `bound` never takes.
+ * the payment presented; whether it is an act the caller gave by its reference. A Tempo transaction that carries H in
+ * no transfer of `currency` is of another kind, which `bound` never takes; so is a transaction of another type, but
+ * one whose signed bytes decode (`evmTransaction`), hold H and succeeded with its sender's transfer carrying H in
+ * `currency`, which the push form's `bound` takes as it landed (`landedSplit`), its sender read from those bytes.
  * Every act of the payer that meets every test of the act asked about is that act, under whatever nonce it spends
  * (read-status rules 7 and 15), and the answer is `decide`'s, which settles on one by rule 15's one order: the
  * transaction the credential or the caller names, then the payment presented, then the first that landed. The search is a
@@ -485,11 +563,25 @@ async function splitFacts(
     // The value.
     if (ref.named !== undefined) {
       const raw = await reader.raw(ref.named);
-      if (raw !== null) {
-        const wire = bytesOf(raw);
-        if (wire === undefined || !sameBytes(keccakHex(wire), ref.named)) return nothing("unparseable");
-        v = tempoValueOf(wire);
-        if (v === undefined) return nothing("unparseable");
+      const wire = raw === null ? undefined : bytesOf(raw);
+      if (raw !== null && wire === undefined) return nothing("unparseable");
+      // No signed bytes, `null` or empty, is the endpoint holding none: the read then holds no value.
+      if (wire !== undefined && wire.length > 0) {
+        if (!sameBytes(keccakHex(wire), ref.named)) return nothing("unparseable");
+        // Read as the block that includes it reads it, where that block decides the read (`readsByInclusion`): by
+        // its receipt's block; one whose receipt the endpoint does not hold has not landed, and is read by the rule in
+        // force now.
+        let at: Inclusion | undefined;
+        if (readsByInclusion(wire, ref.network)) {
+          const receipt: EvmReceipt | null = await reader.receipt(ref.named);
+          if (receipt !== null && (!isObject(receipt) || !namesAsked(receipt.transactionHash, ref.named) || !isBlock(receipt.blockNumber))) {
+            return nothing("unparseable");
+          }
+          at = receipt === null ? undefined : await inclusionIn(reader, receipt.blockNumber)(wire);
+        }
+        const value = tempoValueOf(wire, at) ?? landedValueOf(wire);
+        if (value === undefined) return nothing("unparseable");
+        v = { ...value, transaction: normalHash(ref.named)! as Hex };
       }
     } else {
       v = {
@@ -498,6 +590,7 @@ async function splitFacts(
         nonce: BigInt(ref.nonce.value),
         signed: ref.signed,
         validBefore: ref.validBefore === undefined ? null : BigInt(ref.validBefore),
+        ...(ref.transaction === undefined ? {} : { transaction: normalHash(ref.transaction)! as Hex }),
       };
     }
     // A value read below the latest head needs the endpoint to hold that block's state, which a header it serves does
@@ -703,9 +796,11 @@ function recipientOf(input: Uint8Array): Hex | undefined {
 /**
  * One transaction read whole and classed against the reference: `missing` where the endpoint holds no receipt for it,
  * `undecodable` where what it holds does not decode, and `failed` where the endpoint failed a read of it, answered out
- * of the reader's form, or, having returned its receipt, does not return the transaction (`history-gap`). Signed bytes
- * the endpoint does not hold, `null` or empty, leave the transaction read by its receipt and its sender, what it signed
- * unshown.
+ * of the reader's form, signed bytes whose keccak256 is not the transaction's hash among them (`unparseable`), or,
+ * having returned its receipt, does not return the transaction (`history-gap`). A Tempo transaction's signed bytes are
+ * read as the block its receipt names includes them (`inclusionIn`), its header read where that block decides the read.
+ * Signed bytes the endpoint does not hold, `null` or empty, leave the transaction read by its receipt and its sender,
+ * what it signed unshown.
  */
 async function readWhole(
   ref: TempoSplitRef,
@@ -740,6 +835,8 @@ async function classed(
   if (raw !== null && bytes === undefined) return { failed: "unparseable" };
   // No signed bytes, `null` or empty, is the endpoint holding none, never bytes that do not decode.
   const wire = bytes === undefined || bytes.length === 0 ? undefined : bytes;
+  // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
+  if (wire !== undefined && !sameBytes(keccakHex(wire), transaction)) return { failed: "unparseable" };
   const moved = movedFrom(receipt.logs, ref.payer, transaction);
   if (moved === undefined) return "undecodable";
   const succeeded = receipt.status === 1;
@@ -759,17 +856,23 @@ async function classed(
   );
   // A transaction whose signed bytes the node does not hold is read by its receipt and its sender, what it signed unshown.
   const tempo = wire === undefined || wire[0] === 0x76 || wire[0] === 0x78;
+  // A transaction of another type whose signed bytes decode (`evmTransaction`): its sender is the one they recover, and
+  // it is of the pairing's kind where they hold H and its receipt shows its sender's transfer carrying H in `currency`
+  // (`landedSplit`), as a wallet's batch through an EIP-7702 delegate lands.
+  const landed = tempo || wire === undefined ? undefined : evmTransaction(wire);
   let sender: Hex;
   let calls: readonly { to: Hex | null; input: Uint8Array }[] = [];
   let value: TempoValue | undefined;
   if (tempo && wire !== undefined) {
     const tx = decodeTempoTx(wire);
-    value = tempoValueOf(wire);
+    value = tempoValueOf(wire, await inclusionIn(reader, receipt.blockNumber)(wire));
     if (isRefusal(tx) || value === undefined) return "undecodable";
     sender = value.sender;
     calls = tx.calls;
+  } else if (landed !== undefined) {
+    sender = landed.sender.toLowerCase() as Hex;
   } else {
-    // Another type than Tempo's, an act of another kind, or one whose bytes the node does not hold: its sender as the
+    // Another type than Tempo's whose bytes do not decode, or one whose bytes the node does not hold: its sender as the
     // node reads it.
     // A transaction the node does not return, though it returned the receipt, is the node not holding what its own
     // receipt names, and one without a sender, or one that names another transaction, out of the reader's form: never
@@ -787,8 +890,10 @@ async function classed(
     : calls.flatMap((c) => (memoOf(c.input) !== undefined && sameBytes(memoOf(c.input), ref.h) ? [c.to] : []));
   const carries = carriers.length > 0;
   // The pairing's carrier is a transfer of `currency` (`signedSplit`): one that carries H in another token's transfer
-  // alone is an act of another kind, which `bound` never takes.
+  // alone is an act of another kind, which `bound` never takes. A transaction of another type is of the pairing's kind
+  // only where its signed bytes hold H and it succeeded, its sender's transfer carrying H in `currency` (`landedSplit`).
   const ofCurrency = !carries || carriers.some((t) => sameBytes(t, ref.currency));
+  const ownKind = tempo ? ofCurrency : landed !== undefined && succeeded && carries && ofCurrency && holds(landed.payload, bytesOf(ref.h)!);
   // The account it names: what moved where it succeeded, the recipients of the transfers it signed where it failed.
   const named = succeeded ? moved.map((m) => m.to) : calls.flatMap((c) => (recipientOf(c.input) === undefined ? [] : [recipientOf(c.input)!]));
   const account = named.length === 0 ? "none" : named.some((to) => sameBytes(to, ref.payee)) ? "payee" : "other";
@@ -796,7 +901,7 @@ async function classed(
   if (typeof takes === "object") return { failed: takes.unreadable };
   const consumed =
     v !== undefined ? (value !== undefined ? sameValue(v, value) : takes) : ref.named !== undefined && sameBytes(transaction, ref.named);
-  const presented = presentedOf(ref, { transaction, signed: value?.signed });
+  const presented = presentedOf(ref, { transaction, signed: value?.signed ?? landed?.signed });
   const given = (query.others ?? []).some(
     (o) =>
       "ref" in o &&
@@ -811,7 +916,7 @@ async function classed(
     consumed,
     carries,
     party,
-    kind: tempo && ofCurrency ? "same" : "other",
+    kind: ownKind ? "same" : "other",
     account,
     ...(given ? { given } : {}),
     presented,
@@ -892,7 +997,8 @@ export const tempoSplitMemo = Object.freeze({
 
 /**
  * `mpp/charge/tempo/split-memo/push`. The payer broadcasts (`broadcaster` answers `"payer"` for a credential of `type`
- * `hash`) and names the transaction by its hash: `fetchPresented` reads it, then `bound` reads H in its signed bytes.
+ * `hash`) and names the transaction by its hash: `fetchPresented` reads it, then `bound` reads H in its signed bytes, a
+ * Tempo transaction's calls, or, for a transaction of another type, its signed bytes and its receipt (`pushRead`).
  * A credential of any other type gets `mpp/credential-type`, as `bound` refuses it.
  */
 export const tempoSplitMemoPush = Object.freeze({

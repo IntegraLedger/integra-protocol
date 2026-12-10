@@ -116,14 +116,15 @@ true 1
 
 ## The fields
 
-MPP carries its three forms in HTTP fields, and the package writes and reads each as the `mppx` SDK (0.17.6) does:
+MPP carries its three forms in HTTP fields, and the package writes and reads each as the `mppx` SDK (0.22.10) does:
 
 - `encodeChallenge(challenge)` writes one challenge as a `WWW-Authenticate` field value: `Payment`, then each member
   the challenge holds as a quoted-string, in the order `id`, `realm`, `method`, `intent`, `request`, `description`,
   `digest`, `expires`, `header`, `opaque`. It writes the members as given, `request` and `opaque` in the base64url
   `place` and `advertise` write, and only a value `parseChallenges` reads back as the same members: a challenge missing
   `id`, `realm`, `method`, `intent` or `request`, or holding one empty, a `header` other than
-  `Payment-Authorization`, the one value MPP allows it, a member holding a control character or a character above
+  `Payment-Authorization` in any ASCII case, the one value MPP allows it, written as given, a member holding a control
+  character or a character above
   U+00FF, which no quoted-string carries, or a value over 8,192 characters is `mpp/challenge-malformed`. A 402 offering several challenges sends one `WWW-Authenticate` field line for each.
   `parseChallenges(fieldValues)` parses `WWW-Authenticate` field values into challenges, several challenges joined into
   one value too, as fetch's `Headers.get` returns a 402's lines: each `Payment` challenge at most 8,192 characters and
@@ -163,7 +164,7 @@ profile defines it, and `no` where nothing has yet.
 | `evm` | `mpp/charge/evm/permit2` | The Permit2 witness's `challengeHash`, keccak256 of the challenge id and realm. | no |
 | `evm` | `mpp/charge/evm/transaction`, `mpp/charge/evm/hash` | Nothing signed or landed; H is in the challenge. On `transaction`, `build`'s `complete` takes an EIP-1559 transaction, else `mpp/credential-malformed`, signed for the challenge's `methodDetails.chainId`, else `evm/chain-mismatch`, as draft-evm-charge-00's transaction verification reads it. | yes |
 | `tempo` | `mpp/charge/tempo/split-memo` | The memo of the one `transferWithMemo` call to `currency` whose memo is H: the split `{recipient, amount: "1", memo: H}` that the pairing's `advertise` appends to `methodDetails.splits`, and that the stock client copies into the transaction the payer signs. The resource server's settler broadcasts it. | yes |
-| `tempo` | `mpp/charge/tempo/split-memo/push` | As on `mpp/charge/tempo/split-memo`, in a transaction the payer broadcasts and names by its hash, which `fetchPresented` reads. | yes |
+| `tempo` | `mpp/charge/tempo/split-memo/push` | As on `mpp/charge/tempo/split-memo`, in a transaction the payer broadcasts and names by its hash, which `fetchPresented` reads: a Tempo transaction, or one of another type the payer signs and its wallet lands the batch in, read by the H its signed bytes hold and the transfer from the payer carrying H in `currency` its receipt shows. | yes |
 | `solana` | `mpp/charge/solana`, `mpp/charge/solana/unsponsored` | The one LCP-form Memo instruction, holding H's LCP string (the request's `externalId`); other Memo instructions, such as split labels, are not read. The first pairing is a challenge whose `methodDetails.feePayer` is `true`, the second any other. | yes |
 | `xrpl` | `mpp/charge/xrpl` | The Payment's `InvoiceID`: H itself (the request's `methodDetails.invoiceId`), in a Payment the payer signs, single-signed or multisigned. The Payment carries no `NetworkID`: each network the challenge names has an id of at most 1024, where rippled refuses one, so a blob that carries it is `xrpl/network-mismatch`, which `build`'s `complete`, reading the blob as `bound` does, also gives. | yes |
 | `lightning` | `mpp/charge/lightning` | The BOLT11 invoice's description hash `h`, which the seller's node signs. | no |

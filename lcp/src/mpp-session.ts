@@ -103,9 +103,20 @@ import type { Broadcaster } from "./internal/broadcaster.js";
 import type { HederaVoucherTypedData } from "./internal/hedera-session.js";
 import { readKeyAuthorization, type KeyAuthorizationRead } from "./internal/key-authorization.js";
 import { keyAccount } from "./internal/tempo.js";
-import { consumerOf, laneFilter, NONCE_PRECOMPILE, readValue, sameValue, takesLane, takesProtocolNonce, tempoValueOf, type TempoSearchReader, type TempoValue } from "./internal/tempo-nonce.js";
+import { consumerOf, inclusionIn, laneFilter, NONCE_PRECOMPILE, readValue, sameValue, takesLane, takesProtocolNonce, tempoValueOf, type TempoSearchReader, type TempoValue } from "./internal/tempo-nonce.js";
 import { KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC, burnConsumer, burnFilter, readSlot, slotConsumer, type KeySlot, type SlotRead } from "./internal/tempo-key-slot.js";
-import { authorizationSignatures, carriedKeyAuthorization, keyAuthorizationSigner, tempoSender } from "./internal/tempo-envelope.js";
+import {
+  asTempoWrites,
+  authorizationSignatures,
+  carriedKeyAuthorization,
+  decodeEnvelope,
+  EXPIRING_NONCE_KEY,
+  expiringWithoutBound,
+  keyAuthorizationAsWritten,
+  keyAuthorizationSigner,
+  tempoSender,
+  type Inclusion,
+} from "./internal/tempo-envelope.js";
 import { movedFrom } from "./mpp-tempo.js";
 import { readReceiptAtMark } from "./receipt.js";
 import {
@@ -116,7 +127,7 @@ import {
   type Signed,
 } from "./internal/mpp-evm-read.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "./refusal.js";
-import { rlpBytes, rlpList } from "./rlp.js";
+import { rlpBytes, rlpList, type RlpItem } from "./rlp.js";
 import {
   ACCESS_KEY_SPEND_TOPIC,
   ACCOUNT_KEYCHAIN,
@@ -262,11 +273,13 @@ export interface SessionRef extends EvmRef {
   /** The close of a subscription: the account keychain's `KeyRevoked` whose topic 1 is `account` and topic 2 `keyId`. */
   revokes?: { account: Hex; keyId: Hex };
   /**
-   * The payer: on a Tempo session the sender of the opening's transaction, read from its `0x76` form (`tempoSender`: a
-   * secp256k1 signature's signer, recovered, the address of the key a P256 or WebAuthn signature carries, or the account
-   * a keychain (`0x04`) or configurable account (`0x05`) signature names, these four not verified offline), on an EVM
-   * session the account its authorization or permit is signed by, and on a subscription the account that signed the
-   * key authorization (`keyAuthorizationSigner`, read as the session's sender is, the keychain form excepted). With
+   * The payer: on a Tempo session the sender of the opening's transaction, read from its `0x76` form as Tempo's node
+   * reads it (`tempoSender`: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn
+   * signature carries, not verified offline; the account a configurable account (`0x05`) signature approves the
+   * transaction for, its owners' quorum verified; or the account a keychain (`0x04`) signature names, its approval
+   * verified so), on an EVM session the account its authorization or permit is signed by, and on a subscription the
+   * account that signed the key authorization (`keyAuthorizationSigner`, read as the session's sender is, the keychain
+   * form excepted). With
    * `opened`, `status` reads the Tempo opening by the search for its `ChannelOpened` (`tempoOpeningStatus`); with a
    * binding log under `KeyAuthorizationWitness`, the activation by the search for that log (`activationStatus`).
    */
@@ -280,8 +293,9 @@ export interface SessionRef extends EvmRef {
   signed?: Hex;
   /**
    * On a Tempo session, the opening transaction's single-use value: its nonce key and nonce, in decimal, and its signed
-   * `validBefore` in decimal Unix seconds, absent where it signs none. `status` reads the value by its key at the final
-   * mark and at the latest head, through a reader that reads a block's state (`TempoSearchReader`).
+   * `validBefore` in decimal Unix seconds, absent where it signs none, which only a transaction on the protocol nonce or
+   * a 2D lane can be: a reference naming the expiring nonce key without it is `unparseable`. `status` reads the value by
+   * its key at the final mark and at the latest head, through a reader that reads a block's state (`TempoSearchReader`).
    */
   nonce?: { key: string; value: string };
   validBefore?: string;
@@ -414,10 +428,13 @@ const SHORTEST_SIGNATURE = "0x00";
 /**
  * How long after the buyer's clock (the choice's `now`) a Tempo opening's `validBefore` is set, at most, in seconds.
  * Tempo's node refuses an expiring-nonce transaction whose `validBefore` is more than 300 seconds after the including
- * block's timestamp, or less than about 3 seconds after it. `now` is read when the payment is chosen, before the
- * funding and the voucher are approved and signed (a gate may sign much later, with an external signer), so the window
- * is counted from the choice and kept well below the node's 300: 240 seconds leaves 60 for a buyer's clock ahead of
- * the node's and a block that lags the second, and the whole rest for the signing and the broadcast.
+ * block's timestamp, the window from T11 (tempoxyz/tempo `tempo/v1.19.3` `crates/hardfork/src/lib.rs:354-363`), and its
+ * transaction pool refuses one less than 3 seconds after it (`crates/transaction-pool/src/validator.rs:56`,
+ * `AA_VALID_BEFORE_MIN_SECS`).
+ * `now` is read when the payment is chosen, before the funding and the voucher are approved and signed (a gate may sign
+ * much later, with an external signer), so the window is counted from the choice and kept well below the node's 300:
+ * 240 seconds leaves 60 for a buyer's clock ahead of the node's and a block that lags the second, and the whole rest
+ * for the signing and the broadcast.
  */
 const TEMPO_VALIDITY_SECONDS = 240;
 /** A request `amount`: a decimal integer without leading zeros, at most 78 digits. */
@@ -795,21 +812,24 @@ function partyOf(signer: string | undefined, payer: string, payee: string): "pay
 }
 
 /**
- * The Tempo transaction a hit names, read by its signed bytes (`eth_getRawTransactionByHash`): its sender, read from
- * its `0x76` form whatever envelope carried it (`tempoSender`: a secp256k1 signature's signer, recovered, or what a
- * P256, WebAuthn, keychain or configurable account signature carries or names, not verified offline), the open calls it
- * makes to `escrow` under `selector`, and what its sender signed (`expiringNonceHash`). A transaction of another type
- * is no Tempo transaction, its sender read from `eth_getTransactionByHash`; one the node holds no bytes for (`null` or
- * empty) is read so too, its type and what it signed not shown (`tempo` unknown); a `0x76` or `0x78` transaction that
- * does not decode is an item the read cannot decode. A transaction the node does not return from
- * `eth_getTransactionByHash`, though it returned its receipt, is the node not holding what its own receipt names,
- * `history-gap`, and one out of the reader's form, one that names another transaction among them, `unparseable`.
+ * The Tempo transaction a hit names, read by its signed bytes (`eth_getRawTransactionByHash`) as `block`, the block its
+ * receipt names, includes them (`inclusionIn`, the block's header read where that block decides the read): its sender,
+ * read from its `0x76` form whatever envelope carried it (`tempoSender`: as Tempo's node reads it, a P256 or WebAuthn
+ * signature not verified offline), the open calls it makes to `escrow` under `selector`, and what its sender signed
+ * (`expiringNonceHash`). A transaction of another type is no Tempo transaction, its sender read from
+ * `eth_getTransactionByHash`; one the node holds no bytes for (`null` or empty) is read so too, its type and what it
+ * signed not shown (`tempo` unknown); a `0x76` or `0x78` transaction that does not decode is an item the read cannot
+ * decode. A transaction the node does not return from `eth_getTransactionByHash`, though it returned its receipt, is
+ * the node not holding what its own receipt names, `history-gap`, and one out of the reader's form, one that names
+ * another transaction among them, `unparseable`, as are signed bytes whose keccak256 is not the hash asked, another
+ * transaction's.
  */
 async function tempoTxOf(
   hash: Hex,
   reader: EvmSearchReader,
   escrow: Hex,
   selector: Hex,
+  block: bigint,
 ): Promise<{ tempo: boolean | "unknown"; sender: Hex; opens: Uint8Array[]; signed?: Hex; value?: TempoValue; wire?: Uint8Array } | "undecodable" | { unreadable: UnreadableReason }> {
   let raw: unknown;
   try {
@@ -821,12 +841,20 @@ async function tempoTxOf(
   if (raw !== null && read === undefined) return { unreadable: "unparseable" };
   // No signed bytes, `null` or empty, is the endpoint holding none, never bytes of another type.
   const bytes = read === undefined || read.length === 0 ? undefined : read;
+  // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
+  if (bytes !== undefined && !sameBytes(keccakHex(bytes), hash)) return { unreadable: "unparseable" };
   if (bytes !== undefined && (bytes[0] === 0x76 || bytes[0] === 0x78)) {
+    let at: Inclusion | undefined;
+    try {
+      at = await inclusionIn(reader, block)(bytes);
+    } catch (e) {
+      return { unreadable: rejected(e) };
+    }
     const tx = decodeTempoTx(bytes);
-    const sender = tempoSender(bytes);
+    const sender = tempoSender(bytes, at);
     if (isRefusal(tx) || isRefusal(sender)) return "undecodable";
     const signed = expiringNonceHash(bytes, sender);
-    const value = tempoValueOf(bytes);
+    const value = tempoValueOf(bytes, at);
     const opens = tx.calls.filter((c) => c.to !== null && sameBytes(c.to, escrow) && c.input.length >= 4 && sameBytes(hexOf(c.input.subarray(0, 4)), selector));
     return {
       tempo: true,
@@ -954,6 +982,8 @@ async function tempoOpeningFacts(
     return { unreadable: "unparseable" };
   }
   if (ref.validBefore !== undefined && !decimal(ref.validBefore, 20)) return { unreadable: "unparseable" };
+  // An expiring nonce is bounded by its `validBefore`, which `bound` requires (`tempoOpened`).
+  if (nonce !== undefined && ref.validBefore === undefined && BigInt(ref.nonce!.key) === EXPIRING_NONCE_KEY) return { unreadable: "unparseable" };
   if (typeof reader.logs !== "function" || typeof reader.block !== "function" || typeof reader.raw !== "function") return { unreadable: "transport" };
   const o = ref.opened!;
   const v2 = o.version === "v2";
@@ -983,6 +1013,7 @@ async function tempoOpeningFacts(
           nonce: BigInt(ref.nonce.value),
           signed,
           validBefore: ref.validBefore === undefined ? null : BigInt(ref.validBefore),
+          ...(ref.transaction === undefined ? {} : { transaction: normalHash(ref.transaction)! as Hex }),
         };
   let read: Awaited<ReturnType<typeof readValue>> | undefined;
   if (value !== undefined) {
@@ -1032,7 +1063,7 @@ async function tempoOpeningFacts(
     // reference names, missing, has not landed.
     if (receipt === null) return own === true ? undefined : hold("history-gap", at);
     if (!isReceipt(receipt) || !namesAsked(receipt.transactionHash, hash) || !receipt.logs.every(isLog)) return hold("unparseable", at);
-    const tx = await tempoTxOf(hash, reader, o.address, selector);
+    const tx = await tempoTxOf(hash, reader, o.address, selector, receipt.blockNumber);
     if (typeof tx === "object" && "unreadable" in tx) return hold(tx.unreadable, at);
     if (tx === "undecodable") {
       // One the search met is named and read past; one the read names by its hash ends the search, `unparseable`.
@@ -1250,7 +1281,7 @@ async function tempoOpeningFacts(
  * The value: the key slot the presented key authorization names in the payer's keychain, `getKey(payer, keyId)` read at
  * the final head and at the latest head (`readSlot`), consumed where it names the key or reads it revoked. The keychain
  * registers a key id for an account once, before the transaction's calls run and outside their checkpoint, so a
- * reverted activation registers it too (tempoxyz/tempo@c8b89f9b `crates/evm/src/handler.rs:831-834`). Its bound is the
+ * reverted activation registers it too (tempoxyz/tempo `tempo/v1.19.3` `crates/evm/src/handler.rs:833-836`). Its bound is the
  * key authorization's `expiry` (the reference's `accessKey.expiry`), where it signs one: the keychain registers no key
  * whose expiry is not after the block's timestamp and never clears a slot, so a slot unconsumed at a head past it is
  * never consumed by the presented key authorization. Beside the slot the read holds H's burn mark for the payer,
@@ -1320,7 +1351,7 @@ async function activationStatus(ref: SessionRef, reader: EvmSearchReader, query:
 
 /**
  * The one recipient a key authorization lets its key pay, lowercase, or none where it names none or several. A scope
- * with no selector rules lets the key make any call to its target (tempoxyz/tempo@c8b89f9b
+ * with no selector rules lets the key make any call to its target (tempoxyz/tempo `tempo/v1.19.3`
  * `crates/primitives/src/transaction/key_authorization.rs:41-44`), so it names no account.
  */
 export function landedRecipient(k: Pick<KeyAuthorizationRead, "allowedCalls">): Hex | undefined {
@@ -1439,6 +1470,8 @@ async function activationFacts(
     const bytes = typeof raw === "string" ? bytesOf(raw) : undefined;
     if (raw !== null && bytes === undefined) return hold("unparseable", at);
     if (bytes === undefined || bytes.length === 0) return hold("history-gap", at);
+    // Signed bytes whose keccak256 is not the hash asked are another transaction's, out of the reader's form.
+    if (!sameBytes(keccakHex(bytes), hash)) return hold("unparseable", at);
     const carried = carriedKeyAuthorization(bytes);
     const landed = typeof carried === "string" ? readKeyAuthorization(carried) : undefined;
     if (isRefusal(carried) || isRefusal(landed)) return undecodable(item, receipt.blockNumber);
@@ -2328,7 +2361,7 @@ function withinUnsigned(
  * A Tempo v2 close: two `eip712` requests, the final voucher and then
  * `CloseAuthorization(bytes32 channelId,uint96 cumulativeAmount)` under the voucher's domain with the voucher's
  * message, and the credential of the voucher's members with the second signature as `closeSignature`, and `source`,
- * the payer's DID. The reference server refuses a v2 close without `closeSignature`: mppx 0.17.6's and 0.21.1's
+ * the payer's DID. The reference server refuses a v2 close without `closeSignature`: mppx 0.17.6's to 0.22.10's
  * credential schema requires it (`tempo/Methods.js`), and `verifyCloseAuthorization` holds it to the payer or the
  * authorized signer over that type, so the voucher's signature in its place is refused too.
  */
@@ -2424,14 +2457,15 @@ async function tempoBoundWithin(input: unknown): Promise<AtrHash | Refusal> {
  *
  * The transaction is signed for the challenge's chain, `methodDetails.chainId` (4217 where a v1 challenge names none):
  * the draft binds the channel to the escrow and the chain, and the server broadcasts this transaction there. A
- * transaction whose chain id is another is `tempo/tx-malformed`. It holds one `open` call to the escrow, whose input has
+ * transaction whose chain id is another is `tempo/tx-malformed`, and so is one that signs the expiring nonce key with no
+ * `validBefore`, which Tempo never includes (`expiringWithoutBound`). It holds one `open` call to the escrow, whose input has
  * the version's length and whose salt word is H. The call's payee, token and authorizedSigner words, and on v2 its
  * operator word, are addresses (words 0, 1 and 4 of `open(payee, token, deposit, salt, authorizedSigner)`; on v2, words
  * 0, 1, 2 and 5 of `open(payee, operator, token, deposit, salt, authorizedSigner)`), the signature gives the sender
  * (`tempoSender`), the payer the draft recovers from the transaction, and each entry of its `aa_authorization_list` is
  * a list of four items ending in a signature that is not a keychain signature of type `0x03`, which Tempo's node
- * refuses there as in the sender's signature, nor a configurable account signature (`0x05`), which Tempo's T14 upgrade
- * notes state is not valid in authorization lists (`authorizationSignatures`); else `tempo/tx-malformed`.
+ * refuses there as in the sender's signature, nor a configurable account signature (`0x05`), alone or as a keychain
+ * signature's approval, which Tempo's node refuses there (`authorizationSignatures`); else `tempo/tx-malformed`.
  *
  * Then the payload's `channelId` is read, where the draft compares the channel id: one that is not a 32-byte hash is
  * `mpp/credential-malformed`. On v1, it is the channel this transaction opens: `evmChannelId` over the sender, the
@@ -2466,6 +2500,7 @@ function tempoOpened(
   const tx = decodeTempoTx(raw);
   if (isRefusal(tx)) return tx;
   if (tx.chainId !== BigInt(p.chainId)) return refusal("tempo/tx-malformed");
+  if (expiringWithoutBound(decodeEnvelope(raw) as RlpItem[])) return refusal("tempo/tx-malformed");
   const selector = p.version === "v2" ? OPEN_V2_SELECTOR : OPEN_V1_SELECTOR;
   const opens = tx.calls.filter(
     (c) => c.to !== null && sameBytes(c.to, p.escrow) && c.input.length >= 4 && hexOf(c.input.subarray(0, 4)) === selector,
@@ -2552,7 +2587,8 @@ async function tempoKeys(input: unknown): Promise<Omit<SessionRef, "payee"> | Re
  * not decode, an empty one among them, is signed for a chain other than the challenge's, `methodDetails.chainId`, has a
  * signature that gives no sender (`tempoSender`: a keychain signature of type `0x03` among them), or holds an
  * `aa_authorization_list` entry that is not a list of four items ending in a signature or one signed with a keychain
- * signature of type `0x03` or a configurable account signature (`0x05`) (`authorizationSignatures`), is
+ * signature of type `0x03` or a configurable account signature (`0x05`), alone or as a keychain signature's approval
+ * (`authorizationSignatures`), is
  * `tempo/tx-malformed`; one without exactly one `open` call to
  * the escrow with H as its salt is `tempo/open-not-found`, `tempo/open-ambiguous` or `tempo/salt-not-bound`; and one
  * whose sender is not `from`, or whose `open` call names another payee, operator, token or authorizedSigner, is
@@ -2827,7 +2863,7 @@ async function subscriptionBound(input: unknown): Promise<AtrHash | Refusal> {
  * `accessKey` records the key, the challenge's issued key that the key authorization authorizes (`authorizedKey`), with
  * that token and recipient for `keySearch`, and the key authorization's `expiry`, the bound of the key's slot. `payer` is the account that signed the key authorization
  * (`keyAuthorizationSigner`), and `signed` the payment presented, keccak-256 over the signed key authorization's bytes
- * whole; with them `status` reads the activation by its search (`activationStatus`). Of the request it reads only the
+ * whole, a secp256k1 signature's `v` as Tempo's node writes it back, 27 or 28 (`keyAuthorizationAsWritten`); with them `status` reads the activation by its search (`activationStatus`). Of the request it reads only the
  * chain.
  */
 async function subscriptionReference(input: unknown, option: MppChallenge): Promise<SessionRef | Refusal> {
@@ -2855,7 +2891,8 @@ async function subscriptionKeys(input: unknown): Promise<Omit<SessionRef, "payee
     search: { address: ACCOUNT_KEYCHAIN, topics: [KEY_AUTHORIZATION_WITNESS_TOPIC, null, w.h] },
     accessKey: { keyId: w.keyId, token: scope.token, to, ...(w.key.expiry === undefined ? {} : { expiry: w.key.expiry.toString() }) },
     payer,
-    signed: keccakHex(signed),
+    // The key authorization as a landed transaction carries it, its secp256k1 `v` written back as Tempo writes it.
+    signed: keccakHex(keyAuthorizationAsWritten(signed)),
   };
 }
 
@@ -2919,10 +2956,13 @@ async function subscriptionBuild(choice: SessionChoice, h: AtrHash): Promise<Key
     request: { kind: "tempo-key-authorization", authorization, digest: keccakHex(unsigned) },
     complete(accountSignature: Hex): MppCredential<MppChallenge> | Refusal {
       if (!isHexBytes(accountSignature, 1, MAX_SIGNATURE_BYTES)) return refusal("mpp/credential-malformed");
-      const signed = encodeKeyAuthorization(authorization, accountSignature);
+      // As Tempo's node writes the signature back, so that the credential's key authorization is the one a landed
+      // transaction carries, whatever `v` the account's signer gave (`asTempoWrites`).
+      const written = hexOf(asTempoWrites(bytesOf(accountSignature)!));
+      const signed = encodeKeyAuthorization(authorization, written);
       // A key authorization over its own bound is still measured in its credential first, as `bound` reads them: the
       // same RLP list, rlp([authorization, signature]), that `encodeKeyAuthorization` writes within the bound.
-      const carried = signed instanceof Uint8Array ? signed : rlpList([unsigned, rlpBytes(bytesOf(accountSignature)!)]);
+      const carried = signed instanceof Uint8Array ? signed : rlpList([unsigned, rlpBytes(bytesOf(written)!)]);
       const credential = measured({ challenge, source, payload: { type: "keyAuthorization", signature: hexOf(carried) } });
       if (isRefusal(credential)) return credential;
       return signed instanceof Uint8Array ? credential : signed;

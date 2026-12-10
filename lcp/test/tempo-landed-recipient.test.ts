@@ -1,5 +1,5 @@
 // `landedRecipient`: the one account a landed key authorization lets its key pay. Tempo reads a call scope with no
-// selector rules as allowing any selector on its target (tempoxyz/tempo@c8b89f9b
+// selector rules as allowing any selector on its target (tempoxyz/tempo `tempo/v1.19.3`
 // `crates/primitives/src/transaction/key_authorization.rs:41-44`).
 import { describe, expect, it } from "vitest";
 import type { Hex } from "../src/evm-abi.js";

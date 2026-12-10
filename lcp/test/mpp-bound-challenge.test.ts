@@ -8,7 +8,10 @@
 // its refusal, or `mpp/not-this-pairing` where it names other pairings, or, on Lightning, `ln/invoice-malformed` where it
 // names the pairing for a challenge without the invoice the seller's node writes after `place`. Under one it names,
 // `bound` gives H again, or refuses with a code that compares what the payer signed or landed with the challenge; each
-// such code is listed below with what it compares, and each is seen. Then each vector file's `boundChallenge` rows.
+// such code is listed below with what it compares, and each is seen. The one exception is stated: the Tempo charge's
+// push form reads a payment that already moved under a challenge that offers no push form, one naming the pull form or
+// one whose fee is paid for the payer (profile mpp-charge-tempo-split-memo rule 3), as under one it names. Then each
+// vector file's `boundChallenge` rows.
 import { readdirSync, readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { BINDINGS, canonicalJson, isRefusal, type Json } from "../src/index.js";
@@ -173,6 +176,25 @@ function filterCode(c: MppChallenge, pairing: string): string | null | "invoicel
   if (!(named as readonly string[]).includes(pairing)) return "mpp/not-this-pairing";
   return pairingsOfPlaced(c).includes(pairing as never) ? null : "invoiceless";
 }
+const PUSH = "mpp/charge/tempo/split-memo/push";
+/**
+ * Whether the Tempo charge's push form reads a payment that already moved under `c`, which offers no push form (profile
+ * mpp-charge-tempo-split-memo rule 3): a challenge as placed that names the pull form, or one whose fee is paid for the
+ * payer that names the push form once its `feePayer` is `false`.
+ */
+function landedPush(c: MppChallenge, pairing: string): boolean {
+  if (pairing !== PUSH || pairingsOfPlaced(c).includes(PUSH)) return false;
+  if (pairingsOfPlaced(c).includes("mpp/charge/tempo/split-memo")) return true;
+  let r: unknown;
+  try {
+    r = decoded(c);
+  } catch {
+    return false;
+  }
+  if (!isObj(r) || !isObj(r["methodDetails"]) || r["methodDetails"]["feePayer"] !== true) return false;
+  const unsponsored = { ...r, methodDetails: { ...r["methodDetails"], feePayer: false } } as Record<string, Json>;
+  return pairingsOfPlaced({ ...c, request: encoded(unsponsored) }).includes(PUSH);
+}
 /** The refusal of a challenge the filter refuses for `pairing`. */
 const codeOf = (code: string | null | "invoiceless", pairing?: string) =>
   code === "invoiceless" ? (pairing?.startsWith("mpp/charge/tempo/") ? "mpp/split-not-placed" : "ln/invoice-malformed") : code;
@@ -227,6 +249,8 @@ interface Answer {
   where: string;
   what: string;
   named: boolean;
+  /** The push form reads a payment that already moved under the challenge, which offers no push form (`landedPush`). */
+  landed: boolean;
   code: string | null | "invoiceless";
   bound: unknown;
   own: unknown;
@@ -256,6 +280,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
           where,
           what,
           named: pairingsOfPlaced(challenge).includes(pairing.id as never),
+          landed: landedPush(challenge, pairing.id),
           code,
           bound: await pairing.bound(presented),
           own,
@@ -286,11 +311,22 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
     ]);
   });
 
+  it("the push form reads as landed only the challenges rule 3 names, and binds there as under its own", () => {
+    const landed = rowsOf(answers, "every answer", {
+      exact: 1,
+      keep: ["the challenges the push form reads as landed", (a) => a.landed],
+      leave: ["the others", (a) => !a.landed],
+    });
+    expect(landed.map((a) => [a.pairing, a.what, a.named, a.code, a.bound === a.own])).toEqual([
+      [PUSH, "methodDetails.feePayer true", false, "mpp/not-this-pairing", true],
+    ]);
+  });
+
   it("under a challenge pairingsOfPlaced does not name, bound and reference refuse with the code pairingsOf gives", () => {
     const refused = rowsOf(answers, "every answer", {
       exact: 2138,
-      keep: ["the challenges pairingsOfPlaced does not name for the pairing", (a) => !a.named],
-      leave: ["the challenges it names", (a) => a.named],
+      keep: ["the challenges pairingsOfPlaced does not name for the pairing, nor the push form reads as landed", (a) => !a.named && !a.landed],
+      leave: ["the challenges it names, or the push form reads as landed", (a) => a.named || a.landed],
     });
     const differ = refused.filter(
       (a) =>
@@ -305,8 +341,8 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
   it("under a challenge it names, bound gives H again or a refusal naming what it compares, and reference reads", () => {
     const named = rowsOf(answers, "every answer", {
       exact: 2857,
-      keep: ["the challenges pairingsOfPlaced names for the pairing", (a) => a.named],
-      leave: ["the challenges it does not name", (a) => !a.named],
+      keep: ["the challenges pairingsOfPlaced names for the pairing, or the push form reads as landed", (a) => a.named || a.landed],
+      leave: ["the challenges it does not name, nor the push form reads as landed", (a) => !a.named && !a.landed],
     });
     const seen = new Set<string>();
     let bindings = 0;

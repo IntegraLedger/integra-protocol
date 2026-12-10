@@ -109,12 +109,11 @@ On `mpp/session/tempo`, the opening transaction is signed for the challenge's ch
 where a v1 challenge names none), else `tempo/tx-malformed`. On the v2 escrow, the payload's descriptor carries the
 `open` call's salt and, as draft-tempo-session-00 requires, its payee, operator, token and authorizedSigner, the open
 transaction's sender, as its payer (a secp256k1 signature's signer, recovered; the address of the key a P256 or
-WebAuthn signature carries; or the account a keychain (`0x04`) or configurable account (`0x05`) signature names; a
-P256, WebAuthn, keychain or configurable account signature is not verified offline), and the expiring nonce hash of
-that transaction under that sender, else `tempo/descriptor-mismatch`. A keychain signature (`0x04`) whose inner
-signature is a configurable account signature (`0x05`) is refused, `tempo/tx-malformed`: lcp reads a keychain's inner
-signature only as a secp256k1, P256 or WebAuthn signature, so a payer whose opening is signed so cannot open a session
-through lcp. On the v1 escrow, the payload's `channelId` is the channel that
+WebAuthn signature carries; the account a configurable account (`0x05`) signature approves for, its owners' quorum
+verified as Tempo's node verifies it; or the account a keychain (`0x04`) signature names, its approval, a primitive
+signature or a configurable access key's `0x05` signature, verified so; a P256 or WebAuthn signature is not verified
+offline, and neither an access key's authorization nor a configurable account's stored config is read), and the
+expiring nonce hash of that transaction under that sender, else `tempo/descriptor-mismatch`. On the v1 escrow, the payload's `channelId` is the channel that
 transaction opens, computed from its sender and its `open` call, else `mpp/channel-not-bound`.
 
 The transaction is checked first, its `open` call and then its sender, as draft-tempo-session-00's open verification
@@ -175,7 +174,7 @@ signatures in that order and writes the second as `closeSignature`, which the st
 
 A Tempo session's opening signs its voucher at the challenge's `amount`, the price of the request the opening pays, as
 mppx's client does; the stock server refuses an opening whose voucher is below it, and `build` refuses a `deposit` below
-that amount, as mppx's client and server do. In these Tempo forms lcp builds what the stock library (mppx 0.17.6) takes
+that amount, as mppx's client and server do. In these Tempo forms lcp builds what the stock library (mppx 0.22.10) takes
 where draft-tempo-session-00 differs: the draft's opening voucher is "the initial zero-amount voucher", its close payload
 carries one signature, and it defines no `source`. A v1 session is built the same way by analogy, its close a single
 voucher: no stock v1 server exists to confirm it, since mppx's server issues only `sessionProtocol` `v2`. The opening's `funding.validBefore`

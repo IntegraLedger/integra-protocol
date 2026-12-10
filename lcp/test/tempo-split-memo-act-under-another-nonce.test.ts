@@ -3,9 +3,10 @@
 // value lapses; the payer's charge under another nonce, carrying H to the payee, landed. The read settled on neither,
 // treating that charge as a second act of the payer that decides nothing, and answered as if no act had landed. On a
 // constructed ledger (test/eip155-tempo-mpp-tempo-ledger.ts), one block a second; the transactions are stock `mppx`
-// 0.17.6's, signed through the vectors' oracle (test/eip155-tempo-mpp-split-oracle.ts) with Anvil's published
+// 0.22.10's, signed through the vectors' oracle (test/eip155-tempo-mpp-split-oracle.ts) with Anvil's published
 // development key #0 as the payer, under a challenge lcp's `advertise` placed; their receipts carry the `Transfer` and
 // `TransferWithMemo` logs a TIP-20 `transferWithMemo` call emits, written here.
+import { keccak256 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
 import type { Hex } from "../src/evm-abi.js";
@@ -13,7 +14,7 @@ import type { EvmLog } from "../src/evm.js";
 import { TRANSFER_TOPIC } from "../src/internal/evm.js";
 import { tempoSplitMemo, type TempoSplitRef } from "../src/mpp-tempo.js";
 import { TRANSFER_WITH_MEMO_TOPIC } from "../src/tempo.js";
-import { txHashOf, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import type { LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
 import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
 
@@ -57,7 +58,7 @@ describe("mpp/charge/tempo/split-memo: the payment presented never lands; the pa
     const ref = await tempoSplitMemo.reference(presented.credential as never, placed() as never);
     if ("refused" in ref) throw new Error(ref.code);
     const raw = retry.credential.payload["signature"] as Hex;
-    const landed: LedgerTx = { hash: txHashOf("retry"), block: 20n, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: paidLogs(raw), raw };
+    const landed: LedgerTx = { hash: keccak256(raw), block: 20n, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: paidLogs(raw), raw };
     // The final head, block 100, is past the presented transaction's validBefore: its value is read at the last block
     // below it, unconsumed there.
     expect(BigInt(NOW) + 100n).toBeGreaterThan(BigInt((ref as TempoSplitRef).validBefore!));
@@ -69,7 +70,7 @@ describe("mpp/charge/tempo/split-memo: the payment presented never lands; the pa
     });
     expect(await tempoSplitMemo.status(ref as TempoSplitRef, reader, { act: "payment", finality: "finalized" })).toMatchObject({
       state: "settled",
-      transaction: txHashOf("retry"),
+      transaction: keccak256(raw),
       position: 20n,
       finality: "finalized",
       presented: "no",

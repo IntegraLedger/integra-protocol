@@ -1,8 +1,9 @@
-// The oracle of the Tempo split-memo vectors: stock `mppx` 0.17.6's Tempo charge client paying a challenge lcp placed,
-// signing with the published Anvil development key #0. Nothing reaches a network: the viem client's transport answers
-// the few JSON-RPC calls the client makes (chain id, fees, gas) with fixed values, and on push it takes the signed
-// transaction the client sends and answers with a receipt for it. The clock and viem's random `validAfter` are fixed
-// while the client runs, so its output is reproducible.
+// The oracle of the Tempo split-memo vectors: stock `mppx` 0.22.10's Tempo charge client, on viem 2.58.10, paying a
+// challenge lcp placed, signing with the published Anvil development key #0. Nothing reaches a network: the viem
+// client's transport answers the few JSON-RPC calls the client makes (chain id, fees, gas, the payer's fee-token
+// preference) with fixed values, and on push it takes the signed transaction the client sends and answers with a
+// receipt for it. The clock and every random byte are fixed while the client runs, viem's random expiring `nonce` among
+// them, so its output is reproducible.
 import { Credential } from "mppx";
 import { tempo } from "mppx/client";
 import { concat, createClient, custom, keccak256, type Hex } from "viem";
@@ -68,6 +69,12 @@ export async function mppxPays(challenge: WireChallenge, mode: "pull" | "push", 
         return { number: "0x10", baseFeePerGas: "0x4a817c800", timestamp: `0x${nowSeconds.toString(16)}`, transactions: [] };
       case "eth_getTransactionCount":
         return "0x0";
+      // The fee manager's `getUserToken(payer)`, the one call the client makes: the zero address, the payer holding no
+      // fee-token preference. Where the payer pays the fee, the stock client then signs `currency` as the fee token, it
+      // being a default fee token (mppx 0.22.10 src/tempo/internal/fee-token.ts:54-72, payerFeeToken); a transport that
+      // refused the call would have it sign no fee token, which is not what the stock client signs on a chain.
+      case "eth_call":
+        return `0x${"00".repeat(32)}`;
       case "eth_sendRawTransactionSync": {
         sent = (params as Hex[])[0]!;
         const hash = keccak256(sent);
@@ -156,14 +163,30 @@ export function placedByProfile(o: WireChallenge): WireChallenge {
 }
 
 
-/** The members viem 2.57.4's Tempo reader (`Transaction.deserialize`) gives of a signed transaction. */
-export function viemRead(wire: Hex): { type: string; nonceKey: string; validBefore: string; calls: { to: string; data: string }[] } {
+/** The members viem 2.58.10's Tempo reader (`Transaction.deserialize`) gives of a signed transaction. */
+export function viemRead(wire: Hex): {
+  type: string;
+  nonceKey: string;
+  nonce: string;
+  validBefore: string;
+  feeToken: string | null;
+  calls: { to: string; data: string }[];
+} {
   const t = Transaction.deserialize(wire as never) as unknown as {
     nonceKey: bigint;
+    nonce: number;
     validBefore: number;
+    feeToken?: string;
     calls: { to: string; data: string }[];
   };
-  return { type: wire.slice(0, 4), nonceKey: String(t.nonceKey), validBefore: String(t.validBefore), calls: t.calls };
+  return {
+    type: wire.slice(0, 4),
+    nonceKey: String(t.nonceKey),
+    nonce: String(t.nonce),
+    validBefore: String(t.validBefore),
+    feeToken: t.feeToken ?? null,
+    calls: t.calls,
+  };
 }
 
 const PULL = "mpp/charge/tempo/split-memo";
@@ -201,7 +224,7 @@ export async function splitVectors(): Promise<Record<string, unknown>> {
           currency: CURRENCY,
           h: H,
           validBefore: read.validBefore,
-          nonce: { key: read.nonceKey, value: "0" },
+          nonce: { key: read.nonceKey, value: read.nonce },
           ...(paid.sent === undefined ? {} : { named: keccak256(paid.sent) }),
         },
       },
@@ -211,7 +234,9 @@ export async function splitVectors(): Promise<Record<string, unknown>> {
   const challenges = [
     { case: "supportedModes [\"pull\"] names the pull form alone", offer: offer(true, ["pull"]), expect: [PULL] },
     { case: "supportedModes [\"push\"] names the push form alone", offer: offer(false, ["push"]), expect: [PUSH] },
-    { case: "supportedModes absent names both forms; feePayer true takes nothing away", offer: withDetails({ supportedModes: undefined }), expect: both },
+    { case: "supportedModes absent with feePayer true names the pull form alone: a sponsored charge is never pushed", offer: withDetails({ supportedModes: undefined }), expect: [PULL] },
+    { case: "supportedModes absent with feePayer false names both forms", offer: withDetails({ supportedModes: undefined, feePayer: false }), expect: both },
+    { case: "supportedModes [\"push\"] with feePayer true names no pairing: the stock client pays it neither way", offer: withDetails({ supportedModes: ["push"] }), expect: [] },
     { case: "methodDetails.zones is refused", offer: withDetails({ zones: [{ zoneId: 1 }] }), expect: { refused: true, code: "mpp/zones-not-served" } },
     { case: "machineTokenEnabled true is refused", offer: withDetails({ machineTokenEnabled: true }), expect: { refused: true, code: "mpp/machine-token-enabled" } },
     { case: "methodDetails.memo is the carrier taken", offer: withDetails({ memo: `0x${"00".repeat(32)}` }), expect: { refused: true, code: "mpp/carrier-taken" } },
@@ -223,11 +248,13 @@ export async function splitVectors(): Promise<Record<string, unknown>> {
   return {
     about:
       "Vectors for mpp/charge/tempo/split-memo and mpp/charge/tempo/split-memo/push (profile mpp-charge-tempo-split-memo.md). " +
-      "Oracle: stock mppx 0.17.6's Tempo charge client (mppx/client tempo.charge) paying each placed challenge with the " +
-      "published Anvil development key #0, at the fixed clock `now` with viem's random validAfter bytes fixed at 0x11, " +
-      "through a transport that answers chain id, fees and gas and, on push, takes the sent transaction " +
+      "Oracle: stock mppx 0.22.10's Tempo charge client (mppx/client tempo.charge) on viem 2.58.10 paying each placed " +
+      "challenge with the published Anvil development key #0, at the fixed clock `now` with every random byte fixed at 0x11, " +
+      "so that viem's random expiring nonce is 0x111111111111, through a transport that answers chain id, fees, gas and the " +
+      "payer's fee-token preference (none, so the stock client signs `currency` as the fee token where the payer pays the fee) " +
+      "and, on push, takes the sent transaction " +
       "(test/eip155-tempo-mpp-split-oracle.ts, which rebuilds this file whole); `authorization` is the Authorization header value " +
-      "the client returned, its credential the base64url JSON after \"Payment \"; `viem` is viem 2.57.4's Tempo reader of the " +
+      "the client returned, its credential the base64url JSON after \"Payment \"; `viem` is viem 2.58.10's Tempo reader of the " +
       "signed bytes, which names the split call carrying H. `placed` is the profile's rule 1 applied by that module, not by " +
       "lcp: the split {recipient, amount: \"1\", memo: H} appended in RFC 8785 form. H is SHA-256 of \"abc\" (FIPS 180-2 B.1). " +
       "`challenges` are pairingsOf's answers the profile's rules 2 to 4 state.",

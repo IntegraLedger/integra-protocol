@@ -5,7 +5,10 @@
 // answers from the key authorizations the ledger's Tempo transactions carry (each registers its key for its sender in
 // its block, whatever its result) and from `keys`, slots registered or revoked by no transaction the ledger holds; its
 // `isKeyAuthorizationWitnessBurned` from the `KeyAuthorizationWitnessBurned` logs of the ledger's succeeded transactions
-// and from `burns`, witnesses burned by no transaction the ledger holds. Constructed, not recorded.
+// and from `burns`, witnesses burned by no transaction the ledger holds. A sponsored payment lands on it as a chain
+// holds one, the `0x76` transaction its fee payer co-signed (`coSigned`). Constructed, not recorded.
+import { privateKeyToAccount } from "viem/accounts";
+import { Transaction } from "viem/tempo";
 import { addressWord, bytesOf, concat, hexOf, keccakHex, uintOf, uintWord, type Hex } from "../src/evm-abi.js";
 import { ReaderError } from "../src/evm.js";
 import { readKeyAuthorization } from "../src/internal/key-authorization.js";
@@ -15,6 +18,24 @@ import { isRefusal } from "../src/refusal.js";
 import { ACCOUNT_KEYCHAIN } from "../src/tempo.js";
 import { EXPIRING_NONCE_KEY, GET_NONCE_SELECTOR, NONCE_PRECOMPILE, tempoValueOf, type TempoSearchReader, type TempoValue } from "../src/internal/tempo-nonce.js";
 import { ledgerReader, type LedgerSpec } from "./eip155-tempo-mpp-ledger.js";
+
+/** Anvil's published development key #3 (its address 0x90F79bf6EB2c4f870365E785982E1f101E93b906): the fee payer. */
+export const FEE_PAYER_KEY = "0x7c852118294e51e653712a81e05800f419141751be58f605c371e15141b007a6" as const;
+
+/**
+ * The transaction a chain holds for a sponsored payment: the `0x78` envelope `envelope` its sender signed, co-signed by
+ * the fee payer `key` with `feeToken`, as viem's Tempo serializer co-signs it for a fee payer (viem 2.58.10
+ * `tempo/Transaction.ts`, `serialize` with a `feePayer` account): the `0x76` envelope whose item 11 is the fee payer's
+ * `[v, r, s]` over Tempo's `fee_payer_signature_hash`, keccak256 of `0x78` and the fields with `fee_token` and the
+ * sender's address in item 11 (tempoxyz/tempo `tempo/v1.19.3`
+ * `crates/primitives/src/transaction/tempo_transaction.rs:409-432`). Its hash is not one the sender saw; what its sender
+ * signed, and so its expiring nonce's value, is the envelope's.
+ */
+export async function coSigned(envelope: Hex, feeToken: Hex, key: Hex = FEE_PAYER_KEY): Promise<Hex> {
+  if (envelope.slice(0, 4).toLowerCase() !== "0x78") throw new Error("a sponsored payment is co-signed from its 0x78 envelope");
+  const tx = Transaction.deserialize(envelope as never) as Record<string, unknown> & { signature: never };
+  return (await Transaction.serialize({ ...tx, feeToken, feePayer: privateKeyToAccount(key) } as never, tx.signature)) as Hex;
+}
 
 export interface TempoLedgerSpec extends LedgerSpec {
   /** Values a transaction the ledger does not hold took, each from its block on. */

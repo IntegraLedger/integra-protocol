@@ -1,6 +1,6 @@
 // The Tempo split-memo charge's codecs against vectors/mpp-charge-tempo-split-memo.json, whose oracle is stock mppx
-// 0.17.6 paying the challenges the profile places (test/eip155-tempo-mpp-split-oracle.ts). With WRITE_SPLIT_VECTORS=1
-// the first test writes the file from the oracle instead of comparing it.
+// 0.22.10 on viem 2.58.10 paying the challenges the profile places (test/eip155-tempo-mpp-split-oracle.ts). With
+// WRITE_SPLIT_VECTORS=1 the first test writes the file from the oracle instead of comparing it, byte for byte.
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { concat, fromRlp, keccak256, toHex, toRlp, type Hex as ViemHex } from "viem";
@@ -9,7 +9,7 @@ import { FETCHED, issuedDigest, pairingsOf, pairingsOfPlaced, placeSplit, tie } 
 import { tempoSplitMemo, tempoSplitMemoPush } from "../src/mpp-tempo.js";
 import type { TempoSearchReader as EvmSearchReader } from "../src/tempo.js";
 import { heldOf } from "./mpp-fixtures.js";
-import { DEV_KEY, H, splitVectors, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
+import { DEV_KEY, H, NOW, mppxPays, splitVectors, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
 import T14 from "./fixtures/tempo-t14-configurable.json" with { type: "json" };
 
 const FILE = new URL("../vectors/mpp-charge-tempo-split-memo.json", import.meta.url);
@@ -31,9 +31,9 @@ const LINK = "https://seller.example/atr";
 
 describe("mpp-charge-tempo-split-memo.json", () => {
   it("is the oracle's output, whole", { timeout: 60_000 }, async () => {
-    const built = JSON.parse(JSON.stringify(await splitVectors()));
-    if (process.env["WRITE_SPLIT_VECTORS"] === "1") writeFileSync(FILE, `${JSON.stringify(built, null, 1)}\n`);
-    else expect(V).toEqual(built);
+    const built = `${JSON.stringify(await splitVectors(), null, 1)}\n`;
+    if (process.env["WRITE_SPLIT_VECTORS"] === "1") writeFileSync(FILE, built);
+    else expect(readFileSync(FILE, "utf8")).toBe(built);
   });
 
   for (const [name, f] of FORMS) {
@@ -76,12 +76,15 @@ describe("mpp-charge-tempo-split-memo.json", () => {
   }
 
   // Tempo's node validates each `aa_authorization_list` entry's signature as it validates the sender's: it refuses a
-  // keychain signature of type 0x03 there once T1C is active (crates/revm/src/handler.rs), and Tempo's T14 upgrade notes
-  // state that the configurable account signature, 0x05 ‖ rlp([account, config, approvals]), "isn't valid as a fee payer
-  // signature, in subblock transactions, or in authorization lists". The stock client's transaction is re-signed by its
-  // own key with one entry in its list, on both pull envelopes and on the push form's fetched bytes: a 65-byte secp256k1
-  // signature (read), a 0x03 keychain signature, and the 0x05 sender signature a T14 node included
-  // (tempo-t14-configurable.json, k1/transaction), byte for byte.
+  // keychain signature of type 0x03 there from T1C (tempoxyz/tempo `tempo/v1.19.3` crates/evm/src/handler.rs:1415-1426),
+  // and Tempo's T14 upgrade notes state that the configurable account signature, 0x05 ‖ rlp([account, config,
+  // approvals]), "isn't valid as a fee payer signature, in subblock transactions, or in authorization lists". The stock
+  // client's transaction is re-signed by its own key with one entry in its list, on both pull envelopes and on the push
+  // form's fetched bytes: a 65-byte secp256k1 signature (read), a 0x03 keychain signature, and the 0x05 sender signature
+  // a T14 node included (tempo-t14-configurable.json, k1/transaction), byte for byte. A pull's transaction is read with
+  // no block that includes it, by the rule in force now, and the push form's in the block the vector's push names, whose
+  // timestamp fetchPresented reads for a transaction carrying a 0x03 signature: the oracle's clock (`fixed.now`), past
+  // T1C.
   it("bound and reference refuse a transaction whose authorization list carries a 0x03 or a 0x05 signature", async () => {
     const k1 = (T14.entries as { id: string; hex: string }[]).find((e) => e.id === "k1/transaction")!;
     const five = (fromRlp(`0x${k1.hex.slice(4)}`) as unknown[]).at(-1) as ViemHex;
@@ -118,7 +121,7 @@ describe("mpp-charge-tempo-split-memo.json", () => {
       const raw = await resigned(p.fetched!.raw as ViemHex, list);
       const transaction = keccak256(raw);
       const presented = { ...structuredClone(p.credential), payload: { ...p.credential.payload, hash: transaction } };
-      return heldOf({ presented, fetched: { ...p.fetched!, transaction, raw } });
+      return heldOf({ presented, fetched: { ...p.fetched!, transaction, raw, timestamp: BigInt(V.fixed.now) } });
     };
     forms.push(["push", tempoSplitMemoPush, pushed, p.placed]);
     const txMalformed = { refused: true, code: "tempo/tx-malformed" };
@@ -193,5 +196,19 @@ describe("the push form", () => {
     expect(pairingsOfPlaced(pullOnly as never)).toEqual([tempoSplitMemo.id]);
     expect(await tempoSplitMemoPush.bound(c)).toBe(H);
     expect(await tempoSplitMemo.bound(c)).toEqual({ refused: true, code: "mpp/credential-type" });
+  });
+
+  it("the stock client pays a sponsored charge by no push, and a push that moved under one is read as the chain took it", async () => {
+    const sponsored = (o: WireChallenge): WireChallenge => {
+      const r = JSON.parse(Buffer.from(o.request, "base64url").toString("utf8"));
+      return { ...o, request: Buffer.from(JSON.stringify({ ...r, methodDetails: { ...r.methodDetails, feePayer: true } })).toString("base64url") };
+    };
+    const pushOnly = sponsored(f.placed);
+    await expect(mppxPays(pushOnly, "push", NOW)).rejects.toThrow("Push mode is not supported for a challenge with a fee payer.");
+    expect(pairingsOfPlaced(pushOnly as never)).toEqual([]);
+    const c = heldOf({ presented: { ...structuredClone(f.credential), challenge: pushOnly }, fetched: f.fetched });
+    expect(await tempoSplitMemoPush.bound(c)).toBe(H);
+    const own = heldOf({ presented: structuredClone(f.credential), fetched: f.fetched });
+    expect(await tempoSplitMemoPush.reference(c, pushOnly as never)).toEqual(await tempoSplitMemoPush.reference(own, f.placed as never));
   });
 });

@@ -1,5 +1,5 @@
 // The Tempo split-memo charge's `status` (profile `mpp/charge/tempo/split-memo`, rule 10) where the payer paid two
-// charges under one H: each stock `mppx` 0.17.6 transaction signs its own expiring nonce, so both can land. Every act of
+// charges under one H: each stock `mppx` 0.22.10 transaction signs its own expiring nonce, so both can land. Every act of
 // the payer that meets every test of the act asked about is that act, under whatever nonce it spends (read-status rules 7
 // and 15): where the read finds more than one it settles on one by rule 15's one order, the transaction the credential
 // or the caller names, then the payment presented, then the first that landed, `presented` `no` where it is not the
@@ -15,8 +15,9 @@ import type { EvmLog } from "../src/evm.js";
 import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitQuery, type TempoSplitRef } from "../src/mpp-tempo.js";
 import { TRANSFER_WITH_MEMO_TOPIC } from "../src/tempo.js";
 import { TRANSFER_TOPIC } from "../src/internal/evm.js";
+import { keccak256 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { txHashOf, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
+import { ledgerHash, type LedgerSpec, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader as ledgerReader } from "./eip155-tempo-mpp-tempo-ledger.js";
 import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
 
@@ -65,8 +66,9 @@ function paidLogs(raw: Hex): EvmLog[] {
   return [...transferLogs(PAYER, PAYEE, 9999n, attribution), ...transferLogs(PAYER, PAYEE, 1n, H)];
 }
 
+/** A landed charge, named, as a node names it, by keccak256 of its signed bytes `raw`. */
 function tx(name: string, block: bigint, raw: Hex): LedgerTx {
-  return { hash: txHashOf(name), block, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: paidLogs(raw), raw };
+  return { hash: ledgerHash(name, raw), block, status: 1, from: PAYER, to: CURRENCY, input: "0x", logs: paidLogs(raw), raw };
 }
 
 function ledger(txs: readonly LedgerTx[], heads = { latest: 30n, safe: 30n, finalized: 30n }): LedgerSpec {
@@ -94,7 +96,7 @@ describe("mpp/charge/tempo/split-memo: two charges of the payer under one H, rea
     const both = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)]);
     expect(await tempoSplitMemo.status(ref, ledgerReader(both), query())).toMatchObject({
       state: "settled",
-      transaction: txHashOf("second"),
+      transaction: keccak256(second.raw),
       position: 12n,
       presented: "yes",
       foreign: [],
@@ -106,20 +108,20 @@ describe("mpp/charge/tempo/split-memo: two charges of the payer under one H, rea
     // on the first that landed (read-status rule 15).
     const { first, second, ref } = await twoCharges();
     const both = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)]);
-    const namedFirst = { ...ref, transaction: txHashOf("first") };
-    expect(await tempoSplitMemo.status(namedFirst, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("first"), presented: "no" });
-    const named = { ...ref, transaction: txHashOf("second") };
-    expect(await tempoSplitMemo.status(named, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
-    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query({ after: 5n }))).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
+    const namedFirst = { ...ref, transaction: keccak256(first.raw) };
+    expect(await tempoSplitMemo.status(namedFirst, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: keccak256(first.raw), presented: "no" });
+    const named = { ...ref, transaction: keccak256(second.raw) };
+    expect(await tempoSplitMemo.status(named, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: keccak256(second.raw), presented: "yes" });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(both), query({ after: 5n }))).toMatchObject({ state: "settled", transaction: keccak256(second.raw), presented: "yes" });
   });
 
   it("settles on the first, presented no, where the second was signed and never sent: the payer's landed act carrying H to the payee is the act", async () => {
     const { first, second, ref } = await twoCharges();
     const unsent = ledger([tx("first", 10n, first.raw)]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(unsent), query())).toMatchObject({ state: "settled", transaction: txHashOf("first"), presented: "no", foreign: [] });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(unsent), query())).toMatchObject({ state: "settled", transaction: keccak256(first.raw), presented: "no", foreign: [] });
     // Once the second lands as well, the read settles on it, the payment presented (rule 15).
     const late = ledger([tx("first", 10n, first.raw), tx("second", 25n, second.raw)]);
-    expect(await tempoSplitMemo.status(ref, ledgerReader(late), query())).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(late), query())).toMatchObject({ state: "settled", transaction: keccak256(second.raw), presented: "yes" });
   });
 
   // A node one block behind at the call that matters: the second is mined at the latest head and its finalized block is
@@ -127,21 +129,21 @@ describe("mpp/charge/tempo/split-memo: two charges of the payer under one H, rea
   it("settles on the first, finalized, where the node's finalized block is one behind the second", async () => {
     const { first, second, ref } = await twoCharges();
     const behind = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)], { latest: 12n, safe: 11n, finalized: 11n });
-    expect(await tempoSplitMemo.status(ref, ledgerReader(behind), query())).toMatchObject({ state: "settled", transaction: txHashOf("first"), finality: "finalized", presented: "no" });
+    expect(await tempoSplitMemo.status(ref, ledgerReader(behind), query())).toMatchObject({ state: "settled", transaction: keccak256(first.raw), finality: "finalized", presented: "no" });
   });
 
   it("settles on the first for the first's own reference, and names the first as given where the caller gives it", async () => {
     const { first, second, firstRef, ref } = await twoCharges();
     const both = ledger([tx("first", 10n, first.raw), tx("second", 12n, second.raw)]);
-    expect(await tempoSplitMemo.status(firstRef, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: txHashOf("first"), presented: "yes", foreign: [] });
+    expect(await tempoSplitMemo.status(firstRef, ledgerReader(both), query())).toMatchObject({ state: "settled", transaction: keccak256(first.raw), presented: "yes", foreign: [] });
     const given = await tempoSplitMemo.status(ref, ledgerReader(both), query({ others: [{ ref: firstRef }] }));
-    expect(given).toMatchObject({ state: "settled", transaction: txHashOf("second"), presented: "yes" });
-    expect(given.foreign.map((f) => [f.transaction, f.reason])).toEqual([[txHashOf("first"), "given"]]);
+    expect(given).toMatchObject({ state: "settled", transaction: keccak256(second.raw), presented: "yes" });
+    expect(given.foreign.map((f) => [f.transaction, f.reason])).toEqual([[keccak256(first.raw), "given"]]);
     // Given by its transaction alone, the first is named as given all the same, and the second never sent is pending.
     const unsent = ledger([tx("first", 10n, first.raw)]);
-    const byTransaction = await tempoSplitMemo.status(ref, ledgerReader(unsent), query({ others: [{ transaction: txHashOf("first") }] }));
+    const byTransaction = await tempoSplitMemo.status(ref, ledgerReader(unsent), query({ others: [{ transaction: keccak256(first.raw) }] }));
     expect(byTransaction).toMatchObject({ state: "pending", reason: "instrument-live" });
-    expect(byTransaction.foreign.map((f) => [f.transaction, f.reason])).toEqual([[txHashOf("first"), "given"]]);
+    expect(byTransaction.foreign.map((f) => [f.transaction, f.reason])).toEqual([[keccak256(first.raw), "given"]]);
   });
 });
 
