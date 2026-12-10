@@ -1,7 +1,11 @@
 // mpp/session/tempo and mpp/subscription/tempo against what stock mppx 0.22.10 on viem 2.58.10 signs: the `stock`
 // members of vectors/mpp-session-tempo.json and vectors/mpp-subscription-tempo.json, whose oracle is
-// test/eip155-tempo-mpp-opening-oracle.ts. With WRITE_OPENING_VECTORS=1 the first test of each file writes its member
-// from the oracle instead of comparing it, byte for byte.
+// test/eip155-tempo-mpp-opening-oracle.ts. The stock session client draws its opening's salt at random and never opens a
+// channel whose salt is H, so lcp reads none of its own openings as an H session: the oracle serves that random draw as
+// H's bytes, the salt an H session's opening carries, and every other part of the opening is the stock client's. The
+// stock subscription client writes the challenge's id, which is H, as its witness, and needs no such substitution. With
+// WRITE_OPENING_VECTORS=1 the first test of each file writes its member from the oracle instead of comparing it, byte
+// for byte.
 import { readFileSync, writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { bytesOf, type Hex } from "../src/evm-abi.js";
@@ -9,7 +13,7 @@ import { keyAuthorizationSigner, tempoSender } from "../src/internal/tempo-envel
 import { readKeyAuthorization } from "../src/internal/key-authorization.js";
 import { sessionTempo, subscriptionTempo } from "../src/mpp-session.js";
 import { decodeTempoTx, expiringNonceHash, tempoChannelId } from "../src/tempo.js";
-import { sessionStock, subscriptionStock, withMember, type WireChallenge } from "./eip155-tempo-mpp-opening-oracle.js";
+import { sessionPays, sessionStock, subscriptionStock, withMember, type WireChallenge } from "./eip155-tempo-mpp-opening-oracle.js";
 
 const SESSION = new URL("../vectors/mpp-session-tempo.json", import.meta.url);
 const SUBSCRIPTION = new URL("../vectors/mpp-subscription-tempo.json", import.meta.url);
@@ -40,7 +44,7 @@ describe("the stock members, whole", () => {
   }
 });
 
-describe.skipIf(WRITE)("mpp/session/tempo reads the stock client's openings (mpp-session-tempo.json stock)", () => {
+describe.skipIf(WRITE)("mpp/session/tempo reads the stock client's openings, their random salt served as H (mpp-session-tempo.json stock)", () => {
   for (const name of ["payerPays", "sponsored"] as const) {
     describe(name, () => {
       // Read when a test runs, so that the oracle can write a file that does not hold the member yet.
@@ -104,6 +108,23 @@ describe.skipIf(WRITE)("mpp/session/tempo reads the stock client's openings (mpp
       });
     });
   }
+});
+
+describe.skipIf(WRITE)("the stock session client opens no H session", () => {
+  // Its salt is its own random draw, every byte 0x11 as the oracle serves the draws it does not substitute.
+  it("its opening with the salt it draws itself is refused, tempo/salt-not-bound", { timeout: 60_000 }, async () => {
+    const { authorization } = await sessionPays(S.payerPays.placed, `0x${"11".repeat(32)}`);
+    expect(await sessionTempo.bound(credentialOf(authorization))).toEqual({ refused: true, code: "tempo/salt-not-bound" });
+  });
+
+  it("the texts that describe the stock vectors and the stock SDK say so", () => {
+    const session = JSON.parse(readFileSync(SESSION, "utf8"));
+    const charge = readFileSync(new URL("../profiles/mpp-charge.md", import.meta.url), "utf8");
+    expect(session.about).toContain("so it never opens a channel whose salt is H, and lcp reads none of its own openings as an H session");
+    expect(session.stock.about).toContain("The stock client never opens a channel whose salt is H");
+    expect(charge).toContain("so it never opens a channel whose salt is H, and lcp reads none of its openings as `mpp/session/tempo`'s act");
+    expect(charge).not.toContain("the Tempo session (`mpp/session/tempo`) and subscription");
+  });
 });
 
 describe.skipIf(WRITE)("mpp/subscription/tempo reads the stock client's key authorization (mpp-subscription-tempo.json stock)", () => {

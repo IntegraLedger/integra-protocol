@@ -154,12 +154,16 @@ function viemRead(wire: Hex): Record<string, unknown> {
   };
 }
 
-/** What the stock session client gave for `placed`: its `Authorization` header value, the RPC methods it called and its random draws. */
-async function sessionPays(placed: WireChallenge): Promise<{ authorization: string; rpc: string[]; draws: number[] }> {
+/**
+ * What the stock session client gave for `placed`: its `Authorization` header value, the RPC methods it called and its
+ * random draws. Its first draw, the opening's salt, is served as `salt`: H, the salt an H session's opening carries,
+ * unless another is given.
+ */
+export async function sessionPays(placed: WireChallenge, salt: Hex = H): Promise<{ authorization: string; rpc: string[]; draws: number[] }> {
   const calls: string[] = [];
   const client = sessionTransport(calls);
   const method = tempo.session({ account: privateKeyToAccount(DEV_KEY), getClient: () => client } as never);
-  const { value: header, draws } = await fixed(H, () =>
+  const { value: header, draws } = await fixed(salt, () =>
     (method as unknown as { createCredential(p: unknown): Promise<string> }).createCredential({
       challenge: { ...placed, request: decode(placed.request) },
       context: { depositRaw: DEPOSIT },
@@ -251,7 +255,10 @@ export async function sessionStock(): Promise<Record<string, unknown>> {
   }
   return {
     about:
-      "The stock client's v2 openings. Oracle: stock mppx 0.22.10's Tempo session client (mppx/client tempo.session, " +
+      "Constructed, never on chain: the v2 openings stock mppx 0.22.10's Tempo session client signs, its random salt " +
+      "served as H. The stock client never opens a channel whose salt is H: it draws the salt at random and takes none " +
+      "from the challenge, so lcp reads none of its own openings as an H session; an H session's opening carries H as " +
+      "its salt, as the profile's client (`build`) signs it. Oracle: stock mppx 0.22.10's Tempo session client (mppx/client tempo.session, " +
       "automatic open, context {depositRaw}) on viem 2.58.10, paying each placed challenge with the published Anvil " +
       "development key #0 (fixed.payerKey) at the fixed clock fixed.now, through a transport that answers the calls `rpc` " +
       "names and refuses eth_fillTransaction as a node without it does (-32601), so viem fills the transaction from them " +
