@@ -278,12 +278,17 @@ transaction that fails leaves the entry unused. The reference names no transacti
 search of the buyer's acts, `getEvents` on every contract for the buyer's SEP-41 `transfer` events, from the
 reference's `fromLedger`, the ledger recorded at issue, through the latest closed ledger, which `getLatestLedger` gives
 first, each candidate transaction read whole with `getTransaction`. A page whose `latestLedger` is below that first
-read leaves the search not read through, and the answer gives the position the next call resumes at. It settles on a
-transaction that consumed the entry's nonce under the five checks of the profile
-[`x402-exact-stellar-precondition`](../../lcp/profiles/x402-exact-stellar-precondition.md).
-The value is read lapsed where the latest closed ledger is above the entry's expiration ledger, but no run has yet
-shown that an event search with no contract named holds every act of the buyer, so every answer the read decides but
-`before-position` is `pending`, `search-incomplete`. The reader's `events` takes `fromLedger` through `toLedger`, both
+read, or a `NOT_FOUND` whose `latestLedger` is below the ledger the event places the candidate in, shows the RPC behind
+what the read asks and ends the search there, `history-gap`: at the position the call began from the answer is
+`unreadable`, `history-gap`, so you read again through another RPC, and after the search moved on it is `pending`,
+`search-incomplete`, at that read. It settles on every transaction of the buyer's under H that consumed an entry's
+nonce under the five checks of the profile
+[`x402-exact-stellar-precondition`](../../lcp/profiles/x402-exact-stellar-precondition.md), the one presented or
+another, with `presented` `no` where it is another. The value is read lapsed where the latest closed ledger is above
+the entry's expiration ledger. `getEvents` is a listing an RPC can answer short without saying so, and no run has yet
+shown that an event search with no contract named holds every act of the buyer, so the search proves no absence: read
+through to the latest closed ledger, every answer the read would decide as `failed`, but `before-position`, is
+`pending`, `absence-unproven`, at its position, from which the next call reads on. The reader's `events` takes `fromLedger` through `toLedger`, both
 inclusive. Stellar RPC's `getEvents` treats `endLedger` as exclusive and takes a cursor or a ledger range but not both,
 so a reader over it sends `startLedger: fromLedger` and `endLedger: toLedger + 1` on the first page and only the cursor
 after that, returns a `cursor` while pages remain (until `getEvents` has scanned through `toLedger`, or through its own
@@ -296,16 +301,23 @@ On Sui, a node keeps only recent history, so an absent transaction can be one th
 checkpoint when the payment is requested. It reads an absent transaction as lapsed (`instrument-unused`) only when the
 epoch is past the transaction's bound and the endpoint holds transactions from that checkpoint or earlier. Where the
 endpoint does not hold them, the answer is `unreadable`, `history-gap`; where the epoch is not past the bound, an absent
-transaction can still land, and the answer is `pending`, `instrument-live`. Until a run shows the facts the search for
-H rests on, a lapse is answered
-`pending`, `search-incomplete`, never `failed`. A transaction that sets no maximum epoch can execute in any later
+transaction can still land, and the answer is `pending`, `instrument-live`. The search for H reads the sender's
+transactions between two checkpoints, a listing the endpoint can answer short without saying so, so it proves no
+absence: read to the last checkpoint the endpoint states, a lapse, or a transaction found by the digest that is not the
+act, is answered `pending`, `absence-unproven`, never `failed`, at that checkpoint, from which the next call reads on.
+A range that ends before the checkpoint the search asks from shows the endpoint behind it, `history-gap`. A
+transaction that sets no maximum epoch can execute in any later
 epoch: `reference` records it with a null `untilEpoch`, and `suiStatus` never reads it as lapsed.
 
 On Cardano, a recent block can still be rolled back. `cardanoStatus(ref, reader, query)` counts a transaction's
 confirmations up to the ledger's security parameter, read from the endpoint's genesis, which is the final mark, and
 reads the body's TTL as passed only when the block that many blocks below the tip is at or past its TTL slot, so a
 rollback above that depth leaves a payment that landed pending, never failed. The ledger takes a transaction only in a
-slot below its TTL (`invalid_hereafter`), so the TTL slot is the first in which it cannot land.
+slot below its TTL (`invalid_hereafter`), so the TTL slot is the first in which it cannot land. The search for H lists
+the transactions of the payer's payment credential through the indexer, a listing that can answer short without saying
+so, so it proves no absence: read to the tip, every answer the read would decide as `failed`, but `before-position`, is
+`pending`, `absence-unproven`, and an indexer behind the range it is asked for ends the search, `history-gap`
+([`x402-exact-cardano`](../../lcp/profiles/x402-exact-cardano.md), rules 19 and 20).
 
 On Aptos, the ledger takes a transaction only while its time, in whole seconds, is below the transaction's
 `expiration_timestamp_secs` (the prologue's `timestamp::now_seconds() < txn_expiration_time`), so that second is the
@@ -316,6 +328,18 @@ answer. A number the account has passed was consumed by a transaction the lookup
 is lapsed (`instrument-unused`) once that answer's ledger timestamp, in whole seconds, is at or past the reference's
 `expiresAt`, and live (`instrument-live`) before. Either verdict needs the history: where the endpoint's oldest version
 is above the position given in `query.after`, or no position is given, the answer is `unreadable`, `history-gap`.
+
+On NEAR, `status` reads the payer's access-key nonce at the final block and at the latest head, and searches the changes
+of every access key of the payer's account, each read through the transaction that carried it: one a
+`transaction_processing` cause names, or, for a change a receipt caused, as a relayed delegate action's nonce change
+is, the transaction `EXPERIMENTAL_receipt_to_tx` reads it back to, or a transaction the read read, such as a settler's
+hint, whose outcome lists that receipt. A change no read names ends the search there, `history-gap`, so you read again
+through a node that reads receipts back. Every act of the payer carrying H to the payee is the act: a NEP-366 delegate
+action or a transaction of the payer's own, whatever its key or nonce, whose `ft_transfer` or `ft_transfer_call` memo
+is H, whatever other actions it holds; an `ft_transfer_call` moved what its chain resolved with, marked `partial`. No
+run has yet shown that the changes of every key show every act of the account, so the search proves no absence: read
+to the latest head, every answer the read would decide as `failed`, but `before-position`, is `pending`,
+`absence-unproven` ([`x402-exact-near-memo`](../../lcp/profiles/x402-exact-near-memo.md), rules 5, 7 to 9).
 
 On the rails in the table below, a verdict that a payment will never land rests on a reference point: a head time, a
 ledger, a confirmed nonce, a final height, a chain tip or the context slot of a read of a Solana message's lapse. The reference point is
@@ -349,11 +373,15 @@ durable nonce read moved with no transaction found is `pending`, `search-incompl
 
 On TON, `status` counts only a Jetton transfer that a run of the payer's W5 wallet sent, since W5 checks the
 signature before it sends anything; an equal transfer body executed any other way never settles. A request the wallet
-has run stays pending `search-incomplete`, held at its transaction, until its Jetton transfer lands, however
-late, because an internal message carries no expiry. Its lapse is the expiry read of the profile
-[`x402-exact-tvm`](../../lcp/profiles/x402-exact-tvm.md) (rule 6): the wallet's state, its transactions linked back to the position, and the index's statement of the blocks it
-holds. That an index lists whole is not yet shown by a run, so until it is the expiry read releases nothing: no answer
-but `before-position` is `failed`.
+has run stays `pending`, `search-incomplete` until its Jetton transfer lands, however late, because an internal message
+carries no expiry: the search reads past it and its position carries it, so each call reads it again. Its lapse is the
+expiry read of the profile [`x402-exact-tvm`](../../lcp/profiles/x402-exact-tvm.md) (rule 6): the wallet's state, its
+transactions linked back to the position, and the index's statement of the blocks it holds. A listed transaction
+missing a member the read takes, or a link that does not hold, ends the search, `unreadable` at the call that begins
+there, never `pending` for ever. A search read to its end gives the position it reached, from which the next call reads
+what landed since and the transactions it carries. That an index lists whole is not yet shown by a run, so the search
+proves no absence: read to its end, every answer the read would decide as `failed`, but `before-position`, is
+`pending`, `absence-unproven`.
 
 | Rail | Reader | Its calls | Marks (a settled answer carries the one it reached) |
 |---|---|---|---|
@@ -367,8 +395,8 @@ but `before-position` is `failed`.
 | Cardano | `CardanoReader` | the security parameter from the endpoint's genesis; the chain tip, read first; the slot of the block at a height; the output an input names, with the transaction that spent it; the transaction by id, with the indexer's latest slot when it holds none; the addresses that hold a transaction's inputs; a payment credential's transactions, by page | counts of confirmations, the final one the ledger's security parameter |
 | Casper | `CasperReader` | `info_get_transaction`; the newest executed block; the lowest block whose state the node serves; the token's `used_nonces` item with `state_get_dictionary_item` at a block's state root; a block's executed transactions, a page at a time | `finalized`, with the block height |
 | Concordium | `CcdReader` | gRPC `GetConsensusInfo`, `GetBlockInfo` at a height, `GetAccountInfo` at a height or the latest head, `GetBlockItems` at a height, `GetBlockItemStatus` | `committed` or `finalized` |
-| NEAR | `NearReader` | `EXPERIMENTAL_tx_status`, the final block height, `view_access_key` at final and at the latest head with its `block_height`, `changes` for every key of an account | `final` when the status is `FINAL` and the change is at or below the final height, else `optimistic` |
-| Polkadot Asset Hub | `PolkadotReader` | `polkadot-rest-api`'s extrinsic by block and index, a block's raw extrinsics, the finalized head and the latest head, the account's nonce at the finalized block or the head (`/accounts/{account}/balance-info`); and `TaggedTransactionQueue_validate_transaction` through the JSON-RPC endpoint's `state_call` | `finalized` or `head` |
+| NEAR | `NearReader` | `EXPERIMENTAL_tx_status` by hash and the signer's account, the final block height, `view_access_key` at final and at the latest head with its `block_height`, `changes` for every key of an account, each change's cause, and `EXPERIMENTAL_receipt_to_tx` for a change a receipt caused, where the node reads it back | `final` when the status is `FINAL` and the change is at or below the final height, else `optimistic` |
+| Polkadot Asset Hub | `PolkadotReader` | `polkadot-rest-api`'s extrinsic by block and index, a block's raw extrinsics, the finalized head and the latest head, the account's nonce at the finalized block or the head (`/accounts/{account}/balance-info`); the runtime a block executed under, `state_getRuntimeVersion` at its parent, by which the read finds where an extrinsic's call begins; and `TaggedTransactionQueue_validate_transaction` through the JSON-RPC endpoint's `state_call` | `finalized` or `head` |
 | Starknet | `StarknetReader` | the newest `ACCEPTED_ON_L1` and `ACCEPTED_ON_L2` blocks, `is_valid_outside_execution_nonce` on the payer's account at a block, `starknet_getEvents` on the asset a page at a time, `starknet_getTransactionReceipt` with its events, `starknet_traceTransaction` | `ACCEPTED_ON_L2` or `ACCEPTED_ON_L1` |
 | Sui | `SuiReader` | the transaction by digest, with the current epoch and the first checkpoint the endpoint holds transactions from; the sender's transactions between two checkpoints, a page at a time (the search for H) | `executed` or `final`, with the checkpoint |
 | Tron | `TronReader` | the latest solidified block, read first; `gettransactioninfobyid` at the solidified or head level, with the node's latest block time at that level when it finds nothing; `gettransactionbyid`; blocks by range (`getblockbylimitnext`) and by number (`getblockbynum`) at a level | `solidified` or `head` |

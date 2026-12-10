@@ -710,7 +710,11 @@ Each member, one entry per network unless it says otherwise:
   this flow, so `/verify` answers `unsupported_scheme`; `/settle` makes the validation before the record's claim.
 - **`near`**: `network`; `signer`, the seller's relayer account and key with its RPC node (`FacilitatorNearSigner`),
   which wraps the payer's NEP-366 delegate action in a transaction of its own and pays its gas and one-yoctoNEAR
-  deposit; `rpc`, the seller's RPC node.
+  deposit; `rpc`, the seller's RPC node. lcp's read reads a transaction the settler relayed with the relayer's account
+  as its signer, and a node that reads a receipt back to its transaction (`EXPERIMENTAL_receipt_to_tx`, nearcore 2.12.0
+  and later, on a node that tracks every shard) lets the read name the payer's every relayed act, the ones another
+  relayer sent among them; a change the node does not read back, and that no transaction the read read lists, ends the
+  read there with `history-gap`.
 - **`polkadot`**: `network`, `polkadot:68d56f15f85d3136970ec16946040bc1` (Polkadot Asset Hub) or
   `polkadot:67f9723393ef76214df0118c34bbbd3d` (Westend Asset Hub); `rpc`, an HTTP JSON-RPC endpoint. The payer signs
   and pays every fee. A node that keeps the state of every block (an archive node) gives the events of any block; a
