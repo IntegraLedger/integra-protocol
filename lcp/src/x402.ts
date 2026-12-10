@@ -101,7 +101,8 @@ export {
   type GatewayBatchedTypedData,
   type GatewayBatchedUnsigned,
 } from "./internal/evm-gateway-batched.js";
-export { LEGAL_CONTEXT, LEGAL_CONTEXT_SCHEMA } from "./internal/x402.js";
+export { LEGAL_CONTEXT, LEGAL_CONTEXT_SCHEMA, positionOf, withPosition } from "./internal/x402.js";
+export { LEGAL_CONTEXT_POSITION, type AtIssue, type IssuePosition } from "./internal/position.js";
 export {
   PAYMENT_REQUIRED,
   PAYMENT_RESPONSE,

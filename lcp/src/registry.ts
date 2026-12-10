@@ -91,6 +91,7 @@ export type {
   StatusQuery,
   UnreadableReason,
 } from "./internal/read.js";
+export type { AtIssue, IssuePosition } from "./internal/position.js";
 
 /** An x402 pairing of scheme and rail. */
 export type X402Binding =

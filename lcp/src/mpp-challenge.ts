@@ -42,6 +42,7 @@ import {
   xrplSessionPairings,
 } from "./mpp-rail-checks.js";
 import { lcpChargePairings } from "./mpp-lcp.js";
+import { issuePositionIn, LEGAL_CONTEXT_POSITION, namespaceOf, type IssuePosition } from "./internal/position.js";
 import { base64UrlBytes, fromBase64Url, toBase64Url } from "./rail-bytes.js";
 import { carriesRefused, isRefusal, readToRepeat, refusal, type Refusal } from "./refusal.js";
 import {
@@ -619,7 +620,8 @@ export function pairingsOfPlaced(c: MppChallenge): readonly MppPairingId[] {
 }
 
 /**
- * The checks of `pairingsOf`. With `placed`, `opaque` may carry the LCP members `place` writes. With `carried`, the
+ * The checks of `pairingsOf`. A position at issue the challenge's `opaque` states (`positionOf`) must be well formed, else
+ * `mpp/position-malformed`. With `placed`, `opaque` may carry the LCP members `place` writes. With `carried`, the
  * carrier the seller writes after `place`, which `pairingsOf` takes absent (the Lightning invoice), is required. With
  * `landed`, a filter names, beside what the challenge offers, the forms by which a payment that already moved under it
  * is read: the Tempo charge's push form under every challenge it takes whose amount is above zero.
@@ -634,14 +636,13 @@ export function checkChallenge(c: unknown, placed: boolean, carried = false, lan
   if (c.expires !== undefined && expires === undefined) return refusal("mpp/expires-required");
   const request = decodeObject(c.request);
   if (request === undefined) return refusal("mpp/request-malformed");
-  if (c.opaque !== undefined) {
-    const map = decodeStringMap(c.opaque);
-    if (map === undefined) return refusal("mpp/opaque-malformed");
-    if (!placed && LCP_KEYS.some((k) => Object.hasOwn(map, k))) return refusal("mpp/carrier-taken");
-  }
+  const map = c.opaque === undefined ? {} : decodeStringMap(c.opaque);
+  if (map === undefined) return refusal("mpp/opaque-malformed");
+  if (!placed && LCP_KEYS.some((k) => Object.hasOwn(map, k))) return refusal("mpp/carrier-taken");
   const md = request["methodDetails"];
   const details = md === undefined ? {} : isObject(md) ? (md as { [k: string]: Json }) : undefined;
   if (details === undefined) return refusal("mpp/request-malformed");
+  if (positionIn(map, c.method, details) === null) return refusal("mpp/position-malformed");
   const named = check(request, details, c, carried, landed);
   if (isRefusal(named)) return named;
   const pairings = expires === undefined ? named.filter((p) => !NEEDS_EXPIRES.has(p)) : named;
@@ -1088,12 +1089,110 @@ function withoutQuote(c: MppChallenge): MppChallenge {
   return typeof text === "string" ? { ...out, request: toBase64Url(new TextEncoder().encode(text)) } : out;
 }
 
+// ── The position at issue.
+
+/** The longest `opaque.legalContextPosition` text read: the JSON of the object, far below `opaque`'s own bound. */
+const MAX_POSITION_TEXT = 256;
+
+/**
+ * The namespace of the network whose ledger a challenge's position at issue names a block of, by its method: `eip155`
+ * for `evm` and `tempo`, `solana`, `xrpl` and `hedera` for those methods, the namespace of `methodDetails.network` for
+ * `lcp`, and for `usdc` the ledger its `methodDetails.type` names (`eip155` for `evm` and `gateway`, `solana`, `stacks`);
+ * none for a method whose pairings read no ledger, whose position then takes any hash that is a token
+ * (`issuePositionIn`).
+ */
+function positionNamespace(method: string, details: { [k: string]: Json }): string {
+  switch (method) {
+    case "evm":
+    case "tempo":
+      return "eip155";
+    case "solana":
+    case "xrpl":
+    case "hedera":
+      return method;
+    case "lcp":
+      return typeof details["network"] === "string" ? namespaceOf(details["network"]) : "";
+    case "usdc": {
+      const type = details["type"];
+      return type === "evm" || type === "gateway" ? "eip155" : type === "solana" || type === "stacks" ? type : "";
+    }
+    default:
+      return "";
+  }
+}
+
+/**
+ * The position at issue an `opaque` map states, for a challenge of `method` with `details`: undefined where the map
+ * holds no `legalContextPosition`, the position where it holds the JSON text of one, and null where it holds any other
+ * value.
+ */
+function positionIn(map: { [k: string]: string }, method: string, details: { [k: string]: Json }): IssuePosition | undefined | null {
+  if (!Object.hasOwn(map, LEGAL_CONTEXT_POSITION)) return undefined;
+  const text = map[LEGAL_CONTEXT_POSITION]!;
+  if (text.length > MAX_POSITION_TEXT) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  return issuePositionIn(value, positionNamespace(method, details)) ?? null;
+}
+
+/**
+ * The position at issue an MPP challenge states (read-status rule 4): its `opaque`'s `legalContextPosition`, one string
+ * holding the JSON text of an object of exactly `number`, the block's position in the pairing's own spelling as a
+ * decimal string with no sign and no leading zero, and `hash`, that block's hash as the ledger the challenge pays on
+ * writes it (`issuePositionIn`); `opaque` holds strings only, so the object rides as its text, as
+ * `{"number":"…","hash":"…"}`. Undefined where the challenge states none. A challenge that is not one, or whose
+ * `opaque` or `request` does not decode, is `mpp/challenge-malformed`, `mpp/opaque-malformed` or
+ * `mpp/request-malformed`; a member that is present and is not such a text, at most 256 characters, is
+ * `mpp/position-malformed`. An `opaque` echoed as the object of its members is read by those members. Every MPP
+ * pairing's `reference` reads the position from the challenge it is given as the one the payment answers, the seller's,
+ * through this one function, and `pairingsOf`, `advertise`, `place`, `build`, `bound` and `reference` refuse a challenge
+ * whose member is malformed with `mpp/position-malformed`.
+ */
+export function positionOf(challenge: unknown): IssuePosition | undefined | Refusal {
+  if (!isEchoedShape(challenge)) return refusal("mpp/challenge-malformed");
+  const map = challenge.opaque === undefined ? {} : opaqueMembers(challenge.opaque);
+  if (map === undefined) return refusal("mpp/opaque-malformed");
+  if (!Object.hasOwn(map, LEGAL_CONTEXT_POSITION)) return undefined;
+  const request = decodeObject(challenge.request);
+  const md = request?.["methodDetails"];
+  if (request === undefined || (md !== undefined && !isObject(md))) return refusal("mpp/request-malformed");
+  return positionIn(map, challenge.method, (md ?? {}) as { [k: string]: Json }) ?? refusal("mpp/position-malformed");
+}
+
+/**
+ * A copy of an MPP challenge whose `opaque` states `position` as its position at issue, `legalContextPosition` holding
+ * the JSON text `{"number":"…","hash":"…"}`, every other member of `opaque` and of the challenge kept, `opaque` written
+ * as base64url of its RFC 8785 form: the seller writes it before `tie`, so that the challenge the ATR's binding slot
+ * holds states it, and `place` keeps it in the `opaque` it writes. `mpp/position-malformed` where `position` is not one
+ * in the spelling of the ledger the challenge pays on (`positionOf`); a challenge that is not one, or whose `opaque` does
+ * not decode or would pass 8 KiB, is `mpp/challenge-malformed` or `mpp/opaque-malformed`.
+ */
+export function withPosition(challenge: MppChallenge, position: IssuePosition): MppChallenge | Refusal {
+  if (!isChallengeShape(challenge)) return refusal("mpp/challenge-malformed");
+  const present = challenge.opaque === undefined ? {} : decodeStringMap(challenge.opaque);
+  if (present === undefined) return refusal("mpp/opaque-malformed");
+  if (!isObject(position) || Object.keys(position).length !== 2) return refusal("mpp/position-malformed");
+  const member = JSON.stringify({ number: position.number, hash: position.hash });
+  const text = canonicalJson({ ...present, [LEGAL_CONTEXT_POSITION]: member });
+  if (typeof text !== "string") return refusal("mpp/opaque-malformed");
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length > MAX_CHALLENGE_MEMBER_BYTES) return refusal("mpp/opaque-malformed");
+  const written: MppChallenge = { ...challenge, opaque: toBase64Url(bytes) };
+  const read = positionOf(written);
+  return read === undefined || isRefusal(read) ? refusal("mpp/position-malformed") : written;
+}
+
 // ── The seller's placement and the buyer's reading.
 
 /**
  * A copy of `doc` in which the challenge whose bound members equal `option` carries the id derived from H at
- * `position` and an `opaque` holding the seller's map plus `legalContext`, `legalContextUrl` and, when given,
- * `legalContextAgreementUrl`. The caller gives each challenge of a sale its own position, 0 to 31, the charge and
+ * `position` and an `opaque` holding the seller's map, the position at issue `legalContextPosition` among its members
+ * where the challenge states one (`positionOf`), plus `legalContext`, `legalContextUrl` and, when given,
+ * `legalContextAgreementUrl`. A position at issue that is malformed is `mpp/position-malformed`. The caller gives each challenge of a sale its own position, 0 to 31, the charge and
  * agreement challenges of the sale together; a Tempo subscription challenge takes `null`, its id being the bare
  * base64url of H. A position out of that range, a number for a Tempo subscription challenge or `null` for any other is
  * `mpp/challenge-malformed`, and a position whose id another challenge of `doc` already carries is

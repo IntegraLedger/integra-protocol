@@ -59,6 +59,7 @@ export {
   toLegalContextHeader,
 } from "./legal-context-return.js";
 export type { LegalContextRecord, LegalContextReturn } from "./legal-context-return.js";
+export { LEGAL_CONTEXT_POSITION, type AtIssue, type IssuePosition } from "./internal/position.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { LcpPattern } from "./x402.js";
 export type {

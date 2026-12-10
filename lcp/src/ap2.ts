@@ -10,6 +10,7 @@
  *
  * @module
  */
+import { issuePositionIn, LEGAL_CONTEXT_POSITION, type IssuePosition } from "./internal/position.js";
 import {
   canonicalJson,
   digestJson,
@@ -54,6 +55,7 @@ import { CARD } from "./internal/data/card.js";
 import type { Entry, NoRead } from "./internal/registry.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { EvmMark, EvmQuery } from "./internal/evm.js";
+export { LEGAL_CONTEXT_POSITION, type AtIssue, type IssuePosition } from "./internal/position.js";
 
 export const CHECKOUT_VCT = "mandate.checkout.1";
 /** The `vct` of AP2's closed Payment Mandate. */
@@ -422,7 +424,12 @@ export interface X402Method {
    * configuration of the method, as x402's option names it `asset`.
    */
   asset: string;
-  [k: string]: Json;
+  /**
+   * The position at issue the merchant states, where it states one (read-status rule 4): a block of the method's network,
+   * by its number as a decimal string and its hash as `0x` and 64 hex digits in lower case (`positionOf`).
+   */
+  legalContextPosition?: IssuePosition & { [k: string]: Json };
+  [k: string]: Json | undefined;
 }
 /** The EIP-3009 `TransferWithAuthorization` AP2's x402 credential carries, its numbers as decimal strings. */
 export interface X402Authorization {
@@ -593,6 +600,35 @@ export function x402MethodNetwork(network: unknown): `eip155:${string}` | undefi
 }
 
 /**
+ * The position at issue an AP2 x402 payment method states (read-status rule 4): its member `legalContextPosition`, an
+ * object of exactly `number`, a block number of the method's network as a decimal string with no sign and no leading
+ * zero, and `hash`, that block's hash as `0x` and 64 hex digits in lower case. The merchant writes it into the method
+ * object in the checkout's `accepted_payment_methods` before it signs the checkout, so that the checkout H binds states
+ * it. Undefined where the method states none; `ap2/position-malformed` where the member is present and is not such an
+ * object, or the method is not an object. `ap2/checkout-mandate/x402`'s `reference` reads the position from the method
+ * it is given, the merchant's, through this one function, and never from the payment credential.
+ */
+export function positionOf(method: unknown): IssuePosition | undefined | Refusal {
+  if (!isJsonObject(method)) return refusal("ap2/position-malformed");
+  if (!Object.hasOwn(method, LEGAL_CONTEXT_POSITION)) return undefined;
+  return issuePositionIn(method[LEGAL_CONTEXT_POSITION], "eip155") ?? refusal("ap2/position-malformed");
+}
+
+/**
+ * A copy of an AP2 x402 payment method that states `position` as its position at issue, in its member
+ * `legalContextPosition`, every other member kept. `ap2/position-malformed` where `position` is not a block of an EVM
+ * network (`positionOf`), or the method is not an object.
+ */
+export function withPosition(method: X402Method, position: IssuePosition): X402Method | Refusal {
+  if (!isJsonObject(method) || !isJsonObject(position) || Object.keys(position).length !== 2) {
+    return refusal("ap2/position-malformed");
+  }
+  const written: X402Method = { ...method, [LEGAL_CONTEXT_POSITION]: { number: position.number, hash: position.hash } };
+  const read = positionOf(written);
+  return read === undefined || isRefusal(read) ? refusal("ap2/position-malformed") : written;
+}
+
+/**
  * AP2's x402 method with its token: `type` `x402`, a 20-byte `address`, a `network` that is an `eip155` CAIP-2 id or an
  * x402 v1 EVM name, and a 20-byte `asset`.
  */
@@ -605,7 +641,8 @@ function isX402Method(o: unknown): o is X402Method {
 /**
  * The read keys of the x402 credential the merchant received, against the method it answers: the keys
  * `x402/exact/eip155/eip3009`'s `reference` gives for the same authorization under an option of that network, token and
- * payee (the network in CAIP-2, the token, the payer `from`, `validBefore` and the members presented), the
+ * payee (the network in CAIP-2, the token, the payer `from`, `validBefore` and the members presented), the position at
+ * issue the method states, where it states one (`positionOf`; malformed, `ap2/position-malformed`), the
  * authorization's nonce standing where that pairing has H; the payee the method's `address`; the same authorization's
  * keys as an `EvmRef` names them (the digest of `from`, `to` and `value`, the token's `AuthorizationUsed` and `Transfer`
  * logs and the search by the nonce) and as `authorization` (the token that records its use, its nonce and
@@ -616,6 +653,8 @@ async function referenceX402(presented: unknown, option: X402Method): Promise<X4
   const b = bundleOf(presented["payment"]);
   if (isRefusal(b)) return b;
   if (!isX402Method(option)) return refusal("ap2/option-malformed");
+  const position = positionOf(option);
+  if (isRefusal(position)) return position;
   const a = b.eip_3009_payload.authorization;
   const nonce = normalHash(a.nonce.startsWith("0x") ? a.nonce : `0x${a.nonce}`);
   if (nonce === null) return refusal("ap2/payment-malformed");
@@ -636,6 +675,7 @@ async function referenceX402(presented: unknown, option: X402Method): Promise<X4
     search: { address: asset, topics: [AUTHORIZATION_USED_TOPIC, null, nonce] },
     authorization: { scheme: "eip3009", at: asset, nonce, deadline: a.validBefore, asset },
     payee: option.address,
+    ...(position === undefined ? {} : { position: { number: BigInt(position.number), hash: position.hash as Hex } }),
     from: a.from,
     to: a.to,
     value: a.value,

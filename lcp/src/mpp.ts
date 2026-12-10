@@ -123,10 +123,13 @@ export {
   pairingsOfPlaced,
   parseChallenges,
   place,
+  positionOf,
   problem,
   read,
   tie,
+  withPosition,
 } from "./mpp-challenge.js";
+export { LEGAL_CONTEXT_POSITION, type AtIssue, type IssuePosition } from "./internal/position.js";
 export type {
   MppChallenge,
   MppChoice,

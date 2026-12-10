@@ -101,7 +101,7 @@ The response config is an x402 version 2 `PaymentRequired`, with two members add
 |---|---|---|---|
 | `x402Version` | `2` | Yes | x402's. |
 | `resource` | object | Yes | x402's. `resource.url` is the checkout's URL: with UCP's REST binding, `{endpoint}/checkout-sessions/{id}`. |
-| `accepts` | array, 1 to 32 | Yes | x402 `PaymentRequirements`, each with `scheme` `exact` or `auth-capture`, `network` equal to `network`, and `payTo` the business's address. |
+| `accepts` | array, 1 to 32 | Yes | x402 `PaymentRequirements`, each with `scheme` `exact` or `auth-capture`, `network` equal to `network`, and `payTo` the business's address. Where the business states the position at issue, each option's `extra.legalContextPosition` holds it, `{"number":…,"hash":…}`, as LCP's x402 profiles place it: the final block of `network` the business read before it made H, by its number as a decimal string and its hash as the ledger writes it. It is written before H is made, so that the options the ATR binds state it, and the settlement's read starts from it. |
 | `extensions` | object | Yes | `extensions.legalContext` is `{info, schema}`, and `info` is `{"type":"sha256","value":H,"legalContextUrl":L}`, as LCP's x402 profiles place it. |
 | `error` | string | No | x402's. |
 | `environment`, `network` | | Yes | The business config's. |

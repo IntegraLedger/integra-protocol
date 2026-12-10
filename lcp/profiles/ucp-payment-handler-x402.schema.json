@@ -249,6 +249,11 @@
               },
               "extra": {
                 "type": "object",
+                "properties": {
+                  "legalContextPosition": {
+                    "$ref": "#/$defs/legal_context_position"
+                  }
+                },
                 "propertyNames": {
                   "type": "string"
                 },
@@ -430,6 +435,11 @@
                 },
                 "extra": {
                   "type": "object",
+                  "properties": {
+                    "legalContextPosition": {
+                      "$ref": "#/$defs/legal_context_position"
+                    }
+                  },
                   "propertyNames": {
                     "type": "string"
                   },
@@ -529,6 +539,11 @@
             },
             "extra": {
               "type": "object",
+              "properties": {
+                "legalContextPosition": {
+                  "$ref": "#/$defs/legal_context_position"
+                }
+              },
               "propertyNames": {
                 "type": "string"
               },
@@ -775,6 +790,25 @@
           }
         }
       ]
+    },
+    "legal_context_position": {
+      "description": "The position at issue (LCP read-status rule 4): the final block of the option's network the business read before it made H, by its position as a decimal string and that block's hash as the ledger writes it.",
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string",
+          "pattern": "^(0|[1-9][0-9]{0,19})$"
+        },
+        "hash": {
+          "type": "string",
+          "pattern": "^[\\x21-\\x7e]{1,128}$"
+        }
+      },
+      "required": [
+        "number",
+        "hash"
+      ],
+      "additionalProperties": false
     }
   }
 }

@@ -1,0 +1,1007 @@
+{
+ "about": "The position at issue (read-status rule 4): the final block of the ledger the seller read before it made H, which the offer states as issued in the member legalContextPosition, an object of exactly number, the block's position in the pairing's own spelling as a decimal string with no sign and no leading zero, and hash, that block's hash as the ledger writes it. Each protocol reads it from the seller's own offer with its own positionOf: x402 from an option's extra (x402), MPP from a challenge's opaque, where it rides as one string holding the JSON text of that object (mpp), spend-permissions from the offer's top level (spendPermissions), and AP2 from its x402 payment method (ap2). Each row gives the offer and the position read, null where it states none; each refusal row the code. A block's hash is held to its ledger's spelling, by the namespace of the offer's network: on EVM networks, Polkadot, Aptos and Stacks 0x and 64 hex digits in lower case; on Cardano, Tron, Casper, Concordium and Stellar 64 hex digits in lower case; on the XRP Ledger 64 in upper case; on Solana, Sui and NEAR the base58 of 32 bytes; on Hedera 0x and the hex of 48 bytes or of 32; on Algorand the base32 of 32 bytes with no padding; on Starknet a field element as 0x and hex with no leading zero; on TON, whose spelling is not yet settled, and on a network no pairing reads, a token of 1 to 128 printable ASCII characters. The number is below 2^64, and below 2^32 on the XRP Ledger and Stellar.",
+ "x402": [
+  {
+   "case": "eip155: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "23904051",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   "expect": {
+    "number": "23904051",
+    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+   }
+  },
+  {
+   "case": "solana: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "381234567",
+      "hash": "5pJ3J5uGYrk4uH7zT1WtvNcgnYA5xc7Jn6NJrNBZooEJ"
+     }
+    }
+   },
+   "expect": {
+    "number": "381234567",
+    "hash": "5pJ3J5uGYrk4uH7zT1WtvNcgnYA5xc7Jn6NJrNBZooEJ"
+   }
+  },
+  {
+   "case": "xrpl: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "xrpl:0",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "99123456",
+      "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+     }
+    }
+   },
+   "expect": {
+    "number": "99123456",
+    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+   }
+  },
+  {
+   "case": "stellar: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "stellar:pubnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "59871234",
+      "hash": "0082d6a511fc57476b13cafa51d82238a521ddc78d4b387f596d9b6e60d498ed"
+     }
+    }
+   },
+   "expect": {
+    "number": "59871234",
+    "hash": "0082d6a511fc57476b13cafa51d82238a521ddc78d4b387f596d9b6e60d498ed"
+   }
+  },
+  {
+   "case": "hedera: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "hedera:mainnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "87654321",
+      "hash": "0x3f1e5a7c9b2d4f6e8a0c1e3f5a7b9d0c2e4f6a8b0d1c3e5f7a9b2d4c6e8f0a1b3c5d7e9f1a3b5c7d9e0f2a4b6c8d0123"
+     }
+    }
+   },
+   "expect": {
+    "number": "87654321",
+    "hash": "0x3f1e5a7c9b2d4f6e8a0c1e3f5a7b9d0c2e4f6a8b0d1c3e5f7a9b2d4c6e8f0a1b3c5d7e9f1a3b5c7d9e0f2a4b6c8d0123"
+   }
+  },
+  {
+   "case": "algorand: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "54321987",
+      "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+     }
+    }
+   },
+   "expect": {
+    "number": "54321987",
+    "hash": "MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+   }
+  },
+  {
+   "case": "aptos: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "aptos:1",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "3456789012",
+      "hash": "0x010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b"
+     }
+    }
+   },
+   "expect": {
+    "number": "3456789012",
+    "hash": "0x010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b"
+   }
+  },
+  {
+   "case": "cardano: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "cardano:mainnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "12345678",
+      "hash": "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b"
+     }
+    }
+   },
+   "expect": {
+    "number": "12345678",
+    "hash": "010a72de1932eadc6019318de078277ebb9f0ffd681d5dd8900dd636116b462b"
+   }
+  },
+  {
+   "case": "polkadot: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "polkadot:68d56f15f85d3136970ec16946040bc1",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "28123456",
+      "hash": "0x0082d6a511fc57476b13cafa51d82238a521ddc78d4b387f596d9b6e60d498ed"
+     }
+    }
+   },
+   "expect": {
+    "number": "28123456",
+    "hash": "0x0082d6a511fc57476b13cafa51d82238a521ddc78d4b387f596d9b6e60d498ed"
+   }
+  },
+  {
+   "case": "tron: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "tron:728126428",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "78123456",
+      "hash": "0000000004a8c8c0e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3d5e7f9a1b3c5d7"
+     }
+    }
+   },
+   "expect": {
+    "number": "78123456",
+    "hash": "0000000004a8c8c0e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3d5e7f9a1b3c5d7"
+   }
+  },
+  {
+   "case": "sui: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "sui:mainnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "212345678",
+      "hash": "92nEudqXVgX9xzEr8AogqeHDLeKBp1Dt9y32rhysT7UE"
+     }
+    }
+   },
+   "expect": {
+    "number": "212345678",
+    "hash": "92nEudqXVgX9xzEr8AogqeHDLeKBp1Dt9y32rhysT7UE"
+   }
+  },
+  {
+   "case": "starknet: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "starknet:SN_MAIN",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "1987654",
+      "hash": "0x3a1b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3d5e7f9a1b3c5d7e9f1a"
+     }
+    }
+   },
+   "expect": {
+    "number": "1987654",
+    "hash": "0x3a1b5c7d9e1f3a5b7c9d1e3f5a7b9c1d3e5f7a9b1c3d5e7f9a1b3c5d7e9f1a"
+   }
+  },
+  {
+   "case": "near: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "near:mainnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "171234567",
+      "hash": "5zFCiB2H53Up7CiARBgUrMqLanzAN9dYnyg8JxNNmH1H"
+     }
+    }
+   },
+   "expect": {
+    "number": "171234567",
+    "hash": "5zFCiB2H53Up7CiARBgUrMqLanzAN9dYnyg8JxNNmH1H"
+   }
+  },
+  {
+   "case": "tvm: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "tvm:-239",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "51234567",
+      "hash": "mH8eL2yJ0Yk3nQ5rT7vX9zB1dF3hJ5lN7pR9tV1xZ3E="
+     }
+    }
+   },
+   "expect": {
+    "number": "51234567",
+    "hash": "mH8eL2yJ0Yk3nQ5rT7vX9zB1dF3hJ5lN7pR9tV1xZ3E="
+   }
+  },
+  {
+   "case": "casper: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "casper:casper",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "5123456",
+      "hash": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
+     }
+    }
+   },
+   "expect": {
+    "number": "5123456",
+    "hash": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809"
+   }
+  },
+  {
+   "case": "ccd: a block in the ledger's own spelling",
+   "option": {
+    "scheme": "exact",
+    "network": "ccd:9dd9ca4d19e9393877d2c44b70f89acb",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "27123456",
+      "hash": "2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a"
+     }
+    }
+   },
+   "expect": {
+    "number": "27123456",
+    "hash": "2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f8091a"
+   }
+  },
+  {
+   "case": "an option that states no position states none",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "name": "USDC",
+     "version": "2"
+    }
+   },
+   "expect": null
+  },
+  {
+   "case": "an option with no extra states none",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60
+   },
+   "expect": null
+  },
+  {
+   "case": "the number 0, a ledger's first block",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "0",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   "expect": {
+    "number": "0",
+    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+   }
+  }
+ ],
+ "x402Refused": [
+  {
+   "case": "a number with a leading zero",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "023904051",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a number as a JSON number, which loses digits above 2^53",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": 23904051,
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a number with a sign",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "-1",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a number of 2^64",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "18446744073709551616",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "an XRP Ledger index of 2^32",
+   "option": {
+    "scheme": "exact",
+    "network": "xrpl:0",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "4294967296",
+      "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a Stellar ledger of 2^32",
+   "option": {
+    "scheme": "exact",
+    "network": "stellar:pubnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "4294967296",
+      "hash": "0082d6a511fc57476b13cafa51d82238a521ddc78d4b387f596d9b6e60d498ed"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a member beside number and hash",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "23904051",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b",
+      "timestamp": "1765400000"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "no hash",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "23904051"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a hash that is not a string",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "23904051",
+      "hash": null
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "an EVM hash in upper case, which no node writes",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "23904051",
+      "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "an EVM hash of 31 bytes",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "23904051",
+      "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "an EVM hash without 0x",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "23904051",
+      "hash": "5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "an XRP Ledger hash in lower case",
+   "option": {
+    "scheme": "exact",
+    "network": "xrpl:0",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "99123456",
+      "hash": "08ec35c2b63029e0bc3bf485ebe62d96d2dfdf3de917eecae95906e7f8dc3e97"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a Solana blockhash with a character base58 does not have",
+   "option": {
+    "scheme": "exact",
+    "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "381234567",
+      "hash": "5pJ3J5uGYrk4uH7zT1WtvNcgnYA5xc7Jn6NJrNBZoo0J"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a Solana blockhash that is the base58 of 31 bytes",
+   "option": {
+    "scheme": "exact",
+    "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "381234567",
+      "hash": "2W5DYKNuBYmqCWBV3ziA3oEZ6r6SB6BozfoR4rxqWAm"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a Hedera hash of 47 bytes",
+   "option": {
+    "scheme": "exact",
+    "network": "hedera:mainnet",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "87654321",
+      "hash": "0x3f1e5a7c9b2d4f6e8a0c1e3f5a7b9d0c2e4f6a8b0d1c3e5f7a9b2d4c6e8f0a1b3c5d7e9f1a3b5c7d9e0f2a4b6c8d01"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "an Algorand hash with the blk- prefix of a block header",
+   "option": {
+    "scheme": "exact",
+    "network": "algorand:wGHE2Pwdvd7S12BL5FaOP20EGYesN73k",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "54321987",
+      "hash": "blk-MNBVCXZLKJHGFDSAPOIUYTREWQ234567MNBVCXZLKJHGFDSAPOIU"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a Starknet hash with a leading zero digit",
+   "option": {
+    "scheme": "exact",
+    "network": "starknet:SN_MAIN",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": {
+      "number": "1987654",
+      "hash": "0x03a1b"
+     }
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "an array",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": [
+      "23904051",
+      "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+     ]
+    }
+   },
+   "expect": "x402/position-malformed"
+  },
+  {
+   "case": "a string",
+   "option": {
+    "scheme": "exact",
+    "network": "eip155:8453",
+    "amount": "10000",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "payTo": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "maxTimeoutSeconds": 60,
+    "extra": {
+     "legalContextPosition": "{\"number\":\"23904051\",\"hash\":\"0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b\"}"
+    }
+   },
+   "expect": "x402/position-malformed"
+  }
+ ],
+ "mpp": [
+  {
+   "case": "evm: the JSON text of a block of the chain",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifSJ9"
+   },
+   "expect": {
+    "number": "23904051",
+    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+   }
+  },
+  {
+   "case": "evm: beside the seller's own members",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJvcmRlciI6Im8tMSIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIyMzkwNDA1MVwiLFwiaGFzaFwiOlwiMHg1ZDhhM2IxZTBjMmY0YTZiOWQ3ZTFmM2E1YzdiOWQxZTNmNWE3YzliMWQzZTVmN2E5YzFiM2Q1ZTdmOWExYzNiXCJ9In0"
+   },
+   "expect": {
+    "number": "23904051",
+    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+   }
+  },
+  {
+   "case": "evm: an opaque that states no position states none",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJvcmRlciI6Im8tMSJ9"
+   },
+   "expect": null
+  },
+  {
+   "case": "evm: no opaque states none",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z"
+   },
+   "expect": null
+  }
+ ],
+ "mppRefused": [
+  {
+   "case": "evm: the member is no JSON text",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IjIzOTA0MDUxIn0"
+   },
+   "expect": "mpp/position-malformed"
+  },
+  {
+   "case": "evm: the JSON text of an object with a numeric number",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOjIzOTA0MDUxLFwiaGFzaFwiOlwiMHg1ZDhhM2IxZTBjMmY0YTZiOWQ3ZTFmM2E1YzdiOWQxZTNmNWE3YzliMWQzZTVmN2E5YzFiM2Q1ZTdmOWExYzNiXCJ9In0"
+   },
+   "expect": "mpp/position-malformed"
+  },
+  {
+   "case": "evm: the hash of another ledger's spelling",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiOTkxMjM0NTZcIixcImhhc2hcIjpcIjA4RUMzNUMyQjYzMDI5RTBCQzNCRjQ4NUVCRTYyRDk2RDJERkRGM0RFOTE3RUVDQUU5NTkwNkU3RjhEQzNFOTdcIn0ifQ"
+   },
+   "expect": "mpp/position-malformed"
+  },
+  {
+   "case": "evm: a text over 256 characters",
+   "challenge": {
+    "id": "issued-by-the-seller",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzLCJjcmVkZW50aWFsVHlwZXMiOlsiYXV0aG9yaXphdGlvbiJdfSwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn0",
+    "expires": "2026-12-31T00:00:00Z",
+    "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMjM5MDQwNTFcIixcImhhc2hcIjpcIjB4NWQ4YTNiMWUwYzJmNGE2YjlkN2UxZjNhNWM3YjlkMWUzZjVhN2M5YjFkM2U1ZjdhOWMxYjNkNWU3ZjlhMWMzYlwifSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIn0"
+   },
+   "expect": "mpp/position-malformed"
+  }
+ ],
+ "spendPermissions": [
+  {
+   "case": "an offer that states a block of its EVM network",
+   "offer": {
+    "network": "eip155:8453",
+    "manager": "0xf85210b21cc50302f477ba56686d2019dc9b67ad",
+    "permission": {
+     "spender": "0x209693bc6afc0c5328ba36faf03c514ef312287c",
+     "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+     "allowance": "1000000",
+     "period": "86400",
+     "start": "1765400000",
+     "end": "1767992000",
+     "extraData": "0x"
+    },
+    "accepts": [
+     "signature"
+    ],
+    "legalContextPosition": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    }
+   },
+   "expect": {
+    "number": "23904051",
+    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+   }
+  },
+  {
+   "case": "an offer that states none",
+   "offer": {
+    "network": "eip155:8453",
+    "manager": "0xf85210b21cc50302f477ba56686d2019dc9b67ad",
+    "permission": {
+     "spender": "0x209693bc6afc0c5328ba36faf03c514ef312287c",
+     "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+     "allowance": "1000000",
+     "period": "86400",
+     "start": "1765400000",
+     "end": "1767992000",
+     "extraData": "0x"
+    },
+    "accepts": [
+     "signature"
+    ]
+   },
+   "expect": null
+  }
+ ],
+ "spendPermissionsRefused": [
+  {
+   "case": "a hash in upper case",
+   "offer": {
+    "network": "eip155:8453",
+    "manager": "0xf85210b21cc50302f477ba56686d2019dc9b67ad",
+    "permission": {
+     "spender": "0x209693bc6afc0c5328ba36faf03c514ef312287c",
+     "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+     "allowance": "1000000",
+     "period": "86400",
+     "start": "1765400000",
+     "end": "1767992000",
+     "extraData": "0x"
+    },
+    "accepts": [
+     "signature"
+    ],
+    "legalContextPosition": {
+     "number": "23904051",
+     "hash": "0x5D8A3B1E0C2F4A6B9D7E1F3A5C7B9D1E3F5A7C9B1D3E5F7A9C1B3D5E7F9A1C3B"
+    }
+   },
+   "expect": "spend-permissions/position-malformed"
+  },
+  {
+   "case": "a number with a leading zero",
+   "offer": {
+    "network": "eip155:8453",
+    "manager": "0xf85210b21cc50302f477ba56686d2019dc9b67ad",
+    "permission": {
+     "spender": "0x209693bc6afc0c5328ba36faf03c514ef312287c",
+     "token": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+     "allowance": "1000000",
+     "period": "86400",
+     "start": "1765400000",
+     "end": "1767992000",
+     "extraData": "0x"
+    },
+    "accepts": [
+     "signature"
+    ],
+    "legalContextPosition": {
+     "number": "023904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    }
+   },
+   "expect": "spend-permissions/position-malformed"
+  }
+ ],
+ "ap2": [
+  {
+   "case": "a method that states a block of its EVM network",
+   "method": {
+    "type": "x402",
+    "address": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "network": "base-sepolia",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "legalContextPosition": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+    }
+   },
+   "expect": {
+    "number": "23904051",
+    "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b"
+   }
+  },
+  {
+   "case": "a method that states none",
+   "method": {
+    "type": "x402",
+    "address": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "network": "base-sepolia",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+   },
+   "expect": null
+  }
+ ],
+ "ap2Refused": [
+  {
+   "case": "a member beside number and hash",
+   "method": {
+    "type": "x402",
+    "address": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "network": "base-sepolia",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "legalContextPosition": {
+     "number": "23904051",
+     "hash": "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b",
+     "slot": "1"
+    }
+   },
+   "expect": "ap2/position-malformed"
+  }
+ ]
+}

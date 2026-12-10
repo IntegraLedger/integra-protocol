@@ -42,6 +42,7 @@ import {
   type WholePermission,
 } from "./internal/spend-permissions.js";
 import type { LcpPattern } from "./x402.js";
+import { issuePositionIn, LEGAL_CONTEXT_POSITION, type IssuePosition } from "./internal/position.js";
 
 export {
   APPROVE_SELECTOR,
@@ -56,6 +57,7 @@ export {
 export type { OfferedPermission, SpendPermission, SpendPermissionRef, SpendPermissionRoute } from "./internal/spend-permissions.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 export type { EvmReadRefBase } from "./internal/evm-x402.js";
+export { LEGAL_CONTEXT_POSITION, type AtIssue, type IssuePosition } from "./internal/position.js";
 export type { EvmMark, EvmQuery } from "./internal/evm.js";
 
 const ID = "spend-permissions/eip155" as const;
@@ -94,6 +96,8 @@ export interface SpendPermissionOffer {
   readonly permission: OfferedPermission;
   /** The routes the resource server takes, each once. */
   readonly accepts: readonly SpendPermissionRoute[];
+  /** The position at issue the resource server states, where it states one (`positionOf`). */
+  readonly legalContextPosition?: IssuePosition;
   readonly legalContext: { readonly type: "sha256"; readonly value: AtrHash; readonly legalContextUrl: string };
 }
 
@@ -103,12 +107,16 @@ export interface SpendPermissionBody {
   readonly error?: SpendPermissionError;
 }
 
-/** What the resource server offers before H is placed: the offer without `legalContext`, and `salt` absent or H. */
+/**
+ * What the resource server offers before H is placed: the offer without `legalContext`, `salt` absent or H, and the
+ * position at issue where it states one.
+ */
 export interface SpendPermissionOfferInput {
   readonly network: Eip155;
   readonly manager: Hex;
   readonly permission: Omit<OfferedPermission, "salt"> & { readonly salt?: string };
   readonly accepts: readonly SpendPermissionRoute[];
+  readonly legalContextPosition?: IssuePosition;
 }
 
 /** The return a `Spend-Permission` header carries: the whole permission, and the account's signature or transaction. */
@@ -181,20 +189,34 @@ interface OfferRead {
   readonly manager: Hex;
   readonly permission: Permission;
   readonly accepts: readonly SpendPermissionRoute[];
+  readonly position?: IssuePosition;
   readonly h: AtrHash;
   readonly link: string;
 }
 
 /**
+ * The position at issue an offer states, in its member `legalContextPosition`: undefined where it holds none,
+ * `spend-permissions/position-malformed` where the member is not a block of the offer's EVM network, its number and its
+ * hash (`issuePositionIn`).
+ */
+function statedPosition(v: Record<string, unknown>): IssuePosition | undefined | Refusal {
+  if (!Object.hasOwn(v, LEGAL_CONTEXT_POSITION)) return undefined;
+  return issuePositionIn(v[LEGAL_CONTEXT_POSITION], "eip155") ?? refusal("spend-permissions/position-malformed");
+}
+
+/**
  * The offer as rule 3 of the profile states it, meeting the manager's refusals and with `salt` = H: its `legalContext`
- * decoding with an `https` link of at most 2048 characters, and no other member.
+ * decoding with an `https` link of at most 2048 characters, a position at issue where it states one, and no other
+ * member.
  */
 function offerOf(v: unknown): OfferRead | Refusal {
   if (!isObject(v) || carriesRefused(v)) return refusal("spend-permissions/option-malformed");
   const keys = Object.keys(v);
   if (!keys.includes("legalContext")) return refusal("spend-permissions/legal-context-malformed");
-  const names = ["network", "manager", "permission", "accepts", "legalContext"];
-  if (keys.length !== names.length || !keys.every((k) => names.includes(k))) return refusal("spend-permissions/option-malformed");
+  const names = ["network", "manager", "permission", "accepts", "legalContext", LEGAL_CONTEXT_POSITION];
+  if (keys.length !== names.length - (keys.includes(LEGAL_CONTEXT_POSITION) ? 0 : 1) || !keys.every((k) => names.includes(k))) {
+    return refusal("spend-permissions/option-malformed");
+  }
   const lc = v["legalContext"];
   if (!isObject(lc) || Object.keys(lc).some((k) => !["type", "value", "legalContextUrl"].includes(k))) {
     return refusal("spend-permissions/legal-context-malformed");
@@ -212,6 +234,8 @@ function offerOf(v: unknown): OfferRead | Refusal {
     return refusal("spend-permissions/option-malformed");
   }
   if (managerRefuses(permission)) return refusal("spend-permissions/option-malformed");
+  const position = statedPosition(v);
+  if (isRefusal(position)) return position;
   if (!hashEquals(saltHash(permission), h)) return refusal("spend-permissions/not-bound");
   return {
     network: v["network"] as Eip155,
@@ -219,6 +243,7 @@ function offerOf(v: unknown): OfferRead | Refusal {
     manager: (v["manager"] as string).toLowerCase() as Hex,
     permission,
     accepts,
+    ...(position === undefined ? {} : { position }),
     h,
     link: url,
   };
@@ -231,6 +256,7 @@ function wireOffer(o: OfferRead): SpendPermissionOffer {
     manager: o.manager,
     permission: wirePermission(o.permission),
     accepts: [...o.accepts],
+    ...(o.position === undefined ? {} : { legalContextPosition: { ...o.position } }),
     legalContext: { type: "sha256", value: o.h, legalContextUrl: o.link },
   };
 }
@@ -373,16 +399,22 @@ export function permissionHash(permission: SpendPermission, network: Eip155, man
 }
 
 /**
- * The offer as the resource server gave it to `advertise`, before H was placed: without `legalContext` and `salt`. A
- * value that is not an offer `read` takes is handed back as it is; one that carries a `refused` member is
- * `option-malformed`.
+ * The offer as the resource server gave it to `advertise`, before H was placed: without `legalContext` and `salt`, its
+ * position at issue kept where it states one, so that the offer the ATR's binding slot holds states it. A value that is
+ * not an offer `read` takes is handed back as it is; one that carries a `refused` member is `option-malformed`.
  */
 function unplaced(option: SpendPermissionOffer): SpendPermissionOfferInput | SpendPermissionOffer | Refusal {
   if (isObject(option) && carriesRefused(option)) return refusal("spend-permissions/option-malformed");
   const o = offerOf(option);
   if (isRefusal(o)) return option;
   const { salt: _salt, ...permission } = wirePermission(o.permission);
-  return { network: o.network, manager: o.manager, permission, accepts: [...o.accepts] };
+  return {
+    network: o.network,
+    manager: o.manager,
+    permission,
+    accepts: [...o.accepts],
+    ...(o.position === undefined ? {} : { legalContextPosition: { ...o.position } }),
+  };
 }
 
 /** The ATR's binding slot: the offer exactly as issued. */
@@ -403,9 +435,11 @@ function fixedAtIssue(v: unknown): { network: Eip155; manager: Hex; permission: 
     return isRefusal(o) ? undefined : o;
   }
   const given = v["permission"];
-  if (keys.length !== 4 || !["network", "manager", "permission", "accepts"].every((k) => keys.includes(k)) || !isObject(given)) {
+  const stated = keys.includes(LEGAL_CONTEXT_POSITION) ? 5 : 4;
+  if (keys.length !== stated || !["network", "manager", "permission", "accepts"].every((k) => keys.includes(k)) || !isObject(given)) {
     return undefined;
   }
+  if (stated === 5 && isRefusal(statedPosition(v))) return undefined;
   const permission = permissionOf("salt" in given ? given : { ...given, salt: "0" }, false);
   if (chainIdOf(v["network"]) === undefined || !isAddress(v["manager"]) || routesOf(v["accepts"]) === undefined) return undefined;
   if (permission === undefined || managerRefuses(permission)) return undefined;
@@ -418,13 +452,17 @@ function fixedAtIssue(v: unknown): { network: Eip155; manager: Hex; permission: 
  * and `extraData` in the wire form, addresses and hex lowercase: the members the resource server fixes at issue alone.
  * It takes the offer as `advertise` takes it, `salt` absent or present; the offer the `402` body places, as `read`
  * takes it; and a return, as rule 8 takes it, on either route. It leaves out `salt`, which is H, `account`, which is
- * the account's, and `accepts`, which a return does not carry, so the offer as issued, as placed and as returned has
- * one digest, and an offer that differs in a member it covers has another. Any other value is
+ * the account's, and `accepts` and the position at issue, which a return does not carry, so the offer as issued, as
+ * placed and as returned has one digest, and an offer that differs in a member it covers has another. The position at
+ * issue is bound to H as `salt` is: the offer the ATR's binding slot holds states it (`unplaced`). An offer whose
+ * position at issue is malformed is `spend-permissions/position-malformed`; any other value is
  * `spend-permissions/option-malformed`.
  */
 export async function issuedDigest(
   given: SpendPermissionOfferInput | SpendPermissionOffer | SpendPermissionReturn,
 ): Promise<Hex | Refusal> {
+  const stated = isObject(given) && !carriesRefused(given) ? statedPosition(given) : undefined;
+  if (isRefusal(stated)) return stated;
   const f = fixedAtIssue(given);
   if (f === undefined) return refusal("spend-permissions/option-malformed");
   const { account: _account, ...offered } = f.permission;
@@ -433,10 +471,11 @@ export async function issuedDigest(
 }
 
 /**
- * The `402` body: the offer with `salt` = H and `legalContext` placed, and, where given, `error`, one of the codes a
- * refused return is answered with. `salt` absent from the offer is written; one present must already be H
- * (`not-bound`). An offer the manager refuses, or not of the profile's form, `account` among its members, is
- * `offer-malformed`; a link that is not `https` is `link-not-https`; an invalid H or a link over 2048 characters is
+ * The `402` body: the offer with `salt` = H and `legalContext` placed, its position at issue as it states it where it
+ * states one, and, where given, `error`, one of the codes a refused return is answered with. `salt` absent from the
+ * offer is written; one present must already be H (`not-bound`). An offer the manager refuses, or not of the profile's
+ * form, `account` among its members, is `offer-malformed`; one whose position at issue is malformed `position-malformed`;
+ * a link that is not `https` is `link-not-https`; an invalid H or a link over 2048 characters is
  * `legal-context-malformed`.
  */
 function advertise(
@@ -451,7 +490,7 @@ function advertise(
   if (!isHttpsLink(link)) return refusal("spend-permissions/link-not-https");
   if (link.length > MAX_LINK_LENGTH) return refusal("spend-permissions/legal-context-malformed");
   if (!isObject(offer) || carriesRefused(offer) || !isObject(offer.permission)) return refusal("spend-permissions/option-malformed");
-  if (Object.keys(offer).some((k) => !["network", "manager", "permission", "accepts"].includes(k))) {
+  if (Object.keys(offer).some((k) => !["network", "manager", "permission", "accepts", LEGAL_CONTEXT_POSITION].includes(k))) {
     return refusal("spend-permissions/option-malformed");
   }
   const salt = BigInt(nh).toString();
@@ -540,7 +579,8 @@ async function bound(presented: unknown, given?: { readonly act: Act; readonly h
 
 /**
  * The read keys of a return: the network, the manager, H, the permission's hash, the permission whole, its `spender` as
- * the option's payee, and on `"transaction"` the transaction the return names. A return whose `network`, `manager` or
+ * the option's payee, the position at issue `option` states, where it states one, and on `"transaction"` the
+ * transaction the return names. A return whose `network`, `manager` or
  * offered permission members differ from `option`, the offer it answers, is `not-bound`, as is one whose `salt` is not
  * the H given.
  */
@@ -565,8 +605,37 @@ async function reference(
     manager: r.manager,
     hash: hashOf(r.permission, r.chainId, r.manager),
     permission: wirePermission(r.permission),
+    ...(o.position === undefined ? {} : { position: { number: BigInt(o.position.number), hash: o.position.hash as Hex } }),
     ...(r.transaction === undefined ? {} : { transaction: r.transaction }),
   };
+}
+
+/**
+ * The position at issue a spend-permissions offer states (read-status rule 4): its top-level member
+ * `legalContextPosition`, an object of exactly `number`, a block number as a decimal string with no sign and no leading
+ * zero, and `hash`, that block's hash as `0x` and 64 hex digits in lower case. It takes the offer as `advertise` takes it
+ * and as the `402` body places it. Undefined where the offer states none; `spend-permissions/position-malformed` where
+ * the member is present and is not such an object, or the offer is not an object. `reference` reads the position from
+ * the offer it is given, the resource server's, through this one function, and never from the return.
+ */
+export function positionOf(offer: SpendPermissionOfferInput | SpendPermissionOffer): IssuePosition | undefined | Refusal {
+  if (!isObject(offer)) return refusal("spend-permissions/position-malformed");
+  return statedPosition(offer);
+}
+
+/**
+ * A copy of an offer, as `advertise` takes it, that states `position` as its position at issue in its top-level member
+ * `legalContextPosition`, every other member kept: the resource server writes it before `tie`, so that the offer the
+ * ATR's binding slot holds states it, and `advertise` places it as stated. `spend-permissions/position-malformed` where
+ * `position` is not a block of an EVM network (`positionOf`), or the offer is not an object.
+ */
+export function withPosition(offer: SpendPermissionOfferInput, position: IssuePosition): SpendPermissionOfferInput | Refusal {
+  if (!isObject(offer) || !isObject(position) || Object.keys(position).length !== 2) {
+    return refusal("spend-permissions/position-malformed");
+  }
+  const written = { ...offer, [LEGAL_CONTEXT_POSITION]: { number: position.number, hash: position.hash } };
+  const read = statedPosition(written);
+  return read === undefined || isRefusal(read) ? refusal("spend-permissions/position-malformed") : written;
 }
 
 const QUERY_UNPARSEABLE: EvmStatus = Object.freeze({ state: "unreadable", reason: "unparseable", foreign: [] });

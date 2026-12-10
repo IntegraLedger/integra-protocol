@@ -7,6 +7,7 @@
  * reads from block 0 and makes no block walk (`Facts.start` `none`). The head the read reached, the latest, is the
  * `through` of every `failed` answer. `decide` composes the answer; each pairing's `status` is `statusOf` over its read.
  */
+import type { AtIssue } from "./position.js";
 import { agreementValue, type AtrHash } from "./core.js";
 import { addressOfWord, addressWord, bytesOf, concat, hexOf, keccakHex, uintOf, uintWord, wordAt, type Hex } from "../evm-abi.js";
 import { isHexAddress, isObject, normalHash, uint256Of } from "../fields.js";
@@ -186,10 +187,18 @@ export interface ReadSpec<R> {
   readonly payer: (ref: R) => Hex;
 }
 
-/** The reference every read over `statusOf` takes: the network, the option's payee, and a named transaction as a hint. */
+/**
+ * The reference every read over `statusOf` takes: the network, the option's payee, the position at issue where the
+ * option states one, and a named transaction as a hint.
+ */
 export interface EvmReadRefBase {
   readonly network: `eip155:${string}`;
   readonly payee: string;
+  /**
+   * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a block
+   * number and that block's hash. The pairing's `reference` takes it from that option alone; absent where it states none.
+   */
+  readonly position?: AtIssue<bigint, Hex>;
   /** A transaction a settler or the caller named, read beside the search; never needed. */
   readonly transaction?: Hex;
 }
