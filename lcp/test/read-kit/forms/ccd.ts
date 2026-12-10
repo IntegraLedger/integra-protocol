@@ -8,7 +8,8 @@
 // account's signature, and the act at the signed number read below the final mark, is the item a hint names. Positions
 // are block heights above a base, an item below the final mark sitting above the last finalized height. The search's
 // position at the number after the sender's last, to which it reads, is the case's search position; an item it cannot
-// decode holds none, and the search reads on past it.
+// decode holds none, and the search reads on past it. The last finalized height is the head the case's read reached
+// where its position is above the final head the reader serves, and otherwise 100 above the base.
 import { createHash } from "node:crypto";
 import { ccdMemo, ccdStatus, exactCcd, pltMemo, type CcdBlockItem, type CcdItem, type CcdReader, type CcdRef, type CcdTransfer } from "../../../src/ccd.js";
 import type { AtrHash } from "../../../src/core.js";
@@ -106,7 +107,7 @@ const byWords = (words: string, why: string): Inapplicable[] => {
   return found.map((c) => ({ case: c.case, stated: `${RULE}: *${words}*, ${why}` }));
 };
 /** The cases the search's gate holds: at coverage full, those whose answer on an act is one of the gated failures. */
-const GATED = new Set(["instrument-unused", "instrument-consumed", "transaction-failed"]);
+const GATED = new Set(["instrument-unused", "instrument-consumed", "transaction-failed", "before-position"]);
 const gate = (why: string): Inapplicable[] =>
   READ_STATUS.cases.flatMap((c) => {
     if (c.coverage !== "full") return [];
@@ -155,8 +156,13 @@ const inapplicable: Inapplicable[] = once([
       "names the payee's account; and the pairing's agreement is its payment, with no value of its own (rules 7 and 13)",
   ),
   ...gate(
-    "while the search proves no absence (rule 15; read-status rule 28), the cases its gate holds: its failed answers " +
-      "but before-position, which the read answers pending, absence-unproven",
+    "while the search proves no absence (rule 15; read-status rule 28), the cases its gate holds: its failed answers, " +
+      "before-position included, which the read answers pending, absence-unproven",
+  ),
+  ...byWords(
+    "a transaction that consumed the value at or before the position given",
+    "since only the sender's own transaction takes its sequence number: the scheduler moves an account's next number " +
+      "only by committing the sender's transaction at it (rule 11), so a transaction another account signed never consumes it",
   ),
 ]);
 const declared = (c: ReadCase, act: Act): Inapplicable | undefined =>
@@ -201,6 +207,8 @@ interface NodeItem {
 /** The case's ledger: the node, the reader over it, the reference and query, and the maps back to the case's names. */
 function arrange(c: ReadCase, act: Act): Arranged {
   const f = c.facts;
+  // The last finalized height: the head the case's read reached where it gives its position above that head.
+  const final = f.start === "above-head" && f.through !== undefined ? BASE + BigInt(f.through) : FINAL;
   const toName = new Map<string, string>();
   const id = (name: string): string => {
     toName.set(hashOf(name), name);
@@ -245,7 +253,7 @@ function arrange(c: ReadCase, act: Act): Arranged {
   };
   const heights = new Map<bigint, number>();
   const atHeight = (p: number, above: boolean): bigint => {
-    const h = (above ? FINAL : BASE) + BigInt(p);
+    const h = (above ? final : BASE) + BigInt(p);
     heights.set(h, p);
     return h;
   };
@@ -287,7 +295,7 @@ function arrange(c: ReadCase, act: Act): Arranged {
       const hidden = f.seen.length === 0 && undecoded.length === 0 && f.value?.consumed === true;
       items.push({
         hash: id("the plain transfer at the signed number"),
-        height: consumedFinal ? BASE + fillerAt : FINAL + 5n,
+        height: consumedFinal ? BASE + fillerAt : final + 5n,
         nonce,
         sender: PAYER,
         payload: p3(ELSEWHERE[1]!, 5n),
@@ -307,7 +315,7 @@ function arrange(c: ReadCase, act: Act): Arranged {
   if (short) {
     items.push({
       hash: id("the sender's item above the last finalized height"),
-      height: FINAL + 90n,
+      height: final + 90n,
       nonce: next,
       sender: PAYER,
       payload: p3(ELSEWHERE[1]!, 5n),
@@ -336,8 +344,8 @@ function arrange(c: ReadCase, act: Act): Arranged {
   }
 
   // The read searches wherever an item at another number could change the answer (the profile, rule 13): unless the
-  // item at the signed number, read at the final mark, is at or before the position given, or is the act asked about
-  // and the payment presented. Where it runs none, the case's search position is the one an earlier answer gave.
+  // item at the signed number, read at the final mark, is the act asked about and the payment presented, wherever it
+  // lies. Where it runs none, the case's search position is the one an earlier answer gave.
   const settlesAtN =
     atN !== undefined &&
     atN.mark === "final" &&
@@ -347,12 +355,11 @@ function arrange(c: ReadCase, act: Act): Arranged {
     atN.kind === "same" &&
     (act === "agreement" || atN.account === "payee") &&
     !(c.query.others ?? []).some((o) => "transaction" in o && o.transaction === atN.transaction);
-  const before = atN !== undefined && c.query.after !== undefined && atN.position !== undefined && atN.position <= c.query.after;
-  const decides = atN !== undefined && atN.mark === "final" && (before || (settlesAtN && atN.presented === "yes"));
+  const decides = atN !== undefined && atN.mark === "final" && settlesAtN && atN.presented === "yes";
   const searches = !decides;
   const given = !searches && f.search.at !== undefined ? { next: nHead } : undefined;
 
-  const missing = f.history === false ? FINAL : undefined;
+  const missing = f.history === false ? final : undefined;
   const reader: CcdReader = {
     network: f.unreadable === "chain-mismatch" ? MAINNET : NETWORK,
     lastFinal: async () => {
@@ -360,13 +367,13 @@ function arrange(c: ReadCase, act: Act): Arranged {
       if (f.unreadable === "too-large" || f.unreadable === "unparseable") {
         throw Object.assign(new Error(f.unreadable), { name: "ReaderError", kind: f.unreadable === "too-large" ? "too-large" : "malformed" });
       }
-      return FINAL;
+      return final;
     },
-    block: async (height) => (height >= 0n && height <= FINAL && height !== missing ? { slotTime: height === FINAL ? (lapsed ? LATE : NOW) : 0n } : null),
+    block: async (height) => (height >= 0n && height <= final && height !== missing ? { slotTime: height === final ? (lapsed ? LATE : NOW) : 0n } : null),
     nextNonce: async (account, at) => {
       // The node holds the sender's numbers alone: a read that asks another account's is answered with an error.
       if (account !== accountText(PAYER)) throw new Error(`the read asked the numbers of ${account}, not the sender's`);
-      if (at !== "best" && (at < 0n || at > FINAL || at === missing)) return null;
+      if (at !== "best" && (at < 0n || at > final || at === missing)) return null;
       const used = items.filter((i) => at === "best" || i.height <= at).map((i) => i.nonce);
       return used.reduce((m, n) => (n >= m ? n + 1n : m), 1n);
     },
@@ -381,7 +388,7 @@ function arrange(c: ReadCase, act: Act): Arranged {
     item: async (hash) => {
       if (hint !== undefined && hint.hash === hash) return hint;
       const i = items.find((x) => x.hash === hash && x.undecoded !== true);
-      return i === undefined ? null : { state: i.height <= FINAL ? "finalized" : "committed", sender: i.sender, ...i.outcome };
+      return i === undefined ? null : { state: i.height <= final ? "finalized" : "committed", sender: i.sender, ...i.outcome };
     },
   };
 

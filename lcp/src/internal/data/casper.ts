@@ -20,7 +20,9 @@ export const CASPER = /* @__PURE__ */ freeze({
         "past state roots: at the newest block, then bisecting block heights to the first block where it is set, whose " +
         "transactions are read for the one that set it; each token package keeps its own, so this read, read to its end, " +
         "proves no absence.",
-      history: "from the position (a block height; every block is final)",
+      history:
+        "from the position (a block height; every block is final), or with none from the lowest height the node serves; " +
+        "a position above the newest executed block is one the node has not reached, `search-incomplete`",
       contracts: ["the asset packages whose dictionary and item key a run has shown"],
       lapse:
         "`validBefore`, which the payer signed, with the nonce unset at a final block whose timestamp is past it; answered " +

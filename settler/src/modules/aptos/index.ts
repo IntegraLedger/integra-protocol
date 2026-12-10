@@ -102,6 +102,7 @@ export function aptosReader(network: AptosNetwork, base: string, deadline: numbe
       if (typeof seq !== "string" || !/^\d+$/.test(seq)) throw new NodeError("malformed", true, "an account");
       return {
         sequenceNumber: BigInt(seq),
+        ledgerVersion: header(a.headers, "x-aptos-ledger-version"),
         timestampUsecs: header(a.headers, "x-aptos-ledger-timestampusec"),
         oldestVersion: header(a.headers, "x-aptos-ledger-oldest-version"),
       };
@@ -110,8 +111,10 @@ export function aptosReader(network: AptosNetwork, base: string, deadline: numbe
       const a = await rest(root, deadline);
       const chainId = isObject(a.json) ? a.json["chain_id"] : undefined;
       const t = isObject(a.json) ? a.json["ledger_timestamp"] : undefined;
-      if (typeof chainId !== "number" || typeof t !== "string" || !/^\d+$/.test(t)) throw new NodeError("malformed", true, "the ledger");
-      return { chainId, timestampUsecs: BigInt(t) };
+      const v = isObject(a.json) ? a.json["ledger_version"] : undefined;
+      const digits = (x: unknown): x is string => typeof x === "string" && /^\d+$/.test(x);
+      if (typeof chainId !== "number" || !digits(t) || !digits(v)) throw new NodeError("malformed", true, "the ledger");
+      return { chainId, timestampUsecs: BigInt(t), ledgerVersion: BigInt(v) };
     },
   };
 }

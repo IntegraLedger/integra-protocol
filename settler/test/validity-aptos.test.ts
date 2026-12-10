@@ -1,7 +1,7 @@
 // The Aptos module's validity of a payment x402's own client builds against lcp's vector option, read from a REST
-// endpoint stub that answers the sender's account with its sequence number and the ledger's time in the headers the
-// endpoint sets: open while the sequence number is the one signed and the ledger time is before the expiration, passed
-// once the time reaches it or the sequence number is past the one signed.
+// endpoint stub that answers the sender's account with its sequence number and the ledger's version and time in the
+// headers the endpoint sets: open while the sequence number is the one signed and the ledger time is before the
+// expiration, passed once the time reaches it or the sequence number is past the one signed.
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { exactAptos } from "@integraledger/lcp/aptos";
@@ -38,7 +38,12 @@ const calls: string[] = [];
 const server = createServer((req, res) => {
   const path = req.url ?? "";
   calls.push(path);
-  const headers = { "content-type": "application/json", "x-aptos-ledger-timestampusec": ledger.timeUsec.toString(), "x-aptos-ledger-oldest-version": "0" };
+  const headers = {
+    "content-type": "application/json",
+    "x-aptos-ledger-version": "1",
+    "x-aptos-ledger-timestampusec": ledger.timeUsec.toString(),
+    "x-aptos-ledger-oldest-version": "0",
+  };
   let body: unknown;
   if (path === "/v1/accounts/0x1/module/primary_fungible_store") {
     const transfer = { name: "transfer", visibility: "public", is_entry: true, is_view: false, generic_type_params: [{ constraints: ["key"] }], params: ["&signer", "0x1::object::Object<T0>", "address", "u64"], return: [] };

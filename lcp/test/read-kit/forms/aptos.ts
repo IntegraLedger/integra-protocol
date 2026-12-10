@@ -2,12 +2,16 @@
 // node was read), its committed transaction the vector's real mainnet answer (x402-exact-aptos.json, fixed.committed,
 // with its constructed deposit events and changes) under the case's version, hash and result, read through the
 // pairing's own `status`; the answer is put back in the case's terms. The case's positions are ledger versions; a case
-// that gives no position reads after version 0. The form skips exactly the cases the profile's rule 13 declares.
+// that gives no position reads after version 0, and one whose read has no position (`start` `none`) reads with none.
+// The ledger's latest version, and the version each account answer is read at, is the head the case's read reached
+// (`through`), else the highest position the case names, so that a case whose position is above the final head the
+// reader serves runs through a node that has not reached it. The form skips exactly the cases the profile's rule 13
+// declares.
 import { readFileSync } from "node:fs";
 import { exactAptos, type AptosCommitted, type AptosReader, type AptosRef } from "../../../src/aptos.js";
 import type { Act } from "../../../src/internal/read.js";
 import type { CaseAnswer, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
-import { answering } from "../harness.js";
+import { answering, opening } from "../harness.js";
 
 const V = JSON.parse(readFileSync(new URL("../../../vectors/x402-exact-aptos.json", import.meta.url), "utf8"));
 const COMMITTED: AptosCommitted = V.fixed.committed;
@@ -24,6 +28,10 @@ export const STATED: readonly Inapplicable[] = [
     case: "at coverage none, a lookup read whole beside an item the search could not decode: search-incomplete, not not-found",
     stated: "the profile x402-exact-aptos.md, rule 13 (the read takes no search at coverage none, so it meets no item it cannot decode)",
   },
+  ...opening(
+    "at coverage none, with no position given, a lookup that does not find the transaction",
+    "the profile x402-exact-aptos.md, rule 13 (a lookup that finds nothing at the number is followed by the read of the account's sequence number, with or without a position, so the read always holds the single-use value)",
+  ),
 ];
 
 /** The case's transaction as a committed answer: the real one under the case's hash, version and result. */
@@ -39,13 +47,14 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
   const found = at === undefined ? undefined : committed(at);
   if (found !== undefined) names.set(found.hash, at!.transaction);
   const after = BigInt(c.query.after ?? 0);
+  const head = BigInt(f.through ?? Math.max(c.query.after ?? 0, ...f.seen.map((s) => s.position ?? 0)));
   const expiry = BigInt(REF.expiresAt) * 1_000_000n;
   const lapsed = f.value?.lapsed ?? true;
   const floor = f.history ? 0n : after + 1n;
   const reader: AptosReader = {
     network: REF.network,
     async ledger() {
-      return { chainId: 1, timestampUsecs: expiry };
+      return { chainId: 1, timestampUsecs: expiry, ledgerVersion: head };
     },
     async byHash() {
       return null;
@@ -55,15 +64,16 @@ async function run(c: ReadCase, act: Act): Promise<CaseAnswer> {
     },
     async account() {
       const n = BigInt(REF.sequenceNumber) + (f.value?.consumed === true ? 1n : 0n);
-      return { sequenceNumber: n, timestampUsecs: lapsed ? expiry : expiry - 1_000_000n, oldestVersion: floor };
+      return { sequenceNumber: n, ledgerVersion: head, timestampUsecs: lapsed ? expiry : expiry - 1_000_000n, oldestVersion: floor };
     },
   };
-  const query = { act, finality: "committed" as const, after };
+  const query = { act, finality: "committed" as const, ...(f.start === "none" ? {} : { after }) };
   const a = await exactAptos.status(REF, reader, query);
   const out: Record<string, unknown> = { ...a, foreign: a.foreign.map((x) => ({ ...x, transaction: names.get(x.transaction) ?? x.transaction })) };
   if ("transaction" in a && a.transaction !== undefined) out["transaction"] = names.get(a.transaction) ?? a.transaction;
   if ("position" in a && a.position !== undefined) out["position"] = Number(a.position);
   if ("finality" in a && a.finality === "committed") out["finality"] = "final";
+  if ("through" in a && a.through !== undefined) out["through"] = Number(a.through);
   if ("search" in a && a.search !== undefined) out["search"] = Number(a.search);
   return out as unknown as CaseAnswer;
 }

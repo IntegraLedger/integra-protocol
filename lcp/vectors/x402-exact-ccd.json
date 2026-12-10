@@ -561,7 +561,7 @@
   ]
  },
  "D5": {
-  "about": "Constructed fixtures, marked so: a node written by hand, not recorded from a running node. Its last finalized height is final and that block's slot_time slot (milliseconds); the sender's items are listed with their height, number and signed header, their payload in the protocol's binary form (raw_payload) and their outcome (GetBlockItemStatus). A header's energy is the whole energy its sender signed, as D3.signedEnergy states the rule: the item's executionEnergyAmount, 300 for a transfer and 400 for a token update as D3's are, plus 200 for the two signatures and the 94-byte header and the payload's bytes. The account's next number at a finalized height is one past the highest number of its items at or below it, first where none, and at the latest head one past every item's; below created the account does not exist; any other account's next number is others at every height, or none where others is absent; a height in missing is a block the node does not hold; from its call failFrom of a block's items, counted from 1, the node rejects each, as a rate limit does. From its call probesFrom of the sender's next number, counted from 1, the node rejects each, as a rate limit does. A query's search is the next number to locate and, where it carries one, the range of finalized heights from and to that the bisection locating it had narrowed. A height in outOfForm is a block whose items the node answers out of the reader's form, an item with no header. An undecoded item is one the reader gives by its hash alone; a hidden one is counted in the account's numbers and absent from its block's items. A hint is an item GetBlockItemStatus answers committed, with the height and number the reader read it at. Each row's ref is ref with refSet applied; the query asks the act payment at the mark finalized unless it says otherwise. The read's search is not yet shown by a run (the profile's rule 15), so a search read to its end proves no absence, and answers pending, absence-unproven, where it would answer failed for any reason but before-position.",
+  "about": "Constructed fixtures, marked so: a node written by hand, not recorded from a running node. Its last finalized height is final and that block's slot_time slot (milliseconds); the sender's items are listed with their height, number and signed header, their payload in the protocol's binary form (raw_payload) and their outcome (GetBlockItemStatus). A header's energy is the whole energy its sender signed, as D3.signedEnergy states the rule: the item's executionEnergyAmount, 300 for a transfer and 400 for a token update as D3's are, plus 200 for the two signatures and the 94-byte header and the payload's bytes. The account's next number at a finalized height is one past the highest number of its items at or below it, first where none, and at the latest head one past every item's; below created the account does not exist; any other account's next number is others at every height, or none where others is absent; a height in missing is a block the node does not hold; from its call failFrom of a block's items, counted from 1, the node rejects each, as a rate limit does. From its call probesFrom of the sender's next number, counted from 1, the node rejects each, as a rate limit does. A query's search is the next number to locate and, where it carries one, the range of finalized heights from and to that the bisection locating it had narrowed. A height in outOfForm is a block whose items the node answers out of the reader's form, an item with no header. An undecoded item is one the reader gives by its hash alone; a hidden one is counted in the account's numbers and absent from its block's items. A hint is an item GetBlockItemStatus answers committed, with the height and number the reader read it at. Each row's ref is ref with refSet applied; the query asks the act payment at the mark finalized unless it says otherwise. The read's search is not yet shown by a run (the profile's rule 15), so a search read to its end proves no absence, and answers pending, absence-unproven, where it would answer failed, before-position included. Every pending answer states rangeLeft: true where the search stopped before the number after the sender's last at the latest head, false where it read to it.",
   "reader": {
    "network": "ccd:4221332d34e1694168c2a0c0b3fd0f27"
   },
@@ -749,7 +749,7 @@
     }
    },
    {
-    "case": "the item at the signed number at the position given: failed, before-position, naming it",
+    "case": "the act at the signed number, at the position given: settled, presented yes, the act deciding wherever it lies (read-status rule 16)",
     "query": {
      "after": "60"
     },
@@ -782,17 +782,134 @@
      ]
     },
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "f0b1eaa6c10ba6adec5c825c3faf15f70fb1d919c6ea9f2337e1d8796d8e6ff8",
      "position": "60",
      "finality": "finalized",
+     "presented": "yes",
      "moved": [
       {
        "asset": "CCD",
        "amount": "1000000",
        "to": "4PnJd77jiMZB3HheYkrynfUGzZtpSERjpzy954eDD3krRf1Wpx",
        "transaction": "f0b1eaa6c10ba6adec5c825c3faf15f70fb1d919c6ea9f2337e1d8796d8e6ff8",
+       "place": 0,
+       "decimals": 6
+      }
+     ],
+     "signer": "3ezotrLdEJLzM7cwvpkGtxGcmSFJ8MZMySUvQynXeV3P8s8wcg",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the signed number consumed before the position given by a plain transfer, the search read whole from the position and finding no act: absence-unproven, never before-position, while the search's facts are not shown (read-status rules 16 and 25; profile rules 13 and 15)",
+    "query": {
+     "after": "60"
+    },
+    "node": {
+     "final": "100",
+     "slot": "1790000000000",
+     "first": "7",
+     "items": [
+      {
+       "hash": "ff85c0a0cebf9140406876ff9dec7063077191134743157f0f01b54ad211759d",
+       "height": "55",
+       "nonce": "7",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "635",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "0303f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca0000000000000005",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5",
+          "memo": null
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "search": {
+      "next": "8"
+     },
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the signed number consumed before the position given by a plain transfer, and the payer's payment signed again at the next number, after the position: the act decides first, settled on it, presented no (read-status rule 16)",
+    "query": {
+     "after": "60"
+    },
+    "node": {
+     "final": "100",
+     "slot": "1790000000000",
+     "first": "7",
+     "items": [
+      {
+       "hash": "ff85c0a0cebf9140406876ff9dec7063077191134743157f0f01b54ad211759d",
+       "height": "55",
+       "nonce": "7",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "635",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "0303f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca0000000000000005",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "03f410f422a5654d7c7b86adaaa393c51f1ae393ee52a2ac1b6bcd419c895dca",
+          "amount": "5",
+          "memo": null
+         }
+        ]
+       }
+      },
+      {
+       "hash": "5917a61fb9223a4b93593929f30fb93e6a39a73c1f9e75b3cd04f691cadceb24",
+       "height": "70",
+       "nonce": "8",
+       "sender": "5dab188684c61ac98af4faf30ac944fe73fb022944a2d888046948d062798616",
+       "expiry": "1790000060",
+       "energy": "716",
+       "sponsor": "c4a8710dc6641b10ed1048855ee472629589d18d404850b9083aedef9b93c2c7",
+       "payload": "16bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696004f784d6c63703a7368613235363a30786261373831366266386630316366656134313431343064653564616532323233623030333631613339363137376139636234313066663631663230303135616400000000000f4240",
+       "outcome": {
+        "success": true,
+        "transfers": [
+         {
+          "kind": "ccd",
+          "receiver": "bed0c8a8868fe009c7d12fb3e94e63e5f0232b5dac35115e83260bbb79147696",
+          "amount": "1000000",
+          "memo": "784d6c63703a7368613235363a307862613738313662663866303163666561343134313430646535646165323232336230303336316133393631373761396362343130666636316632303031356164"
+         }
+        ]
+       }
+      }
+     ]
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "5917a61fb9223a4b93593929f30fb93e6a39a73c1f9e75b3cd04f691cadceb24",
+     "position": "70",
+     "finality": "finalized",
+     "presented": "no",
+     "moved": [
+      {
+       "asset": "CCD",
+       "amount": "1000000",
+       "to": "4PnJd77jiMZB3HheYkrynfUGzZtpSERjpzy954eDD3krRf1Wpx",
+       "transaction": "5917a61fb9223a4b93593929f30fb93e6a39a73c1f9e75b3cd04f691cadceb24",
        "place": 0,
        "decimals": 6
       }
@@ -818,6 +935,7 @@
      "search": {
       "next": "7"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -838,6 +956,7 @@
      "search": {
       "next": "7"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -954,6 +1073,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -989,6 +1109,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1031,6 +1152,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "5a3a2b1b38be0ce4dabda3716108c6ce8d28087b66bdb5b2135f85545e812531",
@@ -1298,6 +1420,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1373,6 +1496,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1449,6 +1573,7 @@
      "search": {
       "next": "9"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "c1af47f5ff422a704cc1966285cbd032e914584e7c69f64d3b730c1156bfa70c",
@@ -1520,6 +1645,7 @@
      "undecoded": [
       "1c93dc09f66e78222eb0e9d955cc1625bcee5a72dd6fda37b034704532d0a8dd"
      ],
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1615,6 +1741,7 @@
       "from": "70",
       "to": "70"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -1757,6 +1884,7 @@
       "from": "64",
       "to": "64"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2156,6 +2284,7 @@
      "search": {
       "next": "24"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2608,6 +2737,7 @@
      "search": {
       "next": "7"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "e00638fb841cdae264a0a194365929c7204905f73d2406c54a6d0bf3f17abf54",
@@ -2665,6 +2795,7 @@
      "search": {
       "next": "7"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "e00638fb841cdae264a0a194365929c7204905f73d2406c54a6d0bf3f17abf54",
@@ -2738,6 +2869,7 @@
      "search": {
       "next": "9"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -2773,6 +2905,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -2928,6 +3061,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "f0b1eaa6c10ba6adec5c825c3faf15f70fb1d919c6ea9f2337e1d8796d8e6ff8",
@@ -2987,6 +3121,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "1bd2dd330385606d92cb3af02b48d08e7ce349817addfaafa5d93e1a2d8e9aa2",
@@ -3217,6 +3352,7 @@
      "search": {
       "next": "9"
      },
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "b58aea6bd5834853b5b8231b9e1dcf3d1bc568922687f79a51323dcb5523d29c",
@@ -3297,6 +3433,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -3355,6 +3492,7 @@
      "undecoded": [
       "4544e96569c909b916fbf92ca9fc32aae74840ebf2ff690de84b16cfa53344fe"
      ],
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -3376,6 +3514,7 @@
      "search": {
       "next": "7"
      },
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -3563,6 +3702,7 @@
       "from": "64",
       "to": "64"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -3945,6 +4085,7 @@
       "from": "63",
       "to": "75"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -4016,6 +4157,7 @@
       "from": "69",
       "to": "71"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -4160,6 +4302,7 @@
      "search": {
       "next": "8"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },

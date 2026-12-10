@@ -197,7 +197,7 @@
   }
  },
  "C4": {
-  "about": "status over a constructed node (no answer of a live node is recorded yet): head, the newest executed block; lowest, its available_block_range.low; setFrom, the first height at which used_nonces[(from, nonce)] of the reference's asset is set (null: unset at every height); pages, the executed transactions of block setFrom, a page each; failFrom, where given, the page of that block, counted from 1, from which every read of its transactions rejects; fail, the reader rejects. nonceUsed answers null below lowest and above head. Heights and amounts are decimal strings; a call's nonce is hex. Each transfer of what moved is named by its transaction and its place, the transaction's own call to the package by its entry point. Each expected answer is derived from the profile's rules 12 to 22 and read-status.md, none taken from the package's output.",
+  "about": "status over a constructed node (no answer of a live node is recorded yet): head, the newest executed block; lowest, its available_block_range.low; setFrom, the first height at which used_nonces[(from, nonce)] of the reference's asset is set (null: unset at every height); pages, the executed transactions of block setFrom, a page each; failFrom, where given, the page of that block, counted from 1, from which every read of its transactions rejects; fail, the reader rejects. nonceUsed answers null below lowest and above head. Heights and amounts are decimal strings; a call's nonce is hex. Each transfer of what moved is named by its transaction and its place, the transaction's own call to the package by its entry point. Every pending answer states rangeLeft: true where the read holds the search inside the bisection or the block's pages, or the position given is above the head, false where it read to its end. Each expected answer is derived from the profile's rules 12 to 22 and read-status.md, none taken from the package's output.",
   "ref": {
    "network": "casper:casper-test",
    "asset": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
@@ -475,6 +475,7 @@
     "expectStatus": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "abababababababababababababababababababababababababababababababab",
@@ -529,6 +530,7 @@
     "expectStatus": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "abababababababababababababababababababababababababababababababab",
@@ -657,6 +659,7 @@
     "expectStatus": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3c3",
@@ -777,6 +780,7 @@
     "expectStatus": {
      "state": "pending",
      "reason": "instrument-live",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -819,11 +823,12 @@
     "expectStatus": {
      "state": "pending",
      "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
    {
-    "case": "the item already set at the position given, 4300: found below it, before-position",
+    "case": "the item already set at the position given, 4300: the act found below it, at 4242, is settled, presented yes, the act deciding wherever it lies (read-status rule 16)",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -859,8 +864,7 @@
      "after": "4300"
     },
     "expectStatus": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "abababababababababababababababababababababababababababababababab",
      "position": "4242",
      "finality": "finalized",
@@ -874,6 +878,109 @@
       }
      ],
      "signer": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+     "foreign": [],
+     "presented": "yes"
+    }
+   },
+   {
+    "case": "the payer's transfer under H to another account set the item at 4242, before the position given, 4300: it consumed the nonce before the position, and the read of the item proves no absence, so absence-unproven, named other-account, never failed, before-position (read-status rules 16 and 25; profile rule 18)",
+    "node": {
+     "network": "casper:casper-test",
+     "head": {
+      "height": "5000",
+      "timestamp": "1790000030000"
+     },
+     "lowest": "1000",
+     "setFrom": "4242",
+     "pages": [
+      [
+       {
+        "transaction": "abababababababababababababababababababababababababababababababab",
+        "executed": true,
+        "blockHeight": "4242",
+        "error": null,
+        "packageHash": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+        "entryPoint": "transfer_with_authorization",
+        "args": {
+         "from": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+         "nonce": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+         "to": "00e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+         "value": "7500000000",
+         "validAfter": "0",
+         "validBefore": "1790000060"
+        }
+       }
+      ]
+     ]
+    },
+    "query": {
+     "act": "payment",
+     "finality": "finalized",
+     "after": "4300"
+    },
+    "expectStatus": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
+     "foreign": [
+      {
+       "transaction": "abababababababababababababababababababababababababababababababab",
+       "position": "4242",
+       "signer": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+       "moved": [
+        {
+         "asset": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+         "amount": "7500000000",
+         "to": "00e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+         "transaction": "abababababababababababababababababababababababababababababababab",
+         "place": "transfer_with_authorization"
+        }
+       ],
+       "reason": "other-account"
+      }
+     ]
+    }
+   },
+   {
+    "case": "the payer's transfer under H to another account set the item at 4242, and the position given, 5100, is above the newest block the node has executed, 5000: a range the node has not reached, search-incomplete, with range left, never before-position (read-status rules 4 and 19; profile rule 12)",
+    "node": {
+     "network": "casper:casper-test",
+     "head": {
+      "height": "5000",
+      "timestamp": "1790000030000"
+     },
+     "lowest": "1000",
+     "setFrom": "4242",
+     "pages": [
+      [
+       {
+        "transaction": "abababababababababababababababababababababababababababababababab",
+        "executed": true,
+        "blockHeight": "4242",
+        "error": null,
+        "packageHash": "17be3c3dc67ddf193b8f64bfc2421826407470f88b3dab68184ebffebdd57f59",
+        "entryPoint": "transfer_with_authorization",
+        "args": {
+         "from": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
+         "nonce": "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+         "to": "00e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1e1",
+         "value": "7500000000",
+         "validAfter": "0",
+         "validBefore": "1790000060"
+        }
+       }
+      ]
+     ]
+    },
+    "query": {
+     "act": "payment",
+     "finality": "finalized",
+     "after": "5100"
+    },
+    "expectStatus": {
+     "state": "pending",
+     "reason": "search-incomplete",
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -970,6 +1077,7 @@
     "expectStatus": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -995,6 +1103,7 @@
     "expectStatus": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1447,6 +1556,7 @@
      "undecoded": [
       "abababababababababababababababababababababababababababababababab"
      ],
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1638,6 +1748,7 @@
       "block": "4242",
       "next": 8
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2118,6 +2229,7 @@
       "block": "4242",
       "next": 2
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2289,6 +2401,7 @@
     "expectStatus": {
      "state": "pending",
      "reason": "search-incomplete",
+     "rangeLeft": false,
      "foreign": [
       {
        "transaction": "abababababababababababababababababababababababababababababababab",
@@ -2501,6 +2614,7 @@
       "block": "4242",
       "next": 1
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2570,6 +2684,7 @@
       "block": "4242",
       "next": 1
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2652,6 +2767,7 @@
       "next": 0,
       "skip": 1
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2722,6 +2838,7 @@
       "next": 1,
       "skip": 1
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2771,6 +2888,7 @@
       "unset": "4000",
       "set": "4500"
      },
+     "rangeLeft": true,
      "foreign": []
     }
    },
@@ -2963,7 +3081,7 @@
     }
    },
    {
-    "case": "resumed from a position naming the transaction that set the item, at or before the position given, the node failing the page the position names: the search ends at the position the call started from, and the transaction read again answers before-position, which nothing left unread changes (read-status rule 16; profile rule 15)",
+    "case": "resumed from a position naming the transaction that set the item, at or before the position given, the node failing the page the position names: the search ends at the position the call started from, and the transaction read again is the act, settled, which nothing left unread changes, wherever it lies (read-status rules 16 and 19; profile rule 15)",
     "node": {
      "network": "casper:casper-test",
      "head": {
@@ -3024,8 +3142,7 @@
      }
     },
     "expectStatus": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "abababababababababababababababababababababababababababababababab",
      "position": "4242",
      "finality": "finalized",
@@ -3039,7 +3156,8 @@
       }
      ],
      "signer": "0076d080b4e769f0b29c77fc6472d6e425710840c2f46a4506e5544d2ce34f43a3",
-     "foreign": []
+     "foreign": [],
+     "presented": "yes"
     }
    },
    {
