@@ -89,10 +89,12 @@ export interface AptosCommitted {
   changes: { type: string; address?: string; data?: unknown }[];
 }
 
-/** The account's sequence number, at the ledger of that answer: its time, and its oldest version held. */
+/** The account's sequence number, at the ledger of that answer: its version, its time, and its oldest version held. */
 export interface AptosAccount {
   /** The account's `sequence_number`; 0 where the node does not hold the account. */
   sequenceNumber: bigint;
+  /** The answer's `X-Aptos-Ledger-Version`: the ledger version at which the node read the account. */
+  ledgerVersion: bigint;
   /** The answer's `X-Aptos-Ledger-TimestampUsec`. */
   timestampUsecs: bigint;
   /** The answer's `X-Aptos-Ledger-Oldest-Version`. */
@@ -114,10 +116,15 @@ export interface AptosReader {
    * header, and `oldestVersion`, its `X-Aptos-Ledger-Oldest-Version` header.
    */
   bySequence(sender: Hex, n: bigint): Promise<AptosCommitted | { notFound: true; timestampUsecs: bigint; oldestVersion?: bigint }>;
-  /** `GET /v1/accounts/{sender}`: the account's sequence number with the ledger time and floor of that answer. */
+  /**
+   * `GET /v1/accounts/{sender}`: the account's sequence number with the ledger version, time and floor of that answer.
+   */
   account(sender: Hex): Promise<AptosAccount>;
-  /** `GET /v1`. */
-  ledger(): Promise<{ chainId: number; timestampUsecs: bigint }>;
+  /**
+   * `GET /v1`: the ledger's `chain_id`, its time (`ledger_timestamp`) and its latest committed version
+   * (`ledger_version`), the final head the node serves.
+   */
+  ledger(): Promise<{ chainId: number; timestampUsecs: bigint; ledgerVersion: bigint }>;
 }
 
 export interface AptosRef {
@@ -310,10 +317,15 @@ const FUNGIBLE_STORE = `${FRAMEWORK}::fungible_asset::FungibleStore`;
  * by its reference's sender and sequence number. A `settled` answer states `presented`: whether the transaction's
  * signed members, the sender, sequence number, entry function and arguments, gas members and expiry, are those the
  * reference holds. Where nothing is at the number, the account's own sequence number is read with that answer's ledger
- * time and history floor: a number the account has passed is consumed, its transaction not returned; one it has not
- * passed is live until the ledger's time in whole seconds reaches the signed expiry (aptos-core's
+ * version, time and history floor: a number the account has passed is consumed, its transaction not returned; one it
+ * has not passed is live until the ledger's time in whole seconds reaches the signed expiry (aptos-core's
  * `transaction_validation.move` takes a transaction only while `timestamp::now_seconds() < txn_expiration_time`), and
- * unused after it, but only where the floor of each answer is at or below the position given, else `history-gap`. A
+ * unused after it. With a position given, either is decided only where the floor of each answer is at or below the
+ * position, else `history-gap`; with none, the read has no position (read-status rule 18), and what the account's state
+ * shows stands. A position given above the ledger's latest committed version (`GET /v1`'s `ledger_version`) is one the
+ * node has not reached: the read makes no lookup, and the answer is `pending`, `search-incomplete`, with range left. A
+ * `failed` answer states as `through` the ledger version at which the read read the value: the account answer's where
+ * nothing is at the number, and otherwise the ledger's latest version, or the transaction's own where it is later. A
  * reader for another network, or a ledger for another chain, is `chain-mismatch`; a rejected read is `transport`, or by a
  * `ReaderError`'s kind `too-large` or `unparseable`; an answer of another shape, or a deposit whose store's owner the
  * answer does not show, or a committed answer without its events or its changes, is `unparseable`, never a transaction
@@ -344,8 +356,15 @@ export async function aptosStatus(
   const given = givenOf(query.others);
   try {
     const ledger = await reader.ledger();
-    if (!isObject(ledger) || typeof ledger.timestampUsecs !== "bigint") return bad;
+    if (!isObject(ledger) || typeof ledger.timestampUsecs !== "bigint" || typeof ledger.ledgerVersion !== "bigint") return bad;
     if (ledger.chainId !== chainId) return { state: "unreadable", reason: "chain-mismatch", foreign: [] };
+    const after = query.after;
+    // A position above the latest committed version is one the node has not reached (read-status rules 4 and 19).
+    if (after !== undefined && after > ledger.ledgerVersion) {
+      return decide({ seen: [], search: { whole: false }, history: false, start: "above-head" }, query, APTOS_LEDGER);
+    }
+    // With no position given, the read has no position (read-status rule 18).
+    const start = after === undefined ? { start: "none" as const } : {};
     let found: AptosCommitted | undefined;
     if (transaction !== undefined) {
       const named: unknown = await reader.byHash(transaction);
@@ -368,15 +387,18 @@ export async function aptosStatus(
         if (oldest !== undefined && typeof oldest !== "bigint") return bad;
         const account: unknown = await reader.account(sender);
         if (!isObject(account) || typeof account["sequenceNumber"] !== "bigint" || typeof account["timestampUsecs"] !== "bigint") return bad;
-        if (typeof account["oldestVersion"] !== "bigint") return bad;
+        if (typeof account["oldestVersion"] !== "bigint" || typeof account["ledgerVersion"] !== "bigint") return bad;
         const floors = [account["oldestVersion"], ...(typeof oldest === "bigint" ? [oldest] : [])];
-        const holds = query.after !== undefined && floors.every((f) => f <= query.after!);
+        const holds = after !== undefined && floors.every((f) => f <= after);
         const consumed = account["sequenceNumber"] > sequenceNumber;
         const lapsed = !consumed && account["timestampUsecs"] / 1_000_000n >= expiresAt;
-        // History is decided before instrument-unused, and before a number passed whose transaction did not come back.
-        if ((consumed || lapsed) && !holds) return { state: "unreadable", reason: "history-gap", foreign: [] };
+        // With a position given, history is decided before instrument-unused, and before a number passed whose
+        // transaction did not come back. With none, the account's state stands (read-status rule 18).
+        if (after !== undefined && (consumed || lapsed) && !holds) return { state: "unreadable", reason: "history-gap", foreign: [] };
         const value = { consumed, lapsed, mark: "committed" as const, head: { consumed } };
-        return decide({ seen: [], value, search: { whole: !consumed }, history: holds }, query, APTOS_LEDGER);
+        // The lookup by number is read whole: a number passed whose transaction did not come back leaves none to read.
+        const facts = { seen: [], value, search: { whole: true }, history: holds, through: account["ledgerVersion"], ...start };
+        return decide(facts, query, APTOS_LEDGER);
       }
     }
     const shown = committedInstrument(found, chainId);
@@ -386,7 +408,9 @@ export async function aptosStatus(
     const seen = seenOf(found, sender, payee, given, presented);
     if (seen === undefined) return bad;
     const value = { consumed: true, lapsed: false, mark: "committed" as const, head: { consumed: true } };
-    return decide({ seen: [seen], value, search: { whole: true }, history: true }, query, APTOS_LEDGER);
+    // The head the read reached: the ledger's latest version, or the transaction's own where it is later.
+    const through = seen.position !== undefined && seen.position > ledger.ledgerVersion ? seen.position : ledger.ledgerVersion;
+    return decide({ seen: [seen], value, search: { whole: true }, history: true, through, ...start }, query, APTOS_LEDGER);
   } catch (e) {
     return { state: "unreadable", reason: rejected(e), foreign: [] };
   }

@@ -136,13 +136,13 @@ function queryOf(q?: { act: "payment" | "agreement"; finality: "committed"; afte
   return q.after === undefined ? { act: q.act, finality: q.finality, ...others } : { act: q.act, finality: q.finality, after: BigInt(q.after), ...others };
 }
 const unreadable = (reason: string) => ({ state: "unreadable", reason, foreign: [] });
-const expired = { state: "failed", reason: "instrument-unused", finality: "committed", foreign: [] };
 
 type Row = {
   ledgerUsecs: string;
+  ledgerVersion: string;
   byHash?: unknown;
   bySequence?: unknown;
-  account?: { sequenceNumber: string; timestampUsecs: string; oldestVersion: string };
+  account?: { sequenceNumber: string; ledgerVersion: string; timestampUsecs: string; oldestVersion: string };
   readerError?: boolean;
 };
 
@@ -155,7 +155,7 @@ function reader(row: Row, network = "aptos:1", chainId = 1): AptosReader & { cal
     async ledger() {
       r.calls++;
       if (row.readerError) throw new ReaderError("transport");
-      return { chainId, timestampUsecs: BigInt(row.ledgerUsecs) };
+      return { chainId, timestampUsecs: BigInt(row.ledgerUsecs), ledgerVersion: BigInt(row.ledgerVersion) };
     },
     async byHash(hash: unknown) {
       r.calls++;
@@ -177,7 +177,12 @@ function reader(row: Row, network = "aptos:1", chainId = 1): AptosReader & { cal
       r.asked.push(sender);
       const a = row.account;
       if (a === undefined) throw new ReaderError("transport");
-      return { sequenceNumber: BigInt(a.sequenceNumber), timestampUsecs: BigInt(a.timestampUsecs), oldestVersion: BigInt(a.oldestVersion) };
+      return {
+        sequenceNumber: BigInt(a.sequenceNumber),
+        ledgerVersion: BigInt(a.ledgerVersion),
+        timestampUsecs: BigInt(a.timestampUsecs),
+        oldestVersion: BigInt(a.oldestVersion),
+      };
     },
   };
   return r;
@@ -304,7 +309,7 @@ describe("V4 · status", () => {
     if ("refused" in second) throw new Error(second.code);
     expect(first).toEqual(V.V2.expectReference);
     expect(second).toEqual({ ...V.V2.expectReference, expiresAt: committed.expiration_timestamp_secs });
-    const at: Row = { ledgerUsecs: retry.ledgerUsecs, bySequence: committed };
+    const at: Row = { ledgerUsecs: retry.ledgerUsecs, ledgerVersion: retry.ledgerVersion, bySequence: committed };
     expect(plain(await exactAptos.status(first, reader(at), paymentAct))).toEqual(retry.expect);
     const named = { ...first, transaction: committed.hash as `0x${string}` };
     expect(plain(await exactAptos.status(named, reader({ ...at, byHash: committed }), paymentAct))).toEqual(retry.expect);
@@ -320,7 +325,8 @@ describe("V4 · status", () => {
     const second = BigInt(row.ref.expiresAt) * 1_000_000n;
     for (const at of [second - 1_000_000n, second - 1n, second, second + 1n, second + 999_999n, second + 1_000_000n]) {
       const r = reader({ ...row, account: { ...row.account, timestampUsecs: at.toString() } });
-      const want = at >= second ? expired : { state: "pending", reason: "instrument-live", foreign: [] };
+      const expired = { state: "failed", reason: "instrument-unused", finality: "committed", through: BigInt(row.account.ledgerVersion), foreign: [] };
+      const want = at >= second ? expired : { state: "pending", reason: "instrument-live", rangeLeft: false, foreign: [] };
       expect([at, await exactAptos.status(refOf(row.ref), r, queryOf(row.query))]).toEqual([at, want]);
     }
     const bare = { ...reader(row), bySequence: async () => null as never };
