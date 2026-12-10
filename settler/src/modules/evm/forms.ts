@@ -369,7 +369,7 @@ function signedMessage(p: X402Payment): Record<string, unknown> {
  * payment, which the reference names as the transaction a settler names: read beside the search, and on a level that
  * signs no H (`x402/exact/eip155/erc7710`) the only way the read finds the payment. A batch settlement's payment that
  * is no opening has no reference and no read of its own: `pending`, `search-incomplete`, live (the module reads a
- * channel refund's own receipt before it, `revertedAtFinalized` and `refundedAtFinalized`). Any act of the payer under H
+ * channel refund's own receipt before it, `refundedAtFinalized`). Any act of the payer under H
  * that lcp's read takes for the act settles it, under whatever single-use value it spent (read-status rules 7 and 15):
  * an `exact` EIP-3009 payer's use of H on another token is that act, answered with `presented` `no`.
  */

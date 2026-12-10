@@ -536,18 +536,6 @@ function kindOf(p: X402Payment): unknown {
 }
 
 /**
- * The final answer for a transaction the finalized chain shows mined and reverted (`finalizedReceipt`: its block, by
- * the receipt's hash, on the chain below the finalized block's own hash): `failed` (`transaction-failed`), naming it.
- * Undefined while its receipt is not shown, it executed, or its block is not shown on the finalized chain: its fate is
- * then not known, or not this read's to state.
- */
-async function revertedAtFinalized(rpc: string, transaction: Hex, deadline: number): Promise<ChainRead | undefined> {
-  const r = await finalizedReceipt(rpc, transaction, deadline);
-  if (r === undefined || r.status !== 0) return undefined;
-  return outcomeOf({ state: "failed", reason: "transaction-failed", transaction, finality: "finalized", foreign: [] });
-}
-
-/**
  * The final answer for a channel refund the finalized chain shows mined and executed (`finalizedReceipt`), whose own
  * receipt, in that same block, holds the channel contract's `Refunded` for the channel the refund names (its id
  * computed from the payload's `channelConfig`, as the contract computes it): `settled`, naming it. Undefined while its
@@ -1252,9 +1240,11 @@ export function evmModules(
         const a = await admit(scheme, p, pairings);
         if ("refused" in a) return { outcome: "live", answer: { state: "unreadable", reason: "unparseable", foreign: [] } };
         const reader = evmReader(c.network as Eip155, c.rpc, at.deadline);
+        // A channel refund the record names: settled where the finalized chain shows it executed with the channel's
+        // `Refunded`. One that reverted moved nothing and consumed nothing, so it fails nothing (`transaction-failed` needs
+        // a failed result that consumed the single-use value: read-status rule 12), at whatever depth: no read here shows
+        // the refund can no longer be made, and it is answered as the read below answers it, pending.
         if (scheme === "batch-settlement" && a.later === true && at.transaction !== undefined && kindOf(p) === "refund") {
-          const reverted = await revertedAtFinalized(c.rpc, at.transaction.toLowerCase() as Hex, at.deadline).catch(() => undefined);
-          if (reverted !== undefined) return reverted;
           const refunded = await refundedAtFinalized(c.rpc, at.transaction.toLowerCase() as Hex, p, at.deadline).catch(() => undefined);
           if (refunded !== undefined) return refunded;
         }

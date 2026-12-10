@@ -557,9 +557,9 @@ Each member, one entry per network unless it says otherwise:
   leaves a message that landed by it `settlement_pending`; and where the block read just before the claim could not be
   read, the node's head is read again before the message's first signing and kept in the module's state, nothing
   being signed where it cannot be read. A channel refund (`batch-settlement`'s `refund`) is read by its
-  receipt: one the finalized chain shows mined and reverted (its receipt's block, by its hash, shown on the finalized
-  chain) is answered `settlement_pending` naming it while its block is above the
-  finalized one, and final once that block is finalized, `invalid_transaction_state` naming it, by every repeat. One
+  receipt: one that mined and reverted is answered `settlement_pending` naming it by every repeat, whatever the depth of
+  its block, since a revert moves nothing and consumes nothing, and lcp's `transaction-failed` needs a failed result
+  that consumed the single-use value (read-status rule 12); the cost: its row stays live for as long as it is kept. One
   the finalized chain shows mined and executed, whose own receipt in that block holds the channel contract's
   `Refunded` for the channel its `channelConfig` names, is answered the same way while its block is above the finalized
   one, and once it is finalized is the success, naming it, the row final, so that a refund whose first answer was lost

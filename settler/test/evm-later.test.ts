@@ -2681,7 +2681,9 @@ describe("x402/batch-settlement/eip155: the channel manager's claim and settle",
     expect(calls()).toEqual(["deposit", "multicall"]);
   });
 
-  it("answers a refund the chain mined and reverted final once its block is finalized, naming it, and sends nothing for a repeat", async () => {
+  // A revert moves nothing and consumes nothing, so it fails nothing at any depth (read-status rule 12's
+  // transaction-failed needs a failed result that consumed the single-use value): the refund stays settlement_pending.
+  it("answers a refund the chain mined and reverted settlement_pending, naming it, at any depth, and sends nothing for a repeat", async () => {
     const s = await channelSettler();
     const settled: { payload: PaymentPayload; requirements: PaymentRequirements }[] = [];
     const scheme = new BatchServer(payTo, { receiverAuthorizerSigner: authorizer as never });
@@ -2719,13 +2721,14 @@ describe("x402/batch-settlement/eip155: the channel manager's claim and settle",
     chain.forked = new Set([reverted]);
     expect(await s.settle(refund.payload, refund.requirements)).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: reverted });
     chain.forked = undefined;
-    // 3,000 blocks below the finalized one, on a node without EIP-2935: final within a few repeats, each walking on.
+    // At the finalized block, and 3,000 blocks below it on a node without EIP-2935: still pending, naming it, on every
+    // repeat, the row live.
+    expect(await s.settle(refund.payload, refund.requirements)).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: reverted });
     chain.deeper = 3_000n;
-    let final = await s.settle(refund.payload, refund.requirements);
-    for (let i = 0; i < 3 && final.errorReason === "settlement_pending"; i++) final = await s.settle(refund.payload, refund.requirements);
-    expect(final).toMatchObject({ success: false, transaction: reverted });
-    expect(final.errorReason).not.toBe("settlement_pending");
-    expect(await s.settle(refund.payload, refund.requirements)).toMatchObject({ success: false, errorReason: final.errorReason, transaction: reverted });
+    for (let i = 0; i < 4; i++) {
+      expect(await s.settle(refund.payload, refund.requirements)).toMatchObject({ success: false, errorReason: "settlement_pending", transaction: reverted });
+    }
+    expect((await s.rows()).at(-1)).toMatchObject({ final: false, transaction: reverted });
     expect(calls()).toEqual(["deposit", "multicall"]);
   });
 });
