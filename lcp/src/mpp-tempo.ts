@@ -125,8 +125,8 @@ interface SignedSplit {
  * Tempo includes no expiring-nonce transaction without one (`expiringWithoutBound`) (else `tempo/tx-malformed`), whose sender is read from its signature over
  * the `0x76` form (`tempoSender`), a `0x78` envelope naming that sender in item 11; whose `aa_authorization_list` holds
  * no entry that is not a list of four items ending in a signature, and none signed with a keychain signature of type
- * `0x03` or a configurable account signature (`0x05`), each of which Tempo's node refuses there
- * (`authorizationSignatures`; else `tempo/tx-malformed`); and exactly one `transferWithMemo` call to `currency` whose
+ * `0x03` or a configurable account signature (`0x05`), alone or as a keychain signature's approval, each of which
+ * Tempo's node refuses there (`authorizationSignatures`; else `tempo/tx-malformed`); and exactly one `transferWithMemo` call to `currency` whose
  * memo is `h`: none is `tempo/memo-not-bound`, several `tempo/ambiguous`. Nothing it pays is compared with the request.
  */
 function signedSplit(wire: Uint8Array, chainId: number, currency: Hex, h: Hex): SignedSplit | Refusal {

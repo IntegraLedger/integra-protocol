@@ -1,5 +1,5 @@
 {
- "about": "Real Tempo transactions, every row read from a public endpoint: Tempo mainnet (eip155:4217) at https://rpc.tempo.xyz and Moderato (eip155:42431) at https://rpc.moderato.tempo.xyz, anonymous read-only JSON-RPC on 2026-12-10 between 09:01 and 09:08 UTC, both endpoints answering web3_clientVersion tempo/v1.19.3-3728018 (endpoints names each one's answer and the finalized head it served). Each row is one transaction as the node served it: `raw` is eth_getRawTransactionByHash, `node` the members of eth_getTransactionByHash the test compares (numbers as decimal strings; `signature` the node's form of the sender's signature: its type, or for a keychain signature its version, inner type, account and key, or `string` where the node answers it as a string), `receipt` eth_getTransactionReceipt's status and logs, `block` and `blockTimestamp` the including block's number and timestamp, `blockTransactions` that block's transaction list (eth_getBlockByNumber), `preceding` the signed bytes of the transactions it lists before the row, and `precedingBodies` the sender, recipient and input eth_getTransactionByHash gives of those among them that are not Tempo transactions. `state` holds state reads at the block before (`before`) and at the including block (`at`): `replaySlot`, eth_getStorageAt of the nonce precompile 0x4e4F4E4345000000000000000000000000000000 at `slot`, keccak256 of the transaction's expiring nonce hash and uint256(1); `protocolNonce`, eth_getTransactionCount of the sender; `laneNonce`, eth_call of the precompile's getNonce(sender, nonceKey); and `getKey`, eth_call of the account keychain's getKey(account, keyId) for the key the transaction's key authorization registers. R-1 to R-14 are expiring-nonce transactions: zero nonces with and without validAfter and random nonces without it, sponsored and not, signed with secp256k1, WebAuthn, keychain (0x04) and configurable account (0x05) signatures, R-8 and R-12 carrying key authorizations, and `node.attributionMemo` true where a transferWithMemo call's memo begins with MPP's attribution tag 0xef1ed712 and version 01; P-1 and P-2 are P256 signatures under the expiring nonce and the protocol nonce, L-1 a 2D nonce lane, and O-1 to O-9 openings of the TIP-20 channel reserve, whose ChannelOpened log names the channel id and the expiring nonce hash. `controls` are constructed: each is one edit of a row, described by `edit`, with the answer `expect` gives, and is never a recorded answer.",
+ "about": "Real Tempo transactions, every row read from a public endpoint: Tempo mainnet (eip155:4217) at https://rpc.tempo.xyz and Moderato (eip155:42431) at https://rpc.moderato.tempo.xyz, anonymous read-only JSON-RPC on 2026-12-10 between 09:01 and 09:08 UTC, both endpoints answering web3_clientVersion tempo/v1.19.3-3728018 (endpoints names each one's answer and the finalized head it served). Each row is one transaction as the node served it: `raw` is eth_getRawTransactionByHash, `node` the members of eth_getTransactionByHash the test compares (numbers as decimal strings; `signature` the node's form of the sender's signature: its type, or for a keychain signature its version, inner type, account and key, or `string` where the node answers it as a string), `receipt` eth_getTransactionReceipt's status and logs, `block` and `blockTimestamp` the including block's number and timestamp, `blockTransactions` that block's transaction list (eth_getBlockByNumber), `preceding` the signed bytes of the transactions it lists before the row, and `precedingBodies` the sender, recipient and input eth_getTransactionByHash gives of those among them that are not Tempo transactions. `state` holds state reads at the block before (`before`) and at the including block (`at`): `replaySlot`, eth_getStorageAt of the nonce precompile 0x4e4F4E4345000000000000000000000000000000 at `slot`, keccak256 of the transaction's expiring nonce hash and uint256(1); `protocolNonce`, eth_getTransactionCount of the sender; `laneNonce`, eth_call of the precompile's getNonce(sender, nonceKey); and `getKey`, eth_call of the account keychain's getKey(account, keyId) for the key the transaction's key authorization registers. R-1 to R-14 are expiring-nonce transactions: zero nonces with and without validAfter and random nonces without it, sponsored and not, signed with secp256k1, WebAuthn, keychain (0x04) and configurable account (0x05) signatures, R-8 and R-12 carrying key authorizations, and `node.attributionMemo` true where a transferWithMemo call's memo begins with MPP's attribution tag 0xef1ed712 and version 01; P-1 and P-2 are P256 signatures under the expiring nonce and the protocol nonce, L-1 a 2D nonce lane, and O-1 to O-9 openings of the TIP-20 channel reserve, whose ChannelOpened log names the channel id and the expiring nonce hash. `controls` are constructed: each is one edit of a row, described by `edit`, with the answer `expect` gives, and is never a recorded answer. `stock` is constructed too, never on chain: what a stock client signs, its own `about` stating which and how.",
  "endpoints": {
   "eip155:4217": {
    "url": "https://rpc.tempo.xyz",
@@ -2366,5 +2366,101 @@
     "consumed": false
    }
   }
- ]
+ ],
+ "stock": {
+  "about": "Constructed, never on chain: what stock mppx 0.22.10's Tempo charge client, on viem 2.58.10, signs offline, in pull mode, for the split-memo challenge the profile mpp/charge/tempo/split-memo places (feePayer false), from an account whose access key is a configurable account (TIP-1111, Tempo T14): the parent, the sender, is the published Anvil development key #0's account; the delegate, the configurable account the access key names, has development keys #1 and #2 as owners of weight 1 at threshold 2, version 0, salt 0x…111101. Its oracle is test/tempo-keychain-configurable-oracle.ts, which fixes the clock at 1790000000 and every random byte at 0x11 and answers the client's JSON-RPC calls with fixed values. `signed` is the 0x76 transaction the credential carries, signed with a keychain V2 signature whose approval is the delegate's 0x05 signature; `facts` is what viem 2.58.10's own Tempo reader reads of it. No node has included it: the parent's grant of the access key is taken as registered.",
+  "keychainConfigurable": {
+   "placed": {
+    "realm": "api.seller.example",
+    "method": "tempo",
+    "intent": "charge",
+    "expires": "2026-09-21T14:18:20Z",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo0MjQzMSwiZmVlUGF5ZXIiOmZhbHNlLCJzcGxpdHMiOlt7ImFtb3VudCI6IjEiLCJtZW1vIjoiMHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFkIiwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn1dLCJzdXBwb3J0ZWRNb2RlcyI6WyJwdWxsIl19LCJyZWNpcGllbnQiOiIweDIwOTY5M0JjNmFmYzBDNTMyOGJBMzZGYUYwM0M1MTRFRjMxMjI4N0MifQ",
+    "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0.0",
+    "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vc2VsbGVyLmV4YW1wbGUvYXRyIn0"
+   },
+   "authorization": "Payment eyJjaGFsbGVuZ2UiOnsicmVhbG0iOiJhcGkuc2VsbGVyLmV4YW1wbGUiLCJtZXRob2QiOiJ0ZW1wbyIsImludGVudCI6ImNoYXJnZSIsImV4cGlyZXMiOiIyMDI2LTA5LTIxVDE0OjE4OjIwWiIsImlkIjoidW5nV3Y0OEJ6LXBCUVVEZVhhNGlJN0FEWWFPV0YzcWN0QkRfWWZJQUZhMC4wIiwib3BhcXVlIjoiZXlKc1pXZGhiRU52Ym5SbGVIUWlPaUpzWTNBNmMyaGhNalUyT2pCNFltRTNPREUyWW1ZNFpqQXhZMlpsWVRReE5ERTBNR1JsTldSaFpUSXlNak5pTURBek5qRmhNemsyTVRjM1lUbGpZalF4TUdabU5qRm1NakF3TVRWaFpDSXNJbXhsWjJGc1EyOXVkR1Y0ZEZWeWJDSTZJbWgwZEhCek9pOHZjMlZzYkdWeUxtVjRZVzF3YkdVdllYUnlJbjAiLCJyZXF1ZXN0IjoiZXlKaGJXOTFiblFpT2lJeE1EQXdNQ0lzSW1OMWNuSmxibU41SWpvaU1IZ3lNR013TURBd01EQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3TURBd01EQXdNREF3SWl3aWJXVjBhRzlrUkdWMFlXbHNjeUk2ZXlKamFHRnBia2xrSWpvME1qUXpNU3dpWm1WbFVHRjVaWElpT21aaGJITmxMQ0p6Y0d4cGRITWlPbHQ3SW1GdGIzVnVkQ0k2SWpFaUxDSnRaVzF2SWpvaU1IaGlZVGM0TVRaaVpqaG1NREZqWm1WaE5ERTBNVFF3WkdVMVpHRmxNakl5TTJJd01ETTJNV0V6T1RZeE56ZGhPV05pTkRFd1ptWTJNV1l5TURBeE5XRmtJaXdpY21WamFYQnBaVzUwSWpvaU1IZ3lNRGsyT1ROQ1l6WmhabU13UXpVek1qaGlRVE0yUm1GR01ETkROVEUwUlVZek1USXlPRGRESW4xZExDSnpkWEJ3YjNKMFpXUk5iMlJsY3lJNld5SndkV3hzSWwxOUxDSnlaV05wY0dsbGJuUWlPaUl3ZURJd09UWTVNMEpqTm1GbVl6QkROVE15T0dKQk16WkdZVVl3TTBNMU1UUkZSak14TWpJNE4wTWlmUSJ9LCJwYXlsb2FkIjp7InNpZ25hdHVyZSI6IjB4NzZmOTAyNGE4MmE1YmY4MDg1MDU5NjgyZjAwMDgzMDMxMzg4ZjhmY2Y4N2M5NDIwYzAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA4MGI4NjQ5NTc3N2Q1OTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDIwOTY5M2JjNmFmYzBjNTMyOGJhMzZmYWYwM2M1MTRlZjMxMjI4N2MwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAyNzBmZWYxZWQ3MTIwMTdiNDM2NDQ0OWQxZGMxOWE4YTdiMDAwMDAwMDAwMDAwMDAwMDAwMDBkNjY4NzNhMWRiOTU1YWY4N2M5NDIwYzAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDA4MGI4NjQ5NTc3N2Q1OTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDIwOTY5M2JjNmFmYzBjNTMyOGJhMzZmYWYwM2M1MTRlZjMxMjI4N2MwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAxYmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZGMwYTBmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmZmODYxMTExMTExMTExMTE4NDZhYjEzYjk5ODA4MDgwYzBiOTAxMDkwNGYzOWZkNmU1MWFhZDg4ZjZmNGNlNmFiODgyNzI3OWNmZmZiOTIyNjYwNWY4ZjE5NGRhMWVkZDBiNmViNGRlOWY2ZDcwNWIwNTFlMTAwMzFhM2Y5ZjYzMGVmODUyYTAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMTExMTAxODAwMmVlZDY5NDNjNDRjZGRkYjZhOTAwZmEyYjU4NWRkMjk5ZTAzZDEyZmE0MjkzYmMwMWQ2OTQ3MDk5Nzk3MGM1MTgxMmRjM2EwMTBjN2QwMWI1MGUwZDE3ZGM3OWM4MDFmODg2Yjg0MTMzZTE0ZGNiNzhjY2U3YWY5ZTlmNmI5YTY5YjcxMGNjNTM5Mzc2ZDBlZjYxNDJiYzcwMTY3NzdhMTlkZjU4NzY2MjJiYWYwOWU0Y2FhOGI4NDM0NzM5YWZmZjI5MzYwNjM0ZTk2OTU4YWFhYzFlNTAyMjI1MTkxZDViNTk5YjExMWNiODQxZWY4ODM5ZGZmM2JlZTk3ZTA1ZTBmZjc0NWNlYjM1NjFlMTdkNjRiMDQ1NzUxNDAwOTAwNWZmMzRlNjBlODRiNzIzYzJjZDMwMGU2YzVkZjJlYzY2N2MyMmRjMDg2MzUxOGVjNmY1NjI0NmNjZTIzOTgyY2VlNjQ2Mzc0YWU2MDkxYyIsInR5cGUiOiJ0cmFuc2FjdGlvbiJ9LCJzb3VyY2UiOiJkaWQ6cGtoOmVpcDE1NTo0MjQzMToweGYzOUZkNmU1MWFhZDg4RjZGNGNlNmFCODgyNzI3OWNmZkZiOTIyNjYifQ",
+   "credential": {
+    "challenge": {
+     "realm": "api.seller.example",
+     "method": "tempo",
+     "intent": "charge",
+     "expires": "2026-09-21T14:18:20Z",
+     "id": "ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0.0",
+     "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4YmE3ODE2YmY4ZjAxY2ZlYTQxNDE0MGRlNWRhZTIyMjNiMDAzNjFhMzk2MTc3YTljYjQxMGZmNjFmMjAwMTVhZCIsImxlZ2FsQ29udGV4dFVybCI6Imh0dHBzOi8vc2VsbGVyLmV4YW1wbGUvYXRyIn0",
+     "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgyMGMwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo0MjQzMSwiZmVlUGF5ZXIiOmZhbHNlLCJzcGxpdHMiOlt7ImFtb3VudCI6IjEiLCJtZW1vIjoiMHhiYTc4MTZiZjhmMDFjZmVhNDE0MTQwZGU1ZGFlMjIyM2IwMDM2MWEzOTYxNzdhOWNiNDEwZmY2MWYyMDAxNWFkIiwicmVjaXBpZW50IjoiMHgyMDk2OTNCYzZhZmMwQzUzMjhiQTM2RmFGMDNDNTE0RUYzMTIyODdDIn1dLCJzdXBwb3J0ZWRNb2RlcyI6WyJwdWxsIl19LCJyZWNpcGllbnQiOiIweDIwOTY5M0JjNmFmYzBDNTMyOGJBMzZGYUYwM0M1MTRFRjMxMjI4N0MifQ"
+    },
+    "payload": {
+     "signature": "0x76f9024a82a5bf8085059682f00083031388f8fcf87c9420c000000000000000000000000000000000000080b86495777d59000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000270fef1ed712017b4364449d1dc19a8a7b00000000000000000000d66873a1db955af87c9420c000000000000000000000000000000000000080b86495777d59000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c0000000000000000000000000000000000000000000000000000000000000001ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015adc0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff86111111111111846ab13b99808080c0b9010904f39fd6e51aad88f6f4ce6ab8827279cfffb9226605f8f194da1edd0b6eb4de9f6d705b051e10031a3f9f630ef852a000000000000000000000000000000000000000000000000000000000001111018002eed6943c44cdddb6a900fa2b585dd299e03d12fa4293bc01d69470997970c51812dc3a010c7d01b50e0d17dc79c801f886b84133e14dcb78cce7af9e9f6b9a69b710cc539376d0ef6142bc7016777a19df5876622baf09e4caa8b8434739afff29360634e96958aaac1e502225191d5b599b111cb841ef8839dff3bee97e05e0ff745ceb3561e17d64b0457514009005ff34e60e84b723c2cd300e6c5df2ec667c22dc0863518ec6f56246cce23982cee646374ae6091c",
+     "type": "transaction"
+    },
+    "source": "did:pkh:eip155:42431:0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+   },
+   "signed": "0x76f9024a82a5bf8085059682f00083031388f8fcf87c9420c000000000000000000000000000000000000080b86495777d59000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000270fef1ed712017b4364449d1dc19a8a7b00000000000000000000d66873a1db955af87c9420c000000000000000000000000000000000000080b86495777d59000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c0000000000000000000000000000000000000000000000000000000000000001ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015adc0a0ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff86111111111111846ab13b99808080c0b9010904f39fd6e51aad88f6f4ce6ab8827279cfffb9226605f8f194da1edd0b6eb4de9f6d705b051e10031a3f9f630ef852a000000000000000000000000000000000000000000000000000000000001111018002eed6943c44cdddb6a900fa2b585dd299e03d12fa4293bc01d69470997970c51812dc3a010c7d01b50e0d17dc79c801f886b84133e14dcb78cce7af9e9f6b9a69b710cc539376d0ef6142bc7016777a19df5876622baf09e4caa8b8434739afff29360634e96958aaac1e502225191d5b599b111cb841ef8839dff3bee97e05e0ff745ceb3561e17d64b0457514009005ff34e60e84b723c2cd300e6c5df2ec667c22dc0863518ec6f56246cce23982cee646374ae6091c",
+   "rpc": [
+    "eth_fillTransaction",
+    "eth_getBlockByNumber",
+    "eth_maxPriorityFeePerGas",
+    "eth_estimateGas",
+    "eth_chainId"
+   ],
+   "draws": [
+    6
+   ],
+   "facts": {
+    "chainId": 42431,
+    "parent": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+    "delegate": "0xDA1EDD0b6eB4De9f6d705B051E10031a3F9F630e",
+    "config": {
+     "salt": "0x0000000000000000000000000000000000000000000000000000000000111101",
+     "version": "0",
+     "threshold": 2,
+     "owners": [
+      {
+       "owner": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+       "weight": 1
+      },
+      {
+       "owner": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+       "weight": 1
+      }
+     ]
+    },
+    "owners": [
+     "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+     "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    ],
+    "approvals": {
+     "count": 2,
+     "forms": [
+      "secp256k1",
+      "secp256k1"
+     ]
+    },
+    "signature": {
+     "type": "keychain",
+     "version": "v2",
+     "userAddress": "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266",
+     "inner": "configurable",
+     "account": "0xda1edd0b6eb4de9f6d705b051e10031a3f9f630e"
+    },
+    "nonceKey": "115792089237316195423570985008687907853269984665640564039457584007913129639935",
+    "nonce": "18764998447377",
+    "validBefore": "1790000025",
+    "validAfter": null,
+    "feeToken": null,
+    "calls": [
+     {
+      "to": "0x20c0000000000000000000000000000000000000",
+      "data": "0x95777d59000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c000000000000000000000000000000000000000000000000000000000000270fef1ed712017b4364449d1dc19a8a7b00000000000000000000d66873a1db955a"
+     },
+     {
+      "to": "0x20c0000000000000000000000000000000000000",
+      "data": "0x95777d59000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c0000000000000000000000000000000000000000000000000000000000000001ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+     }
+    ],
+    "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+   }
+  }
+ }
 }

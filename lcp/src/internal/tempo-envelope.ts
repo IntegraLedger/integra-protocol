@@ -1,6 +1,6 @@
 /**
  * The signed Tempo `0x76` envelope, and the `0x78` form a sender's client sends a fee payer: its items, the bytes its
- * sender signed, its sender, and the signatures of its authorization list. `../tempo.ts` reads the calls and the expiring nonce hash through these, and `../mpp-session.ts`
+ * sender signed, its sender and a keychain signature's key, and the signatures of its authorization list. `../tempo.ts` reads the calls and the expiring nonce hash through these, and `../mpp-session.ts`
  * reads the sender and the authorization list's signatures of a session's opening; no entry point exports these names.
  */
 import { secp256k1 } from "@noble/curves/secp256k1.js";
@@ -39,8 +39,14 @@ const KEYCHAIN_V1 = 0x03;
 const KEYCHAIN_V2 = 0x04;
 /** A configurable account's signature (Tempo T14): `0x05` ‖ rlp([account, config, approvals]). */
 const CONFIGURABLE = 0x05;
-/** The most owner approvals a configurable account signature carries, as read here. */
+/**
+ * The most owners a configurable account's config names, and the most owner approvals its signature carries
+ * (tempoxyz/tempo `tempo/v1.19.3` `crates/primitives/src/transaction/configurable_account/mod.rs:25-29`).
+ */
+const MAX_OWNERS = 48;
 const MAX_OWNER_APPROVALS = 8;
+/** The domain of a configurable account's owner approvals (`configurable_account/mod.rs:17-18`). */
+const APPROVAL_DOMAIN = new TextEncoder().encode("tempo:configurable-account:signature");
 
 /**
  * The envelope's items: `0x76` or `0x78`, then an RLP list of 14 items (13 fields and the sender's signature), or 15
@@ -128,85 +134,185 @@ function primitiveSigner(sig: Uint8Array, hash: Uint8Array): Hex | Refusal {
   return bad;
 }
 
-/**
- * The account a configurable account signature names: `0x05` ‖ rlp([account, config, approvals]), the account 20 bytes
- * not all zero, the config a list, the approvals one to eight byte strings, each a primitive signature by its form (65
- * bytes; `0x01` and 129 bytes; `0x02` and 128 to 2,048 bytes). Any other form is `tempo/tx-malformed`. Tempo's node
- * returns that account as the signer once the owners' approvals reach the embedded config's threshold and the config
- * matches the account's stored commitment (tempoxyz/tempo `f80ab3c7`,
- * `crates/primitives/src/transaction/configurable_account/mod.rs`: `ConfigurableAccountSignature`, `recover_account`,
- * `validate_account_commitment`). Neither the approvals nor the commitment is checked here, as a keychain signature's
- * key is not checked against the account's keychain: the account is the one the signature names, and the node decides
- * whether its owners approved.
- */
-function configurableAccount(sig: Uint8Array): Hex | Refusal {
-  const bad = refusal("tempo/tx-malformed");
-  const top = rlpDecode(sig.subarray(1), MAX_WIRE_DEPTH);
-  if (top === undefined || top.kind !== "list" || top.items.length !== 3) return bad;
-  const [account, config, approvals] = top.items as [RlpItem, RlpItem, RlpItem];
-  if (account.kind !== "bytes" || account.bytes.length !== 20 || account.bytes.every((b) => b === 0)) return bad;
-  if (config.kind !== "list" || approvals.kind !== "list") return bad;
-  if (approvals.items.length === 0 || approvals.items.length > MAX_OWNER_APPROVALS) return bad;
-  for (const a of approvals.items) {
-    if (a.kind !== "bytes") return bad;
-    const n = a.bytes.length;
-    const primitive =
-      n === SECP256K1_LENGTH ||
-      (a.bytes[0] === P256 && n === 1 + P256_LENGTH) ||
-      (a.bytes[0] === WEBAUTHN && n >= 1 + WEBAUTHN_MIN && n <= 1 + WEBAUTHN_MAX);
-    if (!primitive) return bad;
-  }
-  return hexOf(account.bytes);
+/** Whether `sig` has a primitive signature's form: 65 bytes; `0x01` and 129 bytes; or `0x02` and 128 to 2,048 bytes. */
+function isPrimitive(sig: Uint8Array): boolean {
+  const n = sig.length;
+  return n === SECP256K1_LENGTH || (sig[0] === P256 && n === 1 + P256_LENGTH) || (sig[0] === WEBAUTHN && n >= 1 + WEBAUTHN_MIN && n <= 1 + WEBAUTHN_MAX);
 }
 
-/** The signer of an account signature over `hash`: a primitive signature's signer, or the account a `0x05` names. */
+/** A configurable account signature as decoded: its account, its config's version, threshold and owners, and its approvals. */
+interface Configurable {
+  readonly account: Uint8Array;
+  readonly version: bigint;
+  readonly threshold: number;
+  readonly owners: readonly { readonly owner: Hex; readonly weight: number }[];
+  readonly approvals: readonly Uint8Array[];
+}
+
+/** An RLP item that is a 20-byte address; a canonical unsigned integer of at most `bytes` bytes. */
+const address20 = (i: RlpItem | undefined): Uint8Array | undefined => (i?.kind === "bytes" && i.bytes.length === 20 ? i.bytes : undefined);
+const uintOfAtMost = (i: RlpItem | undefined, bytes: number): bigint | undefined =>
+  i?.kind === "bytes" && i.bytes.length <= bytes ? rlpUint(i) : undefined;
+
+/**
+ * A configurable account signature, `0x05` ‖ rlp([account, config, approvals]), decoded and its form checked as Tempo's
+ * node decodes it (tempoxyz/tempo `tempo/v1.19.3` `crates/primitives/src/transaction/configurable_account/mod.rs`:
+ * `ConfigurableAccountSignature::decode`, `:477-491`, `try_new` and `validate_shape`, `:292-349`, the config's
+ * `validate_for_account`, `:77-82`, `:157-216`): the account 20 bytes, not zero; the config rlp([salt (32 bytes),
+ * version (an unsigned 64-bit integer), threshold (8-bit, not zero), owners]), one to 48 owners, each rlp([owner (20
+ * bytes, not zero, and at version 0 not the account), weight (8-bit, not zero)]), strictly ascending, their weights
+ * summing to at most 255 and the eight heaviest reaching the threshold; and one to eight approvals, each a primitive
+ * signature by its form (`isPrimitive`). Undefined for any other form.
+ */
+function decodeConfigurable(sig: Uint8Array): Configurable | undefined {
+  const top = rlpDecode(sig.subarray(1), MAX_WIRE_DEPTH);
+  if (top === undefined || top.kind !== "list" || top.items.length !== 3) return undefined;
+  const [accountItem, config, approvalList] = top.items as [RlpItem, RlpItem, RlpItem];
+  const account = address20(accountItem);
+  if (account === undefined || account.every((b) => b === 0)) return undefined;
+  if (config.kind !== "list" || config.items.length !== 4 || approvalList.kind !== "list") return undefined;
+  const [salt, versionItem, thresholdItem, ownerList] = config.items as [RlpItem, RlpItem, RlpItem, RlpItem];
+  const version = uintOfAtMost(versionItem, 8);
+  const threshold = uintOfAtMost(thresholdItem, 1);
+  if (salt.kind !== "bytes" || salt.bytes.length !== 32 || version === undefined || threshold === undefined || threshold === 0n) return undefined;
+  if (ownerList.kind !== "list" || ownerList.items.length === 0 || ownerList.items.length > MAX_OWNERS) return undefined;
+  const owners: { owner: Hex; weight: number }[] = [];
+  for (const o of ownerList.items) {
+    if (o.kind !== "list" || o.items.length !== 2) return undefined;
+    const owner = address20(o.items[0]);
+    const weight = uintOfAtMost(o.items[1], 1);
+    if (owner === undefined || owner.every((b) => b === 0) || weight === undefined || weight === 0n) return undefined;
+    if (version === 0n && sameAddress(owner, account)) return undefined;
+    const prev = owners.at(-1);
+    if (prev !== undefined && compareBytes(bytesOfHex(prev.owner), owner) >= 0) return undefined;
+    owners.push({ owner: hexOf(owner), weight: Number(weight) });
+  }
+  if (owners.reduce((sum, o) => sum + o.weight, 0) > 255) return undefined;
+  const heaviest = owners.map((o) => o.weight).sort((a, b) => b - a).slice(0, MAX_OWNER_APPROVALS);
+  if (heaviest.reduce((sum, w) => sum + w, 0) < Number(threshold)) return undefined;
+  if (approvalList.items.length === 0 || approvalList.items.length > MAX_OWNER_APPROVALS) return undefined;
+  const approvals: Uint8Array[] = [];
+  for (const a of approvalList.items) {
+    if (a.kind !== "bytes" || !isPrimitive(a.bytes)) return undefined;
+    approvals.push(a.bytes);
+  }
+  return { account, version, threshold: Number(threshold), owners, approvals };
+}
+
+/**
+ * The account a configurable account signature approves `inner` for, its owners' quorum verified as Tempo's node
+ * verifies it, without state (`verify_approvals`, `configurable_account/mod.rs:351-381`, and the weight accumulator,
+ * `:686-752`; `recover_account`, `:467-474`): each approval signs keccak256("tempo:configurable-account:signature" ‖
+ * `inner` ‖ the account ‖ the config's version, 8 bytes big-endian) (`configurable_account_digest`, `:767-778`); the
+ * signer of each, a secp256k1 approval's recovered over that digest and a P256 or WebAuthn approval's the address of the
+ * key it carries (`primitiveSigner`), is an owner of the config; the signers are strictly ascending; and their weights
+ * reach the threshold at the last approval, none after it, and fall below it without the lightest. Any other signature
+ * is `tempo/tx-malformed`. A P256 or WebAuthn approval is not verified offline. The config is not held to the account's
+ * stored commitment, nor, for an account with none, to the address its initial config derives: the node reads that
+ * state when it executes the transaction (`validate_account_commitment`, `:382-415`), as it reads an access key's
+ * authorization in the account keychain.
+ */
+function configurableAccount(sig: Uint8Array, inner: Uint8Array): Hex | Refusal {
+  const bad = refusal("tempo/tx-malformed");
+  const c = decodeConfigurable(sig);
+  if (c === undefined) return bad;
+  const version = new Uint8Array(8);
+  new DataView(version.buffer).setBigUint64(0, c.version);
+  const digest = keccak(concat([APPROVAL_DOMAIN, inner, c.account, version]));
+  let weight = 0;
+  let lightest = Number.POSITIVE_INFINITY;
+  let prev: Hex | undefined;
+  for (const approval of c.approvals) {
+    if (weight >= c.threshold) return bad;
+    const signer = primitiveSigner(approval, digest);
+    if (isRefusal(signer)) return bad;
+    const owner = c.owners.find((o) => o.owner.toLowerCase() === signer.toLowerCase());
+    if (owner === undefined) return bad;
+    if (prev !== undefined && compareBytes(bytesOfHex(prev), bytesOfHex(signer)) >= 0) return bad;
+    prev = signer;
+    weight += owner.weight;
+    lightest = Math.min(lightest, owner.weight);
+  }
+  if (weight < c.threshold || weight >= c.threshold + lightest) return bad;
+  return hexOf(c.account);
+}
+
+/** The signer of an account signature over `hash`: a primitive signature's signer, or the account a `0x05` approves for. */
 function accountSigner(sig: Uint8Array, hash: Uint8Array): Hex | Refusal {
-  return sig.length !== SECP256K1_LENGTH && sig[0] === CONFIGURABLE ? configurableAccount(sig) : primitiveSigner(sig, hash);
+  return sig.length !== SECP256K1_LENGTH && sig[0] === CONFIGURABLE ? configurableAccount(sig, hash) : primitiveSigner(sig, hash);
+}
+
+/** The bytes of a `0x` hex string. */
+function bytesOfHex(h: Hex): Uint8Array {
+  return Uint8Array.from(Buffer.from(h.slice(2), "hex"));
+}
+
+/** Whether two 20-byte addresses are equal. */
+function sameAddress(a: Uint8Array, b: Uint8Array): boolean {
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
+/** `a` against `b`, as unsigned big-endian numbers of one length: negative, zero or positive. */
+function compareBytes(a: Uint8Array, b: Uint8Array): number {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i]! - b[i]!;
+  return 0;
 }
 
 /**
  * The sender of a signed `0x76` transaction, or of the `0x78` form, as Tempo's node reads it from the sender's
  * signature over what the sender signed (`senderSigned`), a `0x78` envelope whose item 11 names another account being
- * `tempo/tx-malformed`: a primitive signature's signer (`primitiveSigner`), or for a keychain signature (`0x04`, a
- * 20-byte account and a primitive signature over keccak256(`0x04` ‖ that hash ‖ the account)) that account, or for a
- * configurable account signature (`0x05`, Tempo T14) the account it names (`configurableAccount`). Only a secp256k1
- * signature's signer is recovered; a P256, WebAuthn, keychain or configurable account signature is not verified offline,
- * a keychain's key not checked against the account's keychain. A keychain signature of type
- * `0x03` is `tempo/tx-malformed`: Tempo's transaction specification rejects that format from T1C onward ("Keychain";
- * "Transaction Validation", step 1), and Tempo's node refuses it once T1C is active (tempoxyz/tempo `7d4fd03`,
- * `crates/revm/src/handler.rs`: `validate_version(cfg.spec().is_t1c())`, which answers `LegacyKeychainSignature`), from
- * timestamp 1773327600 on chain 4217 and 1773068400 on chain 42431 (`crates/hardfork/src/constants.rs`,
- * `MAINNET_T1C_TIMESTAMP` and `MODERATO_T1C_TIMESTAMP`). Any other signature is `tempo/tx-malformed`. The `0x05` type
- * is read because Tempo's node includes it once T14 is active ("accounts with multiple signers sign with the `0x05`
- * multisig signature… If you parse or verify Tempo transaction signatures yourself, handle this type", Tempo's T14
- * upgrade notes; scheduled on chain 42431 from 2026-11-24 15:00 UTC and on chain 4217 from 2026-12-08 15:00 UTC); before
- * T14 the node answers it "Unknown signature type identifier", so no such transaction lands.
+ * `tempo/tx-malformed` (`tempoSignature`).
  */
 export function tempoSender(wire: Uint8Array): Hex | Refusal {
-  const items = decodeEnvelope(wire);
-  if (isRefusal(items)) return items;
-  const sender = signerOf(items);
-  if (isRefusal(sender) || wire[0] !== TEMPO_FEE_PAYER_TX_TYPE) return sender;
-  const named = hexOf((items[FEE_PAYER_SIGNATURE] as Extract<RlpItem, { kind: "bytes" }>).bytes);
-  return named.toLowerCase() === sender.toLowerCase() ? sender : refusal("tempo/tx-malformed");
+  const s = tempoSignature(wire);
+  return isRefusal(s) ? s : s.sender;
 }
 
 /**
- * The sender, read from the envelope's last item over the bytes the sender signed: a secp256k1 signature's signer,
- * recovered; the address of the key a P256 or WebAuthn signature carries; or the account a keychain (`0x04`) or
- * configurable account (`0x05`) signature names. A P256, WebAuthn, keychain or configurable account signature is not
- * verified offline.
+ * The sender of a signed `0x76` transaction, or of the `0x78` form, and, under a keychain signature, the access key that
+ * signed for it, as Tempo's node reads them from the sender's signature over what the sender signed (`senderSigned`,
+ * whose keccak256 is the transaction's `sig_hash`; tempoxyz/tempo `tempo/v1.19.3`
+ * `crates/primitives/src/transaction/tt_signature.rs`, `TempoSignature::from_bytes`, `:795-833`, and `recover_signer`,
+ * `:925-944`), a `0x78` envelope whose item 11 names another account being `tempo/tx-malformed`:
+ * - a primitive signature: its signer (`primitiveSigner`);
+ * - a configurable account signature (`0x05`, Tempo T14): the account its owners approve `sig_hash` for
+ *   (`configurableAccount`);
+ * - a keychain signature (`0x04` ‖ a 20-byte account ‖ an approval): that account, the approval signing
+ *   keccak256(`0x04` ‖ `sig_hash` ‖ the account) (`KeychainSignature::signing_hash`, `:522-534`), and `key` the access
+ *   key the approval gives (`key_id`, `:497-515`): a primitive signature's signer, or, for a configurable account
+ *   approval, the configurable account its owners approve for, the delegate a configurable access key names (TIP-1111),
+ *   which Tempo reads from T14 (`AccountSignature`, `:588-612`).
+ * Only a secp256k1 signature's signer is recovered; a P256 or WebAuthn signature is not verified offline, an approval of
+ * a configurable account among them, and neither a keychain's key nor a configurable account's config is checked
+ * against the chain's state. A keychain signature of type `0x03` is `tempo/tx-malformed`: Tempo's transaction
+ * specification rejects that format from T1C onward ("Keychain"; "Transaction Validation", step 1), and Tempo's node
+ * refuses it once T1C is active (`validate_version`, `:963-977`, which answers `LegacyPostT1C`), from timestamp
+ * 1773327600 on chain 4217 and 1773068400 on chain 42431 (`crates/hardfork/src/constants.rs`, `MAINNET_T1C_TIMESTAMP`
+ * and `MODERATO_T1C_TIMESTAMP`). Any other signature is `tempo/tx-malformed`. A configurable account signature, alone
+ * or in a keychain signature, is read on any chain: before T14 Tempo's node answers it "Unknown signature type
+ * identifier", so no such transaction lands there.
  */
-function signerOf(items: readonly RlpItem[]): Hex | Refusal {
+export function tempoSignature(wire: Uint8Array): { sender: Hex; key?: Hex } | Refusal {
+  const items = decodeEnvelope(wire);
+  if (isRefusal(items)) return items;
+  const signed = signerOf(items);
+  if (isRefusal(signed) || wire[0] !== TEMPO_FEE_PAYER_TX_TYPE) return signed;
+  const named = hexOf((items[FEE_PAYER_SIGNATURE] as Extract<RlpItem, { kind: "bytes" }>).bytes);
+  return named.toLowerCase() === signed.sender.toLowerCase() ? signed : refusal("tempo/tx-malformed");
+}
+
+/** The sender, and a keychain signature's key, read from the envelope's last item over the bytes the sender signed. */
+function signerOf(items: readonly RlpItem[]): { sender: Hex; key?: Hex } | Refusal {
   const sig = (items[items.length - 1] as Extract<RlpItem, { kind: "bytes" }>).bytes;
   const hash = keccak(senderSigned(items));
   if (sig.length !== SECP256K1_LENGTH && sig[0] === KEYCHAIN_V2) {
     const account = sig.subarray(1, 21);
     if (account.length !== 20) return refusal("tempo/tx-malformed");
-    const inner = primitiveSigner(sig.subarray(21), keccak(concat([Uint8Array.of(KEYCHAIN_V2), hash, account])));
-    return isRefusal(inner) ? inner : hexOf(account);
+    const key = accountSigner(sig.subarray(21), keccak(concat([Uint8Array.of(KEYCHAIN_V2), hash, account])));
+    return isRefusal(key) ? key : { sender: hexOf(account), key };
   }
-  return accountSigner(sig, hash);
+  const sender = accountSigner(sig, hash);
+  return isRefusal(sender) ? sender : { sender };
 }
 
 /**
@@ -220,10 +326,13 @@ function signerOf(items: readonly RlpItem[]): Hex | Refusal {
  * keychain version of each entry's signature as it validates the sender's, and refuses `0x03` once T1C is active
  * (`crates/revm/src/handler.rs`: "Validate keychain signature version (outer + authorization list)", then
  * `auth.signature().validate_version(cfg.spec().is_t1c())` for each entry, which answers `LegacyKeychainSignature`), as
- * it is on chains 4217 and 42431 (`tempoSender`). So is an entry whose signature is a configurable account signature,
- * a length other than 65 bytes and the first byte `0x05`: Tempo's T14 upgrade notes state that the `0x05` signature
- * "isn't valid as a fee payer signature, in subblock transactions, or in authorization lists". No other part of an
- * entry is read.
+ * it is on chains 4217 and 42431 (`tempoSender`). So is an entry signed by a configurable account, directly, a length
+ * other than 65 bytes and the first byte `0x05`, or as a keychain signature's approval, `0x04` ‖ 20 bytes ‖ such a
+ * signature: Tempo's node refuses an entry whose signature is or wraps one, `InvalidSignatureContext` (tempoxyz/tempo
+ * `tempo/v1.19.3` `crates/evm/src/handler.rs:1404-1411`, `is_or_wraps_configurable_account`,
+ * `crates/primitives/src/transaction/tt_signature.rs:1000-1004`), and its T14 upgrade notes state that the `0x05`
+ * signature "isn't valid as a fee payer signature, in subblock transactions, or in authorization lists". No other part
+ * of an entry is read.
  */
 export function authorizationSignatures(wire: Uint8Array): Uint8Array[] | Refusal {
   const items = decodeEnvelope(wire);
@@ -233,7 +342,8 @@ export function authorizationSignatures(wire: Uint8Array): Uint8Array[] | Refusa
     const sig = entry.kind === "list" && entry.items.length === 4 ? entry.items[3]! : undefined;
     if (sig === undefined || sig.kind !== "bytes") return refusal("tempo/tx-malformed");
     if (sig.bytes.length !== SECP256K1_LENGTH && sig.bytes[0] === KEYCHAIN_V1) return refusal("tempo/tx-malformed");
-    if (sig.bytes.length !== SECP256K1_LENGTH && sig.bytes[0] === CONFIGURABLE) return refusal("tempo/tx-malformed");
+    const approval = sig.bytes.length !== SECP256K1_LENGTH && sig.bytes[0] === KEYCHAIN_V2 ? sig.bytes.subarray(21) : sig.bytes;
+    if (approval.length !== SECP256K1_LENGTH && approval[0] === CONFIGURABLE) return refusal("tempo/tx-malformed");
     signatures.push(sig.bytes);
   }
   return signatures;
@@ -251,11 +361,13 @@ export function carriedKeyAuthorization(wire: Uint8Array): Hex | undefined | Ref
 }
 
 /**
- * The account that signed a key authorization, rlp([authorization, signature]): the signature's signer over keccak256
- * of the authorization's bytes as received (`primitiveSigner`), the digest the payer's account signs
- * (`KeyAuthorizationUnsigned`), or the account a configurable account signature (`0x05`) names
- * (`configurableAccount`). Only a secp256k1 signature's signer is recovered; a P256, WebAuthn or configurable account
- * signature is not verified offline. Any other form is `tempo/key-authorization-malformed`.
+ * The account that signed a key authorization, rlp([authorization, signature]), over keccak256 of the authorization's
+ * bytes as received, the digest the payer's account signs (`KeyAuthorizationUnsigned`): a primitive signature's signer
+ * (`primitiveSigner`), or the account a configurable account signature (`0x05`) approves that digest for, its owners'
+ * quorum verified as Tempo's node verifies an inline key authorization's (`configurableAccount`; tempoxyz/tempo
+ * `tempo/v1.19.3` `crates/primitives/src/transaction/tt_signed.rs:137-153`, `recover_sender`, and
+ * `key_authorization.rs:477-482`, `authorizing_account`). Only a secp256k1 signature's signer is recovered; a P256 or
+ * WebAuthn signature is not verified offline. Any other form is `tempo/key-authorization-malformed`.
  */
 export function keyAuthorizationSigner(signed: Uint8Array): Hex | Refusal {
   const bad = refusal("tempo/key-authorization-malformed");

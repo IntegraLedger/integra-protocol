@@ -65,10 +65,13 @@ describe("Tempo T14: a configurable account's 0x05 signature", () => {
     for (const [name, s] of cases) expect(tempoSender(withSignature(k1.hex, s)), name).toEqual(malformed);
   });
 
-  // A keychain signature (`0x04` ‖ account ‖ inner) is read with its inner signature as a secp256k1, P256 or WebAuthn
-  // signature only: one wrapping the node-included `0x05` signature is tempo/tx-malformed, a stated limit; the same
-  // wrapper around a P256 signature, an approval of the node-included P256 owner set, names the account it carries.
-  it("a keychain signature whose inner signature is a 0x05 signature is tempo/tx-malformed; around a P256 one it names its account", () => {
+  // A keychain signature (`0x04` ‖ account ‖ approval) is read as Tempo's node reads it, its approval signing
+  // keccak256(0x04 ‖ sig_hash ‖ account): wrapped around the node-included `0x05` signature, whose owner approved the
+  // transaction's own sig_hash, the approval's signer is no owner, and the signature gives no sender, tempo/tx-malformed
+  // (test/tempo-keychain-configurable.test.ts reads one whose owners approved the keychain's digest); the same wrapper
+  // around a P256 signature, an approval of the node-included P256 owner set, names the account it carries, a P256
+  // signature not being verified offline.
+  it("a keychain signature around a 0x05 signature whose owners approved another digest is tempo/tx-malformed; around a P256 one it names its account", () => {
     const keychain = (inner: string): ViemHex => `0x04${account.slice(2)}${inner.slice(2)}`;
     const p256sig = (fromRlp(`0x${entry("p256/transaction").hex.slice(4)}`) as unknown[]).at(-1) as ViemHex;
     const p256 = (fromRlp(`0x${p256sig.slice(4)}`) as [ViemHex, unknown[], ViemHex[]])[2].find((a) => a.startsWith("0x01"));
@@ -77,9 +80,11 @@ describe("Tempo T14: a configurable account's 0x05 signature", () => {
     expect(tempoSender(withSignature(k1.hex, keychain(sig)))).toEqual(malformed);
   });
 
-  // The approvals are not verified and the account's stored commitment is not read, as a keychain signature's key is
-  // not checked against the keychain: the node decides. So a 0x05 signature naming an account whose owners did not
-  // sign is read as that account's, and the node rejects the transaction; a seller that broadcasts it is paid nothing.
+  // The owners' quorum is verified against the config the signature carries, and the account's stored commitment is not
+  // read, as a keychain signature's key is not checked against the keychain: that is state, which the node reads. So a
+  // 0x05 signature naming an account whose own owners did not sign it, approved instead by the owner of the config it
+  // carries (version 1, one owner, threshold 1), is read as that account's, and the node rejects the transaction; a
+  // seller that broadcasts it is paid nothing.
   it("a 0x05 signature naming an account whose owners did not sign it is read as that account's: the node rejected it", () => {
     const forged = entry("design/forged-0x05-naming-another-account");
     expect(forged.node).toBe("rejected");
