@@ -418,6 +418,12 @@ export interface Walked {
   readonly entries: readonly EvmLogEntry[];
   /** The receipt of each entry's transaction, held whole to its header, by the transaction's hash in lowercase. */
   readonly receipts: ReadonlyMap<string, EvmReceipt>;
+  /**
+   * The hash the walk read for each block it read in this call, by the block's number, every one linked to the one read
+   * before it or to the hash the position carries: the chain the walk read, against which a read holds a receipt it read
+   * by a transaction's hash that names one of these blocks.
+   */
+  readonly hashes: ReadonlyMap<bigint, Hex>;
   /** True where the walk read every block to the latest head, each linked to the one before it. */
   readonly whole: boolean;
   /**
@@ -592,6 +598,7 @@ export async function walkBlocks(reader: EvmBlockReader, filters: readonly WalkF
   return {
     entries,
     receipts,
+    hashes,
     whole: whole && failed === undefined,
     restarted,
     ...(failed === undefined ? {} : { failed }),

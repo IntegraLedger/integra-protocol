@@ -73,3 +73,48 @@ export function walkHold(unread: bigint | undefined, met: readonly bigint[], fin
   for (const b of met) if (b > final && (hold === undefined || b < hold)) hold = b;
   return hold;
 }
+
+/**
+ * Whether what a read classed contradicts its read of the value: a transaction it classed as taking the value
+ * (`Seen.consumed`) at a block at or below the final head `final`, while the value reads unconsumed at the final mark.
+ * Each Tempo value the reads hold keeps every take at or below the final mark: an expiring nonce's mark, read at the last
+ * block below its `validBefore` once the final head is past it, is set by the only blocks that can include the
+ * transaction and evicted only once `validBefore` has passed (tempoxyz/tempo `tempo/v1.19.3`
+ * `crates/evm/src/handler.rs:466-471`, `crates/precompiles/src/nonce/mod.rs:123-171`); a nonce lane's and the protocol
+ * nonce's count only grow; and the keychain never clears a key slot or a burn mark
+ * (`crates/precompiles/src/account_keychain/mod.rs:316-334`, `:1245-1256`). So a receipt that places such a take at or
+ * below the final head, read by the transaction's hash from an index that can keep a replaced block's receipt or answer
+ * an edited one, is not of the chain the value was read on, and the search it stands in is not read whole. False where
+ * the read holds no value read (`value` undefined).
+ */
+export function contradicts(
+  value: { readonly consumed: boolean } | undefined,
+  seen: readonly { readonly consumed: boolean; readonly position?: bigint }[],
+  final: bigint,
+): boolean {
+  return value !== undefined && !value.consumed && seen.some((s) => s.consumed && s.position !== undefined && s.position <= final);
+}
+
+/**
+ * The transactions a read classed by a receipt it read by their hash that names a block the walk read in this call under
+ * another hash than the walk read for it, or under none, each with that block, the lowest first. Such a receipt is not of
+ * the chain the walk read, each header of which is linked to the one before it: a receipt cache that kept a replaced
+ * block's receipt, or an edit. `placed` holds the block hash each such receipt names (null where it names none), by the
+ * transaction's hash in lowercase; a transaction read by the receipt the walk held whole to its block's header is not in
+ * it, and the walk's own hashes are `hashes` (`Walked.hashes`).
+ */
+export function offChain(
+  placed: ReadonlyMap<string, string | null>,
+  seen: readonly { readonly transaction: string; readonly position?: bigint }[],
+  hashes: ReadonlyMap<bigint, Hex>,
+): { readonly transaction: string; readonly block: bigint }[] {
+  const out: { transaction: string; block: bigint }[] = [];
+  for (const s of seen) {
+    const key = s.transaction.toLowerCase();
+    if (!placed.has(key) || s.position === undefined || out.some((o) => o.transaction.toLowerCase() === key)) continue;
+    const read = hashes.get(s.position);
+    const named = placed.get(key);
+    if (read !== undefined && (named === null || named === undefined || named.toLowerCase() !== read.toLowerCase())) out.push({ transaction: s.transaction, block: s.position });
+  }
+  return out.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
+}

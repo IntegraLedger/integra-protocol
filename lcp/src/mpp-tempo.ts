@@ -46,7 +46,7 @@ import { evmTransaction, holds } from "./internal/evm-transaction.js";
 import { SEARCH_PAGE_BLOCKS, search } from "./internal/evm-x402.js";
 import { walkBlocks, type EvmProof, type WalkFilter, type Walked as BlocksWalked } from "./internal/evm-block-walk.js";
 import type { EvmLogEntry } from "./internal/evm-search.js";
-import { tempoWalk, walkHold } from "./internal/tempo-walk.js";
+import { contradicts, offChain, tempoWalk, walkHold } from "./internal/tempo-walk.js";
 import {
   consumerOf,
   heldTransferOf,
@@ -511,7 +511,11 @@ const isBlock = (v: unknown): v is bigint => typeof v === "bigint" && v >= 0n;
  * `eip155-block-walk`; `walkBlocks`) through a reader with `headers`, `blockReceipts` and `raw`, from the block after that
  * position to the latest head, over the pages' filters, each fixed by the reference, keeping a log as the pages keep it;
  * each transaction it keeps is read whole by the receipt the walk held whole to its block's header, one read by its hash
- * before the search read again so. Read whole, every transaction it met read and the walk to the consumer at no fault,
+ * before the search read again so. A transaction its receipt read by its hash alone places is held two ways: a receipt
+ * naming a block the walk read under another hash, or under none, is not read as it states, the search held at that
+ * block, `unparseable` (`offChain`); and one classed as taking the value at or below the final head, while the value
+ * reads unconsumed there, leaves the search not whole (`contradicts`), with or without the walk. Read whole, every
+ * transaction it met read and the walk to the consumer at no fault,
  * the walk proves absence (`proven`), and the read answers `failed` as read-status rules 24 and 25 state. Once begun it
  * is the search (`EvmCursor.proof`), the position's `block` staying where the pages reached: a walk position that did not
  * begin at the block after the position given, or walks other filters, is `unreadable`, `unparseable`, before anything
@@ -637,6 +641,9 @@ async function splitFacts(
     return nothing(rejected(e));
   }
   const seen: Seen<bigint, EvmMark>[] = [];
+  // The block hash each receipt read by its transaction's hash names, by that hash in lowercase (null where it names
+  // none); one read by the receipt the walk held whole to its block's header is not in it (`offChain`).
+  const placed = new Map<string, string | null>();
   // The reads by hash before the search, which no call passes by moving the search on: the act's own transaction,
   // where the caller gives it or the credential names it, a lookup the reference names; and the transaction an earlier
   // call met that took the value (`found`), which the range this call resumes from no longer lists, so that every call
@@ -650,7 +657,7 @@ async function splitFacts(
   if (carried !== undefined && !own.some((t) => sameBytes(t, carried))) byHash.push({ transaction: carried });
   for (const item of byHash) {
     if (seen.some((x) => sameBytes(x.transaction, item.transaction))) continue;
-    const r = await readWhole(ref, v, reader, query, item.transaction, final.number);
+    const r = await readWhole(ref, v, reader, query, item.transaction, final.number, placed);
     const why: UnreadableReason | undefined =
       r === "missing" ? (item.own === true ? undefined : "history-gap") : r === "undecodable" ? "unparseable" : "failed" in r ? r.failed : undefined;
     if (why !== undefined) {
@@ -756,7 +763,7 @@ async function splitFacts(
       const verified = item.walked === true ? walked?.receipts.get(item.transaction.toLowerCase()) : undefined;
       const known = seen.findIndex((x) => sameBytes(x.transaction, item.transaction));
       if (known !== -1 && verified === undefined) continue;
-      const r = await readWhole(ref, v, reader, query, item.transaction, final.number, verified);
+      const r = await readWhole(ref, v, reader, query, item.transaction, final.number, placed, verified);
       if (r === "missing") hold("history-gap", item.block);
       else if (r === "undecodable") {
         if (!undecoded.some((u) => sameBytes(u.transaction, item.transaction))) undecoded.push({ transaction: item.transaction, block: item.block });
@@ -785,7 +792,7 @@ async function splitFacts(
     walkTo = c.walk;
     walk = c.why;
     if (c.transaction !== undefined && !seen.some((x) => sameBytes(x.transaction, c.transaction!))) {
-      const r = await readWhole(ref, v, reader, query, c.transaction, final.number);
+      const r = await readWhole(ref, v, reader, query, c.transaction, final.number, placed);
       if (r === "missing") walk = "history-gap";
       else if (r === "undecodable") walk = "unparseable";
       else if ("failed" in r) walk = r.failed;
@@ -803,6 +810,15 @@ async function splitFacts(
   // call being able to miss it in the next.
   const reach = listed.whole ? (final.number + 1n > start ? final.number + 1n : start) : (listed.at ?? start);
   const compose = (): Facts<bigint, EvmMark, EvmCursor> => {
+    // A transaction classed by a receipt read by its hash that names a block the walk read under another hash, or none,
+    // is not read as that receipt states: the receipt is not of the chain the walk read. The search is held at that
+    // block, out of the reader's form, so that the next call reads it again (read-status rule 19).
+    if (walked !== undefined) {
+      for (const off of offChain(placed, seen, walked.hashes)) {
+        for (let i = seen.length - 1; i >= 0; i--) if (sameBytes(seen[i]!.transaction, off.transaction)) seen.splice(i, 1);
+        hold("unparseable", off.block);
+      }
+    }
     const at = walked === undefined ? (held !== undefined && held.block < reach ? held.block : reach) : plan.carried !== undefined ? start : reach;
     const proof: EvmProof | undefined =
       walked === undefined
@@ -814,7 +830,10 @@ async function splitFacts(
               final.number,
             ),
           );
-    const whole = (walked !== undefined ? walked.whole : listed.whole) && held === undefined && walk === undefined;
+    // A transaction classed as taking the value at or below the final head, while the value reads unconsumed there,
+    // contradicts the value's read: the search it stands in is not read whole, and proves nothing (`contradicts`).
+    const whole =
+      (walked !== undefined ? walked.whole : listed.whole) && held === undefined && walk === undefined && !contradicts(read?.value, seen, final.number);
     undecoded.sort((a, b) => (a.block < b.block ? -1 : a.block > b.block ? 1 : 0));
     // Where the read finds more than one act asked about, under whatever nonce, `decide` settles on one of them by
     // read-status rule 15's one order, which the read does not choose for: it marks the transaction the credential or the
@@ -908,10 +927,11 @@ async function readWhole(
   query: TempoSplitQuery,
   transaction: Hex,
   finalHead: bigint,
+  placed: Map<string, string | null>,
   verified?: EvmReceipt,
 ): Promise<Seen<bigint, EvmMark> | "missing" | "undecodable" | { failed: UnreadableReason }> {
   try {
-    return await classed(ref, v, reader, query, transaction, finalHead, verified);
+    return await classed(ref, v, reader, query, transaction, finalHead, placed, verified);
   } catch (e) {
     return { failed: rejected(e) };
   }
@@ -924,6 +944,7 @@ async function classed(
   query: TempoSplitQuery,
   transaction: Hex,
   finalHead: bigint,
+  placed: Map<string, string | null>,
   verified?: EvmReceipt,
 ): Promise<Seen<bigint, EvmMark> | "missing" | "undecodable" | { failed: UnreadableReason }> {
   const receipt: EvmReceipt | null = verified ?? (await reader.receipt(transaction));
@@ -931,6 +952,9 @@ async function classed(
   if (!isObject(receipt) || !namesAsked(receipt.transactionHash, transaction) || !isBlock(receipt.blockNumber) || !Array.isArray(receipt.logs)) {
     return { failed: "unparseable" };
   }
+  // The block a receipt read by the transaction's hash names it in, by its hash, held to the walk's (`offChain`).
+  if (verified !== undefined) placed.delete(transaction.toLowerCase());
+  else placed.set(transaction.toLowerCase(), typeof receipt.blockHash === "string" ? receipt.blockHash : null);
   const raw = await reader.raw(transaction);
   const bytes = raw === null ? undefined : bytesOf(raw);
   if (raw !== null && bytes === undefined) return { failed: "unparseable" };
