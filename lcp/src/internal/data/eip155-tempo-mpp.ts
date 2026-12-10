@@ -258,7 +258,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       "every token transfer the transaction's calls make from the payer, each by its `Transfer` log; a charge pays where one " +
       "of them goes to the challenge's `recipient`",
     asset: "each of those transfers' token, compared with nothing",
-    payer: "the transaction's sender, read from the signed bytes in their `0x76` form, whether a `0x76` or a `0x78` envelope carried them: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn signature carries; or the account a keychain (`0x04`) or configurable account (`0x05`) signature names. A P256, WebAuthn, keychain or configurable account signature is not verified offline. A keychain signature (`0x04`) whose inner signature is a configurable account signature (`0x05`) is refused, `tempo/tx-malformed`: a keychain's inner signature is read only as a secp256k1, P256 or WebAuthn signature",
+    payer: "the transaction's sender, read from the signed bytes in their `0x76` form, whether a `0x76` or a `0x78` envelope carried them: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn signature carries; the account a configurable account (`0x05`) signature approves the transaction for, its owners' quorum verified as Tempo's node verifies it; or the account a keychain (`0x04`) signature names, its approval, a primitive signature or a configurable access key's `0x05` signature, verified so. A P256 or WebAuthn signature, an owner's approval among them, is not verified offline, and neither an access key's authorization nor a configurable account's stored config is read",
     confirmed: "yes",
     agreement: {
       floor: "2",
@@ -297,7 +297,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       "every token transfer the transaction's calls make from the payer, each by its `Transfer` log; a charge pays where one " +
       "of them goes to the challenge's `recipient`",
     asset: "each of those transfers' token, compared with nothing",
-    payer: "the landed transaction's sender, read from its signed bytes: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn signature carries; or the account a keychain (`0x04`) or configurable account (`0x05`) signature names. A P256, WebAuthn, keychain or configurable account signature is not verified offline. A keychain signature (`0x04`) whose inner signature is a configurable account signature (`0x05`) is refused, `tempo/tx-malformed`: a keychain's inner signature is read only as a secp256k1, P256 or WebAuthn signature",
+    payer: "the landed transaction's sender, read from its signed bytes: a secp256k1 signature's signer, recovered; the address of the key a P256 or WebAuthn signature carries; the account a configurable account (`0x05`) signature approves the transaction for, its owners' quorum verified as Tempo's node verifies it; or the account a keychain (`0x04`) signature names, its approval, a primitive signature or a configurable access key's `0x05` signature, verified so. A P256 or WebAuthn signature, an owner's approval among them, is not verified offline, and neither an access key's authorization nor a configurable account's stored config is read",
     confirmed: "yes",
     proves: TEMPO_SPLIT_PROVES,
   },
@@ -326,10 +326,10 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
     asset: "the channel's token, recorded and compared with nothing",
     payer:
       "the sender of the Tempo transaction the payer signed, read from its `0x76` form (a secp256k1 signature's signer, " +
-      "recovered; the address of the key a P256 or WebAuthn signature carries; or the account a keychain (`0x04`) or configurable " +
-      "account (`0x05`) signature names; a P256, WebAuthn, keychain or configurable account signature is not verified " +
-      "offline; a keychain signature whose inner signature is a configurable account signature is refused, " +
-      "`tempo/tx-malformed`, a keychain's inner signature being read only as a secp256k1, P256 or WebAuthn signature), " +
+      "recovered; the address of the key a P256 or WebAuthn signature carries; the account a configurable account (`0x05`) " +
+      "signature approves the transaction for, its owners' quorum verified as Tempo's node verifies it; or the account a " +
+      "keychain (`0x04`) signature names, its approval, a primitive signature or a configurable access key's `0x05` " +
+      "signature, verified so; a P256 or WebAuthn signature, an owner's approval among them, is not verified offline), " +
       "whether a `0x76` envelope or the " +
       "`0x78` envelope a stock signer sends when the seller pays the fee carried it, the `0x78` envelope's item 11 naming that sender",
     confirmed: "yes",
@@ -379,8 +379,9 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
       "(`nothing` where none)",
     payer:
       "the account that signed the key authorization: a secp256k1 signature's signer, recovered; the address of the key " +
-      "a P256 or WebAuthn signature carries; or the account a configurable account signature (`0x05`) names; a P256, " +
-      "WebAuthn or configurable account signature is not verified offline. It is compared with the witness log's " +
+      "a P256 or WebAuthn signature carries; or the account a configurable account signature (`0x05`) approves the " +
+      "authorization for, its owners' quorum verified as Tempo's node verifies it; a P256 or WebAuthn signature, an " +
+      "owner's approval among them, is not verified offline. It is compared with the witness log's " +
       "account topic",
     confirmed: "yes",
     proves:
