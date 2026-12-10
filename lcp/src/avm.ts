@@ -177,10 +177,11 @@ export interface AvmSearch extends CarriesUndecoded {
  * `consumer`, the round of the block in which it met the transaction id presented as a transaction that is not the act
  * asked about, read again whatever the Indexer's lookup finds; and `wholeAt`, where the call that wrote the position
  * read the range whole with `consumer` carried, the head it was whole at, `walked`: the next call reads the `consumer`
- * block first, then the rounds since. A call that begins without `wholeAt` reads the range on, and not that block. A
- * position the walk does not write for the reference and the position given is `unreadable`, `unparseable`, with
- * nothing read: one in any other form, one given with no position, one whose `after` is not the position given, one
- * whose `wholeAt` is not its `walked` or comes with no `consumer`, and one at a round the walk writes no position at,
+ * block first, then the rounds since, and a `pending` answer of a call that wrote it without reading that block states
+ * range left, that read being still to make. A call that begins without `wholeAt` reads the range on, and not that
+ * block. A position the walk does not write for the reference and the position given is `unreadable`, `unparseable`,
+ * with nothing read: one in any other form, one given with no position, one whose `after` is not the position given,
+ * one whose `wholeAt` is not its `walked` or comes with no `consumer`, and one at a round the walk writes no position at,
  * such as a round above `lastValid` and at or below the position given, which the walk skips. A position forged in the
  * form the walk writes is not told from its own. A call moves the walk on where `walked` is past the one it began from
  * (read-status rule 19). `undecoded` holds the entries the walk could not read, by their ids, as `AvmSearch`'s does.

@@ -4832,7 +4832,7 @@
     ]
    },
    {
-    "case": "C9 across calls: a reader that serves two blocks a call; the position carries the round the id was met in, and, once the walk is read whole, the head it was whole at, so that the next call reads that round's block again before any other",
+    "case": "C9 across calls: a reader that serves two blocks a call; the position carries the round the id was met in, and, once the walk is read whole, the head it was whole at, so that the next call reads that round's block again before any other, the call that writes it stating range left, since that read is still to make",
     "reference": {
      "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954"
     },
@@ -4884,7 +4884,7 @@
        "consumer": "70043020",
        "wholeAt": "70043023"
       },
-      "rangeLeft": false,
+      "rangeLeft": true,
       "foreign": []
      },
      {
