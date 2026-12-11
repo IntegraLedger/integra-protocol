@@ -47,8 +47,8 @@ const ledger = (over: Partial<TempoLedgerSpec> = {}) => {
 /**
  * The same ledger through a node that refuses the walk's headers and blocks' receipts (`NO_WALK`): the walk, begun at the
  * search's start, moves nowhere, and with the pages beside it read to the head the answer is `pending`,
- * `search-incomplete`, with no range left, never `absence-unproven`, which says the search was read whole (lead's ruling on
- * 0.9.0; read-status rule 19).
+ * `search-incomplete`, with no range left, never `absence-unproven`, which says the search was read whole (read-status
+ * rule 19; eip155-block-walk rule 3).
  */
 const refusing = (over: Partial<TempoLedgerSpec> = {}) => ({ ...ledger(over), ...NO_WALK });
 /** The walk's position where it began in the call and moved nowhere: at the block after the position at issue. */

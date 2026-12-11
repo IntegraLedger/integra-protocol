@@ -1163,8 +1163,8 @@ describe.each(TWO.map((p) => [p.id, p] as const))("%s: pages that are refused, n
   });
 });
 
-// A node that refuses the reads the walk needs never gives the proof, and is never told it has range left for ever (lead's
-// ruling on 0.9.0). Each call's walk moves nowhere, refused at its start; the pages beside it, from block 11 to the latest
+// A node that refuses the reads the walk needs never gives the proof, and is never told it has range left for ever
+// (eip155-block-walk rule 3). Each call's walk moves nowhere, refused at its start; the pages beside it, from block 11 to the latest
 // head, 200,000, read 80,000 blocks a call (eight pages of 10,000). While they move on the answer is `pending`,
 // `search-incomplete`, with range left while they have range left; once they read to the head and move nowhere, the
 // answer is `unreadable` by the refused read's reason (read-status rule 19).
