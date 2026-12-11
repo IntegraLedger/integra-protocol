@@ -240,11 +240,20 @@ rule 4).
 
 State one. It is optional, and what a seller without one gives up is the answer that a payment never landed: a search
 with no start proves no absence, so an unpaid sale can only read `pending`, `absence-unproven`, however long the
-seller waits, unless the chain's state alone proves it, as it does on x402's Permit2 pairings.
+seller waits, unless the chain's state alone proves it, as it does on x402's Permit2 pairings, or the search starts at
+the payer's first nonce, as it does on the Stacks charge (`mpp/charge/usdc/stacks`).
 
 - **Read it in the background, not while answering a request.** A timer reads the chain's final block and keeps it. An
   older block is as right as the newest, and only lengthens an unpaid sale's search. On Solana, refresh it every second
   or two: that search reads every block whole, and each second of the block's age adds about 7 to 17 MB to it.
+- **Take its number and its hash from one answer.** Where the read holds the block to the chain by its hash, a number
+  and a hash read in two calls can name two blocks, and every unpaid sale under that H then reads `unreadable`,
+  `position-mismatch`, for good. On Solana, take both from one `getLatestBlockhash` at `finalized`: its `context.slot`
+  and its `value.blockhash`, which the node reads from one bank.
+- **On Cardano, state a block as deep as the read's final mark.** The read takes as final only a block the ledger's
+  security parameter below the tip: 2,160 blocks on mainnet and Preprod, about 12 hours, and 432 on Preview. From a
+  block nearer the tip it makes no search, and answers `pending`, `search-incomplete`, until that block is as deep,
+  unless it finds the payment by its id.
 - **Write it before the ATR is tied**, with `withPosition`, so that the option the ATR binds states it.
 - **Serve exactly the same one when the buyer returns to pay**, from your own record of H, whatever the timer has read
   since: one H states one starting point on each chain, its agreement's options included. `reference` refuses a payment
@@ -412,6 +421,11 @@ and the agreement also counts as after it: about 13 to 20 minutes on Base, Ether
 closes that gap: **refuse a transaction you have already taken for another sale.** Make that check on every charge at
 coverage `none`, whichever form you state, since the buyer names the payment there, and one payment made after two
 agreements could otherwise be named for both sales.
+
+A transaction shows one thing a position does not: a payment in the agreement's own transaction is no earlier than the
+agreement, and settles. So on `mpp/charge/evm/hash`, where the agreement paid the same account as the charge, the buyer
+can name the agreement's own transaction as the payment, and `status` reads it `settled` whatever it moved, since it
+compares no amount. **Check the amount you were paid** on that charge: your check alone refuses it.
 
 Answer in the identity coding: the buyer asks with `Accept-Encoding: identity` and declines any other
 `Content-Encoding` (`BE2`). [The agreement URL](../concepts/buyer-gate.md#the-agreement-url) gives the buyer's side.

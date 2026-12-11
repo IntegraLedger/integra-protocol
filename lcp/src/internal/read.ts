@@ -179,10 +179,12 @@ export type StatusAnswer<Position, Mark, Cursor = Position> =
       /** On `instrument-consumed`, the reason that holds for the transaction named, where it carries H. */
       readonly carries?: ForeignReason;
       /**
-       * The head the absence is proven to, in the pairing's spelling of a position: the answer states what the read proved
-       * as of that head and nothing beyond it, that the instrument presented can never pay and that no act asked about
-       * landed up to it (read-status rules 13 and 25). An act that lands after it is a later event, which a later read
-       * answers.
+       * The block the absence is proven to, in the pairing's spelling of a position: the answer states what the read
+       * proved as of that block and nothing above it, that the instrument presented can never pay and that no act asked
+       * about landed up to it (read-status rules 13 and 25). At coverage `full` it is a final block, the lower of the
+       * search's end and the final head of the call that answers, or a lower final block the search read, where the
+       * pairing's profile states one; at coverage `none`, the head the read reached. An act that lands above it is a
+       * later event, which a later read answers.
        */
       readonly through: Position;
       readonly foreign: readonly ForeignItem<Position>[];
@@ -356,10 +358,13 @@ export interface Facts<Position, Mark, Cursor = Position> {
   /** Whether the reader showed that it holds the history the act would be in. */
   readonly history: boolean;
   /**
-   * The head the read reached, in the pairing's spelling of a position: the latest head the endpoint served at the read,
-   * to which its search is read, or where it makes none, at which it read the value. Every `failed` answer states it as
-   * `through`, the head its absence is proven to (read-status rule 25); a read that states none proves no absence to
-   * any head, and where it would answer `failed` answers `pending`, `absence-unproven`.
+   * The block the read's absence is proven to, in the pairing's spelling of a position, which every `failed` answer
+   * states as `through` (read-status rules 13 and 25). At coverage `full` it is a final block: the lower of the
+   * search's end, which the first call that reads at the final mark that the instrument presented can land no more
+   * fixes, and the final head of the call that answers, every block at or below it one the search read; or a lower
+   * final block the search read, where the pairing's profile states one. At coverage `none`, where the read makes no
+   * search, the head it reached. A read that states none proves no absence to any head, and where it would answer
+   * `failed` answers `pending`, `absence-unproven`.
    */
   readonly through?: Position;
   /**
@@ -469,7 +474,7 @@ const PENDING_ORDER: readonly PendingReason[] = [
  *   place it against the position at issue; at coverage `none` `agreement-unshown` where the read showed no agreement; `failed` only at the final mark and, at coverage `full`, only once the search was read
  *   whole, an item it could not decode that the caller did not give holding it, and only where the search proves
  *   absence (`Facts.search.proven`), a search read whole that does not answering `absence-unproven` instead; and only
- *   where the read states the head it reached (`Facts.through`), which the answer states as `through`.
+ *   where the read states the block its absence is proven to (`Facts.through`), which the answer states as `through`.
  * - **The value**: read consumed, at the final mark or at the latest head, with no transaction found, `search-incomplete`,
  *   and so is a value unread beside a failed result of the payer's that the read does not show consumed it;
  *   `instrument-live` only where the value reads unconsumed at the final mark and at the latest head, and, for a value
