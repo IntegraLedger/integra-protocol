@@ -20,8 +20,8 @@ export const AGREEMENT_FIRST =
  * agreement came first, and nothing compares its signer with the payer.
  */
 export const AGREEMENT_FIRST_READ =
-  "An account signed an agreement transaction carrying this ATR's hash on <network>, recorded in <transaction>, " +
-  "before this payment was taken. This does not show that the account is this payment's payer. ";
+  "An account signed an agreement transaction carrying this ATR's hash on <network>, recorded in <transaction>. This " +
+  "shows neither that the account is this payment's payer nor that the agreement came before the payment. ";
 
 /** The carried pairing of `ap2/checkout-mandate/x402`, whose read the route takes. */
 const EIP3009 = EIP155_X402["x402/exact/eip155/eip3009"];
