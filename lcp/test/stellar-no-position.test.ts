@@ -116,6 +116,14 @@ describe("x402/exact/stellar/precondition: a read with no position at issue on a
     expect(asked).toEqual([latest - 9_999]);
   });
 
+  it("settles on the payment presented where the latest ledgers hold another act under H", async () => {
+    // The buyer's retry under another entry landed in the latest ledgers, and the payment presented days before.
+    const presented = { ...ACT, ledger: oldest + 5_000 };
+    const retry: Tx = { name: "retry", signer: "buyer", consumed: false, ledger: latest - 5 };
+    expect(await read(weekOf([presented, retry]))).toMatchObject({ state: "settled", transaction: hashOf(presented), presented: "yes" });
+    expect(await read(weekOf([retry]))).toMatchObject({ state: "settled", transaction: hashOf(retry), presented: "no" });
+  });
+
   it("finds an older act across calls, each reading on from the position the one before answered", async () => {
     const act = { ...ACT, ledger: latest - 12_000 };
     const first = await read(weekOf([act]));

@@ -1333,10 +1333,11 @@ function hex0x(b: Uint8Array): string {
  * transaction in it or before it is at or before the position (read-status rule 16). A reference that states none is
  * read with no position (read-status rule 18): the read first looks up the transaction the reference names, by its
  * hash, and, where the listing that follows has more ledgers to read than one `getEvents` call scans, the buyer's acts
- * in the latest of them, and an act it finds so settles with nothing more read; the listing is of the buyer's acts from
- * the oldest ledger the RPC holds, and every absence it leaves, the nonce counted unconsumed among them, is `pending`,
- * `absence-unproven`. A candidate that succeeded and is
- * of the form (its one operation the `transfer` the buyer's entry signs) is the agreement where the five checks hold for H and the buyer: its
+ * in the latest of them, and that transaction or the payment presented, found so, settles with nothing more read; the
+ * listing is of the buyer's acts from the oldest ledger the RPC holds, and every absence it leaves, the nonce counted
+ * unconsumed among them, is `pending`, `absence-unproven`. A candidate that succeeded and is of the form (its one
+ * operation the `transfer` the buyer's entry signs) is the agreement where the five checks hold for H and the buyer:
+ * its
  * preconditions hold exactly one signed-payload signer, whose payload is H then the nonce of the entry the transaction
  * consumed; that payload's key is a key whose signature the entry carries; the transfer's `from` is not the option's
  * payee; and the buyer is an account whose entry has address credentials. A candidate whose payload key is the payee's,
@@ -1402,12 +1403,14 @@ export async function stellarStatus(
     }
     return { seen, undecoded };
   };
-  // With no position, what the read looks up before its search: an act found so is the answer, with nothing more read.
+  // With no position, what the read looks up before its search: the transaction the caller names, or the payment
+  // presented, found so is the answer by rule 15's order, with nothing more read; another act found so is taken with those
+  // the search finds.
   const looked = issued === undefined ? await lookedUp(r, reader, query.search?.position) : [];
   if (looked.length > 0) {
     const search = { whole: false, ...(query.search === undefined ? {} : { at: query.search }) };
     const answer = decide({ seen: classified(looked).seen, search, history: true, ...none }, positioned, LEDGER);
-    if (answer.state === "settled") return answer;
+    if (answer.state === "settled" && (answer.transaction === r.transaction || answer.presented === "yes")) return answer;
   }
   const found = await stellarLocate(
     {
