@@ -375,7 +375,7 @@ EVM addresses, wherever an EVM or Tempo pairing or function reads one.
 
 | Code | Meaning |
 |---|---|
-| `eip155/address-checksum` | An EVM address that an option, a payment presented, a challenge, a reference or a build input gives, or that a function is given, is `0x` and 40 hex digits whose letters mix cases and are not the address's EIP-55 checksum: write it in its checksummed spelling, or in one case. Every check that takes an EVM address refuses it so, in place of the code it gives a value that is not an address, on every EVM and Tempo pairing of x402, MPP, AP2, UCP and spend permissions, and on `mpp/session/hedera/stock`, whose addresses are EVM addresses. A pairing's `read` passes over an x402 option or an MPP challenge that names one, and a `status` given a reference that names one answers `unreadable`, `unparseable`. |
+| `eip155/address-checksum` | An EVM address that an option, a payment presented, a challenge, a reference or a build input gives, or that a function is given, is `0x` and 40 hex digits whose letters mix cases and are not the address's EIP-55 checksum: write it in its checksummed spelling, or in one case. Every check that takes an EVM address refuses it so, in place of the code it gives a value that is not an address, on every EVM and Tempo pairing of x402, MPP, AP2, UCP and spend permissions, and on `mpp/session/hedera/stock`, whose addresses are EVM addresses. An x402 pairing's `read` passes over an option that names one, as over any option its filter refuses, and a `status` given a reference that names one answers `unreadable`, `unparseable`. |
 
 ## evm
 
