@@ -643,7 +643,7 @@
     }
    },
    {
-    "case": "the close at ledger 940, at or before the position 950 the challenge states: failed, before-position",
+    "case": "the close at ledger 940, before the position 950 the challenge states: settled, a close found standing wherever it lies",
     "landed": {
      "validated": true,
      "result": "tesSUCCESS",
@@ -661,17 +661,16 @@
      "finality": "validated"
     },
     "expect": {
-     "state": "failed",
-     "reason": "before-position",
+     "state": "settled",
      "transaction": "2A64454A3C71F5D18AB8D1692A760EA5121381E7841C5E2621C0F228227BC0B9",
      "position": 940,
      "finality": "validated",
-     "through": 1000,
+     "presented": "yes",
      "foreign": []
     }
    },
    {
-    "case": "the close at ledger 995, the position 1005 the challenge states above the validated ledger 1000 the server serves: a range the server has not reached, pending, search-incomplete, with range left, never before-position",
+    "case": "the close at ledger 995, the position 1005 the challenge states above the validated ledger 1000 the server serves: settled, the read placing the close against no position",
     "landed": {
      "validated": true,
      "result": "tesSUCCESS",
@@ -689,9 +688,11 @@
      "finality": "validated"
     },
     "expect": {
-     "state": "pending",
-     "reason": "search-incomplete",
-     "rangeLeft": true,
+     "state": "settled",
+     "transaction": "2A64454A3C71F5D18AB8D1692A760EA5121381E7841C5E2621C0F228227BC0B9",
+     "position": 995,
+     "finality": "validated",
+     "presented": "yes",
      "foreign": []
     }
    },
@@ -710,7 +711,7 @@
     }
    },
    {
-    "case": "a transaction the server does not find, the position 1005 the challenge states above the validated ledger 1000 the server serves: a range the server has not reached, pending, search-incomplete, with range left",
+    "case": "a transaction the server does not find, the position 1005 the challenge states above the validated ledger 1000 the server serves: pending, search-incomplete, the read making no search, with no range left",
     "landed": null,
     "position": {
      "number": "1005",
@@ -723,7 +724,7 @@
     "expect": {
      "state": "pending",
      "reason": "search-incomplete",
-     "rangeLeft": true,
+     "rangeLeft": false,
      "foreign": []
     }
    }

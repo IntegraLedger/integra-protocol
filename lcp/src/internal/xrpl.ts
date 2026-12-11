@@ -248,7 +248,7 @@ export type XrplReached = XrplMark | "current";
  * longer land, its sequence number or ticket taken or its `LastLedgerSequence` passed, to which every later call reads,
  * however far the ledger has moved on; on a position of a search that has range left below it alone, so that a search
  * read whole to it that proves no absence reads on with the ledger. A search read whole gives the ledger after the last
- * it read, but where the payer's account shows its listing short (`xrplStatus`), or, for the lookup of a payment presented by its hash alone, the same with `lookup`: validated ledgers are
+ * it read, but where the payer's account does not show its listing whole (`xrplStatus`), or, for the lookup of a payment presented by its hash alone, the same with `lookup`: validated ledgers are
  * final, so the next call reads none of them again. `undecoded` holds the items the search
  * could not decode, by their hashes, in upper case, which `decide` writes (read-status rule 19): the search reads on past
  * each, and the next call names it again without reading it again; absent where the search met none.

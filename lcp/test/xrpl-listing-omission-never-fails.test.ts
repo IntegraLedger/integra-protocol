@@ -250,6 +250,6 @@ describe("V2 never lands, and no transaction of the payer's carries H", () => {
 
   it("an account the ledger before the search does not show: absence-unproven, the count having no start", async () => {
     const { answer } = await read({ txs: [], start: { sequence: 7, tickets: 0 }, serverValidated: 1010, valueLedger: 1010, createdAt: FROM });
-    expect(answer).toStrictEqual({ ...unproven, search: { ledger: 1011, counted: { sequence: 0, tickets: 0 } } });
+    expect(answer).toStrictEqual(unproven);
   });
 });

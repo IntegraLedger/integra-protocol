@@ -151,36 +151,67 @@ describe("mpp/charge/xrpl: a payment presented by its hash alone, not found", ()
     expect(await at(async () => Promise.reject(new ReaderError("transport")))).toStrictEqual({ state: "unreadable", reason: "transport", foreign: [] });
   });
 
-  it("asks on from the ledger after the last it asked, and finds no payment of a ledger before the issue ledger", async () => {
+  it("asks on from the ledger after the last it asked", async () => {
     const ranges: unknown[] = [];
-    const before = landed(V.V2.blob, { ledgerIndex: ISSUED - 10, delivered: "1000000" });
     const reader = (validated: number): XrplReader => ({
       ...serverOf({ validated }),
       tx: async (_h, range) => {
         ranges.push(range);
-        return before;
+        return { notFound: true, searchedAll: range !== null };
       },
     });
-    const named = { ...ref(HASH), transaction: before.hash };
-    const first = await xrplChargeStatus(named, reader(ISSUED + 100), query);
+    const first = await xrplChargeStatus(ref(HASH), reader(ISSUED + 100), query);
     expect(first).toMatchObject({ state: "pending", reason: "not-found", search: { ledger: ISSUED + 101, lookup: true }, rangeLeft: false });
     const search = (first as { search: XrplCursor }).search;
-    expect(await xrplChargeStatus(named, reader(ISSUED + 100), { ...query, search })).toStrictEqual(first);
-    await xrplChargeStatus(named, reader(ISSUED + 120), { ...query, search });
+    expect(await xrplChargeStatus(ref(HASH), reader(ISSUED + 100), { ...query, search })).toStrictEqual(first);
+    await xrplChargeStatus(ref(HASH), reader(ISSUED + 120), { ...query, search });
     expect(ranges).toStrictEqual([{ min: ISSUED, max: ISSUED + 100 }, null, { min: ISSUED + 101, max: ISSUED + 120 }]);
+  });
+
+  // Where a server once answered, wrongly, that it had searched every ledger and held no such payment, the position
+  // passed the payment's ledger, and every later answer of it was thrown away as one out of the range asked: a payment
+  // the server returned read `not-found` for ever. A payment returned is the act, wherever it lies (read-status rule 16).
+  it.each([
+    ["below the place the lookup resumes from", ISSUED + 99, ISSUED + 100],
+    ["below it, the ledger having moved on", ISSUED + 99, ISSUED + 5000],
+    ["below the issue ledger", ISSUED - 10, ISSUED + 100],
+  ])("a payment the server answers validated %s is the act: settled", async (_case, ledgerIndex, validated) => {
+    const C = JSON.parse(readFileSync(new URL("../vectors/mpp-charge-xrpl.json", import.meta.url), "utf8"));
+    const paid = landed(C.V3.blob, { ledgerIndex, delivered: "1000000" });
+    const named: XrplRef = { ...ref(HASH), ...C.V3.expectReference, signed: undefined, transaction: paid.hash, position: { number: ISSUED, hash: HASH } };
+    const reader: XrplReader = { ...serverOf({ validated }), tx: async () => paid };
+    const search: XrplCursor = { ledger: ISSUED + 101, lookup: true };
+    for (const q of [query, { ...query, search }]) {
+      expect(await xrplChargeStatus(named, reader, q)).toMatchObject({ state: "settled", transaction: paid.hash, position: ledgerIndex });
+    }
   });
 });
 
-describe("mpp/session/xrpl: a reported close at or before the position at issue", () => {
+// A reported close was placed against the position at issue, so one a server served from a position it held under another
+// hash, or above it, answered by that position. A close found is the act the reference names, and stands wherever it lies.
+describe("mpp/session/xrpl: a reported close, whatever the position at issue", () => {
   const CHANNEL = "CD".repeat(32);
-  const closing = landed(V.V2.blob, { ledgerIndex: ISSUED - 1, deletedChannels: [CHANNEL] });
-  const ref = (hash: string) => ({ phase: "close" as const, network: "xrpl:1" as const, channel: CHANNEL, transaction: closing.hash, payee: "x", position: { number: ISSUED, hash } });
-  const reader = (ledger?: XrplReader["ledger"]): XrplReader => ({ ...serverOf({ ...unpaid, ...(ledger === undefined ? {} : { ledger }) }), tx: async () => closing });
+  const reading = async (hash: string, ledgerIndex: number): Promise<{ answer: XrplStatus; asked: string[] }> => {
+    const closing = landed(V.V2.blob, { ledgerIndex, deletedChannels: [CHANNEL] });
+    const ref = { phase: "close" as const, network: "xrpl:1" as const, channel: CHANNEL, transaction: closing.hash, payee: "x", position: { number: ISSUED, hash } };
+    const asked: string[] = [];
+    const reader: XrplReader = {
+      ...serverOf(unpaid, asked),
+      server: async () => (asked.push("server_info"), { validated: ISSUED + 100, completeLedgers: "empty" }),
+      tx: async () => (asked.push("tx"), closing),
+    };
+    return { answer: await xrplCloseStatus(ref, reader, query), asked };
+  };
 
-  it("is before-position only from a position the ledger has", async () => {
-    expect(await xrplCloseStatus(ref(HASH), reader(), query)).toMatchObject({ state: "failed", reason: "before-position", transaction: closing.hash });
-    expect(await xrplCloseStatus(ref(ANOTHER), reader(), query)).toStrictEqual(mismatch);
-    expect(await xrplCloseStatus(ref(HASH), reader(async () => ({ notFound: true })), query)).toStrictEqual({ state: "unreadable", reason: "history-gap", foreign: [] });
+  it.each([
+    ["after it", HASH, ISSUED + 1],
+    ["before it", HASH, ISSUED - 1],
+    ["after one the ledger has under another hash", ANOTHER, ISSUED + 1],
+    ["before one the ledger has under another hash", ANOTHER, ISSUED - 1],
+  ])("%s: settled, with one call", async (_case, hash, ledgerIndex) => {
+    const { answer, asked } = await reading(hash, ledgerIndex);
+    expect(answer).toMatchObject({ state: "settled", position: ledgerIndex });
+    expect(asked).toStrictEqual(["tx"]);
   });
 });
 
@@ -225,6 +256,35 @@ describe("x402/exact/xrpl: the search's fixed end", () => {
     expect((a as { search: XrplCursor }).search).not.toHaveProperty("end");
   });
 
+  it("is not fixed by a lapse seen at the current ledger alone, which no validated ledger shows", async () => {
+    // Validated at the signed LastLedgerSequence, where the payment can still be, the current ledger past it.
+    const ref = await reference();
+    const signed = { ...ref.signed!, lastLedgerSequence: ISSUED + 40 };
+    const paged: XrplReader = {
+      ...serverOf({ validated: ISSUED + 40 }),
+      accountTx: async (_a, range, marker) =>
+        marker === undefined ? { transactions: [], min: range.min, max: range.max, marker: { ledger: ISSUED + 5, seq: 0 } } : Promise.reject(new ReaderError("transport")),
+    };
+    const a = await exactXrpl.status({ ...ref, signed }, paged, query);
+    expect(a).toMatchObject({ state: "pending", rangeLeft: true, search: { ledger: ISSUED + 5, seq: 0 } });
+    expect((a as { search: XrplCursor }).search).not.toHaveProperty("end");
+  });
+
+  it("is read past where the payment could still land there: at or below the signed LastLedgerSequence, its sequence number not taken", async () => {
+    const ref = await reference();
+    const lapsing = { ...ref, signed: { ...ref.signed!, lastLedgerSequence: ISSUED + 50 } };
+    const search: XrplCursor = { ledger: ISSUED, counted: { sequence: 0, tickets: 0 }, end: ISSUED + 50 };
+    expect(await exactXrpl.status(lapsing, serverOf(unpaid), { ...query, search })).toMatchObject({ state: "failed", through: ISSUED + 100 });
+    expect(await exactXrpl.status(lapsing, serverOf(unpaid), { ...query, search: { ...search, end: ISSUED + 51 } })).toMatchObject({ state: "failed", through: ISSUED + 51 });
+  });
+
+  it("is read past where the transaction that took the sequence number lies after it", async () => {
+    const ref = await reference();
+    const took = own(7, ISSUED + 60);
+    const search: XrplCursor = { ledger: ISSUED + 1, found: took.hash, counted: { sequence: 0, tickets: 0 }, end: ISSUED + 50 };
+    expect(await exactXrpl.status(ref, serverOf({ ...unpaid, txs: [took] }), { ...query, search })).toMatchObject({ state: "failed", transaction: took.hash, through: ISSUED + 100 });
+  });
+
   it("is unparseable below the place the search resumes from", async () => {
     expect(await read({ ledger: ISSUED + 41, end: ISSUED + 40 }, unpaid)).toStrictEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
@@ -248,6 +308,48 @@ describe("x402/exact/xrpl: the position of a search read whole", () => {
     const reader: XrplReader = { ...serverOf({ ...unpaid, txs: [own(7, ISSUED + 3)] }), accountTx: async (_a, range) => ({ transactions: [], min: range.min, max: range.max }) };
     const answer = await exactXrpl.status(await reference(), reader, query);
     expect(answer).toStrictEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
+  });
+
+  it("is none where the account cannot be read at the ledger before the issue ledger: an act the listing left out settles the next call", async () => {
+    const copy = landed(V.read.rows.find((r: { case: string }) => r.case.startsWith("a re-signed copy")).landed, { ledgerIndex: ISSUED + 60, delivered: "1000000" });
+    const unread = (r: XrplReader): XrplReader => ({ ...r, accountInfo: async (a, l) => (l === ISSUED - 1 ? Promise.reject(new ReaderError("history")) : r.accountInfo(a, l)) });
+    const hidden: XrplReader = { ...serverOf(unpaid), accountTx: async (_a, range) => ({ transactions: [], min: range.min, max: range.max }) };
+    const first = await exactXrpl.status(await reference(), unread(hidden), query);
+    expect(first).toStrictEqual({ state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] });
+    expect(await exactXrpl.status(await reference(), unread(serverOf({ ...unpaid, txs: [copy] })), query)).toMatchObject({ state: "settled", transaction: copy.hash });
+  });
+
+  it("is given where the sequence number was taken before the issue ledger, the account's counts showing nothing left out", async () => {
+    // The buyer signed a sequence number already taken: no page from the issue ledger on can hold what took it.
+    const asked: string[] = [];
+    const stale = (validated: number): XrplReader => serverOf({ validated, sequence: 8 }, asked);
+    const first = await exactXrpl.status(await reference(), stale(ISSUED + 100), query);
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { ledger: ISSUED + 101 } });
+    await exactXrpl.status(await reference(), stale(ISSUED + 200), { ...query, search: (first as { search: XrplCursor }).search });
+    expect(asked.filter((a) => a.startsWith("account_tx"))).toStrictEqual([`account_tx ${ISSUED}-${ISSUED + 100}`, `account_tx ${ISSUED + 101}-${ISSUED + 200}`]);
+  });
+
+  it("is none where the server began the listing above the ledger asked, whose ledgers the next call asks for again", async () => {
+    const ref = await reference();
+    const live = { ...ref, signed: { ...ref.signed!, lastLedgerSequence: null } };
+    const short: XrplReader = { ...serverOf(unpaid), accountTx: async (_a, range) => ({ transactions: [], min: ISSUED + 50, max: range.max }) };
+    const a = await exactXrpl.status(live, short, query);
+    expect(a).toMatchObject({ state: "pending", reason: "instrument-live" });
+    expect(a).not.toHaveProperty("search");
+  });
+
+  it("is read on from by a server that keeps a recent window of ledgers: absence-unproven, never history-gap", async () => {
+    const ref = await reference();
+    const first = await exactXrpl.status({ ...ref, signed: { ...ref.signed!, lastLedgerSequence: ISSUED + 105 } }, serverOf(unpaid), query);
+    const search = (first as { search: XrplCursor }).search;
+    const recent: XrplReader = {
+      ...serverOf({ validated: ISSUED + 1120, ledger: async () => ({ notFound: true }) }),
+      server: async () => ({ validated: ISSUED + 1120, completeLedgers: `${ISSUED + 50}-${ISSUED + 1120}` }),
+    };
+    expect(await exactXrpl.status({ ...ref, signed: { ...ref.signed!, lastLedgerSequence: ISSUED + 105 } }, recent, { ...query, search })).toMatchObject({
+      state: "pending",
+      reason: "absence-unproven",
+    });
   });
 });
 

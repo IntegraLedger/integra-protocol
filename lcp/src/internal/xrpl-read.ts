@@ -671,19 +671,17 @@ type Looked =
  * `TX_MAX_RANGE` ledgers past their first, as rippled refuses a wider one (`excessiveLgrRange`), at most
  * `XRPL_MAX_PAGES` a read. rippled finds a transaction by its hash whatever ledger holds it, and where it finds none
  * states whether it holds every ledger of the range asked (`searchedAll`; rippled's `getTransaction`,
- * `src/xrpld/app/rdb/backend/detail/Node.cpp`), so the ranges answered so show it in no ledger they cover; and one it
- * answers validated in a ledger outside the range asked shows the range does not hold it either, a transaction being
- * in one ledger only, so the lookup asks the next range. Each answer is held to the transaction asked (`txByHash`): one
- * that names another transaction, or one the read cannot decode, is out of the reader's form, and is never taken to
- * show a range without the payment. It ends at the first answer that finds the transaction in the range asked, or
- * unvalidated (`at`, the range's first ledger; `after`, whether a range before it was answered), or not whole at a
+ * `src/xrpld/app/rdb/backend/detail/Node.cpp`), so the ranges answered so show it in no ledger they cover. Each answer
+ * is held to the transaction asked (`txByHash`): one that names another transaction, or one the read cannot decode, is
+ * out of the reader's form, and is never taken to show a range without the payment. It ends at the first answer that
+ * finds the transaction, in whatever ledger, the payment presented being the act wherever it lies (read-status rule 16)
+ * (`at`, the first ledger of the range asked; `after`, whether a range before it was answered), or not whole at a
  * range's first ledger, from which the next call asks it again (read-status rule 19): a range left at the bound; a
  * range the server answers not found without `searchedAll`, `history-gap` where `complete_ledgers` (`ranges`) does not
  * hold it, and with no reason where it does, as a reader answers for a transaction the server knows that no validated
  * ledger holds yet, which the next call asks again and only a later validated ledger answers otherwise (`waits`); and a
  * range the server fails, by its rejection, or answers out of its form, `unparseable`. Where `to` is below `from`, no
- * ledger is left to search, and the transaction is asked by its hash alone, one validated in a ledger below `from`
- * being in none of the ranges left; so it is where `from` is undefined, a read
+ * ledger is left to search, and the transaction is asked by its hash alone; so it is where `from` is undefined, a read
  * with no position at issue, which proves nothing from the ranges, the lookup then at ledger 0 (`at`).
  */
 async function lookupByHash(
@@ -695,8 +693,7 @@ async function lookupByHash(
 ): Promise<Looked> {
   if (from === undefined || to < from) {
     const l = await txByHash(reader, hash, null);
-    const below = (t: XrplLanded): boolean => from !== undefined && t.validated === true && isIndex(t.ledgerIndex) && t.ledgerIndex < from;
-    return "notFound" in l || below(l.landed) ? { notFound: true, whole: true } : { found: l, at: from ?? 0, after: false };
+    return "notFound" in l ? { notFound: true, whole: true } : { found: l, at: from ?? 0, after: false };
   }
   for (let a = from, asked = 0; a <= to; a += TX_MAX_RANGE + 1, asked++) {
     if (asked === XRPL_MAX_PAGES) return { notFound: true, whole: false, at: a };
@@ -708,15 +705,10 @@ async function lookupByHash(
       if (!(e instanceof Unreadable)) throw e;
       return { notFound: true, whole: false, at: a, ended: e.reason };
     }
-    if (!("notFound" in l)) {
-      // rippled answers a transaction by its hash whatever ledger holds it, the range bounding only its search for one it
-      // does not find (rippled 3.4.1 on XRPL mainnet, recorded in the settler's xrpl-mainnet-by-hash.json.gz): one
-      // validated in a ledger outside the range asked is not in that range, a transaction being in one ledger only, and
-      // the range is shown not to hold it.
-      const t = l.landed;
-      if (t.validated === true && isIndex(t.ledgerIndex) && (t.ledgerIndex < range.min || t.ledgerIndex > range.max)) continue;
-      return { found: l, at: a, after: asked > 0 };
-    }
+    // rippled answers a transaction by its hash whatever ledger holds it, the range bounding only its search for one it
+    // does not find (rippled 3.4.1 on XRPL mainnet, recorded in the settler's xrpl-mainnet-by-hash.json.gz). One it
+    // answers is the payment presented, wherever it lies and whatever range was asked (read-status rule 16).
+    if (!("notFound" in l)) return { found: l, at: a, after: asked > 0 };
     if (l.searchedAll !== true) {
       return { notFound: true, whole: false, at: a, ...(holds(ranges, range.min, range.max) ? { waits: true as const } : { ended: "history-gap" as const }) };
     }
@@ -748,7 +740,7 @@ const NONE = xrplLedger("none");
  * ledger, or the ledger of a lookup's search position (`XrplCursor.lookup`), or the range in which the lookup found the
  * payment that a position of the search after it carries (`XrplCursor.looked`), a read of what that position carries,
  * to the validated ledger, asked in ranges rippled serves, at most `XRPL_MAX_PAGES` a call, read whole where every range
- * is answered not found with each of its ledgers searched, or with the transaction validated in a ledger outside it;
+ * is answered not found with each of its ledgers searched;
  * every position given to that read carries the lookup's range, and one that does not, or one that carries it given to
  * another read, is `unparseable`; the instrument at the validated ledger
  * and the current one (`account_info`, or the ticket's `ledger_entry`); the transaction the search position names as
@@ -781,7 +773,7 @@ const NONE = xrplLedger("none");
  * `current`, no mark: an act there is `pending`, `below-mark`. `account_tx` is a listing a server can answer short, so a
  * search read whole proves absence only by the payer's account (read-status rule 25): where the answer would otherwise
  * be `failed`, the read reads the account's `Sequence` and `TicketCount` at the ledger before the issue ledger and at
- * the ledger the instrument was read at, and the search proves absence where both moved by exactly what the payer's
+ * the ledger the search reads to, and the search proves absence where both moved by exactly what the payer's
  * transactions its pages listed took (`takenBy`); otherwise the answer is `pending`, `absence-unproven`. Before it
  * states any absence from the position at issue the read holds the position to the ledger by its hash (read-status rule
  * 4): with no act settled, it asks for the ledger at the position's index (`XrplReader.ledger`) after its search, and
@@ -796,9 +788,10 @@ const NONE = xrplLedger("none");
  * number or ticket taken or its `LastLedgerSequence` passed, that call's, the search's fixed end, which each position of
  * a search with range left below it carries (`XrplCursor.end`) and a later call reads to; a server whose validated
  * ledger is below it ends the search, `history-gap`. A search read whole gives the ledger after the last it read as its
- * position, with no end, from which the next call reads on with the ledger; but a listing the payer's account shows
- * short, by its counts or by an instrument taken by a transaction no page holds, gives none, so that the next call
- * lists the payer's transactions again from the start. A position at issue above the latest validated ledger `server_info` states, the issue ledger, is a
+ * position, with no end, from which the next call reads on with the ledger; but where the read asks for the payer's
+ * account, as it does before a `failed` and where the instrument was taken by a transaction no page holds, and the
+ * account does not show the listing whole, it gives none, so that the next call lists the payer's transactions again
+ * from the start. A position at issue above the latest validated ledger `server_info` states, the issue ledger, is a
  * range the server has not reached: the read makes no search and reads no value; it looks the
  * presented transaction up by its hash over no range, and an act it finds there stands; otherwise the answer is
  * `pending`, `search-incomplete`, with range left, at the search position given (read-status rules 18 and 19). A
@@ -945,8 +938,6 @@ export function xrplPaymentStatus(form: XrplForm) {
         // range it bounds.
         if (resumed?.end !== undefined && resumed.end > v.ledger) throw new Unreadable("history-gap");
         const dead = value !== undefined && (value.consumed || (value.lapsed && value.mark === "validated"));
-        const to = dead ? (resumed?.end ?? v.ledger) : v.ledger;
-        through = to;
         // The transaction a page an earlier call met that took the instrument, which the range this call resumes from no
         // longer lists: read again by its hash before the first page, the first read of the search. One the server fails,
         // answers out of its form, for another transaction or in a form that does not decode, or answers it does not
@@ -958,6 +949,14 @@ export function xrplPaymentStatus(form: XrplForm) {
           if ("notFound" in again) throw new Unreadable("history-gap");
           await take(again.landed, undefined, again.decoded);
         }
+        // An end at which the payment presented could still land is none a read of it fixed: one at or below its signed
+        // LastLedgerSequence where only its lapse kills it, and one below the ledger of the transaction that took its
+        // instrument, as where the ticket it signs was made only after. The search then reads to this call's ledger.
+        const taker = [...met.values()].find((t) => t.consumed && t.mark === "validated")?.position;
+        const lls = signed.lastLedgerSequence;
+        const live = (end: number): boolean => (value?.consumed === true ? taker !== undefined && taker > end : lls !== null && end <= lls);
+        const to = dead && resumed?.end !== undefined && !live(resumed.end) ? resumed.end : v.ledger;
+        through = to;
         // The search of `account_tx` resumes from its own position.
         // With no position at issue it begins no lower than the earliest ledger the server lists, which can have passed the
         // position given.
@@ -1040,15 +1039,18 @@ export function xrplPaymentStatus(form: XrplForm) {
       }
       // The listing proves no absence by itself (read-status rule 25): where the answer would be `failed` but for that,
       // the payer's account is read for the proof, and the answer is decided again on it.
-      let short = value?.consumed === true && search.whole && ![...met.values()].some((t) => t.consumed);
-      if (answer.state === "pending" && answer.reason === "absence-unproven" && proof !== undefined && issued !== undefined) {
+      const untraced = value?.consumed === true && search.whole && ![...met.values()].some((t) => t.consumed);
+      const unproven = answer.state === "pending" && answer.reason === "absence-unproven";
+      let short = untraced;
+      if (answer.state === "pending" && (unproven || untraced) && proof !== undefined && issued !== undefined) {
         const shown = await listingShown(reader, proof.account, issued - 1, proof.end, proof.atEnd, proof.counted);
-        if (shown === "whole") answer = decide({ ...facts, search: { ...facts.search, proven: true } }, asked, FULL);
-        short = shown === "short";
+        if (shown === "whole" && unproven) answer = decide({ ...facts, search: { ...facts.search, proven: true } }, asked, FULL);
+        short = shown !== "whole";
       }
-      // A listing the payer's account shows short, its count another than the pages', or its instrument taken by a
-      // transaction no page holds, gives no position: the next call lists the payer's transactions again from its start,
-      // where the one left out lies.
+      // A listing the payer's account does not show whole, its counts other than the pages' or unread, or, with no count
+      // to ask for, its instrument taken by a transaction no page holds, gives no position: the next call lists the
+      // payer's transactions again from its start, where one left out lies. Counts equal to the pages' show none left
+      // out, the transaction that took the instrument then lying before the issue ledger.
       if (short && answer.state === "pending") answer = decide({ ...facts, search: { whole: true } }, asked, FULL);
       // An account the validated ledger does not show gives no read of the value: the search decides, and with no act
       // found the answer is search-incomplete, never not-found, since a deleted account may have taken the value.

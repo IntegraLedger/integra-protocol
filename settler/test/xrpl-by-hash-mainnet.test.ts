@@ -139,7 +139,7 @@ describe("a payment presented by its hash, read more than 1,000 ledgers after it
 describe("a stale node at the by-hash ask: the transaction counts only on the positive facts of its own answer", () => {
   const ref = (issued: number) => ({ network: "xrpl:0", transaction: INVOICE.hash, h: `0x${INVOICE.invoice!.toLowerCase()}` as AtrHash, payee: INVOICE.destination, position: issuedAt(issued) });
 
-  it("a server_info one ledger behind the payment's ledger: the transaction is past the validated ledger the read holds, so pending", async () => {
+  it("a server_info one ledger behind the payment's ledger: the server answers the transaction validated, so settled on it", async () => {
     const behind = INVOICE.ledger - 1;
     const reader = await server((m, _p, r) => {
       if (m !== "server_info" || r === undefined) return r;
@@ -147,7 +147,7 @@ describe("a stale node at the by-hash ask: the transaction counts only on the po
       return { ...r, info: { ...info, validated_ledger: { ...(info["validated_ledger"] as object), seq: behind }, complete_ledgers: `32570-${behind}` } };
     });
     const s = await xrplChargeStatus(ref(behind - 1500) as never, reader, { act: "payment", finality: "validated" });
-    expect(s.state).toBe("pending");
+    expect(s).toMatchObject({ state: "settled", transaction: INVOICE.hash, position: INVOICE.ledger });
     expect(tooWide()).toEqual([]);
   });
 
@@ -163,10 +163,10 @@ describe("a stale node at the by-hash ask: the transaction counts only on the po
     expect(s.state).toBe("pending");
   });
 
-  it("a transaction in a ledger before the issue ledger is not this sale's: pending, never settled", async () => {
+  it("a transaction carrying H in a ledger before the issue ledger is the act, wherever it lies: settled", async () => {
     const reader = await server();
     const s = await xrplChargeStatus(ref(INVOICE.ledger + 1) as never, reader, { act: "payment", finality: "validated" });
-    expect(s.state).toBe("pending");
+    expect(s).toMatchObject({ state: "settled", transaction: INVOICE.hash, position: INVOICE.ledger });
     expect(tooWide()).toEqual([]);
   });
 
