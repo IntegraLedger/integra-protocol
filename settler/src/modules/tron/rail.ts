@@ -48,12 +48,6 @@ export interface TronNode {
 
 const POLL_MS = 1_000;
 
-/**
- * Where the settler's read of a payment starts its search for H: the last solidified block before the broadcast, by
- * its number and `blockID`, which lcp's read takes as its search position.
- */
-export type TronPosition = TronCursor;
-
 /** A transaction that passed every check that does not depend on time or chain state. */
 interface Checked {
   network: string;
@@ -507,24 +501,24 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
   }
 
   /**
-   * lcp's read of the payment, the act `payment` at the final mark, `solidified`, its search for H starting after
-   * `from` where it is given, or resuming from `search`. A request whose payment the form's checks refuse, or that lcp's
-   * `reference` refuses, is read as nothing: `unreadable`, `unparseable`, as lcp answers a reference that is not one.
+   * lcp's read of the payment, the act `payment` at the final mark, `solidified`, its search for H starting after the
+   * position at issue the option states, where it states one, or resuming from `search`, the search position an earlier
+   * answer returned. A request whose payment the form's checks refuse, or that lcp's `reference` refuses, is read as
+   * nothing: `unreadable`, `unparseable`, as lcp answers a reference that is not one.
    */
-  async function status(r: FacilitatorRequest, deadline: number, from?: TronPosition, search?: unknown): Promise<TronStatus> {
+  async function status(r: FacilitatorRequest, deadline: number, search?: unknown): Promise<TronStatus> {
     const c = await check(r);
     if (typeof c === "string") return { state: "unreadable", reason: "unparseable", foreign: [] };
-    return read(c, r, deadline, from, search);
+    return read(c, r, deadline, search);
   }
 
-  async function read(c: Checked, r: FacilitatorRequest, deadline: number, from?: TronPosition, search?: unknown): Promise<TronStatus> {
+  async function read(c: Checked, r: FacilitatorRequest, deadline: number, search?: unknown): Promise<TronStatus> {
     const ref = await exactTronMemo.reference(r.paymentPayload as never, r.paymentRequirements as never);
     if (isRefusal(ref)) return { state: "unreadable", reason: "unparseable", foreign: [] };
-    const resume = search ?? from;
     return exactTronMemo.status(ref, statusReader(c, deadline), {
       act: "payment",
       finality: "solidified",
-      ...(resume === undefined ? {} : { search: resume as never }),
+      ...(search === undefined ? {} : { search: search as never }),
     });
   }
 
@@ -534,11 +528,11 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
    * naming the transaction once it answers `failed`. Each live answer's search position is where the next read
    * resumes. Once `deadline` has passed, nothing is read: the answer is pending with the id. Broadcasts nothing.
    */
-  async function watch(c: Checked, r: FacilitatorRequest, deadline: number, from: TronPosition | undefined): Promise<SettleAnswer> {
+  async function watch(c: Checked, r: FacilitatorRequest, deadline: number): Promise<SettleAnswer> {
     let search: TronCursor | undefined;
     for (;;) {
       if (deadline - performance.now() <= 0) return pending(c.txid, c.network);
-      const st = await read(c, r, deadline, from, search);
+      const st = await read(c, r, deadline, search);
       const final = finalAnswer(st, c);
       if (final !== undefined) {
         if (!final.success) log({ event: "settlement-failed", ...about(c), why: st.state === "failed" ? st.reason : undefined });
@@ -556,24 +550,6 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
   }
 
   /**
-   * The last solidified block, read before the broadcast, where the read's search for H starts; undefined when the
-   * read fails, the read then searching nothing and holding the payment's absence to the lookups by id.
-   */
-  async function solidified(c: Checked, deadline: number): Promise<TronPosition | undefined> {
-    const node = byNetwork.get(c.network)!;
-    try {
-      const b = await reported(
-        c,
-        "/walletsolidity/getnowblock",
-        postJson(`${node.solidityNode}/walletsolidity/getnowblock`, {}, deadline - performance.now()).then(nowOf),
-      );
-      return { number: b.number, blockId: b.blockId };
-    } catch {
-      return undefined;
-    }
-  }
-
-  /**
    * Broadcasts, then reads the payment until `deadline`. A `DUP_TRANSACTION_ERROR` says the node already holds the
    * transaction id, so the payment is consumed. Any other refusal, or a request that cannot have reached the node, gives
    * `unexpected_settle_error` with no transaction: nothing was broadcast, the id is not consumed, and the answer is not
@@ -581,7 +557,6 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
    */
   async function submit(c: Checked, r: FacilitatorRequest, deadline: number): Promise<SettleAnswer> {
     const node = byNetwork.get(c.network)!;
-    const from = await solidified(c, deadline);
     let sent: unknown;
     try {
       sent = await postJson(`${node.fullNode}/wallet/broadcasthex`, { transaction: c.hex }, deadline - performance.now());
@@ -597,7 +572,7 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
       const entry = { event: "node-call-failed", ...about(c), call: "/wallet/broadcasthex" };
       return unexpectedSettle(log, entry, refusalOf(sent));
     }
-    return watch(c, r, deadline, from);
+    return watch(c, r, deadline);
   }
 
   /**
@@ -673,14 +648,5 @@ export function createTron(nodes: readonly TronNode[], settleWaitMs: number, log
     return id.slice(16, 32) === hexOf(c.raw.refBlockHash) ? "open" : "passed";
   }
 
-  /**
-   * Where the settler's read of the payment `r` searches for H from: the last solidified block, read before anything
-   * is broadcast; undefined for a payment the form's checks refuse, or where the read fails.
-   */
-  async function position(r: FacilitatorRequest, deadline: number): Promise<TronPosition | undefined> {
-    const c = await check(r);
-    return typeof c === "string" ? undefined : solidified(c, deadline);
-  }
-
-  return { verify, settle, check, status, position, validity, networks: nodes.map((n) => n.network as string) };
+  return { verify, settle, check, status, validity, networks: nodes.map((n) => n.network as string) };
 }

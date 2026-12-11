@@ -2,10 +2,11 @@
  * The Tron rail as the settler's modules: one for each configured network, for the scheme `exact` and the pairing
  * `x402/exact/tron/lcp-trc20-memo`. Its checks, broadcast, wait and read are the rail's; the payer signs and pays every
  * fee, so the module holds no key. The record of which payments are settled is the settler's, keyed by this module's
- * instrument, the transaction id, and holding where lcp's read of the payment searches from: the last solidified block
- * read before the broadcast.
+ * instrument, the transaction id. lcp's read of the payment searches from the position at issue the payment's option
+ * states, and the settler gives it none of its own: one read at the claim would leave the blocks between the option and
+ * the claim unread.
  */
-import { exactTronMemo, LCP_TRC20_MEMO, type TronCursor } from "@integraledger/lcp/tron";
+import { exactTronMemo, LCP_TRC20_MEMO } from "@integraledger/lcp/tron";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator } from "@x402/core/types";
 import { failed, invalid, readRequest, type FacilitatorRequest, type OperatorLog, type SettleAnswer } from "../../answers.js";
 import { outcomeOf, type Module, type ModuleStarter, type X402Payment } from "../../module.js";
@@ -23,14 +24,6 @@ function requestOf(payload: PaymentPayload, requirements: PaymentRequirements): 
 
 function settled(answer: SettleAnswer) {
   return { ...answer, network: answer.network as Network };
-}
-
-/** A search position as the record gives it back: the block number and its `blockID`. */
-function cursorOf(v: unknown): TronCursor | undefined {
-  if (typeof v !== "object" || v === null) return undefined;
-  const { number, blockId } = v as Record<string, unknown>;
-  if (typeof number !== "bigint" || typeof blockId !== "string" || !/^0x[0-9a-f]{64}$/.test(blockId)) return undefined;
-  return { number, blockId: blockId as TronCursor["blockId"] };
 }
 
 /** One module per network the rail serves. `log` is the operator log the rail was made with. */
@@ -90,11 +83,7 @@ export function tronModules(rail: TronRail, log: OperatorLog): Module[] {
         async read(p, at) {
           const r = request(p);
           if (typeof r === "string") return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
-          return outcomeOf(await rail.status(r, at.deadline, cursorOf(at.from), at.search));
-        },
-        async position(p, at) {
-          const r = request(p);
-          return typeof r === "string" ? undefined : rail.position(r, at.deadline);
+          return outcomeOf(await rail.status(r, at.deadline, at.search));
         },
         // The signed expiration against the FullNode's head block time, and TaPoS at that head (`validity` of the rail).
         async validity(p, at) {
