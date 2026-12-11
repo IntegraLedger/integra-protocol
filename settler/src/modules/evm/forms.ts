@@ -101,9 +101,11 @@ export function laterMessage(scheme: EvmScheme | "erc7710", payload: unknown): b
 
 /**
  * The options of `exact` on EVM that no published EVM class may settle: one that pays several payees (a non-empty
- * `extra.splits`, which `exact` does not carry), and Circle's batched option, which signs under the Gateway Wallet's
+ * `extra.splits`, which `exact` does not carry); Circle's batched option, which signs under the Gateway Wallet's
  * EIP-712 domain and not the token's (`extra.name` `GatewayWalletBatched`, or an `extra.verifyingContract` other than
- * the asset). Each is refused before x402's class is asked, which reads none of these members.
+ * the asset); and one that names a settlement on Tempo (`extra.tempoSettlement` or `extra.tempoSettlementBinding`),
+ * whose `payTo` is the deposit address of Tempo's facilitator, which pays the seller on Tempo only for a payment it
+ * settles itself. Each is refused before x402's class is asked, which reads none of these members.
  */
 export function exactOptionRefused(requirements: { readonly asset: string; readonly extra?: Record<string, unknown> }): boolean {
   const extra = requirements.extra;
@@ -111,6 +113,7 @@ export function exactOptionRefused(requirements: { readonly asset: string; reado
   const splits = extra["splits"];
   if (splits !== undefined && !(Array.isArray(splits) && splits.length === 0)) return true;
   if (extra["name"] === "GatewayWalletBatched") return true;
+  if (extra["tempoSettlement"] !== undefined || extra["tempoSettlementBinding"] !== undefined) return true;
   const verifying = extra["verifyingContract"];
   return (
     verifying !== undefined &&

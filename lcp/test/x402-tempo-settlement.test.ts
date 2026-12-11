@@ -13,18 +13,20 @@ import { ReaderError, type EvmLog, type EvmReader, type Hex } from "../src/evm.j
 import { isRefusal, pairingOf, type AtrHash } from "../src/index.js";
 import {
   exactEip3009,
+  exactErc7710,
+  exactPermit2,
   exactTempoSettlement,
   pairingOfPayment,
   tempoSettlementNonce,
   type PaymentPayload,
   type PaymentRequired,
   type PaymentRequirements,
+  type TempoPayout,
   type TempoPayoutQuery,
   type TempoSettlementPayment,
-  type TempoSettlementQuery,
   type TempoSettlementRef,
-  type TempoSettlementStatus,
 } from "../src/x402.js";
+import type { EvmStatus } from "../src/evm.js";
 import { readerOf, topicOf, wordOf, type Chain } from "./evm-chain.js";
 import { rowsOf } from "./rows.js";
 
@@ -127,23 +129,24 @@ describe("client: mppx's own x402 exact client, its clock and its random bytes g
 });
 
 describe("filter: which pairing takes an option that names a settlement on Tempo", () => {
-  it.each(rowsOf<{ case: string; option: PaymentRequirements; expect: { ours: string; eip3009: string } }>(V.filter, "filter", { exact: 7 }).map((r) => [r.case, r] as const))(
+  const PAIRINGS = { [ID]: exactTempoSettlement, [exactEip3009.id]: exactEip3009, [exactPermit2.id]: exactPermit2, [exactErc7710.id]: exactErc7710 } as const;
+  it.each(rowsOf<{ case: string; option: PaymentRequirements; expect: Record<string, string> }>(V.filter, "filter", { exact: 10 }).map((r) => [r.case, r] as const))(
     "%s",
     async (_, row) => {
-      for (const [binding, want] of [
-        [exactTempoSettlement, row.expect.ours],
-        [exactEip3009, row.expect.eip3009],
-      ] as const) {
+      expect(Object.keys(row.expect).sort()).toEqual(Object.keys(PAIRINGS).sort());
+      for (const [id, want] of Object.entries(row.expect)) {
+        const binding = PAIRINGS[id as keyof typeof PAIRINGS] as unknown as {
+          advertise(d: unknown, h: string, l: string, o: unknown): unknown;
+          read(d: unknown): unknown;
+          build(c: unknown, h: string): Promise<unknown>;
+        };
         const placed = binding.advertise(bareOf(row.option), H, F.link, row.option);
         const read = binding.read(docOf(row.option));
         const built = await binding.build({ required: docOf(row.option), accepted: row.option, from: F.payer, now: F.now }, H);
-        if (want === "offered") {
-          expect([placed, read, built].map((x) => isRefusal(x))).toEqual([false, false, false]);
-        } else {
-          expect([placed, read, built].map(codeOf)).toEqual([want, "x402/no-payable-option", want]);
-        }
+        if (want === "offered") expect([id, ...[placed, read, built].map((x) => isRefusal(x))]).toEqual([id, false, false, false]);
+        else expect([id, ...[placed, read, built].map(codeOf)]).toEqual([id, want, "x402/no-payable-option", want]);
       }
-      const named = row.expect.ours === "offered" ? ID : row.expect.eip3009 === "offered" ? exactEip3009.id : undefined;
+      const named = Object.entries(row.expect).find(([, w]) => w === "offered")?.[0];
       expect(pairingOf(row.option)).toBe(named);
     },
   );
@@ -163,6 +166,16 @@ describe("bound and reference", () => {
 
   it.each(rowsOf<{ case: string; option: PaymentRequirements; expect: string }>(V.reference.refusals, "reference.refusals", { exact: 2 }).map((r) => [r.case, r] as const))("reference refuses where %s", async (_, row) => {
     expect(codeOf(await exactTempoSettlement.reference(at(V.reference.payment), row.option))).toBe(row.expect);
+  });
+
+  // The pairing's payment is no agreement (the profile's rule 9): asked for one, each member refuses it.
+  it("refuses the act agreement: build, bound and reference x402/nonce-not-agreement, status unreadable", async () => {
+    const payment = at(V.reference.payment);
+    expect(codeOf(await exactTempoSettlement.build({ required: docOf(O), accepted: O, from: F.payer, now: F.now }, H, "agreement"))).toBe("x402/nonce-not-agreement");
+    expect(codeOf(await exactTempoSettlement.bound(payment, { act: "agreement", h: H }))).toBe("x402/nonce-not-agreement");
+    expect(codeOf(await exactTempoSettlement.reference(payment, O, { act: "agreement", h: H }))).toBe("x402/nonce-not-agreement");
+    const reader = { network: "eip155:8453", block: () => Promise.reject(new Error("no read is made")) } as never;
+    expect(await exactTempoSettlement.status(V.reference.expectRef, reader, { act: "agreement", finality: "finalized" })).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
 
@@ -218,17 +231,16 @@ function recordedReader(r: Recorded): EvmReader & { readonly asked: string[] } {
 const L = V.live;
 const inJson = (v: unknown): unknown => JSON.parse(JSON.stringify(v, (_, x) => (typeof x === "bigint" ? x.toString() : x)));
 const query = { act: "payment", finality: "finalized" } as const;
-const { payout: PAYOUT, ...PAID } = L.status;
 
 describe("live: one payment through Tempo's facilitator on Base mainnet, and its payout on Tempo mainnet", () => {
-  const status = async (payout?: Partial<TempoPayoutQuery>, finality: TempoSettlementQuery["finality"] = "finalized") => {
+  const read = async (payout: Partial<TempoPayoutQuery> = {}) => {
     const ref = await exactTempoSettlement.reference(L.payment, L.payment.accepted);
     if (isRefusal(ref)) throw new Error(ref.code);
     const base = recordedReader(L.base);
     const tempo = recordedReader(L.tempo);
-    const asked = payout === undefined ? undefined : ({ ...L.settled.extensions.tempoSettlement, reader: tempo, ...payout } as TempoPayoutQuery);
-    const answer = await exactTempoSettlement.status(ref, base, { ...query, finality, ...(asked === undefined ? {} : { payout: asked }) });
-    return { answer, base, tempo };
+    const answer = await exactTempoSettlement.status(ref, base, query);
+    const asked = { ...L.settled.extensions.tempoSettlement, settlement: L.settled.transaction, reader: tempo, ...payout } as TempoPayoutQuery;
+    return { ref, answer, base, tempo, payout: await exactTempoSettlement.payout(ref, answer, base, asked) };
   };
 
   it("its payment carries the run's H, as the salt of its nonce, which the transaction's AuthorizationUsed carries", async () => {
@@ -243,11 +255,12 @@ describe("live: one payment through Tempo's facilitator on Base mainnet, and its
     expect(L.payment.accepted.extra.legalContextPosition).toEqual({ number: L.base.position.number, hash: L.base.position.hash });
   });
 
-  it("status settles on the Base transaction and, given the payout id, states the Tempo transaction beside it", async () => {
+  it("status settles on the Base transaction, reading nothing on Tempo; payout, a call of its own, finds the Tempo transaction", async () => {
     expect(keccak256(toBytes(L.settled.extensions.tempoSettlement.payoutId))).toBe(L.payoutMemo);
-    expect(L.tempo.receipt.logs[PAYOUT.moved.place].topics[3]).toBe(L.payoutMemo);
-    const { answer, tempo } = await status({});
+    expect(L.tempo.receipt.logs[L.payout.moved.place].topics[3]).toBe(L.payoutMemo);
+    const { answer, payout, tempo } = await read();
     expect(inJson(answer)).toEqual(L.status);
+    expect(inJson(payout)).toEqual(L.payout);
     // The search began at Tempo's first block at or after 600 seconds before the payment's time, not at the chain's first.
     const began = BigInt(tempo.asked.find((a) => a.startsWith("logs "))!.slice("logs ".length).split("-")[0]!);
     const times = (n: bigint) => L.tempo.times.find((b: { number: string }) => b.number === n.toString()).timestamp;
@@ -255,25 +268,36 @@ describe("live: one payment through Tempo's facilitator on Base mainnet, and its
     expect(Number(times(began - 1n))).toBeLessThan(Number(L.base.block.timestamp) - 600);
   });
 
-  it("with no payout id it reads nothing on Tempo, and answers the same without the payout", async () => {
-    const { answer, tempo } = await status();
-    expect(inJson(answer)).toEqual(PAID);
-    expect(tempo.asked).toEqual([]);
-  });
-
   it.each([
     ["another payout id", { payoutId: "x402pay_00000000000000000000000000000000" }, { state: "not-found", rangeLeft: false }],
     ["another amount", { amount: "10001" }, { state: "not-found", rangeLeft: false }],
     ["another token", { token: "0x20c0000000000000000000000000000000000000" }, { state: "not-found", rangeLeft: false }],
+    ["another sale's settle response, naming another Base transaction", { settlement: `0x${"11".repeat(32)}` }, { state: "mismatch", member: "settlement" }],
+    ["a settle response that pays another address", { to: "0x00000000000000000000000000000000000000de" }, { state: "mismatch", member: "to" }],
     ["another Tempo network than the reader's", { network: "eip155:42431" }, { state: "unreadable", reason: "chain-mismatch" }],
     ["a reader whose every call fails", { reader: { network: "eip155:4217", block: () => Promise.reject(new ReaderError("timeout")), logs: () => Promise.reject(new ReaderError("timeout")) } as never }, { state: "unreadable", reason: "transport" }],
+    ["a reader whose network throws", { reader: Object.defineProperty({ block: () => 0, logs: () => 0 }, "network", { get: () => { throw new Error("no network"); } }) as never }, { state: "unreadable", reason: "transport" }],
     ["no reader", { reader: undefined as never }, { state: "unreadable", reason: "transport" }],
     ["a payout id that is no string", { payoutId: 7 as never }, { state: "unreadable", reason: "unparseable" }],
-  ] as const)("%s: the payout is stated as read, and the payment's answer does not move", async (_, payout, want) => {
-    const { answer } = await status(payout as Partial<TempoPayoutQuery>);
-    const { payout: got, ...paid } = answer as TempoSettlementStatus & { payout?: unknown };
-    expect(inJson(paid)).toEqual(PAID);
+  ] as const)("%s: the payout is stated as read, and the payment's answer is the same", async (_, payout, want) => {
+    const { answer, payout: got } = await read(payout as Partial<TempoPayoutQuery>);
+    expect(inJson(answer)).toEqual(L.status);
     expect(got).toMatchObject(want);
+  });
+
+  it("a search position made for another payout is unparseable", async () => {
+    const { payout } = await read({ search: { memo: keccak256(toBytes("x402pay_another")), from: 0n } });
+    expect(payout).toEqual({ state: "unreadable", reason: "unparseable" });
+  });
+
+  it("payout reads beside an answer that names no payment to the payee nothing: the payer's cancellation below the mark", async () => {
+    const { ref, base } = await read();
+    const cancellation = { state: "pending", reason: "below-mark", rangeLeft: false, transaction: L.settled.transaction, position: BigInt(L.base.block.number), moved: [], foreign: [] } as EvmStatus;
+    const tempo = recordedReader(L.tempo);
+    const asked = { ...L.settled.extensions.tempoSettlement, settlement: L.settled.transaction, reader: tempo } as TempoPayoutQuery;
+    expect(await exactTempoSettlement.payout(ref, cancellation, base, asked)).toEqual({ state: "no-payment" });
+    expect(await exactTempoSettlement.payout(ref, { state: "pending", reason: "absence-unproven", rangeLeft: false, foreign: [] }, base, asked)).toEqual({ state: "no-payment" });
+    expect(tempo.asked).toEqual([]);
   });
 });
 
@@ -313,6 +337,19 @@ describe("the payments to one deposit address", () => {
     const own = row.expect === V.nonce[0].expect;
     const answer = await exactTempoSettlement.status(ref, readerOf(base(row.expect, row.expect)), query);
     expect(answer).toMatchObject(own ? { state: "settled", transaction: hashOf("a payment"), presented: "yes" } : { state: "pending", reason: "instrument-live" });
+  });
+
+  it("the read finds the payment by the nonce H and the address make, never by the nonce the reference says was presented", async () => {
+    const own = V.nonce[0].expect as Hex;
+    const ref = { ...V.reference.expectRef, presented: { ...V.reference.expectRef.presented, nonce: V.nonce[1].expect } } as TempoSettlementRef;
+    expect(await exactTempoSettlement.status(ref, readerOf(base(own, own)), query)).toMatchObject({ state: "settled", transaction: hashOf("a payment"), presented: "no" });
+  });
+
+  it("a reference with no seller's address is unparseable, with nothing read", async () => {
+    const { tempoSettlement: _, ...ref } = V.reference.expectRef;
+    const reader = readerOf(base(V.nonce[0].expect, undefined));
+    expect(await exactTempoSettlement.status(ref as never, reader, query)).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+    expect(reader.asked).toEqual([]);
   });
 });
 
@@ -357,13 +394,21 @@ describe("the payout's search across calls", () => {
     ],
   });
   const ref = { ...V.reference.expectRef } as TempoSettlementRef;
-  const payoutOf = async (reader: EvmReader, search?: TempoPayoutQuery["search"]) => {
-    const answer = await exactTempoSettlement.status(ref, readerOf(baseChain), {
-      ...query,
-      payout: { payoutId, network: "eip155:4217", token: TOKEN, amount: "10000", reader, ...(search === undefined ? {} : { search }) },
+  const payoutOf = async (reader: EvmReader, search?: TempoPayoutQuery["search"], finality: "finalized" | "latest" = "finalized"): Promise<TempoPayout> => {
+    const base = readerOf(baseChain);
+    const answer = await exactTempoSettlement.status(ref, base, { act: "payment", finality });
+    expect(answer).toMatchObject({ transaction: hashOf("the payment") });
+    const to = O.extra!["tempoSettlement"] as string;
+    return exactTempoSettlement.payout(ref, answer, base, {
+      payoutId,
+      network: "eip155:4217",
+      token: TOKEN,
+      amount: "10000",
+      to,
+      settlement: hashOf("the payment"),
+      reader,
+      ...(search === undefined ? {} : { search }),
     });
-    expect(answer).toMatchObject({ state: "settled", transaction: hashOf("the payment") });
-    return answer.payout!;
   };
 
   it("a payout far above the payment is found by the calls that follow, each from the position the last answered", async () => {
@@ -378,7 +423,7 @@ describe("the payout's search across calls", () => {
         expect(p).toMatchObject({ transaction: hashOf("the payout"), position: 203_700n, finality: "finalized", from: SENDER, moved: { asset: TOKEN, amount: "10000", place: 1 } });
         break;
       }
-      if (p.state !== "not-found") throw new Error(p.reason);
+      if (p.state !== "not-found") throw new Error(p.state);
       expect(p.rangeLeft).toBe(true);
       search = p.search;
     }
@@ -387,7 +432,7 @@ describe("the payout's search across calls", () => {
 
   it("one not made yet is not-found with no range left, and the next call reads on from the head", async () => {
     const first = await payoutOf(readerOf(tempoChain(20_000n, 10_000n)));
-    expect(first).toEqual({ state: "not-found", rangeLeft: false, search: { from: 10_001n } });
+    expect(first).toEqual({ state: "not-found", rangeLeft: false, search: { memo: hashOf(payoutId), from: 10_001n } });
     const later = readerOf(tempoChain(20_000n, 30_000n));
     expect(await payoutOf(later, (first as { search: NonNullable<TempoPayoutQuery["search"]> }).search)).toMatchObject({ state: "found", position: 20_000n });
     // It asks no block's time again: where it begins is settled.
@@ -404,6 +449,7 @@ describe("the payout's search across calls", () => {
       const spend = <A extends unknown[], R>(f: (...a: A) => Promise<R>) => (...a: A): Promise<R> => (left-- > 0 ? f(...a) : Promise.reject(new ReaderError("transport", "rate limited")));
       const p = await payoutOf({ ...inner, block: spend(inner.block!), logs: spend(inner.logs!), receipt: spend(inner.receipt) }, search);
       if (p.state === "found") break;
+      if (p.state !== "not-found" && p.state !== "unreadable") throw new Error(p.state);
       expect(p.search).toBeDefined();
       expect(inJson(p.search)).not.toEqual(inJson(search ?? null));
       search = p.search;
@@ -418,5 +464,40 @@ describe("the payout's search across calls", () => {
 
   it("a payout in a block whose time is below the payment's, by the two chains' clocks, is found", async () => {
     expect(await payoutOf(readerOf(tempoChain(3_590n, 4_000n)))).toMatchObject({ state: "found", position: 3_590n });
+  });
+
+  it("a node that holds no block below 2,000 serves the search from 2,400 on", async () => {
+    expect(await payoutOf(readerOf({ ...tempoChain(3_700n, 11_000n), lowest: 2_000n }))).toMatchObject({ state: "found", position: 3_700n });
+  });
+
+  it("a node that holds every header and no logs below 3,000 begins at 3,000 and states that it did", async () => {
+    const chain = tempoChain(3_700n, 11_000n);
+    const pruned = (r: EvmReader): EvmReader => ({
+      ...r,
+      logs: (f) => (f.fromBlock < 3_000n ? Promise.reject(new ReaderError("history")) : r.logs!(f)),
+    });
+    expect(await payoutOf(pruned(readerOf(chain)))).toMatchObject({ state: "found", position: 3_700n });
+    const unpaid = await payoutOf(pruned(readerOf({ ...chain, txs: [] })));
+    expect(unpaid).toMatchObject({ state: "not-found", rangeLeft: false, unheld: true });
+  });
+
+  it("a transfer with the payout's memo to another address is not the payout, even from a node that answers beside its filter", async () => {
+    const chain = tempoChain(3_700n, 4_000n);
+    const other = { ...chain.txs[0]!, logs: chain.txs[0]!.logs.map((l) => ({ ...l, topics: l.topics.map((t, i) => (i === 2 ? topicOf(F.otherSeller) : t)) })) };
+    const inner = readerOf({ ...chain, txs: [other] });
+    // A node that reads no recipient from the filter answers every transfer with the memo.
+    const loose: EvmReader = { ...inner, logs: (f) => inner.logs!({ ...f, topics: f.topics.map((t, i) => (i === 2 ? null : t)) }) };
+    expect(await payoutOf(loose)).toMatchObject({ state: "not-found" });
+  });
+
+  it("beside a payment below the final mark it reads, and states a payout above Tempo's final block at its mark", async () => {
+    const above = { ...baseChain, heads: { finalized: 800n, safe: 850n, latest: 1_020n } };
+    const base = readerOf(above);
+    const answer = await exactTempoSettlement.status(ref, base, query);
+    expect(answer).toMatchObject({ state: "pending", reason: "below-mark", transaction: hashOf("the payment") });
+    const chain = { ...tempoChain(3_700n, 4_000n), heads: { finalized: 3_600n, safe: 3_650n, latest: 4_000n } };
+    const to = O.extra!["tempoSettlement"] as string;
+    const p = await exactTempoSettlement.payout(ref, answer, base, { payoutId, network: "eip155:4217", token: TOKEN, amount: "10000", to, settlement: hashOf("the payment"), reader: readerOf(chain) });
+    expect(p).toMatchObject({ state: "found", position: 3_700n, finality: "latest" });
   });
 });

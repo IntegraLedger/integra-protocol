@@ -3,7 +3,7 @@
  * (x402-exact-eip155-tempo-settlement.md). The payer signs an EIP-3009 `TransferWithAuthorization` to Tempo's deposit
  * address, and Tempo pays the seller on Tempo, at the option's `extra.tempoSettlement`. The payer's nonce is `nonce-v1`'s
  * digest over the chain, that address and a salt, and the salt is H. The read of the payment is the EIP-3009 read with
- * that nonce; the read of the payout, beside it, is `tempo-payout.ts`'s.
+ * that nonce. The read of the payout, a call of its own, is `tempo-payout.ts`'s.
  */
 import type { AtrHash } from "./core.js";
 import { addressWord, bytes32Word, concat, keccakHex, uintWord, type Hex } from "../evm-abi.js";
@@ -28,7 +28,8 @@ import { same, statusOf } from "./evm-x402.js";
 import { isEip3009Ref, type Eip3009Ref } from "./evm-x402-reads.js";
 import { x402Payee } from "./payee.js";
 import type { Entry } from "./registry.js";
-import { tempoPayout, type TempoPayout, type TempoPayoutQuery } from "./tempo-payout.js";
+import { tempoPayout, type TempoPayout } from "./tempo-payout.js";
+import type { Act } from "./read.js";
 import {
   acceptedBy,
   advertiseFor,
@@ -78,18 +79,6 @@ export interface TempoSettlementRef extends Eip3009Ref {
   readonly tempoSettlement: Hex;
 }
 
-/**
- * What `exactTempoSettlement.status` takes beside the reference and the reader: what every EVM read takes, and, where
- * the caller has it, the payout the facilitator's settle response names, which the read then looks for on Tempo.
- */
-export type TempoSettlementQuery = EvmQuery<unknown> & { readonly payout?: TempoPayoutQuery };
-
-/**
- * What `exactTempoSettlement.status` answers: the answer for the payment, as every EVM read gives it, and, beside it,
- * what the read of the payout observed on Tempo, which decides nothing of that answer. `payout` is present only where
- * the query gives one and the answer names the payment: `settled`, or `pending`, `below-mark`.
- */
-export type TempoSettlementStatus = EvmStatus & { readonly payout?: TempoPayout };
 
 /**
  * The nonce `nonce-v1` gives a payment on `network` for the seller's address on Tempo and the salt, which is H:
@@ -118,26 +107,38 @@ function nonceOf(chainId: number, tempoSettlement: Hex, salt: AtrHash): AtrHash 
 }
 
 /**
- * Whether an option names a settlement on Tempo: an `exact` option on an `eip155` network whose `extra` holds
- * `tempoSettlement` or `tempoSettlementBinding`. Such an option pays Tempo's deposit address, which every seller shares,
- * and no EIP-3009, Permit2 or ERC-7710 pairing of lcp serves it: what their payer signs names no seller Tempo pays.
+ * The `exact` option on an `eip155` network whose `extra` holds `tempoSettlement` or `tempoSettlementBinding`: one that
+ * names a settlement on Tempo, paid to Tempo's deposit address, which every seller shares.
  */
 export function namesTempoSettlement(option: PaymentRequirements): boolean {
-  if (!isObject(option) || option.scheme !== "exact" || chainIdOf(option.network) === undefined) return false;
-  const extra: unknown = option.extra;
-  return isObject(extra) && (extra["tempoSettlement"] !== undefined || extra["tempoSettlementBinding"] !== undefined);
+  return memberOf(option, "tempoSettlement") || memberOf(option, "tempoSettlementBinding");
 }
 
 /**
- * The option filter: `true` for an option that names a settlement on Tempo (`namesTempoSettlement`) where this pairing
- * can pay it, undefined for any other option. Of those, it refuses a non-empty `extra.splits`
+ * Whether an option asks for Tempo's settlement binding: an `exact` option on an `eip155` network whose `extra` holds
+ * `tempoSettlementBinding`. It asks the payer for a nonce that `x402/exact/eip155/eip3009` and
+ * `x402/exact/eip155/permit2` do not make, and is this pairing's alone.
+ */
+export function asksTempoBinding(option: PaymentRequirements): boolean {
+  return memberOf(option, "tempoSettlementBinding");
+}
+
+function memberOf(option: PaymentRequirements, key: string): boolean {
+  if (!isObject(option) || option.scheme !== "exact" || chainIdOf(option.network) === undefined) return false;
+  const extra: unknown = option.extra;
+  return isObject(extra) && extra[key] !== undefined;
+}
+
+/**
+ * The option filter: `true` for an option that asks for Tempo's settlement binding (`asksTempoBinding`) where this
+ * pairing can pay it, undefined for any other option. Of those, it refuses a non-empty `extra.splits`
  * (`x402/splits-not-carried`), and as `x402/option-malformed` one whose `extra.tempoSettlementBinding` is not
- * `nonce-v1`, so that its buyer would sign no seller's address; whose `extra.tempoSettlement`, `payTo` or `asset` is not
- * an address; that is not paid by EIP-3009 under the asset's own domain; or whose `amount` or `maxTimeoutSeconds` the
- * payment cannot carry.
+ * `nonce-v1`, the one binding this pairing signs; whose `extra.tempoSettlement`, `payTo` or `asset` is not an address;
+ * that is not paid by EIP-3009 under the asset's own domain; or whose `amount` or `maxTimeoutSeconds` the payment cannot
+ * carry.
  */
 const filter: OptionFilter = (o) => {
-  if (!namesTempoSettlement(o)) return undefined;
+  if (!asksTempoBinding(o)) return undefined;
   const extra = o.extra as Record<string, unknown>;
   const splits = extra["splits"];
   if (splits !== undefined && !(Array.isArray(splits) && splits.length === 0)) return refusal("x402/splits-not-carried");
@@ -182,13 +183,15 @@ function isSignature(s: unknown, min: number): s is Hex {
  * The `TransferWithAuthorization` the payer signs for the chosen option, as mppx 0.22.10's client signs it with H for
  * its salt (`dist/x402/client/Exact.js`): the nonce `tempoSettlementNonce` gives for H and the option's
  * `extra.tempoSettlement`, `validAfter` 600 seconds before `now`, and `validBefore` `now` plus the option's
- * `maxTimeoutSeconds`. H is checked first, then the choice's `from` and `now` (at least 600), then its document and
- * option. The authorization's `from` and `to`, and the typed data's addresses, are written as `signableAddress` gives
+ * `maxTimeoutSeconds`. H is checked first, then the act: the pairing's payment is no agreement, and the act `agreement`
+ * is `x402/nonce-not-agreement`. Then the choice's `from` and `now` (at least 600), then its document and option. The
+ * authorization's `from` and `to`, and the typed data's addresses, are written as `signableAddress` gives
  * them. `complete` writes H beside the signature as `tempoSettlementSalt`, from which the facilitator remakes the nonce.
  */
-async function build(choice: X402Choice, h: AtrHash): Promise<TempoSettlementUnsigned | Refusal> {
+async function build(choice: X402Choice, h: AtrHash, act?: Act): Promise<TempoSettlementUnsigned | Refusal> {
   const salt = normalHash(h);
   if (salt === null) return refusal("x402/payload-malformed");
+  if (act === "agreement") return refusal("x402/nonce-not-agreement");
   if (!isObject(choice)) return refusal("x402/not-v2");
   const { required, accepted, from, now } = choice;
   if (!isAddress(from) || !Number.isSafeInteger(now) || now < VALID_BEFORE_SIGNING) return refusal("x402/option-malformed");
@@ -251,12 +254,14 @@ function paymentOf(presented: unknown): TempoSettlementPayment | Refusal {
  * makes with the option's network and `extra.tempoSettlement`. A salt that is not 32 bytes in hex, or none, is
  * `x402/salt-malformed`; a nonce the salt does not make is `x402/nonce-not-payment`. Where the payment echoes an
  * `extensions.legalContext` that decodes, its H must be the salt, else `x402/signed-not-bound`: a stock client draws its
- * own salt, which carries no H. The signature is not verified here; the token contract verifies it when it executes
- * the transfer.
+ * own salt, which carries no H. Given the act `agreement`, a payment of this pairing is never one: `x402/nonce-not-agreement`.
+ * The signature is not verified here; the token contract verifies it when it executes the transfer. `bound` reads the
+ * payment the seller holds, and nothing it checks binds what another holder of the payment sends to Tempo.
  */
-async function bound(presented: unknown): Promise<AtrHash | Refusal> {
+async function bound(presented: unknown, given?: { readonly act: Act; readonly h: AtrHash }): Promise<AtrHash | Refusal> {
   const p = paymentOf(presented);
   if (isRefusal(p)) return p;
+  if (isObject(given) && given.act === "agreement") return refusal("x402/nonce-not-agreement");
   const salt = normalHash(p.payload.tempoSettlementSalt);
   if (salt === null) return refusal("x402/salt-malformed");
   if (normalHash(p.payload.authorization.nonce) !== nonceOf(chainIdOf(p.accepted.network)!, settlementOf(p.accepted), salt)) {
@@ -280,10 +285,14 @@ function settlementOf(option: PaymentRequirements): Hex {
  * comes first, then the option's payee's, then a presented `accepted` that is not `option` by RFC 8785 form
  * (`x402/accepted-not-option`), one whose `extra.tempoSettlement` or position the buyer changed among them, then a
  * malformed position (`x402/issue-position-malformed`). Tempo's facilitator does not compare the two, so the seller's
- * side holds the payment to its own option by this refusal.
+ * side holds the payment to its own option by this refusal. Given the act `agreement`, `x402/nonce-not-agreement`.
  */
-async function reference(presented: unknown, option: PaymentRequirements): Promise<TempoSettlementRef | Refusal> {
-  const h = await bound(presented);
+async function reference(
+  presented: unknown,
+  option: PaymentRequirements,
+  given?: { readonly act: Act; readonly h: AtrHash },
+): Promise<TempoSettlementRef | Refusal> {
+  const h = await bound(presented, given);
   if (isRefusal(h)) return h;
   const { accepted, payload } = presented as TempoSettlementPayment;
   const a = payload.authorization;
@@ -346,20 +355,38 @@ const paymentRead = statusOf(
   }),
 );
 
+const UNPARSEABLE: EvmStatus = Object.freeze({ state: "unreadable", reason: "unparseable", foreign: [] });
+
 /**
  * `status` of `x402/exact/eip155/tempo-settlement`: the read of the buyer's payment on the option's network, as
- * `x402/exact/eip155/eip3009` reads one, which alone decides the answer. Where the query gives the payout the
- * facilitator's settle response names (`query.payout`), and the answer names the payment, the read then looks for that
- * payout on Tempo, through the reader the query gives for Tempo, and states what it observed beside the answer
- * (`payout`). Without one, it reads nothing on Tempo.
+ * `x402/exact/eip155/eip3009` reads one. It reads nothing on Tempo, and its `settled` says that the payment reached
+ * Tempo's deposit address, never that Tempo paid this seller. The pairing has no act `agreement`: asked about one, it
+ * answers `unreadable`, `unparseable`, with nothing read.
  */
-async function status(ref: TempoSettlementRef, reader: EvmReader, query: TempoSettlementQuery): Promise<TempoSettlementStatus> {
-  const answer = await paymentRead(ref, reader, query);
-  const payout: unknown = isObject(query) ? query.payout : undefined;
-  if (payout === undefined || (answer.state !== "settled" && (answer.state !== "pending" || answer.reason !== "below-mark"))) return answer;
-  // `below-mark` can name a transaction that is no payment, as the payer's cancellation: a payment moved to the payee.
-  const landed = answer.moved?.some((m) => same(m.to, ref.payee)) === true ? answer.position : undefined;
-  return landed === undefined ? answer : { ...answer, payout: await tempoPayout(ref.tempoSettlement, landed, reader, payout) };
+async function status(ref: TempoSettlementRef & { transaction?: Hex }, reader: EvmReader, query: EvmQuery<unknown>): Promise<EvmStatus> {
+  if (isObject(query) && query["act"] === "agreement") return UNPARSEABLE;
+  return paymentRead(ref, reader, query);
+}
+
+/**
+ * The read of the payout Tempo's facilitator makes for the payment `answer` names, a call of its own, so that the
+ * payment's answer never waits on Tempo: `answer` is what `status` answered for `ref` through `reader`, the payment's
+ * network's reader, and `query` the payout the facilitator's settle response names, with a reader of Tempo
+ * (`TempoPayoutQuery`). It reads only where the answer names a payment to the option's payee, `settled` or `pending`,
+ * `below-mark`, and else answers `no-payment`, with nothing read; and it states what it observed, which changes no
+ * answer of `status` (`tempoPayout`). It never rejects: a reader that throws is `unreadable`, `transport`.
+ */
+async function payout(ref: TempoSettlementRef, answer: EvmStatus, reader: EvmReader, query: unknown): Promise<TempoPayout> {
+  try {
+    if (!isRef(ref) || typeof answer !== "object" || answer === null) return { state: "unreadable", reason: "unparseable" };
+    const names = answer.state === "settled" || (answer.state === "pending" && answer.reason === "below-mark");
+    // `below-mark` can name a transaction that is no payment, as the payer's cancellation: a payment moved to the payee.
+    const paid = names && answer.moved?.some((m) => same(m.to, ref.payee)) === true && answer.position !== undefined && answer.transaction !== undefined;
+    if (!paid) return { state: "no-payment" };
+    return await tempoPayout({ to: ref.tempoSettlement, transaction: answer.transaction as Hex, block: answer.position! }, reader, query);
+  } catch {
+    return { state: "unreadable", reason: "transport" };
+  }
 }
 
 /** The option unchanged: the pairing carries no hash inside the option. One that carries a `refused` member is refused. */
@@ -379,8 +406,8 @@ const pattern: LcpPattern = deepFreeze({
 /**
  * `x402/exact/eip155/tempo-settlement`. The payee broadcasts (`broadcaster` answers `"payee"`): the seller's
  * facilitator, Tempo's, submits the `transferWithAuthorization` the payer signed, and names its transaction; `status`
- * reads it, and, where its query gives the payout the settle response names, states beside the answer what Tempo shows
- * of that payout. `recover` gives the nonce the transaction used, the value it carries in H's place, which a holder of the
+ * reads it. `payout`, a call of its own, reads on Tempo the payout the settle response names for the payment `status`
+ * found. `recover` gives the nonce the transaction used, the value it carries in H's place, which a holder of the
  * ATR compares with `tempoSettlementNonce` of its own H and the option's network and `extra.tempoSettlement`, since a
  * digest is not read back to H.
  */
@@ -399,6 +426,7 @@ export const exactTempoSettlement = Object.freeze({
   reference,
   authorizer,
   status,
+  payout,
   recover: eip3009Recover,
 }) satisfies Entry<
   typeof ID,
@@ -410,7 +438,7 @@ export const exactTempoSettlement = Object.freeze({
     unsigned: TempoSettlementUnsigned;
     landed: { transaction?: Hex };
     network: Eip155;
-    query: TempoSettlementQuery;
-    answer: TempoSettlementStatus;
+    query: EvmQuery<unknown>;
+    answer: EvmStatus;
   }
 >;

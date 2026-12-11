@@ -132,10 +132,10 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["json-rpc"],
       note:
-        "receipt, logs, `eth_call` (`authorizationState(from, nonce)` on the asset), a block by mark with its timestamp; and, " +
-        "where the caller gives the payout id the facilitator's settle response names, a reader of the Tempo network it " +
-        "names, for receipts, logs and blocks with their timestamps: what it shows of the payout is stated beside the " +
-        "answer and decides none of it",
+        "receipt, logs, `eth_call` (`authorizationState(from, nonce)` on the asset), a block by mark with its timestamp. " +
+        "The payout on Tempo is read by a call of its own, `payout`, given the payout the facilitator's settle response " +
+        "names, through a reader of that Tempo network for receipts, logs and blocks with their timestamps: what it shows " +
+        "decides nothing of the payment's answer",
       search:
         "With `N` the nonce H, the chain id and the option's `extra.tempoSettlement` make: the logs of every contract with " +
         "topics `[AuthorizationUsed, payer, N]`, from the block after the position the option states, as issued, to a " +
@@ -163,7 +163,8 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
       "chain, the seller's address on Tempo and this ATR's hash. The token contract verified that signature when it " +
       "executed the transfer, and the digest is on chain as the nonce topic of its AuthorizationUsed event in the " +
       "settlement transaction: a holder of the ATR and the option can confirm the hash from it, and the chain alone does " +
-      "not reveal it. The payment to the seller on Tempo is the facilitator's own act, and this record does not show it. " +
+      "not reveal it. The payment reached Tempo's deposit address; that Tempo took it for this seller, and the payment " +
+      "to the seller on Tempo, are the facilitator's own acts, and this record does not show them. " +
       "This does not show that amount, payee, asset or timing match the ATR's content.",
   },
   "x402/exact/eip155/permit2": {

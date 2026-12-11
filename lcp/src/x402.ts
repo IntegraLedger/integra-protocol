@@ -92,7 +92,7 @@ import { MAX_REQUEST_BYTES, MAX_SIGNATURE_BYTES } from "./internal/bounds.js";
 import { EIP155_X402 } from "./internal/data/eip155-x402.js";
 import { headerDigests, isToken, type HeaderDigest, type HeaderFields } from "./internal/request-headers.js";
 import { isGatewayBatched } from "./internal/evm-gateway-batched.js";
-import { isTempoSettlement, namesTempoSettlement } from "./internal/evm-tempo-settlement.js";
+import { asksTempoBinding, isTempoSettlement, namesTempoSettlement } from "./internal/evm-tempo-settlement.js";
 import type { Entry, NoRead, PairingData } from "./internal/registry.js";
 export type { Broadcaster } from "./internal/broadcaster.js";
 
@@ -109,9 +109,7 @@ export {
   exactTempoSettlement,
   tempoSettlementNonce,
   type TempoSettlementPayment,
-  type TempoSettlementQuery,
   type TempoSettlementRef,
-  type TempoSettlementStatus,
   type TempoSettlementUnsigned,
 } from "./internal/evm-tempo-settlement.js";
 export type { TempoPayout, TempoPayoutQuery, TempoPayoutSearch } from "./internal/tempo-payout.js";
@@ -768,9 +766,9 @@ function optionFilter(option: PaymentRequirements): X402PairingId | Refusal | un
   const extra: unknown = option.extra;
   if (extra !== undefined && !isObject(extra)) return undefined;
   if (option.scheme === "exact") {
-    // An option that names a settlement on Tempo is `x402/exact/eip155/tempo-settlement`'s alone, whichever way it is
-    // paid: its `payTo` is Tempo's deposit address, and no nonce these pairings sign names the seller Tempo pays.
-    if (namesTempoSettlement(option)) return undefined;
+    // An option that asks for Tempo's settlement binding is `x402/exact/eip155/tempo-settlement`'s alone: it asks the
+    // payer for a nonce these pairings do not make.
+    if (asksTempoBinding(option)) return undefined;
     const method = extra?.["assetTransferMethod"];
     if (method === undefined || method === "eip3009") return eip3009Of(option);
     if (chainIdOf(option.network) === undefined || (method !== "permit2" && method !== "erc7710")) return undefined;
@@ -780,7 +778,10 @@ function optionFilter(option: PaymentRequirements): X402PairingId | Refusal | un
     // An option this pairing names whose asset or `payTo` is no EVM address, a mixed-case spelling that is not its EIP-55
     // checksum among them, is a malformed option, as on every x402 EVM pairing.
     if (!isAddress(option.asset) || !isAddress(option.payTo)) return refusal("x402/option-malformed");
-    return method === "permit2" ? PERMIT2_EXACT : ERC7710;
+    if (method === "permit2") return PERMIT2_EXACT;
+    // An ERC-7710 option that names a settlement on Tempo pays Tempo's deposit address, which every seller shares, and
+    // its unsigned level holds a payment only to a transfer to `payTo`, which would read another seller's as this one's.
+    return namesTempoSettlement(option) ? undefined : ERC7710;
   }
   if (option.scheme === "upto") {
     if (chainIdOf(option.network) === undefined) return undefined;

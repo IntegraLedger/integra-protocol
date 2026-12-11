@@ -91,7 +91,7 @@ MPP challenge id:       ungWv48Bz-pBQUDeXa4iI7ADYaOWF3qctBD_YfIAFa0.0
 | | | `x402/batch-settlement/eip155`, `mpp/session/evm` | The channel's salt. See [Channels, sessions and subscriptions](./sessions.md). |
 | | | `mpp/charge/evm/authorization`, `mpp/charge/evm/permit2`, `mpp/charge/usdc/evm`, `mpp/charge/usdc/gateway` | A nonce or salt derived from the MPP challenge id. |
 | | | `mpp/charge/evm/transaction`, `mpp/charge/evm/hash` | The challenge only; the payment transaction carries nothing. |
-| | `x402` | `x402/exact/eip155/tempo-settlement` | The nonce of the EIP-3009 authorization the payer signs to Tempo's deposit address: a digest over the chain, the seller's address on Tempo and H. Tempo's facilitator settles it and pays the seller on Tempo. |
+| | `x402` | `x402/exact/eip155/tempo-settlement` | The nonce of the EIP-3009 authorization the payer signs to Tempo's deposit address: a digest over the chain, the seller's address on Tempo and H. The read shows the payment reaching that address; Tempo's facilitator pays out on Tempo. |
 | | `x402` | `x402/exact/eip155/gateway-batched` | The nonce of the Circle Gateway batched authorization the payer signs: H. Circle settles it in batches, and no public ledger shows it. |
 | Tempo | `tempo` | `mpp/session/tempo`, `mpp/subscription/tempo` | The channel's salt, or the key authorization's witness. |
 | | `mpp` | `mpp/charge/tempo/split-memo`, `mpp/charge/tempo/split-memo/push` | The memo of one `transferWithMemo` call in the payer's signed Tempo transaction: H's 32 bytes, which the challenge places as one split's memo. |

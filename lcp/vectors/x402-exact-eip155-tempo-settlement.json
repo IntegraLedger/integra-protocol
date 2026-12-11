@@ -198,28 +198,10 @@
         }
       },
       "expect": {
-        "ours": "offered",
-        "eip3009": "x402/option-not-this-pairing"
-      }
-    },
-    {
-      "case": "no binding: the option mppx's evm.charge writes under Tempo's facilitator, extra.tempoSettlement alone",
-      "option": {
-        "scheme": "exact",
-        "network": "eip155:8453",
-        "amount": "10000",
-        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
-        "maxTimeoutSeconds": 300,
-        "extra": {
-          "name": "USD Coin",
-          "version": "2",
-          "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
-        }
-      },
-      "expect": {
-        "ours": "x402/option-malformed",
-        "eip3009": "x402/option-not-this-pairing"
+        "x402/exact/eip155/tempo-settlement": "offered",
+        "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
+        "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
       }
     },
     {
@@ -238,8 +220,33 @@
         }
       },
       "expect": {
-        "ours": "x402/option-malformed",
-        "eip3009": "x402/option-not-this-pairing"
+        "x402/exact/eip155/tempo-settlement": "x402/option-malformed",
+        "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
+        "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "a binding other than nonce-v1",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+          "tempoSettlementBinding": "nonce-v2"
+        }
+      },
+      "expect": {
+        "x402/exact/eip155/tempo-settlement": "x402/option-malformed",
+        "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
+        "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
       }
     },
     {
@@ -259,8 +266,10 @@
         }
       },
       "expect": {
-        "ours": "x402/option-malformed",
-        "eip3009": "x402/option-not-this-pairing"
+        "x402/exact/eip155/tempo-settlement": "x402/option-malformed",
+        "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
+        "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
       }
     },
     {
@@ -280,12 +289,14 @@
         }
       },
       "expect": {
-        "ours": "x402/option-malformed",
-        "eip3009": "x402/option-not-this-pairing"
+        "x402/exact/eip155/tempo-settlement": "x402/option-malformed",
+        "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
+        "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
       }
     },
     {
-      "case": "paid through Permit2, whose nonce-v1 form mppx's client does not sign",
+      "case": "the binding, paid through Permit2, whose nonce-v1 form mppx's client does not sign",
       "option": {
         "scheme": "exact",
         "network": "eip155:8453",
@@ -302,12 +313,82 @@
         }
       },
       "expect": {
-        "ours": "x402/option-malformed",
-        "eip3009": "x402/option-not-this-pairing"
+        "x402/exact/eip155/tempo-settlement": "x402/option-malformed",
+        "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
+        "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
       }
     },
     {
-      "case": "neither member: x402/exact/eip155/eip3009's option",
+      "case": "the address and no binding: the option mppx's evm.charge writes under Tempo's facilitator",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+        }
+      },
+      "expect": {
+        "x402/exact/eip155/tempo-settlement": "x402/option-not-this-pairing",
+        "x402/exact/eip155/eip3009": "offered",
+        "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "the address and no binding, paid through Permit2",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+          "assetTransferMethod": "permit2"
+        }
+      },
+      "expect": {
+        "x402/exact/eip155/tempo-settlement": "x402/option-not-this-pairing",
+        "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
+        "x402/exact/eip155/permit2": "offered",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "the address and no binding, paid through ERC-7710",
+      "option": {
+        "scheme": "exact",
+        "network": "eip155:8453",
+        "amount": "10000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+        "maxTimeoutSeconds": 300,
+        "extra": {
+          "name": "USD Coin",
+          "version": "2",
+          "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+          "assetTransferMethod": "erc7710"
+        }
+      },
+      "expect": {
+        "x402/exact/eip155/tempo-settlement": "x402/option-not-this-pairing",
+        "x402/exact/eip155/eip3009": "x402/option-not-this-pairing",
+        "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
+      }
+    },
+    {
+      "case": "neither member",
       "option": {
         "scheme": "exact",
         "network": "eip155:8453",
@@ -321,8 +402,10 @@
         }
       },
       "expect": {
-        "ours": "x402/option-not-this-pairing",
-        "eip3009": "offered"
+        "x402/exact/eip155/tempo-settlement": "x402/option-not-this-pairing",
+        "x402/exact/eip155/eip3009": "offered",
+        "x402/exact/eip155/permit2": "x402/option-not-this-pairing",
+        "x402/exact/eip155/erc7710": "x402/option-not-this-pairing"
       }
     }
   ],
@@ -379,7 +462,7 @@
       "set": {
         "accepted.extra.tempoSettlementBinding": null
       },
-      "expect": "x402/option-malformed"
+      "expect": "x402/option-not-this-pairing"
     },
     {
       "case": "H itself as the nonce, as x402/exact/eip155/eip3009 signs it",
@@ -656,7 +739,7 @@
     "case": "client's first payment presented under options this pairing's read does not offer, each its option changed as the row's case names: bound holds the presented accepted to the option filter read applies and refuses each with the row's code, the code advertise gives that option. payment is a JSON Pointer (RFC 6901) into this file.",
     "rows": [
       {
-        "case": "the option with no extra.tempoSettlementBinding",
+        "case": "the option with no extra.tempoSettlementBinding: x402/exact/eip155/eip3009's option",
         "pairing": "x402/exact/eip155/tempo-settlement",
         "payment": "/client/0/payment",
         "accepted": {
@@ -670,6 +753,26 @@
             "name": "USD Coin",
             "version": "2",
             "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+          }
+        },
+        "expect": "x402/option-not-this-pairing"
+      },
+      {
+        "case": "the option with a binding other than nonce-v1",
+        "pairing": "x402/exact/eip155/tempo-settlement",
+        "payment": "/client/0/payment",
+        "accepted": {
+          "scheme": "exact",
+          "network": "eip155:8453",
+          "amount": "10000",
+          "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+          "payTo": "0xB2da9082b7f98E189Fc6Ad3bF137C8F22F44f309",
+          "maxTimeoutSeconds": 300,
+          "extra": {
+            "name": "USD Coin",
+            "version": "2",
+            "tempoSettlement": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+            "tempoSettlementBinding": "nonce-v2"
           }
         },
         "expect": "x402/option-malformed"
@@ -695,7 +798,7 @@
     ]
   },
   "live": {
-    "about": "One payment through Tempo's facilitator on Base mainnet and its payout on Tempo mainnet, 2026-12-10, each transaction as public nodes answer it. payment is the payment the buyer presented and settled the settlement response Tempo's facilitator answered it with; payment's accepted is the seller's option, whose position at issue is a block of Base the run read before H. H is the SHA-256 of a line of text, standing for an ATR's. The buyer and the seller of the run are one account, the payer on Base and the payout's address on Tempo. base and tempo hold what a reader of each network answers, recorded from its endpoint on 2026-12-11 (recorded, UTC) by eth_getBlockByNumber, eth_getTransactionReceipt and eth_call: heads, the blocks at each mark then; position, the block the position at issue names; block, the block that holds the payment; receipt, the transaction's, from whose logs a reader of this file answers a log query, and which https://mainnet.base.org answers alike for the payment; authorizationState, the token's answer for the payer and the nonce at both heads; and on Tempo times, each block whose time the read asks. The payout's memo is keccak-256 of the UTF-8 of settled's payoutId. status is the read's answer, a bigint written in decimal; with no payout in the query it is the same without payout.",
+    "about": "One payment through Tempo's facilitator on Base mainnet and its payout on Tempo mainnet, 2026-12-10, each transaction as public nodes answer it. payment is the payment the buyer presented and settled the settlement response Tempo's facilitator answered it with; payment's accepted is the seller's option, whose position at issue is a block of Base the run read before H. H is the SHA-256 of a line of text, standing for an ATR's. The buyer and the seller of the run are one account, the payer on Base and the payout's address on Tempo. base and tempo hold what a reader of each network answers, recorded from its endpoint on 2026-12-11 (recorded, UTC) by eth_getBlockByNumber, eth_getTransactionReceipt and eth_call: heads, the blocks at each mark then; position, the block the position at issue names; block, the block that holds the payment; receipt, the transaction's, from whose logs a reader of this file answers a log query, and which https://mainnet.base.org answers alike for the payment; authorizationState, the token's answer for the payer and the nonce at both heads; and on Tempo times, each block whose time the read asks. The payout's memo is keccak-256 of the UTF-8 of settled's payoutId. status is the read's answer and payout the payout read's beside it, each bigint written in decimal.",
     "payment": {
       "x402Version": 2,
       "accepted": {
@@ -1040,20 +1143,20 @@
       ],
       "signer": "0x40e472538ad1317b8bce10e9e267caaa0e643643",
       "presented": "yes",
-      "foreign": [],
-      "payout": {
-        "state": "found",
+      "foreign": []
+    },
+    "payout": {
+      "state": "found",
+      "transaction": "0x95c692e15222afa5ae4f53b3a4ac0b698bb4a273316295689aabc9850baef9b7",
+      "position": "53219687",
+      "finality": "finalized",
+      "from": "0x4345401a3475bbf6397ed65c11ca77d35fe7cc97",
+      "moved": {
+        "asset": "0x20c0000000000000000000006a37da5c996874be",
+        "amount": "10000",
+        "to": "0x40e472538ad1317b8bce10e9e267caaa0e643643",
         "transaction": "0x95c692e15222afa5ae4f53b3a4ac0b698bb4a273316295689aabc9850baef9b7",
-        "position": "53219687",
-        "finality": "finalized",
-        "from": "0x4345401a3475bbf6397ed65c11ca77d35fe7cc97",
-        "moved": {
-          "asset": "0x20c0000000000000000000006a37da5c996874be",
-          "amount": "10000",
-          "to": "0x40e472538ad1317b8bce10e9e267caaa0e643643",
-          "transaction": "0x95c692e15222afa5ae4f53b3a4ac0b698bb4a273316295689aabc9850baef9b7",
-          "place": 2
-        }
+        "place": 2
       }
     }
   }
