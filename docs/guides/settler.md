@@ -16,11 +16,11 @@ these pages, does not run them.
 ## Install
 
 ```sh
-npm install @integraledger/profile-facilitator @integraledger/lcp@~0.8.0
+npm install @integraledger/profile-facilitator @integraledger/lcp@~0.9.0
 ```
 
 It needs Node.js `>=24.22.1`, Postgres 11 or later ([The database](#the-database)), and, for each network it serves,
-the node its module reads. It is ESM only. `@integraledger/lcp` is its peer dependency, at `~0.8.0`: install it with
+the node its module reads. It is ESM only. `@integraledger/lcp` is its peer dependency, at `~0.9.0`: install it with
 the settler ([Versions](#versions)). A module that holds a key takes it as the signer object of x402's class for that
 chain; make it with that chain's x402 package at 2.31.0, the release the settler's classes are pinned to
 (`@x402/evm`, `@x402/svm`, `@x402/avm`, and so on).
@@ -969,7 +969,7 @@ What each kind of repeat answers is in [the reference](../reference/settler.md#t
 
 ## Versions
 
-0.7.0 takes `@integraledger/lcp` `~0.8.0` as its peer dependency: install `@integraledger/lcp@~0.8.0` beside it. A later
+0.8.0 takes `@integraledger/lcp` `~0.9.0` as its peer dependency: install `@integraledger/lcp@~0.9.0` beside it. A later
 lcp minor release needs a settler release that names it. While both packages are 0.x, a minor release may change the
 configuration, the answers or the storage; [the CHANGELOG](../../settler/CHANGELOG.md) lists what each release changes.
 It needs Node.js 24.22.1 or later.

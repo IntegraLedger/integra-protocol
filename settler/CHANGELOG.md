@@ -4,7 +4,7 @@ Every release of `@integraledger/profile-facilitator`, the settler, with what an
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). The package is 0.x: a minor release may change the
 configuration, the answers or the storage.
 
-## [Unreleased]
+## [0.8.0] - 2026-12-11
 
 ### Changed
 
@@ -719,6 +719,7 @@ The settler for the x402 pairings `@integraledger/lcp` 0.6.0 ships, on x402's ow
 - The configuration members `listen`, `store`, `settleWaitMs`, `operatorLog`, `tron` and `polkadot`, with the same
   shapes, and the server's request timeout of `settleWaitMs` plus 60 seconds.
 
+[0.8.0]: https://github.com/IntegraLedger/integra-protocol/tree/settler-v0.8.0/settler
 [0.7.0]: https://github.com/IntegraLedger/integra-protocol/tree/settler-v0.7.0/settler
 [0.6.0]: https://github.com/IntegraLedger/integra-protocol/tree/settler-v0.6.0/settler
 [0.5.1]: https://github.com/IntegraLedger/integra-protocol/tree/settler-v0.5.1/settler
