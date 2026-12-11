@@ -22,8 +22,8 @@
 // as `reference` takes it from the option, its hash any `ledger_hash` in rippled's spelling, which no XRPL read holds to
 // the ledger): the issue ledger, from which the read searches, that ledger included, and against which it places a
 // transaction (read-status rule 16). A case that gives no position is made with the option stating ledger 950, below
-// every ledger the case names, since the read takes the ledger its search reads from from the position at issue alone;
-// the cases with no position at all are declared. What moved is put back in the case's terms by asset (XRP is `A`, the issued currency `B`),
+// every ledger the case names, but for the cases about a read with none (`start` `none`), whose reference states none;
+// on a channel at coverage `none`, which is read only from a position, those are declared. What moved is put back in the case's terms by asset (XRP is `A`, the issued currency `B`),
 // account and transaction; a create deposits XRP alone, so a case's other asset on an opening or a channel is spelled
 // as XRP of the case's amount, which read-status rule 10 answers alike, and put back as the case's asset. The form
 // skips exactly the cases each pairing's profile declares inapplicable to the read kit (`declared`). The payer's account
@@ -306,6 +306,9 @@ async function bodyOf(blob: string, differs: boolean): Promise<string> {
  */
 const issueOf = (c: ReadCase): number => (c.position === undefined ? BASE - 50 : BASE + c.position);
 
+/** Whether the case is about a read with no position at issue, whose reference states none. */
+const noneOf = (c: ReadCase): boolean => c.facts.start === "none";
+
 /** A `ledger_hash` in rippled's spelling, the hash of the case's issue ledger, which no XRPL read holds to the ledger. */
 const ISSUE_HASH = createHash("sha256").update("the case's issue ledger").digest("hex").toUpperCase();
 
@@ -315,9 +318,9 @@ const ISSUE_HASH = createHash("sha256").update("the case's issue ledger").digest
  * issue, the issue ledger (`issueOf`), as `reference` takes it from the option.
  */
 async function refOf(form: Form, c: ReadCase, blobs: ReadonlyMap<string, string>, lls: number) {
-  const position = { number: issueOf(c), hash: ISSUE_HASH };
-  if (form === "channel") return { network: NETWORK, channel: CHANNEL, payer: PAYER, payee: PAYEE, position };
-  const base = { network: NETWORK, transaction: nameHash("presented payment"), h: H, payee: PAYEE, position };
+  const position = noneOf(c) ? {} : { position: { number: issueOf(c), hash: ISSUE_HASH } };
+  if (form === "channel") return { network: NETWORK, channel: CHANNEL, payer: PAYER, payee: PAYEE, ...position };
+  const base = { network: NETWORK, transaction: nameHash("presented payment"), h: H, payee: PAYEE, ...position };
   if (byHashOf(form, c)) return base;
   const stating = c.facts.seen.find((s) => s.presented !== undefined);
   const body = stating === undefined ? "" : await bodyOf(blobs.get(stating.transaction)!, stating.presented === "no");
@@ -353,11 +356,10 @@ const SIGNER =
   `*${SIGNER_CASE}*, since only the payer's own account takes its sequence number or ticket: no transaction another ` +
   "account signed consumes it, and one of the payer's that carries H is the act on an agreement and on a payment a " +
   "foreign item `other-account`";
-const NO_POSITION_CASES = ["a read with no means to read the single-use value, with no position given", "at coverage none, with no position given"] as const;
+const NO_POSITION_CASE = "at coverage none, with no position given";
 const NO_POSITION =
-  `*${NO_POSITION_CASES[0]}* and *${NO_POSITION_CASES[1]}*, since the read takes the ledger its search reads from from ` +
-  "the position at issue the option states, the issue ledger, or the ledger the create must come after: a reference " +
-  "whose option states none is `unparseable`"
+  `*${NO_POSITION_CASE}*, since the read takes the ledger the create must come after, from which its search reads, from ` +
+  "the position at issue the option states: a reference whose option states none is `unparseable`";
 const ZERO =
   `*${ZERO_CASES[0]}* and *${ZERO_CASES[1]}*, since a \`Payment\` of zero is malformed, a partial payment that delivers ` +
   "nothing does not succeed, and a `PaymentChannelCreate` of zero is malformed too";
@@ -392,7 +394,7 @@ function declared(form: Form, where: string = STATED[form], channels: string = C
     ...byWords(EACH_CASE, at(EACH)),
     ...(coverageFull ? ZERO_CASES.flatMap((w) => byWords(w, at(ZERO))) : []),
     ...(coverageFull ? byWords(SIGNER_CASE, at(SIGNER)) : []),
-    ...byWords(NO_POSITION_CASES[coverageFull ? 0 : 1], at(NO_POSITION)),
+    ...(coverageFull ? [] : byWords(NO_POSITION_CASE, at(NO_POSITION))),
   ]);
 }
 
@@ -400,7 +402,7 @@ function declared(form: Form, where: string = STATED[form], channels: string = C
 function cannot(form: Form, c: ReadCase, act: Act): string | undefined {
   if (c.query.finality !== "final") return "a query names `validated` alone, XRPL's one mark";
   if (c.case.startsWith(EACH_CASE)) return "each transaction the read takes holds one transfer, its place the whole transaction";
-  if (NO_POSITION_CASES.some((w) => c.case.startsWith(w))) return "the read takes the ledger its search reads from from the position at issue";
+  if (form === "channel" && noneOf(c)) return "the read takes the ledger the create must come after from the position at issue";
   if (c.case.startsWith(SIGNER_CASE)) return "only the payer's own account takes its sequence number or ticket";
   const want = c.expect[act];
   const reason = "reason" in want ? want.reason : undefined;

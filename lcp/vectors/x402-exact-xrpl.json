@@ -1195,7 +1195,7 @@
   ]
  },
  "read": {
-  "about": "The read of x402/exact/xrpl by the payer's instrument, its signer and its authority (the profile x402-exact-xrpl.md, rules 10 and 11), and the search read whole (rule 15), each row on a constructed server holding ledgers 1 to ledger, all validated, its current ledger ledger + 1, ledger 1000 where the row names none (test/fixtures/xrpl-reader.ts): reference of the presented blob under V2's accepted stating read.position, ledger 900 and its ledger_hash, as its position at issue (extra.legalContextPosition), beside that option, the read searching from ledger 900, that ledger included, at the mark validated; account_tx answers the landed blob, or nothing where the row names none, for the payer's account alone (any other account's account_tx is empty, its account_info finds no account and its tickets are absent), validated at ledger 990 with meta.delivered_amount 1000000 drops where it succeeded, or the row's delivered, and the result given otherwise; account_info answers accountSequence and ticketCount, the account's TicketCount, and a ticket's ledger_entry ticketPresent, at both ledgers, and at ledger 899, the ledger before the search's start, accountBefore's sequence and tickets, the account as it stood before the row's ledger holds any transaction of it, so that its Sequence and TicketCount move by exactly what the landed transaction took and the search, read whole, proves absence (rule 15); tx answers the landed blob only where it is the presented one. Blobs are made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519 from the keys of Ed25519 entropy 01x16 (the payer) and 02x16, by xrpl.org's Ed25519 key derivation. Each expect is the answer the profile read-status (read-status.md) and the profile x402-exact-xrpl.md (rules 9 to 15) give that ledger, read at the mark validated for the act payment.",
+  "about": "The read of x402/exact/xrpl by the payer's instrument, its signer and its authority (the profile x402-exact-xrpl.md, rules 10 and 11), and the search read whole (rule 15), each row on a constructed server holding ledgers 1 to ledger, all validated, its current ledger ledger + 1, ledger 1000 where the row names none (test/fixtures/xrpl-reader.ts): reference of the presented blob under V2's accepted stating read.position, ledger 900 and its ledger_hash, as its position at issue (extra.legalContextPosition), beside that option, the read searching from ledger 900, that ledger included, at the mark validated; account_tx answers the landed blob, or nothing where the row names none, for the payer's account alone (any other account's account_tx is empty, its account_info finds no account and its tickets are absent), validated at ledger 990 with meta.delivered_amount 1000000 drops where it succeeded, or the row's delivered, and the result given otherwise; account_info answers accountSequence and ticketCount, the account's TicketCount, and a ticket's ledger_entry ticketPresent, at both ledgers, and at ledger 899, the ledger before the search's start, accountBefore's sequence and tickets, the account as it stood before the row's ledger holds any transaction of it, so that its Sequence and TicketCount move by exactly what the landed transaction took and the search, read whole, proves absence (rule 15); tx answers the landed blob only where it is the presented one. Blobs are made with ripple-binary-codec 2.11.0 and @noble/curves' Ed25519 from the keys of Ed25519 entropy 01x16 (the payer) and 02x16, by xrpl.org's Ed25519 key derivation. Each expect is the answer the profile read-status (read-status.md) and the profile x402-exact-xrpl.md (rules 9 to 15) give that ledger, read at the mark validated for the act payment. Presented under V2's accepted as it is, which states no position at issue, the same ledger answers the row's unstated, or its expect where the row gives none: the read lists account_tx from ledger 1, the first the server holds, and proves no absence, so that what expect answers failed is pending, absence-unproven (read-status rule 18; rule 15).",
   "position": {
    "number": "900",
    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
@@ -1245,6 +1245,12 @@
      "moved": [],
      "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "through": 1000,
+     "foreign": []
+    },
+    "unstated": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
      "foreign": []
     }
    },
@@ -1343,6 +1349,12 @@
      "finality": "validated",
      "through": 1010,
      "foreign": []
+    },
+    "unstated": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
+     "foreign": []
     }
    },
    {
@@ -1371,6 +1383,27 @@
      "carries": "other-account",
      "through": 1000,
      "foreign": []
+    },
+    "unstated": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
+     "foreign": [
+      {
+       "transaction": "A7C8A83C8F27BFCC88DE658D61100215FBB6B0B2A366709697A9089E3B8A6402",
+       "position": 990,
+       "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+       "moved": [
+        {
+         "asset": "XRP",
+         "amount": "1000000",
+         "to": "rPPdduC9MRTrXZP1J7MQyEKKEYiFigWZ6Q",
+         "transaction": "A7C8A83C8F27BFCC88DE658D61100215FBB6B0B2A366709697A9089E3B8A6402"
+        }
+       ],
+       "reason": "other-account"
+      }
+     ]
     }
    },
    {
@@ -1400,6 +1433,28 @@
      "carries": "payee-signed",
      "through": 1000,
      "foreign": []
+    },
+    "unstated": {
+     "state": "pending",
+     "reason": "absence-unproven",
+     "rangeLeft": false,
+     "foreign": [
+      {
+       "transaction": "11843CB3FEF4CC1E6BC9B7DB27ABC4FA048D001070281D6D4BCCF8318014D813",
+       "position": 990,
+       "signer": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+       "authority": "Delegate for r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+       "moved": [
+        {
+         "asset": "XRP",
+         "amount": "1000000",
+         "to": "rpjfAeE3DeeHPFnN2PgGFW5YxnZFAjrEyN",
+         "transaction": "11843CB3FEF4CC1E6BC9B7DB27ABC4FA048D001070281D6D4BCCF8318014D813"
+        }
+       ],
+       "reason": "payee-signed"
+      }
+     ]
     }
    },
    {

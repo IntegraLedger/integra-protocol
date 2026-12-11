@@ -177,7 +177,8 @@ export interface XrplRef {
    * The position at issue the option the payment answers states, as the seller issued it (read-status rule 4): a
    * validated ledger's index, the issue ledger, and that ledger's `ledger_hash`, 64 hex digits in upper case. The
    * pairing's `reference` takes it from that option alone; absent where it states none. The read searches from the
-   * issue ledger, that ledger included, and a reference without it is `unparseable`.
+   * issue ledger, that ledger included. Without it the read has no position (read-status rule 18): it lists the payer's
+   * transactions from the earliest ledger the server lists them from, and proves no absence.
    */
   readonly position?: AtIssue<number>;
 }
@@ -231,7 +232,8 @@ export type XrplReached = XrplMark | "current";
  * absent, and the search of `account_tx`, once the lookup finds the payment, begins at the issue ledger. Only that read
  * takes such a position. `looked`, on every position of that read's search of `account_tx`, the first ledger of the
  * range in which the lookup found the payment, from which the next call looks it up again before its search, a read of
- * what the position carries, so that the lookup never starts again from the issue ledger. A call moves the search on
+ * what the position carries, so that the lookup never starts again from the issue ledger; 0 where the reference states
+ * no position at issue, the lookup asking the hash over no range. A call moves the search on
  * where the position it answers is past the one it began from: by its `ledger`, and at the same ledger by its `seq`, a
  * position without one being at the ledger's first transaction, every position of `account_tx` being past every
  * position of the lookup, and at the same place by its `looked`; on a channel's thread, where it names another

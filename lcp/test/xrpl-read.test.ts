@@ -32,15 +32,17 @@ interface ReadRow {
   ticketCount: number;
   accountBefore: { sequence: number; tickets: number };
   expect: unknown;
+  /** The answer where the option states no position at issue, where it is another. */
+  unstated?: unknown;
 }
 
 /**
  * A row read through its reader: the payer's account_tx one page holding the landed transaction, or, where `pages` is
- * given, the pages it serves.
+ * given, the pages it serves; its payment presented under `option`, where one is given.
  */
-async function readRow(row: ReadRow, pages?: (l: XrplLanded | undefined) => XrplReader["accountTx"]): Promise<unknown> {
-  const payment = { x402Version: 2, accepted: OPTION, payload: { signedTxBlob: row.presented } };
-  const ref = await exactXrpl.reference(payment as never, OPTION);
+async function readRow(row: ReadRow, pages?: (l: XrplLanded | undefined) => XrplReader["accountTx"], option = OPTION): Promise<unknown> {
+  const payment = { x402Version: 2, accepted: option, payload: { signedTxBlob: row.presented } };
+  const ref = await exactXrpl.reference(payment as never, option);
   if ("refused" in ref) throw new Error(ref.code);
   const l =
     row.landed === undefined
@@ -76,6 +78,15 @@ describe("x402-exact-xrpl.json read: the read by the instrument, its signer and 
   for (const row of rowsOf<ReadRow>(V.read.rows, "x402-exact-xrpl.json read.rows", { exact: 11 })) {
     it(row.case, async () => {
       expect(await readRow(row)).toStrictEqual(row.expect);
+    });
+  }
+});
+
+// The reference of an option that states no position at issue was `unparseable`, and a landed payment was never named.
+describe("x402-exact-xrpl.json read: the same rows where the option states no position at issue", () => {
+  for (const row of rowsOf<ReadRow>(V.read.rows, "x402-exact-xrpl.json read.rows", { exact: 11 })) {
+    it(row.case, async () => {
+      expect(await readRow(row, undefined, V.V2.accepted)).toStrictEqual(row.unstated ?? row.expect);
     });
   }
 });

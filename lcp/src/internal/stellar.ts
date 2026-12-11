@@ -85,6 +85,8 @@ export const SCVAL_MAX_DEPTH = 64;
 export const XDR_MAX_DEPTH = 2500;
 /** The events pages one search reads in one call. */
 export const MAX_PAGES = 10;
+/** The most ledgers Stellar RPC scans in one `getEvents` call. */
+const SCAN_LEDGERS = 10_000;
 /**
  * The candidate transactions one search reads in one call. Any contract can emit an event naming the buyer, so a
  * stranger can fill it; a search that reaches it is not read through, and resumes at the position it returns.
@@ -156,7 +158,10 @@ export interface StellarReader {
    * inclusive. `cursor` is present while more pages remain: until the RPC has scanned through `toLedger`, or through its
    * own `latestLedger` where that is lower. Stellar RPC's `getEvents` treats `endLedger` as exclusive and takes a cursor
    * or a ledger range but not both, so a reader over it sends `startLedger: fromLedger` and `endLedger: toLedger + 1` on
-   * the first page and only the cursor on later pages, and keeps only the events through `toLedger`.
+   * the first page and only the cursor on later pages, and keeps only the events through `toLedger`. A `fromLedger`
+   * below the oldest ledger the RPC holds, which Stellar RPC refuses, naming the range it holds, is answered with no
+   * events, no cursor and that `oldestLedger`: a read with no position at issue asks from ledger 1, and then from the
+   * oldest ledger the answer names.
    */
   events(f: {
     fromLedger: number;
@@ -190,14 +195,16 @@ export interface StellarRef {
    * The position at issue the option the agreement answers states, as the seller issued it (read-status rule 4): a
    * closed ledger's sequence, the issue ledger, and that ledger's hash, 64 hex digits in lower case. The pairing's
    * `reference` takes it from that option alone; absent where it states none. The read searches from the issue ledger,
-   * that ledger included, and a reference without it is `unparseable`.
+   * that ledger included. Without it the read has no position (read-status rule 18): it lists the buyer's acts from the
+   * oldest ledger the RPC holds, and proves no absence.
    */
   readonly position?: AtIssue<number>;
 }
 
 /**
  * What the caller adds to the reference for `stellarStatus`: where the caller submitted the payment, `transaction`, the
- * hash of the transaction it submitted (64 lowercase hex digits), which the read takes first of the acts it finds.
+ * hash of the transaction it submitted (64 lowercase hex digits), which the read takes first of the acts it finds, and
+ * which a read with no position at issue looks up by that hash before its search.
  */
 export interface StellarLanded {
   transaction?: string;
@@ -1064,11 +1071,15 @@ function isEventsPage(r: unknown): r is Awaited<ReturnType<StellarReader["events
 /**
  * The search for a buyer's acts: `getEvents` on every contract with `transferEventTopics(buyer)`, from `fromLedger`
  * (or, given `search`, the position an earlier search returned, from which it resumes) through the latest closed ledger
- * at the read, and each candidate transaction read whole by `getTransaction`. An event's transaction is placed by its
- * id's position, the operation's TOID with its low 12 bits cleared, which must be the position `getTransaction` gives
- * it (its ledger and application order); an event that does not decode, or whose transaction the RPC places at another
- * position, is an item the search could not decode, named with that position, and the search reads on past it
- * (read-status rule 19). At most `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a search that reaches either is not
+ * at the read, and each candidate transaction read whole by `getTransaction`. Given no `fromLedger`, as `stellarStatus`
+ * gives none for a reference that states no position at issue, it is a listing from the oldest ledger the RPC holds: it
+ * asks from ledger 1, or from the ledger of the position given, and, where the RPC's oldest ledger is above that one,
+ * again from the oldest; a ledger the RPC drops while the listing reads on is no history it lacks. An event's
+ * transaction is placed by its id's position, the operation's TOID with its low 12 bits cleared, which must be the
+ * position `getTransaction` gives it (its ledger and application order); an event that does not decode, or whose
+ * transaction the RPC places at another position, is an item the search could not decode, named with that position, and
+ * the search reads on past it (read-status rule 19). At most `MAX_PAGES` pages and `MAX_CANDIDATES` candidates: a
+ * search that reaches either is not
  * read through, and gives the position the next call resumes at: just past what the RPC's cursor shows it scanned, and
  * no further. An events index that answers below the latest closed ledger read first does not hold what the read asks:
  * the search is not read through, and ends at the ledger after the one the index reached, `history-gap`. A search read
@@ -1094,12 +1105,15 @@ export async function stellarLocate(
   q: {
     readonly network: StellarNetwork;
     readonly buyer: string;
-    readonly fromLedger: number;
+    readonly fromLedger?: number;
     readonly search?: string;
   },
   reader: StellarReader,
 ): Promise<StellarSearch | { readonly unreadable: UnreadableReason }> {
-  if (!isObject(q) || !isStellarNetwork(q.network) || !isLedgerSequence(q.fromLedger)) return { unreadable: "unparseable" };
+  if (!isObject(q) || !isStellarNetwork(q.network)) return { unreadable: "unparseable" };
+  // With no start given, the search is a listing from the oldest ledger the RPC holds (read-status rule 18).
+  const listing = q.fromLedger === undefined;
+  if (!listing && !isLedgerSequence(q.fromLedger)) return { unreadable: "unparseable" };
   const resume = q.search === undefined ? undefined : parseStellarPosition(q.search);
   if (resume !== undefined && isRefusal(resume)) return { unreadable: "unparseable" };
   const topics = transferEventTopics(q.buyer);
@@ -1111,10 +1125,10 @@ export async function stellarLocate(
     if (!isObject(head) || !isLedgerSequence(head.sequence)) throw new Malformed();
     const latest = head.sequence;
     const resumeAt = resume === undefined ? undefined : BigInt(q.search!);
-    const start = resume === undefined ? q.fromLedger : Math.max(q.fromLedger, resume.ledger);
+    let start = Math.max(q.fromLedger ?? 1, resume?.ledger ?? 0);
     // A reader that has not closed the ledger the search starts from has not reached the range the search is to read,
     // which is no history it lacks (read-status rule 18): nothing is read.
-    if (q.fromLedger > latest) return { candidates: [], undecoded: [], through: false, latest };
+    if (q.fromLedger !== undefined && q.fromLedger > latest) return { candidates: [], undecoded: [], through: false, latest };
     // A reader that has not closed the ledger the search resumes from, a node behind another of its pool among them,
     // does not hold what the read asks: the search ends where the call began, `history-gap` (read-status rule 19).
     if (start > latest) return { unreadable: "history-gap" };
@@ -1150,7 +1164,13 @@ export async function stellarLocate(
         why = "unparseable";
         break;
       }
-      if (r.oldestLedger > start) {
+      // A listing begins at the oldest ledger the RPC holds, which its first page names: it is asked again from there,
+      // and a ledger the RPC drops after that is no history it lacks.
+      if (listing && cursor === undefined && r.oldestLedger > start && r.oldestLedger <= latest) {
+        start = r.oldestLedger;
+        continue;
+      }
+      if (r.oldestLedger > start && !(listing && cursor !== undefined)) {
         if (cursor === undefined) return { unreadable: "history-gap" };
         at = pageStart();
         why = "history-gap";
@@ -1215,7 +1235,7 @@ export async function stellarLocate(
     if (through) at = lastPositionOf(latest);
     const candidates = [...byTx.values()].map((t) => ({ ...t.read, events: t.events }));
     // A read that ended the search where the call began: the next call would make the reads this one made.
-    const ended = why !== undefined && !movedOn(at, q.search, q.fromLedger) ? { ended: why } : {};
+    const ended = why !== undefined && !movedOn(at, q.search, q.fromLedger ?? start) ? { ended: why } : {};
     return { candidates, undecoded, through, ...(at === undefined ? {} : { at }), latest, ...ended };
   } catch (e) {
     return { unreadable: rejected(e) };
@@ -1280,15 +1300,16 @@ const INT64 = /^-?(0|[1-9][0-9]{0,18})$/;
 const LEDGER_HASH = /^[0-9a-f]{64}$/;
 
 /** The reference as the read compares it, or null where a member is not in the form `reference` writes. */
-function refOf(ref: unknown): (StellarRef & StellarLanded & { h: AtrHash; value: bigint; issued: number }) | null {
+function refOf(ref: unknown): (StellarRef & StellarLanded & { h: AtrHash; value: bigint; issued: number | undefined }) | null {
   if (!isObject(ref)) return null;
   const r = ref as unknown as StellarRef & StellarLanded;
   if (!isStellarNetwork(r.network) || !isAccount(r.buyer) || typeof r.payee !== "string" || r.payee === "") return null;
   if (!isContract(r.asset) || !(isAccount(r.toBase) || isContract(r.toBase))) return null;
   if (typeof r.nonce !== "string" || !INT64.test(r.nonce) || !isLedgerSequence(r.expiration)) return null;
-  // The position at issue, from which the search reads: a ledger sequence and that ledger's hash.
-  const p: unknown = r.position;
-  if (!isObject(p) || !isLedgerSequence(p["number"]) || typeof p["hash"] !== "string" || !LEDGER_HASH.test(p["hash"])) return null;
+  // The position at issue, where the option states one, from which the search reads: a ledger sequence and that
+  // ledger's hash.
+  const p = r.position;
+  if (p !== undefined && !(isObject(p) && isLedgerSequence(p.number) && typeof p.hash === "string" && LEDGER_HASH.test(p.hash))) return null;
   if (typeof r.authDigest !== "string" || !DIGEST.test(r.authDigest) || typeof r.payload !== "string" || !PAYLOAD.test(r.payload)) {
     return null;
   }
@@ -1298,7 +1319,7 @@ function refOf(ref: unknown): (StellarRef & StellarLanded & { h: AtrHash; value:
   const last = new Uint8Array(8);
   new DataView(last.buffer).setBigInt64(0, value, false);
   if (r.payload.slice(66) !== hexOf(last)) return null;
-  return { ...r, h: `0x${r.payload.slice(2, 66)}` as AtrHash, value, issued: p["number"] };
+  return { ...r, h: `0x${r.payload.slice(2, 66)}` as AtrHash, value, issued: p?.number };
 }
 
 /** The `0x` hex of bytes. */
@@ -1309,7 +1330,12 @@ function hex0x(b: Uint8Array): string {
 /**
  * The read of `x402/exact/stellar/precondition`, as the profile `read-status` answers it, through `stellarLocate`'s
  * search from the issue ledger, the ledger of the position at issue the reference states, that ledger included; a
- * transaction in it or before it is at or before the position (read-status rule 16). A candidate that succeeded and is
+ * transaction in it or before it is at or before the position (read-status rule 16). A reference that states none is
+ * read with no position (read-status rule 18): the read first looks up the transaction the reference names, by its
+ * hash, and, where the listing that follows has more ledgers to read than one `getEvents` call scans, the buyer's acts
+ * in the latest of them, and an act it finds so settles with nothing more read; the listing is of the buyer's acts from
+ * the oldest ledger the RPC holds, and every absence it leaves, the nonce counted unconsumed among them, is `pending`,
+ * `absence-unproven`. A candidate that succeeded and is
  * of the form (its one operation the `transfer` the buyer's entry signs) is the agreement where the five checks hold for H and the buyer: its
  * preconditions hold exactly one signed-payload signer, whose payload is H then the nonce of the entry the transaction
  * consumed; that payload's key is a key whose signature the entry carries; the transfer's `from` is not the option's
@@ -1337,14 +1363,14 @@ function hex0x(b: Uint8Array): string {
  * `pending`, `absence-unproven`. The head the read reached, which a `failed` answer would state as `through`, is the
  * last position of the latest closed ledger the search reads to. A position at issue above that ledger is a range the
  * reader has not reached: the search reads nothing, and the answer is `pending`, `search-incomplete`, with range left,
- * at the search position given (read-status rules 18 and 19). `presented` is `yes` where the landed entry's digest and payload are the reference's, `no` otherwise. Each
- * transfer is named by its transaction and its event's id. Every act of the payer the search finds is the act asked
- * about, whichever of the buyer's entries it consumed (read-status rules 7 and 15), and the answer settles on one by
- * rule 15's one order: the transaction the caller submitted, where the reference names it (`transaction`), then the
- * payment presented, then the first that landed, the others named in no answer; a candidate for which a foreign reason
- * holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one, a reference
- * that states no position at issue among them, is `unparseable`, with nothing read: the read has no ledger to search
- * from.
+ * at the search position given (read-status rules 18 and 19). `presented` is `yes` where the landed entry's digest and
+ * payload are the reference's, `no` otherwise. Each transfer is named by its transaction and its event's id; a
+ * transaction read by its hash alone, its events unlisted, gives none. Every act of the payer the search finds is the
+ * act asked about, whichever of the buyer's entries it consumed (read-status rules 7 and 15), and the answer settles on
+ * one by rule 15's one order: the transaction the caller submitted, where the reference names it (`transaction`), then
+ * the payment presented, then the first that landed, the others named in no answer; a candidate for which a foreign
+ * reason holds, the payee's among them, is named as a foreign item. A reference, reader or query that is not one, a
+ * reference whose position at issue is not one among them, is `unparseable`, with nothing read.
  */
 export async function stellarStatus(
   ref: StellarRef & StellarLanded,
@@ -1357,25 +1383,49 @@ export async function stellarStatus(
   const r = refOf(ref);
   if (r === null) return unparseable;
   // The issue ledger, the position at issue the reference states (read-status rule 4): the search reads from it, that
-  // ledger included, and a transaction in it or before it is at or before the position (read-status rule 16).
+  // ledger included, and a transaction in it or before it is at or before the position (read-status rule 16). A
+  // reference that states none has no position: the read proves no absence (read-status rule 18).
+  const { issued } = r;
+  const positioned = fromReference(query, issued === undefined ? undefined : lastPositionOf(issued));
+  const none = issued === undefined ? ({ start: "none" } as const) : {};
+  const givenRefs = (query.others ?? []).flatMap((o) => ("ref" in o && isObject(o.ref) ? [(o.ref as StellarRef).authDigest] : []));
+  // Each candidate as the read classifies it, the transaction the caller names marked (`referenced`): every act of the
+  // payer the search found is the act, under whichever of the buyer's entries it consumed, and `decide` settles on one
+  // by read-status rule 15's one order, which the read does not choose for.
+  const classified = (cs: readonly StellarCandidate[]): { seen: Seen<string, StellarMark>[]; undecoded: { transaction: string; position: string }[] } => {
+    const seen: Seen<string, StellarMark>[] = [];
+    const undecoded: { transaction: string; position: string }[] = [];
+    for (const c of cs) {
+      const s = classify(c, r, givenRefs);
+      if (s === "undecodable") undecoded.push({ transaction: c.transaction, position: c.position });
+      else if (s !== undefined) seen.push(r.transaction !== undefined && s.transaction === r.transaction ? { ...s, referenced: true } : s);
+    }
+    return { seen, undecoded };
+  };
+  // With no position, what the read looks up before its search: an act found so is the answer, with nothing more read.
+  const looked = issued === undefined ? await lookedUp(r, reader, query.search?.position) : [];
+  if (looked.length > 0) {
+    const search = { whole: false, ...(query.search === undefined ? {} : { at: query.search }) };
+    const answer = decide({ seen: classified(looked).seen, search, history: true, ...none }, positioned, LEDGER);
+    if (answer.state === "settled") return answer;
+  }
   const found = await stellarLocate(
     {
       network: r.network,
       buyer: r.buyer,
-      fromLedger: r.issued,
+      ...(issued === undefined ? {} : { fromLedger: issued }),
       ...(query.search === undefined ? {} : { search: query.search.position }),
     },
     reader,
   );
   if ("unreadable" in found) return { state: "unreadable", reason: found.unreadable, foreign: [] };
-  const positioned = fromReference(query, lastPositionOf(r.issued));
   // The head the read reached, through which a `failed` answer would be proven: the last position of the latest closed
   // ledger the search reads to.
   const head = lastPositionOf(found.latest);
   // A position at issue above the latest closed ledger, the issue ledger the reference states, is a range the reader has
   // not reached: the search read nothing, and the answer is `pending`, `search-incomplete`, with range left, at the
   // search position given (read-status rules 18 and 19).
-  if (r.issued > found.latest) {
+  if (issued !== undefined && issued > found.latest) {
     const above: Facts<string, StellarMark, StellarCursor> = {
       seen: [],
       search: { whole: false, ...(query.search === undefined ? {} : { at: query.search }) },
@@ -1385,7 +1435,7 @@ export async function stellarStatus(
     };
     return decide(above, positioned, LEDGER);
   }
-  const candidates = [...found.candidates];
+  const candidates = [...found.candidates, ...looked.filter((l) => !found.candidates.some((c) => c.transaction === l.transaction))];
   let through = found.through;
   let ended = found.ended;
   let at = found.at;
@@ -1406,18 +1456,8 @@ export async function stellarStatus(
       ended = endedBy(e);
     }
   }
-  const givenRefs = (query.others ?? []).flatMap((o) => ("ref" in o && isObject(o.ref) ? [(o.ref as StellarRef).authDigest] : []));
-  const seen: Seen<string, StellarMark>[] = [];
-  const undecoded: { transaction: string; position: string }[] = [...found.undecoded];
-  for (const c of candidates) {
-    const s = classify(c, r, givenRefs);
-    if (s === "undecodable") undecoded.push({ transaction: c.transaction, position: c.position });
-    else if (s !== undefined) seen.push(s);
-  }
-  // Every act of the payer the search found is the act, under whichever of the buyer's entries it consumed, and `decide`
-  // settles on one by read-status rule 15's one order, which the read does not choose for: it marks the transaction the
-  // caller names (`referenced`).
-  for (let i = 0; i < seen.length; i++) if (r.transaction !== undefined && seen[i]!.transaction === r.transaction) seen[i] = { ...seen[i]!, referenced: true };
+  const { seen, undecoded: unread } = classified(candidates);
+  const undecoded = [...found.undecoded, ...unread];
   // In the order the search met them, that of their positions; the search reads on past each (read-status rule 19).
   undecoded.sort((a, b) => bigintOrder(BigInt(a.position), BigInt(b.position)));
   // An item an earlier call could not decode, which the position given carries and this call did not read again, stands
@@ -1430,14 +1470,51 @@ export async function stellarStatus(
   const facts: Facts<string, StellarMark, StellarCursor> = {
     seen,
     undecoded: undecoded.map((u) => ({ transaction: u.transaction })),
-    ...(readThrough ? { value: { consumed, lapsed: found.latest > r.expiration, mark: "finalized", head: { consumed } } } : {}),
+    // With no position at issue the listing proves no absence, so a nonce it counts unconsumed is one only it counts so
+    // (read-status rules 18 and 22).
+    ...(readThrough
+      ? { value: { consumed, lapsed: found.latest > r.expiration, mark: "finalized", head: { consumed }, ...(issued === undefined ? { fromSearch: true as const } : {}) } }
+      : {}),
     // Read through, the search is whole; it rests on the event listing, so it never proves absence (profile rule 17).
     search: { whole: through, ...(at === undefined ? {} : { at: cursor(at) }) },
     ...(ended === undefined ? {} : { ended }),
     history: true,
     through: head,
+    ...none,
   };
   return decide(facts, positioned, LEDGER);
+}
+
+/**
+ * What the read of a reference that states no position at issue looks up before its search, which lists the buyer's acts
+ * from the oldest ledger the RPC holds and can take many calls to reach the latest: where the reference names a
+ * transaction the RPC holds, that transaction, by its hash, and the buyer's acts from its ledger on; and otherwise,
+ * where more ledgers lie from the search's start, the ledger of `search` or the first, to the latest than one
+ * `getEvents` call scans, the buyer's acts in as many of the latest. It is no part of the search and moves it nowhere
+ * (read-status rule 19): a lookup that fails shows nothing, and the search is made all the same.
+ */
+async function lookedUp(r: StellarRef & StellarLanded, reader: StellarReader, search: string | undefined): Promise<readonly StellarCandidate[]> {
+  const ledgerOf = (position: string): number => Number(BigInt(position) >> 32n);
+  let named: Omit<StellarCandidate, "events"> | null = null;
+  let from: number | undefined;
+  try {
+    if (r.transaction !== undefined) named = await readCandidate(reader, r.network, r.transaction);
+  } catch {
+    // Not held, or not read: the transactions the search lists decide.
+  }
+  if (named !== null) from = ledgerOf(named.position);
+  else {
+    try {
+      const { sequence } = await reader.latestLedger();
+      if (sequence - (search === undefined ? 1 : ledgerOf(search)) >= SCAN_LEDGERS) from = sequence - SCAN_LEDGERS + 1;
+    } catch {
+      // The search reads the latest ledger again.
+    }
+  }
+  if (from === undefined) return [];
+  const listed = await stellarLocate({ network: r.network, buyer: r.buyer, fromLedger: from }, reader);
+  const candidates = "unreadable" in listed ? [] : listed.candidates;
+  return named === null || candidates.some((c) => c.transaction === r.transaction) ? candidates : [...candidates, { ...named, events: [] }];
 }
 
 /** A candidate as the agreement's read classifies it, undefined where it bears on nothing the read decides. */
@@ -1448,14 +1525,19 @@ function classify(
 ): Seen<string, StellarMark> | undefined | "undecodable" {
   const carriesH = (signers: readonly PayloadSigner[]): PayloadSigner | undefined =>
     signers.find((s) => s.payload.length === 40 && hex0x(s.payload.subarray(0, 32)) === r.h);
-  const moved = (toBase?: string): Moved[] =>
-    c.events.map((e) => ({
-      asset: e.contract,
-      amount: e.amount.toString(),
-      to: e.toBase ?? toBase ?? "",
-      transaction: c.transaction,
-      place: e.id,
-    }));
+  // What the events the search met show moved: none is stated of a transaction read by its hash alone.
+  const moved = (toBase?: string): { moved?: Moved[] } =>
+    c.events.length === 0
+      ? {}
+      : {
+          moved: c.events.map((e) => ({
+            asset: e.contract,
+            amount: e.amount.toString(),
+            to: e.toBase ?? toBase ?? "",
+            transaction: c.transaction,
+            place: e.id,
+          })),
+        };
   const p = readPrecondition(c.envelopeXdr, r.network, true);
   if (isRefusal(p)) {
     if (p.code === "stellar/peer-missing") return "undecodable";
@@ -1475,7 +1557,7 @@ function classify(
       kind: "other",
       account: "none",
       presented: "no",
-      moved: moved(),
+      ...moved(),
       signer: carrier.key,
     };
   }
@@ -1507,7 +1589,7 @@ function classify(
     account: payment.toBase === r.payee ? "payee" : "other",
     ...(givenRefs.includes(payment.auth.preimageHash) ? { given: true } : {}),
     presented: presented ? "yes" : "no",
-    moved: c.result === "succeeded" ? moved(payment.toBase) : [],
+    ...(c.result === "succeeded" ? moved(payment.toBase) : { moved: [] }),
     signer: payment.from,
   };
 }

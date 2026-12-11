@@ -15,8 +15,8 @@
 // takes it from the option, its hash any ledger hash in Stellar's spelling, which the read does not hold to the
 // ledger): the issue ledger, from which the read searches, that ledger included, and against which it places a
 // transaction (read-status rule 16). A case that gives no position is made with the option stating ledger 100, the
-// first the RPC holds, at which no transaction of the case lies, since the read takes the ledger its search reads from
-// from the position at issue alone. The RPC lists every event of the case's ledger, those before the ledger a search
+// first the RPC holds, at which no transaction of the case lies; the cases about a read with none are those of a read
+// with no means to read the value, which are declared. The RPC lists every event of the case's ledger, those before the ledger a search
 // asks from among them, so that a case whose act or consumer lies before its position runs as it states it; a Stellar
 // RPC lists none before the ledger asked, and no act answering an option lies before its issue ledger.
 import { createHash } from "node:crypto";

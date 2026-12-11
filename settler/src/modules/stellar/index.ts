@@ -48,7 +48,10 @@ export interface StellarConfig {
 /** One Stellar network. */
 export interface StellarNetworkConfig {
   network: StellarNetwork;
-  /** A Stellar RPC endpoint that holds the history the read searches, a few ledgers back from the entry's expiration. */
+  /**
+   * A Stellar RPC endpoint that holds the history the read searches: from the position at issue each option states, or,
+   * for an option that states none, as much as it keeps.
+   */
   rpc: string;
   /** The seller's funded account, the transaction's source, which pays its fee and spends its sequence number. */
   source: StellarSigner;
@@ -463,8 +466,8 @@ export function stellarModule(c: StellarNetworkConfig, core: Core): Module {
         };
       },
       /**
-       * lcp's read, its search starting at the earliest ledger the buyer's entry can land in: the ledger it was signed
-       * for, its expiration less the option's timeout in ledgers (the profile, rule 5), less x402's tolerance. Where the
+       * lcp's read, its search starting at the position at issue the option states, which lcp's reference carries; with
+       * none stated, lcp lists the buyer's acts as far back as the RPC keeps them, its latest ledgers first. Where the
        * record holds the transaction the module submitted, the read is made by it, not by the first act under H. The
        * search resumes from the position an earlier live answer returned, a `StellarCursor`, which lcp's read holds to
        * its form, so that the search moves on across reads and the items it could not decode stay named.

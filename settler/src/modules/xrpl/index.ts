@@ -36,8 +36,9 @@ export interface XrplConfig {
   /** The network, exactly one. */
   readonly network: XrplNetwork;
   /**
-   * The seller's rippled or Clio server's JSON-RPC endpoint, holding the ledgers from each payment's issue to the
-   * validated ledger, which the class, the own path and lcp's read call.
+   * The seller's rippled or Clio server's JSON-RPC endpoint, holding the ledgers from the position at issue each option
+   * states to the validated ledger, or, for an option that states none, as many as it keeps, which the class, the own
+   * path and lcp's read call.
    */
   readonly node: string;
   /** How long a settle waits for its transaction in a validated ledger; default 30 000. */
@@ -93,13 +94,6 @@ type Signed = XrplRef;
 
 const isRef = (v: Signed | Failure): v is Signed => !("reason" in v);
 
-/**
- * The ledger from which lcp's read searches where the record holds no position for the payment, a read made before
- * any claim: the first ledger, which reads more and misses nothing; a server that does not hold that range answers a
- * gap, which leaves the payment live.
- */
-const FROM_LEDGER = 1;
-
 /** The position the core keeps at a claim: the validated ledger then, before any ledger a later submission lands in. */
 interface Position {
   readonly ledger: number;
@@ -140,6 +134,9 @@ function recordOf(c: XrplConfig): Module["record"] {
         keep: { until: "settler" },
       };
     },
+    // lcp's read, its search starting at the position at issue the option states, which lcp's reference carries; with
+    // none stated, lcp looks the payment up by its hash and lists the payer's transactions as far back as the server
+    // does.
     async read(p, at) {
       const r = await pure(c.network, p.payload, p.requirements);
       if (!isRef(r)) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });

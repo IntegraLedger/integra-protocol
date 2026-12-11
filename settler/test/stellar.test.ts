@@ -68,6 +68,8 @@ interface Landed {
 }
 interface Chain {
   latest: number;
+  /** The oldest ledger the node holds, which `getEvents` refuses a start below, as Stellar RPC does. */
+  oldest: number;
   sourceSeq: bigint;
   /** The simulation: its error where it fails, else the transfer its event shows. */
   simulation: { error: string } | { transfer: { from: string; to: string; amount: bigint } };
@@ -169,7 +171,7 @@ function rpc(method: string, params: Record<string, unknown>): unknown {
     case "getTransaction": {
       const found = chain.landed.get(params["hash"] as string);
       const t = found?.awaitsClose === true && found.ledger > chain.latest ? undefined : found;
-      const range = { oldestLedger: 1, latestLedger: Math.max(chain.latest, t?.ledger ?? 0) };
+      const range = { oldestLedger: chain.oldest, latestLedger: Math.max(chain.latest, t?.ledger ?? 0) };
       if (t === undefined) return { status: "NOT_FOUND", ...range };
       const result = xdr.TransactionResult.fromXdrObject({
         feeCharged: chain.feeCharged,
@@ -179,8 +181,11 @@ function rpc(method: string, params: Record<string, unknown>): unknown {
       return { status: t.status, ledger: t.ledger, applicationOrder: 1, envelopeXdr: t.envelope, resultXdr: result.toXdr("base64"), createdAt: "0", ...range };
     }
     case "getEvents": {
-      const start = params["startLedger"] as number;
-      const end = (params["endLedger"] as number) - 1;
+      // Stellar RPC scans at most 10,000 ledgers a call, and refuses a start below the oldest ledger it holds.
+      const cursor = (params["pagination"] as { cursor?: string }).cursor;
+      const start = cursor === undefined ? (params["startLedger"] as number) : Number(BigInt(cursor.slice(0, 19)) >> 32n) + 1;
+      if (start < chain.oldest) return { fault: { code: -32600, message: `startLedger must be within the ledger range: ${chain.oldest} - ${chain.latest}` } };
+      const end = Math.min(cursor === undefined ? (params["endLedger"] as number) - 1 : chain.latest, start + 9_999);
       const events = [...chain.landed.entries()]
         .filter(([, t]) => t.status === "SUCCESS" && t.ledger >= start && t.ledger <= end)
         .map(([hash, t]) => {
@@ -200,7 +205,7 @@ function rpc(method: string, params: Record<string, unknown>): unknown {
         });
       // The cursor names the last ledger scanned, as Stellar RPC's does (an event id whose index is 2^32 - 1).
       const scanned = (BigInt(Math.min(end, chain.latest)) << 32n) | 0xffffffffn;
-      return { events, latestLedger: chain.latest, oldestLedger: 1, cursor: `${scanned.toString().padStart(19, "0")}-4294967295` };
+      return { events, latestLedger: chain.latest, oldestLedger: chain.oldest, cursor: `${scanned.toString().padStart(19, "0")}-4294967295` };
     }
   }
   throw new Error(`no stub answer for ${method}`);
@@ -233,6 +238,7 @@ const settle = (paymentPayload: unknown, paymentRequirements: unknown = OPTION) 
 beforeEach(async () => {
   chain = {
     latest: 990,
+    oldest: 1,
     sourceSeq: 4_000_000_000n,
     simulation: { transfer: { from: V.fixed.buyer, to: OPTION.payTo, amount: BigInt(OPTION.amount) } },
     minResourceFee: 41_000n,
@@ -247,8 +253,8 @@ beforeEach(async () => {
     const b = body as { id: number; method: string; params: Record<string, unknown> };
     if (b.method === "getLedgerEntries" && atSequence !== undefined) await atSequence();
     const instead = b.method === "sendTransaction" && atSend !== undefined ? await atSend() : undefined;
-    if (isFault(instead)) return { jsonrpc: "2.0", id: b.id, error: instead.fault };
-    return { jsonrpc: "2.0", id: b.id, result: instead ?? rpc(b.method, b.params ?? {}) };
+    const result = instead ?? rpc(b.method, b.params ?? {});
+    return isFault(result) ? { jsonrpc: "2.0", id: b.id, error: result.fault } : { jsonrpc: "2.0", id: b.id, result };
   });
   db = await freshDatabase();
   const started = await onLockedPort((port) =>
@@ -398,6 +404,25 @@ describe("the Stellar module through the settler's HTTP surface", () => {
     chain.landed.set(landedHash, { envelope: PRESENTED, ledger: 989, status: "SUCCESS", transfer: { from: V.fixed.buyer, to: OPTION.payTo, amount: BigInt(OPTION.amount) } });
     chain.simulation = { error: "HostError: Error(Auth, ExistingValue)" };
     expect(await settle(PAYMENT)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: landedHash, network: NETWORK });
+    expect(sent).toEqual([]);
+  });
+
+  // A Stellar RPC holds seven days of ledgers by default, 120,960, more than one call of lcp's listing reads from the
+  // oldest of them, and the option states no position to read from.
+  it("names a payment that already landed on a node that holds seven days of ledgers", async () => {
+    chain.latest = 1_000_000;
+    chain.oldest = chain.latest - 120_959;
+    const u = await exactStellarPrecondition.build(
+      { required: { x402Version: 2, resource: V.fixed.resource, accepts: [OPTION] } as never, accepted: OPTION as never, simulatedXdr: V.build.simulatedXdr, currentLedger: chain.latest - 6, payer: V.fixed.buyer },
+      V.fixed.H,
+    );
+    if ("refused" in u) throw new Error(u.code);
+    const p = u.complete({ entry: BUYER.sign(createHash("sha256").update(u.request.preimage).digest()), payload: BUYER.sign(Buffer.from(u.request.payload)) });
+    if ("refused" in p) throw new Error(p.code);
+    const landedHash = hashOf(p.payload.transaction);
+    chain.landed.set(landedHash, { envelope: p.payload.transaction, ledger: chain.latest - 2, status: "SUCCESS", transfer: { from: V.fixed.buyer, to: OPTION.payTo, amount: BigInt(OPTION.amount) } });
+    chain.simulation = { error: "HostError: Error(Auth, ExistingValue)" };
+    expect(await settle(p)).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: landedHash, network: NETWORK });
     expect(sent).toEqual([]);
   });
 

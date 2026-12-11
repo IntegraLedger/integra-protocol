@@ -24,9 +24,10 @@ export const STELLAR = /* @__PURE__ */ freeze({
         "transaction read whole; at most 50 candidates and 10 pages in one call. The listing can answer short without " +
         "saying so, so the search proves no absence: read through, it answers `pending`, `absence-unproven` where it " +
         "would answer `failed`, `before-position` included. A latest closed ledger below the issue ledger is a range not " +
-        "reached: `pending`, `search-incomplete`, with range left. A reference whose option states no position is " +
-        "`unreadable`, `unparseable`.",
-      history: "from the issue ledger, the position at issue the option states",
+        "reached: `pending`, `search-incomplete`, with range left. Where the option states no position, the search lists " +
+        "the buyer's events from the oldest ledger the RPC holds, a transaction the caller names looked up by its hash " +
+        "before it, and an absence, the nonce counted unconsumed among them, is `pending`, `absence-unproven`.",
+      history: "from the issue ledger, the position at issue the option states; where it states none, from the oldest ledger the RPC holds",
       contracts: [],
       lapse:
         "the authorization entry's expiration ledger passed with its nonce unconsumed, which only a successful landing " +

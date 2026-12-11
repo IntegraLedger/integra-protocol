@@ -190,7 +190,7 @@ its search has range below the head it reads to that it has not read, and `false
 caller tells a search catching up from one that waits at the head. Match on these names: no other reason is answered.
 The profile's rules choose the answer from what the rail's read observes, which the paragraphs below describe rail by
 rail. Four of them shape every rail's answers. An act the read finds decides first: where the payer's own signed act
-carries H, it is the act wherever it lies, before the position given included, and no reason of `failed` is answered
+carries H, it is the act wherever it lies, before the position at issue included, and no reason of `failed` is answered
 beside it (rule 16). `failed` comes only from a read at the rail's final mark; below it, the same facts answer
 `pending`, `below-mark`. Where the payer's own signed act carries H, `failed`, `before-position` included, also needs
 the search for H read whole, and proving absence (rule 25): a search proves it only where no read of it can come back
@@ -198,7 +198,7 @@ with less than the ledger holds, as a read of state or of a block cannot, and ne
 behind the head, or an index that leaves an entry out, can answer short without saying so. Each rail's paragraph below
 says which of its searches prove absence. On a rail whose search proves none, where the paragraphs below say a read
 finds the single-use value lapsed (`instrument-unused`), consumed by another act (`instrument-consumed`) or consumed by
-a failed transaction (`transaction-failed`), or consumed at or before the position given (`before-position`),
+a failed transaction (`transaction-failed`), or consumed at or before the position at issue (`before-position`),
 `status` answers `pending`, `absence-unproven` once the search is read whole, and `pending`, `search-incomplete`
 before, with the search position where the next call resumes. An act of the payer that carries H and pays the option's payee is the act under
 whatever single-use value it spends, a retry under another one among them, and settles with `presented` `no` (rule 7).
@@ -245,9 +245,10 @@ settles the payment:
   transaction id on Tron, Cardano, Algorand, Aptos or the XRP Ledger, first or last valid round on Algorand, sender on Aptos,
   digest on Sui, request body hash on TON, or asset, recipient, nonce, payload or expiration ledger on Stellar, is
   malformed.
-- On the XRP Ledger and Stellar, outside the session close read: a reference that states no position at issue, since
-  those reads search from the issue ledger it names and from nothing their caller gives, or one whose position is not a
-  ledger index or sequence with a ledger hash in the ledger's own spelling.
+- On the XRP Ledger and Stellar, a reference whose position at issue is not a ledger index or sequence with a ledger hash
+  in the ledger's own spelling; and on the XRP Ledger's channels at coverage `none` (`x402/upto/xrpl` and
+  `mpp/session/xrpl/stock`), one that states no position, since those reads place the channel's create after the ledger it
+  names.
 
 Hex digits in a hash or a hex address read the same in either case, but for an EVM address whose letters mix cases,
 which must be its EIP-55 checksummed spelling, else it is malformed; a NEAR account id and a Stacks address read only
@@ -311,7 +312,19 @@ so a reader over it sends `startLedger: fromLedger` and `endLedger: toLedger + 1
 after that, returns a `cursor` while pages remain (until `getEvents` has scanned through `toLedger`, or through its own
 `latestLedger` where that is lower), even when a page holds no events, and keeps only the events through `toLedger`,
 since a cursor page can scan past it. Each page also returns `getEvents`' `oldestLedger` and `latestLedger`; an RPC
-whose oldest ledger is above the search's start is `unreadable`, `history-gap`.
+whose oldest ledger is above the search's start is `unreadable`, `history-gap`. Where the option states no position, the
+search lists the buyer's acts from the oldest ledger the RPC holds, at most ten pages a call, across calls: it calls
+`events` from ledger 1, then from the `oldestLedger` of the answer. Stellar RPC refuses a start below the oldest ledger it
+holds, naming the range it holds, so a reader answers that refusal with no events and that range. Before it, `status`
+looks up the transaction you name as `transaction` in the reference, by its hash, or, where the listing has more than
+10,000 ledgers to read, the buyer's acts in the latest 10,000. It proves no absence: a nonce it finds unconsumed is
+`pending`, `absence-unproven`, never `instrument-live`.
+
+On the XRP Ledger `status` looks the presented transaction up by its hash, reads the payer's sequence number or ticket,
+and searches the payer's `account_tx` from the issue ledger, the position at issue the option states, to the latest
+validated ledger. Where the option states none, it searches from the earliest ledger `complete_ledgers` holds with no gap
+to the latest, and proves no absence: a payment that lapsed, or whose sequence number another transaction took, is
+`pending`, `absence-unproven`, never `failed`.
 
 On Sui, a node keeps only recent history, so an absent transaction can be one the endpoint has pruned.
 `suiStatus(ref, reader, query)` reads from the position at issue the reference states (`ref.position`), the checkpoint
