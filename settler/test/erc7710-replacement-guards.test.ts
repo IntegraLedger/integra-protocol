@@ -10,7 +10,7 @@ import type { PaymentPayload } from "@x402/core/types";
 import { decodeFunctionData, getAddress, parseTransaction, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chainOf, evmNode, transferLog, type EvmChain, type EvmLog } from "./evm-node.js";
-import { gasKey, lcpVector, pointer, settlerOf, type Settler } from "./evm-support.js";
+import { agreedPayment, gasKey, lcpVector, settlerOf, type Settler } from "./evm-support.js";
 import type { Stub } from "./support.js";
 
 /** A step awaited before the record's next naming write reaches the store, once; where it throws, the call fails. */
@@ -152,7 +152,7 @@ async function on(payment: PaymentPayload, sign?: (r: Request, key: Key) => Prom
   return settler;
 }
 
-const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+const payment = agreedPayment(UNSALTED);
 const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
 const pastTheHold = () => vi.setSystemTime(Date.now() + 60_000);
 /** Every send that reached the node, taken or refused. */

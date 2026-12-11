@@ -306,7 +306,14 @@ describe("the Hedera module, x402/exact/hedera", () => {
 });
 
 describe("the Hedera module, x402/exact/hedera/transfer-executor, given one executor", () => {
-  const PRESENTED: PaymentPayload = E.buyer.rows.find((r: { name: string }) => r.name === "B6").input.presented;
+  const B6: PaymentPayload = E.buyer.rows.find((r: { name: string }) => r.name === "B6").input.presented;
+  /** The mirror block the sale's agreement settled by, before x402's example record. */
+  const AGREED = { number: 5, count: 1, hash: `0x${"c3".repeat(48)}`, timestamp: { from: "1755499000.000000000", to: "1755499001.000000000" } };
+  /** x402's example payment, its option stating that agreement, which the read settles no payment without. */
+  const PRESENTED: PaymentPayload = {
+    ...B6,
+    accepted: { ...B6.accepted, extra: { ...B6.accepted.extra, legalContextAgreement: { position: { number: String(AGREED.number), hash: AGREED.hash } } } },
+  };
   const EXECUTOR: string = E.fixed.O.extra.executors[0];
 
   /** The executor signer: records the transaction it is given and answers its id. */
@@ -354,6 +361,7 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
       if (path === "/api/v1/contracts/call" && method === "POST") return { result: "0x" };
       if (path.startsWith("/api/v1/transactions/")) return { transactions: entries };
       if (path.startsWith("/api/v1/contracts/results/")) return { logs: [] };
+      if (path.startsWith("/api/v1/blocks?block.number")) return { blocks: [AGREED] };
       if (path.startsWith("/api/v1/blocks")) return { blocks: [{ timestamp: { from: RECORDED_AT, to: RECORDED_AT } }] };
       return new Status(404, {});
     };
@@ -407,7 +415,7 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
   });
 
   /** The module's record, built as the harness builds the module, its read asked about x402's example payment. */
-  function executorRead(transaction: string) {
+  function executorRead(transaction: string, payment: PaymentPayload = PRESENTED) {
     const record = transferExecutorModule(
       { network: NETWORK, signer: signerStub([]), mirror: node!.url },
       {
@@ -419,8 +427,15 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
         settleWaitMs: 3_000,
       },
     ).record;
-    return record.read({ payload: PRESENTED, requirements: PRESENTED.accepted }, { deadline: performance.now() + 5_000, transaction });
+    return record.read({ payload: payment, requirements: payment.accepted }, { deadline: performance.now() + 5_000, transaction });
   }
+
+  // read-status rules 7 and 16: lcp's read settles only a payment after the agreement its option states.
+  it("settles the named transaction only after the agreement the option states: one that states none is pending, agreement-unshown", async () => {
+    node = await routes(exampleMirror(E.status.rows[0].entries));
+    expect(await executorRead(E.status.reference.transaction)).toMatchObject({ outcome: "final", answer: { state: "settled" } });
+    expect(await executorRead(E.status.reference.transaction, B6)).toMatchObject({ outcome: "live", answer: { state: "pending", reason: "agreement-unshown" } });
+  });
 
   // x402-exact-hedera.md, rule 15, and read-status rule 25: the read's record of the named transaction, which settled,
   // was looked up again for x402's Phase 4, and a replica that had not imported it answered that second lookup 404,

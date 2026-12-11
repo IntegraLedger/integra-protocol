@@ -144,6 +144,20 @@ describe("the Aptos module", () => {
     }
   });
 
+  // aptos-core's `GET /v1/blocks/by_version/{version}` (`api/src/blocks.rs`, `get_block_by_version`) answers a `Block`
+  // (`api/types/src/block.rs`): its `block_hash`, and `first_version` and `last_version`, each a `U64`.
+  it("reads a version's block as aptos-core answers it, and null where the node holds no such version", async () => {
+    const block = { block_height: "461320947", block_hash: `0x${"d4".repeat(32)}`, block_timestamp: "1765407600123456", first_version: "3470318540", last_version: "3470318554", transactions: null };
+    const node = await routes((path) => (path === "/v1/blocks/by_version/3470318550" ? block : new Status(404, { message: "no version", error_code: "version_not_found" })));
+    try {
+      const reader = aptosReader(NETWORK, node.url, performance.now() + 5_000);
+      expect(await reader.block!(3470318550n)).toEqual({ hash: block.block_hash, lastVersion: 3470318554n });
+      expect(await reader.block!(3470318555n)).toBeNull();
+    } finally {
+      await node.close();
+    }
+  });
+
   // aptos-core's `GET /v1` (`api/src/index.rs`, `get_latest_ledger_info`) answers `IndexResponse`
   // (`api/types/src/index.rs`): `chain_id` a u8, `node_role` a role, and every other member a `U64`, which the API writes
   // as a string of decimal digits. `ledger_version` is the latest committed version, final under BFT.

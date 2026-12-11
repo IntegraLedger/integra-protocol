@@ -9,7 +9,7 @@ import type { PaymentPayload } from "@x402/core/types";
 import { decodeFunctionData, getAddress, keccak256, parseTransaction, toHex, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chainOf, evmNode, transferLog, type EvmChain, type EvmLog } from "./evm-node.js";
-import { gasKey, lcpVector, pointer, settlerOf, type Settler } from "./evm-support.js";
+import { agreedPayment, gasKey, lcpVector, settlerOf, type Settler } from "./evm-support.js";
 import type { Stub } from "./support.js";
 
 const ANVIL_2 = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a";
@@ -189,7 +189,7 @@ async function start(payment: PaymentPayload): Promise<Settler> {
 }
 
 describe("x402/exact/eip155/erc7710: one transaction is one sale's payment, after its receipt as before it", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
   const nothingSent = { success: false, errorReason: "unexpected_settle_error", transaction: "", network: NETWORK, payer: delegator };
   const sends = () => chain.methods.filter((m) => m === "eth_sendRawTransaction").length;
@@ -425,7 +425,7 @@ function ofDelegator(payment: PaymentPayload, delegator: Hex): PaymentPayload {
 }
 
 describe("x402/exact/eip155/erc7710: a pending count below the latest count, as a node answers for a moment after a block", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
   const OTHER = getAddress("0x90F79bf6EB2c4f870365E785982E1f101E93b906");
   const other = ofDelegator(payment, OTHER);
@@ -496,7 +496,7 @@ describe("x402/exact/eip155/erc7710: a pending count below the latest count, as 
 });
 
 describe("x402/exact/eip155/erc7710: the redemption a replacement was signed over lands, and the replacement the row names never does", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
   const blockHash = (n: bigint) => keccak256(`0x${n.toString(16).padStart(64, "0")}`);
 
@@ -599,7 +599,7 @@ describe("x402/exact/eip155/erc7710: the redemption a replacement was signed ove
 });
 
 describe("x402/exact/eip155/erc7710: a sale's redemption held unmined below the base fee, whose buyer never asks again, on the gas key every sale shares", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const delegator = getAddress((payment.payload as { delegator: Hex }).delegator);
   const OTHER = getAddress("0x90F79bf6EB2c4f870365E785982E1f101E93b906");
   const other = ofDelegator(payment, OTHER);
@@ -820,7 +820,7 @@ describe("x402/exact/eip155/erc7710: a sale's redemption held unmined below the 
 });
 
 describe("x402/exact/eip155/erc7710: a sale whose redemption never reached the node and whose buyer never asks again", () => {
-  const payment = pointer<PaymentPayload>(UNSALTED, "/buyer/rows/1/input/presented");
+  const payment = agreedPayment(UNSALTED);
   const reason = (a: { success?: boolean; errorReason?: string }) => (a.success === true ? "success" : a.errorReason);
 
   it("redeems the next sale of the same price through the same delegation, while the node's fees stay as they are", async () => {

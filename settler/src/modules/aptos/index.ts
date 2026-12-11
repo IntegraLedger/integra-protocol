@@ -116,6 +116,14 @@ export function aptosReader(network: AptosNetwork, base: string, deadline: numbe
       if (typeof chainId !== "number" || !digits(t) || !digits(v)) throw new NodeError("malformed", true, "the ledger");
       return { chainId, timestampUsecs: BigInt(t), ledgerVersion: BigInt(v) };
     },
+    async block(version) {
+      const a = await rest(`${root}/blocks/by_version/${version}`, deadline);
+      if (a.status === 404) return null;
+      const hash = isObject(a.json) ? a.json["block_hash"] : undefined;
+      const last = isObject(a.json) ? a.json["last_version"] : undefined;
+      if (typeof hash !== "string" || typeof last !== "string" || !/^\d+$/.test(last)) throw new NodeError("malformed", true, "a block");
+      return { hash: hash as AptosRef["sender"], lastVersion: BigInt(last) };
+    },
   };
 }
 
