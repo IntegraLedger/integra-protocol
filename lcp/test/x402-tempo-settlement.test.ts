@@ -500,4 +500,32 @@ describe("the payout's search across calls", () => {
     const p = await exactTempoSettlement.payout(ref, answer, base, { payoutId, network: "eip155:4217", token: TOKEN, amount: "10000", to, settlement: hashOf("the payment"), reader: readerOf(chain) });
     expect(p).toMatchObject({ state: "found", position: 3_700n, finality: "latest" });
   });
+
+  it("a transfer whose receipt states another result, or names another transaction, is unreadable, unparseable", async () => {
+    const inner = readerOf(tempoChain(3_700n, 4_000n));
+    const failed: EvmReader = { ...inner, receipt: async (tx) => ({ ...(await inner.receipt(tx))!, status: 0 }) };
+    expect(await payoutOf(failed)).toMatchObject({ state: "unreadable", reason: "unparseable", search: { from: 3_700n } });
+    const another: EvmReader = { ...inner, receipt: async (tx) => ({ ...(await inner.receipt(tx))!, transactionHash: hashOf("another") }) };
+    expect(await payoutOf(another)).toMatchObject({ state: "unreadable", reason: "unparseable" });
+  });
+
+  it("of two transfers with the memo, the first the ledger holds is the payout, in whatever order the node lists them", async () => {
+    const chain = tempoChain(3_800n, 4_000n);
+    const earlier = { ...chain.txs[0]!, hash: hashOf("the earlier payout"), block: 3_700n };
+    const inner = readerOf({ ...chain, txs: [...chain.txs, earlier] });
+    const reversed: EvmReader = { ...inner, logs: async (f) => [...(await inner.logs!(f))].reverse() };
+    expect(await payoutOf(reversed)).toMatchObject({ state: "found", transaction: hashOf("the earlier payout"), position: 3_700n });
+  });
+
+  it("the span a node answers is carried, and the next call's first page asks twice it, no more", async () => {
+    const chain = { ...tempoChain(203_700n, 300_000n), maxRange: 2_000n };
+    const first = readerOf(chain);
+    const p = await payoutOf(first);
+    if (p.state !== "not-found") throw new Error(p.state);
+    expect(p.search.span).toBe(1_250n);
+    const next = readerOf(chain);
+    await payoutOf(next, p.search);
+    const asked = next.asked.find((a) => a.startsWith("logs "))!.split(" ")[2]!.split("-").map(BigInt);
+    expect(asked[1]! - asked[0]! + 1n).toBe(2_500n);
+  });
 });
