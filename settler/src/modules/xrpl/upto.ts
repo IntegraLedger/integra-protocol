@@ -12,18 +12,21 @@
  *
  * The record names the payment by its channel, which one claim closes: one row per channel, as the scheme's
  * duplicate-settlement rule keys it. Nothing the payer signs carries H, and lcp reads the channel's create, the
- * payer's act, not the claim, so the module's read is of the claim the record holds: the transaction the settle
- * submitted, by its hash.
+ * payer's act, not the claim, placed against the agreement the option states (`extra.legalContextAgreement`; the
+ * pairing is at coverage `none`). So the module's read is of both: the claim the record holds, the transaction the
+ * settle submitted, by its hash, for what it delivered; and lcp's read, for whether the payment is settled. A claim
+ * that delivered the charge is `settled` only where lcp's read settles the channel's create after the agreement; the
+ * class's success is given at once and made final by that read (`RecordNeeds.successAtHead`).
  */
 import { isRefusal, type Refusal } from "@integraledger/lcp";
 import type { PaymentRequirements as LcpOption } from "@integraledger/lcp/x402";
 import { uptoXrpl } from "@integraledger/lcp/x402-upto-xrpl";
-import type { XrplNetwork } from "@integraledger/lcp/xrpl";
+import type { XrplNetwork, XrplStatus } from "@integraledger/lcp/xrpl";
 import type { Network, PaymentPayload, PaymentRequirements, SchemeNetworkFacilitator, SettleResponse, VerifyResponse } from "@x402/core/types";
 import { decode, deriveAddress, encodeForSigning, encodeForSigningClaim, hashes, verifyKeypairSignature, type Transaction } from "xrpl";
 import { isObject } from "../../answers.js";
 import { outcomeOf, phaseOf, type Instrumented, type Module, type Refused } from "../../module.js";
-import type { ChannelBalances, XrplNode } from "./node.js";
+import { xrplReader, type ChannelBalances, type XrplNode } from "./node.js";
 
 /** The scheme's landing margin, in seconds: two ledger closes at a pessimistic 10-second rate. */
 const MARGIN_S = 20;
@@ -59,6 +62,8 @@ interface Presented {
   readonly publicKey: string;
   readonly payer: string;
   readonly settlementTransaction?: string;
+  /** lcp's reference of the payment, with the position at issue and the agreement its option states, and H. */
+  readonly ref: Parameters<typeof uptoXrpl.status>[0];
 }
 
 /**
@@ -93,6 +98,7 @@ async function pure(network: XrplNetwork, payload: PaymentPayload, r: PaymentReq
     publicKey: p["publicKey"] as string,
     payer: ref.payer,
     ...(typeof settlement === "string" ? { settlementTransaction: settlement } : {}),
+    ref,
   };
 }
 
@@ -303,8 +309,25 @@ function uptoFacilitator(network: XrplNetwork, node: XrplNode): SchemeNetworkFac
   };
 }
 
-/** The module of `x402/upto/xrpl` on the configured network. */
-export function uptoModule(network: XrplNetwork, node: XrplNode): Module {
+/**
+ * The answer of the module's read for a claim that delivered the charge (`claim`, the transaction the record holds),
+ * from lcp's read of the channel's create (`lcp`): `settled` naming the claim where lcp settles the payment, after the
+ * agreement the option states; lcp's own `failed` where it fails it (a create at or before the agreement, a channel
+ * another account opened), the claim's having moved nothing for the sale's agreement; otherwise lcp's `pending` or
+ * `unreadable`, a `pending` naming the claim, which landed, and carrying lcp's search position and range whole, so
+ * that the next read resumes lcp's search where it stood. `mine` is whether this call presents that claim.
+ */
+function byLcp(lcp: XrplStatus, claim: string, mine: boolean): XrplStatus {
+  if (lcp.state === "settled") return { state: "settled", transaction: claim, finality: "validated", presented: mine ? "yes" : "no", foreign: lcp.foreign };
+  if (lcp.state === "pending") return { ...lcp, transaction: claim };
+  return lcp;
+}
+
+/**
+ * The module of `x402/upto/xrpl` on the configured network, over the seller's server at `url` (`node`, the module's own
+ * calls of it).
+ */
+export function uptoModule(network: XrplNetwork, node: XrplNode, url: string): Module {
   const n = network as Network;
   return {
     // The maximum a payment authorises is a positive number of drops (lcp's option filter); zero is not established.
@@ -312,6 +335,9 @@ export function uptoModule(network: XrplNetwork, node: XrplNode): Module {
     network: n,
     facilitator: uptoFacilitator(network, node),
     record: {
+      // The class answers a success on a claim that delivered the charge, which shows the money moved; lcp's read settles
+      // the payment only once it shows the channel's create after the agreement: the row is final by that read alone.
+      successAtHead: true,
       async instrument(p): Promise<Instrumented | Refused> {
         const r = await held(network, p.payload, p.requirements);
         if (!isPresented(r)) return { refused: r.reason };
@@ -324,9 +350,10 @@ export function uptoModule(network: XrplNetwork, node: XrplNode): Module {
         };
       },
       async read(p, at) {
-        // lcp reads the channel's create, the payer's act, and no claim; the claim the record holds is read by its hash.
-        // The read is that one lookup, which leaves no range a later call reads on: every `pending` answer states
-        // `rangeLeft` false, a claim no validated ledger holds yet waiting for a later ledger.
+        // The claim the record holds is read by its hash; that lookup leaves no range a later call reads on, so a
+        // `pending` answer of its own states `rangeLeft` false, a claim no validated ledger holds yet waiting for a later
+        // ledger. A claim that delivered the charge is then read by lcp: the channel's create, the payer's act, against
+        // the agreement the option states, resuming from the search position lcp's last answer gave (`byLcp`).
         if (at.transaction === undefined) return outcomeOf({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
         const t = await node.transaction(at.transaction);
         if (t === null || !t.validated) return outcomeOf({ state: "pending", reason: "not-found", rangeLeft: false, foreign: [] });
@@ -336,9 +363,11 @@ export function uptoModule(network: XrplNetwork, node: XrplNode): Module {
           // Metadata that shows no node of the channel is unreadable: an error is never an absence of delivery.
           if (d !== undefined && "unread" in d) return outcomeOf({ state: "unreadable", reason: "unparseable", foreign: [] });
           if (isPresented(r) && d !== undefined && "delivered" in d && d.delivered) {
-            // Settled by the claim the record holds; this call presents that claim only where it carries the same one.
+            // This call presents the claim the record holds only where it carries the same one.
             const mine = r.settlementTransaction !== undefined && same(hashes.hashSignedTx(r.settlementTransaction), at.transaction);
-            return outcomeOf({ state: "settled", transaction: at.transaction, finality: "validated", presented: mine ? "yes" : "no", foreign: [] });
+            const search = at.search as Parameters<typeof uptoXrpl.status>[2]["search"];
+            const lcp = await uptoXrpl.status(r.ref, xrplReader(network, url, at.deadline), { act: "payment", finality: "validated", ...(search === undefined ? {} : { search }) });
+            return outcomeOf(byLcp(lcp, at.transaction, mine));
           }
           // A claim that closed the channel short of the charge: the channel is gone, and nothing can deliver it now. The
           // answer states as `through` the head the lookup reached, the validated ledger that holds the claim; an answer

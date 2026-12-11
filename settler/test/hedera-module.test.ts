@@ -382,6 +382,9 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
     const answer = (await settler!.settle(body(PRESENTED))) as { transaction: string };
     expect(sent).toHaveLength(1);
     expect(answer).toEqual({ success: true, transaction: sent[0]!.transactionId!.toString(), network: NETWORK, payer: "0.0.5001" });
+    // lcp's read shows the payment after the agreement the option states: the row is final, and a repeat answered from it.
+    expect(await settler!.settle(body(PRESENTED))).toEqual({ success: false, errorReason: "invalid_transaction_state", transaction: answer.transaction, network: NETWORK });
+    expect(sent).toHaveLength(1);
     expect(sent[0]!.contractId!.toString()).toBe(EXECUTOR);
     // executeTransfer(from 0.0.5001, asset HBAR = address(0), to 0.0.4001, 100000000 tinybars, 0x0f2c9d1a): the selector
     // x402's specification states, then the ABI's head of five words and the bytes' length and content.
@@ -398,6 +401,18 @@ describe("the Hedera module, x402/exact/hedera/transfer-executor, given one exec
     // The simulation ran from the fee payer's address, at the gas the transaction carries.
     const simulated = node.calls.find((c) => c.path === "/api/v1/contracts/call");
     expect(simulated?.body).toMatchObject({ from: `0x${(9000).toString(16).padStart(40, "0")}`, gas: sent[0]!.gas!.toNumber() });
+  });
+
+  it("gives the executor's success where the option states no agreement, and keeps the row live: lcp's read shows the payment agreement-unshown, so a repeat is pending naming it and sends nothing", async () => {
+    node = await routes(exampleMirror(E.status.rows[0].entries));
+    const sent: ContractExecuteTransaction[] = [];
+    await startExecutor(sent);
+    // x402's example payment as the vector gives it, its option stating no agreement.
+    expect(B6.accepted.extra?.["legalContextAgreement"]).toBeUndefined();
+    const answer = (await settler!.settle(body(B6))) as { transaction: string };
+    expect(answer).toEqual({ success: true, transaction: sent[0]!.transactionId!.toString(), network: NETWORK, payer: "0.0.5001" });
+    expect(await settler!.settle(body(B6))).toEqual({ success: false, errorReason: "settlement_pending", transaction: answer.transaction, network: NETWORK });
+    expect(sent).toHaveLength(1);
   });
 
   it("refuses an executor it was not given before anything is simulated or sent", async () => {

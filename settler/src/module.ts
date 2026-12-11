@@ -349,10 +349,13 @@ export interface RecordNeeds<P = X402Payment> {
    */
   validity?(payment: P, at: { readonly deadline: number }): Promise<"open" | "passed">;
   /**
-   * Set where the facilitator answers a success on one receipt at the chain's head, whose block a node on another fork
-   * can show and the chain then drop (an EVM class's wait for its receipt): the core gives that success at once, keeps
-   * the row live naming its transaction, and makes it final only once `read` shows the instrument final. Until then a
-   * repeat reads the chain and answers what it shows.
+   * Set where the facilitator's success shows less than lcp's `settled`: a success on one receipt at the chain's head,
+   * whose block a node on another fork can show and the chain then drop (an EVM class's wait for its receipt); or a
+   * success on a pairing at coverage `none`, which shows the payment landed, while lcp's read settles it only once it
+   * shows it after the agreement its option states (read-status rule 7). The core gives that success at once, keeps
+   * the row live naming its transaction, and makes it final only once `read` shows the instrument final: `settled`, or
+   * `failed`, which withdraws the success given. Until then a repeat reads the chain and answers what it shows. No
+   * module of a pairing at coverage `none` that lcp reads makes a row final on its class's success alone.
    */
   readonly successAtHead?: true;
 }

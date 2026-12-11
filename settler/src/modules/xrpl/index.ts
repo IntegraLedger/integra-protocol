@@ -348,7 +348,7 @@ export function xrplRegistration(c: XrplConfig, node: XrplNode = xrplNode(c.node
 
 /** The registration of `x402/upto/xrpl` on the configured network: the module's own facilitator, x402 publishing none. */
 export function uptoRegistration(c: XrplConfig, node: XrplNode = xrplNode(c.node, c.waitMs ?? 30_000)): Registration {
-  return { network: c.network as Network, module: uptoModule(c.network, node), own: [] };
+  return { network: c.network as Network, module: uptoModule(c.network, node, c.node), own: [] };
 }
 
 /**
