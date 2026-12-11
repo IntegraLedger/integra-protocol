@@ -6,7 +6,8 @@
  */
 import type { AtrHash } from "./core.js";
 import { addressWord, bytesOf, concat, hexOf, keccak, keccakHex, uintOf, uintWord, wordAt, type Hex } from "../evm-abi.js";
-import { chainIdOf, isAddress, isObject, normalHash } from "../fields.js";
+import { chainIdOf, checksumRefusal, isAddress, isObject, normalHash } from "../fields.js";
+import type { Refusal } from "../refusal.js";
 import { MAX_SIGNATURE_BYTES } from "./bounds.js";
 import { isLog, isReceipt, namesAsked, rejected, readerFault, type Eip155, type EvmReader } from "./evm.js";
 import {
@@ -79,6 +80,23 @@ function decimalOf(v: unknown, max: bigint): bigint | undefined {
   return n <= max ? n : undefined;
 }
 
+/** Whether `v` is an object of a permission's members alone, `account` among them where `withAccount` is true. */
+function hasMembers(v: unknown, withAccount: boolean): v is Record<string, unknown> {
+  if (!isObject(v)) return false;
+  const names: readonly string[] = withAccount ? ["account", ...MEMBERS] : MEMBERS;
+  const keys = Object.keys(v);
+  return keys.length === names.length && keys.every((k) => names.includes(k));
+}
+
+/**
+ * The refusal of a permission `permissionOf` does not read because the first of its members that is malformed is an
+ * address whose checksum fails, `eip155/address-checksum`; undefined for any other value.
+ */
+export function permissionChecksum(v: unknown, withAccount: boolean): Refusal | undefined {
+  if (!hasMembers(v, withAccount)) return undefined;
+  return checksumRefusal(...(withAccount ? [v["account"]] : []), v["spender"], v["token"]);
+}
+
 /**
  * A permission in the exchange's wire form, with `account` where `withAccount` is true and without it otherwise, and
  * no other member; undefined for anything else.
@@ -86,10 +104,7 @@ function decimalOf(v: unknown, max: bigint): bigint | undefined {
 export function permissionOf(v: unknown, withAccount: true): WholePermission | undefined;
 export function permissionOf(v: unknown, withAccount: false): Permission | undefined;
 export function permissionOf(v: unknown, withAccount: boolean): Permission | undefined {
-  if (!isObject(v)) return undefined;
-  const names: readonly string[] = withAccount ? ["account", ...MEMBERS] : MEMBERS;
-  const keys = Object.keys(v);
-  if (keys.length !== names.length || !keys.every((k) => names.includes(k))) return undefined;
+  if (!hasMembers(v, withAccount)) return undefined;
   const { account, spender, token, allowance, period, start, end, salt, extraData } = v;
   if ((withAccount && !isAddress(account)) || !isAddress(spender) || !isAddress(token)) return undefined;
   const a = decimalOf(allowance, UINT160);
@@ -322,9 +337,10 @@ export interface ReturnRead {
 /**
  * A return as rule 8 of the profile states it: `network`, `manager`, the whole `permission`, and exactly one of
  * `signature` (1 to `MAX_SIGNATURE_BYTES` bytes of hex) and `transaction` (a 32-byte hash), and no other member.
- * Undefined where its shape is not that; `signature` where only its signature is malformed.
+ * Undefined where its shape is not that; `eip155/address-checksum` where what is not is an address's checksum;
+ * `signature` where only its signature is malformed.
  */
-export function returnOf(v: unknown): ReturnRead | undefined | "signature" {
+export function returnOf(v: unknown): ReturnRead | Refusal | undefined | "signature" {
   if (!isObject(v)) return undefined;
   const keys = Object.keys(v);
   const route: SpendPermissionRoute | undefined =
@@ -337,9 +353,10 @@ export function returnOf(v: unknown): ReturnRead | undefined | "signature" {
     return undefined;
   }
   const chainId = chainIdOf(v["network"]);
-  if (chainId === undefined || !isAddress(v["manager"])) return undefined;
+  if (chainId === undefined) return undefined;
+  if (!isAddress(v["manager"])) return checksumRefusal(v["manager"]);
   const permission = permissionOf(v["permission"], true);
-  if (permission === undefined) return undefined;
+  if (permission === undefined) return permissionChecksum(v["permission"], true);
   const base = { network: v["network"] as Eip155, chainId, manager: (v["manager"] as string).toLowerCase() as Hex, permission, route };
   if (route === "transaction") {
     const t = normalHash(v["transaction"]);

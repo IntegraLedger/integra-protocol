@@ -37,7 +37,7 @@ import {
   type Permit2TypedData,
 } from "./evm.js";
 import { addressOfWord, bytesOf, hexOf, sameBytes, uintOf, wordAt } from "./evm-abi.js";
-import { chainIdOf, deepFreeze, isAddress, isObject, normalHash, uint256Of } from "./fields.js";
+import { chainIdOf, checksumRefusal, deepFreeze, isAddress, isObject, normalHash, uint256Of } from "./fields.js";
 import {
   evmPosition,
   failedAt,
@@ -363,7 +363,7 @@ function eip3009Of(option: PaymentRequirements): typeof ID | Refusal | undefined
   // address and not the asset's is Circle's batched payment.
   const verifying = extra?.["verifyingContract"];
   if (verifying !== undefined) {
-    if (!isAddress(verifying)) return refusal("x402/option-malformed");
+    if (!isAddress(verifying)) return checksumRefusal(verifying) ?? refusal("x402/option-malformed");
     if (typeof option.asset !== "string" || verifying.toLowerCase() !== option.asset.toLowerCase()) return refusal("x402/batched-not-eip3009");
   }
   return ID;
@@ -390,17 +390,17 @@ export function tie(
 /**
  * The option filter of EVM pairing `id`, the one its `advertise`, `read`, `build`, `bound` and `reference` apply and
  * through which the root `pairingOf` names it: the option names `id`, and `build` can pay it. An option of `id`'s scheme
- * that the option filter refuses gives that refusal, one `build` cannot pay is `x402/option-malformed`, and any other
- * option is not this pairing's. So no EVM pairing's `read` offers an option its `build` or `bound` refuses on what the
- * option alone says.
+ * that the option filter refuses gives that refusal, one `build` cannot pay is `x402/option-malformed`, or
+ * `eip155/address-checksum` where an address's checksum is what fails, and any other option is not this pairing's. So
+ * no EVM pairing's `read` offers an option its `build` or `bound` refuses on what the option alone says.
  */
 function evmFilter(id: X402PairingId): OptionFilter {
-  const payable = id === ID ? isPayable : isBreadthPayable(id);
+  const payable = id === ID ? eip3009Payable : breadthPayable(id);
   return (o) => {
     const f = optionFilter(o);
     if (isRefusal(f)) return o.scheme === schemeOf(id) ? f : undefined;
     if (f !== optionIdOf(id)) return undefined;
-    return payable(o) ? true : refusal("x402/option-malformed");
+    return payable(o);
   };
 }
 
@@ -417,7 +417,7 @@ async function build(choice: X402Choice, h: AtrHash, act?: Act): Promise<Unsigne
   const nonce = act === "agreement" ? await agreementValue(atr) : atr;
   if (!isObject(choice)) return refusal("x402/not-v2");
   const { required, accepted, from, now } = choice;
-  if (!isAddress(from) || !Number.isSafeInteger(now) || now < 0) return refusal("x402/option-malformed");
+  if (!isAddress(from) || !Number.isSafeInteger(now) || now < 0) return checksumRefusal(from) ?? refusal("x402/option-malformed");
   const wrong = chosen(required, accepted, evmFilter(ID));
   if (wrong !== true) return wrong;
 
@@ -540,7 +540,7 @@ async function eip3009Keys(
   const validBefore = uint256Of(a.validBefore);
   const value = uint256Of(a.value);
   if (!isAddress(a.from) || !isAddress(a.to) || value === undefined || validBefore === undefined) {
-    return refusal("x402/payload-malformed");
+    return checksumRefusal(a.from, a.to) ?? refusal("x402/payload-malformed");
   }
   const asset = (accepted.asset as string).toLowerCase() as Hex;
   return {
@@ -567,7 +567,7 @@ async function authorizer(presented: unknown): Promise<Hex | Refusal> {
   const h = await bound(presented);
   if (isRefusal(h)) return h;
   const from = (presented as Eip3009Payment).payload.authorization.from;
-  return isAddress(from) ? (from.toLowerCase() as Hex) : refusal("x402/payload-malformed");
+  return isAddress(from) ? (from.toLowerCase() as Hex) : (checksumRefusal(from) ?? refusal("x402/payload-malformed"));
 }
 
 /**
@@ -639,21 +639,23 @@ function paymentOf(presented: unknown): Eip3009Payment | Refusal {
   return presented as Eip3009Payment;
 }
 
-/** True for an option `build` can turn into typed data. */
-function isPayable(o: PaymentRequirements): boolean {
+/** True for an option `build` can turn into typed data, else the refusal it earns. */
+function eip3009Payable(o: PaymentRequirements): true | Refusal {
   const extra = o.extra;
-  return (
+  const domain =
     isObject(extra) &&
     typeof extra["name"] === "string" &&
     extra["name"] !== "" &&
     typeof extra["version"] === "string" &&
-    extra["version"] !== "" &&
+    extra["version"] !== "";
+  if (!domain) return refusal("x402/option-malformed");
+  const pays =
     isAddress(o.asset) &&
     isAddress(o.payTo) &&
     (isAmount(o.amount) || o.amount === EIP155_X402[ID].agreement!.floor) &&
     uint256Of(o.amount) !== undefined &&
-    isTimeoutSeconds(o.maxTimeoutSeconds)
-  );
+    isTimeoutSeconds(o.maxTimeoutSeconds);
+  return pays ? true : (checksumRefusal(o.asset, o.payTo) ?? refusal("x402/option-malformed"));
 }
 
 /** `0x` and an even number of hex digits, from `minBytes` to 8 KiB. */
@@ -762,29 +764,29 @@ function optionFilter(option: PaymentRequirements): X402PairingId | Refusal | un
     const flow = extra?.["paymentFlow"];
     if (flow !== undefined && flow !== "authorization" && flow !== "upfront") return undefined;
     if (splitsRefused(extra) !== undefined) return splitsRefused(extra);
-    // An option this pairing names whose asset or `payTo` is no EVM address, a mixed-case spelling that is not its EIP-55
-    // checksum among them, is a malformed option, as on every x402 EVM pairing.
-    if (!isAddress(option.asset) || !isAddress(option.payTo)) return refusal("x402/option-malformed");
+    // An option this pairing names whose asset or `payTo` is no EVM address is a malformed option, as on every x402 EVM
+    // pairing.
+    if (!isAddress(option.asset) || !isAddress(option.payTo)) return checksumRefusal(option.asset, option.payTo) ?? refusal("x402/option-malformed");
     return method === "permit2" ? PERMIT2_EXACT : ERC7710;
   }
   if (option.scheme === "upto") {
     if (chainIdOf(option.network) === undefined) return undefined;
-    if (!isAddress(option.asset) || !isAddress(option.payTo)) return refusal("x402/option-malformed");
+    if (!isAddress(option.asset) || !isAddress(option.payTo)) return checksumRefusal(option.asset, option.payTo) ?? refusal("x402/option-malformed");
     const facilitator = extra?.["facilitatorAddress"];
     if (facilitator === undefined) return refusal("x402/facilitator-missing");
-    if (!isAddress(facilitator)) return refusal("x402/option-malformed");
+    if (!isAddress(facilitator)) return checksumRefusal(facilitator) ?? refusal("x402/option-malformed");
     return PERMIT2_UPTO;
   }
   if (option.scheme === "auth-capture") {
     if (chainIdOf(option.network) === undefined) return undefined;
-    if (!isAddress(option.asset) || !isAddress(option.payTo)) return refusal("x402/option-malformed");
+    if (!isAddress(option.asset) || !isAddress(option.payTo)) return checksumRefusal(option.asset, option.payTo) ?? refusal("x402/option-malformed");
     if (extra === undefined || AUTH_CAPTURE_REQUIRED.some((k) => extra[k] === undefined)) {
       return refusal("x402/option-malformed");
     }
     // An escrow named in no EVM address's spelling is a malformed option; an address that is no deployment's, another
     // escrow.
     const escrow = extra["authCaptureEscrow"];
-    if (escrow !== undefined && !isAddress(escrow)) return refusal("x402/option-malformed");
+    if (escrow !== undefined && !isAddress(escrow)) return checksumRefusal(escrow) ?? refusal("x402/option-malformed");
     if (deploymentOf(extra) === undefined) return refusal("x402/escrow-not-canonical");
     const flow = extra["paymentFlow"];
     if (flow !== undefined && flow !== "escrow" && flow !== "authorization") return refusal("x402/flow-not-carried");
@@ -842,23 +844,24 @@ function isReferenceManager(manager: unknown, network: unknown): boolean {
 }
 
 /**
- * An option `build` can use: its amount and time bound; for auth-capture also the token's EIP-712 name and version, the
- * escrow terms `authCaptureTerms` reads, and a `maxTimeoutSeconds` below 2^48, since `now` plus it is the payment's
- * `preApprovalExpiry`, a `uint48`.
+ * True for an option `build` can use, else the refusal it earns: its amount and time bound; for auth-capture also the
+ * token's EIP-712 name and version, a `maxTimeoutSeconds` below 2^48, since `now` plus it is the payment's
+ * `preApprovalExpiry`, a `uint48`, and the escrow terms, with `authCaptureTerms`' refusal.
  */
-function isBreadthPayable(id: X402PairingId) {
+function breadthPayable(id: X402PairingId) {
   const escrow = schemeOf(id) === "auth-capture";
-  return (o: PaymentRequirements): boolean =>
-    isObject(o) &&
-    isAmount(o.amount) &&
-    uint256Of(o.amount) !== undefined &&
-    isTimeoutSeconds(o.maxTimeoutSeconds) &&
-    (!escrow ||
-      (isObject(o.extra) &&
-        isNonEmpty(o.extra["name"]) &&
-        isNonEmpty(o.extra["version"]) &&
-        o.maxTimeoutSeconds < UINT48_LIMIT &&
-        !isRefusal(authCaptureTerms(o))));
+  return (o: PaymentRequirements): true | Refusal => {
+    const pays =
+      isObject(o) &&
+      isAmount(o.amount) &&
+      uint256Of(o.amount) !== undefined &&
+      isTimeoutSeconds(o.maxTimeoutSeconds) &&
+      (!escrow ||
+        (isObject(o.extra) && isNonEmpty(o.extra["name"]) && isNonEmpty(o.extra["version"]) && o.maxTimeoutSeconds < UINT48_LIMIT));
+    if (!pays) return refusal("x402/option-malformed");
+    const terms = escrow ? authCaptureTerms(o) : undefined;
+    return isRefusal(terms) ? terms : true;
+  };
 }
 
 /**
@@ -874,7 +877,7 @@ function choiceOf(
   if (nonce === null) return refusal("x402/payload-malformed");
   if (!isObject(choice)) return refusal("x402/not-v2");
   const { required, accepted, from, now } = choice;
-  if (!isAddress(from) || !Number.isSafeInteger(now) || now < 0) return refusal("x402/option-malformed");
+  if (!isAddress(from) || !Number.isSafeInteger(now) || now < 0) return checksumRefusal(from) ?? refusal("x402/option-malformed");
   const wrong = chosen(required, accepted, evmFilter(id));
   if (wrong !== true) return wrong;
   return { chainId: chainIdOf(accepted.network)!, deadline: BigInt(now) + BigInt(accepted.maxTimeoutSeconds), h: nonce };
@@ -975,7 +978,9 @@ function permit2Presented(
   const witness = strings(isObject(a) ? (a as Record<string, unknown>)["witness"] : undefined, ["to"] as const);
   if (a === undefined || permitted === undefined || witness === undefined) return refusal("x402/payload-malformed");
   const proxy = id === PERMIT2_UPTO ? UPTO_PERMIT2_PROXY : EXACT_PERMIT2_PROXY;
-  if (a.spender.toLowerCase() !== proxy.toLowerCase()) return refusal("x402/spender-not-proxy");
+  if (!isAddress(a.spender) || a.spender.toLowerCase() !== proxy.toLowerCase()) {
+    return checksumRefusal(a.spender) ?? refusal("x402/spender-not-proxy");
+  }
   if (id === PERMIT2_UPTO && strings(witness, ["facilitator"] as const) === undefined) {
     return refusal("x402/payload-malformed");
   }
@@ -1024,11 +1029,10 @@ function permit2Keys(id: typeof PERMIT2_EXACT | typeof PERMIT2_UPTO) {
     const upto = id === PERMIT2_UPTO;
     const facilitator = a.witness["facilitator"];
     if (!isAddress(a.from) || !isAddress(a.witness["to"]) || !isAddress(a.permitted.token) || deadline === undefined) {
-      return refusal("x402/payload-malformed");
+      return checksumRefusal(a.from, a.witness["to"], a.permitted.token) ?? refusal("x402/payload-malformed");
     }
-    if (amount === undefined || validAfter === undefined || (upto && !isAddress(facilitator))) {
-      return refusal("x402/payload-malformed");
-    }
+    if (amount === undefined || validAfter === undefined) return refusal("x402/payload-malformed");
+    if (upto && !isAddress(facilitator)) return checksumRefusal(facilitator) ?? refusal("x402/payload-malformed");
     return {
       network: p.accepted.network as Eip155,
       asset: (p.accepted.asset as string).toLowerCase() as Hex,
@@ -1059,7 +1063,7 @@ function permit2Authorizer(id: typeof PERMIT2_EXACT | typeof PERMIT2_UPTO) {
   return async (presented: unknown): Promise<Hex | Refusal> => {
     const r = permit2Presented(id, presented);
     if (isRefusal(r)) return r;
-    return isAddress(r.a.from) ? (r.a.from.toLowerCase() as Hex) : refusal("x402/payload-malformed");
+    return isAddress(r.a.from) ? (r.a.from.toLowerCase() as Hex) : (checksumRefusal(r.a.from) ?? refusal("x402/payload-malformed"));
   };
 }
 
@@ -1205,8 +1209,9 @@ async function erc7710Build(choice: X402Choice, h: AtrHash): Promise<X402Unsigne
       salt: c.h,
     },
     complete(d: { delegationManager: Hex; permissionContext: Hex; delegator: Hex }): PaymentPayload | Refusal {
-      if (!isObject(d) || !isAddress(d.delegationManager) || !isAddress(d.delegator)) {
-        return refusal("x402/payload-malformed");
+      if (!isObject(d)) return refusal("x402/payload-malformed");
+      if (!isAddress(d.delegationManager) || !isAddress(d.delegator)) {
+        return checksumRefusal(d.delegationManager, d.delegator) ?? refusal("x402/payload-malformed");
       }
       if (bytesOf(d.permissionContext, MAX_CONTEXT) === undefined) return refusal("x402/permission-context-malformed");
       return paymentWith(required, accepted, {
@@ -1220,7 +1225,10 @@ async function erc7710Build(choice: X402Choice, h: AtrHash): Promise<X402Unsigne
 
 const MAX_CONTEXT = 32_768;
 
-/** The ERC-7710 payload of a presented payment. */
+/**
+ * The ERC-7710 payload of a presented payment. Its `delegationManager`, the contract the settler calls, is held to its
+ * checksum; x402's `erc7710` option names no manager, so there is none to hold it to.
+ */
 function erc7710Presented(
   id: typeof ERC7710 | typeof ERC7710_SALT,
   presented: unknown,
@@ -1232,13 +1240,16 @@ function erc7710Presented(
   if (d === undefined || typeof ctx !== "string" || ctx.length > 2 + 2 * MAX_CONTEXT) {
     return refusal("x402/payload-malformed");
   }
+  const checksum = checksumRefusal(d.delegationManager);
+  if (checksum !== undefined) return checksum;
   return { p: got.p, d: { delegationManager: d.delegationManager, delegator: d.delegator, permissionContext: ctx } };
 }
 
-/** The unsigned level: H from the echoed `extensions.legalContext.info`. */
+/** The unsigned level, through any manager's address: H from the echoed `extensions.legalContext.info`. */
 async function erc7710Bound(presented: unknown): Promise<AtrHash | Refusal> {
   const r = erc7710Presented(ERC7710, presented);
   if (isRefusal(r)) return r;
+  if (!isAddress(r.d.delegationManager)) return refusal("x402/payload-malformed");
   const lc = isObject(r.p.extensions) ? r.p.extensions[LEGAL_CONTEXT] : undefined;
   const decoded = fromLegalContext({ legalContext: isObject(lc) ? lc["info"] : undefined });
   return decoded === null ? refusal("x402/no-legal-context") : decoded.h;
@@ -1280,7 +1291,9 @@ function erc7710Keys(id: typeof ERC7710 | typeof ERC7710_SALT) {
     const h = await (id === ERC7710 ? erc7710Bound(presented) : erc7710SaltBound(presented));
     if (isRefusal(h)) return h;
     const { p, d } = erc7710Presented(id, presented) as { p: PaymentPayload; d: { delegator: string; permissionContext: string } };
-    if (!isAddress(d.delegator) || !isAddress(p.accepted.asset)) return refusal("x402/payload-malformed");
+    if (!isAddress(d.delegator) || !isAddress(p.accepted.asset)) {
+      return checksumRefusal(d.delegator, p.accepted.asset) ?? refusal("x402/payload-malformed");
+    }
     let payer = d.delegator.toLowerCase() as Hex;
     // The payment presented: the leaf delegation whole, by its EIP-712 hash, which status compares with the leaf a
     // `RedeemedDelegation` log carries. At the level that signs no H, a context that does not decode as the reference
@@ -1328,11 +1341,12 @@ interface AuthCaptureTerms {
 
 /**
  * The escrow terms an auth-capture option fixes, or `x402/option-malformed`: `captureAuthorizer` and `feeRecipient`
- * addresses, `receiverAuthorizer` and `policy` addresses when present (absent reads as the zero address), the amount
+ * addresses, `receiverAuthorizer` and `policy` addresses when present (absent reads as the zero address), else
+ * `eip155/address-checksum` where the first that is not an address fails only its checksum, the amount
  * below 2^120 (`PaymentInfo.maxAmount`, a `uint120`), `captureDeadline` and `refundDeadline` below 2^48 (`uint48`), and
  * `minFeeBps` and `maxFeeBps` at most 65,535 (`uint16`). An option whose `paymentFlow` is `authorization` settles as the
  * escrow's `charge`, which the auth-capture EVM scheme allows only with a non-zero `receiverAuthorizer`. The option
- * filter (`isBreadthPayable`) applies this, so `build`, `bound` and `reference` read the terms of an option it serves.
+ * filter (`breadthPayable`) applies this, so `build`, `bound` and `reference` read the terms of an option it serves.
  */
 function authCaptureTerms(o: PaymentRequirements): AuthCaptureTerms | Refusal {
   const extra = o.extra as Record<string, unknown>;
@@ -1351,7 +1365,8 @@ function authCaptureTerms(o: PaymentRequirements): AuthCaptureTerms | Refusal {
   const maxFeeBps = uintMember(extra["maxFeeBps"]);
   const maxAmount = uint256Of(o.amount);
   if (operator === undefined || feeReceiver === undefined || receiverAuthorizer === undefined || policy === undefined) {
-    return refusal("x402/option-malformed");
+    const named = [extra["captureAuthorizer"], extra["feeRecipient"], extra["receiverAuthorizer"] ?? ZERO_ADDRESS, extra["policy"] ?? ZERO_ADDRESS];
+    return checksumRefusal(...named) ?? refusal("x402/option-malformed");
   }
   if (authorizationExpiry === undefined || refundExpiry === undefined || maxAmount === undefined) {
     return refusal("x402/option-malformed");
@@ -1510,7 +1525,7 @@ function authCapturePresented(
     signed = nonceAsHash(a.nonce);
     expiry = uint256Of(a.deadline);
   }
-  if (!isAddress(payer) || expiry === undefined || expiry >= 1n << 48n) return refusal("x402/payload-malformed");
+  if (!isAddress(payer) || expiry === undefined || expiry >= 1n << 48n) return checksumRefusal(payer) ?? refusal("x402/payload-malformed");
   if (signed === undefined) return refusal("x402/nonce-not-payment");
   const signatureNonce = paymentHash(t.chainId, t.deployment.escrow, t.info(ZERO_ADDRESS, salt, expiry));
   if (isRefusal(signatureNonce) || signatureNonce !== signed) return refusal("x402/nonce-not-payment");

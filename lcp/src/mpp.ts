@@ -29,7 +29,7 @@ import {
   type Permit2TypedData,
   type TransferLog,
 } from "./evm.js";
-import { isAddress, normalHash, uint256Of } from "./fields.js";
+import { checksumRefusal, isAddress, normalHash, uint256Of } from "./fields.js";
 import {
   asWire,
   byType,
@@ -43,8 +43,6 @@ import {
   credentialOf,
   decodeObject,
   deepFreeze,
-  didPkhAddress,
-  isPkhSource,
   pairingsOfPlaced,
   echoedFor,
   echoedOf,
@@ -59,6 +57,7 @@ import {
   positionOf,
   read,
   requestAddress,
+  sourceAddress,
   tie,
   type Checked,
   type Chosen,
@@ -322,7 +321,7 @@ function offerFor(choice: MppChoice, h: AtrHash, pairing: ChargeId): Chosen | Re
   const held = chosenHeld(choice.challenge, pairing);
   if (isRefusal(held)) return held;
   if (typeof h !== "string" || !hashEquals(held.h, h)) return refusal("mpp/id-not-ours");
-  if (!isAddress(choice.from)) return refusal("mpp/input-malformed");
+  if (!isAddress(choice.from)) return checksumRefusal(choice.from) ?? refusal("mpp/input-malformed");
   return held.checked;
 }
 
@@ -554,7 +553,7 @@ async function authorizationKeys(input: unknown): Promise<(Omit<EvmRef, "payee">
   const value = uint256Of(p["value"]);
   const validBefore = uint256Of(p["validBefore"]);
   if (!isAddress(p["from"]) || !isAddress(p["to"]) || value === undefined || validBefore === undefined) {
-    return refusal("mpp/credential-malformed");
+    return checksumRefusal(p["from"], p["to"]) ?? refusal("mpp/credential-malformed");
   }
   const digest = await transferDigest({ from: p["from"], to: p["to"], value });
   if (typeof digest !== "string") return digest;
@@ -576,7 +575,7 @@ async function authorizationAuthorizer(input: unknown): Promise<Hex | Refusal> {
   const h = await authorizationBound(input);
   if (typeof h !== "string") return h;
   const from = (input as MppCredential).payload["from"];
-  return isAddress(from) ? (from.toLowerCase() as Hex) : refusal("mpp/credential-malformed");
+  return isAddress(from) ? (from.toLowerCase() as Hex) : (checksumRefusal(from) ?? refusal("mpp/credential-malformed"));
 }
 
 // ── mpp/charge/evm/permit2.
@@ -584,7 +583,7 @@ async function authorizationAuthorizer(input: unknown): Promise<Hex | Refusal> {
 async function permit2Build(choice: MppChoice, h: AtrHash): Promise<MppUnsigned | Refusal> {
   const o = offerFor(choice, h, PERMIT2_ID);
   if (isRefusal(o)) return o;
-  if (!isAddress(choice.spender)) return refusal("mpp/input-malformed");
+  if (!isAddress(choice.spender)) return checksumRefusal(choice.spender) ?? refusal("mpp/input-malformed");
   const chainId = chainOf(o);
   const currency = str(o.request["currency"]) as Hex;
   const recipient = str(o.request["recipient"]) as Hex;
@@ -726,38 +725,39 @@ async function permit2Keys(input: unknown, issue?: unknown): Promise<(Omit<EvmRe
   const chainId = echoedChain(b.checked);
   if (isRefusal(chainId)) return chainId;
   const permit2 = b.checked.details["permit2Address"];
-  if (permit2 !== undefined && !isAddress(permit2)) return refusal("mpp/request-malformed");
-  const from = didPkhAddress(presented.source);
-  if (from === undefined) return isPkhSource(presented.source) ? refusal("mpp/credential-malformed") : refusal("mpp/source-required");
+  if (permit2 !== undefined && !isAddress(permit2)) return checksumRefusal(permit2) ?? refusal("mpp/request-malformed");
+  const from = sourceAddress(presented.source);
+  if (isRefusal(from)) return from;
   const p = presented.payload;
   const permit = p["permit"];
   const details = p["transferDetails"];
   const deadline = isObject(permit) ? uint256Of(permit["deadline"]) : undefined;
   const first = Array.isArray(details) && details.length > 0 && isObject(details[0]) ? details[0] : undefined;
   const value = first === undefined ? undefined : uint256Of(first["requestedAmount"]);
-  if (deadline === undefined || first === undefined || !isAddress(first["to"]) || value === undefined) {
-    return refusal("mpp/credential-malformed");
-  }
+  if (deadline === undefined || first === undefined) return refusal("mpp/credential-malformed");
+  if (!isAddress(first["to"]) || value === undefined) return checksumRefusal(first["to"]) ?? refusal("mpp/credential-malformed");
   const digest = await transferDigest({ from, to: first["to"], value });
   if (typeof digest !== "string") return digest;
   const permitted = isObject(permit) && Array.isArray(permit["permitted"]) ? permit["permitted"] : undefined;
   const signedNonce = isObject(permit) ? uint256Of(permit["nonce"]) : undefined;
   const w = p["witness"] as { [k: string]: Json };
-  const pairs = (list: readonly unknown[] | undefined, a: string, b: string): string | undefined => {
-    if (list === undefined || list.length === 0) return undefined;
+  const pairs = (list: readonly unknown[] | undefined, a: string, b: string): { text: string } | Refusal => {
+    if (list === undefined || list.length === 0) return refusal("mpp/credential-malformed");
     const out: string[] = [];
     for (const x of list) {
-      const amount = isObject(x) ? uint256Of(x[b]) : undefined;
-      if (!isObject(x) || !isAddress(x[a]) || amount === undefined) return undefined;
-      out.push(`${(x[a] as string).toLowerCase()}:${amount}`);
+      if (!isObject(x)) return refusal("mpp/credential-malformed");
+      const address = x[a];
+      const amount = uint256Of(x[b]);
+      if (!isAddress(address) || amount === undefined) return checksumRefusal(address) ?? refusal("mpp/credential-malformed");
+      out.push(`${address.toLowerCase()}:${amount}`);
     }
-    return out.join(",");
+    return { text: out.join(",") };
   };
-  const permittedText = pairs(permitted, "token", "amount");
-  const transfersText = pairs(details as unknown[], "to", "requestedAmount");
-  if (permittedText === undefined || transfersText === undefined || signedNonce === undefined || typeof w["externalId"] !== "string") {
-    return refusal("mpp/credential-malformed");
-  }
+  const permittedPairs = pairs(permitted, "token", "amount");
+  if (isRefusal(permittedPairs)) return permittedPairs;
+  const transferPairs = pairs(details as unknown[], "to", "requestedAmount");
+  if (isRefusal(transferPairs)) return transferPairs;
+  if (signedNonce === undefined || typeof w["externalId"] !== "string") return refusal("mpp/credential-malformed");
   const witness = witnessWord(w["challengeHash"] as Hex, w["externalId"]);
   const others = issueWitnesses(issue, b.h, chainId);
   if (isRefusal(others)) return others;
@@ -769,11 +769,11 @@ async function permit2Keys(input: unknown, issue?: unknown): Promise<(Omit<EvmRe
     authorization: { scheme: "permit2", at: permit2 ?? PERMIT2, nonce, deadline: deadline.toString(), asset: currency },
     payer: from.toLowerCase() as Hex,
     presented: {
-      permitted: permittedText,
+      permitted: permittedPairs.text,
       nonce: hexOf(uintWord(signedNonce)),
       deadline: deadline.toString(),
       owner: from.toLowerCase(),
-      transfers: transfersText,
+      transfers: transferPairs.text,
       witness,
     },
     witnesses: [witness, ...others.filter((x, i) => !sameBytes(x, witness) && others.findIndex((y) => sameBytes(x, y)) === i)],
@@ -782,17 +782,14 @@ async function permit2Keys(input: unknown, issue?: unknown): Promise<(Omit<EvmRe
 
 /**
  * The permit's owner: the address of the credential's `did:pkh` `source`, which MPP requires the signature to recover
- * to, lowercase. Permit2's signature does not cover the owner. A source that is no `did:pkh:eip155` DID is
- * `mpp/source-required`, and one that names no address `mpp/credential-malformed`.
+ * to, lowercase. Permit2's signature does not cover the owner. A source that names none is refused (`sourceAddress`).
  */
 async function permit2Authorizer(input: unknown): Promise<Hex | Refusal> {
   const presented = credentialOf(input);
   if (isRefusal(presented)) return presented;
   const h = await permit2Bound(presented);
   if (typeof h !== "string") return h;
-  const from = didPkhAddress(presented.source);
-  if (from === undefined) return isPkhSource(presented.source) ? refusal("mpp/credential-malformed") : refusal("mpp/source-required");
-  return from.toLowerCase() as Hex;
+  return sourceAddress(presented.source);
 }
 
 // ── mpp/charge/evm/transaction and mpp/charge/evm/hash.
@@ -939,8 +936,8 @@ async function referenceFor(
   if (isRefusal(asset)) return asset;
   const chainId = echoedChain(e);
   if (isRefusal(chainId)) return chainId;
-  const from = didPkhAddress(presented["source"]);
-  if (from === undefined) return isPkhSource(presented["source"]) ? refusal("mpp/credential-malformed") : refusal("mpp/source-required");
+  const from = sourceAddress(presented["source"]);
+  if (isRefusal(from)) return from;
   const digest = await transferDigest({ from });
   if (typeof digest !== "string") return digest;
   const transaction = namedTransaction(presented["payload"]);

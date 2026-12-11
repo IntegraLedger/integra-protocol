@@ -22,7 +22,7 @@ import { finalAt } from "./internal/evm.js";
 import { MAX_KEY_AUTHORIZATION_BYTES, MAX_SCOPES, readKeyAuthorization } from "./internal/key-authorization.js";
 import { CALLS, VALID_BEFORE, decodeEnvelope, senderSigned } from "./internal/tempo-envelope.js";
 import { readReceiptAtMark } from "./receipt.js";
-import { isAddress, isObject, normalHash } from "./fields.js";
+import { checksumRefusal, isAddress, isObject, normalHash } from "./fields.js";
 import { isRefusal, refusal, type Refusal } from "./refusal.js";
 import { rlpBytes, rlpList, rlpUint, rlpUintBytes, type RlpItem } from "./rlp.js";
 import type { AtrHash } from "./core.js";
@@ -107,7 +107,7 @@ export function decodeTempoTx(
 /** `transferWithMemo(to, amount, memo)` calldata: the selector, then the three 32-byte words. */
 export function memoCalldata(to: Hex, amount: bigint, memo: Hex): Hex | Refusal {
   const m = normalHash(memo);
-  if (!isAddress(to) || !isUint(amount, 256n) || m === null) return refusal("tempo/tx-malformed");
+  if (!isAddress(to) || !isUint(amount, 256n) || m === null) return checksumRefusal(to) ?? refusal("tempo/tx-malformed");
   return hexOf(concat([bytesOf(TRANSFER_WITH_MEMO_SELECTOR)!, addressWord(to), uintWord(amount), bytes32Word(m)]));
 }
 
@@ -130,7 +130,7 @@ export function tempoChannelId(d: TempoDescriptor & { escrow: Hex; chainId: numb
   const salt = normalHash(d.salt);
   const nonceHash = normalHash(d.expiringNonceHash);
   for (const a of [d.payer, d.payee, d.operator, d.token, d.authorizedSigner, d.escrow]) {
-    if (!isAddress(a)) return refusal("tempo/descriptor-mismatch");
+    if (!isAddress(a)) return checksumRefusal(a) ?? refusal("tempo/descriptor-mismatch");
   }
   if (salt === null || nonceHash === null || !Number.isSafeInteger(d.chainId) || d.chainId <= 0) {
     return refusal("tempo/descriptor-mismatch");
@@ -157,7 +157,7 @@ export function tempoChannelId(d: TempoDescriptor & { escrow: Hex; chainId: numb
 export function expiringNonceHash(signedTx: Uint8Array, sender: Hex): Hex | Refusal {
   const items = decodeEnvelope(signedTx);
   if (isRefusal(items)) return items;
-  if (!isAddress(sender)) return refusal("tempo/tx-malformed");
+  if (!isAddress(sender)) return checksumRefusal(sender) ?? refusal("tempo/tx-malformed");
   return keccakHex(concat([senderSigned(items), bytesOf(sender)!]));
 }
 
@@ -197,23 +197,25 @@ export function encodeKeyAuthorization(a: TempoKeyAuthorization, signature?: Hex
   const bad = refusal("tempo/key-authorization-malformed");
   if (typeof a !== "object" || a === null) return bad;
   const witness = normalHash(a.witness);
-  if (!isUint(a.chainId, 64n) || !isUint(a.expiry, 64n) || witness === null || !isAddress(a.keyId)) return bad;
+  if (!isUint(a.chainId, 64n) || !isUint(a.expiry, 64n) || witness === null) return bad;
+  if (!isAddress(a.keyId)) return checksumRefusal(a.keyId) ?? bad;
   if (a.keyType !== 0 && a.keyType !== 1 && a.keyType !== 2) return bad;
   if (!Array.isArray(a.limits) || a.limits.length > MAX_SCOPES) return bad;
   if (!Array.isArray(a.allowedCalls) || a.allowedCalls.length > MAX_SCOPES) return bad;
   const limits: Uint8Array[] = [];
   for (const l of a.limits) {
-    if (!isAddress(l.token) || !isUint(l.limit, 256n) || !isUint(l.period, 64n)) return bad;
+    if (!isAddress(l.token) || !isUint(l.limit, 256n) || !isUint(l.period, 64n)) return checksumRefusal(l.token) ?? bad;
     limits.push(rlpList([rlpBytes(bytesOf(l.token)!), rlpUintBytes(l.limit), rlpUintBytes(l.period)]));
   }
   const scopes: Uint8Array[] = [];
   for (const s of a.allowedCalls) {
-    if (!isAddress(s.target) || !Array.isArray(s.selectorRules) || s.selectorRules.length > MAX_SCOPES) return bad;
+    if (!isAddress(s.target) || !Array.isArray(s.selectorRules) || s.selectorRules.length > MAX_SCOPES) return checksumRefusal(s.target) ?? bad;
     const rules: Uint8Array[] = [];
     for (const r of s.selectorRules) {
       const selector = bytesOf(r.selector, 4);
       if (selector === undefined || selector.length !== 4) return bad;
-      if (!Array.isArray(r.recipients) || r.recipients.length > MAX_SCOPES || !r.recipients.every(isAddress)) return bad;
+      if (!Array.isArray(r.recipients) || r.recipients.length > MAX_SCOPES) return bad;
+      if (r.recipients.some((x) => !isAddress(x))) return checksumRefusal(...r.recipients) ?? bad;
       rules.push(rlpList([rlpBytes(selector), rlpList(r.recipients.map((x) => rlpBytes(bytesOf(x)!)))]));
     }
     scopes.push(rlpList([rlpBytes(bytesOf(s.target)!), rlpList(rules)]));

@@ -293,7 +293,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
 
   it("each credential is bound by one pairing, each pairing that binds binds one, and each change is presented to it", () => {
     expect(PRESENTED.map((p) => p.pairing.id).sort()).toEqual([...BINDING].sort());
-    rowsOf(answers, "each credential's challenge changed, presented to the pairing that binds it", { exact: 4995 });
+    rowsOf(answers, "each credential's challenge changed, presented to the pairing that binds it", { exact: 5034 });
   });
 
   it("pairingsOfPlaced names the pairing exactly where pairingsOf names it, with the Lightning invoice written", () => {
@@ -324,7 +324,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
 
   it("under a challenge pairingsOfPlaced does not name, bound and reference refuse with the code pairingsOf gives", () => {
     const refused = rowsOf(answers, "every answer", {
-      exact: 2150,
+      exact: 2152,
       keep: ["the challenges pairingsOfPlaced does not name for the pairing, nor the push form reads as landed", (a) => !a.named && !a.landed],
       leave: ["the challenges it names, or the push form reads as landed", (a) => a.named || a.landed],
     });
@@ -340,7 +340,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
 
   it("under a challenge it names, bound gives H again or a refusal naming what it compares, and reference reads", () => {
     const named = rowsOf(answers, "every answer", {
-      exact: 2845,
+      exact: 2882,
       keep: ["the challenges pairingsOfPlaced names for the pairing, or the push form reads as landed", (a) => a.named || a.landed],
       leave: ["the challenges it does not name, nor the push form reads as landed", (a) => !a.named && !a.landed],
     });
@@ -362,7 +362,7 @@ describe("each MPP pairing's bound and reference hold the echoed challenge to th
         seen.add(`${a.pairing} ${code}`);
       }
     }
-    expect([bindings, named.length - bindings]).toEqual([2533, 312]);
+    expect([bindings, named.length - bindings]).toEqual([2566, 316]);
     const listed = Object.entries(COMPARES).flatMap(([id, codes]) => Object.keys(codes).map((c) => `${id} ${c}`));
     expect([...seen].sort()).toEqual(listed.sort());
   }, 0);
@@ -396,7 +396,7 @@ const ROWS = rowsOf(
     return rowsOf(v.boundChallenge.rows, `${f} boundChallenge.rows`).map((row, i) => ({ file: f, i, row, credential: at(v, row.credential) as MppCredential }));
   }),
   "every MPP vector file's boundChallenge rows",
-  { exact: 41 },
+  { exact: 47 },
 );
 
 describe("the MPP vector files' boundChallenge rows", () => {

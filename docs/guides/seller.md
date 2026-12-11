@@ -38,7 +38,8 @@ implements; [What it does not serve](./settler.md#what-it-does-not-serve) lists 
 
 The ATR's binding slot ties the record to one payment. On x402, `tie(accepts, request)` records every option the
 challenge offers, exactly as issued, and the commitment to the request it answers: the method, the path, the query
-and SHA-256 over the body exactly as received. The party slots carry whatever the parties agreed, as bytes.
+and SHA-256 over the body exactly as received. The party slots carry whatever the parties agreed, as bytes. An option
+that states [the starting point](#the-starting-point) of its payment's read states it before `tie`.
 
 ## 2. Store the bytes and link them
 
@@ -229,6 +230,139 @@ authorization used by block 100: true
 recovered from the chain alone: true
 ```
 
+## The starting point
+
+A **starting point** is the block a payment's read starts from: a final block of the chain the option is paid on,
+which the seller reads before it makes H and states in the option, as its number and its hash. The buyer signs nothing
+for this sale until it has the option, so no payment of it lies at or before that block, and a search that begins
+there misses none. The profiles call it the position at issue ([read-status](../../lcp/profiles/read-status.md),
+rule 4).
+
+State one. It is optional, and what a seller without one gives up is the answer that a payment never landed: a search
+with no start proves no absence, so an unpaid sale can only read `pending`, `absence-unproven`, however long the
+seller waits, unless the chain's state alone proves it, as it does on x402's Permit2 pairings.
+
+- **Read it in the background, not while answering a request.** A timer reads the chain's final block and keeps it. An
+  older block is as right as the newest, and only lengthens an unpaid sale's search. On Solana, refresh it every second
+  or two: that search reads every block whole, and each second of the block's age adds about 7 to 17 MB to it.
+- **Write it before the ATR is tied**, with `withPosition`, so that the option the ATR binds states it.
+- **Serve exactly the same one when the buyer returns to pay**, from your own record of H, whatever the timer has read
+  since: one H states one starting point on each chain, its agreement's options included. `reference` refuses a payment
+  whose option states another, `x402/accepted-not-option` on x402 and `mpp/challenge-not-option` on MPP.
+
+Where the seller's server library writes the option:
+
+- **x402.** The stock server builds its options again on the paid request. Its middleware (`@x402/express`,
+  `@x402/hono` and `@x402/next` 2.31.0) gives the paid request's payment header to an option's `price(context)`
+  function, as `context.paymentHeader`, whose answer's `extra` states the starting point; and to every
+  `enrichPaymentRequiredResponse` hook, as `context.transportContext.request.paymentHeader`, which can add it to an
+  option's `extra`. A route's own `extra` is the same for every sale, so it cannot state it.
+- **MPP.** It rides in the challenge's `opaque`, as one string, which `withPosition` of `@integraledger/lcp/mpp` writes
+  and `place` keeps. `@solana/pay-kit` and mpp-rb's `MppHandler#charge` cannot set `opaque`, so a challenge either one
+  writes states none.
+
+This program is an x402 seller's: a timer, a `price` function, and a buyer that pays after the timer has read another
+block. The payment is for the starting point its H was made with.
+
+```ts
+import { assemble, isRefusal, newAtrId } from "@integraledger/lcp";
+import {
+  decodePaymentSignature,
+  encodeHeader,
+  exactEip3009,
+  requestCommitment,
+  tie,
+  withPosition,
+  type IssuePosition,
+  type PaymentRequirements,
+} from "@integraledger/lcp/x402";
+import type { TypedDataDefinition } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+
+const priced: PaymentRequirements = {
+  scheme: "exact",
+  network: "eip155:84532",
+  amount: "10000",
+  asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  payTo: "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+  maxTimeoutSeconds: 60,
+  extra: { name: "USDC", version: "2" },
+};
+
+// The background read. `finalized` stands in for the seller's node, eth_getBlockByNumber("finalized", false), and
+// answers a block 45 blocks on each time it is asked.
+let head = 33_000_000n;
+async function finalized() {
+  head += 45n;
+  return { number: head, hash: `0x${head.toString(16).padStart(64, "0")}` };
+}
+async function readStart(): Promise<IssuePosition> {
+  const block = await finalized();
+  return { number: block.number.toString(), hash: block.hash };
+}
+let start = await readStart();
+async function refresh() {
+  start = await readStart();
+}
+setInterval(refresh, 60_000).unref();
+
+// The seller's record: each H it issued, and the option as issued under it.
+const issued = new Map<string, PaymentRequirements>();
+
+/** What x402's middleware asks on every request: on the paid one, with the payment's header. */
+async function price(context: { paymentHeader?: string }) {
+  let option: PaymentRequirements | undefined;
+  if (context.paymentHeader !== undefined) {
+    const payment = decodePaymentSignature(context.paymentHeader);
+    const h = isRefusal(payment) ? payment : await exactEip3009.bound(payment);
+    if (!isRefusal(h)) option = issued.get(h);
+  }
+  const stated = option ?? withPosition(priced, start);
+  if (isRefusal(stated)) throw new Error(stated.code);
+  return { asset: stated.asset, amount: stated.amount, extra: stated.extra ?? {} };
+}
+
+// The unpaid request: the option states the starting point, then the ATR binds the option.
+const option: PaymentRequirements = { ...priced, ...(await price({})) };
+const request = await requestCommitment({ method: "GET", target: "/v1/quote", body: new Uint8Array() });
+if (isRefusal(request)) throw new Error(request.code);
+const terms = new TextEncoder().encode('{"text":"One quote for 10000 base units of USDC."}');
+const atr = await assemble(newAtrId(), tie([option], request), [["terms", terms]]);
+if (isRefusal(atr)) throw new Error(atr.code);
+issued.set(atr.atrHash, option);
+console.log("issued with block", start.number);
+
+// The buyer signs, in brief: see the buyer guide. Meanwhile the timer reads another block.
+const payer = privateKeyToAccount(generatePrivateKey());
+const required = { x402Version: 2 as const, resource: { url: "https://api.seller.example/v1/quote" }, accepts: [option] };
+const unsigned = await exactEip3009.build({ required, accepted: option, from: payer.address, now: 1790000000 }, atr.atrHash);
+if (isRefusal(unsigned)) throw new Error(unsigned.code);
+const signed = unsigned.complete(await payer.signTypedData(unsigned.typedData as TypedDataDefinition));
+if (isRefusal(signed)) throw new Error(signed.code);
+const paymentHeader = encodeHeader(signed);
+if (isRefusal(paymentHeader)) throw new Error(paymentHeader.code);
+await refresh();
+console.log("the timer now holds block", start.number);
+
+// The paid request: the same option, from the record, and the read starts from the block it states.
+const again: PaymentRequirements = { ...priced, ...(await price({ paymentHeader })) };
+const ref = await exactEip3009.reference(signed, again);
+console.log("the read starts from block", isRefusal(ref) ? ref.code : ref.position?.number.toString());
+
+// The timer's block instead: the option is not the one the buyer answered.
+const other = withPosition(priced, start);
+if (isRefusal(other)) throw new Error(other.code);
+const refused = await exactEip3009.reference(signed, other);
+console.log("with the timer's block:", isRefusal(refused) ? refused.code : "read");
+```
+
+```text
+issued with block 33000045
+the timer now holds block 33000090
+the read starts from block 33000045
+with the timer's block: x402/accepted-not-option
+```
+
 ## The agreement URL
 
 Where the chosen pairing's `data.coverage` is `none`, the payment is not a public proof of H, and the buyer gates
@@ -324,8 +458,9 @@ true
 
 ## What the seller keeps
 
-Keep H, the link and the reference for each payment, the return value of a sale that has one, and the ATR's bytes in
-your storage after the link expires; the buyer keeps its own copy.
+Keep H, the link, the options as issued, with the starting point each states, and the reference for each payment, the
+return value of a sale that has one, and the ATR's bytes in your storage after the link expires; the buyer keeps its
+own copy.
 
 ## What this package does not do
 

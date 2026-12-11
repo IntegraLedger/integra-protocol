@@ -4,7 +4,7 @@
  * method uses are mapped to CAIP-2 here.
  */
 import type { Json } from "./core.js";
-import { isAddress } from "./fields.js";
+import { checksumRefusal, isAddress } from "./fields.js";
 import { builtVersion, keyBytes, TOKEN, TOKEN_2022, type SolanaNetwork } from "./internal/svm.js";
 import { accountIdOf } from "./internal/xrpl-session.js";
 import type { XrplNetwork } from "./internal/xrpl.js";
@@ -389,14 +389,15 @@ export function hederaSessionNetworkOf(details: Obj): HederaSessionNetwork | Ref
 
 /**
  * `session` on `hedera`: the stock session. No `channelId` (`mpp/channel-named`); `chainId` absent, 295 or 296;
- * `currency`, `recipient` and `escrowContract` addresses (draft-hedera-session-00), else `mpp/request-malformed`.
+ * `currency`, `recipient` and `escrowContract` addresses (draft-hedera-session-00), else `mpp/request-malformed`, or
+ * `eip155/address-checksum` for one whose checksum fails.
  */
 export function hederaSessionPairings(r: Obj, d: Obj): readonly MppPairingId[] | Refusal {
   if (d["channelId"] !== undefined) return refusal("mpp/channel-named");
   const network = hederaSessionNetworkOf(d);
   if (typeof network !== "string") return network;
   if (!isAddress(r["currency"]) || !isAddress(r["recipient"]) || !isAddress(d["escrowContract"])) {
-    return refusal("mpp/request-malformed");
+    return checksumRefusal(r["currency"], r["recipient"], d["escrowContract"]) ?? refusal("mpp/request-malformed");
   }
   return ["mpp/session/hedera/stock"];
 }

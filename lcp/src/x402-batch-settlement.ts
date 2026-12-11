@@ -35,7 +35,7 @@ import {
   type Field,
   type Permit2TypedData,
 } from "./evm.js";
-import { chainIdOf, isAddress, isObject, normalHash, sameJson } from "./fields.js";
+import { chainIdOf, checksumRefusal, isAddress, isObject, normalHash, sameJson } from "./fields.js";
 import {
   evmPosition,
   failedAt,
@@ -178,6 +178,9 @@ export interface Eip712Request {
   message: { [k: string]: Json };
 }
 
+/** A channel configuration's addresses. */
+const CONFIG_ADDRESSES = ["payer", "payerAuthorizer", "receiver", "receiverAuthorizer", "token"] as const;
+
 /**
  * The configuration's types, which the channel contract's `getChannelId` hashes whatever their values: five addresses,
  * a `uint40` withdrawal delay and a 32-byte salt.
@@ -186,12 +189,17 @@ function isChannelConfig(c: unknown): c is ChannelConfig {
   if (!isObject(c)) return false;
   const delay = c["withdrawDelay"];
   return (
-    ["payer", "payerAuthorizer", "receiver", "receiverAuthorizer", "token"].every((k) => isAddress(c[k])) &&
+    CONFIG_ADDRESSES.every((k) => isAddress(c[k])) &&
     Number.isSafeInteger(delay) &&
     (delay as number) >= 0 &&
     BigInt(delay as number) < U40_LIMIT &&
     isHash32(c["salt"])
   );
+}
+
+/** The refusal of a configuration whose first member that is no address fails only its checksum (`checksumRefusal`). */
+function configChecksum(c: unknown): Refusal | undefined {
+  return isObject(c) ? checksumRefusal(...CONFIG_ADDRESSES.map((k) => c[k])) : undefined;
 }
 
 function domainSeparator(chainId: number): Uint8Array {
@@ -213,7 +221,7 @@ function eip712Digest(chainId: number, structHash: Uint8Array): Hex {
 /** The channel id: the EIP-712 digest of the configuration under the `x402 Batch Settlement` domain. */
 export function batchChannelId(chainId: number, c: ChannelConfig): Hex | Refusal {
   if (!Number.isSafeInteger(chainId) || chainId <= 0) return refusal("evm/network-malformed");
-  if (!isChannelConfig(c)) return refusal("evm/field-malformed");
+  if (!isChannelConfig(c)) return configChecksum(c) ?? refusal("evm/field-malformed");
   const structHash = keccak(
     concat([
       bytes32Word(CHANNEL_CONFIG_TYPEHASH),
@@ -450,8 +458,8 @@ function batchIdOf(option: PaymentRequirements): BatchPairingId | undefined {
   const flow = extra["paymentFlow"];
   if (chainIdOf(option.network) !== undefined) {
     const method = extra["assetTransferMethod"];
-    // The option's addresses are its filter's to hold (`evmPayable`): one that is no EVM address, a mixed-case spelling
-    // that is not its EIP-55 checksum among them, is a malformed option of this pairing, as on every x402 EVM pairing.
+    // The option's addresses are its filter's to hold (`evmPayable`): one that is no EVM address is a malformed option
+    // of this pairing, as on every x402 EVM pairing.
     if (extra["receiverAuthorizer"] === undefined || /^0x0{40}$/.test(String(extra["receiverAuthorizer"]))) return undefined;
     if (!isDelay(extra["withdrawDelay"])) return undefined;
     if (typeof extra["name"] !== "string" || extra["name"] === "" || typeof extra["version"] !== "string" || extra["version"] === "") {
@@ -500,13 +508,16 @@ function payable(o: PaymentRequirements): boolean {
 
 /**
  * What the EVM `build` can pay: `payable`; a `payTo`, an asset and an `extra.receiverAuthorizer` that are EVM addresses
- * (`isAddress`: a mixed-case spelling is its EIP-55 checksum) and not the zero address, since the channel contract's
- * `deposit` refuses a configuration whose receiver, token or receiver authorizer is; and an `extra.refundAuthorizer` that
- * is absent or an address, which the stock client reads as one (`refundAuthorizerOf`).
+ * (`isAddress`) and not the zero address, since the channel contract's `deposit` refuses a configuration whose
+ * receiver, token or receiver authorizer is; and an `extra.refundAuthorizer` that is absent or an address, which the
+ * stock client reads as one (`refundAuthorizerOf`). Where the first of them that fails fails only its EIP-55 checksum,
+ * that refusal.
  */
-function evmPayable(o: PaymentRequirements): boolean {
+function evmPayable(o: PaymentRequirements): boolean | Refusal {
+  if (!payable(o)) return false;
+  for (const a of [o.payTo, o.asset, o.extra?.["receiverAuthorizer"]]) if (!nonZeroAddress(a)) return checksumRefusal(a) ?? false;
   const ra = o.extra?.["refundAuthorizer"];
-  return payable(o) && nonZeroAddress(o.payTo) && nonZeroAddress(o.asset) && nonZeroAddress(o.extra?.["receiverAuthorizer"]) && (ra === undefined || isAddress(ra));
+  return ra === undefined || isAddress(ra) || (checksumRefusal(ra) ?? false);
 }
 
 /** What the Solana `build` can pay: `payable`, with the amount below 2^64, the voucher's `u64`. */
@@ -527,8 +538,9 @@ function cfPayable(o: PaymentRequirements): boolean {
 /**
  * Each pairing's option filter, which its `advertise`, `read`, `build`, `buildWithin`, `bound`, `reference` and channel
  * reads apply: an option the pairing names, refused `x402/option-malformed` where its `build` cannot pay it or, on
- * Cloudflare, where its `amount` is not a positive amount or its `maxTimeoutSeconds` not a positive safe integer. The
- * EVM filter takes amount `"0"`, which `buildWithin` pays and the opening's `build` refuses.
+ * Cloudflare, where its `amount` is not a positive amount or its `maxTimeoutSeconds` not a positive safe integer, and
+ * on EVM `eip155/address-checksum` where what keeps `build` from paying it is an address's checksum. The EVM filter
+ * takes amount `"0"`, which `buildWithin` pays and the opening's `build` refuses.
  */
 const FILTER: Readonly<Record<BatchPairingId, OptionFilter>> = {
   [EVM_ID]: filterOf(isId(EVM_ID), evmPayable),
@@ -559,7 +571,7 @@ async function evmRef(p: unknown): Promise<{ network: string; channel: string } 
   const x = payloadOf(p, EVM_ID);
   if (isRefusal(x)) return x;
   const config = x.payload["channelConfig"];
-  if (!isDepositConfig(config)) return refusal("x402/payload-malformed");
+  if (!isDepositConfig(config)) return configChecksum(config) ?? refusal("x402/payload-malformed");
   const voucher = x.payload["voucher"];
   if (!isObject(voucher) || typeof voucher["channelId"] !== "string") return refusal("x402/payload-malformed");
   const id = batchChannelId(chainIdOf(x.accepted.network)!, config);
@@ -602,10 +614,11 @@ function evmPayloadKind(payload: Record<string, unknown>): "open" | "within" | "
 /**
  * The opening's two authorizations: the deposit's token authorization, then the voucher. A `from` or `payerAuthorizer`
  * that is not an address string, an `authSalt` that is not a string of `0x` and 64 hex digits, or a `deposit` or `now`
- * out of range is `x402/option-malformed`, as is a `from` that is the zero address: the channel contract's `deposit`
- * refuses a configuration whose payer is. The option filter refuses an option whose `payTo` or asset is. H is checked
- * first, then the form of those members, then the choice's document and option, then an option amount of `"0"`, then
- * the channel configuration they make with the option.
+ * out of range is `x402/option-malformed` (a `from` or `payerAuthorizer` whose checksum fails,
+ * `eip155/address-checksum`), as is a `from` that is the zero address: the channel contract's `deposit` refuses a
+ * configuration whose payer is. The option filter refuses an option whose `payTo` or asset is. H is checked first, then
+ * the form of those members, then the choice's document and option, then an option amount of `"0"`, then the channel
+ * configuration they make with the option.
  *
  * An option whose amount is `"0"` is `x402/option-malformed` here, though the filter takes it. On the channel a deposit
  * opens, `totalClaimed` and the server's `chargedCumulativeAmount` are 0: the scheme's server requires the opening
@@ -624,7 +637,7 @@ async function evmBuild(c: BatchEvmOpen, h: AtrHash): Promise<BatchUnsigned | Re
   if (hash === null) return refusal("x402/option-malformed");
   if (!isObject(c)) return refusal("x402/not-v2");
   if (!isAddress(c.from) || !isAddress(c.payerAuthorizer) || !isHash32(c.authSalt)) {
-    return refusal("x402/option-malformed");
+    return checksumRefusal(c.from, c.payerAuthorizer) ?? refusal("x402/option-malformed");
   }
   if (typeof c.deposit !== "bigint" || c.deposit <= 0n || c.deposit >= U128_LIMIT) return refusal("x402/option-malformed");
   if (!Number.isSafeInteger(c.now) || c.now < 0) return refusal("x402/option-malformed");
@@ -725,7 +738,7 @@ async function evmBuildWithin(w: BatchWithin, h: AtrHash): Promise<BatchUnsigned
   const ok = chosen(w.required, w.accepted, FILTER[EVM_ID]);
   if (ok !== true) return ok;
   const config = w.channelConfig;
-  if (!isDepositConfig(config)) return refusal("x402/payload-malformed");
+  if (!isDepositConfig(config)) return configChecksum(config) ?? refusal("x402/payload-malformed");
   const ra = refundAuthorizerOf(w.accepted);
   if (ra === undefined ? normalHash(config.salt) !== normalHash(h) : !packs(config.salt, ra)) return refusal("x402/channel-id-mismatch");
   if (typeof w.maxClaimableAmount !== "bigint" || w.maxClaimableAmount < 0n || w.maxClaimableAmount >= U128_LIMIT) {
@@ -799,7 +812,7 @@ async function evmBound(presented: unknown): Promise<AtrHash | Refusal> {
   const x = payloadOf(presented, EVM_ID);
   if (isRefusal(x)) return x;
   if (x.payload["type"] !== "deposit") return refusal("x402/not-an-opening");
-  if (!isDepositConfig(x.payload["channelConfig"])) return refusal("x402/payload-malformed");
+  if (!isDepositConfig(x.payload["channelConfig"])) return configChecksum(x.payload["channelConfig"]) ?? refusal("x402/payload-malformed");
   const d = depositOf(x.payload);
   if (isRefusal(d)) return d;
   const r = await evmRef(presented);

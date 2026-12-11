@@ -32,7 +32,7 @@ import {
   type EvmTransaction,
   type Permit2TypedData,
 } from "./evm.js";
-import { isAddress, isHexAddress, normalHash, uint256Of } from "./fields.js";
+import { checksumRefusal, isAddress, isHexAddress, normalHash, uint256Of } from "./fields.js";
 import {
   byType,
   challengeSnapshot,
@@ -485,7 +485,7 @@ export function evmChannelId(c: {
   if (!isObject(c)) return refusal("mpp/input-malformed");
   const salt = normalHash(c.salt);
   for (const a of [c.payer, c.payee, c.token, c.authorizedSigner, c.escrow]) {
-    if (!isAddress(a)) return refusal("mpp/input-malformed");
+    if (!isAddress(a)) return checksumRefusal(a) ?? refusal("mpp/input-malformed");
   }
   if (salt === null || !Number.isSafeInteger(c.chainId) || c.chainId <= 0) return refusal("mpp/input-malformed");
   return keccakHex(
@@ -505,7 +505,8 @@ export function evmChannelId(c: {
  * The nonce an `mpp/session/evm` opening funded by an EIP-3009 `authorization` signs:
  * keccak256(abi.encode(address from, address payee, address token, bytes32 salt, address authorizedSigner)), which the
  * escrow recomputes in `openWithAuthorization` before it receives the deposit. Any value that is not an address, or a
- * salt that is not a 32-byte hash, is `mpp/input-malformed`.
+ * salt that is not a 32-byte hash, is `mpp/input-malformed`, and an address whose letters mix cases and are not its
+ * EIP-55 checksum `eip155/address-checksum`.
  */
 export function evmSessionAuthorizationNonce(c: {
   from: Hex;
@@ -517,7 +518,7 @@ export function evmSessionAuthorizationNonce(c: {
   if (!isObject(c)) return refusal("mpp/input-malformed");
   const salt = normalHash(c.salt);
   for (const a of [c.from, c.payee, c.token, c.authorizedSigner]) {
-    if (!isAddress(a)) return refusal("mpp/input-malformed");
+    if (!isAddress(a)) return checksumRefusal(a) ?? refusal("mpp/input-malformed");
   }
   if (salt === null) return refusal("mpp/input-malformed");
   return keccakHex(
@@ -573,7 +574,7 @@ function paramsOf(c: unknown): Params | Refusal {
   if (chainId === undefined) return refusal("mpp/chain-id-required");
   const version = protocol === "v2" ? "v2" : "v1";
   const escrow = details["escrowContract"];
-  if (intent === "session" && !isAddress(escrow)) return refusal("mpp/escrow-malformed");
+  if (intent === "session" && !isAddress(escrow)) return checksumRefusal(escrow) ?? refusal("mpp/escrow-malformed");
   return {
     method,
     intent,
@@ -605,7 +606,7 @@ function offerFor(choice: MppChoice, h: AtrHash, pairing: ChannelId): Chosen | R
   const held = chosenHeld(choice.challenge, pairing);
   if (isRefusal(held)) return held;
   if (typeof h !== "string" || !hashEquals(held.h, h)) return refusal("mpp/id-not-ours");
-  if (!isAddress(choice.from)) return refusal("mpp/input-malformed");
+  if (!isAddress(choice.from)) return checksumRefusal(choice.from) ?? refusal("mpp/input-malformed");
   return held.checked;
 }
 
@@ -2306,12 +2307,16 @@ function keychainLog(logs: readonly EvmLog[], topic0: Hex, addresses: readonly u
  * The read keys of a transfer made under the subscription's access key, from a receipt of the key's registration: the
  * account whose key authorization carried `h` and registered the key, then `accessKey` with that account, the token's
  * `Transfer` to the recipient's digest, and the keychain's `AccessKeySpend` filter for the account, the key and the
- * token. Refused when `ref` carries no access key (`tempo/no-access-key`), when `h` is not a 32-byte hash
- * (`mpp/input-malformed`), or when the receipt did not register the key under `h`.
+ * token. Refused when `ref` carries no access key (`tempo/no-access-key`), or one whose `keyId` or `token` is an
+ * address whose checksum fails (`eip155/address-checksum`), when `h` is not a 32-byte hash (`mpp/input-malformed`), or
+ * when the receipt did not register the key under `h`.
  */
 export function keySearch(ref: SessionRef, receipt: EvmReceipt, h: AtrHash): SessionRef | Refusal {
   const k = isObject(ref) ? ref.accessKey : undefined;
-  if (!isObject(k) || !isAddress(k.keyId) || !isAddress(k.token) || normalHash(k.to) === null) return refusal("tempo/no-access-key");
+  if (!isObject(k)) return refusal("tempo/no-access-key");
+  if (!isAddress(k.keyId) || !isAddress(k.token) || normalHash(k.to) === null) {
+    return checksumRefusal(k.keyId, k.token) ?? refusal("tempo/no-access-key");
+  }
   if (normalHash(h) === null) return refusal("mpp/input-malformed");
   const account = keyAccount(receipt, h, k.keyId);
   if (isRefusal(account)) return account;
@@ -2394,9 +2399,9 @@ function evmOpened(
   if (salt === null) return refusal("mpp/credential-malformed");
   if (!hashEquals(salt, e.h)) return refusal("mpp/salt-not-this-hash");
   const signer = o["authorizedSigner"] ?? ZERO;
-  if (!isAddress(signer)) return refusal("mpp/credential-malformed");
+  if (!isAddress(signer)) return checksumRefusal(signer) ?? refusal("mpp/credential-malformed");
   const auth = isObject(o["authorization"]) ? (o["authorization"] as { [k: string]: Json }) : {};
-  if (!isAddress(auth["from"])) return refusal("mpp/credential-malformed");
+  if (!isAddress(auth["from"])) return checksumRefusal(auth["from"]) ?? refusal("mpp/credential-malformed");
   const payer: Hex = auth["from"];
   const escrow = params.escrow;
   const expect = evmChannelId({ payer, payee, token, salt: e.h, authorizedSigner: signer, escrow, chainId: params.chainId });
@@ -2505,15 +2510,17 @@ async function evmKeys(input: unknown): Promise<Omit<SessionRef, "payee"> | Refu
   }
   const permitted = o.auth["permitted"];
   const amount = isObject(permitted) ? uint256Of(permitted["amount"]) : undefined;
-  const permittedToken = isObject(permitted) && isAddress(permitted["token"]) ? (permitted["token"].toLowerCase() as Hex) : undefined;
+  if (amount === undefined) return refusal("mpp/credential-malformed");
+  const permittedToken = isObject(permitted) ? permitted["token"] : undefined;
   const nonce = uint256Of(o.auth["nonce"]);
   const deadline = uint256Of(o.auth["deadline"]);
-  const w = o.auth["witness"];
-  const signer = isObject(w) && isAddress(w["authorizedSigner"]) ? w["authorizedSigner"].toLowerCase() : undefined;
-  const witnessPayee = isObject(w) && isAddress(w["payee"]) ? w["payee"].toLowerCase() : undefined;
-  if (amount === undefined || permittedToken === undefined || nonce === undefined || deadline === undefined || signer === undefined || witnessPayee === undefined) {
-    return refusal("mpp/credential-malformed");
+  if (!isAddress(permittedToken) || nonce === undefined || deadline === undefined) {
+    return checksumRefusal(permittedToken) ?? refusal("mpp/credential-malformed");
   }
+  const w = o.auth["witness"];
+  const signer = isObject(w) ? w["authorizedSigner"] : undefined;
+  const witnessPayee = isObject(w) ? w["payee"] : undefined;
+  if (!isAddress(signer) || !isAddress(witnessPayee)) return checksumRefusal(signer, witnessPayee) ?? refusal("mpp/credential-malformed");
   const contract = o.params.details["permit2Contract"];
   const at = (isAddress(contract) ? contract : PERMIT2).toLowerCase() as Hex;
   const word = hexOf(uintWord(nonce));
@@ -2522,13 +2529,13 @@ async function evmKeys(input: unknown): Promise<Omit<SessionRef, "payee"> | Refu
     funding: { type: "permit2", token, at, nonce: word, deadline: deadline.toString() },
     presented: {
       funding: "permit2",
-      token: permittedToken,
+      token: permittedToken.toLowerCase(),
       amount: amount.toString(),
       nonce: word,
       deadline: deadline.toString(),
       spender: escrow,
       owner: payer,
-      witness: `${witnessPayee}:${o.h.toLowerCase()}:${signer}`,
+      witness: `${witnessPayee.toLowerCase()}:${o.h.toLowerCase()}:${signer.toLowerCase()}`,
     },
   };
 }
@@ -2546,7 +2553,7 @@ async function evmBuild(choice: SessionChoice, h: AtrHash): Promise<SessionUnsig
   const deposit = choice.deposit;
   if (typeof deposit !== "bigint" || deposit <= 0n || deposit >= U128) return refusal("mpp/input-malformed");
   const signer = choice.authorizedSigner ?? ZERO;
-  if (!isAddress(signer)) return refusal("mpp/input-malformed");
+  if (!isAddress(signer)) return checksumRefusal(signer) ?? refusal("mpp/input-malformed");
   const listed = o.details["credentialTypes"] as string[];
   const type = choice.credentialType ?? listed[0];
   if (type === undefined || !listed.includes(type)) return refusal("mpp/credential-types");
@@ -2904,17 +2911,17 @@ function descriptorOf(v: Json | undefined): Parameters<typeof tempoChannelId>[0]
 /**
  * The v2 descriptor's salt, when the descriptor's channel id is the payload's channel and its operator is the
  * challenge's `methodDetails.operator`, or the zero address where the challenge names none: draft-tempo-session-00
- * requires both of a v2 credential's descriptor. Else `tempo/descriptor-mismatch`.
+ * requires both of a v2 credential's descriptor. Else `tempo/descriptor-mismatch`, or `eip155/address-checksum` where
+ * the first of its addresses that is none fails only its checksum.
  */
 function descriptorSalt(payload: { [k: string]: Json }, p: Params): AtrHash | Refusal {
   const d = descriptorOf(payload["descriptor"]);
   if (d === undefined) return refusal("tempo/descriptor-mismatch");
   const id = tempoChannelId({ ...d, escrow: p.escrow, chainId: p.chainId });
+  if (isRefusal(id)) return id;
   const channel = normalHash(payload["channelId"]);
   const salt = normalHash(d.salt);
-  if (typeof id !== "string" || channel === null || salt === null || !sameBytes(id, channel)) {
-    return refusal("tempo/descriptor-mismatch");
-  }
+  if (channel === null || salt === null || !sameBytes(id, channel)) return refusal("tempo/descriptor-mismatch");
   if (!sameBytes(d.operator, p.details["operator"] ?? ZERO)) return refusal("tempo/descriptor-mismatch");
   return salt;
 }
@@ -3004,7 +3011,8 @@ function tempoOpened(
   if (channel === null) return refusal("mpp/credential-malformed");
   if (p.version === "v2") {
     const salt = descriptorSalt(e.payload, p);
-    if (typeof salt !== "string" || !hashEquals(salt, e.h)) return refusal("tempo/descriptor-mismatch");
+    if (isRefusal(salt)) return salt;
+    if (!hashEquals(salt, e.h)) return refusal("tempo/descriptor-mismatch");
     const d = descriptorOf(e.payload["descriptor"])!;
     const named = [d.payee, d.operator, d.token, d.authorizedSigner];
     if (!named.every((a, i) => sameBytes(a, called[i]))) return refusal("tempo/descriptor-mismatch");
@@ -3106,7 +3114,7 @@ async function tempoBuild(choice: SessionChoice, h: AtrHash): Promise<SessionUns
   }
   if (deposit < initialAmount) return refusal("mpp/input-malformed");
   const signer = choice.authorizedSigner ?? ZERO;
-  if (!isAddress(signer)) return refusal("mpp/input-malformed");
+  if (!isAddress(signer)) return checksumRefusal(signer) ?? refusal("mpp/input-malformed");
   const operator = (p.details["operator"] as Hex | undefined) ?? ZERO;
   const currency = str(o.request["currency"]) as Hex;
   const recipient = str(o.request["recipient"]) as Hex;
@@ -3258,14 +3266,15 @@ function subscriptionKind(presented: MppCredential): "open" | "within" | "close"
 
 /**
  * The access key the subscription challenge issued, `methodDetails.accessKey`: its address, lowercase, and its key type
- * as Tempo numbers it (`KEY_TYPES`); else `mpp/access-key-malformed`, the code the pairing's filter gives.
+ * as Tempo numbers it (`KEY_TYPES`); else `mpp/access-key-malformed`, or `eip155/address-checksum` where the address's
+ * checksum fails, the codes the pairing's filter gives.
  */
 function issuedKey(details: { [k: string]: Json }): { keyId: Hex; keyType: bigint } | Refusal {
   const key = details["accessKey"];
   const address = isObject(key) ? key["accessKeyAddress"] : undefined;
   const type = isObject(key) ? key["keyType"] : undefined;
   if (!isAddress(address) || (type !== "secp256k1" && type !== "p256" && type !== "webAuthn")) {
-    return refusal("mpp/access-key-malformed");
+    return checksumRefusal(address) ?? refusal("mpp/access-key-malformed");
   }
   return { keyId: address.toLowerCase() as Hex, keyType: BigInt(KEY_TYPES[type]) };
 }
@@ -3456,9 +3465,9 @@ async function subscriptionBuild(choice: SessionChoice, h: AtrHash): Promise<Key
  * The close keys of a subscription: the account keychain's `KeyRevoked` naming `account`, the payer's account, and the
  * issued challenge's access key (`issuedKey`), the key `reference` records. The account is the one the activation
  * registered the key for, which `keySearch` reads from the activation's receipt as `accessKey.account`; without an
- * address it is refused `mpp/input-malformed`. The issued challenge is held as `bound` holds an echoed one
- * (`issuedFor`), with its code for each fault: the challenge's shape and size, its intent and method, which must be the
- * pairing's, and the pairing's filter.
+ * address it is refused `mpp/input-malformed`, and with one whose checksum fails `eip155/address-checksum`. The issued
+ * challenge is held as `bound` holds an echoed one (`issuedFor`), with its code for each fault: the challenge's shape
+ * and size, its intent and method, which must be the pairing's, and the pairing's filter.
  */
 function subscriptionCloseRef(chosen: MppChallenge, _channel: string, account?: Hex): SessionRef | Refusal {
   const held = issuedFor(chosen, SUBSCRIPTION);
@@ -3467,7 +3476,7 @@ function subscriptionCloseRef(chosen: MppChallenge, _channel: string, account?: 
   if (isRefusal(p)) return p;
   const key = issuedKey(p.details);
   if (isRefusal(key)) return key;
-  if (!isAddress(account)) return refusal("mpp/input-malformed");
+  if (!isAddress(account)) return checksumRefusal(account) ?? refusal("mpp/input-malformed");
   return withPayee({ network: p.network, revokes: { account: account.toLowerCase() as Hex, keyId: key.keyId } }, mppPayee(chosen));
 }
 

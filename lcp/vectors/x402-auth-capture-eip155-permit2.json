@@ -659,6 +659,32 @@
      }
     },
     "expect": "x402/option-malformed"
+   },
+   {
+    "case": "the option with payTo's B written b: 0x and 40 hex digits whose letters mix cases and are not its EIP-55 checksum",
+    "pairing": "x402/auth-capture/eip155/permit2",
+    "payment": "/buyer/rows/1/input/presented",
+    "accepted": {
+     "scheme": "auth-capture",
+     "network": "eip155:84532",
+     "amount": "10000",
+     "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+     "payTo": "0x209693bc6afc0C5328bA36FaF03C514EF312287C",
+     "maxTimeoutSeconds": 60,
+     "extra": {
+      "name": "USDC",
+      "version": "2",
+      "captureAuthorizer": "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
+      "receiverAuthorizer": "0x90F79bf6EB2c4f870365E785982E1f101E93b906",
+      "captureDeadline": 1790003600,
+      "refundDeadline": 1790086400,
+      "feeRecipient": "0x15d34AAf54267DB7D7c367839AAf71A00a2C6A65",
+      "minFeeBps": 0,
+      "maxFeeBps": 100,
+      "assetTransferMethod": "permit2"
+     }
+    },
+    "expect": "eip155/address-checksum"
    }
   ]
  },

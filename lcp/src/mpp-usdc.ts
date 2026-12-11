@@ -17,7 +17,7 @@ import {
   type EvmReader,
   type EvmRef,
 } from "./evm.js";
-import { UINT256_LIMIT, isAddress, normalHash, uint256Of } from "./fields.js";
+import { UINT256_LIMIT, checksumRefusal, isAddress, normalHash, uint256Of } from "./fields.js";
 import { c32Address } from "./internal/c32.js";
 import { evmPosition, withPayee, type EvmQuery } from "./internal/evm.js";
 import {
@@ -233,7 +233,7 @@ async function evmBuild(choice: MppChoice, h: AtrHash) {
   if (!isObject(td) || typeof td.name !== "string" || td.name === "" || typeof td.version !== "string" || td.version === "") {
     return refusal("mpp/input-malformed");
   }
-  if (!isAddress(choice.from)) return refusal("mpp/input-malformed");
+  if (!isAddress(choice.from)) return checksumRefusal(choice.from) ?? refusal("mpp/input-malformed");
   const requestHash = await usdcRequestHash(o.challenge.request);
   if (isRefusal(requestHash)) return requestHash;
   const nonce = usdcNonce(o.challenge.id, o.challenge.realm, requestHash);
@@ -324,7 +324,7 @@ async function evmKeys(input: unknown): Promise<(Omit<EvmRef, "payee"> & Omit<Mp
   const value = uint256Of(p["value"]);
   const validBefore = uint256Of(p["validBefore"]);
   if (!isAddress(p["from"]) || !isAddress(p["to"]) || value === undefined || validBefore === undefined) {
-    return refusal("mpp/credential-malformed");
+    return checksumRefusal(p["from"], p["to"]) ?? refusal("mpp/credential-malformed");
   }
   const currency = requestAddress(b.checked, "currency");
   if (isRefusal(currency)) return currency;
@@ -349,7 +349,7 @@ async function evmAuthorizer(input: unknown): Promise<Hex | Refusal> {
   const b = await evmBinding(input);
   if (isRefusal(b)) return b;
   const from = (input as MppCredential).payload["from"];
-  return isAddress(from) ? (from.toLowerCase() as Hex) : refusal("mpp/credential-malformed");
+  return isAddress(from) ? (from.toLowerCase() as Hex) : (checksumRefusal(from) ?? refusal("mpp/credential-malformed"));
 }
 
 /**

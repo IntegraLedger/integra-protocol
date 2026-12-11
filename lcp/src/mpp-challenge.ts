@@ -19,7 +19,7 @@ import {
   type Json,
 } from "./core.js";
 import { bytesOf, hexOf, keccak, keccakHex, sameBytes, type Hex } from "./evm-abi.js";
-import { isAddress, normalHash } from "./fields.js";
+import { checksumRefusal, isAddress, normalHash } from "./fields.js";
 import { agreementFault, agreementUrlFault } from "./internal/agreement.js";
 import { decodeObject, decodeStringMap, opaqueMembers } from "./internal/base64url-json.js";
 import type { Act } from "./internal/read.js";
@@ -660,15 +660,18 @@ export type PairingCheck = (
 
 /**
  * `charge` on `evm`: `chainId` a positive safe integer, `currency` and `recipient` addresses, `amount` a decimal, and
- * `permit2Address` and `externalId`, when present, an address and a string; then the pairings `credentialTypes` names
- * (absent: `transaction` and `hash`). `splits`, when present, holds 1 to 10 entries, each an address `recipient` and a
- * decimal `amount`, zero included, and leaves only `permit2`. `permit2` pays the recipient `amount` less the splits,
- * which must be above zero (MPP's EVM charge: the splits' sum *"MUST be strictly less than `amount`"*); where it is
- * not, `permit2` is left out, and a challenge left with no pairing is `mpp/input-malformed`, the code its `build` gives.
+ * `permit2Address` and `externalId`, when present, an address and a string, else `mpp/request-malformed`, or
+ * `eip155/address-checksum` for an address whose checksum fails, as on every EVM and Tempo challenge; then the pairings
+ * `credentialTypes` names (absent: `transaction` and `hash`). `splits`, when present, holds 1 to 10 entries, each an
+ * address `recipient` and a decimal `amount`, zero included, and leaves only `permit2`. `permit2` pays the recipient
+ * `amount` less the splits, which must be above zero (MPP's EVM charge: the splits' sum *"MUST be strictly less than
+ * `amount`"*); where it is not, `permit2` is left out, and a challenge left with no pairing is `mpp/input-malformed`,
+ * the code its `build` gives.
  */
 function evmChargePairings(r: { [k: string]: Json }, d: { [k: string]: Json }, c: MppChallenge): readonly MppPairingId[] | Refusal {
-  if (!isPositiveInt(d["chainId"]) || !isAddress(r["currency"]) || !isAddress(r["recipient"]) || !isDecimal(r["amount"])) {
-    return refusal("mpp/request-malformed");
+  if (!isPositiveInt(d["chainId"])) return refusal("mpp/request-malformed");
+  if (!isAddress(r["currency"]) || !isAddress(r["recipient"]) || !isDecimal(r["amount"])) {
+    return checksumRefusal(r["currency"], r["recipient"]) ?? refusal("mpp/request-malformed");
   }
   let listed: MppPairingId[];
   const types = d["credentialTypes"];
@@ -686,7 +689,8 @@ function evmChargePairings(r: { [k: string]: Json }, d: { [k: string]: Json }, c
   if (splits !== undefined) {
     if (!Array.isArray(splits) || splits.length < 1 || splits.length > 10) return refusal("mpp/splits-malformed");
     for (const s of splits) {
-      if (!isObject(s) || !isAddress(s["recipient"]) || !isDecimal(s["amount"])) return refusal("mpp/splits-malformed");
+      if (!isObject(s)) return refusal("mpp/splits-malformed");
+      if (!isAddress(s["recipient"]) || !isDecimal(s["amount"])) return checksumRefusal(s["recipient"]) ?? refusal("mpp/splits-malformed");
     }
     listed = listed.filter((p) => p === "mpp/charge/evm/permit2");
   }
@@ -694,7 +698,9 @@ function evmChargePairings(r: { [k: string]: Json }, d: { [k: string]: Json }, c
   // The Permit2 build writes `permit2Address` as the verifying contract and `externalId` into the signed witness;
   // without `expires` no Permit2 pairing is offered.
   if (listed.includes("mpp/charge/evm/permit2") && c.expires !== undefined) {
-    if (d["permit2Address"] !== undefined && !isAddress(d["permit2Address"])) return refusal("mpp/request-malformed");
+    if (d["permit2Address"] !== undefined && !isAddress(d["permit2Address"])) {
+      return checksumRefusal(d["permit2Address"]) ?? refusal("mpp/request-malformed");
+    }
     if (r["externalId"] !== undefined && typeof r["externalId"] !== "string") return refusal("mpp/request-malformed");
     const split = Array.isArray(splits) ? splits.reduce((sum: bigint, x) => sum + BigInt((x as { amount: string }).amount), 0n) : 0n;
     if (BigInt(r["amount"]) - split <= 0n) {
@@ -707,7 +713,8 @@ function evmChargePairings(r: { [k: string]: Json }, d: { [k: string]: Json }, c
 
 /**
  * `charge` on `tempo` (profile `mpp/charge/tempo/split-memo`, rules 2 to 4): `currency` and `recipient` addresses and
- * `amount` a decimal, else `mpp/request-malformed`; `methodDetails.chainId` a positive integer, else
+ * `amount` a decimal, else `mpp/request-malformed` (`eip155/address-checksum` for an address whose checksum fails);
+ * `methodDetails.chainId` a positive integer, else
  * `mpp/chain-id-required`, since the draft reads an absent one as Moderato; `methodDetails.zones` present is
  * `mpp/zones-not-served`, and `machineTokenEnabled` other than absent or `false` is `mpp/machine-token-enabled`; a zero
  * `amount` names no pairing, its payment being an off-chain proof that moves nothing; `methodDetails.memo` present is
@@ -731,7 +738,7 @@ function tempoChargePairings(
   landed: boolean,
 ): readonly MppPairingId[] | Refusal {
   if (!isAddress(r["currency"]) || !isAddress(r["recipient"]) || !isDecimal(r["amount"])) {
-    return refusal("mpp/request-malformed");
+    return checksumRefusal(r["currency"], r["recipient"]) ?? refusal("mpp/request-malformed");
   }
   if (!isPositiveInt(d["chainId"])) return refusal("mpp/chain-id-required");
   if (d["zones"] !== undefined) return refusal("mpp/zones-not-served");
@@ -777,7 +784,7 @@ export interface TempoSplit {
 /**
  * A Tempo charge's `methodDetails.splits`, as draft-tempo-charge-00's Split Payments section gives them: absent, or 1 to
  * 10 entries, each an address `recipient`, a decimal `amount` above zero and, when present, a `bytes32` hex `memo`;
- * otherwise `mpp/splits-malformed`.
+ * otherwise `mpp/splits-malformed`, or `eip155/address-checksum` for a `recipient` whose checksum fails.
  */
 export function tempoSplits(details: { [k: string]: Json }): TempoSplit[] | undefined | Refusal {
   const splits = details["splits"];
@@ -785,7 +792,8 @@ export function tempoSplits(details: { [k: string]: Json }): TempoSplit[] | unde
   if (!Array.isArray(splits) || splits.length < 1 || splits.length > MAX_TEMPO_SPLITS) return refusal("mpp/splits-malformed");
   const out: TempoSplit[] = [];
   for (const s of splits) {
-    if (!isObject(s) || !isAddress(s["recipient"]) || !isDecimal(s["amount"])) return refusal("mpp/splits-malformed");
+    if (!isObject(s)) return refusal("mpp/splits-malformed");
+    if (!isAddress(s["recipient"]) || !isDecimal(s["amount"])) return checksumRefusal(s["recipient"]) ?? refusal("mpp/splits-malformed");
     const amount = BigInt(s["amount"] as string);
     if (amount === 0n) return refusal("mpp/splits-malformed");
     const memo = s["memo"];
@@ -849,9 +857,11 @@ export function placeSplit(
 
 function evmSessionPairings(r: { [k: string]: Json }, d: { [k: string]: Json }): readonly MppPairingId[] | Refusal {
   if (d["channelId"] !== undefined || d["sessionSnapshot"] !== undefined) return refusal("mpp/channel-named");
-  if (!isAddress(d["escrowContract"])) return refusal("mpp/escrow-malformed");
+  if (!isAddress(d["escrowContract"])) return checksumRefusal(d["escrowContract"]) ?? refusal("mpp/escrow-malformed");
   if (!isPositiveInt(d["chainId"])) return refusal("mpp/chain-id-required");
-  if (!isAddress(r["currency"]) || !isAddress(r["recipient"])) return refusal("mpp/request-malformed");
+  if (!isAddress(r["currency"]) || !isAddress(r["recipient"])) {
+    return checksumRefusal(r["currency"], r["recipient"]) ?? refusal("mpp/request-malformed");
+  }
   // The pairing is an opening the seller's settler submits, funded by an `authorization` or a `permit2`; an opening
   // funded by a `hash`, a transaction the buyer's client broadcasts, is no part of it and is not offered. So the challenge
   // names `credentialTypes`, without `hash`, since an absent member admits `hash` (draft-evm-session-00 reads it as
@@ -861,7 +871,7 @@ function evmSessionPairings(r: { [k: string]: Json }, d: { [k: string]: Json }):
   if (!types.every((t) => t === "permit2" || t === "authorization")) return refusal("mpp/credential-types");
   // The Permit2 opening signs `permit2Contract` as the verifying contract.
   if (Array.isArray(types) && types.includes("permit2") && d["permit2Contract"] !== undefined && !isAddress(d["permit2Contract"])) {
-    return refusal("mpp/request-malformed");
+    return checksumRefusal(d["permit2Contract"]) ?? refusal("mpp/request-malformed");
   }
   return ["mpp/session/evm"];
 }
@@ -874,9 +884,11 @@ function tempoSessionPairings(r: { [k: string]: Json }, d: { [k: string]: Json }
     return refusal("mpp/chain-id-required");
   }
   if (d["chainId"] !== undefined && !isPositiveInt(d["chainId"])) return refusal("mpp/chain-id-required");
-  if (!isAddress(d["escrowContract"])) return refusal("mpp/escrow-malformed");
-  if (d["operator"] !== undefined && !isAddress(d["operator"])) return refusal("mpp/request-malformed");
-  if (!isAddress(r["currency"]) || !isAddress(r["recipient"])) return refusal("mpp/request-malformed");
+  if (!isAddress(d["escrowContract"])) return checksumRefusal(d["escrowContract"]) ?? refusal("mpp/escrow-malformed");
+  if (d["operator"] !== undefined && !isAddress(d["operator"])) return checksumRefusal(d["operator"]) ?? refusal("mpp/request-malformed");
+  if (!isAddress(r["currency"]) || !isAddress(r["recipient"])) {
+    return checksumRefusal(r["currency"], r["recipient"]) ?? refusal("mpp/request-malformed");
+  }
   return ["mpp/session/tempo"];
 }
 
@@ -891,7 +903,8 @@ function tempoSessionPairings(r: { [k: string]: Json }, d: { [k: string]: Json }
  */
 function subscriptionPairings(r: { [k: string]: Json }, d: { [k: string]: Json }): readonly MppPairingId[] | Refusal {
   const key = d["accessKey"];
-  if (!isObject(key) || !isAddress(key["accessKeyAddress"])) return refusal("mpp/access-key-malformed");
+  if (!isObject(key)) return refusal("mpp/access-key-malformed");
+  if (!isAddress(key["accessKeyAddress"])) return checksumRefusal(key["accessKeyAddress"]) ?? refusal("mpp/access-key-malformed");
   if (key["keyType"] !== "p256" && key["keyType"] !== "secp256k1" && key["keyType"] !== "webAuthn") {
     return refusal("mpp/access-key-malformed");
   }
@@ -899,7 +912,7 @@ function subscriptionPairings(r: { [k: string]: Json }, d: { [k: string]: Json }
   if (until === undefined || until <= 0) return refusal("mpp/request-malformed");
   if (!isPositiveInt(d["chainId"])) return refusal("mpp/chain-id-required");
   if (!isAddress(r["currency"]) || !isAddress(r["recipient"]) || !isDecimal(r["amount"])) {
-    return refusal("mpp/request-malformed");
+    return checksumRefusal(r["currency"], r["recipient"]) ?? refusal("mpp/request-malformed");
   }
   if (r["periodUnit"] !== "day" && r["periodUnit"] !== "week") return refusal("mpp/request-malformed");
   if (typeof r["periodCount"] !== "string" || !/^[1-9][0-9]{0,15}$/.test(r["periodCount"])) {
@@ -1770,10 +1783,10 @@ export function echoedOf(challenge: MppChallenge & { id: string }, request: { [k
   return { challenge, request, details, expires };
 }
 
-/** The request member `key` as an address, else `mpp/request-malformed`. */
+/** The request member `key` as an address, else `mpp/request-malformed`, or `eip155/address-checksum` where its checksum fails. */
 export function requestAddress(e: Echoed, key: string): Hex | Refusal {
   const v = e.request[key];
-  return isAddress(v) ? v : refusal("mpp/request-malformed");
+  return isAddress(v) ? v : (checksumRefusal(v) ?? refusal("mpp/request-malformed"));
 }
 
 /** A chosen challenge as a `build` holds it: `Checked`, whose `challenge` is the snapshot `chosenHeld` holds. */
@@ -1921,7 +1934,7 @@ function receiptWritten(receipt: MppReceipt): { [k: string]: unknown } | Refusal
 
 // ── Problem types.
 
-const MALFORMED = ["mpp/credential-malformed", "mpp/request-malformed", "mpp/opaque-malformed"];
+const MALFORMED = ["mpp/credential-malformed", "mpp/request-malformed", "mpp/opaque-malformed", "eip155/address-checksum"];
 const INVALID_CHALLENGE = ["mpp/id-not-ours"];
 /**
  * The codes of a call that cannot read the payment: a reader that is not for the network the challenge or reference
@@ -1942,7 +1955,8 @@ const CANNOT_READ = [
 /**
  * The Payment scheme's problem type and HTTP status for a refusal code this package returns, from the scheme's Status
  * Codes and Error Codes tables, under `https://paymentauth.org/problems/`:
- * - 402 `malformed-credential`: `mpp/credential-malformed`, `mpp/request-malformed` and `mpp/opaque-malformed`;
+ * - 402 `malformed-credential`: `mpp/credential-malformed`, `mpp/request-malformed`, `mpp/opaque-malformed` and
+ *   `eip155/address-checksum`;
  * - 402 `invalid-challenge`: `mpp/id-not-ours`;
  * - 500 `internal-payment-error`: a read to repeat, a code `readToRepeat` answers true for, so the seller asks again
  *   later: a reader that failed or answered out of its form (`<rail>/unreadable`), no landed transaction yet
@@ -1970,23 +1984,37 @@ export function problem(code: string): { status: 402 | 500; type: string } {
 
 // ── Helpers the pairings share.
 
+const PKH_SOURCE = /^did:pkh:eip155:[1-9][0-9]{0,15}:(0x[0-9a-fA-F]{40})$/;
+
+/** The account a `did:pkh:eip155:<chain>:<account>` source names, as written. */
+function pkhAccount(source: unknown): string | undefined {
+  return typeof source === "string" ? PKH_SOURCE.exec(source)?.[1] : undefined;
+}
+
 /**
  * The address of a `did:pkh:eip155:<chain>:<address>` source, lowercase, or undefined, an address whose letters mix
  * cases and are not its EIP-55 checksum among them (`isAddress`).
  */
 export function didPkhAddress(source: unknown): Hex | undefined {
-  if (typeof source !== "string") return undefined;
-  const m = /^did:pkh:eip155:[1-9][0-9]{0,15}:(0x[0-9a-fA-F]{40})$/.exec(source);
-  return m === null || !isAddress(m[1]) ? undefined : (m[1].toLowerCase() as Hex);
+  const account = pkhAccount(source);
+  return isAddress(account) ? (account.toLowerCase() as Hex) : undefined;
+}
+
+/** The refusal of a `did:pkh:eip155` source whose account's checksum fails, `eip155/address-checksum`; else undefined. */
+export function sourceChecksum(source: unknown): Refusal | undefined {
+  return checksumRefusal(pkhAccount(source));
 }
 
 /**
- * Whether a credential's `source` is a `did:pkh:eip155` DID: one that names no address (`didPkhAddress` undefined), as
- * one whose account is a mixed-case spelling that is not its EIP-55 checksum, is a malformed credential, refused
- * `mpp/credential-malformed`, never a missing source, `mpp/source-required`.
+ * The payer's address a credential's `source` names (`didPkhAddress`). A `did:pkh:eip155` DID that names no address is
+ * a malformed credential, `mpp/credential-malformed`, or `eip155/address-checksum` where the account's checksum fails,
+ * and never a missing source, which any other `source` is: `mpp/source-required`.
  */
-export function isPkhSource(source: unknown): boolean {
-  return typeof source === "string" && source.startsWith("did:pkh:eip155:");
+export function sourceAddress(source: unknown): Hex | Refusal {
+  const named = didPkhAddress(source);
+  if (named !== undefined) return named;
+  if (typeof source !== "string" || !source.startsWith("did:pkh:eip155:")) return refusal("mpp/source-required");
+  return sourceChecksum(source) ?? refusal("mpp/credential-malformed");
 }
 
 /** `0x` and an even number of hex digits, from `min` to `max` bytes. */

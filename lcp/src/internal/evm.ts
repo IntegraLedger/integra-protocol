@@ -22,7 +22,7 @@ import {
   wordAt,
   type Hex,
 } from "../evm-abi.js";
-import { chainIdOf, eip55, isAddress, isHexAddress, isObject, isUint256, normalHash, uint256Of } from "../fields.js";
+import { chainIdOf, checksumRefusal, eip55, isAddress, isHexAddress, isObject, isUint256, normalHash, uint256Of } from "../fields.js";
 import { isRefusal, refusal, type Refusal } from "../refusal.js";
 import type { PaymentRequirements } from "../x402.js";
 import { EIP155_X402 } from "./data/eip155-x402.js";
@@ -97,7 +97,7 @@ export function eip3009TypedData(a: {
   if (chainId === undefined) return refusal("evm/network-malformed");
   const value = uint256Of(a.value);
   if (value === undefined) return refusal("evm/amount-malformed");
-  if (!isAddress(a.asset) || !isAddress(a.from) || !isAddress(a.to)) return refusal("evm/field-malformed");
+  if (!isAddress(a.asset) || !isAddress(a.from) || !isAddress(a.to)) return checksumRefusal(a.asset, a.from, a.to) ?? refusal("evm/field-malformed");
   if (!isUint256(a.validAfter) || !isUint256(a.validBefore)) return refusal("evm/field-malformed");
   const nonce = normalHash(a.nonce);
   if (nonce === null) return refusal("evm/field-malformed");
@@ -147,7 +147,7 @@ export function receiveTypedData(a: Parameters<typeof eip3009TypedData>[0]): Rec
  * transfer, which a `Transfer(from, to, value)` log in the settlement transaction reproduces.
  */
 export async function authorizationIdDigest(from: Hex, to: Hex, value: string | bigint): Promise<Hex | Refusal> {
-  if (!isAddress(from) || !isAddress(to)) return refusal("evm/field-malformed");
+  if (!isAddress(from) || !isAddress(to)) return checksumRefusal(from, to) ?? refusal("evm/field-malformed");
   const v = typeof value === "bigint" ? value : uint256Of(value);
   if (v === undefined || !isUint256(v)) return refusal("evm/amount-malformed");
   const packed = new Uint8Array(72);
@@ -645,8 +645,9 @@ export function evmStatusOf<Ref extends { transaction: Hex; position?: AtIssue<b
  * `finalized` mark; above it, or where that mark cannot be read, each is `evm/not-final`, a read to repeat: a block
  * above the mark can be replaced by one in which the transaction succeeds or holds other logs, and a refusal names no
  * mark. The mark is read only for those. An input or reader that is not an object, a reader for another network, a `tx`
- * that is not a 32-byte hash, or an option whose `asset` is not an address, is `evm/wrong-reader`, with nothing read.
- * At most two calls.
+ * that is not a 32-byte hash, or an option whose `asset` is not an address, is `evm/wrong-reader`, and an `asset` whose
+ * letters mix cases and are not its EIP-55 checksum `eip155/address-checksum`, each with nothing read. At most two
+ * calls.
  */
 export async function eip3009Recover(
   input: RecoverInput<Eip155, PaymentRequirements>,
@@ -655,7 +656,7 @@ export async function eip3009Recover(
   if (!isObject(input) || !isObject(reader) || reader.network !== input.network) return refusal("evm/wrong-reader");
   if (normalHash(input.tx) === null) return refusal("evm/wrong-reader");
   const asset: unknown = isObject(input.option) ? input.option.asset : undefined;
-  if (!isAddress(asset)) return refusal("evm/wrong-reader");
+  if (!isAddress(asset)) return checksumRefusal(asset) ?? refusal("evm/wrong-reader");
   let receipt: EvmReceipt | null;
   try {
     receipt = await reader.receipt(input.tx as Hex);
@@ -918,11 +919,11 @@ export async function transferDigest(v: { from?: Hex; to?: Hex; value?: bigint }
   if (!isObject(v)) return refusal("evm/field-malformed");
   const parts: Uint8Array[] = [];
   if (v.from !== undefined) {
-    if (!isAddress(v.from)) return refusal("evm/field-malformed");
+    if (!isAddress(v.from)) return checksumRefusal(v.from) ?? refusal("evm/field-malformed");
     parts.push(bytesOf(v.from)!);
   }
   if (v.to !== undefined) {
-    if (!isAddress(v.to)) return refusal("evm/field-malformed");
+    if (!isAddress(v.to)) return checksumRefusal(v.to) ?? refusal("evm/field-malformed");
     parts.push(bytesOf(v.to)!);
   }
   if (v.value !== undefined) {
@@ -1183,7 +1184,8 @@ export const NONCE_BITMAP_SELECTOR = "0x4fe02b44" as const;
  * `nonceBitmap(authorizer, nonce >> 8)` for `permit2`, whose bit `nonce & 0xff` is then read. A reader for another
  * network than `ref.network` is `evm/wrong-reader`. A failed call, or an answer that is not one 32-byte word (for
  * `eip3009`, one holding 0 or 1), is `evm/unreadable`. A ref with no well-formed `authorization`, an authorizer that
- * is not an address, or a block that is not a non-negative bigint is `evm/field-malformed`.
+ * is not an address, or a block that is not a non-negative bigint is `evm/field-malformed`, and an authorizer, or an
+ * address of the authorization, whose letters mix cases and are not its EIP-55 checksum `eip155/address-checksum`.
  */
 export async function authorizationUsed(
   ref: Pick<EvmRef, "network" | "authorization">,
@@ -1206,10 +1208,11 @@ async function usedAt(
   reader: EvmReader,
 ): Promise<boolean | Refusal | { unreadable: UnreadableReason }> {
   if (typeof ref !== "object" || ref === null) return refusal("evm/field-malformed");
-  const auth = ref.authorization;
-  if (!isPullAuthorization(auth) || !isAddress(authorizer) || typeof block !== "bigint" || block < 0n) {
-    return refusal("evm/field-malformed");
+  const auth: unknown = ref.authorization;
+  if (!isPullAuthorization(auth)) {
+    return (isPullScheme(auth) ? checksumRefusal(auth.at, auth.asset) : undefined) ?? refusal("evm/field-malformed");
   }
+  if (!isAddress(authorizer) || typeof block !== "bigint" || block < 0n) return checksumRefusal(authorizer) ?? refusal("evm/field-malformed");
   if (typeof reader !== "object" || reader === null || reader.network !== ref.network) return refusal("evm/wrong-reader");
   const nonce = BigInt(auth.nonce);
   const data =
@@ -1229,12 +1232,16 @@ async function usedAt(
   return ((v >> (nonce & 0xffn)) & 1n) === 1n;
 }
 
+/** True for an object whose `scheme` is one a `PullAuthorization` names. */
+function isPullScheme(a: unknown): a is Record<string, unknown> {
+  return isObject(a) && (a["scheme"] === "eip3009" || a["scheme"] === "permit2");
+}
+
 /** True for a `PullAuthorization` whose members are well formed. */
 function isPullAuthorization(a: unknown): a is PullAuthorization {
-  if (typeof a !== "object" || a === null) return false;
-  const { scheme, at, nonce, deadline, asset } = a as Record<string, unknown>;
+  if (!isPullScheme(a)) return false;
+  const { at, nonce, deadline, asset } = a;
   return (
-    (scheme === "eip3009" || scheme === "permit2") &&
     isAddress(at) &&
     isAddress(asset) &&
     typeof nonce === "string" &&
@@ -1469,15 +1476,15 @@ function witnessOf(w: unknown): { type: string; fields: Field[]; value: { [k: st
 }
 
 /**
- * A copy of a witness's value with each member whose field type is `address` as `signableAddress` gives it; undefined
+ * A copy of a witness's value with each member whose field type is `address` as `signableAddress` gives it; refused
  * where such a member is not an address (`isAddress`).
  */
-function signableWitness(fields: readonly Field[], value: { [k: string]: Json }): { [k: string]: Json } | undefined {
+function signableWitness(fields: readonly Field[], value: { [k: string]: Json }): { [k: string]: Json } | Refusal {
   const out = { ...value };
   for (const f of fields) {
     if (f.type !== "address") continue;
     const v = out[f.name];
-    if (!isAddress(v)) return undefined;
+    if (!isAddress(v)) return checksumRefusal(v) ?? refusal("evm/field-malformed");
     out[f.name] = signableAddress(v);
   }
   return out;
@@ -1490,9 +1497,9 @@ function signableWitness(fields: readonly Field[], value: { [k: string]: Json })
  * a witness that is not an object; whose `type` is not an upper-case letter followed by up to 63 letters and digits, or
  * is `TokenPermissions` or starts with `Permit`; whose `fields` is not an array of objects with a string `name` and
  * `type`; whose `value` is not an object; or whose `value` holds, for a field of type `address`, a member that is not an
- * address (`isAddress`: one whose letters mix cases is its EIP-55 checksum). Every address it writes, the domain's
- * `verifyingContract`, each token, the
- * `spender` and each witness member whose field type is `address`, is written as `signableAddress` gives it.
+ * address. An address whose letters mix cases and are not its EIP-55 checksum is refused `eip155/address-checksum`.
+ * Every address it writes, the domain's `verifyingContract`, each token, the `spender` and each witness member whose
+ * field type is `address`, is written as `signableAddress` gives it.
  */
 export function permit2TypedData(a: {
   chainId: number;
@@ -1505,13 +1512,13 @@ export function permit2TypedData(a: {
 }): Permit2TypedData | Refusal {
   if (!isObject(a) || !Number.isSafeInteger(a.chainId) || a.chainId <= 0) return refusal("evm/network-malformed");
   const verifyingContract = a.verifyingContract ?? PERMIT2;
-  if (!isAddress(verifyingContract) || !isAddress(a.spender)) return refusal("evm/field-malformed");
+  if (!isAddress(verifyingContract) || !isAddress(a.spender)) return checksumRefusal(verifyingContract, a.spender) ?? refusal("evm/field-malformed");
   if (!isUint256(a.nonce) || !isUint256(a.deadline)) return refusal("evm/field-malformed");
   const list = Array.isArray(a.permitted) ? (a.permitted as readonly { token: Hex; amount: bigint }[]) : undefined;
   const entries = list ?? [a.permitted as { token: Hex; amount: bigint }];
   if (entries.length === 0 || entries.length > 32) return refusal("evm/field-malformed");
   for (const p of entries) {
-    if (!isObject(p) || !isAddress(p.token)) return refusal("evm/field-malformed");
+    if (!isObject(p) || !isAddress(p.token)) return checksumRefusal(p?.token) ?? refusal("evm/field-malformed");
     if (!isUint256(p.amount)) return refusal("evm/amount-malformed");
   }
   const tokenPermissions: Field[] = [
@@ -1552,7 +1559,7 @@ export function permit2TypedData(a: {
     return refusal("evm/field-malformed");
   }
   const witness = signableWitness(w.fields, w.value);
-  if (witness === undefined) return refusal("evm/field-malformed");
+  if (isRefusal(witness)) return witness;
   const primaryType = list ? "PermitBatchWitnessTransferFrom" : "PermitWitnessTransferFrom";
   return {
     domain,
@@ -1593,7 +1600,9 @@ export interface PaymentInfo {
 /** keccak256(abi.encode(SALT_BINDING_TYPEHASH, receiverAuthorizer, policy, h)). */
 export function bindSalt(receiverAuthorizer: Hex, policy: Hex, h: AtrHash): Hex | Refusal {
   const salt = normalHash(h);
-  if (!isAddress(receiverAuthorizer) || !isAddress(policy) || salt === null) return refusal("evm/field-malformed");
+  if (!isAddress(receiverAuthorizer) || !isAddress(policy) || salt === null) {
+    return checksumRefusal(receiverAuthorizer, policy) ?? refusal("evm/field-malformed");
+  }
   return keccakHex(
     concat([bytes32Word(SALT_BINDING_TYPEHASH), addressWord(receiverAuthorizer), addressWord(policy), bytes32Word(salt)]),
   );
@@ -1604,11 +1613,10 @@ export function bindSalt(receiverAuthorizer: Hex, policy: Hex, h: AtrHash): Hex 
  * With `payer` zero it is x402's `signatureNonce`.
  */
 export function paymentHash(chainId: number, escrow: Hex, p: PaymentInfo): Hex | Refusal {
-  if (!Number.isSafeInteger(chainId) || chainId <= 0 || !isAddress(escrow) || !isObject(p)) {
-    return refusal("evm/field-malformed");
-  }
+  if (!Number.isSafeInteger(chainId) || chainId <= 0) return refusal("evm/field-malformed");
+  if (!isAddress(escrow) || !isObject(p)) return checksumRefusal(escrow) ?? refusal("evm/field-malformed");
   for (const a of [p.operator, p.payer, p.receiver, p.token, p.feeReceiver]) {
-    if (!isAddress(a)) return refusal("evm/field-malformed");
+    if (!isAddress(a)) return checksumRefusal(a) ?? refusal("evm/field-malformed");
   }
   const within = (v: unknown, bits: bigint) => typeof v === "bigint" && v >= 0n && v < 1n << bits;
   if (!within(p.maxAmount, 120n)) return refusal("evm/amount-malformed");

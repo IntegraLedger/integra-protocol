@@ -7,7 +7,7 @@
 import { secp256k1 } from "@noble/curves/secp256k1.js";
 import type { AtrHash } from "./core.js";
 import { addressWord, bytes32Word, bytesOf, concat, hexOf, keccak, uintWord, type Hex } from "../evm-abi.js";
-import { chainIdOf, deepFreeze, isAddress, isObject, normalHash, uint256Of } from "../fields.js";
+import { chainIdOf, checksumRefusal, deepFreeze, isAddress, isObject, normalHash, uint256Of } from "../fields.js";
 import { carriesRefused, isRefusal, refusal, type Refusal } from "../refusal.js";
 import { tie, type LcpPattern, type PaymentPayload, type PaymentRequirements, type X402Choice } from "../x402.js";
 import { MAX_SIGNATURE_BYTES } from "./bounds.js";
@@ -140,7 +140,7 @@ function versionOf(extra: Record<string, unknown>): "1" | "2" | undefined {
  * Of those, it refuses a non-empty `extra.splits` (`x402/splits-not-carried`), and an `extra.version` other than `"1"`
  * and `"2"`, an `extra.verifyingContract` that is not the Gateway Wallet on the option's network, at version `"1"` an
  * asset other than the network's USDC, or an asset, `payTo`, `amount` or `maxTimeoutSeconds` the payment cannot carry
- * (`x402/option-malformed`).
+ * (`x402/option-malformed`, or `eip155/address-checksum` where the first of these to fail is an address's checksum).
  */
 const filter: OptionFilter = (o) => {
   if (!isObject(o) || o.scheme !== "exact") return undefined;
@@ -154,17 +154,13 @@ const filter: OptionFilter = (o) => {
   const wallet = extra["verifyingContract"];
   const network = NETWORKS.get(chainId);
   const version = versionOf(extra);
-  const payable =
-    network !== undefined &&
-    version !== undefined &&
-    isAddress(wallet) &&
-    wallet.toLowerCase() === network.wallet &&
-    isAddress(o.asset) &&
-    (version === "2" || o.asset.toLowerCase() === network.usdc) &&
-    isAddress(o.payTo) &&
-    isAmount(o.amount) &&
-    uint256Of(o.amount) !== undefined &&
-    isTimeoutSeconds(o.maxTimeoutSeconds);
+  if (network === undefined || version === undefined) return refusal("x402/option-malformed");
+  if (!isAddress(wallet)) return checksumRefusal(wallet) ?? refusal("x402/option-malformed");
+  if (wallet.toLowerCase() !== network.wallet) return refusal("x402/option-malformed");
+  if (!isAddress(o.asset)) return checksumRefusal(o.asset) ?? refusal("x402/option-malformed");
+  if (version === "1" && o.asset.toLowerCase() !== network.usdc) return refusal("x402/option-malformed");
+  if (!isAddress(o.payTo)) return checksumRefusal(o.payTo) ?? refusal("x402/option-malformed");
+  const payable = isAmount(o.amount) && uint256Of(o.amount) !== undefined && isTimeoutSeconds(o.maxTimeoutSeconds);
   return payable ? true : refusal("x402/option-malformed");
 };
 
@@ -241,7 +237,7 @@ async function build(choice: GatewayBatchedChoice, h: AtrHash): Promise<GatewayB
   if (nonce === null) return refusal("x402/payload-malformed");
   if (!isObject(choice)) return refusal("x402/not-v2");
   const { required, accepted, from, now, minValiditySeconds } = choice;
-  if (!isAddress(from) || !Number.isSafeInteger(now) || now < VALID_BEFORE_SIGNING) return refusal("x402/option-malformed");
+  if (!isAddress(from) || !Number.isSafeInteger(now) || now < VALID_BEFORE_SIGNING) return checksumRefusal(from) ?? refusal("x402/option-malformed");
   if (!Number.isSafeInteger(minValiditySeconds) || minValiditySeconds <= 0) return refusal("x402/option-malformed");
   const wrong = chosen(required, accepted, filter);
   if (wrong !== true) return wrong;
@@ -314,7 +310,7 @@ async function authorizer(presented: unknown): Promise<Hex | Refusal> {
   const validAfter = uint256Of(a.validAfter);
   const validBefore = uint256Of(a.validBefore);
   if (!isAddress(a.from) || !isAddress(a.to) || value === undefined || validAfter === undefined || validBefore === undefined) {
-    return refusal("x402/payload-malformed");
+    return checksumRefusal(a.from, a.to) ?? refusal("x402/payload-malformed");
   }
   const sig = bytesOf(payload.signature);
   if (sig === undefined || sig.length !== SIGNATURE_BYTES) return refusal("x402/signature-malformed");

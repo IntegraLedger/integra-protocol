@@ -49,6 +49,7 @@
    { "code": "mpp/credential-malformed", "expect": { "status": 402, "type": "https://paymentauth.org/problems/malformed-credential" } },
    { "code": "mpp/request-malformed", "expect": { "status": 402, "type": "https://paymentauth.org/problems/malformed-credential" } },
    { "code": "mpp/opaque-malformed", "expect": { "status": 402, "type": "https://paymentauth.org/problems/malformed-credential" } },
+   { "code": "eip155/address-checksum", "expect": { "status": 402, "type": "https://paymentauth.org/problems/malformed-credential" } },
    { "code": "mpp/id-not-ours", "expect": { "status": 402, "type": "https://paymentauth.org/problems/invalid-challenge" } },
    { "code": "tempo/not-found", "expect": { "status": 500, "type": "https://paymentauth.org/problems/internal-payment-error" } },
    { "code": "tempo/not-final", "expect": { "status": 500, "type": "https://paymentauth.org/problems/internal-payment-error" } },

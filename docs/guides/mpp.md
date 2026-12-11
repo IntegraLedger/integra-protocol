@@ -283,6 +283,16 @@ read it, with the same bound and code, except the Stripe subscription's, which r
 
 ## The server's order
 
+**Check a challenge lcp places with these steps, never with a stock MPP server's handler.** The challenge's id is made
+from H, and a stock server refuses every id it did not compute itself, an HMAC under its own secret: `mppx`'s `Mppx`
+handler (0.22.10, `dist/server/Mppx.js:865`) and the servers of the Python, Rust, Go and Ruby SDKs (`pympp` 0.31.0,
+`mpp` 0.24.2, `mpp-go` 0.13.0 and `mpp-rb` 0.1.12) answer that they did not issue it. The steps below take the place
+of that check. A seller on `mppx` calls its method's own `validate`, where the method has one, and `verify` after them,
+which hold the id to no secret: `Method.validateCredential` calls `validate`, the validation below that moves nothing,
+and throws for a method that has none, as the `stripe` charge and the `tempo` subscription;
+`Method.broadcastCredential` settles the payment, by `verify` where the method has no `broadcast`
+(`dist/Method.js:42-71`).
+
 A resource server makes two checks a stock MPP server does not make, and makes them before anything can move money
 ([`mpp/charge`](../../lcp/profiles/mpp-charge.md), rule 10):
 
@@ -321,7 +331,7 @@ challenge's `expires` less `issued`. Any other credential is `mpp/no-x402-twin`;
 
 | Code | Status | Problem type |
 |---|---|---|
-| `mpp/credential-malformed`, `mpp/request-malformed`, `mpp/opaque-malformed` | 402 | `malformed-credential` |
+| `mpp/credential-malformed`, `mpp/request-malformed`, `mpp/opaque-malformed`, `eip155/address-checksum` | 402 | `malformed-credential` |
 | `mpp/id-not-ours` | 402 | `invalid-challenge` |
 | A read to repeat, a code `readToRepeat` answers true for: each rail's `<rail>/not-found` and `<rail>/unreadable` (such as `tempo/not-found` and `svm/unreadable`), `casper/not-executed`, `ccd/not-finalized`, `xrpl/not-validated`, `evm/not-final`, `polkadot/not-final`, `stacks/not-final`, `starknet/not-final`, `svm/not-final` and `tempo/not-final` | 500 | `internal-payment-error` |
 | A call that cannot read the payment: `tempo/wrong-reader`, `svm/wrong-reader`, `xrpl/wrong-reader`, `hedera/wrong-reader`, `tempo/read-first`, `svm/read-first`, `xrpl/read-first`, `hedera/read-first` | 500 | `internal-payment-error` |

@@ -165,19 +165,21 @@ On top of the members every pairing has, a channel pairing has:
 voucher or the close. It does not build a top-up, which is a further deposit (`mpp/within-action-not-built`). An action
 the pairing's draft does not define, such as a `topUp` on the XRP Ledger, is `mpp/session-action`, as `channel.kind`
 answers it. On the XRP Ledger session the voucher and the close name the channel's payer, the opening's `Account`, by
-`source`, `did:pkh:xrpl:{network}:{address}`, as the opening's credential does: the stock server refuses a credential
-without it. On the Tempo session they name the payer, the opening transaction's sender, the same way,
-`did:pkh:eip155:{chainId}:{address}`, as mppx's own client does; the stock server refuses a voucher or close without it.
-A Tempo v2 close is two signing requests, the final voucher and then
+`source`, `did:pkh:xrpl:{network}:{address}`, as the opening's credential does: the stock `xrpl` method's `verify`
+refuses a credential without it. On the Tempo session they name the payer, the opening transaction's sender, the same
+way, `did:pkh:eip155:{chainId}:{address}`, as mppx's own client does; mppx's session method refuses a voucher or close
+without it. A Tempo v2 close is two signing requests, the final voucher and then
 `CloseAuthorization(bytes32 channelId,uint96 cumulativeAmount)` under the voucher's domain, and `complete` takes the two
-signatures in that order and writes the second as `closeSignature`, which the stock server requires.
+signatures in that order and writes the second as `closeSignature`, which mppx's session method requires.
 
 A Tempo session's opening signs its voucher at the challenge's `amount`, the price of the request the opening pays, as
-mppx's client does; the stock server refuses an opening whose voucher is below it, and `build` refuses a `deposit` below
-that amount, as mppx's client and server do. In these Tempo forms lcp builds what the stock library (mppx 0.22.10) takes
-where draft-tempo-session-00 differs: the draft's opening voucher is "the initial zero-amount voucher", its close payload
-carries one signature, and it defines no `source`. A v1 session is built the same way by analogy, its close a single
-voucher: no stock v1 server exists to confirm it, since mppx's server issues only `sessionProtocol` `v2`. The opening's `funding.validBefore`
+mppx's client does; mppx's session method refuses an opening whose voucher is below it, and `build` refuses a `deposit`
+below that amount, as mppx's client and session method do. In these Tempo forms lcp builds the payloads mppx's session
+method (0.22.10) takes through its own `validate` and `verify`, not through mppx's `Mppx` handler, which refuses the
+challenge's id ([The server's order](./mpp.md#the-servers-order)). It builds them so where draft-tempo-session-00
+differs: the draft's opening voucher is "the initial zero-amount voucher", its close payload carries one signature, and
+it defines no `source`. A v1 session is built the same way by analogy, its close a single voucher: no stock v1 method
+exists to confirm it, since mppx's serves only `sessionProtocol` `v2`. The opening's `funding.validBefore`
 is the challenge's `expires`, or the choice's `now` plus 240 seconds where that is earlier: Tempo's node refuses an
 expiring-nonce transaction whose `validBefore` is more than 300 seconds past the block's timestamp.
 

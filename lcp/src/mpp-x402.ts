@@ -4,7 +4,7 @@
  * signed act is the same on both protocols; only the nonce's derivation differs, which x402's facilitator does not
  * check.
  */
-import { isAddress, isObject, uint256Of } from "./fields.js";
+import { checksumRefusal, isAddress, isObject, uint256Of } from "./fields.js";
 import { MAX_SIGNATURE_BYTES } from "./internal/bounds.js";
 import { issuedFor, type MppCredential, type MppPairingId } from "./mpp-challenge.js";
 import { isRefusal, refusal, type Refusal } from "./refusal.js";
@@ -44,7 +44,8 @@ function twinOf(c: MppCredential): MppPairingId | undefined {
  * pairing's filter as an issued one is, so it need not carry H. A credential of any other form, a Permit2 witness, a
  * Gateway burn intent, a challenge with splits and every non-EVM form among them, is `mpp/no-x402-twin`; a challenge
  * with no `expires`, which offers neither form, is `mpp/expires-required`; a payload member out of its form, or a
- * `validBefore` not after `validAfter`, is `mpp/credential-malformed`; a token domain that is not two strings of 1 to
+ * `validBefore` not after `validAfter`, is `mpp/credential-malformed`, and a `from` or `to` whose letters mix cases and
+ * are not its EIP-55 checksum `eip155/address-checksum`; a token domain that is not two strings of 1 to
  * 256 characters, or an `issued` that is not a non-negative safe integer before `expires`, is `mpp/input-malformed`. It
  * compares nothing the payment pays with the challenge: the facilitator's verification does.
  */
@@ -80,7 +81,7 @@ export function toX402(credential: unknown, token: TokenDomain, issued: number):
     !NONCE.test(p["nonce"]) ||
     !isSignature(p["signature"])
   ) {
-    return refusal("mpp/credential-malformed");
+    return checksumRefusal(p["from"], p["to"]) ?? refusal("mpp/credential-malformed");
   }
   if (validBefore <= validAfter) return refusal("mpp/credential-malformed");
   const details = pairing === "mpp/charge/usdc/evm" ? (checked.details["evm"] as { [k: string]: unknown }) : checked.details;
