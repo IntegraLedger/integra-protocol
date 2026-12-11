@@ -75,27 +75,28 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   `bound` refuses.
 - MPP's `issuedDigest` covers `legalContextAgreement`, and only `unplaced` leaves it out.
 - A walk of the chain's blocks proves absence, beside 0.8.0's searches that do (read-status rule 25). Given a position
-  at issue, the reads of `x402/exact/eip155/eip3009`, `ap2/checkout-mandate/x402`, `mpp/charge/evm/authorization`,
-  `mpp/charge/usdc/evm` and `mpp/charge/evm/permit2`; of `mpp/charge/tempo/split-memo`, its push form,
-  `mpp/session/tempo` and `mpp/subscription/tempo`; of Solana's transfers and channel openings (`svmStatus` and
-  `svmChannelStatus`: `x402/exact/solana`, the three MPP Solana charges, `mpp/subscription/solana`, `x402/upto/solana`,
-  `x402/batch-settlement/solana` and `mpp/session/solana/memo`); of `x402/exact/algorand`; and of `x402/exact/hedera`
-  and `mpp/charge/lcp/hedera` read every block from the position to the search's end, each checked as its profile states
-  (an EVM or Tempo block's receipts against its header's receipts root, an Algorand payset against its header's
-  transaction commitment, Solana's blocks linked by blockhash, a Hedera block's listing against its `count`), and, read
-  whole, prove absence as of the block a `failed` states as `through`: where 0.8.0 answered `pending`,
-  `absence-unproven`, they answer `failed` as read-status rules 24 and 25 state. A walk runs only from the position at
-  issue the seller's offer states, a final block it read before it made H. With no position each read keeps its listing,
-  which proves no absence, and answers `pending`, `absence-unproven` where it would answer `failed`. Read-status rule 25
-  names, among the reads that prove absence, a read the reader checks whole against a commitment of a block it read, as
-  a block's receipts against its header's receipts root, and a block's bloom where the network's consensus computes it
-  over every log of the block; rule 19 names a walk of the range's blocks among what a search position carries, and
-  `chain-mismatch` among the reasons a read that ends a search where the call began is `unreadable`.
+  at issue, the reads of `x402/exact/eip155/eip3009`, `x402/exact/eip155/tempo-settlement`, `ap2/checkout-mandate/x402`,
+  `mpp/charge/evm/authorization`, `mpp/charge/usdc/evm` and `mpp/charge/evm/permit2`; of `mpp/charge/tempo/split-memo`,
+  its push form, `mpp/session/tempo` and `mpp/subscription/tempo`; of Solana's transfers and channel openings
+  (`svmStatus` and `svmChannelStatus`: `x402/exact/solana`, the three MPP Solana charges, `mpp/subscription/solana`,
+  `x402/upto/solana`, `x402/batch-settlement/solana` and `mpp/session/solana/memo`); of `x402/exact/algorand`; and of
+  `x402/exact/hedera` and `mpp/charge/lcp/hedera` read every block from the position to the search's end, each checked
+  as its profile states (an EVM or Tempo block's receipts against its header's receipts root, an Algorand payset against
+  its header's transaction commitment, Solana's blocks linked by blockhash, a Hedera block's listing against its
+  `count`), and, read whole, prove absence as of the block a `failed` states as `through`: where 0.8.0 answered
+  `pending`, `absence-unproven`, they answer `failed` as read-status rules 24 and 25 state. A walk runs only from the
+  position at issue the seller's offer states, a final block it read before it made H. With no position each read keeps
+  its listing, which proves no absence, and answers `pending`, `absence-unproven` where it would answer `failed`.
+  Read-status rule 25 names, among the reads that prove absence, a read the reader checks whole against a commitment of
+  a block it read, as a block's receipts against its header's receipts root, and a block's bloom where the network's
+  consensus computes it over every log of the block; rule 19 names a walk of the range's blocks among what a search
+  position carries, and `chain-mismatch` among the reasons a read that ends a search where the call began is
+  `unreadable`.
 - The EVM block walk, profile `eip155-block-walk`. On a network `BLOCK_WALK_NETWORKS` lists, from a position at issue at
   or above that network's first block (Ethereum from Byzantium, 4,370,000; OP Mainnet from Bedrock, 105,235,063;
   Arbitrum One from its Nitro genesis, 22,207,817; Polygon PoS and Amoy from Madhugiri, 80,084,800 and 28,899,616;
   Sepolia, Hoodi, Base, Base Sepolia, OP Sepolia, Unichain, Unichain Sepolia, Ink, Ink Sepolia, Arbitrum Sepolia,
-  Arbitrum Nova, Tempo and Tempo Moderato from block 0), the five EVM reads above walk the blocks from the first call
+  Arbitrum Nova, Tempo and Tempo Moderato from block 0), the six EVM reads above walk the blocks from the first call
   that reads, at the final mark, that the instrument presented can land no more, whatever their listing did (rules 1 to
   4). The walk reads every header from the block after the position at issue to the search's end, that call's latest
   head (rule 13), each linked to the one before it by `parentHash`, and the receipts (`eth_getBlockReceipts`) of every
@@ -121,7 +122,7 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   reference names, and the one the position carries, are classified again where the walk meets them. Once the walk has
   read a range, each transaction the listing met there is classified again by what the walk read where the walk met it,
   and its row is dropped where the walk did not meet it, as one a stale backend's listing names and no block holds; one
-  the listing met above the blocks the walk read keeps its row. On the five EVM pairings a block's transactions are
+  the listing met above the blocks the walk read keeps its row. On the six EVM pairings a block's transactions are
   classified as part of its read, before the walk reads the next block (rules 8 and 12).
 - The walk's position is `EvmCursor.proof`, an `EvmProof`: the block it began at (`from`), the block it reads to
   (`end`), `filters`, the SHA-256 of canonical JSON of its search (the network, the filters, H, the instrument
@@ -652,7 +653,7 @@ rename exports and pairing ids and change a function's arguments or answers; a p
   `stellarRecover` refuse an envelope `getTransaction` gives for a hash that holds another transaction (`unparseable`;
   `stellar/unreadable`). `x402/exact/tvm`'s read refuses a transaction a lookup by body hash or by message hash gives
   for another body or message (`unparseable`), and `tvmRecover` one whose hash is not the one asked (`tvm/unreadable`).
-- On the five EVM walk pairings and on Tempo's split-memo charge, session and subscription, a transaction that a
+- On the six EVM walk pairings and on Tempo's split-memo charge, session and subscription, a transaction that a
   receipt read by its hash alone places, and that the walk did not meet, is held by one rule (`eip155-block-walk` rule
   8), and a receipt that does not hold decides nothing. In a block the walk read in the call, the receipt must carry the
   walk's block hash and hold no log the walk keeps; in a block an earlier call's walk read, that block's header and
