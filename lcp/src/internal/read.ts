@@ -331,7 +331,8 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * on a listing an endpoint can answer short without saying so, or on a fact its pairing's profile states as not yet
    * shown: such a search, read whole, proves no absence, and answers `pending`, `absence-unproven`, where it would
    * answer `failed` at coverage `full`, `before-position` included. With no position at issue (`start` `none`), only a
-   * search whose reads are all reads of state (read-status rule 26) proves absence.
+   * search whose reads are all reads of state (read-status rule 26) proves absence, or a search from an account's first
+   * nonce, which needs no start, where its pairing's profile states that it proves absence (rule 18).
    *
    * `rangeLeft`: whether the search has range left to read, where `whole` alone does not say it (read-status rules 13
    * and 19); absent where it is `!whole`, as on every search that does not set it. `false` where the search is read to
@@ -371,7 +372,8 @@ export interface Facts<Position, Mark, Cursor = Position> {
    * The position at issue as the read held it to the ledger (read-status rules 4, 16, 18 and 19); absent where the read
    * has a position at issue that it reached:
    * - `none`: the read has no position at issue. It finds the act where it can, makes no search whose proof needs a
-   *   start, and proves absence only by reads of state (rule 26), which its `search.proven` states. Where it would
+   *   start, and proves absence only by reads of state (rule 26), or by a search from an account's first nonce that its
+   *   pairing's profile states proves absence (rule 18), which its `search.proven` states. Where it would
    *   otherwise state an absence, `failed` for want of an act at coverage `full` with no such proof, `not-found`, or,
    *   its history unshown, `history-gap`, it answers `pending`, `absence-unproven`.
    * - `above-head`: the position is above the final head the reader serves, which has not reached it. An act carrying H
