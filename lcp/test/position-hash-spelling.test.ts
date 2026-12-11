@@ -1,5 +1,5 @@
 // A reference whose position at issue names a block by a hash that is not in its ledger's spelling (read-status rule 4)
-// is `unparseable`, with nothing read. Hedera, its stock session, Algorand and Cardano took any string, and Casper,
+// is `unparseable`, with nothing read. Hedera, its stock session, Algorand and Cardano took any string, and EVM, Casper,
 // Concordium and Aptos a hash in upper case, which no offer states (position-at-issue.json) and no node writes, so that
 // a read that compares it with the ledger's would call the same block another. Each reference is its vectors' own.
 import { readFileSync } from "node:fs";
@@ -11,10 +11,12 @@ import { exactCasper } from "../src/casper.js";
 import { exactCcd } from "../src/ccd.js";
 import { exactHedera, exactHederaExecutor } from "../src/hedera.js";
 import { sessionHederaStock } from "../src/mpp.js";
+import { exactEip3009 } from "../src/x402.js";
 
 const of = (file: string) => JSON.parse(readFileSync(new URL(`../vectors/${file}.json`, import.meta.url), "utf8"));
 const HEX = "5e".repeat(32);
 const ROWS: [pairing: string, entry: object, ref: Record<string, unknown>, finality: unknown, stated: string, other: string][] = [
+  ["x402/exact/eip155/eip3009", exactEip3009, of("position-at-issue").endToEnd.reference, "finalized", `0x${HEX}`, `0x${HEX.toUpperCase()}`],
   ["x402/exact/hedera", exactHedera, of("x402-exact-hedera").V2.expectReference, "consensus", `0x${HEX}`, HEX],
   ["x402/exact/hedera/transfer-executor", exactHederaExecutor, of("x402-exact-hedera-transfer-executor").status.reference, "consensus", `0x${HEX}`, HEX],
   [

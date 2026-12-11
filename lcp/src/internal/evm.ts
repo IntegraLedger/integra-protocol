@@ -39,7 +39,7 @@ import {
   type UnreadableReason,
 } from "./read.js";
 import type { Coverage } from "./registry.js";
-import { bigintAtIssue, type AtIssue, type IssuePosition } from "./position.js";
+import { bigintAtIssue, isAtIssue, type AtIssue, type IssuePosition } from "./position.js";
 import type { EvmBlockReceipt, EvmHeader, EvmProof } from "./evm-block-walk.js";
 
 export type { Hex } from "../evm-abi.js";
@@ -547,13 +547,13 @@ export function evmPosition(stated: IssuePosition | undefined | Refusal): { posi
  * (`position`), which the pairing's `reference` takes from the option the payment answers, as the seller issued it
  * (read-status rule 4), and from nothing the caller of `status` gives. Undefined where the reference states none: the
  * read then has no position (read-status rule 18). Null where `position` is present and is not an object of `number`, a
- * bigint at or above 0, and `hash`, 32 bytes as `0x` and 64 hex digits, which the read answers `unparseable`, with
- * nothing read.
+ * bigint from 0 and below 2^64, and `hash`, 32 bytes as `0x` and 64 hex digits in lower case, the spelling the option
+ * states it in (`isAtIssue`), which the read answers `unparseable`, with nothing read.
  */
 export function startOf(ref: unknown): bigint | undefined | null {
   const p = isObject(ref) ? ref["position"] : undefined;
   if (p === undefined) return undefined;
-  return isObject(p) && typeof p["number"] === "bigint" && p["number"] >= 0n && isTxHash(p["hash"]) ? p["number"] : null;
+  return isAtIssue(p, "eip155") ? p.number : null;
 }
 
 /** The ledger of an EVM pairing at `coverage`: its marks in `EvmMark`'s order, `finalized` the final one; blocks by number. */

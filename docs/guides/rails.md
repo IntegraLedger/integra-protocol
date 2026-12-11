@@ -251,8 +251,9 @@ settles the payment:
   names.
 
 Hex digits in a hash or a hex address read the same in either case, but for an EVM address whose letters mix cases,
-which must be its EIP-55 checksummed spelling, else it is malformed; a NEAR account id and a Stacks address read only
-as their pairing writes them.
+which must be its EIP-55 checksummed spelling, else it is malformed; and the hash of a position at issue, which reads
+only in its ledger's own spelling, the one an option states it in. A NEAR account id and a Stacks address read only as
+their pairing writes them.
 
 `status` reads the settlement of the presented transaction. On Tron and NEAR, `reference` takes the token from
 that transaction, so `status` reports the settlement on the contract the transaction called; on Stacks the reference
