@@ -145,6 +145,12 @@ export interface XrplReader {
   ): Promise<{ sequence: number; tickets?: number; ledgerIndex: number } | { notFound: true; ledgerIndex: number }>;
   /** `ledger_entry` of the account's `Ticket` at the ledger named: whether it is present. */
   ticket(account: string, ticketSequence: number, ledger: XrplLedgerName): Promise<{ present: boolean; ledgerIndex: number }>;
+  /**
+   * `ledger` of the validated ledger at that index: its `ledger_hash`, 64 hex digits in upper case; null where the
+   * server does not hold it (`lgrNotFound`). Read only by the read of a channel at coverage `none` whose option states
+   * the position its agreement settled by; a reader without it shows no such agreement.
+   */
+  ledgerHash?(ledger: number): Promise<string | null>;
   /** `ledger_entry` of a `PayChannel` at the ledger named, or no such entry (`entryNotFound`). */
   channel(id: string, ledger: XrplLedgerName): Promise<XrplChannelEntry | { notFound: true; ledgerIndex: number }>;
 }

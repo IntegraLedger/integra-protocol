@@ -200,10 +200,12 @@ export async function xrplCloseStatus(
   // The read makes no search: its lookup by the hash the ref names leaves no range unread, and only a later ledger
   // answers it otherwise, so a `pending` answer states no range left, but where the position is above the head the
   // server serves (read-status rule 13).
-  // The position at issue the ref states, the bound the close is placed against (read-status rule 4).
+  // The position at issue the ref states, the bound the close is placed against (read-status rule 4): a close answers no
+  // offer and follows no agreement of its own, its channel being the one whose opening was read. With none, every close
+  // is after it, no ledger being before the first.
   const after = ref.position?.number;
   const read = (f: Facts<number, XrplReached, XrplCursor>): XrplStatus => {
-    const answer = decide(f, fromReference(query, after), CLOSE_LEDGER);
+    const answer = decide({ ...f, bound: { position: after ?? 0 } }, fromReference(query, after), CLOSE_LEDGER);
     return answer.state === "pending" && f.start === undefined ? { ...answer, rangeLeft: false } : answer;
   };
   // The close the ref names, where the transaction is one whose metadata deletes the channel.
@@ -248,5 +250,5 @@ export async function xrplCloseStatus(
   if (n !== undefined && !(Number.isSafeInteger(n) && (n as number) >= 0)) return unreadable("unparseable");
   if (n !== undefined && n !== networkId(ref.network)) return unreadable("chain-mismatch");
   const head = s["validated"] as number;
-  return read({ ...found, through: head, ...(after > head ? { start: "above-head" as const } : {}) });
+  return after > head ? read({ ...facts, through: head, start: "above-head" }) : read({ ...found, through: head });
 }

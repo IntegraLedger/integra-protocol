@@ -4,21 +4,23 @@
 // position. The read now follows the channel's own thread instead: the `PayChannel` entry names the transaction that
 // last modified it (`PreviousTxnID`, `PreviousTxnLgrSeq`), and each transaction's metadata names the one before it for
 // that entry, back to the `PaymentChannelCreate` whose metadata creates it. Each step is a lookup by hash, which a
-// server that does not hold the transaction answers as not found, never as another; and a step at or before the
-// position shows the create there. The ledger is constructed; the create is the vector file's (x402-upto-xrpl.json).
+// server that does not hold the transaction answers as not found, never as another; and a step in a ledger before the
+// one the agreement settled by shows the create before it (read-status rule 7). The ledger is constructed; the create is the vector file's (x402-upto-xrpl.json).
 import { readFileSync } from "node:fs";
 import { encode } from "ripple-binary-codec";
 import { describe, expect, it } from "vitest";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import type { XrplLanded, XrplReader, XrplStatus } from "../src/xrpl.js";
-import { stating } from "./fixtures/xrpl-position.js";
+import { following, stating } from "./fixtures/xrpl-position.js";
 import { landed, txHash, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const U = JSON.parse(readFileSync(new URL("../vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
 const row = (U.status.rows as { channel: string; entry: { account: string; destination: string; amount: string }; opener: string }[])[0]!;
 const CHANNEL = row.channel;
 const CREATE_BLOB = U.status.blobs["create"] as string;
-const POSITION = 950;
+/** The ledger the agreement settled by, which the option states, and its position at issue, an earlier one. */
+const AGREED = 950;
+const ISSUED = 900;
 
 /** A PaymentChannelClaim the payee signs against the channel: a transaction that modifies its entry. */
 const claim = (n: number): string =>
@@ -69,15 +71,15 @@ function serverOf(createdAt: number, claims: readonly number[]): { reader: XrplR
   return { reader, looked, listed };
 }
 
-/** The read under the option stating `issued` as its position at issue, the ledger the create must come after. */
-async function read(reader: XrplReader, issued: number = POSITION): Promise<XrplStatus> {
-  const option = stating(U.fixed.O, issued);
+/** The read under the option stating the ledger its agreement settled by, which the create must come after. */
+async function read(reader: XrplReader): Promise<XrplStatus> {
+  const option = following(stating(U.fixed.O, ISSUED), AGREED);
   const ref = await uptoXrpl.reference({ ...U.fixed.P, accepted: option, payload: { ...U.fixed.P.payload, channelId: CHANNEL } } as never, option);
   if ("refused" in ref) throw new Error(ref.code);
   return uptoXrpl.status(ref, reader, { act: "payment", finality: "validated" });
 }
 
-describe("x402/upto/xrpl: a channel the ledger shows, its create after the position, account_tx leaving the create out", () => {
+describe("x402/upto/xrpl: a channel the ledger shows, its create after the agreement, account_tx leaving the create out", () => {
   it("the create, the entry's last modifier: settled on it, found by its hash", async () => {
     const { reader, looked } = serverOf(990, []);
     const answer = await read(reader);
@@ -93,16 +95,23 @@ describe("x402/upto/xrpl: a channel the ledger shows, its create after the posit
   });
 });
 
-describe("x402/upto/xrpl: a channel the ledger shows, its create at or before the position", () => {
-  it("a claim after the position whose metadata names the create at 940: before-position, the create not read", async () => {
+describe("x402/upto/xrpl: a channel the ledger shows, its create before the agreement", () => {
+  it("a claim after the agreement whose metadata names the create at 940: before-position, the create not read", async () => {
     const { reader, looked } = serverOf(940, [995]);
     const answer = await read(reader);
     expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", through: 1000, foreign: [] });
     expect(looked).toStrictEqual([txHash(claim(1))]);
   });
 
-  it("the entry's last modifier at the position: before-position, nothing looked up", async () => {
-    const { reader, looked, listed } = serverOf(940, [POSITION]);
+  it("a claim in the ledger the agreement settled by, the entry's last modifier: looked up, its step at 940 before-position", async () => {
+    const { reader, looked } = serverOf(940, [AGREED]);
+    const answer = await read(reader);
+    expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", through: 1000, foreign: [] });
+    expect(looked).toStrictEqual([txHash(claim(1))]);
+  });
+
+  it("the entry's last modifier before the agreement: before-position, nothing looked up", async () => {
+    const { reader, looked, listed } = serverOf(940, [AGREED - 1]);
     const answer = await read(reader);
     expect(answer).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", through: 1000, foreign: [] });
     expect([looked, listed]).toStrictEqual([[], []]);

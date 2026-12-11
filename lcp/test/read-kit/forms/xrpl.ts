@@ -22,8 +22,13 @@
 // as `reference` takes it from the option, its hash any `ledger_hash` in rippled's spelling, which no XRPL read holds to
 // the ledger): the issue ledger, from which the read searches, that ledger included, and against which it places a
 // transaction (read-status rule 16). A case that gives no position is made with the option stating ledger 950, below
-// every ledger the case names, but for the cases about a read with none (`start` `none`), whose reference states none;
-// on a channel at coverage `none`, which is read only from a position, those are declared. What moved is put back in the case's terms by asset (XRP is `A`, the issued currency `B`),
+// every ledger the case names, but for the cases about a read with none (`start` `none`), whose reference states none.
+// An agreement a case at coverage `none` states is the channel's reference's: its own transaction, a `Payment` whose
+// `InvoiceID` carries H as its protocol writes it, the payer's or another account's, in the case's ledger at its index;
+// or the case's ledger with its `ledger_hash`, which the server gives as stated, or another. A create the case places in
+// a ledger before its agreement's is of a channel since closed, which the read finds in the payer's account_tx and names;
+// of one the ledger shows, the read answers from the entry alone, naming none (the profile x402-upto-xrpl.md, rule 16).
+// What moved is put back in the case's terms by asset (XRP is `A`, the issued currency `B`),
 // account and transaction; a create deposits XRP alone, so a case's other asset on an opening or a channel is spelled
 // as XRP of the case's amount, which read-status rule 10 answers alike, and put back as the case's asset. The form
 // skips exactly the cases each pairing's profile declares inapplicable to the read kit (`declared`). The payer's account
@@ -139,8 +144,11 @@ const byHashOf = (form: Form, c: ReadCase): boolean =>
   (c.facts.undecoded ?? []).length === 0 &&
   c.facts.search.whole;
 
-/** The XRPL ledger a case states, a reader of it, and the maps from its transactions and marks back to the case's. */
-function ledgerOf(form: Form, c: ReadCase) {
+/**
+ * The XRPL ledger a case states, a reader of it, the agreement its reference states, and the maps from its transactions
+ * and marks back to the case's; `invoice`, the `InvoiceID` in which the agreement's own transaction carries H.
+ */
+function ledgerOf(form: Form, c: ReadCase, invoice: string = X402_INVOICE) {
   const f = c.facts;
   const lower: CaseMark = f.seen.find((s) => s.mark !== "final")?.mark ?? f.value?.mark ?? "included";
   const lapsedFinal = f.value?.lapsed === true && f.value.mark === "final";
@@ -166,12 +174,39 @@ function ledgerOf(form: Form, c: ReadCase) {
       hash,
       validated: s.mark === "final",
       ...(s.position === undefined ? {} : { ledgerIndex: BASE + s.position }),
+      ...(s.index === undefined ? {} : { index: Number(s.index) }),
       result: s.result === "succeeded" ? "tesSUCCESS" : "tecUNFUNDED_PAYMENT",
       blob,
       ...(form === "x402" || form === "mpp" ? (s.result === "succeeded" ? { delivered: delivered! } : {}) : {}),
       ...(form === "channel" ? { createdChannels: [CHANNEL] } : {}),
     });
   });
+  // The agreement's own transaction, where the case states one its ledger holds.
+  const a = c.agreement;
+  let agreed: XrplLanded | undefined;
+  if (form === "channel" && a?.transaction !== undefined && a.at !== undefined) {
+    const blob = encode({
+      TransactionType: "Payment",
+      Account: a.signer === "other" ? OTHER : PAYER,
+      Destination: PAYEE,
+      Amount: "1",
+      ...(a.carries === false ? {} : { InvoiceID: invoice }),
+      Sequence: 6,
+      Fee: "12",
+      Flags: 0,
+      SigningPubKey: `ED${"11".repeat(32)}`,
+      TxnSignature: "22".repeat(64),
+    } as Parameters<typeof encode>[0]);
+    agreed = {
+      hash: txHash(blob),
+      validated: (a.mark ?? "final") === "final",
+      ledgerIndex: BASE + a.at,
+      ...(a.index === undefined ? {} : { index: a.index }),
+      result: "tesSUCCESS",
+      blob,
+      delivered: "1",
+    };
+  }
   for (const u of f.undecoded ?? []) {
     const hash = nameHash(u.transaction);
     names.set(hash, u.transaction);
@@ -185,7 +220,9 @@ function ledgerOf(form: Form, c: ReadCase) {
     if (f.unreadable === "unparseable") throw new ReaderError("malformed");
     throw new ReaderError("too-large");
   };
-  const channelShown = form === "channel" && f.seen.length > 0;
+  // A channel since closed where its create is not validated, or lies in a ledger before the agreement's.
+  const channelShown =
+    form === "channel" && f.seen.length > 0 && f.seen.every((s) => s.mark === "final" && !(a?.at !== undefined && s.position !== undefined && s.position < a.at));
   // The payer's account before the search's start, the ledger before the issue ledger (`issueOf`), as the case's ledger
   // leaves it: Sequence 7, the instrument, or 8 where a validated transaction at or before that ledger took it; and one
   // ticket for each transaction of the payer's that a ticket signs and the listing holds validated from the issue
@@ -205,9 +242,15 @@ function ledgerOf(form: Form, c: ReadCase) {
       if (f.unreadable !== undefined && f.unreadable !== "chain-mismatch") fail();
       return { validated, completeLedgers: history ? `${BASE - 100}-${validated}` : `${BASE - 100}-${BASE - 60}` };
     },
-    // A transaction by its hash: on a channel, the create its entry names; otherwise none the server finds.
+    // A transaction by its hash: on a channel, the create its entry names, or the agreement's; otherwise none the server
+    // finds.
     tx: async (h) =>
-      (form === "channel" ? landed.find((l) => l.hash === h && l.createdChannels !== undefined) : undefined) ?? { notFound: true, searchedAll: f.search.whole },
+      (form === "channel" ? [...landed, ...(agreed === undefined ? [] : [agreed])].find((l) => l.hash === h && (l === agreed || l.createdChannels !== undefined)) : undefined) ?? {
+        notFound: true,
+        searchedAll: f.search.whole,
+      },
+    // The hash of the ledger the case's agreement settled by.
+    ledgerHash: async (ledger) => (a?.at !== undefined && ledger === BASE + a.at ? (a.hash === "other" ? nameHash("another ledger") : AGREED_HASH) : null),
     // Only the payer's account holds the case's transactions and its instrument: a read of any other account's
     // `account_tx` meets nothing, its `account_info` finds no account, and its ticket is absent.
     accountTx: async (account, range) => ({
@@ -288,7 +331,14 @@ function ledgerOf(form: Form, c: ReadCase) {
     });
     return a as unknown as CaseAnswer;
   };
-  return { reader, query, back, blobs, lls };
+  // The agreement the reference states, as `reference` takes it from the option.
+  const agreement =
+    a === undefined
+      ? {}
+      : a.transaction !== undefined
+        ? { agreement: { transaction: agreed?.hash ?? nameHash(a.transaction) }, h: H }
+        : { agreement: { position: { number: BASE + a.at!, hash: AGREED_HASH } } };
+  return { reader, query, back, blobs, lls, agreement };
 }
 
 /** The signed body of a blob of the case's ledger, `Fee` changed where the payment presented differs from it. */
@@ -311,15 +361,17 @@ const noneOf = (c: ReadCase): boolean => c.facts.start === "none";
 
 /** A `ledger_hash` in rippled's spelling, the hash of the case's issue ledger, which no XRPL read holds to the ledger. */
 const ISSUE_HASH = createHash("sha256").update("the case's issue ledger").digest("hex").toUpperCase();
+/** The `ledger_hash` of the ledger a case's agreement settled by. */
+const AGREED_HASH = createHash("sha256").update("the ledger the case's agreement settled by").digest("hex").toUpperCase();
 
 /**
  * A presented payment's reference on the case's ledger: the payer's instrument, Sequence 7, and its signed body, that of
  * the act whose `presented` the case states; or, on a payment presented by its hash alone, its hash; and the position at
- * issue, the issue ledger (`issueOf`), as `reference` takes it from the option.
+ * issue, the issue ledger (`issueOf`), and on a channel the agreement, as `reference` takes them from the option.
  */
-async function refOf(form: Form, c: ReadCase, blobs: ReadonlyMap<string, string>, lls: number) {
+async function refOf(form: Form, c: ReadCase, blobs: ReadonlyMap<string, string>, lls: number, agreement: object) {
   const position = noneOf(c) ? {} : { position: { number: issueOf(c), hash: ISSUE_HASH } };
-  if (form === "channel") return { network: NETWORK, channel: CHANNEL, payer: PAYER, payee: PAYEE, ...position };
+  if (form === "channel") return { network: NETWORK, channel: CHANNEL, payer: PAYER, payee: PAYEE, ...position, ...agreement };
   const base = { network: NETWORK, transaction: nameHash("presented payment"), h: H, payee: PAYEE, ...position };
   if (byHashOf(form, c)) return base;
   const stating = c.facts.seen.find((s) => s.presented !== undefined);
@@ -338,12 +390,13 @@ const STATED: { readonly [f in Form]: string } = {
 const NOT_FOUND =
   "`not-found`, since the payment carries the signed transaction, so the read holds its sequence number or ticket " +
   "(`account_info`, `ledger_entry`)";
+const FAILED_CASE = "at coverage none, with no agreement stated, the named transaction's failed result";
 const CHANNELS =
-  "on the stock session's channel, `instrument-live`, `instrument-unused` and `transaction-failed`, since a create whose " +
-  "metadata creates the channel's entry has landed and succeeded";
+  `on the stock session's channel, \`instrument-live\`, \`instrument-unused\`, \`transaction-failed\` and *${FAILED_CASE}*, ` +
+  "since a create whose metadata creates the channel's entry has landed and succeeded";
 const UPTO_CHANNEL =
-  "on `x402/upto/xrpl`'s channel, `instrument-live`, `instrument-unused` and `transaction-failed`, since a create whose " +
-  "metadata creates the channel's entry has landed and succeeded";
+  `on \`x402/upto/xrpl\`'s channel, \`instrument-live\`, \`instrument-unused\`, \`transaction-failed\` and *${FAILED_CASE}*, ` +
+  "since a create whose metadata creates the channel's entry has landed and succeeded";
 const BELOW_CASE = "an act read at the finality asked for, below the final mark";
 const BELOW = `*${BELOW_CASE}*, since a seller names \`validated\` alone`;
 const EACH_CASE = "each transfer of what moved is named by its transaction and its place in it";
@@ -356,10 +409,6 @@ const SIGNER =
   `*${SIGNER_CASE}*, since only the payer's own account takes its sequence number or ticket: no transaction another ` +
   "account signed consumes it, and one of the payer's that carries H is the act on an agreement and on a payment a " +
   "foreign item `other-account`";
-const NO_POSITION_CASE = "at coverage none, with no position given";
-const NO_POSITION =
-  `*${NO_POSITION_CASE}*, since the read takes the ledger the create must come after, from which its search reads, from ` +
-  "the position at issue the option states: a reference whose option states none is `unparseable`";
 const ZERO =
   `*${ZERO_CASES[0]}* and *${ZERO_CASES[1]}*, since a \`Payment\` of zero is malformed, a partial payment that delivers ` +
   "nothing does not succeed, and a `PaymentChannelCreate` of zero is malformed too";
@@ -394,22 +443,21 @@ function declared(form: Form, where: string = STATED[form], channels: string = C
     ...byWords(EACH_CASE, at(EACH)),
     ...(coverageFull ? ZERO_CASES.flatMap((w) => byWords(w, at(ZERO))) : []),
     ...(coverageFull ? byWords(SIGNER_CASE, at(SIGNER)) : []),
-    ...(coverageFull ? [] : byWords(NO_POSITION_CASE, at(NO_POSITION))),
+    ...(coverageFull ? [] : byWords(FAILED_CASE, at(channels))),
   ]);
 }
 
 /** Why the case cannot be made on the form's ledger, by the fact its profile states, or undefined where it can. */
 function cannot(form: Form, c: ReadCase, act: Act): string | undefined {
-  if (c.query.finality !== "final") return "a query names `validated` alone, XRPL's one mark";
+  if (c.query.finality !== "final" && c.expect[act].state === "settled") return "a query names `validated` alone, XRPL's one mark";
   if (c.case.startsWith(EACH_CASE)) return "each transaction the read takes holds one transfer, its place the whole transaction";
-  if (form === "channel" && noneOf(c)) return "the read takes the ledger the create must come after from the position at issue";
   if (c.case.startsWith(SIGNER_CASE)) return "only the payer's own account takes its sequence number or ticket";
   const want = c.expect[act];
   const reason = "reason" in want ? want.reason : undefined;
   if ((form === "x402" || form === "memo") && reason === "not-found") {
     return "the payment carries the signed transaction, so the read holds its sequence number or ticket";
   }
-  if (form === "channel" && (reason === "instrument-live" || reason === "instrument-unused" || reason === "transaction-failed")) {
+  if (form === "channel" && (reason === "instrument-live" || reason === "instrument-unused" || c.facts.seen.some((s) => s.result === "failed"))) {
     return "a create whose metadata makes the channel's entry has landed and succeeded";
   }
   if (form === "channel") return undefined;
@@ -423,8 +471,8 @@ function formOf(form: Form, subject: DeclaredForm["form"]["subject"], status: (r
     arrange: (c: ReadCase, act: Act): Arranged | { inapplicable: string } => {
       const why = cannot(form, c, act);
       if (why !== undefined) return { inapplicable: why };
-      const { reader, query, back, blobs, lls } = ledgerOf(form, c);
-      return { run: async () => back(await status((await refOf(form, c, blobs, lls)) as never, reader, { ...query, act } as never)) };
+      const { reader, query, back, blobs, lls, agreement } = ledgerOf(form, c, subject === "x402/upto/xrpl" ? X402_INVOICE : MPP_INVOICE);
+      return { run: async () => back(await status((await refOf(form, c, blobs, lls, agreement)) as never, reader, { ...query, act } as never)) };
     },
   };
 }

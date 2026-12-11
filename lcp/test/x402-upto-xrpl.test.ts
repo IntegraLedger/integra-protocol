@@ -11,7 +11,7 @@ import { decodeBlob } from "../src/internal/xrpl.js";
 import { xrplChannelId, xrplClaim } from "../src/xrpl.js";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import type { PaymentRequired, PaymentRequirements } from "../src/x402.js";
-import { stating } from "./fixtures/xrpl-position.js";
+import { following, stating } from "./fixtures/xrpl-position.js";
 import { xrplReader } from "./fixtures/xrpl-reader.js";
 import { rowsOf } from "./rows.js";
 
@@ -159,38 +159,75 @@ describe("x402/upto/xrpl: the position at issue", () => {
   }
 });
 
+describe("x402/upto/xrpl: the agreement the payment follows", () => {
+  // agreement: the agreement fixed.O states, which reference reads from the option given, after it holds the presented
+  // accepted to that option.
+  const agreeing = (o: PaymentRequirements, member: Json): PaymentRequirements => (member === null ? o : following(o, member as object));
+  const presentedUnder = (accepted: PaymentRequirements) => changed(P, "/accepted", { value: accepted });
+
+  it("reference gives the agreement fixed.O states, with the H the payment echoes where it names a transaction", async () => {
+    for (const row of rowsOf<{ agreement: Json; expect: Json }>(V.agreement.stated, "agreement.stated", { exact: 2 })) {
+      const option = agreeing(O, row.agreement);
+      expect(await uptoXrpl.reference(presentedUnder(option) as never, option)).toEqual(row.expect);
+    }
+    const option = agreeing(O, V.agreement.stated[0].agreement);
+    const silent = changed(presentedUnder(option), "/extensions", { remove: true });
+    expect(await uptoXrpl.reference(silent as never, option)).toEqual(V.agreement.noEcho);
+    expect(await uptoXrpl.reference(silent as never, option, { act: "payment", h: H })).toEqual(V.agreement.stated[0].expect);
+  });
+
+  type Row = { case: string; accepted: Json; option?: Json; expect: string };
+  for (const row of rowsOf<Row>(V.agreement.refused, "x402-upto-xrpl.json agreement.refused", { exact: 4 })) {
+    it(`reference refuses: ${row.case}`, async () => {
+      const given = agreeing(O, row.option === undefined ? V.agreement.stated[0].agreement : row.option);
+      expect(await uptoXrpl.reference(presentedUnder(agreeing(O, row.accepted)) as never, given)).toEqual(refused(row.expect));
+    });
+  }
+
+  it("unplaced leaves the agreement out, which the ATR does not record", () => {
+    expect(uptoXrpl.unplaced(agreeing(O, V.agreement.stated[0].agreement))).toEqual(O);
+  });
+});
+
 describe("x402/upto/xrpl: the read of the channel's create", () => {
+  type Landed = { blob: string; ledgerIndex: number; index?: number; validated?: boolean; result?: string };
   type Row = {
     case: string;
     channel: string;
     entry: Record<string, string> | null;
     opener: string;
-    creates: { blob: string; ledgerIndex: number; validated?: boolean; metadata?: boolean }[];
+    creates: (Landed & { metadata?: boolean })[];
+    agreement?: object | null;
+    agreed?: Landed;
     complete?: string;
     expect: unknown;
   };
   const hashOf = (blob: string): string =>
     createHash("sha512").update(Buffer.from(`54584E00${blob}`, "hex")).digest().subarray(0, 32).toString("hex").toUpperCase();
-  // fixed.O as issued stating the rows' issue ledger, 950, as its position at issue (`status.position`), and fixed.P
-  // answering it.
-  const stated = stating(O, V.status.position);
-  for (const row of rowsOf<Row>(V.status.rows, "status.rows", { exact: 10 })) {
+  const landedOf = (c: Landed) => ({
+    hash: hashOf(V.status.blobs[c.blob]),
+    validated: c.validated ?? true,
+    ledgerIndex: c.ledgerIndex,
+    ...(c.index === undefined ? {} : { index: c.index }),
+    result: c.result ?? "tesSUCCESS",
+    blob: V.status.blobs[c.blob] as string,
+  });
+  for (const row of rowsOf<Row>(V.status.rows, "status.rows", { exact: 23 })) {
     it(row.case, async () => {
+      // fixed.O as issued stating the rows' issue ledger, 950, as its position at issue (`status.position`), and, as
+      // sent after the agreement, the agreement its payment follows; and fixed.P answering it.
+      const issued = stating(O, V.status.position);
+      const stated = row.agreement === null ? issued : following(issued, row.agreement ?? V.status.agreement);
       const presented = changed(changed(P, "/accepted", { value: stated }), "/payload/channelId", { value: row.channel });
       const ref = await uptoXrpl.reference(presented as never, stated);
       if (isRefusal(ref)) throw new Error(ref.code);
-      const creates = row.creates.map((c) => ({
-        hash: hashOf(V.status.blobs[c.blob]),
-        validated: c.validated ?? true,
-        ledgerIndex: c.ledgerIndex,
-        result: "tesSUCCESS",
-        blob: V.status.blobs[c.blob],
-        ...(c.metadata === false ? {} : { createdChannels: [row.channel] }),
-      }));
+      const creates = row.creates.map((c) => ({ ...landedOf(c), ...(c.metadata === false ? {} : { createdChannels: [row.channel] }) }));
+      const held = row.agreed === undefined ? creates : [...creates, landedOf(row.agreed)];
       const reader = xrplReader({
         ...(row.complete === undefined ? {} : { server: async () => ({ validated: 1000, completeLedgers: row.complete! }) }),
-        // As rippled answers `tx` by hash: the create, or, for one it does not hold, not found with no range searched.
-        tx: async (h) => creates.find((c) => c.hash === h) ?? { notFound: true, searchedAll: false },
+        // As rippled answers `tx` by hash: the create, the agreement's, or, for one it does not hold, not found with no
+        // range searched.
+        tx: async (h) => held.find((c) => c.hash === h) ?? { notFound: true, searchedAll: false },
         // As rippled serves account_tx: only the transactions in the ledgers asked.
         accountTx: async (a, range) => ({
           transactions: a === row.opener ? creates.filter((c) => c.ledgerIndex >= range.min && c.ledgerIndex <= range.max) : [],

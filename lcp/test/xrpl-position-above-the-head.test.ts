@@ -1,17 +1,18 @@
 // An XRPL read whose position at issue is above the latest validated ledger the server serves: a server behind the one
-// the seller read the issue ledger from, the ledger a channel's create must come after. The search's range starts
+// the seller read the issue ledger from. The search's range starts
 // above the server's head, so its search was read whole without reading a ledger, and the read answered from it: a
 // payment presented by its hash alone `pending`, `not-found`, and a channel the validated ledger does not show `pending`,
 // `not-found`, each an absence stated over a range the server never reached. It is a range not reached, not history
-// the server lacks: `pending`, `search-incomplete`, with range left (read-status rules 18 and 19).
+// the server lacks: `pending`, `search-incomplete`, with range left (read-status rules 18 and 19). A channel the ledger
+// shows needs no search, and its create stands whatever the position at issue, which places nothing (rule 7).
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isRefusal } from "../src/index.js";
 import { uptoXrpl } from "../src/x402-upto-xrpl.js";
 import type { PaymentRequirements } from "../src/x402.js";
 import { xrplChargeStatus } from "../src/xrpl.js";
-import { issuedAt, stating } from "./fixtures/xrpl-position.js";
-import { xrplReader } from "./fixtures/xrpl-reader.js";
+import { following, issuedAt, stating } from "./fixtures/xrpl-position.js";
+import { landed, xrplReader } from "./fixtures/xrpl-reader.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-upto-xrpl.json", import.meta.url), "utf8"));
 const O = V.fixed.O as PaymentRequirements;
@@ -43,7 +44,7 @@ describe("an XRPL read whose position at issue is above the validated ledger the
     expect(asked).toStrictEqual([`tx ${"AB".repeat(32)}`]);
   });
 
-  it("x402/upto/xrpl, a channel whose create must come after ledger 1001: pending, with range left, never not-found", async () => {
+  it("x402/upto/xrpl, a channel the validated ledger does not show: pending, with range left, never not-found, and no search", async () => {
     const option = stating(O, VALIDATED + 1);
     const presented = { ...P, accepted: option, payload: { ...(P["payload"] as object), channelId: CHANNEL } };
     const ref = await uptoXrpl.reference(presented as never, option);
@@ -60,7 +61,17 @@ describe("an XRPL read whose position at issue is above the validated ledger the
       },
     });
     expect(await uptoXrpl.status(ref, reader, { act: "payment", finality: "validated" })).toStrictEqual(above);
-    expect(sent).toStrictEqual([]);
+    expect(sent).toStrictEqual(["ledger_entry"]);
+  });
+
+  it("x402/upto/xrpl, a channel the validated ledger shows: its create, after the agreement the option states, is settled", async () => {
+    const option = following(stating(O, VALIDATED + 1), 950);
+    const ref = await uptoXrpl.reference({ ...P, accepted: option } as never, option);
+    if (isRefusal(ref)) throw new Error(ref.code);
+    const create = landed(V.create.blob, { createdChannels: [V.create.channel] });
+    const entry = V.status.rows[0].entry;
+    const reader = xrplReader({ channel: async () => entry, tx: async (h) => (h === create.hash ? create : { notFound: true, searchedAll: true }) });
+    expect(await uptoXrpl.status(ref, reader, { act: "payment", finality: "validated" })).toMatchObject({ state: "settled", transaction: create.hash, position: 990 });
   });
 });
 

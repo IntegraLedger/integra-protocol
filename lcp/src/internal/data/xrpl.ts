@@ -18,7 +18,28 @@ const ISSUED =
 const HISTORY = `${ISSUED}. Where the option states no position, the search lists the payer's transactions from the ` +
   "earliest ledger the server lists them from, and an absence is `pending`, `absence-unproven`";
 
-const CHANNEL_HISTORY = `${ISSUED}. A reference whose option states no position is \`unreadable\`, \`unparseable\``;
+const CHANNEL_HISTORY =
+  `${ISSUED}. Read only for a channel the validated ledger does not show, and the position bounds no create found. Where ` +
+  "the option states no position, the search lists the payer's transactions from the earliest ledger the server lists " +
+  "them from, and an absence is `pending`, `absence-unproven`";
+
+/** How the read of a channel at coverage `none` finds its create, and the agreement it is placed against. */
+const CHANNEL_SEARCH =
+  "its `PayChannel` at the validated ledger, then the channel's thread, from the transaction that last modified that " +
+  "entry back by each one's metadata to the `PaymentChannelCreate` that created it, each looked up by its hash; or, " +
+  "where the validated ledger does not show the channel, that create in the payer's `account_tx`, from the position at " +
+  "issue the offer states, that ledger included, or, where it states none, from the earliest ledger the server lists it " +
+  "from, to the latest validated ledger. Then the agreement the offer states: its transaction, by its hash, or the hash " +
+  "of the ledger it settled by";
+
+/** What the read of a channel at coverage `none` answers for the create it finds. */
+const CHANNEL_LAPSE =
+  "none: a create the read finds has landed and succeeded. One at or before the agreement the offer states is `failed`, " +
+  "`before-position`, and so is a channel whose thread reaches a ledger before it; after it, a create another account " +
+  "opened, or one to another account, is `failed`, `instrument-consumed`. With no agreement stated, or one not shown, a " +
+  "create found is `pending`, `agreement-unshown`. A step of the thread the server does not hold is `unreadable`, " +
+  "`history-gap`. A channel the validated ledger does not show whose create the search, read whole, does not hold is " +
+  "`pending`, `not-found`. Each `failed` states as `through` the latest validated ledger the read reached";
 
 const ASSET =
   "`meta.delivered_amount`'s currency and issuer (`CUR:issuer`), XRP, or the MPT id; recorded and compared with nothing";
@@ -129,21 +150,10 @@ export const XRPL = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["rippled"],
       note: NOTE,
-      search:
-        "The channel the voucher names: its `PayChannel` at the validated ledger, then the `PaymentChannelCreate` whose " +
-        "metadata creates that entry, in the `account_tx` of the channel's `Account`, or, where the validated ledger does " +
-        "not show the channel, of the payer the credential's `source` names, from the ledger the create must come after, " +
-        "the position at issue the challenge states, that ledger included, to the latest validated ledger",
+      search: `The channel the voucher names, its payer the one the credential's \`source\` names: ${CHANNEL_SEARCH}`,
       history: CHANNEL_HISTORY,
       contracts: [],
-      lapse:
-        "none: a create the read finds has landed and succeeded. A channel another account opened, or one to another " +
-        "account, is `failed`, `instrument-consumed`; one whose create is found at or before the position, `failed`, " +
-        "`before-position`. One the validated ledger shows whose create the search, read whole, does not hold was created " +
-        "at or before the position, since `account_tx` lists every transaction of the account: `failed`, " +
-        "`before-position`; on a server that does not hold the range, `unreadable`, `history-gap`. One the validated ledger does not show whose create " +
-        "the search, read whole, does not hold, `pending`, `not-found`. Each `failed` states as `through` the latest " +
-        "validated ledger the read reached",
+      lapse: CHANNEL_LAPSE,
     },
     destination: "the PayChannel's `Destination`, compared with the option's payee",
     asset: "XRP, the only asset of a channel; the create's `Amount` recorded as observed",
@@ -152,11 +162,12 @@ export const XRPL = /* @__PURE__ */ freeze({
     confirmed: "no",
     proves:
       "Before this session, an account signed an agreement transaction carrying this ATR's hash on the session's " +
-      "XRPL network. The channel's create is in a validated ledger with tesSUCCESS: the account the voucher's " +
-      "source names deposited the create's Amount into the channel the voucher names, whose beneficiary is the " +
-      "account its Destination names, after the ledger the agreement was recorded at. The create does not carry the " +
-      "hash, and this does not show that the account that signed the agreement is the one that opened the channel " +
-      "unless the record compares the two. Vouchers sign the channel id and an amount, not the hash. This does not " +
+      "XRPL network. The channel's create is in a validated ledger with tesSUCCESS, after the agreement the challenge " +
+      "states: the account the voucher's source names deposited the create's Amount into the channel the voucher " +
+      "names, whose beneficiary is the account its Destination names. The create does not carry the hash. Where the " +
+      "challenge states the agreement's transaction, the account that signed it opened the channel; where it states " +
+      "the ledger the agreement settled by, the seller states it, and this does not show that the two accounts are " +
+      "one unless the record compares them. Vouchers sign the channel id and an amount, not the hash. This does not " +
       "show that amount, deposit, destination, settle delay or timing match the ATR's content.",
   },
   "x402/upto/xrpl": {
@@ -170,22 +181,10 @@ export const XRPL = /* @__PURE__ */ freeze({
     read: {
       endpoint: ["rippled"],
       note: NOTE,
-      search:
-        "The channel `payload.channelId` names: its `PayChannel` at the validated ledger, then the `PaymentChannelCreate` " +
-        "whose metadata creates that entry, in the `account_tx` of the channel's `Account`, or, where the validated ledger " +
-        "does not show the channel, of the payer `payload.payer` names, from the ledger the create must come after, the " +
-        "position at issue the option states, that ledger included, to the latest validated ledger",
+      search: `The channel \`payload.channelId\` names, its payer the one \`payload.payer\` names: ${CHANNEL_SEARCH}`,
       history: CHANNEL_HISTORY,
       contracts: [],
-      lapse:
-        "none: a create the read finds has landed and succeeded, its `Sequence` or ticket the single-use value. A channel " +
-        "another account opened, or one to another account, is `failed`, `instrument-consumed`; one whose create is found " +
-        "at or before the position, `failed`, `before-position`. One the validated ledger shows whose create the search, " +
-        "read whole, does not hold was created at or before the position, since `account_tx` lists every transaction of " +
-        "the account: `failed`, `before-position`; on a server that does not hold the range, `unreadable`, " +
-        "`history-gap`. One the validated " +
-        "ledger does not show whose create the search, read whole, does not hold, `pending`, `not-found`. Each `failed` " +
-        "states as `through` the latest validated ledger the read reached",
+      lapse: CHANNEL_LAPSE,
     },
     destination: "the PayChannel's `Destination`, compared with the option's payee",
     asset: "XRP, the only asset of a channel; the create's `Amount` recorded as observed",
@@ -195,11 +194,12 @@ export const XRPL = /* @__PURE__ */ freeze({
     confirmed: "yes",
     proves:
       "Before this payment, an account signed an agreement transaction carrying this ATR's hash on the payment's " +
-      "XRPL network. The channel's create is in a validated ledger with tesSUCCESS: the account the payment's payer " +
-      "names deposited the create's Amount into the channel the payment names, whose beneficiary is the account its " +
-      "Destination names, after the ledger the agreement was recorded at. The create does not carry the hash, and " +
-      "this does not show that the account that signed the agreement is the one that opened the channel unless the " +
-      "record compares the two. The claim that closes the channel signs the channel id and an amount, not the hash, " +
+      "XRPL network. The channel's create is in a validated ledger with tesSUCCESS, after the agreement the option " +
+      "states: the account the payment's payer names deposited the create's Amount into the channel the payment names, " +
+      "whose beneficiary is the account its Destination names. The create does not carry the hash. Where the option " +
+      "states the agreement's transaction, the account that signed it opened the channel; where it states the ledger " +
+      "the agreement settled by, the seller states it, and this does not show that the two accounts are one unless " +
+      "the record compares them. The claim that closes the channel signs the channel id and an amount, not the hash, " +
       "and is not read. This does not show that amount, deposit, destination, settle delay or timing match the ATR's " +
       "content.",
   },

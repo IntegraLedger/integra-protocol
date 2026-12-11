@@ -1,5 +1,5 @@
 {
- "about": "Vectors for the x402/upto/xrpl pairing (the x402-upto-xrpl entry point of @integraledger/lcp), x402's upto scheme on the XRP Ledger (specs/schemes/upto/scheme_upto_xrpl.md at x402-foundation/x402 88b66dd4, cited by line as :N). No published software implements the scheme (@x402/xrpl 2.30.0 ships exact alone), so every value is computed from the scheme's text by independent tools: fixed.O and fixed.OSettle are the scheme's own examples (:110-124, :128-142), verbatim. The keys are Ed25519 by XRPL's key derivation (xrpl.org, Cryptographic Keys, Ed25519 Key Derivation: the private key is SHA-512Half of 16 bytes of entropy, the public key 0xED and the curve point), entropy 01x16 the payer, 03x16 another account, 04x16 another destination, the account base58check of 0x00 and RIPEMD-160(SHA-256(public key)) (@noble/hashes 2.4.0 legacy, ripple-binary-codec 2.11.0's AccountID). create.txJson is written by hand from xrpl.org's PaymentChannelCreate fields; create.blob is ripple-binary-codec 2.11.0's encode with SigningPubKey and TxnSignature, the signature @noble/curves 2.4.0's Ed25519 over ripple-binary-codec's encodeForSigning; each hash is SHA-512Half of TXN\\0 and the blob (node:crypto). Each channel id is the PayChannel ID format (xrpl.org, PayChannel, PayChannel ID Format; :56): node:crypto's SHA-512Half of 0x0078, the two AccountIDs and the sequence or ticket, big-endian. claim.expect is ripple-binary-codec 2.11.0's encodeForSigningClaim({channel, amount}), the bytes :251-254 state, and claim.signature the payer's Ed25519 signature over them, which fixed.P presents. Expected answers of status are written by hand from the profiles read-status and x402-upto-xrpl, each row read on a constructed server holding ledgers 1 to 1000, all validated, its current ledger 1001, unless complete says otherwise (test/fixtures/xrpl-reader.ts): the reference of fixed.P with the row's channel, its accepted fixed.O stating status.position, ledger 950 and its ledger_hash, as its position at issue (extra.legalContextPosition), beside that option, read for the act payment at the mark validated: the read searches from ledger 950, that ledger included, and a create at or before it is at or before the position (read-status rule 16). ledger_entry answers the row's PayChannel at the validated ledger, or entryNotFound where the row names none; account_tx answers the row's creates for the row's opener alone, each within the ledgers asked, as rippled serves account_tx, with tesSUCCESS at its ledger, validated unless the row says otherwise, its metadata creating the row's channel unless metadata is false. Refusal rows change one member of fixed.P or of fixed.O, as a JSON Pointer (RFC 6901) and its value, or remove it; their codes have no outside oracle and are the profile's rules 5 and 7 over the scheme's members (:144-150, :172-188, :236-243). An option states its position at issue in extra.legalContextPosition, a validated ledger's index as a decimal string and its ledger_hash (read-status rule 4), the ledger the channel's create must come after: reference gives it, from the option alone (position), and status's rows are made under fixed.O stating status.position.",
+ "about": "Vectors for the x402/upto/xrpl pairing (the x402-upto-xrpl entry point of @integraledger/lcp), x402's upto scheme on the XRP Ledger (specs/schemes/upto/scheme_upto_xrpl.md at x402-foundation/x402 88b66dd4, cited by line as :N). No published software implements the scheme (@x402/xrpl 2.30.0 ships exact alone), so every value is computed from the scheme's text by independent tools: fixed.O and fixed.OSettle are the scheme's own examples (:110-124, :128-142), verbatim. The keys are Ed25519 by XRPL's key derivation (xrpl.org, Cryptographic Keys, Ed25519 Key Derivation: the private key is SHA-512Half of 16 bytes of entropy, the public key 0xED and the curve point), entropy 01x16 the payer, 03x16 another account, 04x16 another destination, the account base58check of 0x00 and RIPEMD-160(SHA-256(public key)) (@noble/hashes 2.4.0 legacy, ripple-binary-codec 2.11.0's AccountID). create.txJson is written by hand from xrpl.org's PaymentChannelCreate fields; create.blob is ripple-binary-codec 2.11.0's encode with SigningPubKey and TxnSignature, the signature @noble/curves 2.4.0's Ed25519 over ripple-binary-codec's encodeForSigning; each hash is SHA-512Half of TXN\\0 and the blob (node:crypto). Each channel id is the PayChannel ID format (xrpl.org, PayChannel, PayChannel ID Format; :56): node:crypto's SHA-512Half of 0x0078, the two AccountIDs and the sequence or ticket, big-endian. claim.expect is ripple-binary-codec 2.11.0's encodeForSigningClaim({channel, amount}), the bytes :251-254 state, and claim.signature the payer's Ed25519 signature over them, which fixed.P presents. Expected answers of status are written by hand from the profiles read-status and x402-upto-xrpl, each row read on a constructed server holding ledgers 1 to 1000, all validated, its current ledger 1001, unless complete says otherwise (test/fixtures/xrpl-reader.ts): the reference of fixed.P with the row's channel, its accepted fixed.O stating status.position, ledger 950 and its ledger_hash, as its position at issue (extra.legalContextPosition), and the agreement the payment follows (extra.legalContextAgreement), the row's agreement, or status.agreement, that ledger, where the row gives none, and none where it gives null, beside that option, read for the act payment at the mark validated: the read searches from ledger 950, that ledger included, and places the create against the agreement alone (read-status rules 7 and 16). ledger_hash answers status.agreement's hash for every ledger the server holds; tx answers by its hash each of the row's creates and its agreed, an agreement's Payment, at its ledger and index, validated with tesSUCCESS unless the row says otherwise, and any other transaction not found. status.blobs' agreement, agreementByOther and agreementOfAnother are Payments made as create.blob is, of 1 drop to fixed.O's payTo at Sequence 6: the payer's and the other account's whose InvoiceID is the SHA-256 of H's LCP string, and the payer's whose InvoiceID is that of the hash of the ATR abd. ledger_entry answers the row's PayChannel at the validated ledger, or entryNotFound where the row names none; account_tx answers the row's creates for the row's opener alone, each within the ledgers asked, as rippled serves account_tx, with tesSUCCESS at its ledger, validated unless the row says otherwise, its metadata creating the row's channel unless metadata is false. Refusal rows change one member of fixed.P or of fixed.O, as a JSON Pointer (RFC 6901) and its value, or remove it; their codes have no outside oracle and are the profile's rules 5 and 7 over the scheme's members (:144-150, :172-188, :236-243). An option states its position at issue in extra.legalContextPosition, a validated ledger's index as a decimal string and its ledger_hash (read-status rule 4): reference gives it, from the option alone (position). It states the agreement its payment follows in extra.legalContextAgreement, written once the agreement is recorded (read-status rule 7): reference gives it, from the option alone, with H where it names a transaction (agreement).",
  "fixed": {
   "H": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
   "link": "https://atr.seller.example/7c8acfa2-f800-4192-89e9-1cef9833180f",
@@ -826,15 +826,24 @@
    "number": "950",
    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
   },
+  "agreement": {
+   "position": {
+    "number": "950",
+    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+   }
+  },
   "blobs": {
    "create": "12000D22000000002400000007201B000003E820243020C85020270000025861400000000098968068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F974409959A5A27AB16EE47B18806B95796E4087ED6B25EA791BE10E1EABBEC4A6ADB7AD0C84D48061889AB3F1FC42327C90CC75972D2C0DD257C76979BE3470DFC50681144D34F18EEBFD64C25996D2C5BD8C699DDEB946268314F667B0CA50CC7709A220B0561B85E53A48461FA8",
    "ticket": "12000D22000000002400000000201B000003E820243020C85020270000025820290000000C61400000000098968068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F974403B42351C7529FC18E9FA116B2931141FFD1D6AE6E42E850053EA5131C7A4300035A6F0D82CAC7071731429EE624A9390B004B8AAEDF165D091C79B5221EEFB0E81144D34F18EEBFD64C25996D2C5BD8C699DDEB946268314F667B0CA50CC7709A220B0561B85E53A48461FA8",
    "other": "12000D22000000002400000005201B000003E820243020C85020270000025861400000000098968068400000000000000C7121EDC1410EC4922A21B6F3CA7F376AD88074293F0F94119EB211FE83E75C7C7AC6437321EDC1410EC4922A21B6F3CA7F376AD88074293F0F94119EB211FE83E75C7C7AC6437440881C3EC7AE872377E453CAC5F6D5E1E0C8D78CD72A0E5E34AFEEEFD1034DCD21813E968CBFFCC18AA3FDFA73F75DFA0BA10E21CA69510F3511398174D3092A0C8114F59A8039C40BF1A6ADF7CEC4374C6449CBD0F1148314F667B0CA50CC7709A220B0561B85E53A48461FA8",
-   "elsewhere": "12000D22000000002400000008201B000003E820243020C85020270000025861400000000098968068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97440EBB908DC0728F83602D3204743AD31CD68CD7ED1ECDDB5618F317A916637E5A25CA06C197FE93B12C586B8FA177BF15A159E281E6EBDE67E2C92FE9F8484530381144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831445FE4723604B77DB91D959DD0551CA67E0BFCB85"
+   "elsewhere": "12000D22000000002400000008201B000003E820243020C85020270000025861400000000098968068400000000000000C7121ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97440EBB908DC0728F83602D3204743AD31CD68CD7ED1ECDDB5618F317A916637E5A25CA06C197FE93B12C586B8FA177BF15A159E281E6EBDE67E2C92FE9F8484530381144D34F18EEBFD64C25996D2C5BD8C699DDEB94626831445FE4723604B77DB91D959DD0551CA67E0BFCB85",
+   "agreement": "12000022000000002400000006201B000003E85011FD9AF578DE2AF5DFC44BE5821EEF4EFE048BB2268AC8F59D58162E8310A3AB7361400000000000000168400000000000000C7321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F9744001869D48264704FD684636B0037A8736BEA62010F8DD5AD8121F1EC8C66E048B7AA76DD692B778A587DB64D7409B9854A67145A6C9C5D48DB66EFAAF89ADEB0B81144D34F18EEBFD64C25996D2C5BD8C699DDEB946268314F667B0CA50CC7709A220B0561B85E53A48461FA8",
+   "agreementByOther": "12000022000000002400000006201B000003E85011FD9AF578DE2AF5DFC44BE5821EEF4EFE048BB2268AC8F59D58162E8310A3AB7361400000000000000168400000000000000C7321EDC1410EC4922A21B6F3CA7F376AD88074293F0F94119EB211FE83E75C7C7AC6437440B9D7311DE3DE56F67C97CB0F94D4D6B1552622224FC59FCE67AC21769BD9C4D1684D7A5F1E9FCACCECAE958B0E2EAA8C39D7CBEAA2C8810AB39434046EB8B50D8114F59A8039C40BF1A6ADF7CEC4374C6449CBD0F1148314F667B0CA50CC7709A220B0561B85E53A48461FA8",
+   "agreementOfAnother": "12000022000000002400000006201B000003E8501197875348C8D01908AB2532BC3C512AC7AB7C143C5544A52C630CFB2F83E0520761400000000000000168400000000000000C7321ED06895BEC3FDE4090F06D840770D888D49E3089B3757C4285E3851BC33964E0F97440CF1ED9044FD8C71236E7C0B7BC8E48906ACEBE4FBA8A53361B3ABD8395FB96C0AA9BD12FB7D3BF083AF3E848ECCB814897BBCD3D736FBE5C43A35CDC8FFAAB0C81144D34F18EEBFD64C25996D2C5BD8C699DDEB946268314F667B0CA50CC7709A220B0561B85E53A48461FA8"
   },
   "rows": [
    {
-    "case": "the payer's create after the position, the channel shown: settled on the create, presented yes, the create's Account being the payer the payment names",
+    "case": "the payer's create after the ledger its agreement settled by, the channel shown: settled on the create, presented yes, the create's Account being the payer the payment names",
     "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
@@ -1016,7 +1025,7 @@
     }
    },
    {
-    "case": "a create at the position, ledger 950, the channel's last modifier: failed, before-position, the channel never the sale, the create at or before the position read from the entry alone and not looked up",
+    "case": "a create at ledger 950, the ledger its agreement settled by, the channel's last modifier: every transaction of that ledger is at or before the agreement, so failed, before-position, naming the create",
     "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
@@ -1035,13 +1044,26 @@
     "expect": {
      "state": "failed",
      "reason": "before-position",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 950,
      "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
      "through": 1000,
      "foreign": []
     }
    },
    {
-    "case": "a channel the ledger shows whose entry was last modified at ledger 940, before the position (its PreviousTxnLgrSeq): created at or before it, so failed, before-position, nothing looked up and account_tx not read",
+    "case": "a channel the ledger shows whose entry was last modified at ledger 940, before the ledger its agreement settled by (its PreviousTxnLgrSeq): created there or before it, so failed, before-position, nothing looked up and account_tx not read",
     "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
     "entry": {
      "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
@@ -1109,11 +1131,560 @@
      "rangeLeft": false,
      "foreign": []
     }
+   },
+   {
+    "case": "no agreement stated: the create found is pending, agreement-unshown, named, with no range left, never settled",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": null,
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the ledger the agreement settled by above the latest validated ledger: not shown, agreement-unshown",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "position": {
+      "number": "1001",
+      "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+     }
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the server holds the ledger the agreement settled by under another hash: unreadable, position-mismatch",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "position": {
+      "number": "950",
+      "hash": "ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB"
+     }
+    },
+    "expect": {
+     "state": "unreadable",
+     "reason": "position-mismatch",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction, the payer's Payment whose InvoiceID is the SHA-256 of H's LCP string, at ledger 960: the create after it is settled",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 960
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "presented": "yes",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction at ledger 995: the entry's last modifier at 990 shows the create before it, failed, before-position, naming no transaction",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 995
+    },
+    "expect": {
+     "state": "failed",
+     "reason": "before-position",
+     "finality": "validated",
+     "through": 1000,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction in the create's ledger at index 3, the create at index 5: the create is after it, settled",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990,
+      "index": 5
+     }
+    ],
+    "agreement": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 990,
+     "index": 3
+    },
+    "expect": {
+     "state": "settled",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "presented": "yes",
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction in the create's ledger at index 5, the create at index 3: failed, before-position",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990,
+      "index": 3
+     }
+    ],
+    "agreement": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 990,
+     "index": 5
+    },
+    "expect": {
+     "state": "failed",
+     "reason": "before-position",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "through": 1000,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction in the create's ledger, the server giving neither's index: nothing orders the two, agreement-unshown",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 990
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction not found: agreement-unshown",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction in a ledger not yet validated: agreement-unshown",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 960,
+     "validated": false
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction with a tec result: agreement-unshown",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "agreed": {
+     "blob": "agreement",
+     "ledgerIndex": 960,
+     "result": "tecPATH_DRY"
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction carrying another sale's hash: agreement-unshown",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "009D49A17D2E96CE207771A9E621B73FCB3923E39F2C1C5616FE7536A5EFF15A"
+    },
+    "agreed": {
+     "blob": "agreementOfAnother",
+     "ledgerIndex": 960
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
+   },
+   {
+    "case": "the agreement's own transaction signed by another account than the payer: agreement-unshown",
+    "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+    "entry": {
+     "account": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "destination": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "amount": "10000000",
+     "previousTxn": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "previousLedger": 990
+    },
+    "opener": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+    "creates": [
+     {
+      "blob": "create",
+      "ledgerIndex": 990
+     }
+    ],
+    "agreement": {
+     "transaction": "ECC6AA87BC47D99A2E04980B0494515C0A1548CD96B1BAF18F694CBC7F02D115"
+    },
+    "agreed": {
+     "blob": "agreementByOther",
+     "ledgerIndex": 960
+    },
+    "expect": {
+     "state": "pending",
+     "reason": "agreement-unshown",
+     "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491",
+     "position": 990,
+     "finality": "validated",
+     "moved": [
+      {
+       "asset": "XRP",
+       "amount": "10000000",
+       "to": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "contract": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+       "beneficiary": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+       "transaction": "75820DE1B0885B4125522CEF55E4000683164F0AE83218CA8D8454CCF8AE3491"
+      }
+     ],
+     "signer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "rangeLeft": false,
+     "foreign": []
+    }
    }
   ]
  },
  "position": {
-  "about": "The position at issue an option of the pairing states (read-status rule 4; the profile x402-upto-xrpl.md, rule 7), in extra.legalContextPosition: a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it, the ledger the channel's create must come after. reference of fixed.P with its accepted fixed.O stating it, beside fixed.O stating it, gives reference.expect with position, the index as a number and the hash as stated. Each refused row presents fixed.P with its accepted fixed.O stating the member accepted gives, none where accepted is null, beside fixed.O with the member option gives, stated where the row gives no option and none where option is null; and is refused with the row's code: a presented accepted that is not the option, compared as RFC 8785 JSON, x402/accepted-not-option; a member that is not a position in the XRP Ledger's spelling, x402/issue-position-malformed (position-at-issue.json).",
+  "about": "The position at issue an option of the pairing states (read-status rule 4; the profile x402-upto-xrpl.md, rule 7), in extra.legalContextPosition: a validated ledger's index as a decimal string and its ledger_hash, 64 hex digits in upper case as rippled writes it. reference of fixed.P with its accepted fixed.O stating it, beside fixed.O stating it, gives reference.expect with position, the index as a number and the hash as stated. Each refused row presents fixed.P with its accepted fixed.O stating the member accepted gives, none where accepted is null, beside fixed.O with the member option gives, stated where the row gives no option and none where option is null; and is refused with the row's code: a presented accepted that is not the option, compared as RFC 8785 JSON, x402/accepted-not-option; a member that is not a position in the XRP Ledger's spelling, x402/issue-position-malformed (position-at-issue.json).",
   "stated": {
    "number": "950",
    "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
@@ -1162,6 +1733,90 @@
      "hash": "08ec35c2b63029e0bc3bf485ebe62d96d2dfdf3de917eecae95906e7f8dc3e97"
     },
     "expect": "x402/issue-position-malformed"
+   }
+  ]
+ },
+ "agreement": {
+  "about": "The agreement an option's payment follows, as the option states it in extra.legalContextAgreement (read-status rule 7; the profile x402-upto-xrpl.md, rule 10): the agreement's transaction hash, 64 hex digits in upper case, or the validated ledger it settled by, a decimal string, and its ledger_hash. reference of fixed.P with its accepted fixed.O stating it, beside fixed.O stating it, gives each stated row's expect: reference.expect with the agreement and, where it names a transaction, H, which the payment echoes in extensions.legalContext; noEcho, the first row's reference where the payment echoes none. Each refused row presents fixed.P with its accepted fixed.O stating the member accepted gives, none where accepted is null, beside fixed.O with the member option gives, the first stated where the row gives no option and none where option is null: a presented accepted that is not the option, x402/accepted-not-option; a member out of its form (legal-context-agreement.json), x402/agreement-malformed.",
+  "stated": [
+   {
+    "agreement": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "expect": {
+     "network": "xrpl:1",
+     "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+     "payer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "payee": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "agreement": {
+      "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+     },
+     "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    }
+   },
+   {
+    "agreement": {
+     "position": {
+      "number": "950",
+      "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+     }
+    },
+    "expect": {
+     "network": "xrpl:1",
+     "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+     "payer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+     "payee": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+     "agreement": {
+      "position": {
+       "number": 950,
+       "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+      }
+     }
+    }
+   }
+  ],
+  "noEcho": {
+   "network": "xrpl:1",
+   "channel": "0FE0AB883C082F7EA0C77869222A68E1590B5FFC495FD935FD3B2391CD09BA69",
+   "payer": "r3sNTMefq5gsRumMYsNznnX6yzzxVH6dTC",
+   "payee": "rPT1Sjq2YGrBMTttX4GZHjKu9dyfzbpAYe",
+   "agreement": {
+    "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+   }
+  },
+  "refused": [
+   {
+    "case": "the presented accepted states another agreement than the option",
+    "accepted": {
+     "position": {
+      "number": "950",
+      "hash": "08EC35C2B63029E0BC3BF485EBE62D96D2DFDF3DE917EECAE95906E7F8DC3E97"
+     }
+    },
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the presented accepted states no agreement where the option states one",
+    "accepted": null,
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the presented accepted states an agreement where the option states none",
+    "accepted": {
+     "transaction": "6829C05C7E32CA0E6DF871E13221465B8E9C5B93C0A9EEBF654565AFACBB20B8"
+    },
+    "option": null,
+    "expect": "x402/accepted-not-option"
+   },
+   {
+    "case": "the option and the presented accepted state a transaction hash in lower case",
+    "accepted": {
+     "transaction": "6829c05c7e32ca0e6df871e13221465b8e9c5b93c0a9eebf654565afacbb20b8"
+    },
+    "option": {
+     "transaction": "6829c05c7e32ca0e6df871e13221465b8e9c5b93c0a9eebf654565afacbb20b8"
+    },
+    "expect": "x402/agreement-malformed"
    }
   ]
  },

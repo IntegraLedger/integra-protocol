@@ -1,7 +1,9 @@
 // The position at issue an XRPL option or challenge states (read-status rule 4), for the tests of the XRPL reads: the
 // issue ledger the read searches from, that ledger included, written as the seller writes it before H is made, in an
 // x402 option's `extra.legalContextPosition` or an MPP challenge's `opaque.legalContextPosition`, which each pairing's
-// `reference` reads into the reference's `position`.
+// `reference` reads into the reference's `position`. And the agreement a channel at coverage `none` follows (rule 7), as
+// the seller states it after the agreement, in `legalContextAgreement` beside it.
+import { canonicalJson } from "../../src/core.js";
 import { isRefusal } from "../../src/refusal.js";
 import { withPosition as withChallengePosition, type MppChallenge } from "../../src/mpp.js";
 import { withPosition, type IssuePosition, type PaymentRequirements } from "../../src/x402.js";
@@ -30,4 +32,19 @@ export function challengeStating<C extends MppChallenge>(challenge: C, at: numbe
   const written = withChallengePosition(challenge, wire(at));
   if (isRefusal(written)) throw new Error(written.code);
   return written as C;
+}
+
+/** The agreement an offer follows as it states it: the ledger `at` it settled by, with `ISSUE_HASH`, or the one given. */
+const agreed = (at: number | object): object => (typeof at === "number" ? { position: { number: String(at), hash: ISSUE_HASH } } : at);
+
+/** `option` stating the agreement its payment follows, every other member kept. */
+export function following(option: PaymentRequirements, at: number | object): PaymentRequirements {
+  return { ...option, extra: { ...option.extra, legalContextAgreement: agreed(at) } } as PaymentRequirements;
+}
+
+/** `challenge` stating in its `opaque` the agreement its session follows, every other member kept. */
+export function challengeFollowing<C extends MppChallenge>(challenge: C, at: number | object): C {
+  const members = JSON.parse(Buffer.from(challenge.opaque!, "base64url").toString("utf8")) as Record<string, string>;
+  const opaque = canonicalJson({ ...members, legalContextAgreement: JSON.stringify(agreed(at)) }) as string;
+  return { ...challenge, opaque: Buffer.from(opaque, "utf8").toString("base64url") };
 }
