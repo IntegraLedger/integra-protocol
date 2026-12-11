@@ -322,9 +322,8 @@ export interface SvmCursor extends CarriesUndecoded {
    * `finalized`, in a transaction that is not the act asked about. It is the highest slot the search has reached
    * (`reached`) by the call that first showed it, that call's latest head and that transaction's slot among them; an act
    * a later call meets above the final head, or a candidate no lookup finds, past it raises it to its slot, and nothing
-   * else does. It is a bound, and need hold no block. The walk reads to it, in that call and the calls after, and a
-   * `failed` answer states it as `through`; until it is fixed the walk follows the head, and again once it has read to it
-   * while an item it could not decode holds every absence.
+   * else does. It is a bound, and need hold no block. The walk reads to it, in that call and the calls after, and no
+   * further, and a `failed` answer states it as `through`; until it is fixed the walk follows the head.
    */
   readonly end?: string;
   /**
@@ -1226,9 +1225,9 @@ const isLanding = (s: Classified): boolean => s.consumed && s.mark === "finalize
  * message in none, or by a transaction met at `finalized` that consumed the message and is not the act asked about,
  * fixes the search's end at that highest slot, the finalized slots it read itself among them; `fixed` is the end where
  * an earlier call, or the listing in this one, fixed it. The walk reads to it and no further, in this call and the
- * calls after, however far the chain's head runs on, but where a call began with it read whole to the end and an item
- * the search could not decode still holds every absence (`onward`): what the end bounds is what a `failed` rests on,
- * so the walk then follows the head again, and an act it meets above the end decides as any does. The end is a bound,
+ * calls after, however far the chain's head runs on, and whatever item the search could not decode still holds every
+ * absence: such a walk could lead to no `failed`, at the cost of every block for as long as a seller reads. The listing
+ * reads on to the head at every call, and an act it finds above the end decides as any does. The end is a bound,
  * a slot read at `confirmed` that the chain may never finalize: where the node holds no block at it, at the position a
  * call begins from, the last descent begins at the finalized slot above it, and links down past it.
  *
@@ -1270,7 +1269,6 @@ async function walkBlocks(
   began: bigint,
   head: bigint,
   fixed: bigint | undefined,
-  onward: boolean,
   found: boolean,
 ): Promise<Walked> {
   const message = ref.digest !== undefined ? ref.blockhash : undefined;
@@ -1298,9 +1296,7 @@ async function walkBlocks(
   for (;;) {
     // The end is fixed in the call that first shows that the message presented can land no more (read-status rule 25).
     if (end === undefined && (base?.above === WINDOW || seen.some(isLanding))) end = reached;
-    // The end bounds the walk, but where a search read whole to it goes on above it (`onward`).
-    const bounded = end !== undefined && !onward;
-    if (bounded && top !== undefined && BigInt(top.slot) >= end!) {
+    if (end !== undefined && top !== undefined && BigInt(top.slot) >= end) {
       walk = undefined;
       whole = true;
       break;
@@ -1312,10 +1308,10 @@ async function walkBlocks(
           whole = true;
           break;
         }
-        walk = { until: (bounded ? end! : head).toString() };
+        walk = { until: (end ?? head).toString() };
         beganHere = true;
       }
-      if (!bounded && top !== undefined && BigInt(top.slot) >= BigInt(walk.until)) {
+      if (end === undefined && top !== undefined && BigInt(top.slot) >= BigInt(walk.until)) {
         walk = undefined;
         whole = true;
         break;
@@ -1338,7 +1334,7 @@ async function walkBlocks(
       reached = highest([reached, s]);
       // A finalized slot past the fixed end: the descent begins at the end itself, so that it reads no block above it,
       // but where the node holds none there.
-      named = bounded && low < end! && end! < s && !pastEnd ? end! : s;
+      named = end !== undefined && low < end && end < s && !pastEnd ? end : s;
       walk = { until: walk.until, next: { slot: named.toString() }, read: 0 };
     }
     if (calls >= SVM_WALK_CALLS) break;
@@ -1671,14 +1667,9 @@ function ordered(seen: readonly Classified[], ref: SvmRef): Classified[] {
     .sort((x, y) => (x.position === undefined ? (y.position === undefined ? 0 : 1) : y.position === undefined ? -1 : x.position < y.position ? -1 : x.position > y.position ? 1 : 0));
 }
 
-/** Whether the caller gave a transaction, by its id, as another act under the same H. */
-function isGivenTransaction(transaction: string, query: SvmQuery): boolean {
-  return (query.others ?? []).some((o) => isObject(o) && "transaction" in o && o.transaction === transaction);
-}
-
 /** Whether a transaction met is an act the caller gave as another act under the same H, by its reference or its transaction. */
 function isGiven(s: Classified, query: SvmQuery): boolean {
-  return s.given === true || isGivenTransaction(s.transaction, query);
+  return s.given === true || (query.others ?? []).some((o) => isObject(o) && "transaction" in o && o.transaction === s.transaction);
 }
 
 /**
@@ -1894,13 +1885,7 @@ async function observe(
     (provisional.reason === "absence-unproven" || provisional.reason === "not-found" || provisional.reason === "search-incomplete");
   if (!open) return listing;
 
-  // A search an earlier call read whole to its end, which an item it could not decode still holds from `failed`, goes on
-  // above it: the end bounds what a `failed` rests on, and no act found.
-  const holds = [...(handle.undecoded ?? []), ...found.undecoded.map((u) => u.transaction)].some(
-    (t) => !listed.some((s) => s.transaction === t) && !isGivenTransaction(t, query),
-  );
-  const onward = holds && fixed !== undefined && handle.top !== undefined && BigInt(handle.top.slot) >= fixed;
-  const walked = await walkBlocks(kind, ref, query, reader, ref.position, handle, began, reached, fixed, onward, listed.some((s) => s.consumed));
+  const walked = await walkBlocks(kind, ref, query, reader, ref.position, handle, began, reached, fixed, listed.some((s) => s.consumed));
   // A transaction the walk read in its block, at `finalized` and at the block's slot, stands for one the listing met only
   // above the final head, or whose lookup named no slot.
   const placed = (s: Classified) => s.mark === "finalized" && s.position !== undefined;

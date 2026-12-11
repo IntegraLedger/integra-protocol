@@ -167,23 +167,24 @@ describe("the search's end, fixed in the call that first shows the message can n
     return { ref, reader, asked, signature, position: positionIn(first) };
   };
 
-  it.each([
-    ["the listing names it", true],
-    ["the listing leaves it out, and the walk reads on above the end", false],
-  ] as const)("read to the end while an item it could not decode holds the answer, and the payer's retry then lands above it: settled, %s", async (_name, listed) => {
-    const { ref, reader, signature, position } = await held(true, listed);
+  it("read to the end while an item it could not decode holds the answer, and the payer's retry then lands above it: the listing, which reads on to the head, names it: settled", async () => {
+    const { ref, reader, asked, signature, position } = await held(true, true);
     expect(await svmStatus(ref, reader, { ...query, search: position })).toMatchObject({ state: "settled", transaction: signature, position: HEAD, presented: "no" });
+    expect(asked).toEqual([]);
   });
 
-  it("the same, and nothing lands above it: each block read once, the end kept; and once the caller gives the item as another act, failed through the end, with no block read", async () => {
-    const { ref, reader, asked, position } = await held(false, false);
-    const on = await svmStatus(ref, reader, { ...query, search: position });
-    expect(on).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, search: { end: WINDOW_END.toString(), top: { slot: HEAD.toString() } } });
-    expect(asked).toEqual([HEAD, 531_155_987n]);
-    asked.length = 0;
-    const others = [{ transaction: PAYMENT.transaction }];
-    expect(await svmStatus(ref, reader, { ...query, others, search: positionIn(on) })).toMatchObject({ state: "failed", reason: "instrument-unused", through: WINDOW_END });
-    expect(await svmStatus(ref, reader, { ...query, others, search: position })).toMatchObject({ state: "failed", reason: "instrument-unused", through: WINDOW_END });
-    expect(asked).toEqual([]);
+  it("the same, the retry one the listing leaves out, or none: no block is read past the end, however long the seller reads, pending, never failed; and once the caller gives the item as another act, the read answers from the walk it has made, failed through the end", async () => {
+    for (const retried of [true, false]) {
+      const { ref, reader, asked, position } = await held(retried, false);
+      let search = position;
+      for (let call = 0; call < 5; call++) {
+        const a = await svmStatus(ref, reader, { ...query, search });
+        expect(a).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [PAYMENT.transaction], search: { end: WINDOW_END.toString() } });
+        search = positionIn(a);
+      }
+      const others = [{ transaction: PAYMENT.transaction }];
+      expect(await svmStatus(ref, reader, { ...query, others, search })).toMatchObject({ state: "failed", reason: "instrument-unused", through: WINDOW_END });
+      expect(asked).toEqual([]);
+    }
   });
 });
