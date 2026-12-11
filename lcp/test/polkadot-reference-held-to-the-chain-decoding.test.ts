@@ -56,7 +56,7 @@ describe("the reference, read with no metadata, held to the chain's own decoding
     };
     const T = `${blockHash(100n)}-0`;
     const answer = plain(await polkadotStatus({ ...REF, position: issuedAt(100n), transaction: T }, readerOf(ledger), { act: "payment", finality: "finalized" }));
-    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", rangeLeft: false, foreign: [] });
+    expect(answer).toEqual({ state: "pending", reason: "search-incomplete", search: { next: "102", instrument: `${blockHash(100n)}-0` }, rangeLeft: false, foreign: [] });
   });
 
   it("refuted: its landed copy, which the runtime that executed its block decodes with nonce 5 and era (32, 0), makes the reference unparseable", async () => {

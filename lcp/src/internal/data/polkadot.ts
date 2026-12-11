@@ -22,8 +22,8 @@ export const POLKADOT = /* @__PURE__ */ freeze({
         "By the signer and its signed account nonce, decoding each extrinsic from the position the option states, as " +
         "issued, to the latest head " +
         "the endpoint serves, at most `POLKADOT_BOUNDS.searchBlocks` blocks a call, never by the extrinsic's hash; every " +
-        "extrinsic whose bytes hold the remark of H is read for the search for H, which every `failed` waits for. Read " +
-        "whole, it proves no absence: a call that runs as the payer and holds the remark can land through an XCM alias the " +
+        "extrinsic whose bytes hold the remark of H is read for the search for H. It fixes no end, reading on at every " +
+        "call to the latest head, and, read whole, proves no absence: a call that runs as the payer and holds the remark can land through an XCM alias the " +
         "payer authorized with no extrinsic whose bytes hold it, so the read answers `pending`, `absence-unproven`, where it " +
         "would answer any `failed`, `before-position` among them; an act so made is never found, and is " +
         "answered `pending` until a proof reading every block's `System.Events` for its `Remarked` is built. An " +
@@ -31,15 +31,18 @@ export const POLKADOT = /* @__PURE__ */ freeze({
         "begins where its transaction extensions end, and its signer, era and nonce are read by identifier and shape; " +
         "one that does not decode so is named among the items the search could not decode. A position above the " +
         "finalized height is a range the endpoint has not reached, `pending`, `search-incomplete`, with range left; where " +
-        "the option states none, no search is made, and an absence the read would state is `pending`, `absence-unproven`.",
+        "the option states none, no search is made but the one a search position given resumes, and an absence the read " +
+        "would state is `pending`, `absence-unproven`.",
       history:
         "every block from the position the option states, as issued, to the latest head; a block of the range at or " +
-        "below finalized that the endpoint does not hold is `unreadable`, `history-gap`",
+        "below finalized that the endpoint does not hold is `unreadable`, `history-gap`; and the hash of the block at the " +
+        "position, read at every call: one other than the option states is `unreadable`, `position-mismatch`, unless an " +
+        "act asked about is found",
       contracts: [],
       lapse:
         "the account nonce, read at finalized past the era's end, not past the signed one, with the search for H finding " +
-        "nothing; the era's end is proven only by the chain's validation of the presented extrinsic answering valid at a " +
-        "head; an immortal era has no end and is never `failed` for its lapse",
+        "nothing, which proves no absence, so that a lapse answers `pending`, `absence-unproven`; the era's end is proven " +
+        "only by the chain's validation of the presented extrinsic answering valid at a head, and an immortal era has none",
     },
     destination:
       "the `to` of every transfer event the extrinsic emitted from the payer, or the account a transfer call of zero " +
