@@ -448,4 +448,21 @@ describe("x402/upto/xrpl: a thread step a search position carries, in a ledger b
     const step = landed(V.V2.blob, { ledgerIndex: 940, modifiedChannels: [{ id: CHANNEL, previousTxn: "CD".repeat(32), previousLedger: 930 }] });
     expect(await uptoXrpl.status(ref, serving(step), at)).toStrictEqual({ state: "failed", reason: "before-position", finality: "validated", through: 1000, foreign: [] });
   });
+  // A position is bound to the agreement the reference states (read-status rule 19): one a read under another agreement
+  // wrote, of the same channel and position at issue, is another payment's, which the agreement read here would place.
+  it("a position of a read under another agreement is unparseable, never failed", async () => {
+    // The read under an agreement settled by ledger 920 follows the thread from the entry's step, at 940, to the one it
+    // names at 930, which the server does not find: it answers at that step, the position bound to its own agreement.
+    const other = { ...ref, agreement: { position: issuedAt(920) } };
+    const step = landed(V.V2.blob, { ledgerIndex: 940, modifiedChannels: [{ id: CHANNEL, previousTxn: "CD".repeat(32), previousLedger: 930 }] });
+    const reader = xrplReader({
+      channel: async () => ({ account: ref.payer, destination: ref.payee, amount: "1000000", previousTxn: STEP, previousLedger: 940 }),
+      tx: async (h) => (h === STEP ? step : { notFound: true, searchedAll: true }),
+    });
+    const theirs = await uptoXrpl.status(other, reader, query);
+    expect(theirs).toMatchObject({ state: "pending", reason: "search-incomplete", search: { ledger: 930, previous: "CD".repeat(32) } });
+    // Given back under the agreement settled by 950, which would place the step at 930 before it: another payment's.
+    const search = (theirs as { search: XrplCursor }).search;
+    expect(await uptoXrpl.status(ref, reader, { ...query, search })).toStrictEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+  });
 });

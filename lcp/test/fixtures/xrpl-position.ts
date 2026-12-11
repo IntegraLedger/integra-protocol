@@ -54,7 +54,10 @@ export function challengeFollowing<C extends MppChallenge>(challenge: C, at: num
 /** A search position as the read of `ref` writes it: with its `check`, over what the read is for and the position's members. */
 export function positionFor(ref: XrplRef | XrplChannelRef, at: Omit<XrplCursor, "check">): XrplCursor {
   const issued = [ref.payee, ref.position?.number, ref.position?.hash];
-  return sealed("channel" in ref ? ["channel", ref.network, ref.channel, ref.payer, ...issued] : ["payment", ref.network, ref.transaction, ref.h, ...issued], at);
+  return sealed(
+    "channel" in ref ? ["channel", ref.network, ref.channel, ref.payer, ...issued, ref.agreement, ref.h?.toLowerCase()] : ["payment", ref.network, ref.transaction, ref.h, ...issued],
+    at,
+  );
 }
 
 /** An answer, its search position, if it has one, without its `check`, as a vector file writes it. */

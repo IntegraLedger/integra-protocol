@@ -75,9 +75,23 @@ type Unsealed = Omit<XrplCursor, "check">;
 /** An XRPL read's answer, its search position not yet bound. */
 type XrplUnsealed = StatusAnswer<number, XrplReached, Unsealed>;
 
-/** The keys a search position is bound to: the payment's, or the channel's, and the position at issue. */
+/**
+ * The keys a search position is bound to: the payment's, or the channel's, and the position at issue; and on a channel,
+ * which coverage `none` reads, the agreement the reference states and the H it names that agreement's transaction by,
+ * so that a position of a read under another agreement is another payment's.
+ */
 const paymentKeys = (r: XrplRef): readonly unknown[] => ["payment", r.network, r.transaction.toUpperCase(), r.h, r.payee, r.position?.number, r.position?.hash];
-const channelKeys = (r: XrplChannelRef): readonly unknown[] => ["channel", r.network, r.channel.toUpperCase(), r.payer, r.payee, r.position?.number, r.position?.hash];
+const channelKeys = (r: XrplChannelRef): readonly unknown[] => [
+  "channel",
+  r.network,
+  r.channel.toUpperCase(),
+  r.payer,
+  r.payee,
+  r.position?.number,
+  r.position?.hash,
+  r.agreement,
+  r.h?.toLowerCase(),
+];
 
 /** A read's answer, its search position, where it gives one, bound to `keys` by its `check`. */
 function answered(keys: () => readonly unknown[], a: XrplUnsealed): XrplStatus {
