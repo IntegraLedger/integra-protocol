@@ -1109,7 +1109,7 @@
   }
  ],
  "endToEnd": {
-  "about": "One sale end to end on x402/exact/eip155/eip3009, its option stating the position at issue: the option written by withPosition, the ATR assembled over tie([option], request) and the terms (atr, its bytes in base64; h, their SHA-256), the payment built and signed under that H by a fixed development key, the reference lcp gives it from the option (its position a block number as a decimal string and the block's hash), and the read through a constructed chain whose one transaction lands after the position, the search starting at the block after it (searchFrom).",
+  "about": "One sale end to end on x402/exact/eip155/eip3009, its option stating the position at issue: the option written by withPosition, the ATR assembled over tie([option], request) and the terms (atr, its bytes in base64; h, their SHA-256), the payment built and signed under that H by a fixed development key, the reference lcp gives it from the option (its position a block number as a decimal string and the block's hash), and the reads that reference alone gives, no transaction named, through two constructed chains. On chain the sale's one transaction lands after the position: the search starts at the block after it (searchFrom) and finds it, expect. A read with no position would list from block 0 and reach no such block in one call, and answer pending. On behind nothing has landed and the final head is below the position: the read has not reached it, expectBehind. A read with no position, or a lower one, would answer instrument-live.",
   "option": {
    "scheme": "exact",
    "network": "eip155:84532",
@@ -1214,6 +1214,159 @@
     }
    ]
   },
-  "searchFrom": "39270101"
+  "searchFrom": "39270101",
+  "expect": {
+   "state": "settled",
+   "transaction": "0x4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e4e",
+   "position": "39270108",
+   "finality": "finalized",
+   "presented": "yes"
+  },
+  "behind": {
+   "finalized": "39270090",
+   "latest": "39270094"
+  },
+  "expectBehind": {
+   "state": "pending",
+   "reason": "search-incomplete",
+   "rangeLeft": true,
+   "foreign": []
+  }
+ },
+ "endToEndMpp": {
+  "about": "The same sale on mpp/charge/evm/authorization: the challenge written by withPosition, its opaque's legalContextPosition the one text of the position, the ATR assembled over tie([challenge]) and the terms, the challenge placed under that H (placed, at position 0, its link the one given), the credential built from it, its EIP-3009 authorization signed with viem 2.58.10 under the published Anvil development key 1, the nonce keccak256 of the JSON array of the placed challenge's id and realm; the reference lcp gives it from the placed challenge; and the reads of that reference, as endToEnd's.",
+  "challenge": {
+   "id": "issued-by-the-seller",
+   "realm": "api.seller.example",
+   "method": "evm",
+   "intent": "charge",
+   "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImF1dGhvcml6YXRpb24iXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+   "expires": "2026-09-21T14:14:20Z",
+   "opaque": "eyJsZWdhbENvbnRleHRQb3NpdGlvbiI6IntcIm51bWJlclwiOlwiMzkyNzAxMDBcIixcImhhc2hcIjpcIjB4OGYzYzFhNWU3YjlkMmY0YTZjOGUwYjFkM2Y1YTdjOWUxYjNkNWY3YTljMGUyYjRkNmY4YTFjM2U1YjdkOWYwYVwifSJ9"
+  },
+  "atrId": "2d9f4a61-8c3e-4b57-a1d0-6e7b8c9d0f12",
+  "terms": "{\"text\":\"One quote for 10000 base units of USDC.\"}",
+  "atr": "eyJhdHJWZXJzaW9uIjoiMSIsImlkIjoiMmQ5ZjRhNjEtOGMzZS00YjU3LWExZDAtNmU3YjhjOWQwZjEyIiwibXBwIjp7ImNoYWxsZW5nZXMiOlt7InJlYWxtIjoiYXBpLnNlbGxlci5leGFtcGxlIiwibWV0aG9kIjoiZXZtIiwiaW50ZW50IjoiY2hhcmdlIiwicmVxdWVzdCI6ImV5SmhiVzkxYm5RaU9pSXhNREF3TUNJc0ltTjFjbkpsYm1ONUlqb2lNSGd3TXpaRFlrUTFNemcwTW1NMU5ESTJOak0wWlRjNU1qazFOREZsUXpJek1UaG1NMlJEUmpkbElpd2liV1YwYUc5a1JHVjBZV2xzY3lJNmV5SmphR0ZwYmtsa0lqbzRORFV6TWl3aVkzSmxaR1Z1ZEdsaGJGUjVjR1Z6SWpwYkltRjFkR2h2Y21sNllYUnBiMjRpWFgwc0luSmxZMmx3YVdWdWRDSTZJakI0TWpBNU5qa3pRbU0yWVdaak1FTTFNekk0WWtFek5rWmhSakF6UXpVeE5FVkdNekV5TWpnM1F5SjkiLCJleHBpcmVzIjoiMjAyNi0wOS0yMVQxNDoxNDoyMFoiLCJvcGFxdWUiOiJleUpzWldkaGJFTnZiblJsZUhSUWIzTnBkR2x2YmlJNkludGNJbTUxYldKbGNsd2lPbHdpTXpreU56QXhNREJjSWl4Y0ltaGhjMmhjSWpwY0lqQjRPR1l6WXpGaE5XVTNZamxrTW1ZMFlUWmpPR1V3WWpGa00yWTFZVGRqT1dVeFlqTmtOV1kzWVRsak1HVXlZalJrTm1ZNFlURmpNMlUxWWpka09XWXdZVndpZlNKOSJ9XX0sInRlcm1zIjp7InRleHQiOiJPbmUgcXVvdGUgZm9yIDEwMDAwIGJhc2UgdW5pdHMgb2YgVVNEQy4ifX0=",
+  "h": "0x212e1c1779152bcd9927bf06fca26720066fca0dd5bf62642fa8bd0e10870a3f",
+  "link": "https://atr.seller.example/2d9f4a61-8c3e-4b57-a1d0-6e7b8c9d0f12",
+  "placed": {
+   "id": "IS4cF3kVK82ZJ78G_KJnIAZvyg3Vv2JkL6i9DhCHCj8.0",
+   "realm": "api.seller.example",
+   "method": "evm",
+   "intent": "charge",
+   "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImF1dGhvcml6YXRpb24iXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+   "expires": "2026-09-21T14:14:20Z",
+   "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4MjEyZTFjMTc3OTE1MmJjZDk5MjdiZjA2ZmNhMjY3MjAwNjZmY2EwZGQ1YmY2MjY0MmZhOGJkMGUxMDg3MGEzZiIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIzOTI3MDEwMFwiLFwiaGFzaFwiOlwiMHg4ZjNjMWE1ZTdiOWQyZjRhNmM4ZTBiMWQzZjVhN2M5ZTFiM2Q1ZjdhOWMwZTJiNGQ2ZjhhMWMzZTViN2Q5ZjBhXCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvMmQ5ZjRhNjEtOGMzZS00YjU3LWExZDAtNmU3YjhjOWQwZjEyIn0"
+  },
+  "credential": {
+   "challenge": {
+    "id": "IS4cF3kVK82ZJ78G_KJnIAZvyg3Vv2JkL6i9DhCHCj8.0",
+    "realm": "api.seller.example",
+    "method": "evm",
+    "intent": "charge",
+    "request": "eyJhbW91bnQiOiIxMDAwMCIsImN1cnJlbmN5IjoiMHgwMzZDYkQ1Mzg0MmM1NDI2NjM0ZTc5Mjk1NDFlQzIzMThmM2RDRjdlIiwibWV0aG9kRGV0YWlscyI6eyJjaGFpbklkIjo4NDUzMiwiY3JlZGVudGlhbFR5cGVzIjpbImF1dGhvcml6YXRpb24iXX0sInJlY2lwaWVudCI6IjB4MjA5NjkzQmM2YWZjMEM1MzI4YkEzNkZhRjAzQzUxNEVGMzEyMjg3QyJ9",
+    "expires": "2026-09-21T14:14:20Z",
+    "opaque": "eyJsZWdhbENvbnRleHQiOiJsY3A6c2hhMjU2OjB4MjEyZTFjMTc3OTE1MmJjZDk5MjdiZjA2ZmNhMjY3MjAwNjZmY2EwZGQ1YmY2MjY0MmZhOGJkMGUxMDg3MGEzZiIsImxlZ2FsQ29udGV4dFBvc2l0aW9uIjoie1wibnVtYmVyXCI6XCIzOTI3MDEwMFwiLFwiaGFzaFwiOlwiMHg4ZjNjMWE1ZTdiOWQyZjRhNmM4ZTBiMWQzZjVhN2M5ZTFiM2Q1ZjdhOWMwZTJiNGQ2ZjhhMWMzZTViN2Q5ZjBhXCJ9IiwibGVnYWxDb250ZXh0VXJsIjoiaHR0cHM6Ly9hdHIuc2VsbGVyLmV4YW1wbGUvMmQ5ZjRhNjEtOGMzZS00YjU3LWExZDAtNmU3YjhjOWQwZjEyIn0"
+   },
+   "source": "did:pkh:eip155:84532:0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+   "payload": {
+    "type": "authorization",
+    "from": "0x70997970C51812dc3A010C7d01b50e0d17dc79C8",
+    "to": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+    "value": "10000",
+    "validAfter": "0",
+    "validBefore": "1790000060",
+    "nonce": "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4",
+    "signature": "0xc486048587b51b0aa6397fb03b3cf2d7f2bf056d7cd6d6ae9b05d347a5a329777bfc8d9de752197ca0cd950075da4f60814add3b9b5eeb46fecd151de1a712391b"
+   }
+  },
+  "reference": {
+   "network": "eip155:84532",
+   "settleBy": "1790000060",
+   "bindingLog": {
+    "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "topic0": "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
+    "index": 2,
+    "value": "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4"
+   },
+   "transferLog": {
+    "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "topic0": "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+    "identity": "from,to,value",
+    "digest": "0x978e4d9b03dca945c9fef73fb461d21884479d434293919ce5150a40d1d5fa08"
+   },
+   "search": {
+    "address": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "topics": [
+     "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
+     null,
+     "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4"
+    ]
+   },
+   "authorization": {
+    "scheme": "eip3009",
+    "at": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    "nonce": "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4",
+    "deadline": "1790000060",
+    "asset": "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+   },
+   "payer": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+   "presented": {
+    "token": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+    "from": "0x70997970c51812dc3a010c7d01b50e0d17dc79c8",
+    "to": "0x209693bc6afc0c5328ba36faf03c514ef312287c",
+    "value": "10000",
+    "nonce": "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4"
+   },
+   "payee": "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
+   "position": {
+    "number": "39270100",
+    "hash": "0x8f3c1a5e7b9d2f4a6c8e0b1d3f5a7c9e1b3d5f7a9c0e2b4d6f8a1c3e5b7d9f0a"
+   }
+  },
+  "chain": {
+   "finalized": "39270120",
+   "latest": "39270124",
+   "transaction": "0x4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+   "block": "39270108",
+   "logs": [
+    {
+     "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+     "topics": [
+      "0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5",
+      "0x00000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8",
+      "0x6a11511955173e8a79f358b65ad7f8fad80b35e2fd6dd65c37b3fc3a44652bf4"
+     ],
+     "data": "0x"
+    },
+    {
+     "address": "0x036cbd53842c5426634e7929541ec2318f3dcf7e",
+     "topics": [
+      "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+      "0x00000000000000000000000070997970c51812dc3a010c7d01b50e0d17dc79c8",
+      "0x000000000000000000000000209693bc6afc0c5328ba36faf03c514ef312287c"
+     ],
+     "data": "0x0000000000000000000000000000000000000000000000000000000000002710"
+    }
+   ]
+  },
+  "searchFrom": "39270101",
+  "expect": {
+   "state": "settled",
+   "transaction": "0x4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f4f",
+   "position": "39270108",
+   "finality": "finalized",
+   "presented": "yes"
+  },
+  "behind": {
+   "finalized": "39270090",
+   "latest": "39270094"
+  },
+  "expectBehind": {
+   "state": "pending",
+   "reason": "search-incomplete",
+   "rangeLeft": true,
+   "foreign": []
+  }
  }
 }

@@ -8,6 +8,7 @@ import { positionOf as ap2PositionOf, withPosition as ap2WithPosition } from "..
 import { assemble, isRefusal, toBase64 } from "../src/index.js";
 import type { EvmReader } from "../src/evm.js";
 import {
+  evmAuthorization,
   issuedDigest as mppIssuedDigest,
   pairingsOf,
   place,
@@ -165,38 +166,90 @@ describe("position-at-issue.json endToEnd: an ATR whose option states a position
     expect(held.extra.legalContextPosition).toEqual(position);
   });
 
-  it("reference takes the position from the option, and status starts its search at the block after it", async () => {
+  it("reference takes the position from the option, and status reads from it", async () => {
     expect(await exactEip3009.bound(E.payment)).toBe(E.h);
     const ref = await exactEip3009.reference(E.payment, E.option);
     if (isRefusal(ref)) throw new Error(ref.code);
-    expect(JSON.parse(JSON.stringify(ref, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)))).toEqual(E.reference);
-    expect(ref.position).toEqual({ number: BigInt(position.number), hash: position.hash });
-    const froms: bigint[] = [];
-    const block = BigInt(E.chain.block);
-    const entries = E.chain.logs.map((l: { address: `0x${string}`; topics: `0x${string}`[]; data: `0x${string}` }, i: number) => ({
-      ...l,
-      transactionHash: E.chain.transaction,
-      blockNumber: block,
-      logIndex: i,
-    }));
-    const reader: EvmReader = {
-      network: E.option.network,
-      receipt: async (tx) => (tx === E.chain.transaction ? { transactionHash: tx, status: 1, blockNumber: block, logs: E.chain.logs } : null),
-      blockNumber: async (tag) => BigInt(tag === "finalized" ? E.chain.finalized : E.chain.latest),
-      transaction: async () => null,
-      call: async () => `0x${"0".repeat(63)}1`,
-      logs: async (f) => {
-        froms.push(f.fromBlock);
-        return entries.filter((e: { blockNumber: bigint; topics: string[] }) => e.blockNumber >= f.fromBlock && e.blockNumber <= f.toBlock);
-      },
-      block: async (at) => {
-        const n = typeof at === "bigint" ? at : BigInt(at === "finalized" ? E.chain.finalized : E.chain.latest);
-        return { number: n, timestamp: 1790000000n + n - block };
-      },
-    };
-    const status = await exactEip3009.status!({ ...ref, transaction: E.chain.transaction }, reader, { act: "payment", finality: "finalized" });
-    expect(status).toMatchObject({ state: "settled", transaction: E.chain.transaction, finality: "finalized", presented: "yes" });
-    expect(froms.length).toBeGreaterThan(0);
-    expect(froms[0]).toBe(BigInt(E.searchFrom));
+    expect(plain(ref)).toEqual(E.reference);
+    await readsFrom(E, ref, (r, reader) => exactEip3009.status!(r as never, reader, { act: "payment", finality: "finalized" }));
   });
 });
+
+describe("position-at-issue.json endToEndMpp: an ATR whose challenge states a position, through tie, place, reference and status", () => {
+  const E = V.endToEndMpp;
+  const position = V.endToEnd.option.extra.legalContextPosition;
+
+  it("the challenge, written by withPosition, is inside H, and the challenge placed under that H keeps it", async () => {
+    const { opaque: _, ...bare } = E.challenge;
+    expect(mppWithPosition(bare, position)).toEqual(E.challenge);
+    const atr = await assemble(E.atrId, mppTie([E.challenge]), [["terms", new TextEncoder().encode(E.terms)]]);
+    if (isRefusal(atr)) throw new Error(atr.code);
+    expect(toBase64(atr.bytes)).toBe(E.atr);
+    expect(atr.atrHash).toBe(E.h);
+    expect(place([E.challenge], E.h, E.link, E.challenge, 0)).toEqual([E.placed]);
+    expect(mppPositionOf(E.placed)).toEqual(position);
+  });
+
+  it("reference takes the position from the challenge, and status reads from it", async () => {
+    expect(await evmAuthorization.bound(E.credential)).toBe(E.h);
+    const ref = await evmAuthorization.reference(E.credential, E.placed);
+    if (isRefusal(ref)) throw new Error(ref.code);
+    expect(plain(ref)).toEqual(E.reference);
+    await readsFrom(E, ref, (r, reader) => evmAuthorization.status!(r as never, reader, { act: "payment", finality: "finalized" }));
+  });
+});
+
+/** A value as the vectors write it: each bigint a decimal string. */
+function plain(value: unknown): unknown {
+  return JSON.parse(JSON.stringify(value, (_k, v: unknown) => (typeof v === "bigint" ? v.toString() : v)));
+}
+
+/** A sale's chain, as a row states it: its heads, and, where the payment landed, its transaction. */
+interface Chain {
+  readonly finalized: string;
+  readonly latest: string;
+  readonly transaction?: string;
+  readonly block?: string;
+  readonly logs?: readonly { readonly address: `0x${string}`; readonly topics: readonly `0x${string}`[]; readonly data: `0x${string}` }[];
+}
+
+/** A reader of `chain` on the row's network, the block each of its log searches starts from kept in `froms`. */
+function readerOf(chain: Chain, network: string, froms: bigint[]): EvmReader {
+  const block = BigInt(chain.block ?? 0);
+  const heads = (tag: unknown): bigint => BigInt(tag === "finalized" ? chain.finalized : chain.latest);
+  const logs = chain.logs ?? [];
+  const entries = logs.map((l, i) => ({ ...l, transactionHash: chain.transaction!, blockNumber: block, logIndex: i }));
+  return {
+    network,
+    receipt: async (tx: string) => (chain.transaction !== undefined && tx === chain.transaction ? { transactionHash: tx, status: 1, blockNumber: block, logs } : null),
+    blockNumber: async (tag: unknown) => heads(tag),
+    transaction: async () => null,
+    // The authorization's state: used where the payment landed.
+    call: async () => `0x${"0".repeat(63)}${chain.transaction === undefined ? 0 : 1}`,
+    logs: async (f: { fromBlock: bigint; toBlock: bigint }) => {
+      froms.push(f.fromBlock);
+      return entries.filter((e) => e.blockNumber >= f.fromBlock && e.blockNumber <= f.toBlock);
+    },
+    // Each block a second after the one before, every head before the authorization's validBefore.
+    block: async (at: unknown) => {
+      const n = typeof at === "bigint" ? at : heads(at);
+      return { number: n, timestamp: 1790000000n + n - 39270108n };
+    },
+  } as unknown as EvmReader;
+}
+
+/**
+ * The reads of a sale's reference, no transaction named: on the row's chain, the payment found by a search that starts
+ * at the block after the position; and on a chain whose final head is below the position, not reached. Each answer turns
+ * on the position: the same reads of the reference without it answer neither.
+ */
+async function readsFrom(E: any, ref: object, status: (ref: object, reader: EvmReader) => Promise<unknown>): Promise<void> {
+  const network = E.reference.network as string;
+  const froms: bigint[] = [];
+  expect(plain(await status(ref, readerOf(E.chain, network, froms)))).toMatchObject(E.expect);
+  expect(froms[0]).toBe(BigInt(E.searchFrom));
+  expect(plain(await status(ref, readerOf(E.behind, network, [])))).toEqual(E.expectBehind);
+  const { position: _, ...unstated } = ref as { position?: unknown };
+  expect(plain(await status(unstated, readerOf(E.chain, network, [])))).not.toMatchObject(E.expect);
+  expect(plain(await status(unstated, readerOf(E.behind, network, [])))).not.toEqual(E.expectBehind);
+}
