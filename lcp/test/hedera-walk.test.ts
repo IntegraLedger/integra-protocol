@@ -265,6 +265,12 @@ describe("V1, testnet: the payment the walk finds", () => {
       search: { at: block(43220793).timestamp.to, walk: { target: 43220794, next: 43220794 } },
       rangeLeft: false,
     });
+    // The entry lies in the newest block, so that block is no end yet: the next call goes on past it, and names it.
+    const { search } = answers.at(-1) as { search: HederaCursor };
+    expect((await calls(x402, ref, () => mirrorOf(V1), { ...ASKED, search })).at(-1)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: PAYMENT });
+    const begun = await x402(ref, mirrorOf(with_(V1, { newest: block(43220794) }), (() => { let n = 0; return () => ++n <= 4; })()), ASKED);
+    expect(begun).toMatchObject({ state: "pending", search: { walk: { target: 43220794, id: ACT.consensus_timestamp } } });
+    expect((begun as { search: HederaCursor }).search.walk).not.toHaveProperty("fixed");
   });
 
   it("X2: another hash: the SUCCESS under the id is not the act, and the walk read whole finds none: failed, instrument-consumed", async () => {
@@ -413,6 +419,11 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
   // makes blocks faster than the calls read them it was never whole, and `through` moved with each call.
   const movingTo = (first: number) => (i: number) => with_(V1, { newest: block(i === 0 ? first : 43220851) });
   const THROUGH = block(43220847).timestamp.to;
+  /** A mirror that answers `n` reads a call. */
+  const limited = (n: number) => {
+    let served = 0;
+    return () => ++served <= n;
+  };
 
   it("the end, by the lapse: the first call's newest block 43,220,848, every later call's 43,220,851, the id lapsed in 43,220,847: failed, instrument-unused, through the end of 43,220,847", async () => {
     const asked: string[] = [];
@@ -449,6 +460,26 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
     const answers = await calls(x402, B, (i) => mirrorOf(movingTo(43220847)(i)), ASKED);
     expect((answers[0] as { search: HederaCursor }).search.walk).not.toHaveProperty("fixed");
     expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: HEAD, foreign: [] });
+  });
+
+  it("the end, by the id met in the walk, the first call's lookup answering the mirror's 404: its newest block 43,220,800, before the lapse: failed, instrument-consumed, through the end of 43,220,799", async () => {
+    // The first call is served three transaction pages, the third holding the entry under the id, in block 43,220,794.
+    const ref = { ...V1_REF, expectMemo: B.expectMemo };
+    const answers = await calls(x402, ref, (i) => {
+      let pages = 0;
+      return mirrorOf(with_(V1, { ...(i === 0 ? { byId: NO_ID } : {}), newest: block(i === 0 ? 43220800 : 43220851) }), (r) => i > 0 || (r === "transactions" ? ++pages <= 3 : pages < 3));
+    }, ASKED);
+    const walk = (answers[0] as { search: HederaCursor }).search.walk!;
+    expect(walk).toMatchObject({ target: 43220800, fixed: true, id: ACT.consensus_timestamp });
+    expect(walk.next).toBeLessThan(43220800);
+    expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "instrument-consumed", transaction: PAYMENT, through: block(43220799).timestamp.to });
+  });
+
+  it("the end, where the id's validity ended before the position: the first call's newest block 43,220,848: failed, instrument-unused, through the end of 43,220,847", async () => {
+    const ref = { ...B, validDuration: 20, ...stated(endingBy(T.blocks, "1794955190.000000000")) };
+    const answers = await calls(x402, ref, (i) => mirrorOf(movingTo(43220848)(i), limited(i === 0 ? 5 : 16)), ASKED);
+    expect((answers[0] as { search: HederaCursor }).search.walk).toMatchObject({ target: 43220848, fixed: true, window: true });
+    expect(answers.at(-1)).toEqual({ state: "failed", reason: "instrument-unused", finality: "consensus", through: THROUGH, foreign: [] });
   });
 
   it("a walk whose end is fixed, given to a reference whose id is valid past every block it read: unparseable, nothing read", async () => {
@@ -529,11 +560,13 @@ describe("B, testnet: an id that never landed, and no act carrying H", () => {
       return mirrorOf(V1, (r) => r !== "blocks" || ++read === 1);
     };
     const first = await x402(B, refusing(), ASKED);
-    const issued = { number: 43220787, hash: B.position!.hash, at: block(43220787).timestamp.to };
+    const issued = { number: 43220787, at: block(43220787).timestamp.to };
+    // Its newest block, 43,220,851, starts after the id's validity: it is the walk's end. The digests bind the place to
+    // the payment.
     expect(first).toEqual({
       state: "pending",
       reason: "search-incomplete",
-      search: { at: block(43220787).timestamp.to, walk: { target: 43220851, next: 43220788, issued } },
+      search: { at: block(43220787).timestamp.to, walk: { target: 43220851, fixed: true, next: 43220788, issued, for: expect.stringMatching(/^0x[0-9a-f]{64}$/), check: expect.stringMatching(/^0x[0-9a-f]{64}$/) } },
       rangeLeft: true,
       foreign: [],
     });
@@ -819,10 +852,75 @@ describe("the position's hash, held to the block the mirror lists under its numb
     expect(answers.at(-1)).toMatchObject({ state: "failed", reason: "instrument-unused", through: HEAD });
   });
 
+  it("a walk carried to a read of another payment under the same position: unparseable, nothing read", async () => {
+    const { search } = (await x402(B, mirrorOf(V1), ASKED)) as { search: HederaCursor };
+    for (const other of [{ ...B, transactionId: PAYMENT }, { ...B, expectMemo: V1_REF.expectMemo }, { ...B, payee: "0.0.9" }]) {
+      const m = mirrorOf(V1);
+      expect(await x402(other, m, { ...ASKED, search })).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+      expect(m.asked).toEqual([]);
+    }
+  });
+
+  it("a walk edited in one member: unparseable, nothing read", async () => {
+    const { search } = (await x402(B, mirrorOf(V1), ASKED)) as { search: HederaCursor };
+    const { walk } = search;
+    const { fixed: _fixed, ...open } = walk!;
+    for (const edited of [{ ...search, walk: { ...walk!, target: 43220840 } }, { ...search, walk: open }, { ...search, undecoded: [PAYMENT] }, { ...search, at: HEAD }] as HederaCursor[]) {
+      const m = mirrorOf(V1);
+      expect(await x402(B, m, { ...ASKED, search: edited })).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
+      expect(m.asked).toEqual([]);
+    }
+  });
+
   it("a walk carried to a reference that names the same block by another hash: unparseable, nothing read", async () => {
     const { search } = (await x402(B, mirrorOf(V1), ASKED)) as { search: HederaCursor };
     const m = mirrorOf(V1);
     expect(await x402({ ...B, ...at(other) }, m, { ...ASKED, search })).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     expect(m.asked).toEqual([]);
+  });
+});
+
+// A walk read whole to its end that still cannot answer `failed` goes on looking above it (read-status rules 13, 19 and
+// 25). Its position carried the end, and every later call from it read no block: a payment that landed after the end was
+// never found by a caller that kept the search position.
+describe("a walk held at its end", () => {
+  /**
+   * V1's chain, edited: the payment carries no H (its memo emptied), a stranger's crypto transfer that moves nothing
+   * carries it, in block 43,220,795, which the read cannot decode (the profile's rule 14) and anyone who knows H can
+   * send, and the payer's own transfer carrying H, under another id, lands in block 43,220,849.
+   */
+  const strangers = inBlock(43220795)[0]!;
+  const slot = inBlock(43220849)[0]!;
+  const STRANGER = "0.0.4242-1794955080-000000001";
+  const RETRY = "0.0.11505931-1794955199-000000005";
+  const listing = listingWith((e) => {
+    if (e === ACT) return { ...e, memo_base64: "" };
+    if (e === slot) return { ...ACT, transaction_id: RETRY, valid_start_timestamp: "1794955199.000000005", consensus_timestamp: slot.consensus_timestamp };
+    if (e !== strangers) return e;
+    const fee = 100000;
+    return {
+      ...ACT,
+      consensus_timestamp: e.consensus_timestamp,
+      transaction_id: STRANGER,
+      charged_tx_fee: fee,
+      transfers: [{ account: "0.0.4242", amount: -fee, is_approval: false }, { account: "0.0.802", amount: fee, is_approval: false }],
+      token_transfers: [],
+    };
+  });
+  const REF: HederaRef = { ...B, expectMemo: V1_REF.expectMemo };
+  const at = (newest: number) => mirrorOf(with_(V1, { listing, byId: NO_ID, newest: block(newest) }));
+
+  it.each([["x402/exact/hedera", x402], ["mpp/charge/lcp/hedera", mpp]] as const)("%s: the payer's retry lands after the end: settled, from the position carried", async (_, status) => {
+    const first = (await calls(status, REF, () => at(43220848), ASKED)).at(-1) as { search: HederaCursor };
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", rangeLeft: false, undecoded: [STRANGER], search: { at: block(43220847).timestamp.to } });
+    // The mirror's newest block the same: nothing more to read.
+    expect(await status(REF, at(43220848), { ...ASKED, search: first.search })).toMatchObject({ state: "pending", rangeLeft: false, undecoded: [STRANGER] });
+    expect((await calls(status, REF, () => at(43220851), { ...ASKED, search: first.search })).at(-1)).toMatchObject({ state: "settled", transaction: RETRY, presented: "no" });
+  });
+
+  it("the stranger's transfer given as another act after the end was reached: failed, through the head then read to", async () => {
+    const first = (await calls(x402, REF, () => at(43220848), ASKED)).at(-1) as { search: HederaCursor };
+    const others = [{ transaction: STRANGER }];
+    expect((await calls(x402, REF, () => at(43220849), { ...ASKED, others, search: first.search })).at(-1)).toMatchObject({ state: "failed", reason: "instrument-unused", through: block(43220848).timestamp.to });
   });
 });

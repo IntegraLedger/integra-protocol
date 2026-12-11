@@ -18,7 +18,8 @@ const SEARCH =
   "the mirror lists it, under the hash the position states, none where the block is the newest or a later one, or ends at or after the start of the newest " +
   "block, above the walk's head (`pending`, `search-incomplete`, with range left), from the block after the newest that " +
   "ends at or before the earlier of that end and the valid start to the end of the block before the newest block read, " +
-  "the head, that newest block fixed as the walk's end once the walk shows the id can land no more, below the start " +
+  "the head, that newest block fixed as the walk's end once the walk shows the id can land no more, past which it reads " +
+  "only where it cannot answer `failed` there, below the start " +
   "the presented id's validity window alone, each block's listing of " +
   "every transaction in its range (`GET /api/v1/transactions?timestamp=`), 100 a page, held to the block's `count`, " +
   "taken only from a block page that also lists the block after it, at most 16 reads a call, the search position " +
@@ -46,7 +47,7 @@ const HISTORY =
 /** When the id can no longer land (x402-exact-hedera.md rule 11). */
 const LAPSE =
   "the transaction id consumed by a record that does not settle the payment, or unconsumed with valid start plus " +
-  "`validDuration` strictly before the head, each only once the search for H, read whole to the head, finds no record " +
+  "`validDuration` strictly before the head, or, on the walk, before the newest block it read starts, each only once the search for H, read whole to the head, finds no record " +
   "that settles, the record at or before the head. Where the option states a position, the head is the end of the block " +
   "before the newest block the walk read, and the walk proves absence: `failed`, and before the lapse `pending`, " +
   "`instrument-live`. Where it states none, the head is the end of the newest block, and the listing proves no absence: " +

@@ -15,7 +15,8 @@ export const ALGORAND = /* @__PURE__ */ freeze({
       search:
         "Found by the transaction id, on the Indexer. Wherever the id is not found, and at an id consumed by another " +
         "transaction: where the option states a position, as issued, the walk of algod's msgpack blocks from its " +
-        "round to the head, its end fixed at the head of the first call that shows the id can land in no later round, and " +
+        "round to the head, its end fixed at the head of the first call that shows the id can land in no later round, past which it reads only " +
+        "where it cannot answer `failed` there, and " +
         "of the id's validity at or below it, each block held to its round, its genesis hash and " +
         "its recomputed transaction commitment, every entry's id computed and each note, inner ones included, compared " +
         "with H; where it states none, the payer's (`snd`) transactions on the Indexer from round 0, each note " +

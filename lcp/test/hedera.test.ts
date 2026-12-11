@@ -425,10 +425,10 @@ describe("x402-exact-hedera.json", () => {
     });
     // The walk's position and the listing's are not mixed (rule 13): a position carrying `walk` given to a read whose
     // reference states no position, and one carrying none given to a read whose reference states one, are unparseable
-    // too, and so is a walk that names another block than the reference's position, by its number or its hash, or names
-    // none, and a reference whose position is not a block number and a hash.
+    // too, and so is a walk that carries no digest of its payment, or names no block (test/hedera-walk.test.ts holds
+    // those of another payment), and a reference whose position is not a block number and a hash.
     const hash = `0x${"ab".repeat(48)}` as const;
-    const issued = { number: 2, hash, at: "1699999999.000000000" };
+    const issued = { number: 2, at: "1699999999.000000000" };
     const walked = { at: lapsed.mirror.latest, walk: { target: 2, next: 2, issued } };
     for (const search of [lapsed.mirror.latest, { at: "1700000200x" }, { at: lapsed.mirror.latest, undecoded: [""] }, { at: lapsed.mirror.latest, undecoded: "u" }, walked]) {
       const reader = { ...mirrorReader(lapsed.mirror), newestBlock: () => Promise.reject(new Error("read")) };
@@ -438,8 +438,7 @@ describe("x402-exact-hedera.json", () => {
     const positioned = { ...V.V5.reference, position: { number: 2n, hash } };
     const searches = [
       { at: lapsed.mirror.latest },
-      { at: lapsed.mirror.latest, walk: { target: 2, next: 2, issued: { ...issued, number: 3 } } },
-      { at: lapsed.mirror.latest, walk: { target: 2, next: 2, issued: { ...issued, hash: `0x${"ab".repeat(47)}ac` } } },
+      { at: lapsed.mirror.latest, walk: { target: 2, next: 2, issued } },
       { at: lapsed.mirror.latest, walk: { target: 2, next: 2 } },
     ];
     for (const search of searches) {

@@ -97,12 +97,6 @@ export function positionAt(round: bigint, network: AlgorandNetwork = TESTNET): A
   return { number: round, hash: base32.encode(prev.b).replace(/=+$/, "") };
 }
 
-/**
- * TestNet round 70043317's block hash, the round after the recorded window, whose next block the store does not hold: as
- * algod 5.1.1 answered GET /v2/blocks/70043317/hash at testnet-api.4160.nodely.dev on 2026-12-11.
- */
-export const HASH_AFTER_WINDOW = "ZTGDCE5OVRYUSR2VVHO646LVO4ZIZJAIFCXKSSAPX5JHGQCLWP3A";
-
 /** The recorded MainNet block of `round`, as an answer. */
 export function mainnetAnswer(round: bigint): Uint8Array {
   const b = storedAnswer(MAINNET, round);

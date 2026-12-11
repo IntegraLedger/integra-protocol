@@ -3862,7 +3862,7 @@
  },
  "V5": {
   "case": "status on algod's recorded blocks, where the reference states a position: the walk",
-  "about": "The walk of algod's blocks, the read's search where the reference states a position (the profile x402-exact-algorand-note.md, rules 14 to 16), on the real blocks of algorand-blocks.json. blocks holds each recorded block's reading: every block of a run held to its header (by the run's commitment rule), and, where a run or an answer gives algod's own transaction ids, the walk's ids equal them. controls holds constructed controls, each labelled so: a one-field edit of the whole answer testnet-70043020, given as edits, each replacing `delete` bytes at byte offset `at` of that answer with the bytes `insert` (hex), the offsets those of the unedited answer; sha256 is the edited answer's; round is the round the walk asks the answer for, and expect what the walk reads there: the refusal, at round 70043020, or, for C3 asked as the round it names, 70043021, algod's transaction ids, the answer taken. counts holds A3: each block of the MainNet run 67746400-67746409 with its entries and the inner transactions, at any depth, the walk reads in it, which the header's txn counter, tc, counts with them: its rise from the round before is their sum. entries holds real entries of the recorded blocks with the members the walk reads of each, as V4 writes a transaction (note in base64; a member absent at its zero value; an inner transaction under its root's id, with no signer and the authority none): multisignature and Falcon (pqsig) payers' asset transfers, a clawback naming asnd that the key its account is rekeyed to signed, and application calls whose inner transactions run two deep, one naming asnd; each expect was read apart from lcp, with algosdk 3.8.0's msgpackRawDecodeAsMap. rows give status's answer: reference is V5's reference with the row's members replaced, where it gives any (one field edited, or two, as the case says), the payment OBNAVMFO... valid from round 70043016 to 70043316, which landed in round 70043020 carrying H, and with position, the position at issue the option states, as issued, which reference takes from the option's extra.legalContextPosition and from which the read starts: a round, and that round's block hash as the next round's recorded block names it in prev, the base32 of 32 bytes with no padding, or, for round 70043317, whose next block the store does not hold, as algod 5.1.1's GET /v2/blocks/{round}/hash at testnet-api.4160.nodely.dev on 2026-12-11 gives it; a row whose reference gives no position states none; query is the act payment at the one mark, final, with the search position search where given; reader answers head at every call as algod's GET /v2/status last-round, or, where it gives heads, each call's in turn; the Indexer's lookup as lookup gives it, in V4's form (note H for the reference's H), or as finding nothing at that round where absent; and block(round), for each round at or below the head, the store's block of that round on the reader's network, the reference's, as the answer { block }, its certificate left out, which the walk does not read, and null, algod's 404, for a round the store does not hold or above the head; blocks replaces the answer of a round, null for algod's 404; and servesPerCall, where given, is how many blocks the reader serves in one call, every later block read of the call rejected. A row whose position's hash is not the one the next round's block names says so: one character of it edited, its spelling kept. calls is status's answer at each call, the first from the query's search position, each later one from the position the answer before gave, a failed answer stating as through the round the walk is read to, its end (the profile's rule 15), and a pending one rangeLeft (read-status rule 13); asked, where given, every round the reader was asked a block for, across the calls, in order. Positions are rounds, as decimal strings. Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md; other transaction ids are base32 of SHA-512/256 of a label.",
+  "about": "The walk of algod's blocks, the read's search where the reference states a position (the profile x402-exact-algorand-note.md, rules 14 to 16), on the real blocks of algorand-blocks.json. blocks holds each recorded block's reading: every block of a run held to its header (by the run's commitment rule), and, where a run or an answer gives algod's own transaction ids, the walk's ids equal them. controls holds constructed controls, each labelled so: a one-field edit of the whole answer testnet-70043020, given as edits, each replacing `delete` bytes at byte offset `at` of that answer with the bytes `insert` (hex), the offsets those of the unedited answer; sha256 is the edited answer's; round is the round the walk asks the answer for, and expect what the walk reads there: the refusal, at round 70043020, or, for C3 asked as the round it names, 70043021, algod's transaction ids, the answer taken. counts holds A3: each block of the MainNet run 67746400-67746409 with its entries and the inner transactions, at any depth, the walk reads in it, which the header's txn counter, tc, counts with them: its rise from the round before is their sum. entries holds real entries of the recorded blocks with the members the walk reads of each, as V4 writes a transaction (note in base64; a member absent at its zero value; an inner transaction under its root's id, with no signer and the authority none): multisignature and Falcon (pqsig) payers' asset transfers, a clawback naming asnd that the key its account is rekeyed to signed, and application calls whose inner transactions run two deep, one naming asnd; each expect was read apart from lcp, with algosdk 3.8.0's msgpackRawDecodeAsMap. rows give status's answer: reference is V5's reference with the row's members replaced, where it gives any (one field edited, or two, as the case says), the payment OBNAVMFO... valid from round 70043016 to 70043316, which landed in round 70043020 carrying H, and with position, the position at issue the option states, as issued, which reference takes from the option's extra.legalContextPosition and from which the read starts: a round, and that round's block hash as the next round's recorded block names it in prev, the base32 of 32 bytes with no padding, or, for round 70043317, whose next block the store does not hold, as algod 5.1.1's GET /v2/blocks/{round}/hash at testnet-api.4160.nodely.dev on 2026-12-11 gives it; a row whose reference gives no position states none; query is the act payment at the one mark, final, with the search position search where given, its rounds decimal strings, its digests for and check (the profile's rule 15) made apart from lcp; reader answers head at every call as algod's GET /v2/status last-round, or, where it gives heads, each call's in turn; the Indexer's lookup as lookup gives it, in V4's form (note H for the reference's H), or as finding nothing at that round where absent; and block(round), for each round at or below the head, the store's block of that round on the reader's network, the reference's, as the answer { block }, its certificate left out, which the walk does not read, and null, algod's 404, for a round the store does not hold or above the head; blocks replaces the answer of a round, null for algod's 404; and servesPerCall, where given, is how many blocks the reader serves in one call, every later block read of the call rejected. A row whose position's hash is not the one the next round's block names says so: one character of it edited, its spelling kept. calls is status's answer at each call, the first from the query's search position, each later one from the position the answer before gave, a failed answer stating as through the round the walk is read to, its end (the profile's rule 15), and a pending one rangeLeft (read-status rule 13); asked, where given, every round the reader was asked a block for, across the calls, in order. Positions are rounds, as decimal strings. Every expected answer was derived by hand from read-status.md and x402-exact-algorand-note.md; other transaction ids are base32 of SHA-512/256 of a label.",
   "reference": {
    "network": "algorand:SGO1GKSzyE7IEPItTxCByw9x8FmnrCDe",
    "txid": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
@@ -4687,8 +4687,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043016",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+       "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+       "check": "0x5f2cec7030577afac63c1ee7713383d7200d75984cde01a8f21769d69d41dd3b"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4698,8 +4698,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043017",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+       "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+       "check": "0xbaf2489b576f736840b1808bb7d1c1ddd488c7e0053fa59f4ff0db66e8f78667"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4709,8 +4709,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043018",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+       "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+       "check": "0xb1ef6e84c43bcd3f836da0ddb68403caaa225d05ac2a732cebe6365b7b2d649c"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4720,8 +4720,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043019",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+       "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+       "check": "0xa9fdf4093e1c2bc4a7c2af0007b5eaab96d7a08e698725479d8d2e1bdb3a58bb"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4769,8 +4769,8 @@
       "reason": "instrument-live",
       "search": {
        "walked": "1",
-       "after": "0",
-       "hash": "YJZOZDOPATE6P7GZFHTNHQRANB4RNDUNQ7EQVVPSVJ5K7T5OJXTQ"
+       "for": "0xf16e5e30cc12ba45a311c145c8758c59310bab509f83d7d4f49a4c5ac198b18d",
+       "check": "0x774b8bcbd102c7a144fe448644f8e5f6d8b5fb3eb359abf0b4ac33f3f547ba99"
       },
       "rangeLeft": false,
       "foreign": []
@@ -4798,8 +4798,8 @@
       "reason": "instrument-live",
       "search": {
        "walked": "70043019",
-       "after": "70043015",
-       "hash": "FEDDP7YPIS2J7LJGGZFDYPR5P7252UXKYVRLRVDRWXUJBAY2XEIQ"
+       "for": "0x01fae2de83eda9a8f9c0b95a2d73f33453a204d571040763b6e86d973f0b43c0",
+       "check": "0x45b2fdf2d1cc4f0b7e6032d1dbb1af9d8ffdee106795bcb7d5f13ca9982d3320"
       },
       "rangeLeft": false,
       "foreign": []
@@ -4859,7 +4859,7 @@
     ]
    },
    {
-    "case": "C9 across calls: a reader that serves two blocks a call; the position carries the round the id was met in, and, from the call that met it, the walk's end, that call's head; the walk read whole to the end, the call that has no read left for that round's block states range left, and the next call reads it and names the consumer",
+    "case": "C9 across calls: a reader that serves two blocks a call; the position carries what the walk read of the entry that consumed the id, and, from the call that met it, the walk's end, that call's head; the call that reads the range whole to the end names the consumer, its block asked once",
     "reference": {
      "h": "0xa0c80f14a0009359cbf8da5f1afde2a81952f675ed28cd570228366daa2ee954",
      "position": {
@@ -4878,8 +4878,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043017",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+       "for": "0xf753c479bef432e1f86b26f8ff2b5ed2519f00a44ada63dd9fe7ca7efc3eccdb",
+       "check": "0xb6cf9c7b3b1ceb891396948bac16ffe37fd841220ebe064cca10f55abbe0b462"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4889,8 +4889,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043019",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+       "for": "0xf753c479bef432e1f86b26f8ff2b5ed2519f00a44ada63dd9fe7ca7efc3eccdb",
+       "check": "0x1aed060355243a91acda2993e2a8e520a0521692cac7f8098b0cf5ea18f40059"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4900,23 +4900,29 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043021",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
        "end": "70043023",
-       "consumer": "70043020"
-      },
-      "rangeLeft": true,
-      "foreign": []
-     },
-     {
-      "state": "pending",
-      "reason": "search-incomplete",
-      "search": {
-       "walked": "70043023",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-       "end": "70043023",
-       "consumer": "70043020"
+       "consumer": {
+        "round": "70043020",
+        "read": {
+         "carries": false,
+         "party": "payer",
+         "kind": "same",
+         "account": "payee",
+         "moved": [
+          {
+           "asset": "10458941",
+           "amount": "900",
+           "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+           "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+           "place": "arcv"
+          }
+         ],
+         "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+         "authority": "sig"
+        }
+       },
+       "for": "0xf753c479bef432e1f86b26f8ff2b5ed2519f00a44ada63dd9fe7ca7efc3eccdb",
+       "check": "0xfc3e2d3e213dc71e033d013dcfd048a08210b8dd0df777637e17eca21fccddcc"
       },
       "rangeLeft": true,
       "foreign": []
@@ -4941,6 +4947,19 @@
       "through": "70043023",
       "foreign": []
      }
+    ],
+    "asked": [
+     "70043016",
+     "70043017",
+     "70043018",
+     "70043018",
+     "70043019",
+     "70043020",
+     "70043020",
+     "70043021",
+     "70043022",
+     "70043022",
+     "70043023"
     ]
    },
    {
@@ -4965,8 +4984,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043017",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+       "for": "0xf753c479bef432e1f86b26f8ff2b5ed2519f00a44ada63dd9fe7ca7efc3eccdb",
+       "check": "0xb6cf9c7b3b1ceb891396948bac16ffe37fd841220ebe064cca10f55abbe0b462"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5143,9 +5162,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043079",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-       "end": "70043316"
+       "end": "70043316",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0x212aef8ef638f4060d234b02b16592af9e6a23bc64ed1baecc6c7f54479c20a5"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5155,9 +5174,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043143",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-       "end": "70043316"
+       "end": "70043316",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0x288499e8917b0c38127efa99e26408dd9866c00cee922e8d0c4013311b15ebc4"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5167,9 +5186,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043207",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-       "end": "70043316"
+       "end": "70043316",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0x1fdbcec22b97c26ae7402293ee710a0afb338adc7762b5c74cfb7b1f4b1183e0"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5179,9 +5198,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043271",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-       "end": "70043316"
+       "end": "70043316",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0xf0e9b7bac365ba12a9dcf007ac73caccc3df4bd39fc50b9102ec33dfdae7540c"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5499,7 +5518,7 @@
     ]
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: the listing's position, through; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: the listing's position, through; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5524,7 +5543,7 @@
     "asked": []
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: a walk position with no after; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: a walk position with no for and no check; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5549,7 +5568,7 @@
     "asked": []
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: a walk position below the round before the first the walk reads; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: a round below the one before the first the walk reads; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5559,8 +5578,8 @@
     "query": {
      "search": {
       "walked": "70043014",
-      "after": "70043019",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+      "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+      "check": "0xaa3d1d09934e6cf4be924ef9130b82a9214d864a156bda8e5fdd4301adf73a5e"
      }
     },
     "reader": {
@@ -5576,7 +5595,7 @@
     "asked": []
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: a consumer past the round the walk is read through; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: a consumer past the round the walk is read through; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5586,9 +5605,28 @@
     "query": {
      "search": {
       "walked": "70043019",
-      "after": "70043019",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-      "consumer": "70043020"
+      "consumer": {
+       "round": "70043020",
+       "read": {
+        "carries": false,
+        "party": "payer",
+        "kind": "same",
+        "account": "payee",
+        "moved": [
+         {
+          "asset": "10458941",
+          "amount": "900",
+          "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+          "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+          "place": "arcv"
+         }
+        ],
+        "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+        "authority": "sig"
+       }
+      },
+      "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+      "check": "0x4773f3fd7afda3f7b47c6470caa3b0b7210aa9528a8a03a75c51b6e7b993ff0e"
      }
     },
     "reader": {
@@ -5604,7 +5642,7 @@
     "asked": []
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: a consumer below the id's first valid round; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: a consumer below the id's first valid round; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5614,9 +5652,11 @@
     "query": {
      "search": {
       "walked": "70043021",
-      "after": "70043019",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-      "consumer": "70043015"
+      "consumer": {
+       "round": "70043015"
+      },
+      "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+      "check": "0x1b35f1f04f31a8f8eb0e8c49b18ed98667c9c2234b5eefaf7f8f22e7274ef33e"
      }
     },
     "reader": {
@@ -5632,7 +5672,7 @@
     "asked": []
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: both searches' members, walked and through; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: both searches' members, walked and through; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5642,8 +5682,8 @@
     "query": {
      "search": {
       "walked": "70043019",
-      "after": "70043019",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
+      "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+      "check": "0xa9fdf4093e1c2bc4a7c2af0007b5eaab96d7a08e698725479d8d2e1bdb3a58bb",
       "through": "70043019"
      }
     },
@@ -5660,7 +5700,259 @@
     "asked": []
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: a walk position made under another stated position, 70043030; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: its end edited, its check the unedited one's; unreadable, unparseable, no block asked",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {
+     "search": {
+      "walked": "70043023",
+      "end": "70043023",
+      "consumer": {
+       "round": "70043020",
+       "read": {
+        "carries": false,
+        "party": "payer",
+        "kind": "same",
+        "account": "payee",
+        "moved": [
+         {
+          "asset": "10458941",
+          "amount": "900",
+          "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+          "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+          "place": "arcv"
+         }
+        ],
+        "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+        "authority": "sig"
+       }
+      },
+      "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+      "check": "0x6cfafda4806b0ee72ea36befd68e04a378a9c078ce626df4f9984080f0a931c5"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: its round edited, its check the unedited one's; unreadable, unparseable, no block asked",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {
+     "search": {
+      "walked": "70043024",
+      "end": "70043025",
+      "consumer": {
+       "round": "70043020",
+       "read": {
+        "carries": false,
+        "party": "payer",
+        "kind": "same",
+        "account": "payee",
+        "moved": [
+         {
+          "asset": "10458941",
+          "amount": "900",
+          "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+          "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+          "place": "arcv"
+         }
+        ],
+        "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+        "authority": "sig"
+       }
+      },
+      "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+      "check": "0x6cfafda4806b0ee72ea36befd68e04a378a9c078ce626df4f9984080f0a931c5"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: the items it could not decode left out, its check the one over them; unreadable, unparseable, no block asked",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {
+     "search": {
+      "walked": "70043023",
+      "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+      "check": "0xc6725648cf9a8b0b1c070f5de9db0db3492aec2ff32a2801e31b2e75b377f4f4"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: an end below the round the walk is read through; unreadable, unparseable, no block asked",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {
+     "search": {
+      "walked": "70043023",
+      "end": "70043022",
+      "consumer": {
+       "round": "70043020",
+       "read": {
+        "carries": false,
+        "party": "payer",
+        "kind": "same",
+        "account": "payee",
+        "moved": [
+         {
+          "asset": "10458941",
+          "amount": "900",
+          "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+          "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+          "place": "arcv"
+         }
+        ],
+        "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+        "authority": "sig"
+       }
+      },
+      "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+      "check": "0x5ebfce6fa5b2c1c4f9f325d6ef2086fa3afa128e8fe6f96a2834a419211f4285"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: made for another payment, whose id is another; unreadable, unparseable, no block asked",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {
+     "search": {
+      "walked": "70043023",
+      "for": "0x7cea5e968a480ee2c19950109630820a271249d74c421d6d68db1063bfb1f8b1",
+      "check": "0x6d2570127b2acc435b31845e53c65096542d9c799d0a2fe1dc18425604ca8bbc"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: made for another payment, whose H is another; unreadable, unparseable, no block asked",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {
+     "search": {
+      "walked": "70043023",
+      "for": "0xf753c479bef432e1f86b26f8ff2b5ed2519f00a44ada63dd9fe7ca7efc3eccdb",
+      "check": "0x3b2d006440f07661e6a34c4e8b28997bc4c3408ba7f9ab25750c51ec63d34499"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: made for another payment, valid through another round; unreadable, unparseable, no block asked",
+    "reference": {
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {
+     "search": {
+      "walked": "70043023",
+      "for": "0x9f1c2063645b2c27e3e051e23d06c89436ba78f91345a5406cf2263e797892b6",
+      "check": "0x760e666efbfaf71fe8a1c16db8c80aebcf8e2fc917c68c140787525572bc7811"
+     }
+    },
+    "reader": {
+     "head": "70043025"
+    },
+    "calls": [
+     {
+      "state": "unreadable",
+      "reason": "unparseable",
+      "foreign": []
+     }
+    ],
+    "asked": []
+   },
+   {
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: made under another stated position, 70043030; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5670,8 +5962,8 @@
     "query": {
      "search": {
       "walked": "70043025",
-      "after": "70043030",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+      "for": "0x9989204204bc77b05e32738522a73fbee904bd1c6889bc1a2236344df2d41f20",
+      "check": "0x6d91d6915ce59429e718eca50debe49df435e5a4497ead56a8f21daf91e6fec1"
      }
     },
     "reader": {
@@ -5687,7 +5979,7 @@
     "asked": []
    },
    {
-    "case": "a search position the walk does not write for the position stated, 70043019: an end below the round the walk is read through; unreadable, unparseable, no block asked",
+    "case": "a search position the walk does not write for this payment, its option stating 70043019: made under another hash at the same round; unreadable, unparseable, no block asked",
     "reference": {
      "position": {
       "number": "70043019",
@@ -5697,65 +5989,8 @@
     "query": {
      "search": {
       "walked": "70043023",
-      "after": "70043019",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-      "end": "70043022",
-      "consumer": "70043020"
-     }
-    },
-    "reader": {
-     "head": "70043025"
-    },
-    "calls": [
-     {
-      "state": "unreadable",
-      "reason": "unparseable",
-      "foreign": []
-     }
-    ],
-    "asked": []
-   },
-   {
-    "case": "a search position the walk does not write for the position stated, 70043019: an end below the id's last valid round, with no consumer; unreadable, unparseable, no block asked",
-    "reference": {
-     "position": {
-      "number": "70043019",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
-     }
-    },
-    "query": {
-     "search": {
-      "walked": "70043023",
-      "after": "70043019",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-      "end": "70043024"
-     }
-    },
-    "reader": {
-     "head": "70043025"
-    },
-    "calls": [
-     {
-      "state": "unreadable",
-      "reason": "unparseable",
-      "foreign": []
-     }
-    ],
-    "asked": []
-   },
-   {
-    "case": "a search position the walk does not write for the position stated, 70043019: a walk position made under another hash at the same round; unreadable, unparseable, no block asked",
-    "reference": {
-     "position": {
-      "number": "70043019",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
-     }
-    },
-    "query": {
-     "search": {
-      "walked": "70043023",
-      "after": "70043019",
-      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PA"
+      "for": "0x07f7c82c40830e8ba84c6abfb939529827c0f1a9999d533fd15c8f18853e1624",
+      "check": "0x1bc5a07d35d68e07b28ea859cd7a12960b95f87e106d5315b14b6d7becfbb27f"
      }
     },
     "reader": {
@@ -5781,8 +6016,8 @@
     "query": {
      "search": {
       "walked": "70043317",
-      "after": "70043317",
-      "hash": "ZTGDCE5OVRYUSR2VVHO646LVO4ZIZJAIFCXKSSAPX5JHGQCLWP3A"
+      "for": "0x49f08c1910ffa5c31d2550e4b2fa33a6e09da46586733a9b3ec44cc3b25051e9",
+      "check": "0x37beae6627944a0326cf80bb0a07a9bc0dd75751fd2e4874a83fab7a9b2a242f"
      }
     },
     "reader": {
@@ -5802,7 +6037,8 @@
     "query": {
      "search": {
       "walked": "70043019",
-      "after": "70043019"
+      "for": "0xf156a2f867ce3dec82b809d69b43e46bbd6c021c6134648236b2c16e94dfb563",
+      "check": "0xe96ff6f5111522ff5e7a142191780352f432effad8fb529b4f6d07b78b1f7927"
      }
     },
     "reader": {
@@ -5907,8 +6143,8 @@
       "reason": "absence-unproven",
       "search": {
        "walked": "70043019",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+       "for": "0xb39d8267baa0adcbb03b8f7717f0643a357538552e2328192d4f8a04eba9f54d",
+       "check": "0xa9fdf4093e1c2bc4a7c2af0007b5eaab96d7a08e698725479d8d2e1bdb3a58bb"
       },
       "rangeLeft": false,
       "foreign": []
@@ -5946,8 +6182,8 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043019",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+       "for": "0xf753c479bef432e1f86b26f8ff2b5ed2519f00a44ada63dd9fe7ca7efc3eccdb",
+       "check": "0x1aed060355243a91acda2993e2a8e520a0521692cac7f8098b0cf5ea18f40059"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5957,10 +6193,29 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043023",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
        "end": "70043025",
-       "consumer": "70043020"
+       "consumer": {
+        "round": "70043020",
+        "read": {
+         "carries": false,
+         "party": "payer",
+         "kind": "same",
+         "account": "payee",
+         "moved": [
+          {
+           "asset": "10458941",
+           "amount": "900",
+           "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+           "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+           "place": "arcv"
+          }
+         ],
+         "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+         "authority": "sig"
+        }
+       },
+       "for": "0xf753c479bef432e1f86b26f8ff2b5ed2519f00a44ada63dd9fe7ca7efc3eccdb",
+       "check": "0x1e826d3b226c75fbd2ccb2a067b87e08f53068976cfa57a7fdc25a760ad7033d"
       },
       "rangeLeft": true,
       "foreign": []
@@ -5998,8 +6253,7 @@
      "70043023",
      "70043024",
      "70043024",
-     "70043025",
-     "70043020"
+     "70043025"
     ]
    },
    {
@@ -6029,9 +6283,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043079",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-       "end": "70043316"
+       "end": "70043316",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0x212aef8ef638f4060d234b02b16592af9e6a23bc64ed1baecc6c7f54479c20a5"
       },
       "rangeLeft": true,
       "foreign": []
@@ -6041,9 +6295,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043143",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-       "end": "70043316"
+       "end": "70043316",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0x288499e8917b0c38127efa99e26408dd9866c00cee922e8d0c4013311b15ebc4"
       },
       "rangeLeft": true,
       "foreign": []
@@ -6053,9 +6307,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043207",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-       "end": "70043316"
+       "end": "70043316",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0x1fdbcec22b97c26ae7402293ee710a0afb338adc7762b5c74cfb7b1f4b1183e0"
       },
       "rangeLeft": true,
       "foreign": []
@@ -6065,9 +6319,9 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043271",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
-       "end": "70043316"
+       "end": "70043316",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0xf0e9b7bac365ba12a9dcf007ac73caccc3df4bd39fc50b9102ec33dfdae7540c"
       },
       "rangeLeft": true,
       "foreign": []
@@ -6409,10 +6663,29 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043020",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
        "end": "70043023",
-       "consumer": "70043020"
+       "consumer": {
+        "round": "70043020",
+        "read": {
+         "carries": false,
+         "party": "payer",
+         "kind": "same",
+         "account": "payee",
+         "moved": [
+          {
+           "asset": "10458941",
+           "amount": "900",
+           "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+           "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+           "place": "arcv"
+          }
+         ],
+         "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+         "authority": "sig"
+        }
+       },
+       "for": "0xf753c479bef432e1f86b26f8ff2b5ed2519f00a44ada63dd9fe7ca7efc3eccdb",
+       "check": "0x0a1ac69448837cef593aa1c0953d800f6a8dacd77c9aa1e2b98db9750ae61b0b"
       },
       "rangeLeft": true,
       "foreign": []
@@ -6422,10 +6695,29 @@
       "reason": "search-incomplete",
       "search": {
        "walked": "70043021",
-       "after": "70043019",
-       "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ",
        "end": "70043023",
-       "consumer": "70043020"
+       "consumer": {
+        "round": "70043020",
+        "read": {
+         "carries": false,
+         "party": "payer",
+         "kind": "same",
+         "account": "payee",
+         "moved": [
+          {
+           "asset": "10458941",
+           "amount": "900",
+           "to": "KCEN4AXIVK33HKP5OWJRBJG5DFUUOFART2UZ4LVGT3DMLAINA7ZN6PMFAE",
+           "transaction": "OBNAVMFOXJXBCVJI4HFA5F26PIME3F7M4FZ2QHXNMJ43CRTSBGVA",
+           "place": "arcv"
+          }
+         ],
+         "signer": "HKUZPA57XTJUS3U4AROXAQ3N6UFCMO7HAJEKZNB5FTI3VTWH3AZFBSFIUM",
+         "authority": "sig"
+        }
+       },
+       "for": "0xf753c479bef432e1f86b26f8ff2b5ed2519f00a44ada63dd9fe7ca7efc3eccdb",
+       "check": "0xfc3e2d3e213dc71e033d013dcfd048a08210b8dd0df777637e17eca21fccddcc"
       },
       "rangeLeft": true,
       "foreign": []
@@ -6444,6 +6736,101 @@
      "70043020",
      "70043021",
      "70043021"
+    ]
+   },
+   {
+    "case": "the end is first fixed at the round lastValid: instrument-unused's reference, a reader that serves one block a call; algod's head one round below lastValid at the first call, and lastValid at the second (real status answers, one field edited)",
+    "reference": {
+     "txid": "2R7O3GOHLQIZWYPW4PAOGVV2R3K32DBIGU2CNLDBD6VGAMJWGM6Q",
+     "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+     "position": {
+      "number": "70043019",
+      "hash": "2K54KXZ7IW4GGUSNOJSATJPCY4H6MGMGMAAGORFDGPFCF33FZ7PQ"
+     }
+    },
+    "query": {},
+    "reader": {
+     "head": "70043316",
+     "heads": [
+      "70043315",
+      "70043316"
+     ],
+     "servesPerCall": 1
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043016",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0xb4e4b1afe32346b4ed5d2ef278b8ae7e30733619e3cb4ba393344a3bb8df2108"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     },
+     {
+      "state": "pending",
+      "reason": "search-incomplete",
+      "search": {
+       "walked": "70043017",
+       "end": "70043316",
+       "for": "0x89323e05fb2cd7091ccf28f717bc92b95c8e662c75544e60eb65f367fca6d48e",
+       "check": "0xe558afdbf36569ee60b676ed0dbec8607186e658c2b38834bb1e96098990326e"
+      },
+      "rangeLeft": true,
+      "foreign": []
+     }
+    ]
+   },
+   {
+    "case": "the end is never the position stated: instrument-unused's reference, its validity rounds 70043310 to 70043315 and its position 70043315 (two fields more), algod's head that round at the first call: the position is not yet held to the ledger, absence-unproven, with no end; at the second, its head the round after, whose block holds it, failed, through that round",
+    "reference": {
+     "txid": "2R7O3GOHLQIZWYPW4PAOGVV2R3K32DBIGU2CNLDBD6VGAMJWGM6Q",
+     "h": "0xba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+     "position": {
+      "number": "70043315",
+      "hash": "GQA5HTZ6QYCUJHC5VXHFXKEU5AWQIMJWY7AAJYZV2MZ53TWCSPIA"
+     },
+     "firstValid": "70043310",
+     "lastValid": "70043315"
+    },
+    "query": {},
+    "reader": {
+     "head": "70043316",
+     "heads": [
+      "70043315",
+      "70043316"
+     ]
+    },
+    "calls": [
+     {
+      "state": "pending",
+      "reason": "absence-unproven",
+      "search": {
+       "walked": "70043315",
+       "for": "0x7c4c98a5a26c683f5c35a1a780768f38f9575a2d41b2566cc4dbf65284286125",
+       "check": "0xd36f10037cce8f057d78aceacc9bfc2ea4008076137678d624598daf0ff5722f"
+      },
+      "rangeLeft": false,
+      "foreign": []
+     },
+     {
+      "state": "failed",
+      "reason": "instrument-unused",
+      "finality": "final",
+      "through": "70043316",
+      "foreign": []
+     }
+    ],
+    "asked": [
+     "70043310",
+     "70043311",
+     "70043312",
+     "70043313",
+     "70043314",
+     "70043315",
+     "70043316"
     ]
    }
   ]
