@@ -8,9 +8,12 @@ import { freeze } from "./freeze.js";
 const BLOCK_WALK_TEXT =
   " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, where the " +
   "search read whole from the position the challenge states, as issued, would answer `absence-unproven`, the read walks " +
-  "the blocks from the block after the position to the latest head: every header, linked, and the receipts of each " +
-  "block whose bloom may hold a log of the search, held whole to its receipts root; read whole, the walk proves " +
-  "absence. Where the challenge states no position, no walk.";
+  "the blocks from the block after the position to the latest head of the call that begins the walk, its end: every " +
+  "header, linked, the first to the position's block, whose hash is held to the one the position states, and the " +
+  "receipts of each block whose bloom may hold a log of the search, held whole to its receipts root; read whole, the " +
+  "walk proves absence as of its end, which a `failed` answer states as `through`. A position whose block the chain " +
+  "holds under another hash proves nothing: where no act is found, `unreadable`, `position-mismatch`. Where the " +
+  "challenge states no position, no walk.";
 
 /**
  * The position the challenge states, as issued, as the searches of the EVM charges and of the EVM session's opening
@@ -24,7 +27,7 @@ const EVM_POSITION =
   "the chain's first block to the latest " +
   "head, at most 8 pages a call, read across calls, and proves no absence.";
 
-/** What a `failed` answer of an EVM read states as `through` (read-status rules 13 and 25). */
+/** What a `failed` answer of the read of a named transaction states as `through` (read-status rules 13 and 25). */
 const EVM_THROUGH = " A `failed` answer states as `through` the latest head at the read.";
 
 const AUTHORIZATION_SEARCH =
@@ -35,8 +38,7 @@ const AUTHORIZATION_SEARCH =
   "head, in pages of at most 10,000 blocks halved where the endpoint refuses one or times out on it, the position reached " +
   "returned." +
   BLOCK_WALK_TEXT +
-  EVM_POSITION +
-  EVM_THROUGH;
+  EVM_POSITION;
 
 const NAMED_TRANSACTION =
   "No search: the transaction the seller names, read after the position the challenge states, as issued, and never " +
@@ -51,7 +53,7 @@ const NARROWED =
 
 /**
  * The position the challenge states, as the searches of the pairings that live on Tempo alone hold it (read-status
- * rules 18 and 19), and what a `failed` answer of theirs states as `through` (rules 13 and 25).
+ * rules 18 and 19); what a `failed` answer of theirs states as `through` is the walk's (`BLOCK_WALK_TEXT`).
  */
 const TEMPO_POSITION =
   " A position the challenge states above the reader's `finalized` block is a range the reader has not reached: no " +
@@ -59,7 +61,7 @@ const TEMPO_POSITION =
   "challenge states none, the " +
   "listing reads from block 0, every block from the chain's first block to the latest head, at most 8 pages a call, " +
   "read across calls, and proves no absence: `pending`, `absence-unproven`, where the read would answer `failed`, " +
-  "`not-found` or `history-gap`. A `failed` answer states as `through` the latest head at the read.";
+  "`not-found` or `history-gap`.";
 
 const TEMPO_SPLIT_SEARCH =
   "`[TransferWithMemo, payer, any, H]` on `currency`, and the receive-policy guard's `TransferBlocked` with `currency` " +
@@ -67,8 +69,8 @@ const TEMPO_SPLIT_SEARCH =
   "that does not decode holding the search; each filter names its contract, and the search on `currency` is the whole " +
   "search for H, the split that carries H being a `transferWithMemo` call to `currency`, H in another token's transfer " +
   "an act of another kind; on a 2D nonce lane also the nonce precompile's `[NonceIncremented, payer, nonce key]`, the " +
-  "use that took the value; from the position the challenge states, as issued, to the latest head, in pages of at most " +
-  "10,000 blocks, " +
+  "use that took the value; from the block after the position the challenge states, as issued, to the latest head, in " +
+  "pages of at most 10,000 blocks, " +
   "halved where the endpoint refuses one or times out on it, the position reached returned, read whole to the latest " +
   "head the block after the final head, carrying the transaction that took the value where it lies below it; each hit " +
   "tested against the act asked about: on pull the landed transaction's sender-signed fields hashed as " +
@@ -156,8 +158,7 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "another kind. From the position the challenge states, as issued, to the latest head, in pages of at most 10,000 " +
         "blocks." +
         BLOCK_WALK_TEXT +
-        EVM_POSITION +
-        EVM_THROUGH,
+        EVM_POSITION,
       history: "an archive JSON-RPC endpoint for Permit2 state the node no longer holds",
       contracts: ["Permit2"],
       lapse: "`deadline` (the challenge's `expires`): the Permit2 bit unset at a `finalized` block past it, and at the latest block",
@@ -418,8 +419,8 @@ export const EIP155_TEMPO_MPP = /* @__PURE__ */ freeze({
         "blocks the key slot is read at",
       search:
         "The account keychain's `KeyAuthorizationWitness` whose witness topic is H and whose account topic is the payer's " +
-        "account, the one that signed the key authorization, from the position the challenge states, as issued, to the " +
-        "latest head; the search " +
+        "account, the one that signed the key authorization, from the block after the position the challenge states, as " +
+        "issued, to the latest head; the search " +
         "leaves the account topic open, so that a witness log under another account is met and named a foreign item; and " +
         "the keychain's `KeyAuthorizationWitnessBurned` naming the payer's account and H, a burn of H. " +
         "A key slot read consumed whose transaction the search, read to the latest head, did not find is found in the " +

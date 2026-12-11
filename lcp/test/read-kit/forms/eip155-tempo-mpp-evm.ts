@@ -45,7 +45,7 @@ import type { Act, StatusAnswer } from "../../../src/internal/read.js";
 import { CASE_MARK_OF, ledgerReader, txHashOf, type LedgerSpec, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, CaseSeen, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, READ_STATUS, answering } from "../harness.js";
-import { atIssue, signedTx, walkingReader } from "../../evm-blocks.js";
+import { atIssue, atIssueElsewhere, signedTx, walkingReader } from "../../evm-blocks.js";
 
 /**
  * A case's transaction name as a 32-byte hash fixed by the name, by which a case's ledger is laid out; and back. A ledger
@@ -269,7 +269,8 @@ function positionOf(c: ReadCase): { position?: { number: bigint; hash: Hex } } {
           : c.facts.search.proven === true
             ? 0n
             : undefined;
-  return after === undefined ? {} : { position: atIssue(after) };
+  // A case whose reader serves the position's block under another hash than the position states gives it another.
+  return after === undefined ? {} : { position: c.facts.start === "mismatch" ? atIssueElsewhere(after) : atIssue(after) };
 }
 
 /** The query of a case on this ledger: its mark, its search position, and the other acts it gives by their hashes. */
@@ -411,6 +412,8 @@ function eip3009Form(entry: typeof evmAuthorization | typeof chargeUsdcEvm): Dec
       subject: entry.id,
       // The read gives, on a pending answer of a search read to the latest head, the block after the final head.
       reached: true,
+      // The block walk holds the position's block to the hash the position states, before it reads on from it.
+      ties: true,
       arrange: (c, act) => {
         const declared = statedFor(inapplicable, c, act);
         if (declared !== undefined) return { inapplicable: declared };
@@ -622,6 +625,8 @@ function permit2Form(): DeclaredForm {
       subject: evmPermit2.id,
       // The read gives, on a pending answer of a search read to the latest head, the block after the final head.
       reached: true,
+      // The block walk holds the position's block to the hash the position states, before it reads on from it.
+      ties: true,
       arrange: (c, act) => {
         const declared = statedFor(inapplicable, c, act);
         if (declared !== undefined) return { inapplicable: declared };

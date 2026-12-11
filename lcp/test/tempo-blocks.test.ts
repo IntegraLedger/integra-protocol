@@ -44,7 +44,7 @@ import {
   type EvmHeader,
   type WalkFilter,
 } from "../src/internal/evm-block-walk.js";
-import { headerOf, receiptOf } from "./evm-blocks.js";
+import { blockBefore, headerOf, receiptOf } from "./evm-blocks.js";
 
 type Json = Record<string, unknown>;
 const FIXTURE = JSON.parse(gunzipSync(readFileSync(new URL("./fixtures/tempo-blocks.json.gz", import.meta.url))).toString("utf8")) as {
@@ -85,14 +85,17 @@ const BY_HASH = new Map<string, { receipt: EvmReceipt; raw: Hex }>(
 /** Each transaction's sender, as its receipt names it (`from`). */
 const SENDER = new Map<string, string>(FIXTURE.transactions.map((t) => [(t["hash"] as string).toLowerCase(), (t["receipt"] as Json)["from"] as string]));
 
-/** A reader serving one block, its header and receipts as recorded or as a control edits them, and each transaction by hash. */
+/**
+ * A reader serving one block, its header and receipts as recorded or as a control edits them, the block before it, the
+ * one at the position at issue (`blockBefore`), and each transaction by hash.
+ */
 function oneBlock(header: EvmHeader, receipts: readonly EvmBlockReceipt[] | null, byHash = BY_HASH): EvmBlockReader & { asked: string[] } {
   const asked: string[] = [];
   return {
     asked,
     async headers(from, to) {
       asked.push(`headers ${from}-${to}`);
-      return header.number >= from && header.number <= to ? [header] : [];
+      return [blockBefore(header), header].filter((h) => h.number >= from && h.number <= to);
     },
     async blockReceipts(h) {
       asked.push(`receipts ${h.number}`);
@@ -110,7 +113,7 @@ function oneBlock(header: EvmHeader, receipts: readonly EvmBlockReceipt[] | null
 }
 
 const walkOne = (b: Block, reader: EvmBlockReader, filters: readonly WalkFilter[]) =>
-  walkBlocks(reader, filters, { start: b.header.number, digest: searchDigest(b.network, filters), final: b.header.number, latest: b.header.number });
+  walkBlocks(reader, filters, { start: b.header.number, issued: b.header.parentHash, digest: searchDigest(b.network, filters, [b.header.parentHash]), final: b.header.number, latest: b.header.number });
 const lastNibble = (h: Hex): Hex => `${h.slice(0, -1)}${h.at(-1) === "0" ? "1" : "0"}` as Hex;
 const word = (a: string): Hex => `0x${a.slice(2).toLowerCase().padStart(64, "0")}` as Hex;
 
@@ -264,7 +267,7 @@ describe.each(ACTS.map((a) => [`${a.b.network} block ${a.b.header.number}: ${a.w
     expect(w.whole).toBe(true);
     expect([...new Set(w.entries.map((e) => e.transactionHash))]).toEqual([a.tx]);
     expect(w.receipts.get(a.tx.toLowerCase())).toMatchObject({ transactionHash: a.tx, status: r.status, blockNumber: b.header.number });
-    expect(reader.asked).toEqual([`headers ${b.header.number}-${b.header.number}`, `receipts ${b.header.number}`, `receipt ${a.tx}`, `raw ${a.tx}`]);
+    expect(reader.asked).toEqual([`headers ${b.header.number - 1n}-${b.header.number}`, `receipts ${b.header.number}`, `receipt ${a.tx}`, `raw ${a.tx}`]);
   });
 
   it("control, one topic of the filter changed in its last nibble: the bloom rejects the block, whose receipts are not read", async () => {
@@ -272,7 +275,7 @@ describe.each(ACTS.map((a) => [`${a.b.network} block ${a.b.header.number}: ${a.w
     const other = { ...filter, topics: filter.topics.map((x, i) => (i === t ? lastNibble(x!) : x)) };
     const reader = oneBlock(b.header, b.receipts);
     expect(await walkOne(b, reader, [other])).toMatchObject({ whole: true, entries: [] });
-    expect(reader.asked).toEqual([`headers ${b.header.number}-${b.header.number}`]);
+    expect(reader.asked).toEqual([`headers ${b.header.number - 1n}-${b.header.number}`]);
   });
 
   it("control, one bloom bit of a filter topic cleared in the header: the walk skips the block and misses the act, so it reads the bloom whole", async () => {

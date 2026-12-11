@@ -19,7 +19,7 @@ import { tempoValueOf } from "../../../src/internal/tempo-nonce.js";
 import { tempoSplitMemo, tempoSplitMemoPush, type TempoSplitRef } from "../../../src/mpp-tempo.js";
 import { evmChannelId, sessionTempo, subscriptionTempo, type SessionRef } from "../../../src/mpp.js";
 import { CHANNEL_OPENED_V1_TOPIC, KEY_AUTHORIZATION_WITNESS_TOPIC, OPEN_V1_SELECTOR, TRANSFER_WITH_MEMO_SELECTOR, TRANSFER_WITH_MEMO_TOPIC } from "../../../src/tempo.js";
-import { atIssue, walkingReader } from "../../evm-blocks.js";
+import { atIssue, atIssueElsewhere, walkingReader } from "../../evm-blocks.js";
 import { TxNames, txHashOf, type LedgerTx } from "../../eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "../../eip155-tempo-mpp-tempo-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
@@ -188,7 +188,8 @@ const walks = (c: ReadCase): boolean => c.coverage === "full" && c.facts.search.
 function positionOf(c: ReadCase): { position?: { number: bigint; hash: Hex } } {
   const given = c.position === undefined || c.facts.start === "none" ? undefined : BigInt(c.position);
   const after = given !== undefined ? (c.facts.start === "above-head" ? FINAL + given : given) : walks(c) ? 0n : undefined;
-  return after === undefined ? {} : { position: atIssue(after) };
+  // A case whose reader serves the position's block under another hash than the position states gives it another.
+  return after === undefined ? {} : { position: c.facts.start === "mismatch" ? atIssueElsewhere(after) : atIssue(after) };
 }
 
 /** The query of a case: its act, the final mark, and its search; its position is the reference's (`positionOf`). */
@@ -450,6 +451,8 @@ function splitForm(subject: "mpp/charge/tempo/split-memo" | "mpp/charge/tempo/sp
       subject,
       // A search read to the latest head gives the block after the final head, from which the next call reads on.
       reached: true,
+      // The read holds the block at the position to the hash the position states, before its search and before its walk.
+      ties: true,
       arrange: (c, act) => {
         const declared = inapplicable.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
         if (declared !== undefined) return { inapplicable: declared.stated };
@@ -637,6 +640,8 @@ const sessionTempoForm: DeclaredForm = {
     subject: "mpp/session/tempo",
     // A search read to the latest head gives the block after the final head, from which the next call reads on.
     reached: true,
+    // The read holds the block at the position to the hash the position states, before its search and before its walk.
+    ties: true,
     arrange: (c, act) => {
       const declared = SESSION_TEMPO.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
       if (declared !== undefined) return { inapplicable: declared.stated };
@@ -861,6 +866,8 @@ const subscriptionForm: DeclaredForm = {
     subject: "mpp/subscription/tempo",
     // A search read to the latest head gives the block after the final head, from which the next call reads on.
     reached: true,
+    // The read holds the block at the position to the hash the position states, before its search and before its walk.
+    ties: true,
     arrange: (c, act) => {
       const declared = SUBSCRIPTION.find((d) => d.case === c.case && (d.acts === undefined || d.acts.includes(act)));
       if (declared !== undefined) return { inapplicable: declared.stated };

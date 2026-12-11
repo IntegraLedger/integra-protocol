@@ -19,6 +19,7 @@ import { NONCE_PRECOMPILE, consumerOf, tempoValueOf, type TempoSearchReader, typ
 import { FETCHED } from "../src/mpp-challenge.js";
 import { tempoSplitMemoPush } from "../src/mpp-tempo.js";
 import { ACCOUNT_KEYCHAIN, expiringNonceHash } from "../src/tempo.js";
+import { atIssue } from "./evm-blocks.js";
 import { rowsOf } from "./rows.js";
 
 interface Mark {
@@ -133,7 +134,7 @@ function served(r: Row, edit: { timestamp?: bigint } = {}): TempoSearchReader & 
     },
     async block(n) {
       asked.push(`block ${n}`);
-      return n === block ? { number: block, timestamp: edit.timestamp ?? BigInt(r.blockTimestamp) } : no(`block ${n}`);
+      return n === block ? { number: block, timestamp: edit.timestamp ?? BigInt(r.blockTimestamp), hash: atIssue(n).hash } : no(`block ${n}`);
     },
     async logs() {
       return no("logs");

@@ -21,6 +21,7 @@ import {
   KEY_REVOKED_TOPIC,
   TRANSFER_WITH_MEMO_TOPIC,
 } from "../src/tempo.js";
+import { atIssue } from "./evm-blocks.js";
 import { rowsOf } from "./rows.js";
 
 const NET = "eip155:84532" as const;
@@ -55,7 +56,7 @@ function reader(calls: string[], logs: EvmLog[] = []): EvmReader {
     transaction: async (tx) => (calls.push("transaction"), { hash: tx, from: PAYER as Hex, to: TOKEN as Hex, input: "0x" as Hex }),
     call: async () => (calls.push("call"), ("0x" + "00".repeat(32)) as Hex),
     ...{
-      block: async () => (calls.push("block"), { number: 100n, timestamp: 1_790_000_000n }),
+      block: async () => (calls.push("block"), { number: 100n, timestamp: 1_790_000_000n, hash: atIssue(100n).hash }),
       logs: async () => (calls.push("logs"), []),
     },
   } as EvmReader;

@@ -218,7 +218,7 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a transaction its re
     // The first call's walk reads blocks 11 to 19, then the endpoint refuses its page from block 20.
     const blocks: Omit<Blocks, "txs" | "latest"> & { headersFault?: Blocks["headersFault"] } = { headersFault: { from: 20n, error: () => new ReaderError("transport", "rate limited") } };
     const base = stale(act, () => (answer ? at(act, 30n, which === "replaced" ? replaced(30n) : canonical(30n)) : null), blocks);
-    const reader = { ...base, headers: async (from: bigint, to: bigint) => (from === 11n ? (await base.headers(from, to)).slice(0, 9) : base.headers(from, to)) };
+    const reader = { ...base, headers: async (from: bigint, to: bigint) => (from === 10n ? (await base.headers(from, to)).slice(0, 10) : base.headers(from, to)) };
     const ref = { ...p.ref(LAPSED), transaction: act.hash };
     const first = await status(issuedAt(ref, 10n), reader as never, query());
     expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 20n } } });
@@ -238,13 +238,13 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: a transaction its re
     const reader = stale(act, () => (answer ? at(act, 20n, which === "replaced" ? replaced(20n) : canonical(20n)) : null), { page: 1 }, heads);
     const ref = { ...p.ref(LAPSED), transaction: act.hash };
     const first = await status(issuedAt(ref, 10n), reader as never, query());
-    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 75n } } });
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 74n } } });
     answer = true;
     const second = await status(issuedAt(ref, 10n), reader as never, query(first.search));
     // Under a replaced block's hash the receipt does not hold to block 20's header, read again: a fault no call passes.
     if (which === "replaced" && p.eip3009) expect(second).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
     // Under the walk's hash it holds there, and the value, read unconsumed at the final head, shows it false.
-    else expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 138n } } });
+    else expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 137n } } });
   });
 
   it.each([
@@ -370,11 +370,11 @@ describe.each(PAIRINGS.map((p) => [p.id, p] as const))("%s: an act that takes no
     };
     const ref = { ...p.ref(LAPSED), transaction: t.hash };
     const first = await status(issuedAt(ref, 10n), reader as never, query());
-    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 75n } } });
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 74n } } });
     answer = true;
     const asked = base.members.asked.length;
     const second = await status(issuedAt(ref, 10n), reader as never, query(first.search));
-    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 138n } } });
+    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 137n } } });
     expect(second).not.toHaveProperty("transaction");
     // The exercise: block 20's header and receipts read again in the second call, beside the walk's own pages.
     if (p.eip3009) expect(base.members.asked.slice(asked)).toEqual(expect.arrayContaining(["headers 20-20", "receipts 20"]));

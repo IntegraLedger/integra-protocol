@@ -1,5 +1,5 @@
-// The EVM reader's members for lcp's block walk (the profile eip155-block-walk): `headers`, one JSON-RPC batch of
-// `eth_getBlockByNumber` a call; `blockReceipts`, `eth_getBlockReceipts`; `raw`, `eth_getRawTransactionByHash`; and the
+// The EVM reader's `block`, whose hash lcp holds the position at issue to, and its members for lcp's block walk (the
+// profile eip155-block-walk): `headers`, one JSON-RPC batch of `eth_getBlockByNumber` a call; `blockReceipts`, `eth_getBlockReceipts`; `raw`, `eth_getRawTransactionByHash`; and the
 // receipt by hash, whose logs the walk's label check reads; and the transaction by hash, whose call data a read
 // classifies a transaction by. A block's receipts, a receipt and a transaction's call data are as large as the chain
 // makes them, so these reads take no bound on an answer's size or on its whole time: each fails only where the node
@@ -114,6 +114,25 @@ describe("headers", () => {
     const e = await ahead(open).headers!(1n, 1n).catch((x: unknown) => x);
     expect(e).toBeInstanceOf(ReaderError);
     expect((e as ReaderError).kind).toBe("malformed");
+  });
+});
+
+describe("block", () => {
+  it("gives the block's number, its timestamp and its hash, the hash lcp holds a position at issue to", async () => {
+    open = await node(chain(1_000n));
+    expect(await ahead(open).block!(7n)).toEqual({ number: 7n, timestamp: 1_700_000_007n, hash: word(0xb1, 7n) });
+    expect((open.bodies[0] as Call).params).toEqual(["0x7", false]);
+  });
+
+  it("rejects a block answered with no hash, malformed, and one the node does not hold, history", async () => {
+    const { hash: _, ...unhashed } = block(7n);
+    open = await node((body) => ({ jsonrpc: "2.0", id: (body as Call).id, result: unhashed }));
+    const bare = await ahead(open).block!(7n).catch((x: unknown) => x);
+    expect([bare instanceof ReaderError, (bare as ReaderError).kind]).toEqual([true, "malformed"]);
+    await open.close();
+    open = await node(chain(6n));
+    const missing = await ahead(open).block!(7n).catch((x: unknown) => x);
+    expect([missing instanceof ReaderError, (missing as ReaderError).kind]).toEqual([true, "history"]);
   });
 });
 

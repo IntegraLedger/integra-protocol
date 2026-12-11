@@ -49,7 +49,7 @@ import { withPosition, type PaymentRequired, type PaymentRequirements } from "..
 import { DURABLE, durableWire } from "./fixtures/svm-durable-nonce.js";
 import { rowsOf } from "./rows.js";
 import { noBlocks } from "./svm-chain.js";
-import { issuedAt } from "./evm-blocks.js";
+import { atIssue, issuedAt } from "./evm-blocks.js";
 
 const V = JSON.parse(readFileSync(new URL("../vectors/x402-batch-settlement.json", import.meta.url), "utf8"));
 const E = V.fixed.evm;
@@ -301,10 +301,10 @@ describe("x402-batch-settlement.json: EVM", () => {
   // option.
   it("EB7: reference gives the position at issue the opening's option states, and refuses an accepted whose position the buyer changed", async () => {
     const { payment } = await evmOpening();
-    const stated = { number: "23904051", hash: "0x5d8a3b1e0c2f4a6b9d7e1f3a5c7b9d1e3f5a7c9b1d3e5f7a9c1b3d5e7f9a1c3b" };
+    const stated = { number: "69871048", hash: "0xd6e68ae65fe772fd62dc35fd7eafb4590598375916642db018ed825134fe50f4" };
     const option = withPosition(acceptedOf(payment), stated) as PaymentRequirements;
     const issued = { ...(payment as object), accepted: option };
-    expect(unwrap(await batchEvm.reference(issued, option)).position).toEqual({ number: 23904051n, hash: stated.hash });
+    expect(unwrap(await batchEvm.reference(issued, option)).position).toEqual({ number: 69871048n, hash: stated.hash });
     const changed = withPosition(acceptedOf(payment), { ...stated, number: "23904052" }) as PaymentRequirements;
     expect(await batchEvm.reference({ ...(payment as object), accepted: changed }, option)).toEqual(refused("x402/accepted-not-option"));
     expect(await batchEvm.reference(payment, option)).toEqual(refused("x402/accepted-not-option"));
@@ -357,7 +357,10 @@ describe("x402-batch-settlement.json: EVM", () => {
     const asked: string[] = [];
     const reader: EvmReader = {
       ...evmReaderFor(null),
-      block: async (at) => ({ number: at === "latest" ? 110n : at === "safe" ? 105n : at === "finalized" ? 100n : (at as bigint), timestamp: 1n }),
+      block: async (at) => {
+        const number = at === "latest" ? 110n : at === "safe" ? 105n : at === "finalized" ? 100n : (at as bigint);
+        return { number, timestamp: 1n, hash: atIssue(number).hash };
+      },
       logs: async (f) => (f.topics[0]?.toLowerCase() === CHANNEL_CREATED_TOPIC.toLowerCase() ? entries : []),
       receipt: async (h) => {
         asked.push(h);

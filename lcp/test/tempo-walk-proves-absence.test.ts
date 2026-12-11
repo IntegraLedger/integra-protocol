@@ -14,7 +14,7 @@ import { keccak256 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
 import type { Hex } from "../src/evm-abi.js";
-import type { EvmCursor, EvmLog, EvmReceipt } from "../src/evm.js";
+import { ReaderError, type EvmCursor, type EvmLog, type EvmReceipt } from "../src/evm.js";
 import { TRANSFER_TOPIC } from "../src/internal/evm.js";
 import { EXPIRING_NONCE_KEY, tempoValueOf, TRANSFER_BLOCKED_TOPIC } from "../src/internal/tempo-nonce.js";
 import { KEY_AUTHORIZATION_WITNESS_BURNED_TOPIC } from "../src/internal/tempo-key-slot.js";
@@ -38,7 +38,7 @@ import { evmChannelId } from "../src/mpp.js";
 import { ledgerHash, type LedgerTx } from "./eip155-tempo-mpp-ledger.js";
 import { tempoLedgerReader, type TempoLedgerSpec } from "./eip155-tempo-mpp-tempo-ledger.js";
 import { DEV_KEY, H, mppxPays, NOW, viemRead, type WireChallenge } from "./eip155-tempo-mpp-split-oracle.js";
-import { issuedAt, walkingReader } from "./evm-blocks.js";
+import { atIssueElsewhere, issuedAt, walkingReader } from "./evm-blocks.js";
 import { activationTx, anotherType, keyAuthorizationItems, signed, signedKeyAuthorization } from "./read-kit/forms/eip155-tempo-mpp-tempo.js";
 
 const PAYEE_KEY = "0x5de4111afa1a4b94908f83103eb1f1706367c2e68ca870fc3fb9a804cdab365a" as const;
@@ -151,7 +151,7 @@ describe("mpp/charge/tempo/split-memo, pull: the block walk proves absence", () 
     // From the position at issue, the walk reads every header from the block after it to the latest head: no block holds a log
     // of the search, so the search proves absence, and the value, read at the last block below validBefore, is unconsumed.
     expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split())).toEqual({ state: "failed", reason: "instrument-unused", through: 100n, finality: "finalized", foreign: [] });
-    expect(walking.members.asked).toEqual(["headers 11-100"]);
+    expect(walking.members.asked).toEqual(["headers 10-100"]);
   });
 
   it("the payer's charge under another nonce, carrying H, that the listing leaves out: the walk finds it, settled, never failed", async () => {
@@ -162,7 +162,7 @@ describe("mpp/charge/tempo/split-memo, pull: the block walk proves absence", () 
     expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), listing, split())).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split())).toMatchObject({ state: "settled", transaction: t.hash, position: 20n, presented: "no", foreign: [] });
     // One header page, and the receipts of the one block whose bloom admits a filter of the search.
-    expect(walking.members.asked).toEqual(["headers 11-100", "receipts 20"]);
+    expect(walking.members.asked).toEqual(["headers 10-100", "receipts 20"]);
   });
 
   it("a charge whose split the payee's receive policy held, which the listing leaves out: the walk finds it by the guard's TransferBlocked, settled", async () => {
@@ -215,11 +215,14 @@ describe("the walk's position and what holds it", () => {
     const pay = await pulled();
     const { walking } = readers(ledger([], heads(200n)), [], 1);
     const first = await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split());
-    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { block: 201n, proof: { from: 11n, next: 75n } } });
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { block: 201n, proof: { from: 11n, next: 74n } } });
     const second = await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split({ search: searchOf(first) }));
-    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { block: 201n, proof: { from: 11n, next: 138n } } });
-    // Each call reads again the block before its position, its hash the one the position carries, and 63 more.
-    expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split({ search: searchOf(second) }))).toEqual({
+    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { block: 201n, proof: { from: 11n, next: 137n } } });
+    // Each call first reads the block before its position, its hash the one the position carries, or the one the position
+    // at issue states, and 63 more.
+    const third = await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split({ search: searchOf(second) }));
+    expect(third).toMatchObject({ state: "pending", reason: "search-incomplete", search: { block: 201n, proof: { from: 11n, next: 200n } } });
+    expect(await tempoSplitMemo.status(issuedAt(pay.ref, 10n), walking, split({ search: searchOf(third) }))).toEqual({
       state: "failed",
       reason: "instrument-unused",
       through: 200n,
@@ -400,10 +403,10 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
       state: "settled",
       transaction: t.hash,
     });
-    // A's first call walks blocks 11 to 73, meeting B's retry, no act of A's, and gives its position.
+    // A's first call walks blocks 11 to 72, meeting B's retry, no act of A's, and gives its position.
     const { walking } = readers(ledger([t], heads(200n)), [t.hash], 1);
     const first = await sessionTempo.status(issuedAt(a.ref as never, 10n), walking as never, session());
-    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { from: 11n, next: 74n } } });
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { from: 11n, next: 73n } } });
     const asked = walking.members.asked.length;
     // B given A's position: its walk would resume past its own act. Refused before anything is read.
     expect(await sessionTempo.status(issuedAt(b.ref as never, 10n), walking as never, session({ search: searchOf(first) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
@@ -415,7 +418,7 @@ describe("mpp/session/tempo: the block walk proves absence", () => {
     const other = await openingV1(T0 + 30n);
     const { walking } = readers(ledger([], heads(200n)), [], 1);
     const first = await sessionTempo.status(issuedAt(o.ref as never, 10n), walking as never, session());
-    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { from: 11n, next: 75n } } });
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { from: 11n, next: 74n } } });
     expect(await sessionTempo.status(issuedAt(other.ref as never, 10n), walking as never, session({ search: searchOf(first) }))).toEqual({ state: "unreadable", reason: "unparseable", foreign: [] });
   });
 });
@@ -793,9 +796,9 @@ describe("a receipt read by hash naming a block the walk read in an earlier call
     const ref = { ...pay.ref, transaction: t.hash };
     const { walking } = readers(ledger([t], heads(200n)), [], 1);
     const first = await tempoSplitMemo.status(issuedAt(ref, 10n), walking, split());
-    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 74n } } });
+    expect(first).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 73n } } });
     const second = await tempoSplitMemo.status(issuedAt(ref, 10n), walking, split({ search: searchOf(first) }));
-    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 137n } } });
+    expect(second).toMatchObject({ state: "pending", reason: "search-incomplete", search: { proof: { next: 136n } } });
     expect(walking.members.asked).toContain("headers 20-20");
   });
 
@@ -940,5 +943,97 @@ describe("the position a Tempo read starts from is the reference's, never an aft
     const none = await subscriptionTempo.status(a.ref as never, walking as never, session());
     expect(none).toMatchObject({ state: "pending", reason: "absence-unproven" });
     expect(await subscriptionTempo.status(a.ref as never, walking as never, withAfter(session(), 10n))).toEqual(none);
+  });
+});
+
+// ── The position at issue held to the chain, and the walk's fixed end, on every Tempo read.
+
+/** Each Tempo read of a payment presented that never landed, its bound passed, its position at issue block 10. */
+const TEMPO_READS = [
+  {
+    id: "mpp/charge/tempo/split-memo",
+    ref: async () => (await pulled()).ref as object,
+    status: (ref: object, reader: object, search?: EvmCursor) => tempoSplitMemo.status(ref as never, reader as never, split(search === undefined ? {} : { search })),
+  },
+  {
+    id: "mpp/session/tempo",
+    ref: async () => (await openingV2(11n, T0 + 30n)).ref as object,
+    status: (ref: object, reader: object, search?: EvmCursor) => sessionTempo.status(ref as never, reader as never, session(search === undefined ? {} : { search })),
+  },
+  {
+    id: "mpp/subscription/tempo",
+    ref: async () => (await authorization(ACCESS_KEY, T0 + 30n)).ref as object,
+    status: (ref: object, reader: object, search?: EvmCursor) => subscriptionTempo.status(ref as never, reader as never, session(search === undefined ? {} : { search })),
+  },
+] as const;
+
+describe.each(TEMPO_READS.map((r) => [r.id, r] as const))("%s: the position at issue held to the chain by its block's hash", (_, r) => {
+  const POSITION_MISMATCH = { state: "unreadable", reason: "position-mismatch", foreign: [] };
+
+  it("under another hash: position-mismatch, through a listing and through a reader that walks, never failed, no header read", async () => {
+    const ref = { ...(await r.ref()), position: atIssueElsewhere(10n) };
+    const { listing, walking } = readers(ledger([]));
+    expect(await r.status(ref, listing)).toEqual(POSITION_MISMATCH);
+    expect(await r.status(ref, walking)).toEqual(POSITION_MISMATCH);
+    expect(walking.members.asked.filter((a) => a.startsWith("headers"))).toEqual([]);
+    // Under the block's own hash, the same read is failed.
+    expect(await r.status(issuedAt(await r.ref(), 10n), walking)).toMatchObject({ state: "failed", reason: "instrument-unused", through: 100n });
+  });
+
+  it("the pages are read from the block after the position, whose own block is none of the search's", async () => {
+    const { listing } = readers(ledger([]));
+    const from: bigint[] = [];
+    const watched = { ...listing, logs: async (f: Parameters<typeof listing.logs>[0]) => (from.push(f.fromBlock), listing.logs(f)) };
+    await r.status(issuedAt(await r.ref(), 10n), watched);
+    expect([...new Set(from)]).toEqual([11n]);
+  });
+
+  it("a chain that makes blocks faster than the reader serves them: the walk reads to the first call's head, failed, through it", async () => {
+    const h = heads(200n);
+    const { walking } = readers(ledger([], h), [], 1);
+    const ref = issuedAt(await r.ref(), 10n);
+    let search: EvmCursor | undefined;
+    const nexts: bigint[] = [];
+    for (let call = 0; call < 10; call++) {
+      const a = await r.status(ref, walking, search);
+      if (a.state !== "pending") {
+        expect(a).toMatchObject({ state: "failed", reason: "instrument-unused", through: 200n });
+        break;
+      }
+      expect(a).toMatchObject({ reason: "search-incomplete", rangeLeft: true, search: { proof: { end: 200n } } });
+      search = searchOf(a);
+      nexts.push(search.proof!.next);
+      const latest = h.latest + 100n;
+      Object.assign(h, { latest, safe: latest, finalized: latest });
+    }
+    expect(nexts).toEqual([74n, 137n, 200n]);
+  });
+});
+
+describe("a position at issue past the instrument's lapse, its block answered under another hash by the read of its time", () => {
+  it("split-memo pull: position-mismatch, never failed, before-position", async () => {
+    const pay = await pulled();
+    const { walking } = readers(ledger([]));
+    // A load-balanced endpoint: the history read of block 60 reaches a backend of the chain, and the read of its time,
+    // made once the answer is failed, one of another.
+    let reads = 0;
+    const balanced = {
+      ...walking,
+      block: async (at: Parameters<typeof walking.block>[0]) => {
+        const b = await walking.block(at);
+        return at === 60n && reads++ > 0 ? { ...b, hash: atIssueElsewhere(60n).hash } : b;
+      },
+    };
+    expect(await tempoSplitMemo.status(issuedAt(pay.ref, 60n), balanced, split())).toEqual({ state: "unreadable", reason: "position-mismatch", foreign: [] });
+  });
+});
+
+describe("mpp/subscription/tempo, through an endpoint that does not serve the position's block by its number", () => {
+  it("the walk, which reads that block's header, holds it: position-mismatch, never failed", async () => {
+    const ref = { ...((await authorization(ACCESS_KEY, T0 + 30n)).ref as object), position: atIssueElsewhere(10n) };
+    const { walking } = readers(ledger([]));
+    const unserved = { ...walking, block: async (at: Parameters<typeof walking.block>[0]) => (at === 10n ? Promise.reject(new ReaderError("history")) : walking.block(at)) };
+    expect(await subscriptionTempo.status(ref as never, unserved as never, session())).toEqual({ state: "unreadable", reason: "position-mismatch", foreign: [] });
+    expect(walking.members.asked.filter((a) => a.startsWith("headers"))).toEqual(["headers 10-100"]);
   });
 });

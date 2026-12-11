@@ -107,7 +107,9 @@ export const EIP3009_READ: ReadSpec<Eip3009Ref> = eip3009Spec({
  * `status` of `x402/exact/eip155/eip3009`. Its search is a listing of logs, which proves no absence; through a reader
  * with `headers`, `blockReceipts` and `raw`, from the position at issue the reference states (`position`, which
  * `reference` takes from the option the payment answers), on a network the profile `eip155-block-walk` lists, the read
- * walks the blocks where it would otherwise answer `absence-unproven`, and the walk, read whole, proves absence.
+ * walks the blocks where it would otherwise answer `absence-unproven`, from the block after that position, whose hash
+ * it holds to the one the position states, to the latest head of the call that begins the walk, and the walk, read
+ * whole, proves absence.
  */
 export const eip3009Read = statusOf(EIP3009_READ);
 

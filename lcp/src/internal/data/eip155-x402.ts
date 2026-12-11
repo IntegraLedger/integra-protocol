@@ -19,7 +19,8 @@ const POSITION =
   "the search reads from block 0 to " +
   "the latest head, makes no walk, and proves absence only by reads of the value's own state where the value is H's own " +
   "carrier; otherwise, read whole, it answers `pending`, `absence-unproven`, where it would state an absence. A " +
-  "`failed` answer states as `through` the latest head the read reached.";
+  "`failed` answer states as `through` the head its absence is proven to: the walk's end where the read walks, and " +
+  "the latest head the read reached otherwise.";
 
 /**
  * How a read that holds its single-use value finds, below the position the option states, the transaction that consumed
@@ -41,9 +42,12 @@ const belowPosition = (logs: string): string =>
 const BLOCK_WALK =
   " On a network the profile `eip155-block-walk` lists, through a reader with `headers`, `blockReceipts` and `raw`, where the " +
   "search read whole from the position the option states, as issued, would answer `absence-unproven`, the read walks " +
-  "the blocks from the block after the position to the latest head: every header, linked, and the receipts of each " +
-  "block whose bloom may hold a log of the search, held whole to its receipts root; read whole, the walk proves " +
-  "absence. Where the option states no position, no walk.";
+  "the blocks from the block after the position to the latest head of the call that begins the walk, its end: every " +
+  "header, linked, the first to the position's block, whose hash is held to the one the position states, and the " +
+  "receipts of each block whose bloom may hold a log of the search, held whole to its receipts root; read whole, the " +
+  "walk proves absence as of its end, which a `failed` answer states as `through`. A position whose block the chain " +
+  "holds under another hash proves nothing: where no act is found, `unreadable`, `position-mismatch`. Where the option " +
+  "states no position, no walk.";
 
 const ESCROW_LAPSE =
   "`preApprovalExpiry`: the value unconsumed at a final block past it; answered `pending`, `absence-unproven`, never `failed`, " +
@@ -127,7 +131,9 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "hit counted " +
         "only where its transaction's input carries H in the proxy call whose owner is the payer, the bit set at the hit's " +
         "block and unset at the block before; read to a `finalized` block past `deadline`, and whole to the latest head " +
-        "before any `failed`. A cancellation is Permit2's `UnorderedNonceInvalidation` with the payer as owner." +
+        "before any `failed`. A cancellation is Permit2's `UnorderedNonceInvalidation` with the payer as owner. Before " +
+        "any `failed`, the block at the position is held to the hash the position states: under another, where no act is " +
+        "found, `unreadable`, `position-mismatch`." +
         belowPosition("every contract's `Transfer` from the payer, counted so, and Permit2's `UnorderedNonceInvalidation` of the payer"),
       history:
         "an archive JSON-RPC endpoint where the node no longer holds the Permit2 bitmap state the read needs at a hit's " +
@@ -330,7 +336,8 @@ export const EIP155_X402 = /* @__PURE__ */ freeze({
         "The manager's `RedeemedDelegation` by root delegator (topic 1), each hit tested for a delegation whose salt is H, " +
         "the leaf's (its delegate the redeemer or the wildcard) the act; searched for as long as the caller asks, read " +
         "whole to the latest head, a listing that proves no absence, so never `failed`: `not-found` with nothing found " +
-        "where the reader holds the block at the position the option states, as issued." +
+        "where the reader holds the block at the position the option states, as issued, by the hash the position states, " +
+        "and `unreadable`, `position-mismatch`, where it holds another there." +
         POSITION,
       contracts: ["the reference delegation manager"],
       chains: { "the reference delegation manager": DELEGATION_MANAGER_NETWORKS },

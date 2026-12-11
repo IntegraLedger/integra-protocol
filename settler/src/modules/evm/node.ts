@@ -349,7 +349,11 @@ export function evmReader(network: Eip155, rpc: string, deadline: number, idleMs
     const b = await call("eth_getBlockByNumber", [tag(at), false]);
     if (b === null) throw new ReaderError("history", `no block ${tag(at)}`);
     if (!isObject(b)) malformed("block");
-    return { number: quantity(b["number"], "block number"), timestamp: quantity(b["timestamp"], "block timestamp") };
+    return {
+      number: quantity(b["number"], "block number"),
+      timestamp: quantity(b["timestamp"], "block timestamp"),
+      hash: hash32(b["hash"], "block hash"),
+    };
   };
   return {
     network,

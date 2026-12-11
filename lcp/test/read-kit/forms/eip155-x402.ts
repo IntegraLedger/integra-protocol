@@ -25,7 +25,7 @@ import { authCaptureEip3009, authCapturePermit2, exactEip3009, exactErc7710, exa
 import { checkoutMandateX402 } from "../../../src/ap2.js";
 import { spendPermissionsEip155 } from "../../../src/spend-permissions.js";
 import { abiStringOf, readerOf, topicOf, wordOf, type Chain, type ChainTx } from "../../evm-chain.js";
-import { atIssue, signedTx, walkingReader } from "../../evm-blocks.js";
+import { atIssue, atIssueElsewhere, signedTx, walkingReader } from "../../evm-blocks.js";
 import { txHashOf } from "../../eip155-tempo-mpp-ledger.js";
 import type { CaseAnswer, CaseMark, DeclaredForm, Inapplicable, ReadCase } from "../form.js";
 import { ACTS, answering, giving, READ_STATUS } from "../harness.js";
@@ -423,10 +423,12 @@ function arrangeEip3009(c: ReadCase, act: Act, read: Eip3009Read = EXACT_EIP3009
 
 /**
  * The position at issue the case's reference states, as the option the payment answers states it: the block of the
- * case's position and that block's hash as the case's ledger writes it (`atIssue`); none where the case gives none.
+ * case's position and that block's hash as the case's ledger writes it (`atIssue`), or, where the case's reader serves
+ * the block under another hash than the position states, another (`atIssueElsewhere`); none where the case gives none.
  */
 function positionOf(c: ReadCase, l: Layout): { position?: { number: bigint; hash: Hex } } {
-  return c.position === undefined ? {} : atBlock(l.block(c.position));
+  if (c.position === undefined) return {};
+  return c.facts.start === "mismatch" ? { position: atIssueElsewhere(l.block(c.position)) } : atBlock(l.block(c.position));
 }
 
 /** A reference's position at issue at `block`, with the block's hash as the case's ledger writes it. */
@@ -1214,6 +1216,7 @@ function formOf(
   declared: readonly Inapplicable[],
   arrange: (c: ReadCase, act: Act) => { run: () => Promise<CaseAnswer> } | { inapplicable: string },
   searches = true,
+  ties = false,
 ): DeclaredForm {
   return {
     form: {
@@ -1223,6 +1226,7 @@ function formOf(
         return d !== undefined ? { inapplicable: d.stated } : arrange(c, act);
       },
       ...(searches ? { reached: true as const } : {}),
+      ...(ties ? { ties: true as const } : {}),
     },
     inapplicable: declared,
   };
@@ -1367,11 +1371,11 @@ export const AP2_X402_DECLARED: readonly Inapplicable[] = once(
 );
 
 export const forms: readonly DeclaredForm[] = [
-  formOf("x402/exact/eip155/eip3009", EIP3009_DECLARED, (c, act) => arrangeEip3009(c, act)),
+  formOf("x402/exact/eip155/eip3009", EIP3009_DECLARED, (c, act) => arrangeEip3009(c, act), true, true),
   formOf("x402/exact/eip155/erc7710", ERC7710_DECLARED, arrangeErc7710, false),
-  formOf("x402/exact/eip155/erc7710-salt", ERC7710_SALT_DECLARED, arrangeErc7710Salt),
-  formOf("x402/exact/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("exact")),
-  formOf("x402/upto/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("upto")),
+  formOf("x402/exact/eip155/erc7710-salt", ERC7710_SALT_DECLARED, arrangeErc7710Salt, true, true),
+  formOf("x402/exact/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("exact"), true, true),
+  formOf("x402/upto/eip155/permit2", PERMIT2_DECLARED, arrangePermit2("upto"), true, true),
   formOf("x402/auth-capture/eip155/eip3009", NARROWED_DECLARED, arrangeAuthCapture("eip3009")),
   formOf("x402/auth-capture/eip155/permit2", NARROWED_DECLARED, arrangeAuthCapture("permit2")),
   formOf("x402/batch-settlement/eip155", NARROWED_DECLARED, arrangeBatch()),

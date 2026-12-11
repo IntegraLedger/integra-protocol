@@ -227,12 +227,13 @@ export interface EvmReader {
     toBlock: bigint;
   }): Promise<readonly EvmLogEntry[]>;
   /**
-   * `eth_getBlockByNumber(at, false)`: its number and timestamp. Rejects with a `ReaderError` of kind `history` where the
-   * endpoint does not hold that block. Absent where the reader reads no block; a read that needs a block's time then
-   * reads no lapse, and the x402 reads on eip155, which read no latest head through it, make no search, as through a
-   * reader with no log query.
+   * `eth_getBlockByNumber(at, false)`: its `number`, its `timestamp` and its `hash`, by which a read holds the position
+   * at issue to the chain (`positionHeld`). Rejects with a `ReaderError` of kind `history` where the endpoint does not
+   * hold that block. Absent where the reader reads no block; a read that needs a block's time then reads no lapse, and
+   * the x402 reads on eip155, which read no latest head through it, make no search, as through a reader with no log
+   * query.
    */
-  block?(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint }>;
+  block?(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint; hash: Hex }>;
   /**
    * The headers of blocks `from` to `to`, in order from `from`: as many as the reader serves in one call and at least
    * one, `null` in place of a block the endpoint does not hold (`eth_getHeaderByNumber`, or `eth_getBlockByNumber(n,
@@ -313,9 +314,9 @@ const EVM_MARKS: readonly EvmMark[] = ["latest", "safe", "finalized"];
  * a Tempo read whose value reads consumed and whose search met no transaction that consumed it, how far the walk down
  * from the head to the block that consumed it, and through that block's transactions, has read (`EvmWalk`), so that the
  * next call resumes it there; and `proof`, where the read has begun the block walk of the profile `eip155-block-walk`,
- * which then is the search for H from the block after the position at issue to the latest head, the log listing no
- * longer read, how far it has read and the search it walks (`EvmProof`), the transaction `found` carries then lying
- * below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
+ * which then is the search for H from the block after the position at issue to the head it is fixed to read to
+ * (`EvmProof.end`), the log listing no longer read, how far it has read and the search it walks (`EvmProof`), the
+ * transaction `found` carries then lying below its `next`. `found` is absent where no call met such a transaction, and on a read that carries none; `span`
  * where the endpoint answered every page at `SEARCH_PAGE_BLOCKS`; `below` where the read has not begun to read below
  * the position at issue; `undecoded` where the search met no transaction it could not decode; `walk` where no walk has
  * begun, or where one found the transaction that consumed the value and read it; `proof` where no block walk has begun.
@@ -394,14 +395,16 @@ export function proofMovedOn(answered: EvmProof | undefined, began: EvmProof | u
 }
 
 /**
- * A walk position of the form `EvmProof` states: its `from` a block at or below `next`, its `filters` 32 bytes, a
- * `parent` only where it has read a block (`next` past `from`), and its `settled` block one it read, from `from` to
- * `next − 1`.
+ * A walk position of the form `EvmProof` states: its `from` a block at or below `next`, its `end` at or above the block
+ * before `next`, its `unconsumed` true where present, its `filters` 32 bytes, a `parent` where it has read a block (`next` past `from`) and only there, and
+ * its `settled` block one it read, from `from` to `next − 1`.
  */
 export function isEvmProof(p: unknown): p is EvmProof {
   if (!isObject(p) || typeof p["next"] !== "bigint" || typeof p["from"] !== "bigint" || p["from"] < 0n || p["next"] < p["from"]) return false;
+  if (typeof p["end"] !== "bigint" || p["end"] < p["next"] - 1n) return false;
+  if (p["unconsumed"] !== undefined && p["unconsumed"] !== true) return false;
   if (!isTxHash(p["filters"])) return false;
-  if (p["parent"] !== undefined && (!isTxHash(p["parent"]) || p["next"] === p["from"])) return false;
+  if (p["next"] === p["from"] ? p["parent"] !== undefined : !isTxHash(p["parent"])) return false;
   const s = p["settled"];
   if (s === undefined) return true;
   return isObject(s) && typeof s["block"] === "bigint" && s["block"] >= p["from"] && s["block"] < p["next"] && isTxHash(s["hash"]);
@@ -554,6 +557,27 @@ export function startOf(ref: unknown): bigint | undefined | null {
   const p = isObject(ref) ? ref["position"] : undefined;
   if (p === undefined) return undefined;
   return isAtIssue(p, "eip155") ? p.number : null;
+}
+
+/**
+ * The block the reader serves at the number of the position at issue, held to the position by its hash (read-status
+ * rule 4): the block, where its hash is the one the position states; `mismatch` where the block has another, from which
+ * a read proves nothing (`Facts.start` `mismatch`); and otherwise the reason the read of it did not complete: the
+ * reason of one the reader rejects (`rejected`), `history-gap` where the endpoint does not hold the block among them,
+ * and `unparseable` for an answer that names another block, or holds no timestamp or no hash of 32 bytes.
+ */
+export async function positionHeld(
+  reader: { block(at: bigint): Promise<{ number: bigint; timestamp: bigint; hash: Hex }> },
+  position: AtIssue<bigint, Hex>,
+): Promise<{ readonly number: bigint; readonly timestamp: bigint } | "mismatch" | { readonly unreadable: UnreadableReason }> {
+  let b: unknown;
+  try {
+    b = await reader.block(position.number);
+  } catch (e) {
+    return { unreadable: rejected(e) };
+  }
+  if (!isObject(b) || b["number"] !== position.number || typeof b["timestamp"] !== "bigint" || !isTxHash(b["hash"])) return { unreadable: "unparseable" };
+  return b["hash"].toLowerCase() === position.hash.toLowerCase() ? { number: b["number"], timestamp: b["timestamp"] } : "mismatch";
 }
 
 /** The ledger of an EVM pairing at `coverage`: its marks in `EvmMark`'s order, `finalized` the final one; blocks by number. */

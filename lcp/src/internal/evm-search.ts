@@ -28,8 +28,11 @@ export interface EvmSearchReader extends EvmReader {
     fromBlock: bigint;
     toBlock: bigint;
   }): Promise<readonly EvmLogEntry[]>;
-  /** `eth_getBlockByNumber(at, false)`: the block's number and its timestamp, in seconds. */
-  block(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint }>;
+  /**
+   * `eth_getBlockByNumber(at, false)`: the block's `number`, its `timestamp`, in seconds, and its `hash`, by which a read
+   * holds the position at issue to the chain.
+   */
+  block(at: "latest" | "safe" | "finalized" | bigint): Promise<{ number: bigint; timestamp: bigint; hash: Hex }>;
   /** `eth_getRawTransactionByHash`: the signed transaction's bytes; null when the node holds none. */
   raw(tx: Hex): Promise<Hex | null>;
 }
